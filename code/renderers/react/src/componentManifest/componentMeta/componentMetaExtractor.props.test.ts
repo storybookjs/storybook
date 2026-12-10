@@ -823,6 +823,109 @@ describe('prop extraction', () => {
     });
   });
 
+  describe('bulk source filtering', () => {
+    it('filters HTML attributes exceeding >30 props threshold', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+            variant: 'primary' | 'secondary';
+            label: string;
+          }
+          export const Button = (props: ButtonProps) => <button />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        props: { variant: { required: true }, label: { required: true } },
+      });
+      expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('onClick');
+      expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
+    });
+
+    it('filters a prop another declaration file adds to React HTML attributes', async () => {
+      // Next.js ships `@vercel/og` types that augment HTMLAttributes with a Tailwind `tw` prop.
+      const entry = await extractFromStory(
+        {
+          'augmented/og.d.ts': dedent`
+            import 'react';
+            declare module 'react' {
+              interface HTMLAttributes<T> {
+                /** Specify styles using Tailwind CSS classes. */
+                tw?: string;
+              }
+            }
+          `,
+          'augmented/Button.tsx': dedent`
+            /// <reference path="./og.d.ts" />
+            import React from 'react';
+            interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+              label: string;
+            }
+            export const Button = (props: ButtonProps) => <button />;
+          `,
+          'augmented/Button.stories.tsx': dedent`
+            import { Button } from './Button';
+            export default { component: Button };
+            export const Primary = {};
+          `,
+        },
+        'augmented/Button.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
+    });
+
+    it('counts two interfaces with the same name in different packages separately', async () => {
+      // Ant Design's `TableProps` extends the `TableProps` of the `@rc-component/table` it wraps.
+      const props = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+      const entry = await extractFromStory(
+        {
+          'node_modules/wrapped-table/index.d.ts': `export interface TableProps { ${props('wrapped', 20)} }`,
+          'node_modules/ui-library/index.d.ts': dedent`
+            import type { TableProps as WrappedTableProps } from 'wrapped-table';
+            export interface TableProps extends WrappedTableProps { ${props('own', 20)} }
+          `,
+          'sameName/Table.tsx': dedent`
+            import type { TableProps } from 'ui-library';
+            export const Table = (props: TableProps) => <table />;
+          `,
+          'sameName/Table.stories.tsx': dedent`
+            import { Table } from './Table';
+            export default { component: Table };
+            export const Primary = {};
+          `,
+        },
+        'sameName/Table.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
+    });
+
+    it('keeps HTML attributes when Pick narrows below threshold', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type ButtonProps = Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'type'> & {
+            label: string;
+          };
+          export const Button = (props: ButtonProps) => <button />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        props: {
+          disabled: { required: false },
+          type: { required: false },
+          label: { required: true },
+        },
+      });
+    });
+  });
+
   describe('without meta.component (JSX path)', () => {
     it('extracts props via named import', async () => {
       const entry = await extractFromStory(

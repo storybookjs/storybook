@@ -65,7 +65,14 @@ export interface ComponentDoc {
 // Constants
 // ---------------------------------------------------------------------------
 
-// Bulk props from React built-ins and generated CSS-in-JS declarations are excluded above this count.
+/**
+ * Props from a single `.d.ts` or `node_modules` declaration file exceeding this count are
+ * bulk-excluded from the manifest. This filters out HTML attribute interfaces (100+ props) and
+ * generated CSS-in-JS types (e.g. Panda CSS styled-system) while keeping user-defined props.
+ *
+ * The threshold is per source file — a user's own interface with 31 props in a `.tsx` file is NOT
+ * affected (only `.d.ts` and `node_modules` paths are checked).
+ */
 const LARGE_SOURCE_THRESHOLD = 30;
 
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
@@ -586,9 +593,18 @@ export function resolvePropsFromComponentExport(
 // Parent / source info per property
 // ---------------------------------------------------------------------------
 
-// Prefer user declarations so explicit component props remain visible.
-function getPropSourceFile(declarations: readonly ts.Declaration[]): string | undefined {
-  if (!declarations.length) {
+/**
+ * Returns the source file for a property symbol, used by getBulkSourceExclusions to decide whether
+ * a prop comes from a "bulk" source (node_modules/.d.ts).
+ *
+ * When a prop has multiple declarations (e.g. user re-declares `aria-label` in their own interface
+ * AND it exists in React's HTMLAttributes), we check ALL declarations. If ANY declaration is in
+ * user code (not node_modules, not .d.ts), we return that user-code path so the prop is NOT
+ * bulk-excluded.
+ */
+function getPropSourceFile(prop: ts.Symbol): string | undefined {
+  const declarations = prop.getDeclarations();
+  if (!declarations?.length) {
     return undefined;
   }
 
@@ -605,27 +621,27 @@ function getPropSourceFile(declarations: readonly ts.Declaration[]): string | un
   return declarations[0].getSourceFile().fileName;
 }
 
-function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
-    return undefined;
-  }
-
+function getParentDeclaration(
+  typescript: DocgenTypeScript,
+  prop: ts.Symbol
+): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
   // Walk up the AST from the property's parent to find the enclosing named type.
   // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
   // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = declarations[0].parent;
+  let node: ts.Node | undefined = prop.getDeclarations()?.[0]?.parent;
   while (node) {
     if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-      return {
-        name: node.name.getText(),
-        fileName: node.getSourceFile().fileName,
-      };
+      return node;
     }
     node = node.parent;
   }
 
   return undefined;
+}
+
+function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
+  const parent = getParentDeclaration(typescript, prop);
+  return parent && { name: parent.name.getText(), fileName: parent.getSourceFile().fileName };
 }
 
 function getAllDeclarationParents(
@@ -1469,101 +1485,50 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
+/**
+ * Identifies properties from declaration files or node_modules interfaces with more than
+ * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
+ * filtered to keep the manifest focused on user-defined props.
+ *
+ * Checks both `node_modules` paths AND `.d.ts` files. The `.d.ts` check catches generated type
+ * systems like Panda CSS's `styled-system/` that live outside node_modules but still inject
+ * hundreds of CSS properties. Project-local `.d.ts` with fewer than 30 props per file are
+ * unaffected.
+ */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   properties: ts.Symbol[]
 ): Set<string> {
-  const isReactTypes = (source: string) => /[\\/]@types[\\/]react[\\/]/.test(source);
-  const isDomTypes = (source: string) => /[\\/]lib\.dom\.d\.ts$/.test(source);
-  const isGeneratedStyleSource = (source: string) =>
-    /(?:^|[\\/])(?:generated[-_]css|styled[-_]system)(?:[\\/]|$)/i.test(source);
-  const getParentSymbol = (declaration: ts.Declaration) => {
-    let node: ts.Node | undefined = declaration.parent;
-    while (node) {
-      if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-        return checker.getSymbolAtLocation(node.name);
-      }
-      node = node.parent;
-    }
-  };
-  const propertyMetadata = properties.map((prop) => {
-    const declarations = prop.getDeclarations() ?? [];
-    const parentSymbols = new Set<ts.Symbol>();
-    const reactParentSymbols = new Set<ts.Symbol>();
-    for (const declaration of declarations) {
-      const symbol = getParentSymbol(declaration);
-      if (!symbol) {
-        continue;
-      }
-      parentSymbols.add(symbol);
-      if (isReactTypes(declaration.getSourceFile().fileName)) {
-        reactParentSymbols.add(symbol);
-      }
-    }
-    return {
-      prop,
-      source: getPropSourceFile(declarations),
-      parentSymbols,
-      reactParentSymbols,
-    };
-  });
-  const reactParentSymbols = new Set<ts.Symbol>();
-  for (const metadata of propertyMetadata) {
-    for (const symbol of metadata.reactParentSymbols) {
-      reactParentSymbols.add(symbol);
-    }
-  }
-  const candidates = propertyMetadata.flatMap(({ prop, source, parentSymbols }) => {
+  const bulkCandidates = properties.flatMap((prop) => {
+    const source = getPropSourceFile(prop);
     if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
       return [];
     }
-    const isReactAugmentation = Array.from(parentSymbols).some((symbol) =>
-      reactParentSymbols.has(symbol)
-    );
-    return [
-      {
-        prop,
-        source,
-        parentSymbols,
-        isReactSource: isReactTypes(source),
-        isDomSource: isDomTypes(source),
-        isReactAugmentation,
-        isGeneratedStyleSource: isGeneratedStyleSource(source),
-      },
-    ];
+    // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
+    // prop in its own file, so the interface it extends is counted alongside the file. The symbol
+    // identifies that interface: a library often names its props type like the one it wraps.
+    const parent = getParentDeclaration(typescript, prop);
+    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });
 
-  const sourceCount = new Map<string, number>();
-  const parentCount = new Map<ts.Symbol, number>();
-  for (const { source, parentSymbols } of candidates) {
-    sourceCount.set(source, (sourceCount.get(source) ?? 0) + 1);
-    for (const symbol of parentSymbols) {
-      parentCount.set(symbol, (parentCount.get(symbol) ?? 0) + 1);
+  const countBy = <Key>(keys: (Key | undefined)[]) => {
+    const counts = new Map<Key, number>();
+    for (const key of keys) {
+      if (key) {
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
     }
-  }
+    return counts;
+  };
+  const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
+  const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
+  const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
+    !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
+
   return new Set(
-    candidates
-      .filter(
-        ({
-          source,
-          parentSymbols,
-          isReactSource,
-          isDomSource,
-          isReactAugmentation,
-          isGeneratedStyleSource,
-        }) => {
-          if (!isReactSource && !isDomSource && !isReactAugmentation && !isGeneratedStyleSource) {
-            return false;
-          }
-          return (
-            sourceCount.get(source)! > LARGE_SOURCE_THRESHOLD ||
-            Array.from(parentSymbols).some(
-              (symbol) => (parentCount.get(symbol) ?? 0) > LARGE_SOURCE_THRESHOLD
-            )
-          );
-        }
-      )
+    bulkCandidates
+      .filter(({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent))
       .map(({ prop }) => prop.getName())
   );
 }

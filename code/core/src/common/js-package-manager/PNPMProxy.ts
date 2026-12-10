@@ -392,8 +392,10 @@ export class PNPMProxy extends JsPackageManager {
     try {
       const source = effects.readFileSync(path);
       // `toString()` lays the whole file out again, so it has to use the indent the file came with.
+      // YAML indents with spaces only; a tab can only come from a comment line.
+      const { type, amount } = detectIndent(source);
       const doc = parseDocument(source, {
-        toStringDefaults: { indent: detectIndent(source).amount || 2 },
+        toStringDefaults: { indent: type === 'space' ? amount : 2 },
       });
       if (doc.errors.length > 0) {
         throw doc.errors[0];

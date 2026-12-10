@@ -351,6 +351,15 @@ describe('PNPMProxy catalogs', () => {
 
       expect(writtenYaml()).toBe(FOUR_SPACE_YAML.replaceAll('^10.6.1', '^11.0.0'));
     });
+
+    it('keeps two spaces when the only deeper indentation is a tab before a comment', () => {
+      const yaml = 'catalog:\n  storybook: ^10.6.1\n\t# one\n\t# two\n\t# three\npackages: []\n';
+      vol.fromJSON({ [WORKSPACE_YAML]: yaml });
+
+      pnpmProxy.writeCatalogUpgrades(['storybook@11.0.0'], { storybook: 'catalog:' });
+
+      expect(writtenYaml()).toContain('catalog:\n  storybook: ^11.0.0\n');
+    });
   });
 
   describe('upgradeDeclaredDependency', () => {

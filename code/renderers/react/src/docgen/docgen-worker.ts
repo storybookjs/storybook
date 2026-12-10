@@ -43,11 +43,13 @@ export const createDocgenProvider = ({
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
-        return new ComponentMetaManager(
+        const manager = new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
           { keepParsedFilesOnRecycle: true, tsconfig }
         );
+        manager.startWatching();
+        return manager;
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);
         return undefined;

@@ -461,8 +461,14 @@ export class ComponentMetaManager<
   // Our own file watching layer (no Volar equivalent — we're standalone)
   // ---------------------------------------------------------------------------
 
-  startWatching(): void {
-    if (this.watching) {
+  /**
+   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. The docs are
+   * current without it, because every request compares what it reads with the disk. The watcher
+   * prepares the program before the next request and notices a changed tsconfig. `always` is for a
+   * renderer without that comparison, and for the tests of the watcher.
+   */
+  startWatching({ always = false } = {}): void {
+    if (this.watching || !(always || watchingIsCheap())) {
       return;
     }
     this.watching = true;
@@ -566,7 +572,7 @@ export class ComponentMetaManager<
     }
 
     try {
-      const watcher = watch(dir, { recursive: true }, (eventType, filename) => {
+      const watcher = watch(dir, { recursive: true, ...IGNORED }, (eventType, filename) => {
         if (!filename) {
           return;
         }
@@ -592,14 +598,16 @@ export class ComponentMetaManager<
           timeout: setTimeout(() => {
             this.pendingEvents.delete(filePath);
 
-            if (renamed) {
-              if (existsSync(filePath)) {
-                this.handleFileEvent(filePath, 'created');
+            // A file event that fails, such as one for a tsconfig that is gone, must not take the
+            // worker down: the next request compares what it reads with the disk anyway.
+            try {
+              if (renamed) {
+                this.handleFileEvent(filePath, existsSync(filePath) ? 'created' : 'deleted');
               } else {
-                this.handleFileEvent(filePath, 'deleted');
+                this.handleFileEvent(filePath, 'changed');
               }
-            } else {
-              this.handleFileEvent(filePath, 'changed');
+            } catch (err) {
+              logger.debug(`[component-meta] The file event for ${filePath} failed: ${err}`);
             }
           }, 50),
         });
@@ -676,6 +684,23 @@ export class ComponentMetaManager<
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
   }
+}
+
+// `fs.watch` leaves these folders out since Node 24.14. `@types/node` does not know the option yet.
+const IGNORED = { ignore: ['**/node_modules/**', '**/.git/**'] } as object;
+
+/**
+ * On Linux, a recursive watcher walks every folder it watches. That is cheap only when `fs.watch`
+ * can leave `node_modules` out, which Node 24.14 and Node 26 can. In this repository, with 20,000
+ * folders, the watcher costs 322 MB and 1.7 s on Node 22, and 117 MB and 0.3 s on Node 24.14. Node
+ * 25 can since 25.5, but that line has ended, so it counts as not cheap.
+ */
+export function watchingIsCheap(
+  platform: string = process.platform,
+  nodeVersion: string = process.versions.node
+): boolean {
+  const [major, minor] = nodeVersion.split('.').map(Number);
+  return platform !== 'linux' || major >= 26 || (major === 24 && minor >= 14);
 }
 
 // Adapted from:

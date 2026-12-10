@@ -173,7 +173,7 @@ describe('SvelteComponentMetaManager', () => {
       'packages/app/src/Button.svelte': `<script lang="ts">\n  import type { Props } from '#shared';\n  let { ...rest }: Props = $props();\n</script>\n`,
     });
     const componentMetaManager = new SvelteComponentMetaManager();
-    componentMetaManager.startWatching();
+    componentMetaManager.startWatching({ always: true });
     try {
       const button = join(root, 'packages/app/src/Button.svelte');
       expect(propNames(componentMetaManager, button)).toEqual(['label']);

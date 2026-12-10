@@ -141,7 +141,8 @@ export class ComponentMetaManager<
 
   /**
    * Find the tsconfigs that a batch of {@link getProjectForFiles} lookups can match before any of them
-   * runs, so the lookups agree whatever their order: a lookup only sees tsconfigs found so far. These
+   * runs, so the lookups of one batch agree whatever their order: a lookup only sees tsconfigs found so
+   * far, which is also why a story looked up alone can get another tsconfig than in a batch. These
    * are the tsconfigs above each list's first file, and above the later files of the lists whose
    * first file no tsconfig includes. The later files of the other lists stay unsearched, because
    * finding a tsconfig builds its program in a watching dev server.

@@ -59,6 +59,11 @@ export interface ComponentDoc {
   exportName: string;
   filePath: string;
   props: Record<string, PropItem>;
+  /**
+   * The props the bulk filter left out of `props`: per file, the types that declare them and how
+   * many each declares. A type without a name has none.
+   */
+  hiddenProps?: { fileName: string; types: { name?: string; count: number }[] }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1499,7 +1504,7 @@ function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   properties: ts.Symbol[]
-): Set<string> {
+) {
   const bulkCandidates = properties.flatMap((prop) => {
     const source = getPropSourceFile(prop);
     if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
@@ -1526,10 +1531,8 @@ function getBulkSourceExclusions(
   const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
-  return new Set(
-    bulkCandidates
-      .filter(({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent))
-      .map(({ prop }) => prop.getName())
+  return bulkCandidates.filter(
+    ({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent)
   );
 }
 
@@ -1676,7 +1679,19 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
+  const hidden = getBulkSourceExclusions(typescript, checker, allProperties);
+  const excluded = new Set(hidden.map(({ prop }) => prop.getName()));
+  // Sorted, because the two TypeScript APIs meet the props in a different order.
+  const hiddenProps = Array.from(
+    groupByToMap(hidden, ({ source }) => source),
+    ([fileName, inFile]) => ({
+      fileName,
+      types: Array.from(
+        groupByToMap(inFile, ({ parent }) => parent?.getName()),
+        ([name, { length: count }]) => ({ name, count })
+      ).toSorted((a, b) => b.count - a.count || (a.name ?? '').localeCompare(b.name ?? '')),
+    })
+  ).toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);
@@ -1747,6 +1762,7 @@ export function serializeComponentDoc(
     exportName,
     filePath,
     props,
+    ...(hiddenProps.length > 0 && { hiddenProps }),
   };
 }
 

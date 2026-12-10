@@ -1040,6 +1040,43 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       `);
     });
 
+    it.each([
+      [
+        'after the props it lists',
+        { label: { name: 'label', type: { name: 'string' }, required: true } },
+      ],
+      ['when it lists no props', {}],
+    ])('should say where hidden props are declared, %s', (_, props) => {
+      const result = formatComponentManifest({
+        id: 'modal',
+        name: 'Modal',
+        reactComponentMeta: {
+          props,
+          hiddenProps: [
+            {
+              fileName: 'node_modules/antd/es/modal/interface.d.ts',
+              types: [
+                { name: 'ModalProps', count: 41 },
+                { name: 'ModalCommonProps', count: 4 },
+              ],
+            },
+            { fileName: 'node_modules/library/index.d.ts', types: [{ count: 31 }] },
+          ],
+        },
+      });
+
+      expect(result).toContain(
+        [
+          'export type Props = {',
+          ...Object.keys(props).map((name) => `  ${name}: string;`),
+          '  // 76 props are not listed here. They are declared in:',
+          '  //   node_modules/antd/es/modal/interface.d.ts: ModalProps (41), ModalCommonProps (4)',
+          '  //   node_modules/library/index.d.ts: an inline type (31)',
+          '}',
+        ].join('\n')
+      );
+    });
+
     it('should prefer reactDocgen over reactDocgenTypescript when both are present', () => {
       const manifest: ComponentManifest = {
         id: 'button',

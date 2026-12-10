@@ -133,6 +133,12 @@ function relativizeComponentMetaPaths(doc: ComponentDoc): ComponentDoc {
     props: Object.fromEntries(
       Object.entries(doc.props).map(([name, prop]) => [name, relativizeProp(prop)])
     ),
+    ...(doc.hiddenProps && {
+      hiddenProps: doc.hiddenProps.map((hidden) => ({
+        ...hidden,
+        fileName: relativize(hidden.fileName),
+      })),
+    }),
   };
 }
 

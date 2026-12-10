@@ -215,8 +215,9 @@ function formatPropsSection(
   options: { title?: string; typeName?: string } = {}
 ): string[] {
   const propEntries = parsedDocgen ? Object.entries(parsedDocgen.props) : [];
+  const hiddenProps = parsedDocgen?.hiddenProps ?? [];
 
-  if (propEntries.length === 0) {
+  if (propEntries.length === 0 && hiddenProps.length === 0) {
     return [];
   }
 
@@ -257,6 +258,16 @@ function formatPropsSection(
 
     propLine += ';';
     parts.push(propLine);
+  }
+
+  if (hiddenProps.length > 0) {
+    const types = hiddenProps.flatMap((hidden) => hidden.types);
+    const total = types.reduce((sum, { count }) => sum + count, 0);
+    parts.push(`  // ${total} props are not listed here. They are declared in:`);
+    for (const { fileName, types } of hiddenProps) {
+      const names = types.map(({ name = 'an inline type', count }) => `${name} (${count})`);
+      parts.push(`  //   ${fileName}: ${names.join(', ')}`);
+    }
   }
 
   parts.push('}');

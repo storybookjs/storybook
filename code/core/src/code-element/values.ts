@@ -106,33 +106,12 @@ function number(code: string) {
   return Number.isNaN(value) ? undefined : { value };
 }
 
-const ESCAPES: Record<string, string> = {
-  n: '\n',
-  r: '\r',
-  t: '\t',
-  b: '\b',
-  f: '\f',
-  v: '\v',
-  0: '\0',
-};
-
+// A string with an escape is read as a control writes one, in double quotes with the escapes of
+// JSON; with any other escape it is code.
 function string(code: string) {
   try {
-    const value = code
-      .slice(1, -1)
-      .replace(
-        /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[^]))/g,
-        (_, point?: string, unit?: string, byte?: string, character = '') =>
-          character
-            ? // A backslash before a line break carries the string on to the next line.
-              /[\r\n\u2028\u2029]/.test(character)
-              ? ''
-              : (ESCAPES[character] ?? character)
-            : String.fromCodePoint(parseInt((point ?? unit ?? byte)!, 16))
-      );
-    return { value };
+    return { value: code.includes('\\') ? JSON.parse(code) : code.slice(1, -1) };
   } catch {
-    // `\u{…}` names no character beyond the last code point.
     return undefined;
   }
 }

@@ -31,13 +31,15 @@ export const shownLines = (capped: boolean) =>
     : {};
 
 // Why the code as it was typed does not draw the story, under the code and its tools.
-/** What stands under code that does not draw its story, naming `line` where it does not compile. */
-export const saidOf = (error: StoryCodeError, line?: number) =>
+/** What stands under `code` that does not draw its story, with the `line` it does not compile on. */
+export const saidOf = (
+  error: StoryCodeError,
+  code: string,
+  line = 'line' in error && error.line
+) =>
   'message' in error
     ? `This does not render: ${error.message}`
-    : line
-      ? `This does not compile: see line ${line}.`
-      : 'This does not compile.';
+    : `This does not compile${line && code.includes('\n') ? `: see line ${line}` : ''}.`;
 
 export const CodeError = styled.p(({ theme }) => ({
   gridColumn: '1 / -1',

@@ -146,17 +146,15 @@ export function Editor({
     }
   }, [view, capped]);
 
-  // Code of more than one line that does not compile says on which line: the renderer's, or as its
-  // editor reads it. An element closed by another name than it was opened with does not compile.
+  // Code that does not compile says on which line: the renderer's, or as its editor reads it. An
+  // element closed by another name than it was opened with does not compile either.
   const failed = misnamed !== undefined ? { compiles: false as const, line: misnamed } : error;
-  const lines = view.current?.state.doc.lines ?? 0;
   const said =
     failed &&
     saidOf(
       failed,
-      lines > 1 && 'compiles' in failed
-        ? (failed.line ?? editor.mistakeLine(view.current!))
-        : undefined
+      view.current?.state.doc.toString() ?? '',
+      'compiles' in failed && (failed.line || (view.current && editor.mistakeLine(view.current)))
     );
 
   return (

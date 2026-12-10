@@ -270,11 +270,7 @@ export const StoryCode = ({
             onCaret={onCaret}
             onEditor={(intent) => setOpened({ intent, narrow: shown !== code, wrap })}
           />
-          {error && (
-            <CodeError role="alert">
-              {saidOf(error, shown.includes('\n') && 'line' in error ? error.line : undefined)}
-            </CodeError>
-          )}
+          {error && <CodeError role="alert">{saidOf(error, shown)}</CodeError>}
         </>
       )}
       {toolCount > 0 && (

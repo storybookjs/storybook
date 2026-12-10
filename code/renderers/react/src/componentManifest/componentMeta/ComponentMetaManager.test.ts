@@ -139,9 +139,13 @@ describe('multi-project management', () => {
 
     manager = new ComponentMetaManager(typescript);
 
-    const buttonProject = manager.getProjectForFile(path.join(tempDir, 'app/Button.tsx'));
-    const cardProject = manager.getProjectForFile(path.join(tempDir, 'lib/Card.tsx'));
+    const button = path.join(tempDir, 'app/Button.tsx');
+    const card = path.join(tempDir, 'lib/Card.tsx');
+    const buttonProject = manager.getProjectForFile(button);
+    const cardProject = manager.getProjectForFile(card);
     expect(buttonProject).not.toBe(cardProject);
+    buttonProject.ensureFiles([button]);
+    cardProject.ensureFiles([card]);
 
     const sharedPath = path.join(tempDir, 'shared.ts');
     const fromButton = buttonProject.getSourceFile(sharedPath);

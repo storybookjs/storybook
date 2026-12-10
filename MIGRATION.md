@@ -1,5 +1,7 @@
 <h1>Migration</h1>
 
+- [From version 11.0.3 to 11.0.4](#from-version-1103-to-1104)
+  - [Server-side docgen builds its TypeScript program from the stories](#server-side-docgen-builds-its-typescript-program-from-the-stories)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -650,6 +652,32 @@
   - [Webpack upgrade](#webpack-upgrade)
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
+
+## From version 11.0.3 to 11.0.4
+
+### Server-side docgen builds its TypeScript program from the stories
+
+A prop can be missing from Controls and the docs, or its type can fall back, when a `declare module` or `declare global` sits in a `.ts` file that neither a story nor your preview file imports. To get it back, do one of these:
+
+- Import the file in your preview file. When it must not run in Storybook, such as an app's entry file, a type-only import is enough: `import type {} from '../src/main';`.
+- Move the declaration to a `.d.ts` file that the tsconfig includes.
+- Set [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig) to `'full'`:
+
+  ```ts
+  // .storybook/main.ts
+  typescript: {
+    docgenTsconfig: 'full',
+  },
+  ```
+
+A component that no tsconfig includes can also lose its tsconfig, and with it the imports that resolve through `paths`. That happens when only files such as app code import it, and none of the tsconfig's stories. For React, the same goes for a story that no tsconfig includes. Add the folder to the `include` of the tsconfig.
+
+This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` of each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+
+This is the new default value of `typescript.docgenTsconfig`, `'auto'`, for React, Angular, Vue and Svelte. With `'full'`, the program is built from every file of the tsconfig as before, now with the preview file as well. Two renderers differ:
+
+- Svelte used to build the program from every `.svelte` file of the tsconfig. It now follows the rule above.
+- Web Components build the program from the files each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'`. Import the file from a story, or move the declaration to a `.d.ts` file.
 
 ## From version 10.x to 11.0.0
 

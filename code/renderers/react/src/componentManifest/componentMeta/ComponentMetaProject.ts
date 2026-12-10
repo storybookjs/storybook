@@ -204,7 +204,7 @@ export class ComponentMetaProject
     const allFiles = entries.flatMap((entry) =>
       entry.component?.path ? [entry.storyPath, entry.component.path] : [entry.storyPath]
     );
-    this.files.ensureFiles(allFiles);
+    this.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
 
     let program = this.service.getProgram();

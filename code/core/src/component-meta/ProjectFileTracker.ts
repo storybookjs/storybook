@@ -1,7 +1,9 @@
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
-import type { FileChange, ProjectFileSystem } from './types.ts';
+import type { FileChange, ProjectCommandLine, ProjectFileSystem } from './types.ts';
 
 export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snapshot | undefined]>;
+
+type RootedFiles = Pick<ProjectCommandLine, 'fileNames' | 'rootFileNames'>;
 
 /** Normalize program file paths and drop node_modules, for the manager's directory watching. */
 export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
@@ -17,10 +19,10 @@ export class ProjectFileTracker<Snapshot> {
 
   constructor(
     private readonly fs: ProjectFileSystem,
-    private readonly commandLine: { fileNames: string[] },
+    private readonly commandLine: RootedFiles,
     private readonly snapshots: FileSnapshotCache<Snapshot>,
     private readonly createSnapshot: (text: string) => Snapshot,
-    private readonly getCommandLineFn?: () => { fileNames: string[] }
+    private readonly getCommandLineFn?: () => RootedFiles
   ) {}
 
   getProjectVersion(): string {
@@ -30,7 +32,11 @@ export class ProjectFileTracker<Snapshot> {
 
   getScriptFileNames(): string[] {
     this.checkRootFilesUpdate();
-    return this.commandLine.fileNames;
+    return this.roots();
+  }
+
+  private roots(): string[] {
+    return this.commandLine.rootFileNames ?? this.commandLine.fileNames;
   }
 
   getScriptVersion(fileName: string): string {
@@ -67,15 +73,10 @@ export class ProjectFileTracker<Snapshot> {
    * projectVersion once for the whole batch to avoid repeated program rebuilds.
    */
   ensureFiles(fileNames: string[]): void {
-    let added = false;
-    for (const fileName of fileNames) {
-      const normalized = slash(fileName);
-      if (!this.commandLine.fileNames.includes(normalized)) {
-        this.commandLine.fileNames.push(normalized);
-        added = true;
-      }
-    }
-    if (added) {
+    const roots = this.roots();
+    const missing = fileNames.map(slash).filter((fileName) => !roots.includes(fileName));
+    if (missing.length > 0) {
+      roots.push(...missing);
       this.projectVersion++;
     }
   }
@@ -149,9 +150,11 @@ export class ProjectFileTracker<Snapshot> {
     if (!this.getCommandLineFn) {
       return;
     }
-    const newFileNames = this.getCommandLineFn().fileNames.map(slash);
+    const { fileNames, rootFileNames } = this.getCommandLineFn();
+    const newFileNames = fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
+      this.commandLine.rootFileNames = rootFileNames?.map(slash);
       this.projectVersion++;
     }
   }

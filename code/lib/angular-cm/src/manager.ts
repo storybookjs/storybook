@@ -1,5 +1,6 @@
 import {
   ComponentMetaManager,
+  type DocgenProgramOptions,
   type ProjectCommandLine,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
@@ -91,7 +92,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
   ManagedProject,
   ProjectCommandLine
 > {
-  constructor(typescript: LoadedDocgenTypeScript, tsconfig?: string) {
+  constructor(typescript: LoadedDocgenTypeScript, options?: DocgenProgramOptions) {
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
       compiler: createCompilerApiBackend,
       native: (modules) =>
@@ -102,7 +103,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
           moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
         }),
     });
-    super(fileSystem, factory, { docgenTsconfig: tsconfig });
+    super(fileSystem, factory, options);
   }
 
   /**

@@ -1,3 +1,4 @@
+import { once } from 'storybook/internal/node-logger';
 import type { DocgenError } from 'storybook/internal/types';
 
 import { mkdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -544,4 +545,39 @@ describe('SourceManager', () => {
       { timeout: 5000, interval: 100 }
     );
   });
+});
+
+describe('SourceManager program rooted on the stories', () => {
+  it.each([undefined, 'path'])(
+    'with docgenTsconfig %s, sees a global type from a .d.ts file nothing imports',
+    async (value) => {
+      file(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: { allowJs: true, module: 'ESNext', moduleResolution: 'Bundler' },
+          include: ['**/*.ts'],
+        })
+      );
+      file('globals.d.ts', 'declare function globalValue(): string;');
+      file(
+        'typed-card.ts',
+        "export class TypedCard extends HTMLElement { value = globalValue(); }\ncustomElements.define('typed-card', TypedCard);"
+      );
+      const manager = new SourceManager(
+        typescript,
+        generator,
+        undefined,
+        value && join(temp.name, 'tsconfig.json')
+      );
+      managers.push(manager);
+      const found = await manager.find('typed-card', {
+        storyFilePath: story('typed-card', "import './typed-card.ts';"),
+      });
+      const member = hasDeclaration(found)
+        ? found.declaration.members?.find(({ name }) => name === 'value')
+        : undefined;
+
+      expect(member && 'type' in member ? member.type?.text : undefined).toBe('string');
+    }
+  );
 });

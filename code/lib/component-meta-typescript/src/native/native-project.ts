@@ -46,7 +46,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     readonly configFileName: string | undefined,
     private readonly getCommandLineFn?: () => NativeCommandLine
   ) {
-    this.rootFiles = new Set(commandLine.fileNames);
+    this.rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -161,7 +161,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     let rootFiles = this.rootFiles;
     if ((created.length > 0 || deleted.length > 0) && this.getCommandLineFn) {
       commandLine = this.getCommandLineFn();
-      rootFiles = new Set([...this.rootFiles, ...commandLine.fileNames]);
+      rootFiles = new Set([
+        ...this.rootFiles,
+        ...(commandLine.rootFileNames ?? commandLine.fileNames),
+      ]);
       for (const fileName of deleted) {
         rootFiles.delete(fileName);
       }

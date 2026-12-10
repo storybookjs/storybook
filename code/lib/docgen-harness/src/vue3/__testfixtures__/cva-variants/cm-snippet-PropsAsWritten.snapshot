@@ -1,0 +1,3 @@
+<template>
+  <CvaVariants class="shadow" inset size="lg" variant="outline" />
+</template>

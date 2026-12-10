@@ -56,8 +56,9 @@ export interface TemplateRenderConfig {
   /**
    * What the snippet leaves out of a story whose template it still shows, as that template names
    * no args: a `setup` it cannot read, components the story makes, what the render does first.
+   * Each is a bare clause, which {@link incompleteWarning} says.
    */
-  incomplete?: string;
+  incomplete?: string[];
 }
 
 export type TemplateRenderResolution =
@@ -200,9 +201,7 @@ export function readTemplateRenderConfig(
     if (!alone) {
       return { kind: 'bail', warning: RENDER_STATEMENTS_WARNING };
     }
-    incomplete.push(
-      RENDER_STATEMENTS_WARNING.replace(/^No static snippet:/, 'Incomplete snippet:')
-    );
+    incomplete.push(RENDER_STATEMENTS);
   }
 
   let setup: ForwardableSetup | undefined;
@@ -223,7 +222,7 @@ export function readTemplateRenderConfig(
       if (!alone || !isFunctionExpression(setupFn) || !objectReturnedLast(setupFn)) {
         return resolution;
       }
-      incomplete.push(resolution.warning.replace(/^No static snippet:/, 'Incomplete snippet:'));
+      incomplete.push(resolution.warning.slice(NO_SNIPPET.length));
     } else {
       setup = resolution.setup;
     }
@@ -239,7 +238,7 @@ export function readTemplateRenderConfig(
   }
   if (read.made.length > 0) {
     const list = read.made.map((name) => `\`${name}\``).join(', ');
-    incomplete.push(`Incomplete snippet: it does not import ${list}, which the story makes.`);
+    incomplete.push(`it does not import ${list}, which the story makes.`);
   }
 
   return {
@@ -248,15 +247,7 @@ export function readTemplateRenderConfig(
       template,
       componentImports: read.imports,
       setup,
-      ...(incomplete.length > 0 && {
-        incomplete: `Incomplete snippet: ${incomplete
-          .map((reason, index) =>
-            reason.replace(/^Incomplete snippet: (.)/, (_, first) =>
-              index === 0 ? first : first.toUpperCase()
-            )
-          )
-          .join(' ')}`,
-      }),
+      ...(incomplete.length > 0 && { incomplete }),
     },
   };
 }
@@ -287,8 +278,19 @@ export function objectReturnedLast(
   return returned?.type === 'ObjectExpression' ? returned : undefined;
 }
 
-const RENDER_STATEMENTS_WARNING =
-  'No static snippet: the `render` function runs statements before it returns its template.';
+const NO_SNIPPET = 'No static snippet: ';
+const RENDER_STATEMENTS = 'the `render` function runs statements before it returns its template.';
+const RENDER_STATEMENTS_WARNING = NO_SNIPPET + RENDER_STATEMENTS;
+
+const asSentence = (clause: string) => clause[0].toUpperCase() + clause.slice(1);
+/** What a snippet leaves out, said once: its reasons, bare clauses, after the warning `said` first. */
+export const incompleteWarning = (reasons: readonly string[], said?: string) =>
+  reasons.length === 0
+    ? said
+    : [
+        said ?? `Incomplete snippet: ${reasons[0]}`,
+        ...(said ? reasons : reasons.slice(1)).map(asSentence),
+      ].join(' ');
 
 // Whether a template may read the story's args, by their name or the render's parameter.
 const namesArgs = (template: string, argsParam = ARGS_NAME) =>

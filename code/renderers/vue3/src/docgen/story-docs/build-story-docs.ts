@@ -59,6 +59,7 @@ import { printH } from './print-h/print-h.ts';
 import { createRenderContext } from '../shared/render-primitives.ts';
 import type { VueHolePlace } from '../../snippet-values.ts';
 import {
+  incompleteWarning,
   objectReturnedLast,
   readTemplateRenderConfig,
   transformTemplate,
@@ -123,7 +124,7 @@ type StaticStoryRenderer =
       componentImports: TemplateRenderConfig['componentImports'];
       template: string;
       setup?: ForwardableSetup;
-      incomplete?: string;
+      incomplete?: string[];
     };
 type StorySnippetResult = Pick<Required<PrintedStoryDoc>, 'snippet' | 'markupRange'>;
 type StaticStoryArgs = {
@@ -403,6 +404,10 @@ function enrichStoryDoc(
   const marks = createHoleMarks<VueHolePlace>([rendered.snippet]);
   const printed = print(marks)?.snippet;
   const holes = printed === undefined ? undefined : marks.toTemplate(printed);
+  const warning = incompleteWarning(
+    renderer.kind === 'template' ? (renderer.incomplete ?? []) : [],
+    unresolvedWarning(unresolved)
+  );
 
   return {
     ...storyDoc,
@@ -412,25 +417,9 @@ function enrichStoryDoc(
     ...(holes && {
       template: withHoleSpace(laidOut(holes), (hole) => hole.kind === 'attr'),
     }),
-    ...withWarnings(
-      unresolved.length > 0 ? unresolvedWarning(unresolved) : undefined,
-      renderer.kind === 'template' ? renderer.incomplete : undefined
-    ),
+    ...(warning && { warning }),
   };
 }
-
-// The warnings of an incomplete snippet, each of which says so, say it once.
-const withWarnings = (...warnings: (string | undefined)[]) => {
-  const warning = warnings
-    .filter(Boolean)
-    .map((reason, index) =>
-      index > 0
-        ? reason!.replace(/^Incomplete snippet: (.)/, (_, first: string) => first.toUpperCase())
-        : reason
-    )
-    .join(' ');
-  return warning ? { warning } : {};
-};
 
 // The template with each hole laid out on its line. A hole that prints nothing on a line of its
 // own, which the snippet leaves blank, takes that line's indent as its `space`, and a `slots` hole

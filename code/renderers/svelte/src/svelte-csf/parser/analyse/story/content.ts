@@ -1,5 +1,3 @@
-import { dedent } from 'ts-dedent';
-
 import {
   getDefineMetaComponentName,
   getDefineMetaComponentValue,
@@ -38,7 +36,7 @@ export function getStoryContentRawCode(params: Params): string {
     });
 
     if (storyAttributTemplateSnippetBlock) {
-      return getSnippetBlockBodyRawCode(originalCode, storyAttributTemplateSnippetBlock);
+      return markupOf(originalCode, storyAttributTemplateSnippetBlock.body.nodes);
     }
 
     // defineMeta({ render: snippet })
@@ -48,7 +46,7 @@ export function getStoryContentRawCode(params: Params): string {
     });
 
     if (metaRenderSnippetBlock) {
-      return getSnippetBlockBodyRawCode(originalCode, metaRenderSnippetBlock);
+      return markupOf(originalCode, metaRenderSnippetBlock.body.nodes);
     }
 
     // <Story /> with no template and no meta render
@@ -65,20 +63,17 @@ export function getStoryContentRawCode(params: Params): string {
   const storyChildrenSnippetBlock = extractStoryTemplateSnippetBlock(component);
 
   if (storyChildrenSnippetBlock) {
-    return getSnippetBlockBodyRawCode(originalCode, storyChildrenSnippetBlock);
+    return markupOf(originalCode, storyChildrenSnippetBlock.body.nodes);
   }
 
   // <Story asChild>...</Story>
   const asChild =
     params.asChild ?? extractStoryAttributesNodes({ component, attributes: ['asChild'] }).asChild;
 
-  const { fragment } = component;
-  const firstNode = fragment.nodes[0];
-  const lastNode = fragment.nodes[fragment.nodes.length - 1];
-  const rawCode = dedent(originalCode.slice(firstNode.start, lastNode.end)).trim();
+  const children = component.fragment.nodes;
 
   if (asChild) {
-    return rawCode;
+    return markupOf(originalCode, children);
   }
 
   // <Story>...</Story>, where the content becomes the children of the meta component
@@ -90,22 +85,63 @@ export function getStoryContentRawCode(params: Params): string {
   // If there's no component defined in defineMeta, return the raw code directly
   // This handles static templates without a component wrapper
   if (!defineMetaComponentValue) {
-    return rawCode;
+    return markupOf(originalCode, children);
   }
 
   const componentName = getDefineMetaComponentName(defineMetaComponentValue);
 
-  return dedent(`<${componentName} {...args}>
-    ${rawCode}
-  </${componentName}>`).trim();
+  return `<${componentName} {...args}>\n${markupOf(originalCode, children, '  ')}\n</${componentName}>`;
 }
 
-function getSnippetBlockBodyRawCode(originalCode: string, node: SvelteAST.SnippetBlock) {
-  const { body } = node;
-  const { nodes } = body;
-  const firstNode = nodes[0];
-  const lastNode = nodes[nodes.length - 1];
-  const rawCode = originalCode.slice(firstNode.start, lastNode.end);
+type AstNode = { type?: string; name?: string; start: number; end: number; value?: unknown };
 
-  return dedent(rawCode).trim();
+// The markup of `nodes` without the indentation its lines share, each line after `indent`. A line
+// that starts inside a string, the text of an attribute or of a `<pre>` keeps its own: its spaces
+// are part of that value.
+function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], indent = '') {
+  const values: AstNode[] = [];
+  const seen = new Set<object>();
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== 'object' || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    const node = value as AstNode;
+    if (
+      node.type === 'TemplateElement' ||
+      (node.type === 'Literal' && typeof node.value === 'string')
+    ) {
+      values.push(node);
+    } else if (node.type === 'Attribute' && Array.isArray(node.value)) {
+      values.push(...(node.value as AstNode[]).filter(({ type }) => type === 'Text'));
+    } else if (node.type === 'RegularElement' && /^(pre|textarea)$/.test(node.name!)) {
+      values.push(...(node as unknown as SvelteAST.RegularElement).fragment.nodes);
+    }
+    Object.values(value).forEach(walk);
+  };
+  walk(nodes);
+
+  let at = nodes[0].start;
+  const lines = originalCode
+    .slice(at, nodes[nodes.length - 1].end)
+    .split('\n')
+    .map((text) => {
+      // A value's `end` can be its closing quote or `${`, which a line can start with.
+      const kept = values.some(({ start, end }) => start < at && at <= end);
+      at += text.length + 1;
+      return { text, kept };
+    });
+  // The first line starts where the markup does, as on the line of `<Story>`, so has no indentation.
+  const shared = Math.min(
+    ...lines
+      .slice(1)
+      .filter(({ text, kept }) => !kept && text.trim())
+      .map(({ text }) => text.length - text.trimStart().length)
+  );
+  return lines
+    .map(({ text, kept }, index) =>
+      kept ? text : text.trim() ? indent + (index ? text.slice(shared) : text.trimStart()) : ''
+    )
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '');
 }

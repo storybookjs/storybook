@@ -106,11 +106,17 @@ function number(code: string) {
   return Number.isNaN(value) ? undefined : { value };
 }
 
-// A string with an escape is read as a control writes one, in double quotes with the escapes of
-// JSON; with any other escape it is code.
+// A string in either quotes is read as JSON reads it, once its quotes and raw characters are
+// JSON's: the escapes the printers write, which JSON shares with JavaScript. A string with any
+// other escape, such as `\x41` or a line continuation, is code.
 function string(code: string) {
+  const json = code
+    .slice(1, -1)
+    .replace(/\\[^]|["\u0000-\u001f]/g, (match) =>
+      match === "\\'" ? "'" : match.length === 2 ? match : JSON.stringify(match).slice(1, -1)
+    );
   try {
-    return { value: code.includes('\\') ? JSON.parse(code) : code.slice(1, -1) };
+    return { value: JSON.parse(`"${json}"`) };
   } catch {
     return undefined;
   }

@@ -106,7 +106,7 @@ describe('what a tag gives', () => {
     expect(element(`<A| a="x &amp; y" b='say "hi"' c={'it\\'s'} d="&eacute;" />`)?.props).toEqual({
       a: { value: 'x & y' },
       b: { value: 'say "hi"' },
-      c: { code: `'it\\'s'` },
+      c: { value: "it's" },
       d: { code: '&eacute;' },
     });
   });

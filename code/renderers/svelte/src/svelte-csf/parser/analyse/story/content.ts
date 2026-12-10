@@ -36,7 +36,7 @@ export function getStoryContentRawCode(params: Params): string {
     });
 
     if (storyAttributTemplateSnippetBlock) {
-      return getSnippetBlockBodyRawCode(originalCode, storyAttributTemplateSnippetBlock);
+      return markupOf(originalCode, storyAttributTemplateSnippetBlock.body.nodes);
     }
 
     // defineMeta({ render: snippet })
@@ -46,7 +46,7 @@ export function getStoryContentRawCode(params: Params): string {
     });
 
     if (metaRenderSnippetBlock) {
-      return getSnippetBlockBodyRawCode(originalCode, metaRenderSnippetBlock);
+      return markupOf(originalCode, metaRenderSnippetBlock.body.nodes);
     }
 
     // <Story /> with no template and no meta render
@@ -63,7 +63,7 @@ export function getStoryContentRawCode(params: Params): string {
   const storyChildrenSnippetBlock = extractStoryTemplateSnippetBlock(component);
 
   if (storyChildrenSnippetBlock) {
-    return getSnippetBlockBodyRawCode(originalCode, storyChildrenSnippetBlock);
+    return markupOf(originalCode, storyChildrenSnippetBlock.body.nodes);
   }
 
   // <Story asChild>...</Story>
@@ -93,15 +93,11 @@ export function getStoryContentRawCode(params: Params): string {
   return `<${componentName} {...args}>\n${markupOf(originalCode, children, '  ')}\n</${componentName}>`;
 }
 
-function getSnippetBlockBodyRawCode(originalCode: string, node: SvelteAST.SnippetBlock) {
-  return markupOf(originalCode, node.body.nodes);
-}
-
-type AstNode = { type?: string; start: number; end: number; value?: unknown };
+type AstNode = { type?: string; name?: string; start: number; end: number; value?: unknown };
 
 // The markup of `nodes` without the indentation its lines share, each line after `indent`. A line
-// that starts inside a string or the text of an attribute keeps its own: its spaces are part of
-// that value.
+// that starts inside a string, the text of an attribute or of a `<pre>` keeps its own: its spaces
+// are part of that value.
 function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], indent = '') {
   const values: AstNode[] = [];
   const seen = new Set<object>();
@@ -118,6 +114,8 @@ function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], inde
       values.push(node);
     } else if (node.type === 'Attribute' && Array.isArray(node.value)) {
       values.push(...(node.value as AstNode[]).filter(({ type }) => type === 'Text'));
+    } else if (node.type === 'RegularElement' && /^(pre|textarea)$/.test(node.name!)) {
+      values.push(...(node as unknown as SvelteAST.RegularElement).fragment.nodes);
     }
     Object.values(value).forEach(walk);
   };
@@ -128,7 +126,8 @@ function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], inde
     .slice(at, nodes[nodes.length - 1].end)
     .split('\n')
     .map((text) => {
-      const kept = values.some(({ start, end }) => start < at && at < end);
+      // A value's `end` can be its closing quote or `${`, which a line can start with.
+      const kept = values.some(({ start, end }) => start < at && at <= end);
       at += text.length + 1;
       return { text, kept };
     });

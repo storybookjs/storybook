@@ -317,6 +317,33 @@ describe(getStoryContentRawCode.name, () => {
       expect(rawSource).toBe('<Card {...args}>\n  <Code value={`Error\n    at one`} />\n</Card>');
     });
 
+    it('keeps a string whose closing quote starts a line, and the text of a `<pre>`', async () => {
+      const code = [
+        '<script module>',
+        '\timport { defineMeta } from "@storybook/svelte";',
+        '\timport Card from "./Card.svelte";',
+        '\tconst { Story } = defineMeta({ component: Card });',
+        '</script>',
+        '',
+        '<Story name="Default" asChild>',
+        '\t<Code value={`a',
+        '`} />',
+        '\t<pre>',
+        '    kept',
+        '\t</pre>',
+        '</Story>',
+      ].join('\n');
+      const ast = getSvelteAST({ code });
+      const svelteASTNodes = await extractSvelteASTNodes({ ast });
+      const component = svelteASTNodes.storyComponents[0].component;
+      const rawSource = getStoryContentRawCode({
+        nodes: { component, svelte: svelteASTNodes },
+        originalCode: code,
+      });
+
+      expect(rawSource).toBe('<Code value={`a\n`} />\n<pre>\n    kept\n\t</pre>');
+    });
+
     it('wraps the static children in the meta component', async () => {
       const code = `
         <script module>

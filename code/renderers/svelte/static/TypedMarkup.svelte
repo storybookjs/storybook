@@ -2,7 +2,7 @@
   // A value of the markup, in a signal of its own: an edit re-runs only what reads a value it
   // changed, so a child keeps what it made of the others, such as the item it opened itself.
   // The props a component is given as values have a signal each, and one for which there are.
-  class Hole {
+  class Cell {
     value = $state.raw();
     record = $state({});
   }
@@ -18,7 +18,7 @@
   const fill = () =>
     untrack(() =>
       holes.forEach((hole, index) => {
-        const cell = (cells[index] ??= new Hole());
+        const cell = (cells[index] ??= new Cell());
         if ('props' in hole) {
           const { record } = cell;
           for (const key of Object.keys(record)) {
@@ -26,14 +26,9 @@
               delete record[key];
             }
           }
-          for (const [key, prop] of Object.entries(hole.props)) {
-            if (!Object.is(record[key], prop)) {
-              record[key] = prop;
-            }
-          }
-          if (cell.value !== record) {
-            cell.value = record;
-          }
+          // A signal tells only of a value that changed.
+          Object.assign(record, hole.props);
+          cell.value = record;
         } else if (
           typeof hole.value === 'object' && hole.value
             ? JSON.stringify(hole.value) !== JSON.stringify(cell.value)

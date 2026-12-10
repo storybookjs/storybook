@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import type { StoryCodeError } from 'storybook/internal/core-events';
 import type { StrictArgTypes } from 'storybook/internal/types';
 
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
@@ -670,16 +671,26 @@ export const RefusesDroppedText: Story = {
   },
 };
 
-/** Why the code as it was typed does not draw the story stands under it. */
+/** Why the code as it was typed does not draw the story stands under it, without a line for one. */
 export const WithError: Story = {
   args: {
     code: '<Button label= />',
     onChange: fn(),
     onReset: fn(),
-    error: 'This does not compile.',
+    error: { compiles: false, line: 1 },
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(/^This does not compile\.$/);
+  },
+};
+
+/** Under code of more than one line stands the line its renderer says it does not compile on. */
+export const SaysTheLineTheRendererNames: Story = {
+  args: { code: '<div>\n  <Button label= />\n</div>', error: { compiles: false, line: 2 } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This does not compile: see line 2.'
+    );
   },
 };
 
@@ -687,10 +698,8 @@ export const WithError: Story = {
 export const SaysTheLineThatDoesNotCompile: Story = {
   args: { code: '<div>\n  <Button label= />\n</div>' },
   render: function Render(args) {
-    const [error, setError] = React.useState<string>();
-    return (
-      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
-    );
+    const [error, setError] = React.useState<StoryCodeError>();
+    return <StoryCode {...args} onChange={() => setError({ compiles: false })} error={error} />;
   },
   play: async ({ canvas, canvasElement }) => {
     const editor = await editorOf(canvasElement);
@@ -759,10 +768,8 @@ export const SaysATagClosedByAnotherName: Story = {
 export const SaysTheLineOfWhatIsMissing: Story = {
   args: { code: '<div>\n  <Button>\n    <ArrowUpIcon />\n  </Button>\n</div>' },
   render: function Render(args) {
-    const [error, setError] = React.useState<string>();
-    return (
-      <StoryCode {...args} onChange={() => setError('This does not compile.')} error={error} />
-    );
+    const [error, setError] = React.useState<StoryCodeError>();
+    return <StoryCode {...args} onChange={() => setError({ compiles: false })} error={error} />;
   },
   play: async ({ canvas, canvasElement }) => {
     const editor = await editorOf(canvasElement);
@@ -1094,7 +1101,7 @@ export const KeepsTheCaretInView: Story = {
 
 /** The tools stay over the code's corner, also with an error under it. */
 export const ToolsOverTheCodeWithAnError: Story = {
-  args: { code: '<Button />', onReset: fn(), error: 'This does not compile.' },
+  args: { code: '<Button />', onReset: fn(), error: { compiles: false } },
   play: async ({ canvas, canvasElement }) => {
     const code = shownOf(canvasElement).getBoundingClientRect();
     const tools = canvas.getByRole('group', { name: 'Code tools' }).getBoundingClientRect();

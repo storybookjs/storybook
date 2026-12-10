@@ -65,6 +65,7 @@ const draw = async (render: ArgsStoryFn<ReactRenderer>, args = { label: 'Hello' 
       showMain: () => {},
       showException,
       forceRemount: false,
+      ...(render !== fileRender && { typedRender: { onError } }),
     } as unknown as RenderContext<ReactRenderer>,
     canvas
   );

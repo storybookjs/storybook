@@ -39,8 +39,11 @@ export function processCSFFile<TRenderer extends Renderer>(
   title: ComponentTitle
 ): CSFFile<TRenderer> {
   const { default: defaultExport, __namedExportsOrder, ...namedExports } = moduleExports;
-  // What the builder handed out of the file's names, which it puts beside the file's exports.
-  const moduleScope = globalThis.__STORYBOOK_MODULE_SCOPES__?.[importPath];
+  // What the builder handed out of the file's names, which it puts beside the file's exports. Read
+  // once, at the first call: a binding the file reassigns after that keeps its value of then.
+  const handedOut = globalThis.__STORYBOOK_MODULE_SCOPES__?.[importPath];
+  let scope: Record<string, unknown> | undefined;
+  const moduleScope = handedOut && (() => (scope ??= handedOut()));
 
   const factoryStory = Object.values(namedExports).find((it) => isStory<TRenderer>(it));
   if (factoryStory) {

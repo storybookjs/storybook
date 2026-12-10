@@ -294,6 +294,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           return this.callbacks.showException(error);
         },
         forceRemount: forceRemount || this.notYetRendered,
+        typedRender: this.store.getRenderFromCode(story),
         storyContext: context,
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,

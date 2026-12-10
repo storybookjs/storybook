@@ -1,3 +1,5 @@
+import type { StoryCodeError } from 'storybook/internal/core-events';
+
 import { styled } from 'storybook/theming/emotion';
 
 export const CODE_INSET = 16;
@@ -27,6 +29,16 @@ export const shownLines = (capped: boolean) =>
   capped
     ? { maxHeight: 2 * CODE_INSET + SHOWN_LINES * LINE_HEIGHT, overflowY: 'auto' as const }
     : {};
+
+/** What stands under `code` that does not draw its story, with the `line` it does not compile on. */
+export const saidOf = (
+  error: StoryCodeError,
+  code: string,
+  line = 'line' in error && error.line
+) =>
+  'message' in error
+    ? `This does not render: ${error.message}`
+    : `This does not compile${line && code.includes('\n') ? `: see line ${line}` : ''}.`;
 
 // Why the code as it was typed does not draw the story, under the code and its tools.
 export const CodeError = styled.p(({ theme }) => ({

@@ -989,13 +989,15 @@ Angular projects that start Storybook through the `start-storybook` builder of `
 
 ### `viewport.defaultViewport` parameter and `responsiveViewport` removed
 
-Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead:
+Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead, as `initialGlobals` in the preview and as `globals` in a meta or story:
 
 ```diff
 // .storybook/preview.ts
 export default {
--  viewport: {
--    defaultViewport: 'mobile1',
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
 -  },
 +  initialGlobals: {
 +    viewport: {
@@ -1004,6 +1006,24 @@ export default {
 +  },
 };
 ```
+
+```diff
+// Button.stories.ts
+export const Mobile = {
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
+-  },
++  globals: {
++    viewport: {
++      value: 'mobile1',
++    },
++  },
+};
+```
+
+The `viewport-default-viewport` automigration moves it in your preview and story files when you upgrade, or when you run `npx storybook automigrate viewport-default-viewport`.
 
 `parameters.viewport.viewports` and `parameters.viewport.options`, which define the available viewports, remain unchanged.
 

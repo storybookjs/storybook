@@ -46,7 +46,6 @@ import { IndexingError, MultipleIndexingError } from './IndexingError.ts';
 import { autoName } from './autoName.ts';
 import { type MdxAnalysisResult, analyzeMdx } from './analyze-mdx.ts';
 import { type IndexStatsSummary, addStats } from './summarizeStats.ts';
-import { warnOnLegacyViewport } from './warnOnLegacyViewport.ts';
 
 // Extended type to keep track of the csf meta id so we know the component id when resolving docs
 type StoryIndexEntryWithExtra = StoryIndexEntry & {
@@ -909,7 +908,6 @@ export class StoryIndexGenerator {
     if (preview) {
       try {
         const projectAnnotations = loadConfig(preview.code, preview.path).parse();
-        warnOnLegacyViewport([projectAnnotations], preview.path);
         const tags =
           projectAnnotations.inspect(['tags']).kind === 'value'
             ? projectAnnotations.getValue(['tags'])

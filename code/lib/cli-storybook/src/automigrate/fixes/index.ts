@@ -31,6 +31,7 @@ import {
 } from './typescript-dependency.ts';
 import { typescript7ReactDocgen } from './typescript-7-react-docgen.ts';
 import { upgradeStorybookRelatedDependencies } from './upgrade-storybook-related-dependencies.ts';
+import { viewportDefaultViewport } from './viewport-default-viewport.ts';
 import { vitestSetupFile } from './vitest-setup-file.ts';
 import { wrapGetAbsolutePath } from './wrap-getAbsolutePath.ts';
 
@@ -41,6 +42,7 @@ export const allFixes: Fix[] = [
   upgradeStorybookRelatedDependencies,
   vitestSetupFile,
   componentSubtitle,
+  viewportDefaultViewport,
   argtypesDefaultValue,
   globaltypesDefaultValue,
   rnOndeviceAddonsToDeviceAddons,

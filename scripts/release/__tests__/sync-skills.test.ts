@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { x } from 'tinyexec';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { syncSkills } from '../sync-skills.ts';
+import { DIRECTORIES, syncSkills } from '../sync-skills.ts';
 
 let dir: string;
 
@@ -60,4 +60,28 @@ it.skipIf(process.platform === 'win32')('syncs the skills and the plugin folders
   expect((await git(['rev-parse', 'main'], repoUrl)).stdout).toBe(
     (await git(['rev-parse', 'v1.2.3'], repoUrl)).stdout
   );
+});
+
+// The files of the Claude plugin package that are for its development and stay in this repository.
+const CLAUDE_PLUGIN_DEV_ONLY = [
+  'LOCAL_DEVELOPMENT.md',
+  'codex-skill.test.ts',
+  'package.json',
+  'plugin.test.ts',
+  'project.json',
+  'scripts',
+  'vitest.config.ts',
+];
+
+it('ships every file of the Claude plugin that is not for its development', async () => {
+  const { from, paths = [] } = DIRECTORIES.find(({ to }) => to === 'plugins/claude')!;
+  const { stdout } = await git(
+    ['ls-tree', '--full-tree', '--name-only', `HEAD:${from}`],
+    import.meta.dirname
+  );
+
+  expect(
+    stdout.trim().split('\n').sort(),
+    'Add the new file to `paths` in sync-skills.ts so the plugin ships with it, or to CLAUDE_PLUGIN_DEV_ONLY.'
+  ).toEqual([...paths, ...CLAUDE_PLUGIN_DEV_ONLY].sort());
 });

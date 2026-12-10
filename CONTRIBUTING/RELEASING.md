@@ -244,7 +244,7 @@ Step 8 runs [`scripts/release/sync-skills.ts`](../scripts/release/sync-skills.ts
 
 1. Clones `storybookjs/skills`: `next` for a prerelease, `main` for a release.
 2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill in `skills/`.
-3. Replaces `plugins/claude/` with the `.claude-plugin/`, `assets/` and `skills/` directories and the `README.md` of [`code/lib/claude-plugin/`](../code/lib/claude-plugin/), and `plugins/codex/` with [`code/lib/codex-plugin/plugins/storybook/`](../code/lib/codex-plugin/plugins/storybook/), both at the same tag. A new top-level file or directory of the Claude plugin needs an entry in the script before it ships.
+3. Replaces `plugins/claude/` with the `.claude-plugin/`, `assets/` and `skills/` directories and the `README.md` of [`code/lib/claude-plugin/`](../code/lib/claude-plugin/), and `plugins/codex/` with [`code/lib/codex-plugin/plugins/storybook/`](../code/lib/codex-plugin/plugins/storybook/), both at the same tag. A test fails when the Claude plugin gets a new top-level file or directory that the script does not copy.
 4. Commits only when something changed.
 5. Tags the branch head `v<version>` and pushes branch and tag together.
 

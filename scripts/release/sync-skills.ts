@@ -12,8 +12,8 @@ const STORYBOOK_DIR = join(import.meta.dirname, '..', '..');
 // The directories of the skills repository, each a copy of `paths` (default: everything) in `from`.
 // Vercel's `skills` CLI installs from `skills/` only. Each directory under `plugins/` is a plugin
 // folder to submit to the plugin directory of its harness, which cannot read a repository as large
-// as this one. A new top-level file or directory of the Claude plugin ships once it is in `paths`.
-const DIRECTORIES: { to: string; from: string; paths?: string[] }[] = [
+// as this one.
+export const DIRECTORIES: { to: string; from: string; paths?: string[] }[] = [
   { to: 'skills', from: 'code/lib/claude-plugin/skills' },
   {
     to: 'plugins/claude',

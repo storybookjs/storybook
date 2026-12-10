@@ -31,8 +31,8 @@ export interface PrintHInput {
   node: Node;
   /** Name of the render function's args parameter. */
   argsParam?: string;
-  /** Story component tag the docgen roles describe. */
-  componentName: string;
+  /** Story component tag the docgen roles describe, where the meta names one. */
+  componentName?: string;
   /** Import statement for the story component tag, after any `@import` override. */
   componentImportStatement?: string;
   /** Docgen roles used to classify values written literally on the story tag. */
@@ -132,7 +132,7 @@ export function printH(input: PrintHInput): PrintHResult | undefined {
   }
 
   const componentImports = new Map<string, string>();
-  if (input.componentImportStatement) {
+  if (input.componentName && input.componentImportStatement) {
     componentImports.set(input.componentName, input.componentImportStatement);
   }
 
@@ -375,9 +375,11 @@ function printProps(
       slotChildren.push(wrapSlotContent(arg.name, content));
       continue;
     }
-    attributes.push(
-      arg.role === 'event' ? renderEventArg(arg, options.ctx) : renderPropLikeArg(arg, options.ctx)
-    );
+    const attribute =
+      arg.role === 'event' ? renderEventArg(arg, options.ctx) : renderPropLikeArg(arg, options.ctx);
+    if (attribute !== undefined) {
+      attributes.push(attribute);
+    }
   }
 
   return { attributes, slotChildren };

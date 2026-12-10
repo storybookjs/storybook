@@ -53,6 +53,12 @@ export interface TemplateRenderConfig {
   componentImports: Map<string, string>;
   /** Setup statements to forward into the snippet's script. */
   setup?: ForwardableSetup;
+  /**
+   * What the snippet leaves out of a story whose template it still shows, as that template names
+   * no args: a `setup` it cannot read, components the story makes, what the render does first.
+   * Each is a bare clause, which {@link incompleteWarning} says.
+   */
+  incomplete?: string[];
 }
 
 export type TemplateRenderResolution =
@@ -70,6 +76,8 @@ export interface ReadTemplateRenderConfigOptions {
   argsParam?: string;
   /** Story file source backing the render object, for forwarding setup statements. */
   source?: string;
+  /** The render runs statements before it returns the render object, which the snippet leaves out. */
+  madeInRender?: boolean;
 }
 
 export interface TransformTemplateInput {
@@ -99,6 +107,8 @@ export interface TransformTemplateInput {
 /** The Vue SFC snippet for the docs payload, and where it holds what is inside its `<template>`. */
 export type TransformTemplateResult = ReturnType<typeof renderPreparedSfcSnippet>;
 
+const isListenedByName = (arg: ClassifiedArg) => arg.role === 'event' && arg.byName === true;
+
 interface Edit {
   start: number;
   end: number;
@@ -107,6 +117,9 @@ interface Edit {
 
 interface TransformState {
   argsByName: Map<string, ClassifiedArg>;
+  // Listeners that listen with their arg by name, which only `v-bind="args"` gives: a template that
+  // names such an arg itself reads a value the snippet cannot print.
+  listenedByName: ClassifiedArg[];
   unsetArgs: ReadonlySet<string>;
   ctx: RenderContext;
   edits: Edit[];
@@ -180,6 +193,17 @@ export function readTemplateRenderConfig(
     return { kind: 'bail', warning: TEMPLATE_UNREADABLE_WARNING };
   }
 
+  // A template that names no args is the same whatever the story gives it besides, so it is shown
+  // without what the snippet cannot print, which the story still runs: its code is its template.
+  const alone = !namesArgs(template, options.argsParam);
+  const incomplete: string[] = [];
+  if (options.madeInRender) {
+    if (!alone) {
+      return { kind: 'bail', warning: RENDER_STATEMENTS_WARNING };
+    }
+    incomplete.push(RENDER_STATEMENTS);
+  }
+
   let setup: ForwardableSetup | undefined;
   const setupProp = setupProperty(renderObject);
   if (setupProp) {
@@ -193,22 +217,86 @@ export function readTemplateRenderConfig(
       return { kind: 'skip' };
     }
     if (resolution.kind === 'bail') {
-      return resolution;
+      // Only a setup that returns its object, not a render function, leaves the template drawn.
+      const setupFn = unwrapExpression(setupProp.value);
+      if (!alone || !isFunctionExpression(setupFn) || !objectReturnedLast(setupFn)) {
+        return resolution;
+      }
+      incomplete.push(resolution.warning.slice(NO_SNIPPET.length));
+    } else {
+      setup = resolution.setup;
     }
-    setup = resolution.setup;
   }
 
-  const componentImports = readComponentImports(
+  const read = readComponentImports(
     propertyValue(renderObject, 'components'),
     importBindings,
     options
   );
-  if (!componentImports) {
+  if (!read || (read.made.length > 0 && !alone)) {
     return { kind: 'bail', warning: COMPONENTS_UNREADABLE_WARNING };
   }
+  if (read.made.length > 0) {
+    const list = read.made.map((name) => `\`${name}\``).join(', ');
+    incomplete.push(`it does not import ${list}, which the story makes.`);
+  }
 
-  return { kind: 'config', config: { template, componentImports, setup } };
+  return {
+    kind: 'config',
+    config: {
+      template,
+      componentImports: read.imports,
+      setup,
+      ...(incomplete.length > 0 && { incomplete }),
+    },
+  };
 }
+
+// What a function returns where it can return nothing else: `() => ({ … })`, or a body that ends
+// with `return { … }` after statements that cannot return, as `const [Define, Use] = make()`.
+const CANNOT_RETURN = new Set([
+  'VariableDeclaration',
+  'FunctionDeclaration',
+  'ClassDeclaration',
+  'ExpressionStatement',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+]);
+export function objectReturnedLast(
+  fn: E.ArrowFunctionExpression | E.Function
+): E.ObjectExpression | undefined {
+  const { body } = fn;
+  const last = body?.type === 'BlockStatement' ? body.body.at(-1) : undefined;
+  const returned =
+    body?.type !== 'BlockStatement'
+      ? body && unwrapExpression(body)
+      : last?.type === 'ReturnStatement' &&
+          last.argument &&
+          body.body.slice(0, -1).every((statement) => CANNOT_RETURN.has(statement.type))
+        ? unwrapExpression(last.argument)
+        : undefined;
+  return returned?.type === 'ObjectExpression' ? returned : undefined;
+}
+
+const NO_SNIPPET = 'No static snippet: ';
+const RENDER_STATEMENTS = 'the `render` function runs statements before it returns its template.';
+const RENDER_STATEMENTS_WARNING = NO_SNIPPET + RENDER_STATEMENTS;
+
+const asSentence = (clause: string) => clause[0].toUpperCase() + clause.slice(1);
+/** What a snippet leaves out, said once: its reasons, bare clauses, after the warning `said` first. */
+export const incompleteWarning = (reasons: readonly string[], said?: string) =>
+  reasons.length === 0
+    ? said
+    : [
+        said ?? `Incomplete snippet: ${reasons[0]}`,
+        ...(said ? reasons : reasons.slice(1)).map(asSentence),
+      ].join(' ');
+
+// Whether a template may read the story's args, by their name or the render's parameter.
+const namesArgs = (template: string, argsParam = ARGS_NAME) =>
+  new RegExp(`(?<![\\w$])(?:${ARGS_NAME}|${argsParam.replace(/\$/g, '\\$')})(?![\\w$])`).test(
+    template
+  );
 
 /**
  * Transform Vue template markup into a static SFC snippet.
@@ -232,7 +320,10 @@ export function transformTemplate(
   }
 
   const state: TransformState = {
-    argsByName: new Map(input.args.map((arg) => [arg.name, arg])),
+    argsByName: new Map(
+      input.args.filter((arg) => !isListenedByName(arg)).map((arg) => [arg.name, arg])
+    ),
+    listenedByName: input.args.filter(isListenedByName),
     unsetArgs: input.unsetArgs,
     ctx: input.ctx ?? createRenderContext(),
     edits: [],
@@ -410,9 +501,10 @@ function transformInterpolation(
 
 function transformElement(node: ElementNode, state: TransformState): boolean {
   // Vue reads either spelling as the built-in dynamic component only when an `is` binding is
-  // present; a snippet cannot re-create the registration context that binding resolves against.
-  // Without one, the tag resolves like any other component, including one named `Component`.
-  if ((node.tag === 'component' || node.tag === 'Component') && hasIsBinding(node)) {
+  // present. One that names a component resolves against registrations a snippet cannot re-create;
+  // one that gives the component itself, as `:is="Modal.Root"`, draws it in a snippet too. Without
+  // a binding, the tag resolves like any other component, including one named `Component`.
+  if ((node.tag === 'component' || node.tag === 'Component') && isByName(node)) {
     return false;
   }
 
@@ -529,11 +621,15 @@ function planArgsBindingExpansion(
   const removed = new Set<ElementProp>();
   const surviving: ClassifiedArg[] = [];
 
-  for (const arg of state.argsByName.values()) {
+  for (const arg of [...state.argsByName.values(), ...state.listenedByName]) {
     const attributeName = arg.role === 'event' ? (arg.eventName ?? arg.name) : arg.name;
     const competitors = attributesByName.get(attributeName) ?? [];
     if (competitors.length === 0) {
       surviving.push(arg);
+      continue;
+    }
+    // A listener that listens with its arg by name gives way to one the template writes.
+    if (isListenedByName(arg)) {
       continue;
     }
     // Vue merges class and style from every source, runs every colliding listener, and pairs a
@@ -1249,12 +1345,21 @@ function staticDirectiveArg(directive: DirectiveNode): string | undefined {
 }
 
 // <component is="x">, <component :is="x">, or the legacy <component v-is="x">
-function hasIsBinding(node: ElementNode): boolean {
+// Whether an element's `is` may be a component's name: a plain attribute, any expression but a
+// name or a member chain, or the args.
+function isByName(node: ElementNode): boolean {
   return node.props.some((prop) => {
     if (prop.type === NodeTypes.ATTRIBUTE) {
       return prop.name === 'is';
     }
-    return prop.name === 'is' || (prop.name === 'bind' && staticDirectiveArg(prop) === 'is');
+    if (prop.name !== 'is' && !(prop.name === 'bind' && staticDirectiveArg(prop) === 'is')) {
+      return false;
+    }
+    // A name or a member of one is taken for a component, as `Modal.Root` or a slot's `month`:
+    // anything else may give the name of one, as `cond ? 'MyButton' : 'div'`. A name the setup
+    // sets to a string still draws in the story, whose components the snippet does not import.
+    const value = prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION ? prop.exp.content.trim() : '';
+    return !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value) || valueReferencesArgs(value);
   });
 }
 
@@ -1336,17 +1441,20 @@ function hasOnlySupportedRenderProperties(renderObject: E.ObjectExpression): boo
 }
 
 // { Button, 'my-button': Button }
+// The import of each component the render object registers, and the names of those it registers
+// that no import gives, as the story makes them itself.
 function readComponentImports(
   value: Node | undefined,
   importBindings: Map<string, ImportBinding>,
   options: ReadTemplateRenderConfigOptions
-): Map<string, string> | undefined {
-  const componentImports = new Map<string, string>();
+): { imports: Map<string, string>; made: string[] } | undefined {
+  const imports = new Map<string, string>();
+  const made: string[] = [];
   if (options.componentName && options.componentImportStatement) {
-    componentImports.set(options.componentName, options.componentImportStatement);
+    imports.set(options.componentName, options.componentImportStatement);
   }
   if (!value) {
-    return componentImports;
+    return { imports, made };
   }
   if (value.type !== 'ObjectExpression') {
     return undefined;
@@ -1367,14 +1475,14 @@ function readComponentImports(
       component.name === options.componentName
         ? options.componentImportStatement
         : importStatementForBinding(component.name, importBindings.get(component.name));
-    if (!importStatement) {
-      return undefined;
+    if (importStatement) {
+      imports.set(tagName, importStatement);
+    } else {
+      made.push(tagName);
     }
-
-    componentImports.set(tagName, importStatement);
   }
 
-  return componentImports;
+  return { imports, made };
 }
 
 // setup() { return { args }; }

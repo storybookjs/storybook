@@ -230,4 +230,42 @@ describe('renderToCanvas', () => {
     teardown();
     expect(calls).toEqual(['showMain', 'showException', 'showMain']);
   });
+
+  it('updates the args of a story the same render draws again, and keeps its state', async () => {
+    const Counter = defineComponent({
+      props: ['label'],
+      data: () => ({ count: 0 }),
+      template: '<button @click="count++">{{ label }} {{ count }}</button>',
+    });
+    const drawWith = (label: string) => {
+      const storyContext = {
+        id: 'counter--default',
+        component: Counter,
+        args: { label },
+        argTypes: {},
+        globals: {},
+        originalStoryFn: render,
+      } as unknown as StoryContext<VueRenderer>;
+      return renderToCanvas(
+        {
+          id: storyContext.id,
+          storyContext,
+          storyFn: () => render(storyContext.args, storyContext),
+          forceRemount: false,
+          showMain: () => {},
+          showException: () => {},
+        } as unknown as RenderContext<VueRenderer>,
+        canvasElement
+      );
+    };
+    const canvasElement = document.createElement('div');
+
+    await drawWith('Clicked');
+    canvasElement.querySelector('button')!.click();
+    const teardown = await drawWith('Still clicked');
+    await nextTick();
+
+    expect(canvasElement.textContent).toBe('Still clicked 1');
+    teardown();
+  });
 });

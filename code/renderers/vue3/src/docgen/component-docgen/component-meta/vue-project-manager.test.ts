@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { slash } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
@@ -16,10 +17,7 @@ import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
 
 // Passed through, so that a test can count the checkers a request builds.
-vi.mock('vue-component-meta', async (importOriginal) => {
-  const original = await importOriginal<typeof import('vue-component-meta')>();
-  return { ...original, createChecker: vi.fn(original.createChecker) };
-});
+vi.mock('vue-component-meta', { spy: true });
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '../__testfixtures__');
 const referencesDir = join(fixturesDir, 'references');
@@ -342,7 +340,7 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     writeFileSync(path, content);
     const time = new Date(Date.now() - 1_000_000 + ++tick * 1000);
     utimesSync(path, time, time);
-    return path.replace(/\\/g, '/');
+    return slash(path);
   };
   const remove = (name: string) => rmSync(join(dir, name));
   const propNames = (path: string, story?: string) =>

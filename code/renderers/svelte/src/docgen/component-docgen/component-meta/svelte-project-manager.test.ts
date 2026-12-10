@@ -18,10 +18,7 @@ import { createDocgenProgram } from '../svelte2tsx/generate-docgen.ts';
 import { SvelteComponentMetaManager } from './svelte-project-manager.ts';
 
 // Passed through, so that a test can count the programs a request builds.
-vi.mock('../svelte2tsx/generate-docgen.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../svelte2tsx/generate-docgen.ts')>();
-  return { ...original, createDocgenProgram: vi.fn(original.createDocgenProgram) };
-});
+vi.mock('../svelte2tsx/generate-docgen.ts', { spy: true });
 
 const require = createRequire(import.meta.url);
 

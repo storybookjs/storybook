@@ -597,6 +597,22 @@ describe('buildStoryDocsPayload', () => {
       },
     },
     {
+      name: 'slot code `??` cannot follow, in parentheses',
+      source: `
+        import { a, b, c } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'default-slot': a || b, 'actions-slot': a ? b : c } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: `html\`<test-element>
+  \${unsafeHTML(String((a || b) ?? ''))}
+  <span slot="actions">\${unsafeHTML(String((a ? b : c) ?? ''))}</span>
+</test-element>\``,
+      },
+    },
+    {
       name: 'slot code with markup characters, as written',
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };

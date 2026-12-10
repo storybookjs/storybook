@@ -66,6 +66,15 @@ type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
 // Storybook's render sets these as a property, never as an attribute.
 const OBJECT_TYPES = new Set(['array', 'object']);
+// Code that `??` cannot follow without parentheses.
+const BELOW_NULLISH = new Set([
+  'LogicalExpression',
+  'ConditionalExpression',
+  'AssignmentExpression',
+  'SequenceExpression',
+  'ArrowFunctionExpression',
+  'YieldExpression',
+]);
 
 const openStoryReferences = createStoryReferenceResolver();
 
@@ -509,7 +518,9 @@ const addExpression = (
       upsertByName(snippet.slots, {
         name: binding.name,
         html: undefined,
-        expression: isStringCode(node) ? code : `String(${code} ?? '')`,
+        expression: isStringCode(node)
+          ? code
+          : `String(${BELOW_NULLISH.has(node.type) ? `(${code})` : code} ?? '')`,
         arg: key,
       });
       return true;

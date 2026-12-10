@@ -8,6 +8,8 @@ import { formatExistingFile, JsPackageManager } from 'storybook/internal/common'
 import { fs, vol } from 'memfs';
 
 import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
+import { globaltypesDefaultValue } from './globaltypes-default-value.ts';
+import { allFixes } from './index.ts';
 import { viewportDefaultViewport } from './viewport-default-viewport.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -149,6 +151,12 @@ describe('viewport-default-viewport', () => {
 
     expect(story).toMatchInlineSnapshot(
       `"export default { globals: { viewport: { value: 'tablet' } } };"`
+    );
+  });
+
+  it('runs after globaltypes-default-value, so a viewport default that fix moves to initialGlobals wins', () => {
+    expect(allFixes.indexOf(globaltypesDefaultValue)).toBeLessThan(
+      allFixes.indexOf(viewportDefaultViewport)
     );
   });
 

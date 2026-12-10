@@ -7,7 +7,7 @@ import type { Fix } from '../types.ts';
 
 const legacyPath = ['parameters', 'viewport', 'defaultViewport'];
 
-// A viewport global always won over the parameter, so an existing one keeps winning.
+// A viewport global won over the parameter, so one set on the same object keeps winning.
 const migrate = (object: CsfObject) => {
   if (!readForEdit(object, legacyPath)) {
     return;

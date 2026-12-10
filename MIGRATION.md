@@ -1025,6 +1025,12 @@ export const Mobile = {
 
 The `viewport-default-viewport` automigration moves it in your preview and story files when you upgrade, or when you run `npx storybook automigrate viewport-default-viewport`.
 
+When the same object already sets a `viewport` global with a `value`, the automigration keeps it and removes `defaultViewport`.
+Files it cannot edit safely, such as stories that share one `parameters` object, are listed in `automigrations-summary.md` for you to change by hand.
+
+Before, the Vitest addon let any viewport global take precedence over any `defaultViewport`, even one set in the preview over one set in a story, and the Storybook UI ignored `defaultViewport`.
+After the migration, the more specific value wins, like every other global, and the UI shows the story in that viewport with the viewport toolbar locked.
+
 `parameters.viewport.viewports` and `parameters.viewport.options`, which define the available viewports, remain unchanged.
 
 If you imported `responsiveViewport` from `storybook/viewport`, remove the import. Selecting the responsive, full-size view still works through the viewport addon UI.

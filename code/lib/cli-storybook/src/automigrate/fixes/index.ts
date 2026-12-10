@@ -42,9 +42,10 @@ export const allFixes: Fix[] = [
   upgradeStorybookRelatedDependencies,
   vitestSetupFile,
   componentSubtitle,
-  viewportDefaultViewport,
   argtypesDefaultValue,
   globaltypesDefaultValue,
+  // After `globaltypesDefaultValue`: a viewport default it moves to `initialGlobals` keeps winning.
+  viewportDefaultViewport,
   rnOndeviceAddonsToDeviceAddons,
   rnRemoveBuiltInOndeviceAddons,
   nextjsToNextjsVite,

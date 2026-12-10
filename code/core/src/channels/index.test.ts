@@ -310,6 +310,7 @@ describe('WebsocketTransport', () => {
           {
             "code": 1000,
             "reason": "test",
+            "wasOpen": false,
           },
         ],
         "from": "preview",

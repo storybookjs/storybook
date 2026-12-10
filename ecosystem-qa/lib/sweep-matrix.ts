@@ -119,6 +119,13 @@ export const sweepMatrix = (
     : { problems: [`Nothing to run for ${names.join(', ')} on ${oses} with ${engines}`] };
 };
 
+// The lines of GITHUB_OUTPUT for a matrix. The image job builds the sandbox image on the runner of
+// the Docker jobs, so that the image has their uid and gid.
+export const matrixOutputs = (include: SweepJob[]): string[] => [
+  `matrix=${JSON.stringify({ include })}`,
+  `docker_runner=${include.find((job) => job.sandbox === 'docker')?.runner ?? ''}`,
+];
+
 interface PlanJob extends SweepJob {
   part: number;
 }

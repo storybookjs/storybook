@@ -68,10 +68,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
       return moduleAt(index, variable);
     }
     const importPath = JSON.stringify(toImportPath(url));
-    const importFn =
-      `async (path) => path === ${importPath} ? ${moduleAt(index, variable)} : ` +
-      `Promise.reject(new Error(\`The preview file's importFn can't import \${path}\`))`;
-    return `await importModule(${importPath}, ${importFn})`;
+    return `await importModule(${importPath}, async () => ${moduleAt(index, variable)})`;
   };
   // First, so the importer's module evaluates before the preview file and the preview annotations
   const importerImport = importer ? `${importer.import}\n` : '';

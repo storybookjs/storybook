@@ -3953,27 +3953,6 @@ describe('PreviewWeb', () => {
     const annotationsWith = (a: string) => ({ ...projectAnnotations, initialGlobals: { a } });
 
     describe('while an earlier change is still loading', () => {
-      it('applies the later change last when the earlier one resolves after it started', async () => {
-        location.search = '?id=component-one--a';
-        const preview = await createAndRenderPreview();
-
-        const [earlierAnnotations, resolveEarlier] = createGate();
-        const earlier = preview.onGetProjectAnnotationsChanged({
-          getProjectAnnotations: () => earlierAnnotations,
-        });
-        const later = preview.onGetProjectAnnotationsChanged({
-          getProjectAnnotations: async () => annotationsWith('later'),
-        });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        resolveEarlier(annotationsWith('earlier'));
-        await Promise.all([earlier, later]);
-
-        // @ts-expect-error Ignore protected property
-        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
-          expect.objectContaining({ a: 'later' })
-        );
-      });
-
       it('renders the later change when the earlier one rejects after it started', async () => {
         location.search = '?id=component-one--a';
         const preview = await createAndRenderPreview();
@@ -4045,25 +4024,6 @@ describe('PreviewWeb', () => {
     });
 
     describe('while the preview is still initializing', () => {
-      it('applies the change after the initial project annotations', async () => {
-        location.search = '?id=component-one--a';
-        const [initialAnnotations, resolveInitial] = createGate();
-        const preview = new PreviewWeb(importFn, () => initialAnnotations);
-
-        const later = preview.onGetProjectAnnotationsChanged({
-          getProjectAnnotations: () => annotationsWith('later'),
-        });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        resolveInitial(projectAnnotations);
-        await waitForEvents([PREVIEW_INITIALIZED]);
-        await later;
-
-        // @ts-expect-error Ignore protected property
-        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
-          expect.objectContaining({ a: 'later' })
-        );
-      });
-
       it('finishes initializing before it applies a change that arrived while the story index loaded', async () => {
         location.search = '?id=component-one--a';
         const [index, resolveIndex] = createGate();

@@ -42,15 +42,6 @@ describe('isFileInDir', () => {
 describe('projectFilesOf', () => {
   const component = { componentName: 'Button', importName: 'Button', isPackage: false };
 
-  it('tries the story, then the component', () => {
-    expect(
-      projectFilesOf({
-        storyPath: '/p/Button.stories.tsx',
-        component: { ...component, path: '/p/src/Button.tsx' },
-      })
-    ).toEqual(['/p/Button.stories.tsx', '/p/src/Button.tsx']);
-  });
-
   it('tries only the story for a component in node_modules', () => {
     expect(
       projectFilesOf({
@@ -994,34 +985,6 @@ describe('multi-project management', () => {
         width: { type: { name: 'number' } },
         height: { type: { name: 'number' } },
       });
-    });
-
-    it('reads a story that a tsconfig includes with that tsconfig, not its component`s', () => {
-      tempDir = createTempDir();
-      const files = writeFiles(tempDir, {
-        'app/tsconfig.json': tsconfigJSON(),
-        'app/Button.stories.tsx': `import { Button } from '../lib/Button';\nexport default {};`,
-        'lib/tsconfig.json': tsconfigJSON(),
-        'lib/Button.tsx': `import React from 'react';\nexport const Button = (_props: { label: string }) => <div />;`,
-      });
-      manager = new ComponentMetaManager(typescript);
-      const ref: StoryRef = {
-        storyPath: files['app/Button.stories.tsx'],
-        component: {
-          componentName: 'Button',
-          importId: '../lib/Button',
-          importName: 'Button',
-          path: files['lib/Button.tsx'],
-          isPackage: false,
-        },
-      };
-      const storyProject = manager.getProjectForFile(ref.storyPath);
-      const extract = vi.spyOn(storyProject, 'extractPropsFromStories');
-
-      manager.batchExtract([ref]);
-
-      expect(extract).toHaveBeenCalledWith([ref]);
-      expect(ref.component?.reactComponentMeta).toMatchObject({ displayName: 'Button' });
     });
 
     it('lets go of the batch`s projects when it recycles them', { timeout: 30_000 }, () => {

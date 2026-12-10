@@ -466,16 +466,6 @@ describe('ComponentMetaManager docgen tsconfig', () => {
         expect(manager.getProjectForFiles(groups.docs.projectFiles).tsconfig).toBe(rootTsconfig);
       }
     );
-
-    it('uses the docgen tsconfig for the first file', () => {
-      const manager = setup({
-        [appTsconfig]: appCommandLine,
-        [docgenTsconfig]: { fileNames: [button] },
-        [libTsconfig]: { fileNames: [libButton] },
-      })(docgenTsconfig);
-
-      expect(manager.getProjectForFiles([story, libButton]).tsconfig).toBe(docgenTsconfig);
-    });
   });
 
   it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {

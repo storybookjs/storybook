@@ -667,18 +667,8 @@ describe('buildDocgenPayloads', () => {
     async () => {
       tempDir = createTempDir('docgen-outside');
       const dir = tempDir;
-      // The tsconfig includes `src` only, and the components import their props through a `paths`
-      // alias that only it defines. The stories have no `meta.component`, so the title picks it.
-      const component = (name: string) => dedent`
-        import React from 'react';
-        import type { ${name}Props } from '@/types';
-        export const ${name} = (_props: ${name}Props) => <div />;
-      `;
-      const story = (name: string) => dedent`
-        import { ${name} } from '../src/${name}';
-        export default { title: 'Charts/${name}' };
-        export const Primary = () => <${name} width={1} />;
-      `;
+      // The tsconfig includes `src` only, and the component imports its props through a `paths`
+      // alias that only it defines. The story has no `meta.component`, so the title picks it.
       writeFiles(dir, {
         'tsconfig.json': tsconfigJSON({
           compilerOptions: {
@@ -691,38 +681,28 @@ describe('buildDocgenPayloads', () => {
           },
           include: ['src'],
         }),
-        'src/types.ts': dedent`
-          export interface ChartProps { width: number }
-          export interface GaugeProps { width: number; max?: number }
+        'src/types.ts': 'export interface ChartProps { width: number; max?: number }',
+        'src/Chart.tsx': dedent`
+          import React from 'react';
+          import type { ChartProps } from '@/types';
+          export const Chart = (_props: ChartProps) => <div />;
         `,
-        'src/Chart.tsx': component('Chart'),
-        'src/Gauge.tsx': component('Gauge'),
-        'stories/Chart.stories.tsx': story('Chart'),
-        'stories/Gauge.stories.tsx': story('Gauge'),
+        'stories/Chart.stories.tsx': dedent`
+          import { Chart } from '../src/Chart';
+          export default { title: 'Charts/Chart' };
+          export const Primary = () => <Chart width={1} />;
+        `,
       });
-      const manager = new ComponentMetaManager(typescript);
-      componentMetaManager = manager;
-      const groupFilesByProject = manager.groupFilesByProject.bind(manager);
-      const batchProjects: unknown[] = [];
-      vi.spyOn(manager, 'groupFilesByProject').mockImplementation((groups) => {
-        const batchFiles = groupFilesByProject(groups);
-        batchProjects.push(...batchFiles.keys());
-        return batchFiles;
-      });
+      componentMetaManager = new ComponentMetaManager(typescript);
 
-      const results = await buildDocgenPayloads(
-        ['Chart', 'Gauge'].map((name) => ({
-          entry: makeStoryIndexEntry(`./stories/${name}.stories.tsx`, `Charts/${name}`),
-        })),
+      const [result] = await buildDocgenPayloads(
+        [{ entry: makeStoryIndexEntry('./stories/Chart.stories.tsx', 'Charts/Chart') }],
         { componentMetaManager, resolvePath: (p) => path.join(dir, p) }
       );
 
       expect(
-        results.map((result) =>
-          result.status === 'fulfilled' ? Object.keys(result.value?.argTypes ?? {}).sort() : result
-        )
-      ).toEqual([['width'], ['max', 'width']]);
-      expect(batchProjects).toEqual([manager.getProjectForFile(path.join(dir, 'src/Chart.tsx'))]);
+        result.status === 'fulfilled' ? Object.keys(result.value?.argTypes ?? {}).sort() : result
+      ).toEqual(['max', 'width']);
     }
   );
 

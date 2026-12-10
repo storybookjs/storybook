@@ -226,50 +226,7 @@ jobs:
           yarn --cwd ecosystem-qa install --immutable
 
       - name: Call a stand-in provider through the key proxy from a container
-        run: |
-          node --input-type=module -e '
-            import { deepStrictEqual } from "node:assert";
-            import { execFile } from "node:child_process";
-            import { once } from "node:events";
-            import { createServer } from "node:http";
-            import { promisify } from "node:util";
-            import { PLACEHOLDER_KEY, sandboxAddresses, startKeyProxy } from "./ecosystem-qa/lib/key-proxy.ts";
-
-            // A synchronous exec would block the proxy, which answers from this same process.
-            const run = async (command, ...args) => (await promisify(execFile)(command, args)).stdout.trim();
-            const docker = (...args) => run("docker", ...args);
-            const key = "stand-in-key";
-            const provider = createServer((req, res) => {
-              req.resume();
-              res.end(req.headers["x-api-key"] === key ? "the real key" : "another key");
-            }).listen(0, "127.0.0.1");
-            await once(provider, "listening");
-            const container = await docker("run", "-d", "--entrypoint", "sleep", "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93", "600");
-            try {
-              const addresses = sandboxAddresses(await docker("inspect", container));
-              console.log(`Sandbox ${addresses.container}, gateway ${addresses.gateway}`);
-              const proxy = await startKeyProxy({
-                host: addresses.gateway,
-                callerAddress: addresses.container,
-                upstreamOrigin: `http://127.0.0.1:${provider.address().port}`,
-                apiKey: key,
-                log: console.log,
-              });
-              const curl = ["curl", "-sS", "--max-time", "10", "-X", "POST", "-H", `x-api-key: ${PLACEHOLDER_KEY}`, "-w", " %{http_code}"];
-              const answers = [
-                await docker("exec", container, ...curl, `${proxy.baseUrl}/v1/messages?beta=true`),
-                await docker("exec", container, ...curl, `${proxy.baseUrl}/v1/files`),
-                await docker("exec", container, ...curl, "--path-as-is", `${proxy.baseUrl}//example.com/v1/messages`),
-                await run(...curl, `${proxy.baseUrl}/v1/messages`),
-              ];
-              console.log(answers.join("\n"));
-              deepStrictEqual(answers, ["the real key 200", "404", "404", "403"]);
-              proxy.server.close();
-            } finally {
-              await docker("rm", "-f", container);
-              provider.close();
-            }
-          '
+        run: node ecosystem-qa/tools/key-proxy-from-container.mjs
 
   plan:
     name: Plan the matrix
@@ -293,6 +250,7 @@ jobs:
       skip: ${{ steps.matrix.outputs.skip }}
       ended: ${{ steps.matrix.outputs.ended }}
       default_branch: ${{ steps.matrix.outputs.default_branch }}
+      docker_runner: ${{ steps.matrix.outputs.docker_runner }}
     steps:
       - name: Checkout
         if: ${{ inputs.from_runs == '' || inputs.plan != '' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
@@ -422,8 +380,8 @@ jobs:
             fi
           elif [[ -n "$QA_FROM_RUNS" ]]; then
             outputs=$'matrix={"include":[]}\nversion='"$QA_VERSION"
-          elif matrix="$(node ecosystem-qa/plan.ts --repos "$QA_REPO" --os "$QA_OS" --engines "$QA_ENGINES")"; then
-            outputs="matrix=$matrix"$'\n'"version=$QA_VERSION"
+          elif outputs="$(node ecosystem-qa/plan.ts --repos "$QA_REPO" --os "$QA_OS" --engines "$QA_ENGINES" --outputs)"; then
+            outputs+=$'\n'"version=$QA_VERSION"
           else
             echo "::error::no job matrix for repo '$QA_REPO', os '$QA_OS', engines '$QA_ENGINES'"
             exit 1
@@ -492,13 +450,52 @@ jobs:
           node ecosystem-qa/manual-discussion.ts --plan "$QA_PLAN" --window "${QA_PLAN%.md}.window.json"
           --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
 
+  image:
+    name: Build the sandbox image
+    needs: plan
+    # A plan batch collected again with from_runs keeps its matrix but runs no runner job. The refs
+    # are the protected refs of tools/sandbox-image.sh; on any other ref the runners build the image.
+    if: ${{ (github.ref == 'refs/heads/next' || github.ref == 'refs/heads/qa/plans') && needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.docker_runner != '' }}
+    runs-on: ${{ needs.plan.outputs.docker_runner }}
+    timeout-minutes: 30
+    permissions:
+      packages: write # push ghcr.io/storybookjs/ecosystem-qa-sandbox
+      id-token: write # sign the provenance of the image
+      attestations: write # store the provenance of the image
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build and push the image unless a protected run built its tag
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ecosystem-qa/tools/sandbox-image.sh publish
+
+      - name: Attest the provenance of the pushed image
+        if: ${{ steps.image.outputs.pushed != '' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/storybookjs/ecosystem-qa-sandbox
+          subject-digest: ${{ steps.image.outputs.pushed }}
+          push-to-registry: true
+          create-storage-record: false
+
   runner:
     name: QA ${{ matrix.repo }} on ${{ matrix.os }} with ${{ matrix.engine }}
-    needs: plan
-    if: ${{ needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' }}
+    needs: [plan, image]
+    # Not the implicit success(): a failed image job leaves the runner jobs to build the image.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.from_runs == '' && needs.plan.outputs.skip != 'true' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_minutes) }}
-    permissions: {}
+    permissions:
+      attestations: read # verify the provenance of the pulled image
+      packages: read # pull the private sandbox image
     # The agent keys live in this environment. The app key for the push tokens lives in
     # ecosystem-qa-file, which only the file job enters, so no job that runs the agent can read it.
     environment: ecosystem-qa
@@ -557,12 +554,31 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem
 
+      # The package is private, so the step logs in with the job token, and logs out before the agent
+      # of this job runs any project's code. A failed pull leaves the next step to build the image.
+      - name: Pull the sandbox image
+        id: pull
+        if: ${{ matrix.sandbox == 'docker' && needs.image.outputs.image != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_IMAGE: ${{ needs.image.outputs.image }}
+        # Sandcastle refuses an image of another uid only after the clone, when no build can follow.
+        run: |
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          bash ecosystem-qa/tools/sandbox-image.sh verify "$QA_IMAGE"
+          docker pull "$QA_IMAGE"
+          user="$(docker image inspect --format '{{.Config.User}}' "$QA_IMAGE")"
+          if [ "$user" != "$(id -u):$(id -g)" ]; then
+            echo "::warning::The image runs as $user and this runner as $(id -u):$(id -g), so the runner builds the image."
+            exit 1
+          fi
+          docker tag "$QA_IMAGE" sb-ecosystem-qa
+
       - name: Build the sandbox image
-        if: ${{ matrix.sandbox == 'docker' }}
-        run: >-
-          docker build --build-arg AGENT_UID="$(id -u)" --build-arg AGENT_GID="$(id -g)"
-          --build-arg CLAUDE_CODE_VERSION="$CLAUDE_CODE_VERSION" --build-arg CODEX_VERSION="$CODEX_VERSION"
-          -t sb-ecosystem-qa ecosystem-qa
+        if: ${{ matrix.sandbox == 'docker' && steps.pull.outcome != 'success' }}
+        run: bash ecosystem-qa/tools/sandbox-image.sh build sb-ecosystem-qa
 
       - name: Install the agent CLIs on the host
         if: ${{ matrix.sandbox == 'none' }}

@@ -348,6 +348,80 @@ describe('buildDocgenPayload', () => {
   });
 
   it(
+    "offers cva's variants with null last, and a className of the component's own as text",
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-build');
+
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON(),
+        // class-variance-authority's declarations (0.7), with `ClassValue` for clsx's.
+        'node_modules/class-variance-authority/package.json': JSON.stringify({
+          name: 'class-variance-authority',
+          types: 'index.d.ts',
+        }),
+        'node_modules/class-variance-authority/index.d.ts': dedent`
+          type ClassValue = string | null | undefined;
+          type ClassProp = { class: ClassValue; className?: never } | { class?: never; className: ClassValue } | { class?: never; className?: never };
+          type OmitUndefined<T> = T extends undefined ? never : T;
+          type StringToBoolean<T> = T extends "true" | "false" ? boolean : T;
+          export type VariantProps<Component extends (...args: any) => any> = Omit<OmitUndefined<Parameters<Component>[0]>, "class" | "className">;
+          type ConfigSchema = Record<string, Record<string, ClassValue>>;
+          type ConfigVariants<T extends ConfigSchema> = { [Variant in keyof T]?: StringToBoolean<keyof T[Variant]> | null | undefined };
+          type Config<T> = T extends ConfigSchema ? { variants?: T; defaultVariants?: ConfigVariants<T> } : never;
+          type Props<T> = T extends ConfigSchema ? ConfigVariants<T> & ClassProp : ClassProp;
+          export declare const cva: <T>(base?: ClassValue, config?: Config<T>) => (props?: Props<T>) => string;
+        `,
+        'Button.tsx': dedent`
+          import React from 'react';
+          import { cva, type VariantProps } from 'class-variance-authority';
+
+          type ClassValue = ClassValue[] | Record<string, unknown> | string | number | null | boolean | undefined;
+
+          const buttonVariants = cva('', {
+            variants: {
+              variant: { default: '', outline: '' },
+              inset: { true: '', false: '' },
+            },
+          });
+
+          type ButtonProps = VariantProps<typeof buttonVariants> & { className?: ClassValue };
+          export const Button = (props: ButtonProps) => <button />;
+        `,
+        'Button.stories.tsx': dedent`
+          import { Button } from './Button';
+          export default { component: Button, title: 'Forms/Button' };
+          export const Primary = () => <Button />;
+        `,
+      });
+
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const payload = await buildDocgenPayload(
+        { entry: makeStoryIndexEntry(files['Button.stories.tsx'], 'Forms/Button') },
+        {
+          componentMetaManager,
+          resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)),
+        }
+      );
+
+      // In cva `null` turns a variant off, where leaving it out falls back to its default.
+      expect(payload!.argTypes?.variant.type).toMatchObject({
+        name: 'enum',
+        value: ['default', 'outline', null],
+      });
+      expect(payload!.argTypes?.inset.type).toMatchObject({
+        name: 'enum',
+        value: [true, false, null],
+      });
+      expect(payload!.argTypes?.className).toMatchObject({
+        type: { name: 'string', required: false },
+        table: { type: { summary: 'ClassValue' } },
+      });
+    }
+  );
+
+  it(
     "leaves React's own ref and key out of argTypes, like builder docgen did",
     { timeout: 30_000 },
     async () => {

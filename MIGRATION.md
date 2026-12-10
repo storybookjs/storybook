@@ -657,16 +657,27 @@
 
 ### Server-side docgen builds its TypeScript program from the stories
 
-Server-side docgen (`features.docgenServer`) still uses the closest `tsconfig.json` of each file, with all its compiler options, but now builds the TypeScript program from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components and the files they use come in through the imports of the stories and the preview file. This is the new default value of [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig), `'auto'`, for React, Angular, Vue and Svelte. Svelte used to build it from every `.svelte` file of the tsconfig; it now follows the same rule, and with `'full'` or a tsconfig path from every file the tsconfig includes. Web Components build it from the files each story reaches and the `.d.ts` files, without the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+A prop can be missing from Controls and the docs, or its type can fall back, when a `declare module` or `declare global` sits in a `.ts` file that neither a story nor your preview file imports. To get it back, do one of these:
 
-A `declare module` or `declare global` in a `.ts` file that neither a story nor the preview file imports is no longer seen, so a prop that it adds is missing from Controls and the docs, or its type falls back. Import the file in your preview file; when it must not run in Storybook, such as an app's entry file, a type-only import is enough (`import type {} from '../src/main';`). You can also move the declaration to a `.d.ts` file that the tsconfig includes, or build the program from every file of the tsconfig, as React, Angular and Vue did before, now with the preview file as well (for Web Components, import the file from a story or move the declaration to a `.d.ts` file):
+- Import the file in your preview file. When it must not run in Storybook, such as an app's entry file, a type-only import is enough: `import type {} from '../src/main';`.
+- Move the declaration to a `.d.ts` file that the tsconfig includes.
+- Set [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig) to `'full'`:
 
-```ts
-// .storybook/main.ts
-typescript: {
-  docgenTsconfig: 'full',
-},
-```
+  ```ts
+  // .storybook/main.ts
+  typescript: {
+    docgenTsconfig: 'full',
+  },
+  ```
+
+A component that no tsconfig includes can also lose its tsconfig, and with it the imports that resolve through `paths`. That happens when only files such as app code import it, and none of the tsconfig's stories. For React, the same goes for a story that no tsconfig includes. Add the folder to the `include` of the tsconfig.
+
+This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` of each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+
+This is the new default value of `typescript.docgenTsconfig`, `'auto'`, for React, Angular, Vue and Svelte. With `'full'`, the program is built from every file of the tsconfig as before, now with the preview file as well. Two renderers differ:
+
+- Svelte used to build the program from every `.svelte` file of the tsconfig. It now follows the rule above.
+- Web Components build the program from the files each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'`. Import the file from a story, or move the declaration to a `.d.ts` file.
 
 ## From version 10.x to 11.0.0
 

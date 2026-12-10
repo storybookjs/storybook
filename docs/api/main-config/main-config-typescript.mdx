@@ -116,7 +116,7 @@ Type: `'auto' | 'full' | string`
 
 Default: `'auto'`
 
-Chooses which files the TypeScript program that reads your component types for Controls and the Docs args table is built from. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it. For Angular, `@storybook/angular-vite` reads this option.
+Storybook reads your component types for Controls and the Docs args table with a TypeScript program. This option chooses the files that program is built from. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it. For Angular, `@storybook/angular-vite` reads this option.
 
 The program is always built from your preview file (`.storybook/preview.ts`) as well, so whatever it imports is seen, with the program's compiler options. Next to it:
 
@@ -124,13 +124,15 @@ The program is always built from your preview file (`.storybook/preview.ts`) as 
 - `'full'`: Storybook uses the closest `tsconfig.json` and builds the program from every file it includes, as your editor does.
 - A path, absolute or relative to the config directory: Storybook uses that tsconfig in place of the closest one for every file, and builds the program from every file it includes. A file that the tsconfig and its project references do not list joins its program, so it still gets docs, read with this tsconfig's compiler options. If Storybook cannot read the file, docgen reports an error instead of falling back to the closest `tsconfig.json`. For Vue, `@storybook/vue3-vite` sets this option from `framework.options.docgen.tsconfig` when you do not set it.
 
-A tsconfig file named `auto` or `full` is written as `./auto` or `./full`. Set a path to give docgen a smaller program than `'full'` that still sees every file you choose, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`.
+Set a path to give docgen a smaller program than `'full'` that still sees every file you choose, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`.
 
 With `'auto'`, a prop can be missing from Controls and the docs, or its type can fall back, when a `.ts` file that neither a story nor the preview file reaches adds types to other modules or to the global scope: a `declare module` or `declare global`, a script that declares globals, or an import of an augmentation package such as `import '@mui/lab/themeAugmentation'`. Docgen does not fail. To fix it:
 
 - Import the file in your preview file (a `.js` preview file needs `allowJs` in the tsconfig). When the file must not run in Storybook, such as an app's entry file that declares TanStack Router's `Register` in `src/main.tsx`, a type-only import is enough: `import type {} from '../src/main';`.
 - Move the declaration to a `.d.ts` file that the tsconfig includes. A `.d.ts` file inside `node_modules` does not count, even when the tsconfig lists it in `files` or `include`.
 - Set `'full'`.
+
+With `'auto'`, a component that no tsconfig includes is read with a tsconfig only when that tsconfig's stories, its `.d.ts` files or the preview file reach it. When only other files import it, such as app code, it is read without a tsconfig, and an import through the tsconfig's `paths` does not resolve. For React, the same goes for a story that no tsconfig includes, for example one that the tsconfig excludes and a test imports. To fix it, add the folder to the `include` of the tsconfig.
 
 With `'auto'`, a tsconfig without a `jsx` option also loses a `.tsx` file that a component imports, as `tsc` does; set `jsx` in the tsconfig.
 

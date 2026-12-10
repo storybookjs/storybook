@@ -394,19 +394,19 @@ export interface TypescriptOptions {
   docgenSpecifier?: string;
 
   /**
-   * Which files the TypeScript program of server-side docgen (`features.docgenServer`) is built from,
-   * next to the preview file, which it is always built from (except for web components, whose
-   * program is built from the files a story reaches and the `.d.ts` files).
+   * Which files server-side docgen (`features.docgenServer`) builds its TypeScript program from.
+   * Other files join through imports. The preview file is always one of them.
    *
-   * - `'auto'`: the closest `tsconfig.json`, with its program built from the tsconfig's story files
-   *   (what the `stories` entries match) and its `.d.ts` files outside `node_modules`. Other files join
-   *   through imports. A `declare module` or `declare global` in a `.ts` file that neither a story nor
-   *   the preview file reaches is then not seen.
-   * - `'full'`: the closest `tsconfig.json`, with its program built from every file it includes, as the
-   *   editor does.
-   * - A path, absolute or relative to the config directory: that tsconfig, with every file it
-   *   includes, for every file. A file that it and its project references do not list joins its
-   *   program. `@storybook/vue3-vite` sets it from `framework.options.docgen.tsconfig`.
+   * - `'auto'`: the story files (what the `stories` entries match) and the `.d.ts` files outside
+   *   `node_modules` of the closest `tsconfig.json`. A `declare module` or `declare global` in a `.ts`
+   *   file that neither a story nor the preview file reaches is then not seen.
+   * - `'full'`: every file the closest `tsconfig.json` includes, as the editor does.
+   * - A path, absolute or relative to the config directory: every file that tsconfig includes, for
+   *   every file. A file that it and its project references do not list joins its program.
+   *   `@storybook/vue3-vite` sets it from `framework.options.docgen.tsconfig`.
+   *
+   * Web Components build theirs from the files a story reaches and the `.d.ts` files: they treat
+   * `'full'` as `'auto'` and do not start from the preview file.
    *
    * @default 'auto'
    */

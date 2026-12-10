@@ -108,10 +108,8 @@ describe('printLitSnippet', () => {
           "html\`<demo-card>
             Body <b>text</b>
             <button slot="actions">Go</button>
-            <span slot="footer">
-              <b>One</b>
-              <i>Two</i>
-            </span>
+            <b slot="footer">One</b>
+            <i slot="footer">Two</i>
           </demo-card>\`"
         `),
     },
@@ -127,9 +125,7 @@ describe('printLitSnippet', () => {
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
           "html\`<demo-card>
-            <span slot="actions">
-              <button slot="menu">Go</button>
-            </span>
+            <button slot="actions">Go</button>
           </demo-card>\`"
         `),
     },
@@ -178,7 +174,9 @@ describe('printLitSnippet', () => {
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
           "html\`<demo-card>
-            <span slot="actions"><b>a</b> and <b>c</b></span>
+            <b slot="actions">a</b>
+            <span slot="actions">and</span>
+            <b slot="actions">c</b>
           </demo-card>\`"
         `),
     },
@@ -194,7 +192,8 @@ describe('printLitSnippet', () => {
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
           "html\`<demo-card>
-            <span slot="actions">before <button>Go</button></span>
+            <span slot="actions">before</span>
+            <button slot="actions">Go</button>
           </demo-card>\`"
         `),
     },
@@ -210,9 +209,7 @@ describe('printLitSnippet', () => {
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
           "html\`<demo-card>
-            <span slot="actions">
-              <button></button>
-            </span>
+            <button slot="actions"></button>
           </demo-card>\`"
         `),
     },

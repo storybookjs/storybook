@@ -36,6 +36,20 @@ export type HtmlNode =
   | { hole: HtmlHole; kind: 'hole'; nodes: HtmlNode[] };
 
 export type ElementNode = Extract<HtmlNode, { kind: 'element' }>;
+
+// A node at the top of some html, with where it starts and ends in that html. An element also has
+// where its start tag ends.
+export type TopLevelNode =
+  | {
+      attributes: HtmlAttribute[];
+      end: number;
+      kind: 'element';
+      name: string;
+      selfClosing: boolean;
+      start: number;
+      tagEnd: number;
+    }
+  | { end: number; kind: 'comment' | 'malformed' | 'text'; start: number };
 type Token =
   | { kind: 'comment'; text: string }
   | { kind: 'end'; name: string }
@@ -123,6 +137,80 @@ export function parseHtml(source: string): HtmlNode[] {
   }
 
   return root.children;
+}
+
+// The nodes at the top of `source`. Html it cannot read ends in one `malformed` node.
+export function topLevelNodes(source: string): TopLevelNode[] {
+  const nodes: TopLevelNode[] = [];
+  let open: Extract<TopLevelNode, { kind: 'element' }> | undefined;
+  let depth = 0;
+  let offset = 0;
+  while (offset < source.length) {
+    const read = readToken(source, offset);
+    if (!read) {
+      nodes.push({ end: source.length, kind: 'malformed', start: offset });
+      break;
+    }
+    offset = read.end;
+    const { token } = read;
+    if (depth > 0) {
+      if (
+        token.kind === 'start' &&
+        !token.selfClosing &&
+        !VOID_ELEMENTS.has(token.name.toLowerCase())
+      ) {
+        depth += 1;
+      } else if (token.kind === 'end' && !VOID_ELEMENTS.has(token.name)) {
+        depth -= 1;
+      }
+      if (depth === 0) {
+        open!.end = read.end;
+      }
+      continue;
+    }
+    switch (token.kind) {
+      case 'comment':
+      case 'text':
+        nodes.push({ end: read.end, kind: token.kind, start: read.start });
+        break;
+      case 'end':
+        if (!VOID_ELEMENTS.has(token.name)) {
+          nodes.push({ end: source.length, kind: 'malformed', start: read.start });
+          return nodes;
+        }
+        break;
+      case 'raw':
+      case 'start': {
+        const node: Extract<TopLevelNode, { kind: 'element' }> = {
+          attributes: token.attributes,
+          end: read.end,
+          kind: 'element',
+          name: token.name,
+          selfClosing: token.kind === 'start' && token.selfClosing,
+          start: read.start,
+          tagEnd: findTagEnd(source, read.start)!,
+        };
+        nodes.push(node);
+        if (
+          token.kind === 'start' &&
+          !node.selfClosing &&
+          !VOID_ELEMENTS.has(token.name.toLowerCase())
+        ) {
+          open = node;
+          depth = 1;
+        }
+        break;
+      }
+      default: {
+        const exhaustive: never = token;
+        return exhaustive;
+      }
+    }
+  }
+  if (depth > 0) {
+    open!.end = source.length;
+  }
+  return nodes;
 }
 
 const current = (stack: ({ children: HtmlNode[] } | ElementNode)[]): { children: HtmlNode[] } =>

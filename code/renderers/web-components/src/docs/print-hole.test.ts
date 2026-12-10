@@ -280,6 +280,38 @@ describe('a changed arg', () => {
       expect(printHole(hole, value)).toBe(expected);
     }
   );
+
+  it.each([
+    { name: 'one element', value: '<b>A</b>', expected: '<b slot="actions">A</b>' },
+    {
+      name: 'sibling elements',
+      value: '<b>A</b> <i>B</i>',
+      expected: '<b slot="actions">A</b><i slot="actions">B</i>',
+    },
+    {
+      name: 'text around an element',
+      value: 'Hi <b>A</b>',
+      expected: '<span slot="actions">Hi </span><b slot="actions">A</b>',
+    },
+    {
+      name: 'an element with its own slot',
+      value: '<b class="x" slot="menu">A</b>',
+      expected: '<b class="x" slot="actions">A</b>',
+    },
+    {
+      name: 'a void and a self-closing element',
+      value: '<input value="a"><x-icon />',
+      expected: '<input value="a" slot="actions"><x-icon slot="actions" />',
+    },
+    { name: 'a comment', value: '<!-- note --><b>A</b>', expected: '<b slot="actions">A</b>' },
+    {
+      name: 'nested elements',
+      value: '<ul><li>A</li></ul>',
+      expected: '<ul slot="actions"><li>A</li></ul>',
+    },
+  ])('slots each top-level node as Storybook does: $name', ({ value, expected }) => {
+    expect(printHole({ kind: 'slot', arg: 'v', name: 'actions' }, value)).toBe(expected);
+  });
 });
 
 const declaration = {

@@ -10,7 +10,7 @@
   "RenderFallback": "document.createElement('csf-shapes')",
   "Slots": "html`<csf-shapes label="Meta &amp; &lt;changed>">
   Body <b>text</b> & <changed>
-  <span slot="actions"><button>Go</button> & <changed></span>
+  <button slot="actions">Go</button><span slot="actions"> & </span><changed slot="actions">
 </csf-shapes>`",
   "SpreadArgs": "html`<csf-shapes label="Shared &amp; &lt;changed>" count="3"></csf-shapes>`",
   "UnknownArg": "html`<csf-shapes label="Meta &amp; &lt;changed>" .nope=${2}></csf-shapes>`",

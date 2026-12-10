@@ -3,7 +3,6 @@ import type { HoleMarks, TemplateHole } from 'storybook/internal/docs-tools';
 import {
   attributeText,
   cssDeclarations,
-  slotPlacement,
   slotText,
   slottedHtml,
   styleElement,
@@ -293,18 +292,5 @@ const expressionForSlot = (name: string, code: string): HtmlNode[] => {
       ];
 };
 
-// A `<span>` takes the `slot` attribute as a node around the html's own nodes, which html that
-// does not close each element it opens keeps.
 const nodesForSlot = (name: string, content: string): HtmlNode[] =>
-  slotPlacement(name, content) === 'span'
-    ? [
-        {
-          attributes: [{ name: 'slot', value: name }],
-          children: parseHtml(content),
-          closed: true,
-          kind: 'element',
-          name: 'span',
-          selfClosing: false,
-        },
-      ]
-    : parseHtml(slottedHtml(name, content));
+  parseHtml(slottedHtml(name, content));

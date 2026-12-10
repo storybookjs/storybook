@@ -8,11 +8,6 @@
       "id": "forms-template-unset-args--primary",
       "markup": "<TemplateUnsetArgs⟦attr id ~" "⟫⟧⟦attr label ~" "⟫ label="Ready"⟧⟦attr hint ~" "⟫ hint="Optional hint"⟧ v-model="modelValue" />",
       "name": "Primary",
-      "narrow": "<TemplateUnsetArgs⟦attr id ~"\n  "⟫⟧⟦attr label ~"\n  "⟫
-  label="Ready"⟧⟦attr hint ~"\n  "⟫
-  hint="Optional hint"⟧
-  v-model="modelValue"
-/>",
       "snippet": "<script lang="ts" setup>
 import { ref } from "vue";
 import TemplateUnsetArgs from './TemplateUnsetArgs.vue';

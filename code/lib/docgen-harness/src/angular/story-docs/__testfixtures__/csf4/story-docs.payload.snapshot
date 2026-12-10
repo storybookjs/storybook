@@ -8,10 +8,6 @@
       "id": "storydocs-csf4--empty",
       "markup": "<sb-csf4 [label]="⟦bind label⟫'Base'⟧" (saved)="saved($event)" />",
       "name": "Empty",
-      "narrow": "<sb-csf4
-  [label]="⟦bind label⟫'Base'⟧"
-  (saved)="saved($event)"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { CsfFourComponent } from './csf4.component.ts';
 
@@ -40,10 +36,6 @@ export class DemoComponent {
       "id": "storydocs-csf4--primary",
       "markup": "<sb-csf4 [label]="⟦bind label⟫'Save'⟧" (saved)="saved($event)" />",
       "name": "Primary",
-      "narrow": "<sb-csf4
-  [label]="⟦bind label⟫'Save'⟧"
-  (saved)="saved($event)"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { CsfFourComponent } from './csf4.component.ts';
 

@@ -7,11 +7,6 @@
       "id": "storydocs-no-selector--primary",
       "markup": "<ng-container *ngComponentOutlet="NoSelectorComponent" />",
       "name": "Primary",
-      "narrow": "<ng-container
-  *ngComponentOutlet="
-    NoSelectorComponent
-  "
-/>",
       "snippet": "import { NgComponentOutlet } from '@angular/common';
 import { Component } from '@angular/core';
 import { NoSelectorComponent } from './no-selector.component.ts';

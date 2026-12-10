@@ -8,9 +8,6 @@
       "id": "forms-import-override-render--primary",
       "markup": "<ImportOverrideRenderButton⟦attr label ~" "⟫ label="Override"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Primary",
-      "narrow": "<ImportOverrideRenderButton⟦attr label ~"\n  "⟫
-  label="Override"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import { OverrideButton as ImportOverrideRenderButton } from 'my-design-system';
 </script>

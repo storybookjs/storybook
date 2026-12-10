@@ -11,12 +11,6 @@
   <template #header> ⟦text header slot=true⟫Header copy⟧ </template>
 </SlotsPanel>",
       "name": "Primary",
-      "narrow": "<SlotsPanel⟦attr footer ~" "⟫ :footer="42"⟧⟦props * except=["default","header","footer"] separator=" " ~" "⟫⟧>
-  ⟦text default slot=true⟫Body copy⟧
-  <template #header>
-    ⟦text header slot=true⟫Header copy⟧
-  </template>
-</SlotsPanel>",
       "snippet": "<script lang="ts" setup>
 import SlotsPanel from './SlotsPanel.vue';
 </script>

@@ -8,9 +8,6 @@
       "id": "forms-cross-file-composed-utility--props-as-written",
       "markup": "<UtilityComposedProps⟦attr label ~" "⟫ label="Picked"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<UtilityComposedProps⟦attr label ~"\n  "⟫
-  label="Picked"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import UtilityComposedProps from './UtilityComposedProps.vue';
 </script>

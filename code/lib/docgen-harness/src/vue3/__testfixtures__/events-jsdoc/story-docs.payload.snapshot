@@ -8,11 +8,6 @@
       "id": "forms-events-jsdoc--with-handlers",
       "markup": "<EventsJsdoc⟦attr label ~" "⟫ label="Save"⟧ @cancel="onCancel" @save="onSave"⟦props * except=["label","onSave","onCancel"] separator=" " ~" "⟫⟧ />",
       "name": "With Handlers",
-      "narrow": "<EventsJsdoc⟦attr label ~"\n  "⟫
-  label="Save"⟧
-  @cancel="onCancel"
-  @save="onSave"⟦props * except=["label","onSave","onCancel"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import EventsJsdoc from './EventsJsdoc.vue';
 

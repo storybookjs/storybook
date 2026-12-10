@@ -8,11 +8,6 @@
       "id": "forms-cross-file-props-spread--props-as-written",
       "markup": "<CrossFilePropsSpread⟦attr label ~" "⟫ label="Text label"⟧⟦attr optional ~" "⟫ :optional="false"⟧⟦attr value ~" "⟫ value="hello"⟧⟦props * except=["value","label","optional"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<CrossFilePropsSpread⟦attr label ~"\n  "⟫
-  label="Text label"⟧⟦attr optional ~"\n  "⟫
-  :optional="false"⟧⟦attr value ~"\n  "⟫
-  value="hello"⟧⟦props * except=["value","label","optional"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import CrossFilePropsSpread from './CrossFilePropsSpread.vue';
 </script>

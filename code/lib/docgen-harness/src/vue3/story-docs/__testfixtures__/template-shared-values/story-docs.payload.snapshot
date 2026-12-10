@@ -12,18 +12,6 @@
   </li>
 </ul>",
       "name": "For Each Item",
-      "narrow": "<ul>
-  <li
-    v-for="item in items"
-    :key="item.id"
-  >
-    {{
-      item === items[0]
-        ? "first"
-        : "other"
-    }}
-  </li>
-</ul>",
       "snippet": "<script lang="ts" setup>
 const items = [{ id: 1 }, { id: 2 }];
 </script>
@@ -45,9 +33,6 @@ const items = ⟦value items in="script"⟫[{ id: 1 }, { id: 2 }]⟧;
       "id": "forms-template-shared-values--setup-mutation",
       "markup": "<TemplateSharedValues :items="items" />",
       "name": "Setup Mutation",
-      "narrow": "<TemplateSharedValues
-  :items="items"
-/>",
       "snippet": "<script lang="ts" setup>
 import TemplateSharedValues from './TemplateSharedValues.vue';
 
@@ -77,11 +62,6 @@ items?.push('b');
       "id": "forms-template-shared-values--spread-with-class",
       "markup": "<TemplateSharedValues⟦attr label ~" "⟫ label="Go"⟧⟦props * except=["class","style","label"] separator=" " ~" "⟫⟧ class="own" style="color: red" />",
       "name": "Spread With Class",
-      "narrow": "<TemplateSharedValues⟦attr label ~"\n  "⟫
-  label="Go"⟧⟦props * except=["class","style","label"] separator="\n  " ~"\n  "⟫⟧
-  class="own"
-  style="color: red"
-/>",
       "snippet": "<script lang="ts" setup>
 import TemplateSharedValues from './TemplateSharedValues.vue';
 </script>

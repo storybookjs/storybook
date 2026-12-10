@@ -18,14 +18,6 @@
   <template #header> ⟦text header slot=true⟫Header text⟧ </template>⟦slots * slots=["item"] indent="    "⟫⟧
 </OptionsApiSlots>",
       "name": "String Child",
-      "narrow": "<OptionsApiSlots⟦attr heading ~"\n  "⟫
-  heading="Entries"⟧⟦props * except=["heading","default","header","item"] separator="\n  " ~"\n  "⟫⟧
->
-  ⟦text default slot=true⟫Plain text content⟧
-  <template #header>
-    ⟦text header slot=true⟫Header text⟧
-  </template>⟦slots * slots=["item"] indent="    "⟫⟧
-</OptionsApiSlots>",
       "snippet": "<script lang="ts" setup>
 import OptionsApiSlots from './OptionsApiSlots.vue';
 </script>

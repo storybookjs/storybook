@@ -62,6 +62,7 @@ import { writeStepSummary } from './lib/step-summary.ts';
 import type { Outcome, RunRequest } from './lib/types.ts';
 import { redactTree } from './lib/redact.ts';
 import { upgraded } from './lib/results.ts';
+import { sandboxImageProblem } from './lib/sandbox-image.ts';
 import { unsandboxedRefusal } from './lib/sandbox-policy.ts';
 import { stopChildren } from './lib/stop-children.ts';
 import { buildUrl, buildVersion, upgradeTarget } from './lib/target.ts';
@@ -272,6 +273,16 @@ const parseRequest = async () => {
     outDir,
     monorepoDir: resolve(QA_DIR, '..'),
   };
+  // Before the image check: the docker CLI it starts would inherit a key still in the environment.
+  const credential = values.fake ? undefined : credentialFor(request, process.env, keyFromStdin);
+  if (typeof credential === 'string') {
+    return fail(credential, usage);
+  }
+  const imageProblem =
+    sandbox === 'docker' && !values.fake ? sandboxImageProblem(values.image) : undefined;
+  if (imageProblem) {
+    return fail(imageProblem, plain);
+  }
   // Outside the monorepo: yarn and npm read every .yarnrc and .npmrc above the clone, and a native
   // sandbox denies the monorepo's own config files to the agent.
   const cloneDir = realPathOf(resolve(values['clone-dir'] ?? join(scratchDir(), 'work', entry.id)));
@@ -280,7 +291,7 @@ const parseRequest = async () => {
     request,
     cloneDir,
     image: values.image,
-    keyFromStdin,
+    credential,
     budget,
     checklist: checklistOf(tier, planned, repo),
   };
@@ -794,15 +805,11 @@ const runSandcastle = async (
   request: RunRequest,
   cloneDir: string,
   image: string,
-  keyFromStdin: string | undefined,
+  credential: Credential,
   startedAt: Date,
   budget: RunBudget,
   checklist: Checklist
 ): Promise<Outcome> => {
-  const credential = credentialFor(request, process.env, keyFromStdin);
-  if (typeof credential === 'string') {
-    return fail(credential, usage);
-  }
   const evidenceDir = join(request.outDir, 'evidence');
   writeFileSync(join(evidenceDir, 'budget.json'), budgetRecord(startedAt, budget));
   const target = upgradeTarget(request, request.entry.packageManager);
@@ -969,13 +976,13 @@ const summarize = (result: RunResultFile, resultPath: string): string => {
   ].join(' ');
 };
 
-const { request, cloneDir, image, keyFromStdin, budget, checklist } = await parseRequest();
+const { request, cloneDir, image, credential, budget, checklist } = await parseRequest();
 const startedAt = new Date();
 mkdirSync(join(request.outDir, 'evidence'), { recursive: true });
 writeFileSync(join(request.outDir, 'evidence/checklist.md'), `${checklist.text}\n`);
-const outcome = request.fake
-  ? runFake(request, checklist.checks, checklist.fakeFailure)
-  : await runSandcastle(request, cloneDir, image, keyFromStdin, startedAt, budget, checklist);
+const outcome = credential
+  ? await runSandcastle(request, cloneDir, image, credential, startedAt, budget, checklist)
+  : runFake(request, checklist.checks, checklist.fakeFailure);
 const result = writeResult(request, outcome, startedAt);
 // The whole output directory becomes a public artifact, agent stream and session included, and the
 // agent holds the provider key, so nothing with a credential shape may stay in it.

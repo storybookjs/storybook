@@ -1,8 +1,10 @@
+import { reindent } from 'storybook/internal/csf-tools';
 import type { HoleMarks, TemplateHole } from 'storybook/internal/docs-tools';
 
 import {
   attributeText,
   cssDeclarations,
+  printScript,
   slotText,
   slottedHtml,
   styleElement,
@@ -13,8 +15,12 @@ import {
   type HtmlHole,
   type HtmlHolePlace,
   type HtmlSnippetTemplate,
+  type ScriptListener,
+  type ScriptProperty,
   attrHole,
+  htmlHoleMarks,
 } from '../../snippet-holes.ts';
+import { parseArgKey } from '../../arg-keys.ts';
 import { escapeTemplateText } from '../../lit-template.ts';
 import { printHtml } from './html-tree.ts';
 
@@ -50,14 +56,69 @@ export interface ElementSnippet {
 }
 
 // The element with its args as a Lit `html` template. With `marks`, its template: the same code
-// with each value an arg prints marked as a hole.
-export function printLitSnippet(snippet: ElementSnippet, marks?: HoleMarks<HtmlHolePlace>): string {
+// with each value an arg prints marked as a hole, after a `guard` hole for each arg in `guards`.
+export function printLitSnippet(
+  snippet: ElementSnippet,
+  marks?: HoleMarks<HtmlHolePlace>,
+  guards: string[] = []
+): string {
+  return printMarkup(snippet, marks, guards, LIT);
+}
+
+// The element with its args as html, with a `<script>` after it for its properties and listeners.
+export function printElementSnippet(
+  snippet: ElementSnippet,
+  marks?: HoleMarks<HtmlHolePlace>,
+  guards: string[] = []
+): string {
+  return printMarkup(snippet, marks && htmlHoleMarks(marks), guards, HTML);
+}
+
+interface MarkupFormat {
+  // The start-tag attribute of an attribute's expression, if any.
+  attributeExpression: (
+    attribute: ElementSnippet['attributes'][number]
+  ) => HtmlAttribute | undefined;
+  // The start-tag bindings after the attributes.
+  bindings: (snippet: ElementSnippet) => HtmlAttribute[];
+  element: (node: HtmlNode) => HtmlNode;
+  text: (code: string) => string;
+  wrap: (code: string, snippet: ElementSnippet, marks?: HoleMarks<HtmlHolePlace>) => string;
+}
+
+const LIT: MarkupFormat = {
+  attributeExpression: ({ name, expression, expressionName }) => ({
+    name: expressionName ?? name,
+    value: undefined,
+    expression,
+  }),
+  bindings: (snippet) => litBindings(snippet),
+  element: (node) => templateText(node),
+  text: escapeTemplateText,
+  wrap: (code) => litTemplate(code),
+};
+
+const HTML: MarkupFormat = {
+  // Html sets an attribute's expression, always a property, in its `<script>`.
+  attributeExpression: () => undefined,
+  bindings: () => [],
+  element: (node) => node,
+  text: (code) => code,
+  wrap: (code, snippet, marks) => code + elementScript(snippet, marks),
+};
+
+const printMarkup = (
+  snippet: ElementSnippet,
+  marks: HoleMarks<HtmlHolePlace> | undefined,
+  guards: string[],
+  format: MarkupFormat
+): string => {
   const rules = snippet.styleRules.filter(
     (rule): rule is { selector: string; declarations: string; arg?: string } =>
       rule.declarations !== undefined
   );
-  const element = templateText({
-    attributes: [...elementAttributes(snippet), ...litBindings(snippet)],
+  const element = format.element({
+    attributes: [...elementAttributes(snippet, format), ...format.bindings(snippet)],
     children: slotNodes(snippet.slots),
     closed: true,
     kind: 'element',
@@ -65,11 +126,11 @@ export function printLitSnippet(snippet: ElementSnippet, marks?: HoleMarks<HtmlH
     selfClosing: false,
   });
   if (!marks) {
-    return litTemplate(
-      [
-        ...(rules.length > 0 ? [escapeTemplateText(styleElement(rules))] : []),
-        printHtml([element]),
-      ].join('\n')
+    return format.wrap(
+      [...(rules.length > 0 ? [format.text(styleElement(rules))] : []), printHtml([element])].join(
+        '\n'
+      ),
+      snippet
     );
   }
   // Each part and state rule is a hole in the `<style>`; one the story leaves unset goes in it, or
@@ -78,11 +139,8 @@ export function printLitSnippet(snippet: ElementSnippet, marks?: HoleMarks<HtmlH
     (rule): rule is { selector: string; declarations: undefined; arg: string } =>
       rule.declarations === undefined && rule.arg !== undefined
   );
-  const rule = ({ selector, arg }: { selector: string; arg: string }): HtmlHole => ({
-    kind: rules.length > 0 ? 'rule' : 'style',
-    selector,
-    arg,
-  });
+  const rule = ({ selector, arg }: { selector: string; arg: string }): HtmlHole =>
+    rules.length > 0 ? { kind: 'rule', selector, arg } : { kind: 'style', selector, arg };
   const style =
     rules.length > 0
       ? `<style>\n${rules
@@ -94,8 +152,11 @@ export function printLitSnippet(snippet: ElementSnippet, marks?: HoleMarks<HtmlH
           })
           .join('\n')}${unset.map((arg) => marks.mark(rule(arg), '', '\n')).join('')}\n</style>\n`
       : unset.map((arg) => marks.mark(rule(arg), '')).join('');
-  return litTemplate(`${escapeTemplateText(style)}${printHtml([element], marks)}`);
-}
+  const guarded = guards.map((arg) => marks.mark({ kind: 'guard', arg }, '')).join('');
+  return (
+    guarded + format.wrap(`${format.text(style)}${printHtml([element], marks)}`, snippet, marks)
+  );
+};
 
 const litTemplate = (code: string): string => `html\`${code}\``;
 
@@ -136,6 +197,49 @@ const templateAttribute = (attribute: HtmlAttribute): HtmlAttribute => ({
   }),
 });
 
+// The `<script>` after an html snippet, after a line break. With `marks`, a hole of the args that
+// set its properties, which prints no `<script>` while it has no statement.
+const elementScript = (
+  snippet: ElementSnippet,
+  marks: HoleMarks<HtmlHolePlace> | undefined
+): string => {
+  const properties = [
+    ...snippet.properties.map(({ name, expression, arg }): ScriptProperty => ({
+      name,
+      ...(arg !== undefined && { arg }),
+      ...(expression !== undefined && { code: inScript(expression) }),
+    })),
+    // An attribute's arg sets its property while it holds an object, or `false` with a `true`
+    // default; an `-attr` key never does.
+    ...snippet.attributes.flatMap(({ arg, expression, trueDefault }): ScriptProperty[] =>
+      arg === undefined || parseArgKey(arg)?.category === 'attributes'
+        ? []
+        : [
+            {
+              name: arg,
+              arg,
+              ...(expression !== undefined && { code: inScript(expression) }),
+              attribute: true,
+              ...(trueDefault && { trueDefault: true }),
+            },
+          ]
+    ),
+  ];
+  const listeners = uniqueListenersByEvent(
+    snippet.listeners.filter(({ tag }) => tag === snippet.tag)
+  ).map(({ event, handler }): ScriptListener => ({ event, handler: inScript(handler) }));
+  const text = printScript({ properties, listeners });
+  const args = properties.flatMap(({ arg }) => (arg === undefined ? [] : [arg]));
+  if (!marks || args.length === 0) {
+    return text && `\n${text}`;
+  }
+  const hole: HtmlHole = { kind: 'script', args, properties, listeners, language: 'html' };
+  return text ? `\n${marks.mark(hole, text)}` : marks.mark(hole, '', '\n');
+};
+
+// Start-tag code, re-indented for the `<script>`.
+const inScript = (code: string): string => reindent(code, '  ', '    ');
+
 const uniqueListenersByEvent = (
   listeners: { event: string; handler: string; tag?: string }[]
 ): { event: string; handler: string; tag?: string }[] => {
@@ -151,9 +255,12 @@ const uniqueListenersByEvent = (
 
 // The template has a hole for each attribute an arg prints, and for each custom property in the
 // `style` attribute. While none is set, the `style` attribute is a `cssattr` hole of them all.
-const elementAttributes = (snippet: ElementSnippet): HtmlAttribute[] => {
+const elementAttributes = (snippet: ElementSnippet, format: MarkupFormat): HtmlAttribute[] => {
   const attributes = snippet.attributes.flatMap((attribute): HtmlAttribute[] => {
-    const node = attributeNode(attribute);
+    const node =
+      attribute.expression === undefined
+        ? attributeNode(attribute)
+        : format.attributeExpression(attribute);
     if (attribute.arg === undefined) {
       return node ? [node] : [];
     }
@@ -234,13 +341,8 @@ const litBindings = (snippet: ElementSnippet): HtmlAttribute[] => [
 const attributeNode = ({
   name,
   value,
-  expression,
-  expressionName,
   viaField,
 }: ElementSnippet['attributes'][number]): HtmlAttribute | undefined => {
-  if (expression !== undefined) {
-    return { name: expressionName ?? name, value: undefined, expression };
-  }
   const text = attributeText(value, viaField);
   return text === undefined ? undefined : { name, value: text === true ? undefined : text };
 };

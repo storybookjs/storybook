@@ -1,0 +1,7 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<lit-schema-warning label="Hello &amp; &lt;changed>" count="3"></lit-schema-warning>",
+    "snippet": "<lit-schema-warning label="Hello" count="2"></lit-schema-warning>",
+    "template": "<lit-schema-warning⟦attr label mode="field" language="html" ~" "⟫ label="Hello"⟧⟦attr count mode="field" language="html" ~" "⟫ count="2"⟧></lit-schema-warning>⟦script label,count properties=[{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+}

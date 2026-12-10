@@ -1,0 +1,77 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<lit-property-only label="Default render &amp; &lt;changed>"></lit-property-only>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = [{ name: 'Alpha & <changed>' }, { name: 'Beta & <changed>' }];
+    host.config = { dense: false, theme: 'dark & <changed>' };
+  }
+</script>",
+    "snippet": "<lit-property-only label="Default render"></lit-property-only>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = [{ name: 'Alpha' }, { name: 'Beta' }];
+    host.config = { dense: true, theme: 'dark' };
+  }
+</script>",
+    "template": "<lit-property-only⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-property-only>⟦script items,config,label properties=[{"name":"items","arg":"items","code":"[{ name: 'Alpha' }, { name: 'Beta' }]"},{"name":"config","arg":"config","code":"{ dense: true, theme: 'dark' }"},{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = [{ name: 'Alpha' }, { name: 'Beta' }];
+    host.config = { dense: true, theme: 'dark' };
+  }
+</script>⟧",
+  },
+  "DomNode": {
+    "filled": "const DomNode = () => {
+  const el = document.createElement('lit-property-only') as HTMLElement & {
+    config?: unknown;
+    items?: unknown;
+  };
+  el.setAttribute('label', String('Configured & <changed>'));
+  el.items = [{ name: 'Alpha & <changed>' }, { name: 'Beta & <changed>' }];
+  el.config = { dense: false, theme: 'dark & <changed>' };
+  return el;
+};",
+    "snippet": "const DomNode = () => {
+  const el = document.createElement('lit-property-only') as HTMLElement & {
+    config?: unknown;
+    items?: unknown;
+  };
+  el.setAttribute('label', String('Configured'));
+  el.items = [{ name: 'Alpha' }, { name: 'Beta' }];
+  el.config = { dense: true, theme: 'dark' };
+  return el;
+};",
+    "template": "const DomNode = () => {
+  const el = document.createElement('lit-property-only') as HTMLElement & {
+    config?: unknown;
+    items?: unknown;
+  };
+  el.setAttribute('label', String(⟦code label⟫'Configured'⟧));
+  el.items = ⟦code items⟫[{ name: 'Alpha' }, { name: 'Beta' }]⟧;
+  el.config = ⟦code config⟫{ dense: true, theme: 'dark' }⟧;
+  return el;
+};",
+  },
+  "LitTemplate": {
+    "filled": "html`<lit-property-only
+  label=${'Configured & <changed>'}
+  .items=${[{ name: 'Alpha & <changed>' }, { name: 'Beta & <changed>' }]}
+  .config=${{ dense: false, theme: 'dark & <changed>' }}
+></lit-property-only>`",
+    "snippet": "html`<lit-property-only
+  label=${'Configured'}
+  .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}
+  .config=${{ dense: true, theme: 'dark' }}
+></lit-property-only>`",
+    "template": "html`<lit-property-only
+  label=${⟦code label⟫'Configured'⟧}
+  .items=${⟦code items⟫[{ name: 'Alpha' }, { name: 'Beta' }]⟧}
+  .config=${⟦code config⟫{ dense: true, theme: 'dark' }⟧}
+></lit-property-only>`",
+  },
+}

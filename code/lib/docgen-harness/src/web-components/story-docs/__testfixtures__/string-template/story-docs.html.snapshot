@@ -1,0 +1,17 @@
+{
+  "Default": {
+    "filled": "<string-template label="Default &amp; &lt;changed>"></string-template>",
+    "snippet": "<string-template label="Default"></string-template>",
+    "template": "<string-template⟦attr label mode="field" language="html" ~" "⟫ label="Default"⟧></string-template>⟦script label properties=[{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "PlainString": {
+    "filled": "'<string-template label="static"></string-template>'",
+    "snippet": "'<string-template label="static"></string-template>'",
+    "template": "'<string-template label="static"></string-template>'",
+  },
+  "Untagged": {
+    "filled": "`<string-template label="${'Untagged & <changed>'}" ?fake=${false}></string-template>`",
+    "snippet": "`<string-template label="${'Untagged'}" ?fake=${true}></string-template>`",
+    "template": "`<string-template label="${⟦code label⟫'Untagged'⟧}" ?fake=${⟦code flag⟫true⟧}></string-template>`",
+  },
+}

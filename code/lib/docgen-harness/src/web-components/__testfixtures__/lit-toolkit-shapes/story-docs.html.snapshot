@@ -1,0 +1,80 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<lit-toolkit-shapes size="small &amp; &lt;changed>" level="4" label="Default render &amp; &lt;changed>"></lit-toolkit-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onToolkitResize = () => {};
+    host.tags = ['b & <changed>'];
+  }
+</script>",
+    "snippet": "<lit-toolkit-shapes size="small" level="3" label="Default render"></lit-toolkit-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onToolkitResize = () => {};
+    host.tags = ['b'];
+  }
+</script>",
+    "template": "⟦style base-part selector="lit-toolkit-shapes::part(base)" language="html"⟫⟧⟦style active-state selector="lit-toolkit-shapes:state(active)" language="html"⟫⟧<lit-toolkit-shapes⟦attr size mode="field" language="html" ~" "⟫ size="small"⟧⟦attr level mode="field" language="html" ~" "⟫ level="3"⟧⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧⟦attr tags mode="field" language="html" ~" "⟫⟧⟦attr oldSize name="old-size" mode="field" language="html" ~" "⟫⟧⟦attr target mode="field" language="html" ~" "⟫⟧⟦attr when mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--toolkit-color","property":"--toolkit-color"},{"arg":"--toolkit-scale","property":"--toolkit-scale"},{"arg":"--toolkit-font","property":"--toolkit-font"},{"arg":"--toolkit-gap","property":"--toolkit-gap"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot label-slot name="label" language="html"⟫⟧</lit-toolkit-shapes>⟦script onToolkitResize,computed,version,pressed,onSelect,size,level,tags,label,oldSize,target,when properties=[{"name":"onToolkitResize","arg":"onToolkitResize","code":"() => {}"},{"name":"computed","arg":"computed"},{"name":"version","arg":"version"},{"name":"pressed","arg":"pressed"},{"name":"onSelect","arg":"onSelect"},{"name":"size","arg":"size","attribute":true},{"name":"level","arg":"level","attribute":true},{"name":"tags","arg":"tags","code":"['b']","attribute":true},{"name":"label","arg":"label","attribute":true},{"name":"oldSize","arg":"oldSize","attribute":true},{"name":"target","arg":"target","attribute":true},{"name":"when","arg":"when","attribute":true}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onToolkitResize = () => {};
+    host.tags = ['b'];
+  }
+</script>⟧",
+  },
+  "DomNode": {
+    "filled": "const DomNode = () => {
+  const el = document.createElement('lit-toolkit-shapes');
+  el.setAttribute('size', String('large & <changed>'));
+  el.setAttribute('level', String(3));
+  el.setAttribute('label', String('Shaped & <changed>'));
+  (el as HTMLElement & { tags: string[] }).tags = ['b & <changed>'] as string[];
+  el.addEventListener('toolkit-resize', () => {} as EventListener);
+  return el;
+};",
+    "snippet": "const DomNode = () => {
+  const el = document.createElement('lit-toolkit-shapes');
+  el.setAttribute('size', String('large'));
+  el.setAttribute('level', String(2));
+  el.setAttribute('label', String('Shaped'));
+  (el as HTMLElement & { tags: string[] }).tags = ['b'] as string[];
+  el.addEventListener('toolkit-resize', () => {} as EventListener);
+  return el;
+};",
+    "template": "const DomNode = () => {
+  const el = document.createElement('lit-toolkit-shapes');
+  el.setAttribute('size', String(⟦code size⟫'large'⟧));
+  el.setAttribute('level', String(⟦code level⟫2⟧));
+  el.setAttribute('label', String(⟦code label⟫'Shaped'⟧));
+  (el as HTMLElement & { tags: string[] }).tags = ⟦code tags⟫['b']⟧ as string[];
+  el.addEventListener('toolkit-resize', ⟦code onToolkitResize⟫() => {}⟧ as EventListener);
+  return el;
+};",
+  },
+  "LitTemplate": {
+    "filled": "html`<lit-toolkit-shapes
+  size=${'large & <changed>'}
+  level=${3}
+  .tags=${['b & <changed>']}
+  label=${'Shaped & <changed>'}
+  @toolkit-resize=${() => {}}
+></lit-toolkit-shapes>`",
+    "snippet": "html`<lit-toolkit-shapes
+  size=${'large'}
+  level=${2}
+  .tags=${['b']}
+  label=${'Shaped'}
+  @toolkit-resize=${() => {}}
+></lit-toolkit-shapes>`",
+    "template": "html`<lit-toolkit-shapes
+  size=${⟦code size⟫'large'⟧}
+  level=${⟦code level⟫2⟧}
+  .tags=${⟦code tags⟫['b']⟧}
+  label=${⟦code label⟫'Shaped'⟧}
+  @toolkit-resize=${⟦code onToolkitResize⟫() => {}⟧}
+></lit-toolkit-shapes>`",
+  },
+}

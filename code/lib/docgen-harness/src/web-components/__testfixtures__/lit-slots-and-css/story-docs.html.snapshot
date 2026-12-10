@@ -1,0 +1,74 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<style>
+  lit-slots-and-css::part(panel) { color: rebeccapurple; & <changed> }
+</style>
+<lit-slots-and-css heading="Default render &amp; &lt;changed>" style="--slot-panel-color: teal &amp; &lt;changed>;">
+  Body <b>text</b> & <changed>
+  <button slot="actions">Confirm</button><span slot="actions"> & </span><changed slot="actions">
+</lit-slots-and-css>",
+    "snippet": "<style>
+  lit-slots-and-css::part(panel) { color: rebeccapurple; }
+</style>
+<lit-slots-and-css heading="Default render" style="--slot-panel-color: teal;">
+  Body <b>text</b>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>",
+    "template": "<style>⟦rule panel-part selector="lit-slots-and-css::part(panel)" language="html" ~"\n"⟫
+  lit-slots-and-css::part(panel) { color: rebeccapurple; }⟧
+</style>
+<lit-slots-and-css⟦attr heading mode="field" language="html" ~" "⟫ heading="Default render"⟧ style="⟦css --slot-panel-color language="html"⟫--slot-panel-color: teal;⟧">⟦slot default-slot name="default" language="html" ~"\n  "⟫
+  Body <b>text</b>⟧⟦slot actions-slot name="actions" language="html" ~"\n  "⟫
+  <button slot="actions">Confirm</button>⟧
+</lit-slots-and-css>⟦script heading properties=[{"name":"heading","arg":"heading","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "DomNode": {
+    "filled": "const DomNode = () => {
+  const el = document.createElement('lit-slots-and-css');
+  el.setAttribute('heading', String('Projected & <changed>'));
+  const body = document.createElement('p');
+  body.textContent = 'Default slot content';
+  const action = document.createElement('button');
+  action.slot = 'actions';
+  action.textContent = 'Confirm';
+  el.append(body, action);
+  return el;
+};",
+    "snippet": "const DomNode = () => {
+  const el = document.createElement('lit-slots-and-css');
+  el.setAttribute('heading', String('Projected'));
+  const body = document.createElement('p');
+  body.textContent = 'Default slot content';
+  const action = document.createElement('button');
+  action.slot = 'actions';
+  action.textContent = 'Confirm';
+  el.append(body, action);
+  return el;
+};",
+    "template": "const DomNode = () => {
+  const el = document.createElement('lit-slots-and-css');
+  el.setAttribute('heading', String(⟦code heading⟫'Projected'⟧));
+  const body = document.createElement('p');
+  body.textContent = 'Default slot content';
+  const action = document.createElement('button');
+  action.slot = 'actions';
+  action.textContent = 'Confirm';
+  el.append(body, action);
+  return el;
+};",
+  },
+  "LitTemplate": {
+    "filled": "html`<lit-slots-and-css heading=${'Projected & <changed>'}>
+  <p>Default slot content</p>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>`",
+    "snippet": "html`<lit-slots-and-css heading=${'Projected'}>
+  <p>Default slot content</p>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>`",
+    "template": "html`<lit-slots-and-css heading=${⟦code heading⟫'Projected'⟧}>
+  <p>Default slot content</p>
+  <button slot="actions">Confirm</button>
+</lit-slots-and-css>`",
+  },
+}

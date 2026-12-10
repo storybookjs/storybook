@@ -1,0 +1,147 @@
+{
+  "AuthoredCode": {
+    "snippet": "<csf-shapes label="authored"></csf-shapes>",
+  },
+  "AuthoredDisabled": {},
+  "ImportedItems": {
+    "filled": "<csf-shapes label="Meta &amp; &lt;changed>"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = itemsFixture;
+  }
+</script>",
+    "snippet": "<csf-shapes label="Meta"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = itemsFixture;
+  }
+</script>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Meta"⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script items,label,count,disabled properties=[{"name":"items","arg":"items","code":"itemsFixture"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.items = itemsFixture;
+  }
+</script>⟧",
+  },
+  "ImportedLabel": {
+    "filled": "<csf-shapes></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.label = importedLabel;
+  }
+</script>",
+    "snippet": "<csf-shapes></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.label = importedLabel;
+  }
+</script>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script items,label,count,disabled properties=[{"name":"items","arg":"items"},{"name":"label","arg":"label","code":"importedLabel","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.label = importedLabel;
+  }
+</script>⟧",
+  },
+  "Listener": {
+    "filled": "<csf-shapes label="Meta &amp; &lt;changed>"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onShapeChange = () => {};
+    host.addEventListener('shape-change', () => {});
+  }
+</script>",
+    "snippet": "<csf-shapes label="Meta"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onShapeChange = () => {};
+    host.addEventListener('shape-change', () => {});
+  }
+</script>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Meta"⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script onShapeChange,items,label,count,disabled properties=[{"name":"onShapeChange","arg":"onShapeChange","code":"() => {}"},{"name":"items","arg":"items"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[{"event":"shape-change","handler":"() => {}"}] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.onShapeChange = () => {};
+    host.addEventListener('shape-change', () => {});
+  }
+</script>⟧",
+  },
+  "PartsAndCss": {
+    "filled": "<style>
+  csf-shapes::part(panel) { color: red; & <changed> }
+  csf-shapes:state(active) { outline: 1px solid; & <changed> }
+</style>
+<csf-shapes label="Meta &amp; &lt;changed>" style="--csf-shapes-accent: teal &amp; &lt;changed>;"></csf-shapes>",
+    "snippet": "<style>
+  csf-shapes::part(panel) { color: red; }
+  csf-shapes:state(active) { outline: 1px solid; }
+</style>
+<csf-shapes label="Meta" style="--csf-shapes-accent: teal;"></csf-shapes>",
+    "template": "<style>⟦rule panel-part selector="csf-shapes::part(panel)" language="html" ~"\n"⟫
+  csf-shapes::part(panel) { color: red; }⟧⟦rule active-state selector="csf-shapes:state(active)" language="html" ~"\n"⟫
+  csf-shapes:state(active) { outline: 1px solid; }⟧
+</style>
+<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Meta"⟧ style="⟦css --csf-shapes-accent language="html"⟫--csf-shapes-accent: teal;⟧"⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script items,label,count,disabled properties=[{"name":"items","arg":"items"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "RenderFallback": {
+    "filled": "document.createElement('csf-shapes')",
+    "snippet": "document.createElement('csf-shapes')",
+    "template": "document.createElement('csf-shapes')",
+  },
+  "Slots": {
+    "filled": "<csf-shapes label="Meta &amp; &lt;changed>">
+  Body <b>text</b> & <changed>
+  <button slot="actions">Go</button><span slot="actions"> & </span><changed slot="actions">
+</csf-shapes>",
+    "snippet": "<csf-shapes label="Meta">
+  Body <b>text</b>
+  <button slot="actions">Go</button>
+</csf-shapes>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Meta"⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html" ~"\n  "⟫
+  Body <b>text</b>⟧⟦slot actions-slot name="actions" language="html" ~"\n  "⟫
+  <button slot="actions">Go</button>⟧
+</csf-shapes>⟦script items,label,count,disabled properties=[{"name":"items","arg":"items"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "SpreadArgs": {
+    "filled": "<csf-shapes label="Shared &amp; &lt;changed>" count="3"></csf-shapes>",
+    "snippet": "<csf-shapes label="Shared" count="2"></csf-shapes>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Shared"⟧⟦attr count mode="field" language="html" ~" "⟫ count="2"⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script items,label,count,disabled properties=[{"name":"items","arg":"items"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "UnknownArg": {
+    "filled": "<csf-shapes label="Meta &amp; &lt;changed>"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.nope = 2;
+  }
+</script>",
+    "snippet": "<csf-shapes label="Meta"></csf-shapes>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.nope = 1;
+  }
+</script>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Meta"⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script nope,items,label,count,disabled properties=[{"name":"nope","arg":"nope","code":"1"},{"name":"items","arg":"items"},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.nope = 1;
+  }
+</script>⟧",
+  },
+  "Unset": {
+    "filled": "<csf-shapes></csf-shapes>",
+    "snippet": "<csf-shapes disabled></csf-shapes>",
+    "template": "⟦style panel-part selector="csf-shapes::part(panel)" language="html"⟫⟧⟦style active-state selector="csf-shapes:state(active)" language="html"⟫⟧<csf-shapes⟦attr disabled mode="field" language="html" ~" "⟫ disabled⟧⟦attr label mode="field" language="html" ~" "⟫⟧⟦attr count mode="field" language="html" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] language="html" ~" "⟫⟧>⟦slot default-slot name="default" language="html"⟫⟧⟦slot actions-slot name="actions" language="html"⟫⟧</csf-shapes>⟦script items,disabled,label,count properties=[{"name":"items","arg":"items"},{"name":"disabled","arg":"disabled","attribute":true},{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+}

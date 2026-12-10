@@ -1,0 +1,47 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<lit-union-jsdoc variant="ghost &amp; &lt;changed>" old-label="Legacy &amp; &lt;changed>" label="Default render &amp; &lt;changed>"></lit-union-jsdoc>",
+    "snippet": "<lit-union-jsdoc variant="ghost" old-label="Legacy" label="Default render"></lit-union-jsdoc>",
+    "template": "<lit-union-jsdoc⟦attr variant mode="field" language="html" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" language="html" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>⟦script variant,oldLabel,label properties=[{"name":"variant","arg":"variant","attribute":true},{"name":"oldLabel","arg":"oldLabel","attribute":true},{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "DomNode": {
+    "filled": "const DomNode = () => {
+  const el = document.createElement('lit-union-jsdoc');
+  el.setAttribute('variant', String('secondary & <changed>'));
+  el.setAttribute('old-label', String('Old & <changed>'));
+  el.setAttribute('label', String('Current & <changed>'));
+  return el;
+};",
+    "snippet": "const DomNode = () => {
+  const el = document.createElement('lit-union-jsdoc');
+  el.setAttribute('variant', String('secondary'));
+  el.setAttribute('old-label', String('Old'));
+  el.setAttribute('label', String('Current'));
+  return el;
+};",
+    "template": "const DomNode = () => {
+  const el = document.createElement('lit-union-jsdoc');
+  el.setAttribute('variant', String(⟦code variant⟫'secondary'⟧));
+  el.setAttribute('old-label', String(⟦code oldLabel⟫'Old'⟧));
+  el.setAttribute('label', String(⟦code label⟫'Current'⟧));
+  return el;
+};",
+  },
+  "LitTemplate": {
+    "filled": "html`<lit-union-jsdoc
+  variant=${'secondary & <changed>'}
+  old-label=${'Old & <changed>'}
+  label=${'Current & <changed>'}
+></lit-union-jsdoc>`",
+    "snippet": "html`<lit-union-jsdoc
+  variant=${'secondary'}
+  old-label=${'Old'}
+  label=${'Current'}
+></lit-union-jsdoc>`",
+    "template": "html`<lit-union-jsdoc
+  variant=${⟦code variant⟫'secondary'⟧}
+  old-label=${⟦code oldLabel⟫'Old'⟧}
+  label=${⟦code label⟫'Current'⟧}
+></lit-union-jsdoc>`",
+  },
+}

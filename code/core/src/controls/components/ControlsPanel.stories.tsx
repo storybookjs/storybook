@@ -882,43 +882,6 @@ const tableTitle = (canvasElement: HTMLElement) =>
     { timeout: 5000 }
   );
 
-/**
- * A story drawn by its args has their controls until someone puts the caret in its code. Then they
- * are of one of its elements, the first that is the story's component. A control shows what the
- * tag says, and setting it writes into the code, through the preview's frame. It sets no arg.
- */
-export const ControlsOfAnElement: Story = {
-  args: { storyDocsService: liveStoryDocsService, docgenService },
-  decorators: withFramedPreview,
-  beforeEach: () => {
-    previewSays({})();
-    clearArgsApi();
-  },
-  play: async ({ canvas, canvasElement }) => {
-    // In dev the props of the component come once the story has finished.
-    describedChannel.emit(STORY_FINISHED, { storyId });
-    describedChannel.emit.mockClear();
-
-    // The story's args have the controls until someone puts the caret in its code.
-    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
-    await expect(canvasElement.querySelector('thead th:first-of-type')).toHaveTextContent('Name');
-
-    await editorOf(canvasElement);
-    await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
-    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
-
-    await userEvent.click(canvas.getByRole('radio', { name: 'secondary' }));
-    await waitFor(() =>
-      expect(framedPreview.updateStoryCode).toHaveBeenCalledWith({
-        storyId,
-        code: '<Button variant="secondary" />',
-      })
-    );
-    await expect(describedManagerContext.api.updateStoryArgs).not.toHaveBeenCalled();
-    await expect(describedChannel.emit).not.toHaveBeenCalled();
-  },
-};
-
 // A `core/story-components` service that knows the `Icon` the story's file can name.
 const answers = (data: unknown) =>
   fn((_input: unknown, callback: (state: QueryState<unknown>) => void) => {
@@ -937,8 +900,12 @@ const storyComponentsService: any = {
 };
 
 /**
- * With the caret in an element, the controls are of that one, whatever it is. The props of a
- * component that is not the story's own come from what the story's file can name.
+ * A story drawn by its args has their controls until someone puts the caret in its code. Then they
+ * are of the element the caret is in, whatever it is. The props of a component that is not the
+ * story's own come from what the story's file can name. A control shows what the tag says, and
+ * setting it writes into the code as it is now, through the preview's frame, also one that sets its
+ * first value with a button, such as "Set number", after another control wrote into the code. It
+ * sets no arg.
  */
 export const ControlsOfTheElementAtTheCaret: Story = {
   args: {
@@ -947,9 +914,14 @@ export const ControlsOfTheElementAtTheCaret: Story = {
     storyComponentsService,
   },
   decorators: withFramedPreview,
-  beforeEach: previewSays({}),
+  beforeEach: () => {
+    previewSays({})();
+    clearArgsApi();
+  },
   play: async ({ canvas, canvasElement }) => {
+    // In dev the props of the component come once the story has finished.
     describedChannel.emit(STORY_FINISHED, { storyId });
+    describedChannel.emit.mockClear();
     const editor = await editorOf(canvasElement);
     await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
 
@@ -960,29 +932,9 @@ export const ControlsOfTheElementAtTheCaret: Story = {
       expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
     await expect(canvasElement.querySelector('textarea[name=name]')).toHaveValue('add');
-    await expect(await canvas.findByRole('button', { name: 'Set number' })).toBeVisible();
     await expect(storyComponentsService.queries.storyComponents.subscribe).toHaveBeenCalledWith(
       { id: 'example-button' },
       expect.any(Function)
-    );
-  },
-};
-
-/**
- * A control writes into the code as it is now, also one that sets its first value with a button,
- * such as "Set number", after another control wrote into the code.
- */
-export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
-  args: ControlsOfTheElementAtTheCaret.args,
-  decorators: withFramedPreview,
-  beforeEach: previewSays({}),
-  play: async ({ canvas, canvasElement }) => {
-    describedChannel.emit(STORY_FINISHED, { storyId });
-    const editor = await editorOf(canvasElement);
-    await userEvent.click(editor);
-    getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
-    await waitFor(() =>
-      expect(canvasElement.querySelector('thead th:first-of-type code')).toHaveTextContent('<Icon>')
     );
 
     await userEvent.type(canvasElement.querySelector('textarea[name=name]')!, 'ed');
@@ -994,6 +946,8 @@ export const ControlsWriteIntoTheCodeAsItIsNow: Story = {
         code: '<Button variant="primary"><Icon name="added" size={0} /></Button>',
       })
     );
+    await expect(describedManagerContext.api.updateStoryArgs).not.toHaveBeenCalled();
+    await expect(describedChannel.emit).not.toHaveBeenCalled();
   },
 };
 

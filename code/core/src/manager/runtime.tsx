@@ -51,7 +51,7 @@ class ReactProvider extends Provider {
   handleAPI(api: API) {
     this.addons.loadAddons(api);
 
-    this.channel.once(CHANNEL_WS_DISCONNECT, ({ wasOpen }: { wasOpen?: boolean }) => {
+    this.channel.once(CHANNEL_WS_DISCONNECT, ({ wasOpen }: { wasOpen?: boolean } = {}) => {
       api.addNotification({
         id: WS_DISCONNECTED_NOTIFICATION_ID,
         content: {

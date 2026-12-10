@@ -32,6 +32,8 @@ export interface ElementSnippet {
     // Such as `.name` or `?name`.
     expressionName?: string;
     viaField?: boolean;
+    // A field that defaults to `true`.
+    trueDefault?: boolean;
     arg?: string;
   }[];
   cssProperties: { name: string; value: unknown; arg?: string }[];
@@ -156,7 +158,12 @@ const elementAttributes = (snippet: ElementSnippet): HtmlAttribute[] => {
     if (attribute.arg === undefined) {
       return node ? [node] : [];
     }
-    const hole = attrHole(attribute.arg, attribute.name, attribute.viaField ? 'field' : 'render');
+    const hole = attrHole(
+      attribute.arg,
+      attribute.name,
+      attribute.viaField ? 'field' : 'render',
+      attribute.trueDefault
+    );
     return [{ ...(node ?? { name: attribute.name, value: undefined, omitted: true }), hole }];
   });
   const style = cssDeclarations(snippet.cssProperties);

@@ -579,7 +579,8 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: 'html`<test-element>${unsafeHTML(String(html`<em>Hi</em>`))}</test-element>`',
+        snippet:
+          "html`<test-element>${unsafeHTML(String(html`<em>Hi</em>` ?? ''))}</test-element>`",
       },
     },
     {
@@ -592,7 +593,7 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: 'html`<test-element>${unsafeHTML(String(count))}</test-element>`',
+        snippet: "html`<test-element>${unsafeHTML(String(count ?? ''))}</test-element>`",
       },
     },
     {
@@ -636,7 +637,7 @@ describe('buildStoryDocsPayload', () => {
     \${unsafeHTML(String([
       first,
       second,
-    ].join('')))}
+    ].join('') ?? ''))}
   </span>
 </test-element>\``,
       },
@@ -973,6 +974,14 @@ describe('buildStoryDocsPayload', () => {
       },
     },
     {
+      name: 'an unset alias after an object',
+      args: `{ isOpen: ['a'], 'is-open': null }`,
+      expected: {
+        snippet: "html`<test-element .isOpen=${['a']}></test-element>`",
+        warning: undefined,
+      },
+    },
+    {
       name: 'no true default',
       args: `{ disabled: false }`,
       expected: {
@@ -1028,6 +1037,17 @@ describe('the template', () => {
     expect(snippet).toBe('html`<test-element .variant=${{ a: 1 }}></test-element>`');
     expect(fill(template, { variant: { a: 1 } }, { variant: 'primary' })).toBe(
       'html`<test-element variant="primary"></test-element>`'
+    );
+  });
+
+  it('sets false as a property once a control turns off a field that defaults to true', async () => {
+    const { snippet, template } = await firstTemplate(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { active: true } };
+    `);
+    expect(snippet).toBe('html`<test-element active></test-element>`');
+    expect(fill(template, { active: true }, { active: false })).toBe(
+      'html`<test-element .active=${false}></test-element>`'
     );
   });
 

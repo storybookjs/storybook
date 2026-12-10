@@ -451,10 +451,13 @@ const setsProperty = (
 ): boolean =>
   value.kind === 'value' &&
   ((typeof value.value === 'object' && value.value !== null) ||
-    (value.value === false && binding.viaField && binding.defaultValue === 'true'));
+    (value.value === false && trueDefault(binding)));
+
+const trueDefault = (binding: Extract<ArgBinding, { kind: 'attribute' }>): boolean =>
+  binding.viaField === true && binding.defaultValue === 'true';
 
 // Whether code yields a string, which `unsafeHTML` needs; other values get `String`, as Storybook's
-// render does.
+// render does, and `null` or `undefined` none.
 const isStringCode = (node: Node): boolean => {
   const code = unwrapExpression(node);
   switch (code.type) {
@@ -506,7 +509,7 @@ const addExpression = (
       upsertByName(snippet.slots, {
         name: binding.name,
         html: undefined,
-        expression: isStringCode(node) ? code : `String(${code})`,
+        expression: isStringCode(node) ? code : `String(${code} ?? '')`,
         arg: key,
       });
       return true;
@@ -528,6 +531,7 @@ const addAttributeExpression = (
     expression,
     expressionName,
     viaField: binding.viaField,
+    trueDefault: trueDefault(binding),
     arg: key,
   });
 
@@ -541,13 +545,15 @@ const addBoundValue = (
   tag: string,
   unset = false
 ): void => {
-  const upsert = unset ? addIfAbsent : upsertByName;
+  // Storybook's render skips a `null` or `undefined` arg, so another arg's value stays.
+  const upsert = unset || value === null || value === undefined ? addIfAbsent : upsertByName;
   switch (binding.kind) {
     case 'attribute':
       upsert(snippet.attributes, {
         name: binding.name,
         value,
         viaField: binding.viaField,
+        trueDefault: trueDefault(binding),
         arg: source,
       });
       break;

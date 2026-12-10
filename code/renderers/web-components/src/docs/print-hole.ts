@@ -35,8 +35,8 @@ export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) => {
     case 'guard':
       throw new UnprintableArgError(arg);
     case 'attr':
-      // Storybook's render sets an object as a property, never as an attribute.
-      if (typeof value === 'object' && value !== null) {
+      // Storybook's render sets an object, or a `true`-default field's `false`, as a property.
+      if ((typeof value === 'object' && value !== null) || (value === false && hole.trueDefault)) {
         return `.${arg}=\${${printValue(value, arg, { quote: "'", opaque: isLitValue })}}`;
       }
       return escapeTemplateText(printMarkup(hole, value, changed));

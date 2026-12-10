@@ -6,8 +6,9 @@ import type { HoleRef, SnippetTemplate } from 'storybook/internal/docs-tools/sni
 // is the arg's own name.
 export type HtmlHolePlace =
   // An attribute, or nothing. `render`: the attribute Storybook's render sets; `field`: as that,
-  // but `name=""` while empty.
-  | { kind: 'attr'; name?: string; mode: 'render' | 'field' }
+  // but `name=""` while empty, and `trueDefault` a field that defaults to `true`, which `false`
+  // sets as a property.
+  | { kind: 'attr'; name?: string; mode: 'render' | 'field'; trueDefault?: true }
   // The value as code, in a render function.
   | { kind: 'code' }
   // A declaration in the `style` attribute, and `cssattr` a spread hole for the `style` attribute
@@ -30,7 +31,14 @@ export type HtmlHole = HoleRef<HtmlHolePlace>;
 export const attrHole = (
   arg: string,
   name: string,
-  mode: Extract<HtmlHolePlace, { kind: 'attr' }>['mode']
-): HtmlHole => ({ kind: 'attr', arg, ...(name !== arg && { name }), mode });
+  mode: Extract<HtmlHolePlace, { kind: 'attr' }>['mode'],
+  trueDefault?: boolean
+): HtmlHole => ({
+  kind: 'attr',
+  arg,
+  ...(name !== arg && { name }),
+  mode,
+  ...(trueDefault && { trueDefault: true }),
+});
 
 export type HtmlSnippetTemplate = SnippetTemplate<HtmlHolePlace>;

@@ -111,8 +111,6 @@ html`<style>
   </lit-slots-and-css>`;
 ```
 
-Args that cannot be written as an attribute use Lit bindings: a property becomes `.name=${…}`, an event becomes `@name=${…}`, and slot content built in code becomes `${unsafeHTML(…)}`. The snippet does not include imports.
-
 For a story with a `render` function, the snippet is the Lit template with the arg values filled in.
 
 Some values cannot be read from your story file, such as a variable declared in it. In those cases, Storybook prints the code as written and shows a warning above the snippet. To write the snippet yourself, set `parameters.docs.source.code`. To hide it, set that parameter to `null`. For all options, see the [Source block](../../api/doc-blocks/doc-block-source.mdx) API.

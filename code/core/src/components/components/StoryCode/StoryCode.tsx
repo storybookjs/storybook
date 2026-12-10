@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
+import type { StoryCodeError } from 'storybook/internal/core-events';
 import { CheckIcon, CollapseIcon, CopyIcon, UndoIcon, UnfoldIcon } from '@storybook/icons';
 
 import { styled } from 'storybook/theming/emotion';
@@ -19,7 +20,15 @@ import {
 import type { CodeComponents } from './code-completion.ts';
 import { DrawnCode, type Intent } from './DrawnCode.tsx';
 import { editors, grammarOf, typedIn } from './grammars.ts';
-import { CODE_INSET, CodeError, SHOWN_LINES, TOOL_SIZE, TOOLS_INSET, columns } from './layout.ts';
+import {
+  CODE_INSET,
+  CodeError,
+  SHOWN_LINES,
+  TOOL_SIZE,
+  TOOLS_INSET,
+  columns,
+  saidOf,
+} from './layout.ts';
 
 const COPIED_MS = 2000;
 
@@ -143,10 +152,10 @@ export interface StoryCodeProps {
   /** Puts the code back as it was before it was typed in, by a button in the code's corner. */
   onReset?: () => void;
   /**
-   * Why the code as it was typed does not draw the story. Stands under the code, with the line
-   * its editor cannot read for code of more than one line that does not compile.
+   * Why the code as it was typed does not draw the story. Stands under the code, with the line it
+   * does not compile on where the code has more than one.
    */
-  error?: string;
+  error?: StoryCodeError;
   className?: string;
 }
 
@@ -261,7 +270,11 @@ export const StoryCode = ({
             onCaret={onCaret}
             onEditor={(intent) => setOpened({ intent, narrow: shown !== code, wrap })}
           />
-          {error && <CodeError role="alert">{error}</CodeError>}
+          {error && (
+            <CodeError role="alert">
+              {saidOf(error, shown.includes('\n') && 'line' in error ? error.line : undefined)}
+            </CodeError>
+          )}
         </>
       )}
       {toolCount > 0 && (

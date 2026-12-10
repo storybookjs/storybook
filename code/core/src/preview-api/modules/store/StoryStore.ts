@@ -72,6 +72,12 @@ export type ExtractedStory<TRenderer extends Renderer = Renderer> =
     story: StoryName;
   };
 
+/** The render made of code typed for a story, and what an error in drawing it goes to. */
+export type TypedRender<TRenderer extends Renderer> = {
+  render: ArgsStoryFn<TRenderer>;
+  onError: (error: unknown) => void;
+};
+
 export class StoryStore<TRenderer extends Renderer> {
   public storyIndex: StoryIndexStore;
 
@@ -89,7 +95,7 @@ export class StoryStore<TRenderer extends Renderer> {
 
   // The render made of the code typed for a story, which draws it in place of the one its file
   // has. Keyed by the prepared story, so a story prepared again is drawn as its file has it.
-  private rendersFromCode = new WeakMap<PreparedStory<TRenderer>, ArgsStoryFn<TRenderer>>();
+  private rendersFromCode = new WeakMap<PreparedStory<TRenderer>, TypedRender<TRenderer>>();
 
   processCSFFileWithCache: typeof processCSFFile;
 
@@ -274,10 +280,10 @@ export class StoryStore<TRenderer extends Renderer> {
     return this.rendersFromCode.get(story);
   }
 
-  // Draws `story` by `render` from its next render on, or as its file has it without one.
-  setRenderFromCode(story: PreparedStory<TRenderer>, render: ArgsStoryFn<TRenderer> | undefined) {
-    if (render) {
-      this.rendersFromCode.set(story, render);
+  // Draws `story` by the render of `typed` from its next render on, or as its file has it without.
+  setRenderFromCode(story: PreparedStory<TRenderer>, typed: TypedRender<TRenderer> | undefined) {
+    if (typed) {
+      this.rendersFromCode.set(story, typed);
     } else {
       this.rendersFromCode.delete(story);
     }
@@ -291,7 +297,7 @@ export class StoryStore<TRenderer extends Renderer> {
     const reporting = new ReporterAPI();
     return prepareContext({
       ...story,
-      originalStoryFn: this.rendersFromCode.get(story) ?? story.originalStoryFn,
+      originalStoryFn: this.rendersFromCode.get(story)?.render ?? story.originalStoryFn,
       args: forceInitialArgs ? story.initialArgs : this.args.get(story.id),
       initialGlobals,
       globalTypes: this.projectAnnotations.globalTypes,

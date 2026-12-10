@@ -304,26 +304,21 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button',
-      error: { message: 'This does not compile.' },
+      error: { compiles: false },
     });
     expect(storyCodeEvents()).toHaveLength(2);
     expect(renderToCanvas).toHaveBeenCalledTimes(draws);
     expect(drawn.get('story-canvas')).toBe('decorated(typed(<Button />, Hello))');
   });
 
-  it('says the line a renderer names where code of more than one line does not compile', async () => {
+  it('says the line a renderer names where code does not compile', async () => {
     const preview = await createPreview();
     const error = Object.assign(new SyntaxError('Unexpected token'), { codeLine: 2 });
-    renderFromCode.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+    renderFromCode.mockRejectedValueOnce(error);
 
     await preview.updateStoryCode({ storyId, code: '<div>\n  <Button' });
     expect(await preview.storyCode({ storyId })).toMatchObject({
-      error: { message: 'This does not compile: see line 2.' },
-    });
-
-    await preview.updateStoryCode({ storyId, code: '<Button' });
-    expect(await preview.storyCode({ storyId })).toMatchObject({
-      error: { message: 'This does not compile.' },
+      error: { compiles: false, line: 2 },
     });
   });
 
@@ -345,7 +340,7 @@ describe('code typed for a story', () => {
     expect(await preview.storyCode({ storyId })).toEqual({
       storyId,
       code: '<Button size={1} />',
-      error: { message: 'This does not render: size is not a string' },
+      error: { message: 'size is not a string' },
     });
     // The first code, the second code, and once that the second threw.
     expect(storyCodeEvents()).toHaveLength(3);
@@ -400,7 +395,7 @@ describe('code typed for a story', () => {
 
     expect(drawn.get('story-canvas')).toBe('decorated(kept by the renderer)');
     expect(await preview.storyCode({ storyId })).toMatchObject({
-      error: { message: 'This does not render: size is not a string' },
+      error: { message: 'size is not a string' },
     });
   });
 

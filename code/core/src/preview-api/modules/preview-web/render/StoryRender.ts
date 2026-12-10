@@ -277,6 +277,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       context.context = context;
       const hookContext = hideArgTypes(context);
+      const typed = this.store.getRenderFromCode(story);
 
       const renderContext: RenderContext<TRenderer> = {
         componentId,
@@ -294,6 +295,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           return this.callbacks.showException(error);
         },
         forceRemount: forceRemount || this.notYetRendered,
+        ...(typed &&
+          typed.render === context.originalStoryFn && { typedCode: { onError: typed.onError } }),
         storyContext: context,
         storyFn: () => unboundStoryFn(context),
         unboundStoryFn,

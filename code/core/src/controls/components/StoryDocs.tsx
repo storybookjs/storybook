@@ -168,7 +168,7 @@ function StoryDocsView({
           onReset={resets && edited ? reset : undefined}
           // The controls stand right under it.
           collapsible
-          error={said?.error?.message}
+          error={said?.error}
           // The story's source as written is JavaScript, whatever its markup is written in.
           language={
             code && code === written ? 'jsx' : (parameter.source?.language ?? emitted.language)

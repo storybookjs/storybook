@@ -8,14 +8,13 @@ import type { ReactRenderer, StoryContext } from './types.ts';
 
 const { FRAMEWORK_OPTIONS } = globalThis;
 
-/** The renders made of code typed for a story, by what they hand an error of that code to. */
-export const typedRenders = new WeakMap<object, (error: unknown) => void>();
-
 type ErrorBoundaryProps = {
   showException: (err: Error) => void;
   showMain: () => void;
-  // The render that draws the story: its file's, or one of code typed for it.
+  // The render that draws the story: its file's, or one of code typed for it, whose errors go to
+  // `onError`.
   render: unknown;
+  onError?: (error: unknown) => void;
   children?: React.ReactNode;
 };
 
@@ -61,7 +60,7 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
   }
 
   componentDidCatch(err: Error) {
-    const { render, showException } = this.props;
+    const { render, onError, showException } = this.props;
     const { retried } = this.state;
     // Another render is drawn in place of the one before, as an edit of its file is, and keeps
     // what stays the same. One that calls other hooks cannot be: it is drawn afresh once.
@@ -69,7 +68,6 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
       this.setState(({ mount }) => ({ hasError: false, mount: mount + 1, retried: true }));
       return;
     }
-    const onError = typedRenders.get(render as object);
     if (onError) {
       onError(err);
     } else {
@@ -90,10 +88,11 @@ class ErrorBoundary extends ReactComponent<ErrorBoundaryProps, ErrorBoundaryStat
   // holds after an error, until the preview draws the story by the render before.
   render() {
     const { hasError, mount } = this.state;
-    const { render, children } = this.props;
-    const typed = typedRenders.has(render as object);
+    const { onError, children } = this.props;
     return (
-      <Fragment key={mount}>{!hasError ? children : typed ? this.drawn?.children : null}</Fragment>
+      <Fragment key={mount}>
+        {!hasError ? children : onError ? this.drawn?.children : null}
+      </Fragment>
     );
   }
 }
@@ -128,6 +127,7 @@ export async function renderToCanvas(
     showMain,
     showException,
     forceRemount,
+    typedCode,
   }: RenderContext<ReactRenderer>,
   canvasElement: ReactRenderer['canvasElement']
 ) {
@@ -160,6 +160,7 @@ export async function renderToCanvas(
       showMain={showMain}
       showException={showException}
       render={storyContext.originalStoryFn}
+      onError={typedCode?.onError}
     >
       <Story {...storyContext} />
     </ErrorBoundary>

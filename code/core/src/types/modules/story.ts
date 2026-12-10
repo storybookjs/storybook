@@ -47,9 +47,10 @@ export type RenderToCanvas<TRenderer extends Renderer> = (
  * It throws, or rejects, with a `SyntaxError` when `code` does not compile, which names as
  * `codeLine` the line of `code` it fails on, counted from 1, where its compiler knows it; without
  * one the editor of the code reads which line. What drawing the render it returns throws, the
- * renderer hands to `onError`: the preview then draws the story by the render it had before, but
- * where the renderer says it still draws the story itself, by an edit before or as the story's
- * file draws it (`{ drawing: true }`).
+ * renderer hands to `onError`, from here or from the render context's `typedCode`, wherever it
+ * catches it: the preview then draws the story by the render it had before, but where the renderer
+ * says it still draws the story itself, by an edit before or as the story's file draws it
+ * (`{ drawing: true }`).
  */
 export type RenderFromCode<TRenderer extends Renderer> = (
   code: string,
@@ -122,7 +123,8 @@ export type CSFFile<TRenderer extends Renderer = Renderer> = {
   moduleExports: ModuleExports;
   /**
    * Returns the values the story file has at its top, what it imports and what it declares, by the
-   * names its author wrote. Absent when the file's builder could not hand them out.
+   * names its author wrote, as the same object on every call. Absent when the file's builder could
+   * not hand them out.
    */
   moduleScope?: () => Record<string, unknown>;
 };
@@ -169,6 +171,11 @@ export declare type RenderContext<TRenderer extends Renderer = Renderer> = Story
   showError: (error: { title: string; description: string }) => void;
   showException: (err: Error) => void;
   forceRemount: boolean;
+  /**
+   * Present while code typed for the story draws it, as `storyContext.originalStoryFn`, which
+   * `renderFromCode` made of it. What drawing it throws goes to `onError`, as it does there.
+   */
+  typedCode?: { onError: (error: unknown) => void };
   storyContext: StoryContextWithArgTypes<TRenderer>;
   storyFn: PartialStoryFn<TRenderer>;
   unboundStoryFn: LegacyStoryFn<TRenderer>;

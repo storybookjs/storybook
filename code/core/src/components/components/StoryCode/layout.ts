@@ -1,3 +1,5 @@
+import type { StoryCodeError } from 'storybook/internal/core-events';
+
 import { styled } from 'storybook/theming/emotion';
 
 export const CODE_INSET = 16;
@@ -29,6 +31,14 @@ export const shownLines = (capped: boolean) =>
     : {};
 
 // Why the code as it was typed does not draw the story, under the code and its tools.
+/** What stands under code that does not draw its story, naming `line` where it does not compile. */
+export const saidOf = (error: StoryCodeError, line?: number) =>
+  'message' in error
+    ? `This does not render: ${error.message}`
+    : line
+      ? `This does not compile: see line ${line}.`
+      : 'This does not compile.';
+
 export const CodeError = styled.p(({ theme }) => ({
   gridColumn: '1 / -1',
   margin: 0,

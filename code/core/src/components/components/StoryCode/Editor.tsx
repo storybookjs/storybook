@@ -3,13 +3,13 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 
 import type { EditorView } from '@codemirror/view';
 
-import { STORY_CODE_DOES_NOT_COMPILE } from 'storybook/internal/core-events';
+import type { StoryCodeError } from 'storybook/internal/core-events';
 
 import { styled } from 'storybook/theming/emotion';
 
 import type { CodeComponents } from './code-completion.ts';
 import type { Intent } from './DrawnCode.tsx';
-import { CodeError, shownLines } from './layout.ts';
+import { CodeError, saidOf, shownLines } from './layout.ts';
 
 // CodeMirror, with what typing in the code's grammar needs.
 type CodeMirror = typeof import('./code-mirror.ts');
@@ -57,7 +57,7 @@ export function Editor({
   onChange: (code: string) => void;
   onCaret?: (code: string, at: number | undefined) => void;
   components?: CodeComponents;
-  error?: string;
+  error?: StoryCodeError;
   view: MutableRefObject<EditorView | undefined>;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -146,19 +146,18 @@ export function Editor({
     }
   }, [view, capped]);
 
-  // Code of more than one line that does not compile says on which line, as its editor reads it.
-  // An element closed by another name than it was opened with does not compile either.
-  const doesNotCompile = misnamed !== undefined || error === STORY_CODE_DOES_NOT_COMPILE;
-  const mistake =
-    doesNotCompile &&
-    view.current &&
-    view.current.state.doc.lines > 1 &&
-    (misnamed ?? editor.mistakeLine(view.current));
-  const said = mistake
-    ? `This does not compile: see line ${mistake}.`
-    : misnamed !== undefined
-      ? STORY_CODE_DOES_NOT_COMPILE
-      : error;
+  // Code of more than one line that does not compile says on which line: the renderer's, or as its
+  // editor reads it. An element closed by another name than it was opened with does not compile.
+  const failed = misnamed !== undefined ? { compiles: false as const, line: misnamed } : error;
+  const lines = view.current?.state.doc.lines ?? 0;
+  const said =
+    failed &&
+    saidOf(
+      failed,
+      lines > 1 && 'compiles' in failed
+        ? (failed.line ?? editor.mistakeLine(view.current!))
+        : undefined
+    );
 
   return (
     <>

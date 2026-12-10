@@ -15,11 +15,11 @@ import {
   type ResponseData,
   SET_GLOBALS,
   STORY_ARGS_UPDATED,
-  STORY_CODE_DOES_NOT_COMPILE,
   STORY_CODE_UPDATED,
   STORY_HOT_UPDATED,
   STORY_INDEX_INVALIDATED,
   type StoryCodePayload,
+  type StoryCodeError,
   type StoryCodeState,
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
@@ -52,6 +52,7 @@ import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
+import type { TypedRender } from '../store/StoryStore.ts';
 import { StoryRender } from './render/StoryRender.ts';
 import { storyCodeReadOnly } from './storyCode.ts';
 
@@ -63,14 +64,14 @@ const { fetch } = globalThis;
 
 export type MaybePromise<T> = Promise<T> | T;
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 // The code last typed for a story, and the prepared story it was typed for.
 type StoryCode<TRenderer extends Renderer> = {
   story: PreparedStory<TRenderer>;
   code: string;
-  error?: { message: string };
+  error?: StoryCodeError;
 };
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Preview<TRenderer extends Renderer> {
   protected storyStoreValue?: StoryStore<TRenderer>;
@@ -543,51 +544,44 @@ export class Preview<TRenderer extends Renderer> {
     this.storyCodes.set(storyId, typed);
     const isLastTyped = () => this.storyCodes.get(storyId) === typed;
 
-    // The render of this code once it draws the story, and the render that drew it before.
-    const drawn: { render?: ArgsStoryFn<TRenderer>; before?: ArgsStoryFn<TRenderer> } = {};
-    const onError = (
-      error: unknown,
-      said = `This does not render: ${messageOf(error)}`,
-      drawing = false
-    ) => {
+    // The code once it draws the story, and the typed code that drew it before.
+    const drawn: { now?: TypedRender<TRenderer>; before?: TypedRender<TRenderer> } = {};
+    const fail = (error: StoryCodeError, drawing = false) => {
       // A renderer that still draws the story itself is left to draw it.
-      if (!drawing && drawn.render && store.getRenderFromCode(story) === drawn.render) {
+      if (!drawing && drawn.now && store.getRenderFromCode(story) === drawn.now) {
         store.setRenderFromCode(story, drawn.before);
         this.rerenderStory(storyId);
       }
       if (isLastTyped() && !typed.error) {
-        typed.error = { message: said };
+        typed.error = error;
         this.emitStoryCodeUpdated(storyId);
       }
     };
+    const onError = (error: unknown, { drawing = false } = {}) =>
+      fail({ message: messageOf(error) }, drawing);
 
     let render;
     try {
       render = await renderFromCode(code, {
         scope: csfFile.moduleScope(),
         render: story.originalStoryFn,
-        onError: (error, { drawing } = {}) => onError(error, undefined, drawing),
+        onError,
       });
     } catch (error) {
-      if (error instanceof SyntaxError) {
-        // A renderer that knows the line says it; else the editor of the code finds it. Not `line`,
-        // which Safari gives every error: the line of the script that made it.
-        const { codeLine } = error as SyntaxError & { codeLine?: number };
-        return onError(
-          error,
-          codeLine && code.includes('\n')
-            ? `This does not compile: see line ${codeLine}.`
-            : STORY_CODE_DOES_NOT_COMPILE
-        );
-      }
-      return onError(error);
+      // Not `line`, which Safari gives every error: the line of the script that made it.
+      const { codeLine } = error as { codeLine?: number };
+      return fail(
+        error instanceof SyntaxError
+          ? { compiles: false, line: codeLine }
+          : { message: messageOf(error) }
+      );
     }
     if (!isLastTyped()) {
       return;
     }
     drawn.before = store.getRenderFromCode(story);
-    drawn.render = render;
-    store.setRenderFromCode(story, render);
+    drawn.now = { render, onError };
+    store.setRenderFromCode(story, drawn.now);
     // Said now, not once the story is redrawn: a redraw is over only after the story's animations.
     this.emitStoryCodeUpdated(storyId);
     await this.rerenderStory(storyId);

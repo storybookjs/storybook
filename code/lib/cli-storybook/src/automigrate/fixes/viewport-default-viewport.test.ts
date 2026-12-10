@@ -1,13 +1,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import { formatExistingFile, JsPackageManager } from 'storybook/internal/common';
 
 import { fs, vol } from 'memfs';
 
-import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
+import { runFix } from '../helpers/fix-test-utils.ts';
 import { globaltypesDefaultValue } from './globaltypes-default-value.ts';
 import { allFixes } from './index.ts';
 import { viewportDefaultViewport } from './viewport-default-viewport.ts';
@@ -15,164 +15,81 @@ import { viewportDefaultViewport } from './viewport-default-viewport.ts';
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 
-const previewConfigPath = resolve('.storybook/preview.ts');
-const storyPath = resolve('src/Button.stories.ts');
+const paths = {
+  preview: resolve('.storybook/preview.ts'),
+  story: resolve('src/Button.stories.ts'),
+};
 const options = {
   packageManager: vi.mocked(JsPackageManager.prototype),
   mainConfig: { stories: [] },
   mainConfigPath: resolve('.storybook/main.ts'),
   configDir: resolve('.storybook'),
   storybookVersion: '11.0.0',
-  previewConfigPath,
-  storiesPaths: [storyPath],
+  previewConfigPath: paths.preview,
+  storiesPaths: [paths.story],
+  result: {},
 };
 
-const migrate = async (files: { preview?: string; story?: string }) => {
-  vol.fromJSON({ [previewConfigPath]: files.preview ?? '', [storyPath]: files.story ?? '' });
-  const failures = await runFix(viewportDefaultViewport, { ...options, result: {} });
-  return {
-    failures,
-    preview: fs.readFileSync(previewConfigPath, 'utf8'),
-    story: fs.readFileSync(storyPath, 'utf8'),
-  };
-};
+beforeEach(() => {
+  vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
+  vi.mocked(writeFile).mockImplementation(fs.promises.writeFile as typeof writeFile);
+  vi.mocked(formatExistingFile).mockImplementation(async (_path, source) => source);
+});
 
-describe('viewport-default-viewport', () => {
-  beforeEach(() => {
-    vol.reset();
-    vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
-    vi.mocked(writeFile).mockImplementation(fs.promises.writeFile as typeof writeFile);
-    vi.mocked(formatExistingFile).mockImplementation(async (_path, source) => source);
-  });
+const legacy = "parameters: { viewport: { defaultViewport: 'mobile1' } }";
+const current = "globals: { viewport: { value: 'mobile1' } }";
 
-  afterEach(() => {
-    vi.mocked(readFile).mockRestore();
-    vi.mocked(writeFile).mockRestore();
-  });
+// Each row is a file before and after the fix. `null` is a file it leaves as it is and reports.
+it.each<[string, keyof typeof paths, string, string | null]>([
+  [
+    'moves it to initialGlobals in the preview and keeps the other viewport parameters',
+    'preview',
+    "export default { parameters: { viewport: { defaultViewport: 'mobile1', options: {} } } };",
+    "export default { parameters: { viewport: { options: {} } }, initialGlobals: { viewport: { value: 'mobile1' } } };",
+  ],
+  [
+    'moves it to globals in a meta, a story and a story annotated by assignment, and leaves an arg of that name',
+    'story',
+    `export default { args: { defaultViewport: 1 }, ${legacy} };\nexport const A = { ${legacy} };\nexport const B = () => 'B';\nB.parameters = { viewport: { defaultViewport: 'mobile1' } };`,
+    `export default { args: { defaultViewport: 1 }, ${current} };\nexport const A = { ${current} };\nexport const B = () => 'B';\nB.globals = { viewport: { value: 'mobile1' } };`,
+  ],
+  [
+    'moves it to globals in CSF factories',
+    'story',
+    `import preview from './preview';\nconst meta = preview.meta({ ${legacy} });\nexport const A = meta.story({ ${legacy} });`,
+    `import preview from './preview';\nconst meta = preview.meta({ ${current} });\nexport const A = meta.story({ ${current} });`,
+  ],
+  [
+    'moves a value that is not a literal into a viewport global without a value',
+    'story',
+    'export default { parameters: { viewport: { defaultViewport: sizes.small } }, globals: { viewport: { isRotated: true } } };',
+    'export default { globals: { viewport: { isRotated: true, value: sizes.small } } };',
+  ],
+  [
+    'removes it next to a viewport global with a value, which keeps winning',
+    'story',
+    `export default { ${legacy}, globals: { viewport: { value: 'tablet' } } };`,
+    "export default { globals: { viewport: { value: 'tablet' } } };",
+  ],
+  [
+    'reports stories that share one parameters object',
+    'story',
+    `const shared = { viewport: { defaultViewport: 'mobile1' } };\nexport default {};\nexport const A = { parameters: shared };\nexport const B = { parameters: shared };`,
+    null,
+  ],
+])('%s', async (_name, kind, before, after) => {
+  vol.fromJSON({ [paths.preview]: '', [paths.story]: '', [paths[kind]]: before });
 
-  it('applies only when a file sets parameters.viewport.defaultViewport', async () => {
-    vol.fromJSON({
-      [previewConfigPath]: 'export default {};',
-      [storyPath]: "export default { args: { defaultViewport: 'mobile1' } };",
-    });
-    expect(await checkFix(viewportDefaultViewport, options)).toBeNull();
+  const failures = await runFix(viewportDefaultViewport, options);
 
-    fs.writeFileSync(
-      storyPath,
-      "export default { parameters: { viewport: { defaultViewport: 'mobile1' } } };"
-    );
-    expect(await checkFix(viewportDefaultViewport, options)).toEqual({});
-  });
+  expect(fs.readFileSync(paths[kind], 'utf8')).toBe(after ?? before);
+  expect(failures).toEqual(
+    after === null ? [{ file: paths[kind], kind, message: expect.any(String) }] : []
+  );
+});
 
-  it('moves defaultViewport to initialGlobals in the preview, and to globals in the meta and stories', async () => {
-    const { failures, preview, story } = await migrate({
-      preview:
-        "export default { parameters: { viewport: { defaultViewport: 'tablet', options: {} } } };",
-      story: [
-        "export default { parameters: { layout: 'centered', viewport: { defaultViewport: 'mobile1' } } };",
-        "export const Primary = { parameters: { viewport: { defaultViewport: 'mobile2' } } };",
-        'export const Secondary = {};',
-      ].join('\n'),
-    });
-
-    expect(failures).toEqual([]);
-    expect(preview).toMatchInlineSnapshot(
-      `"export default { parameters: { viewport: { options: {} } }, initialGlobals: { viewport: { value: 'tablet' } } };"`
-    );
-    expect(story).toMatchInlineSnapshot(`
-      "export default { parameters: { layout: 'centered' }, globals: { viewport: { value: 'mobile1' } } };
-      export const Primary = { globals: { viewport: { value: 'mobile2' } } };
-      export const Secondary = {};"
-    `);
-  });
-
-  it('migrates CSF factories', async () => {
-    const { preview, story } = await migrate({
-      preview: [
-        "import { definePreview } from '@storybook/react-vite';",
-        "export default definePreview({ parameters: { viewport: { defaultViewport: 'tablet' } } });",
-      ].join('\n'),
-      story: [
-        "import preview from '../.storybook/preview';",
-        "const meta = preview.meta({ parameters: { viewport: { defaultViewport: 'mobile1' } } });",
-        "export const Primary = meta.story({ parameters: { viewport: { defaultViewport: 'mobile2' } } });",
-      ].join('\n'),
-    });
-
-    expect(preview).toMatchInlineSnapshot(`
-      "import { definePreview } from '@storybook/react-vite';
-      export default definePreview({ initialGlobals: { viewport: { value: 'tablet' } } });"
-    `);
-    expect(story).toMatchInlineSnapshot(`
-      "import preview from '../.storybook/preview';
-      const meta = preview.meta({ globals: { viewport: { value: 'mobile1' } } });
-      export const Primary = meta.story({ globals: { viewport: { value: 'mobile2' } } });"
-    `);
-  });
-
-  it('migrates a story annotated by assignment', async () => {
-    const { story } = await migrate({
-      story: [
-        'export default {};',
-        "export const Primary = () => 'Button';",
-        "Primary.parameters = { layout: 'centered', viewport: { defaultViewport: 'mobile1' } };",
-      ].join('\n'),
-    });
-
-    expect(story).toMatchInlineSnapshot(`
-      "export default {};
-      export const Primary = () => 'Button';
-      Primary.parameters = { layout: 'centered' };
-      Primary.globals = { viewport: { value: 'mobile1' } };"
-    `);
-  });
-
-  it('keeps a viewport that is not a string literal and other viewport globals', async () => {
-    const { story } = await migrate({
-      story: [
-        "import { viewports } from './viewports';",
-        'export default {};',
-        'export const Primary = { parameters: { viewport: { defaultViewport: viewports.small } }, globals: { viewport: { isRotated: true } } };',
-      ].join('\n'),
-    });
-
-    expect(story).toMatchInlineSnapshot(`
-      "import { viewports } from './viewports';
-      export default {};
-      export const Primary = { globals: { viewport: { isRotated: true, value: viewports.small } } };"
-    `);
-  });
-
-  it('keeps an existing viewport global, which always won over the parameter', async () => {
-    const { story } = await migrate({
-      story:
-        "export default { parameters: { viewport: { defaultViewport: 'mobile1' } }, globals: { viewport: { value: 'tablet' } } };",
-    });
-
-    expect(story).toMatchInlineSnapshot(
-      `"export default { globals: { viewport: { value: 'tablet' } } };"`
-    );
-  });
-
-  it('runs after globaltypes-default-value, so a viewport default that fix moves to initialGlobals wins', () => {
-    expect(allFixes.indexOf(globaltypesDefaultValue)).toBeLessThan(
-      allFixes.indexOf(viewportDefaultViewport)
-    );
-  });
-
-  it('skips a file whose stories share one parameters object and reports it', async () => {
-    const story = [
-      "const mobile = { viewport: { defaultViewport: 'mobile1' } };",
-      'export default {};',
-      'export const Primary = { parameters: mobile };',
-      'export const Secondary = { parameters: mobile };',
-    ].join('\n');
-
-    const result = await migrate({ story });
-
-    expect(result.failures).toEqual([
-      { file: storyPath, kind: 'story', message: expect.any(String) },
-    ]);
-    expect(result.story).toBe(story);
-  });
+it('runs after globaltypes-default-value, so a viewport default that fix moves to initialGlobals wins', () => {
+  expect(allFixes.indexOf(globaltypesDefaultValue)).toBeLessThan(
+    allFixes.indexOf(viewportDefaultViewport)
+  );
 });

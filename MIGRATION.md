@@ -670,7 +670,7 @@ A prop can be missing from Controls and the docs, or its type can fall back, whe
   },
   ```
 
-This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` of each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` that includes each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
 
 This is the new default value of `typescript.docgenTsconfig`, `'auto'`, for React, Angular, Vue and Svelte. With `'full'`, the program is built from every file of the tsconfig as before, now with the preview file as well. Two renderers differ:
 

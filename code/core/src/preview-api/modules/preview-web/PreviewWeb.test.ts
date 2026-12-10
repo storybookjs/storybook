@@ -12,6 +12,7 @@ import {
   GLOBALS_UPDATED,
   NAVIGATE_URL,
   PLAY_FUNCTION_THREW_EXCEPTION,
+  PREVIEW_INITIALIZED,
   PREVIEW_KEYDOWN,
   RESET_STORY_ARGS,
   SET_CURRENT_STORY,
@@ -231,6 +232,13 @@ describe('PreviewWeb', () => {
           args: { foo: 'url', one: 1 },
         })
       );
+    });
+
+    it('calls getProjectAnnotations before the constructor returns', () => {
+      const getProjectAnnotationsSpy = vi.fn(getProjectAnnotations);
+      new PreviewWeb(importFn, getProjectAnnotationsSpy);
+
+      expect(getProjectAnnotationsSpy).toHaveBeenCalledOnce();
     });
 
     it('allows async getProjectAnnotations', async () => {
@@ -3940,6 +3948,141 @@ describe('PreviewWeb', () => {
         }),
         'story-element'
       );
+    });
+
+    const annotationsWith = (a: string) => ({ ...projectAnnotations, initialGlobals: { a } });
+
+    describe('while an earlier change is still loading', () => {
+      it('applies the later change last when the earlier one resolves after it started', async () => {
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+
+        const [earlierAnnotations, resolveEarlier] = createGate();
+        const earlier = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => earlierAnnotations,
+        });
+        const later = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: async () => annotationsWith('later'),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        resolveEarlier(annotationsWith('earlier'));
+        await Promise.all([earlier, later]);
+
+        // @ts-expect-error Ignore protected property
+        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
+          expect.objectContaining({ a: 'later' })
+        );
+      });
+
+      it('renders the later change when the earlier one rejects after it started', async () => {
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+
+        let rejectEarlier!: (err: Error) => void;
+        const earlier = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => new Promise((_, reject) => (rejectEarlier = reject)),
+        });
+        const later = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: async () => annotationsWith('later'),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const err = new Error('error getting meta');
+        rejectEarlier(err);
+        await expect(earlier).rejects.toThrow(err);
+        await later;
+
+        expect(preview.previewEntryError).toBeUndefined();
+        await vi.waitFor(() => {
+          const events = mockChannel.emit.mock.calls.map(([event]) => event);
+          expect(events.lastIndexOf(STORY_RENDERED)).toBeGreaterThan(
+            events.lastIndexOf(CONFIG_ERROR)
+          );
+        });
+      });
+
+      it('runs each beforeAll after the cleanup of the change before it', async () => {
+        location.search = '?id=component-one--a';
+        const calls: string[] = [];
+        const preview = await createAndRenderPreview({
+          getProjectAnnotations: () => ({
+            ...projectAnnotations,
+            beforeAll: () => () => void calls.push('initial cleanup'),
+          }),
+        });
+
+        const [earlierBeforeAll, finishEarlierBeforeAll] = createGate();
+        const earlier = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => ({
+            ...annotationsWith('earlier'),
+            beforeAll: async () => {
+              calls.push('earlier beforeAll');
+              await earlierBeforeAll;
+              return () => void calls.push('earlier cleanup');
+            },
+          }),
+        });
+        const later = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => ({
+            ...annotationsWith('later'),
+            beforeAll: () => void calls.push('later beforeAll'),
+          }),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        finishEarlierBeforeAll();
+        await Promise.all([earlier, later]);
+
+        expect(calls).toEqual([
+          'initial cleanup',
+          'earlier beforeAll',
+          'earlier cleanup',
+          'later beforeAll',
+        ]);
+        // @ts-expect-error Ignore protected property
+        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
+          expect.objectContaining({ a: 'later' })
+        );
+      });
+    });
+
+    describe('while the preview is still initializing', () => {
+      it('applies the change after the initial project annotations', async () => {
+        location.search = '?id=component-one--a';
+        const [initialAnnotations, resolveInitial] = createGate();
+        const preview = new PreviewWeb(importFn, () => initialAnnotations);
+
+        const later = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => annotationsWith('later'),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        resolveInitial(projectAnnotations);
+        await waitForEvents([PREVIEW_INITIALIZED]);
+        await later;
+
+        // @ts-expect-error Ignore protected property
+        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
+          expect.objectContaining({ a: 'later' })
+        );
+      });
+
+      it('finishes initializing before it applies a change that arrived while the story index loaded', async () => {
+        location.search = '?id=component-one--a';
+        const [index, resolveIndex] = createGate();
+        mockFetchResult = { status: 200, json: () => index };
+        const preview = new PreviewWeb(importFn, getProjectAnnotations);
+
+        const later = preview.onGetProjectAnnotationsChanged({
+          getProjectAnnotations: () => annotationsWith('later'),
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        resolveIndex(storyIndex);
+        await later;
+
+        expect(mockChannel.emit).toHaveBeenCalledWith(PREVIEW_INITIALIZED, expect.anything());
+        // @ts-expect-error Ignore protected property
+        expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
+          expect.objectContaining({ a: 'later' })
+        );
+      });
     });
   });
 

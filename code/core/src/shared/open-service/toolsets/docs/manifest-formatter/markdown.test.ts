@@ -1057,7 +1057,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
               fileName: 'node_modules/antd/es/modal/interface.d.ts',
               types: [
                 { name: 'ModalProps', count: 41 },
-                { name: 'ModalCommonProps', count: 4 },
+                { name: 'ModalCommonProps', count: 1 },
               ],
             },
             { fileName: 'node_modules/library/index.d.ts', types: [{ count: 31 }] },
@@ -1069,10 +1069,10 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         [
           'export type Props = {',
           ...Object.keys(props).map((name) => `  ${name}: string;`),
-          '  // 76 props are not listed here. They are declared in:',
-          '  //   node_modules/antd/es/modal/interface.d.ts: ModalProps (41), ModalCommonProps (4)',
-          '  //   node_modules/library/index.d.ts: an inline type (31)',
           '}',
+          '& ModalProps // node_modules/antd/es/modal/interface.d.ts (41 props)',
+          '& ModalCommonProps // node_modules/antd/es/modal/interface.d.ts (1 prop)',
+          '& { ... } // node_modules/library/index.d.ts (31 props)',
         ].join('\n')
       );
     });

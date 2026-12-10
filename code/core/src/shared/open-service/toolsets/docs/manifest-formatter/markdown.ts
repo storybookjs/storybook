@@ -260,17 +260,13 @@ function formatPropsSection(
     parts.push(propLine);
   }
 
-  if (hiddenProps.length > 0) {
-    const types = hiddenProps.flatMap((hidden) => hidden.types);
-    const total = types.reduce((sum, { count }) => sum + count, 0);
-    parts.push(`  // ${total} props are not listed here. They are declared in:`);
-    for (const { fileName, types } of hiddenProps) {
-      const names = types.map(({ name = 'an inline type', count }) => `${name} (${count})`);
-      parts.push(`  //   ${fileName}: ${names.join(', ')}`);
+  parts.push('}');
+  // The props that are not listed, as the types that declare them and where to read those.
+  for (const { fileName, types } of hiddenProps) {
+    for (const { name = '{ ... }', count } of types) {
+      parts.push(`& ${name} // ${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`);
     }
   }
-
-  parts.push('}');
   parts.push('```');
   parts.push('');
 

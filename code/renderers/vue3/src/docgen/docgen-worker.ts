@@ -47,7 +47,8 @@ export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMidd
     extractBasic: (input) => buildBasicDocgen(input),
     extract: async (manager, input) => {
       const ours = await buildDocgenPayload(input, {
-        getChecker: (componentPath) => manager.getCheckerForFile(componentPath),
+        getChecker: (componentPath, storyPath) =>
+          manager.getCheckerForFile(componentPath, storyPath),
         typescript: manager.typeScriptModule,
       });
       // Volar programs hold large type caches; check heap pressure after each extraction since Vue

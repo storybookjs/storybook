@@ -509,9 +509,9 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
   };
   const start = (options?: DocgenProgramOptions) =>
     (manager = new VueComponentMetaManager(ts, options));
-  const propNames = (path: string) =>
+  const propNames = (path: string, storyPath?: string) =>
     manager!
-      .getCheckerForFile(path)
+      .getCheckerForFile(path, storyPath)
       .getComponentMeta(path)
       .props.filter((prop) => !prop.global)
       .map((prop) => prop.name)
@@ -599,6 +599,22 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     write('.storybook/preview.ts', withTheme);
 
     expect(propNames(button)).toEqual(['label', 'size', 'tone']);
+  });
+
+  it('sees an augmentation that only a story reaches, edited while the story did not import it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    write('src/theme.ts', augment('tone?: string'));
+    const withTheme = `import './theme';\n${story}`;
+    const stories = write('src/Button.stories.ts', withTheme);
+    start();
+    expect(propNames(button, stories)).toEqual(['label', 'tone']);
+
+    write('src/Button.stories.ts', story);
+    expect(propNames(button, stories)).toEqual(['label']);
+    write('src/theme.ts', augment('size?: string; tone?: string'));
+    write('src/Button.stories.ts', withTheme);
+
+    expect(propNames(button, stories)).toEqual(['label', 'size', 'tone']);
   });
 
   it('keeps the tsconfig setting `extends` from another folder', () => {

@@ -12,11 +12,11 @@ import type { AngularComponentMetaResult } from './types.ts';
 export class NativeAngularComponentMetaProject extends NativeProject {
   private readonly refusedImports = new Set<string>();
 
-  /** `previewFiles` are checked against the disk with the component's imports. */
+  /** The files `contextFiles` import are checked against the disk with the component's. */
   extract(
     componentPath: string,
     names: ComponentNames,
-    previewFiles: string[] = []
+    contextFiles: string[] = []
   ): AngularComponentMetaResult | undefined {
     if (this.disposed) {
       return undefined;
@@ -31,12 +31,12 @@ export class NativeAngularComponentMetaProject extends NativeProject {
       return undefined;
     }
     // Sweeping every file the program has instead costs one stat per project file per component. The
-    // preview's imports can declare types the component uses.
+    // story's and the preview's imports can declare types the component uses.
     const closureOf = () =>
       importClosure(
         this.typescript,
         this.getChecker(),
-        [fileName, ...previewFiles].flatMap((name) => this.getSourceFile(name) ?? [])
+        [fileName, ...contextFiles].flatMap((name) => this.getSourceFile(slash(name)) ?? [])
       );
     let closure = closureOf();
     let changed = this.ensureFresh(closure);

@@ -406,17 +406,18 @@ describe('AngularComponentMetaManager and the preview file', () => {
     `export {};\ndeclare global { function defaultTone(): ${type}; }\n`;
   const withTheme = "import '../theme';\nexport default {};\n";
 
-  const setup = async (preview: string, theme?: string) => {
+  const hostStory =
+    "import { HostComponent } from './host.component';\nexport default { component: HostComponent };\n";
+
+  const setup = async (preview: string, theme?: string, story = hostStory) => {
     const dir = dirname(await makeScratchCopy('sb-acm-preview-'));
     const hostPath = normalize(join(dir, 'host.component.ts'));
     await writeFile(
       hostPath,
       "import { Component, Input } from '@angular/core';\n@Component({ selector: 'sb-host', template: '' })\nexport class HostComponent {\n  @Input() tone = defaultTone();\n}\n"
     );
-    await writeFile(
-      join(dir, 'host.stories.ts'),
-      "import { HostComponent } from './host.component';\nexport default { component: HostComponent };\n"
-    );
+    const storyPath = join(dir, 'host.stories.ts');
+    await writeFile(storyPath, story);
     if (theme) {
       await writeFile(join(dir, 'theme.ts'), theme);
     }
@@ -426,9 +427,9 @@ describe('AngularComponentMetaManager and the preview file', () => {
     const auto = new AngularComponentMetaManager(await loadTestTypeScript(), { previewFile });
     managers.push(auto);
     const toneType = () =>
-      inputsOf(auto.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
-        (input) => input.name === 'tone'
-      )?.type;
+      inputsOf(
+        auto.extractComponentMeta(hostPath, { exportName: 'HostComponent' }, storyPath)
+      ).find((input) => input.name === 'tone')?.type;
     // Each write moves the mtime, so that an edit within the same millisecond registers.
     const write = async (filePath: string, text: string, type: 'created' | 'changed') => {
       await writeFile(filePath, text);
@@ -436,7 +437,13 @@ describe('AngularComponentMetaManager and the preview file', () => {
       await utimes(filePath, future, future);
       auto.onFilesChanged([{ filePath: normalize(filePath), type }]);
     };
-    return { toneType, write, theme: join(dir, 'theme.ts'), preview: previewFile };
+    return {
+      toneType,
+      write,
+      theme: join(dir, 'theme.ts'),
+      preview: previewFile,
+      story: storyPath,
+    };
   };
   const managers: AngularComponentMetaManager[] = [];
   let writes = 0;
@@ -465,6 +472,23 @@ describe('AngularComponentMetaManager and the preview file', () => {
     expect(toneType()).not.toBe('Date');
     await write(theme, toneReturning('RegExp'), 'changed');
     await write(preview, withTheme, 'changed');
+
+    expect(toneType()).toBe('RegExp');
+  });
+
+  it('sees a global type that only a story reaches, edited while the story did not import it', async () => {
+    const withTheme = `import './theme';\n${hostStory}`;
+    const { toneType, write, theme, story } = await setup(
+      'export default {};\n',
+      toneReturning('Date'),
+      withTheme
+    );
+    expect(toneType()).toBe('Date');
+
+    await write(story, hostStory, 'changed');
+    expect(toneType()).not.toBe('Date');
+    await write(theme, toneReturning('RegExp'), 'changed');
+    await write(story, withTheme, 'changed');
 
     expect(toneType()).toBe('RegExp');
   });

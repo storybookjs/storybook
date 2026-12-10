@@ -85,11 +85,11 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     return this.commandLine;
   }
 
-  /** `previewFiles` are checked against the disk with the component's imports. */
+  /** The files `contextFiles` import are checked against the disk with the component's. */
   extract(
     componentPath: string,
     names: ComponentNames,
-    previewFiles: string[] = []
+    contextFiles: string[] = []
   ): AngularComponentMetaResult | undefined {
     const fileName = slash(componentPath);
 
@@ -110,12 +110,12 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     }
 
     // Sweeping every cached snapshot instead costs one stat per project file per component. The
-    // preview's imports can declare types the component uses.
+    // story's and the preview's imports can declare types the component uses.
     const closureOf = (current: ts.Program) =>
       importClosure(
         this.docgenTypeScript,
         current.getTypeChecker(),
-        [fileName, ...previewFiles].flatMap((name) => current.getSourceFile(name) ?? [])
+        [fileName, ...contextFiles].flatMap((name) => current.getSourceFile(slash(name)) ?? [])
       );
     let closure = closureOf(program);
     let changed = this.files.ensureFresh(closure);

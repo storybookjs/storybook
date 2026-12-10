@@ -142,10 +142,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
   }
 
-  // Compares the files `componentPath` and `previewFiles` import, directly or through each other, with
+  // Compares the files `componentPath` and `contextFiles` import, directly or through each other, with
   // the disk. An edit goes to the checker as text. A deleted file, or an import that failed but finds a file now,
   // needs a new checker: the old one keeps every file it read and every import it could not resolve.
-  ensureFresh(componentPath: string, previewFiles: string[] = []): void {
+  ensureFresh(componentPath: string, contextFiles: string[] = []): void {
     const { docgenTypeScript } = this.factory;
     const fileName = slash(componentPath);
     // A file created for an import that failed can bring more files into reach, so look three times.
@@ -157,7 +157,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       const closure = importClosure(
         docgenTypeScript,
         program.getTypeChecker(),
-        [fileName, ...previewFiles].flatMap((name) => program.getSourceFile(name) ?? [])
+        [fileName, ...contextFiles].flatMap((name) => program.getSourceFile(slash(name)) ?? [])
       );
       let edited = false;
       let deleted = false;
@@ -365,12 +365,13 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   /**
    * Checker for the tsconfig project that covers `componentPath`, with that file guaranteed
    * present and fresh. Extraction only ever feeds the checker the component file — the story file
-   * is parsed separately with babel and never enters the TS program.
+   * is parsed separately with babel. The files `storyPath` and the preview file import are checked
+   * against the disk too, since they can declare types the component uses.
    */
-  getCheckerForFile(componentPath: string): ComponentMetaChecker {
+  getCheckerForFile(componentPath: string, storyPath?: string): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh(componentPath, this.previewFiles);
+    project.ensureFresh(componentPath, [...(storyPath ? [storyPath] : []), ...this.previewFiles]);
     return project.checker;
   }
 

@@ -102,7 +102,19 @@ type NodeTransform = NonNullable<
 type Tag = { name: string; line: number };
 // What a template holds that only a component can answer to, and the first mistake in it that a
 // production build of Vue's compiler leaves unsaid: it checks less than its development build.
-type Read = { tags: Tag[]; mistake?: { message: string; line: number } };
+type Read = { tags: Tag[]; mistake?: { message: string; line: number }; badExpression?: number };
+
+// Whether code is JavaScript, as a value, as the names a slot or a `v-for` gives, or statements.
+const compiles = (code: string) => {
+  try {
+    new Function(code);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isValue = (code: string) => compiles(`return (${code})`);
+const areNames = (code: string) => compiles(`(${code}) => {}`);
 
 // The tags of a template that can only be components, as Vue reads them: a custom element's name
 // has no capital, and Vue's own components resolve themselves. A template compiled in a browser
@@ -142,10 +154,39 @@ const lineIn = ({ loc }: TemplateNode, index: number) =>
 
 const readTemplate =
   (template: string, read: Read) => (node: unknown, context: { parent: TemplateNode | null }) => {
-    const { type, tag = '', tagType, loc, props = [], children = [] } = node as TemplateNode;
+    const { type, tag = '', tagType, loc, props = [], children = [], ...v } = node as TemplateNode;
     const mistake = (message: string, line: number) => {
       read.mistake ??= { message, line };
     };
+    // The line of the first expression that is no JavaScript, read as Vue reads it in development:
+    // the build compiles it into a render that fails as a whole, without a line.
+    const aliases = [v.valueAlias, v.keyAlias, v.objectIndexAlias].filter(Boolean);
+    const checks: [Expression | undefined, (code: string) => boolean][] = [
+      [type === 5 ? v.content : undefined, isValue],
+      [v.condition, isValue],
+      [type === 11 ? v.source : undefined, isValue],
+      [
+        aliases[0] && { ...aliases[0], content: aliases.map((alias) => alias!.content).join(', ') },
+        areNames,
+      ],
+      ...props
+        .filter((prop) => prop.type === 7)
+        .flatMap(({ name, exp, arg }): [Expression | undefined, (code: string) => boolean][] => [
+          [arg && !arg.isStatic ? arg : undefined, isValue],
+          [
+            exp,
+            name === 'slot'
+              ? areNames
+              : name === 'on' && arg && exp?.content.includes(';')
+                ? compiles
+                : isValue,
+          ],
+        ]),
+    ];
+    const bad = checks.find(
+      ([expression, valid]) => expression?.content.trim() && !valid(expression.content)
+    );
+    read.badExpression ??= bad?.[0]!.loc.start.line;
     if (type === 1 && tagType === 1 && /^[A-Z]/.test(tag) && !BUILT_IN.has(tag)) {
       read.tags.push({ name: tag, line: loc.start.line });
     }
@@ -205,74 +246,6 @@ const readTemplate =
 // Vue compiles a template it compiled before from its cache, without reading it again.
 const readOf = new WeakMap<object, Read>();
 
-// The line of the first expression of a template that is no JavaScript, read as Vue reads it in
-// development: a value, a listener of an event (its statements when it has a `;`), the names a
-// slot or a `v-for` gives.
-function lineOfInvalidExpression(template: string): number | undefined {
-  const invalid = (code: string) => {
-    try {
-      new Function(code);
-      return false;
-    } catch {
-      return true;
-    }
-  };
-  const isValue = (code: string) => !invalid(`return (${code})`);
-  const areNames = (code: string) => !invalid(`(${code}) => {}`);
-  const areStatements = (code: string) => !invalid(code);
-  let line: number | undefined;
-  try {
-    compile(template, {
-      nodeTransforms: [
-        (node) => {
-          const {
-            type,
-            content,
-            props = [],
-            condition,
-            source,
-            ...v
-          } = node as unknown as TemplateNode;
-          const aliases = [v.valueAlias, v.keyAlias, v.objectIndexAlias].filter(Boolean);
-          const names = aliases[0] && {
-            ...aliases[0],
-            content: aliases.map((alias) => alias!.content).join(', '),
-          };
-          const checks: [Expression | undefined, (code: string) => boolean][] = [
-            [type === 5 ? content : undefined, isValue],
-            [condition, isValue],
-            [type === 11 ? source : undefined, isValue],
-            [names, areNames],
-            ...props
-              .filter((prop) => prop.type === 7)
-              .flatMap(
-                ({ name, exp, arg }): [Expression | undefined, (code: string) => boolean][] => [
-                  [arg && !arg.isStatic ? arg : undefined, isValue],
-                  [
-                    exp,
-                    name === 'slot'
-                      ? areNames
-                      : name === 'on' && arg && exp?.content.includes(';')
-                        ? areStatements
-                        : isValue,
-                  ],
-                ]
-              ),
-          ];
-          const found = checks.find(
-            ([expression, valid]) => expression?.content.trim() && !valid(expression.content)
-          );
-          if (found) {
-            line = found[0]!.loc.start.line;
-            throw found;
-          }
-        },
-      ],
-    });
-  } catch {}
-  return line;
-}
-
 // What the story's setup returned, and its args, for the template of each edit to name.
 const STORY: InjectionKey<object> = Symbol('story');
 
@@ -292,10 +265,8 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
       },
     });
   } catch (error) {
-    // Vue's compiler in a browser checks no expression, so an expression that is no JavaScript
-    // fails the whole render it makes, which names no line.
     if (error instanceof SyntaxError && !('codeLine' in error)) {
-      Object.assign(error, { codeLine: lineOfInvalidExpression(source) });
+      Object.assign(error, { codeLine: read.badExpression });
     }
     throw error;
   }

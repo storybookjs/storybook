@@ -10,7 +10,8 @@ import { esMain } from '../utils/esmain.ts';
 const STORYBOOK_DIR = join(import.meta.dirname, '..', '..');
 
 // The directories of the skills repository, each a copy of `paths` (default: everything) in `from`.
-// Vercel's `skills` CLI installs from `skills/` only. Each directory under `plugins/` is a plugin
+// Vercel's `skills` CLI installs from `skills/` only, unless it is run with `--full-depth` or
+// `--skill <name>`, which also reach `plugins/`. Each directory under `plugins/` is a plugin
 // folder to submit to the plugin directory of its harness, which cannot read a repository as large
 // as this one.
 export const DIRECTORIES: { to: string; from: string; paths?: string[] }[] = [

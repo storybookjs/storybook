@@ -27,6 +27,7 @@ it.skipIf(process.platform === 'win32')('syncs the skills and the plugin folders
   await syncSkills({ version: '1.2.3', repoUrl: join(dir, 'skills.git') });
 
   const files = await lsTree(['-r', 'v1.2.3'], join(dir, 'skills.git'));
+  expect(await lsTree(['-r', 'main'], join(dir, 'skills.git'))).toEqual(files);
   expect(files).not.toContain('skills/storybook-init/SKILL.md');
   expect(files).toContain('plugins/claude/.claude-plugin/plugin.json');
   expect(files).toContain('plugins/claude/skills/storybook-init/SKILL.md');
@@ -34,12 +35,13 @@ it.skipIf(process.platform === 'win32')('syncs the skills and the plugin folders
   expect(files).toContain('plugins/codex/.codex-plugin/plugin.json');
 });
 
-// A new file of the Claude plugin goes in `paths` in sync-skills.ts to ship, or in `devOnly` here.
 it('ships every file of the Claude plugin that is not for its development', async () => {
   const { from, paths = [] } = DIRECTORIES.find(({ to }) => to === 'plugins/claude')!;
   const devOnly = ['LOCAL_DEVELOPMENT.md', 'package.json', 'project.json', 'scripts'];
   const tests = ['codex-skill.test.ts', 'plugin.test.ts', 'vitest.config.ts'];
 
   const files = await lsTree(['--full-tree', `HEAD:${from}`], import.meta.dirname);
-  expect(files.sort()).toEqual([...paths, ...devOnly, ...tests].sort());
+  const hint =
+    'Add the new file to `paths` in sync-skills.ts to ship it, or to a list in this test.';
+  expect(files.sort(), hint).toEqual([...paths, ...devOnly, ...tests].sort());
 });

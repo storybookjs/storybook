@@ -1,9 +1,4 @@
-import {
-  type CodeLanguageName,
-  getComponentIdFromEntry,
-  getStoryImportPathFromEntry,
-  withFormattedCode,
-} from 'storybook/internal/common';
+import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf';
 import type {
   CsfFile,
@@ -52,19 +47,19 @@ export interface BuildStoryDocsContext {
   resolvePath?: (importPath: string) => string;
 }
 
+interface StoryDocDeps {
+  csf: CsfFile;
+  declaration: ManifestDeclaration;
+  docgenPayload: WebComponentsDocgenPayload;
+  resolveStoryArgs: StoryArgsResolver;
+  tag: string;
+}
+
 // A story's snippet, and its `template`: the same html with a hole wherever it prints an arg, which
 // the preview fills with the args as the controls change them.
-type SnippetResult = {
-  snippet?: string;
-  // The language of the snippet's code, where this provider printed it.
-  language?: CodeLanguageName;
-  template?: HtmlSnippetTemplate;
-  markupRange?: PrintedStoryDoc['markupRange'];
-  warning?: string;
-  partial?: true;
-};
+type SnippetResult = { snippet?: string; template?: HtmlSnippetTemplate; warning?: string };
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
-type ArgsSnippet = (resolved: ResolvedStoryArgs, customRender: boolean) => SnippetResult;
+type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
 
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
 
@@ -92,9 +87,8 @@ export async function buildStoryDocsPayload(
     return buildPayload(
       input,
       storyImportPath,
-      storyFilePath,
       csf,
-      snippetFactory(csf, storyFilePath, () => ({ warning: NO_COMPONENT_WARNING })),
+      authoredSnippetFactory(csf, storyFilePath, () => ({ warning: NO_COMPONENT_WARNING })),
       titleName
     );
   }
@@ -104,40 +98,30 @@ export async function buildStoryDocsPayload(
     return undefined;
   }
   const declaration = docgenPayload?.customElementsManifest?.declaration;
-  const snippetFor = snippetFactory(
-    csf,
-    storyFilePath,
-    declaration
-      ? elementSnippet(declaration, docgenPayload)
-      : () => ({
-          warning: `No static snippet: ${
-            docgenPayload.error?.message ??
-            'no Custom Elements Manifest declaration for this component.'
-          }`,
-        })
-  );
+  const snippetFor: (exportName: string) => SnippetResult = declaration
+    ? renderedSnippetFactory(csf, declaration, docgenPayload, storyFilePath)
+    : authoredSnippetFactory(csf, storyFilePath, () => ({
+        warning: `No static snippet: ${
+          docgenPayload.error?.message ??
+          'no Custom Elements Manifest declaration for this component.'
+        }`,
+      }));
 
-  return buildPayload(input, storyImportPath, storyFilePath, csf, snippetFor, docgenPayload.name);
+  return buildPayload(input, storyImportPath, csf, snippetFor, docgenPayload.name);
 }
 
-const buildPayload = async (
+const buildPayload = (
   input: StoryDocsProviderInput,
   storyImportPath: string,
-  storyFilePath: string,
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult,
   name: string
-): Promise<StoryDocsPayload<PrintedStoryDoc>> => {
+): StoryDocsPayload<PrintedStoryDoc> => {
   const stories = Object.fromEntries(
-    await Promise.all(
-      Object.entries(csf._stories).map(async ([exportName, story]) => {
-        const { doc, language } = buildStoryDoc(exportName, story, csf, snippetFor);
-        return [
-          story.id,
-          language ? await withFormattedCode(doc, storyFilePath, language) : doc,
-        ] as const;
-      })
-    )
+    Object.entries(csf._stories).map(([exportName, story]) => [
+      story.id,
+      buildStoryDoc(exportName, story, csf, snippetFor),
+    ])
   );
 
   return {
@@ -148,20 +132,21 @@ const buildPayload = async (
   };
 };
 
-const elementSnippet = (
+const renderedSnippetFactory = (
+  csf: CsfFile,
   declaration: ManifestDeclaration,
-  docgenPayload: WebComponentsDocgenPayload
-): ArgsSnippet => {
-  const tag = declaration.tagName ?? docgenPayload.name;
-  return (resolved, customRender) =>
-    argsSnippet(
-      resolved.args,
-      declaration,
-      docgenPayload.argTypes ?? {},
-      tag,
-      resolved.unresolved,
-      customRender
-    );
+  docgenPayload: WebComponentsDocgenPayload,
+  storyFilePath: string
+): ((exportName: string) => SnippetResult) => {
+  const references = storyReferences(storyFilePath);
+  const deps: StoryDocDeps = {
+    csf,
+    declaration,
+    docgenPayload,
+    resolveStoryArgs: createStoryArgsResolver(csf, references),
+    tag: declaration.tagName ?? docgenPayload.name,
+  };
+  return (exportName) => renderedSnippet(exportName, deps);
 };
 
 const storyReferences = (storyFilePath: string): StoryReferences => ({
@@ -183,7 +168,6 @@ const baseStoryDoc = (
     id: story.id,
     name: story.name ?? storyNameFromExport(exportName),
     ...(result.snippet === undefined ? {} : { snippet: result.snippet }),
-    ...(result.markupRange && { markupRange: result.markupRange }),
     ...(result.snippet === undefined || result.template === undefined
       ? {}
       : {
@@ -191,7 +175,6 @@ const baseStoryDoc = (
           template: withHoleSpace(result.template, (hole) => hole.kind !== 'code'),
         }),
     ...(result.warning === undefined ? {} : { warning: result.warning }),
-    ...(result.partial && { partial: true }),
     ...(description ? { description } : {}),
     ...(summary === undefined ? {} : { summary }),
   };
@@ -202,58 +185,38 @@ const buildStoryDoc = (
   story: CsfFile['_stories'][string],
   csf: CsfFile,
   snippetFor: (exportName: string) => SnippetResult
-): { doc: PrintedStoryDoc; language?: CodeLanguageName } => {
+): PrintedStoryDoc => {
   try {
-    const result = snippetFor(exportName);
-    return { doc: baseStoryDoc(csf, exportName, story, result), language: result.language };
+    return baseStoryDoc(csf, exportName, story, snippetFor(exportName));
   } catch (e) {
     const err = e instanceof Error ? e : undefined;
-    const doc = {
+    return {
       id: story.id,
       name: story.name ?? storyNameFromExport(exportName),
       error: { name: err?.name ?? 'Error', message: err?.message ?? String(e) },
     };
-    return { doc };
   }
 };
 
-// A story's snippet: the code its file authors for it, else its render function's own code, else
-// what `argsSnippet` draws from its args.
-const snippetFactory = (
+const renderedSnippet = (exportName: string, deps: StoryDocDeps): SnippetResult => {
+  return authoredOrFallback(exportName, deps.resolveStoryArgs, (resolved) =>
+    renderedArgsSnippet(exportName, resolved, deps)
+  );
+};
+
+const authoredSnippetFactory = (
   csf: CsfFile,
   storyFilePath: string,
-  argsSnippetOf: ArgsSnippet
+  fallback: AuthoredFallback
 ): ((exportName: string) => SnippetResult) => {
   const resolveStoryArgs = createStoryArgsResolver(csf, storyReferences(storyFilePath));
-  return (exportName) =>
-    authoredOrFallback(exportName, resolveStoryArgs, (resolved) => {
-      const warnings: (string | undefined)[] = [];
-      const render = resolveEffectiveRender(csf, exportName, resolveStoryArgs.ctx);
-      if (render.kind === 'resolved') {
-        // The render function's own code, with the args it reads filled in.
-        const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
-        if (code) {
-          // A JavaScript expression, whose lit templates Prettier writes as the html they hold, or the
-          // html of a template literal.
-          return { ...code, language: code.markupRange?.templateLiteral ? 'html' : 'tsx' };
-        }
-        warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
-      } else if (render.kind === 'unresolved') {
-        warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
-      }
-      const args = argsSnippetOf(resolved, render.kind !== 'missing');
-      return {
-        ...args,
-        ...(args.snippet !== undefined && { language: 'html' as const }),
-        ...joinWarnings([...warnings, args.warning]),
-      };
-    });
+  return (exportName) => authoredOrFallback(exportName, resolveStoryArgs, fallback);
 };
 
 const authoredOrFallback = (
   exportName: string,
   resolveStoryArgs: StoryArgsResolver,
-  fallback: (resolved: ResolvedStoryArgs) => SnippetResult
+  fallback: AuthoredFallback
 ): SnippetResult => {
   const resolved = resolveStoryArgs.resolve(exportName);
   const warnings: (string | undefined)[] = [];
@@ -269,6 +232,40 @@ const authoredOrFallback = (
   }
   const result = fallback(resolved);
   return { ...result, ...joinWarnings([...warnings, result.warning]) };
+};
+
+const renderedArgsSnippet = (
+  exportName: string,
+  resolved: ResolvedStoryArgs,
+  deps: StoryDocDeps
+): SnippetResult => {
+  const warnings: (string | undefined)[] = [];
+  const render = resolveEffectiveRender(deps.csf, exportName, deps.resolveStoryArgs.ctx);
+  if (render.kind === 'resolved') {
+    // The render function's own code, with the args it reads filled in.
+    const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
+    if (code) {
+      return code;
+    }
+    warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
+  } else if (render.kind === 'unresolved') {
+    warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
+  }
+
+  const args = argsSnippet(
+    resolved.args,
+    deps.declaration,
+    deps.docgenPayload.argTypes ?? {},
+    deps.tag,
+    resolved.unresolved,
+    render.kind !== 'missing'
+  );
+  warnings.push(args.warning);
+
+  return {
+    ...(args.snippet ? { snippet: args.snippet, template: args.template } : {}),
+    ...joinWarnings(warnings),
+  };
 };
 
 const unresolvedRenderSource = (
@@ -343,20 +340,13 @@ const argsSnippet = (
     }
   }
 
-  const falseValues = falseDefaultAttributes(snippet);
-  const allUnresolved = [...unresolvedArgs, ...unresolved];
-  // Html that leaves out a value the element draws draws the story without it, so it is shown and
-  // not typed in. A listener draws nothing, and of the args the element does not declare, the render
-  // draws those whose key names a category, such as a custom property or a slot.
-  const drawnUnknown = unknown.filter((key) => parseArgKey(key));
-  const partial =
-    properties.length + falseValues.length + allUnresolved.length + drawnUnknown.length > 0;
   const warnings = [
     incompleteList(listeners, 'listeners the HTML snippet cannot express'),
     incompleteList(properties, 'properties without an attribute'),
     incompleteList(unknown, `args not declared by \`${tag}\``),
-    incompleteList(falseValues, 'false values that HTML cannot express'),
+    incompleteList(falseDefaultAttributes(snippet), 'false values that HTML cannot express'),
   ];
+  const allUnresolved = [...unresolvedArgs, ...unresolved];
   const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
@@ -367,7 +357,6 @@ const argsSnippet = (
   return {
     snippet: html,
     template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
-    ...(partial && { partial: true }),
     ...joinWarnings(warnings),
   };
 };

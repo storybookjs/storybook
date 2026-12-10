@@ -39,8 +39,7 @@ export class TypeIndex {
    * Render a type node to the spelling the props table shows.
    *
    * Syntactic on purpose, to match the spellings the argTypes extractor depends on: string
-   * literals double-quoted, unions joined with ` | `. What nothing downstream resolves by name, an
-   * indexed type and a primitive union a declaration file names, is written as the checker has it.
+   * literals double-quoted, unions joined with ` | `.
    */
   render(typeNode: tsModule.TypeNode): string {
     const { ts } = this;
@@ -56,10 +55,10 @@ export class TypeIndex {
       return typeNode.types.map((type) => this.render(type)).join(' | ');
     }
     if (ts.isIntersectionTypeNode(typeNode)) {
-      return typeNode.types.map((type) => this.operand(type)).join(' & ');
+      return typeNode.types.map((type) => this.render(type)).join(' & ');
     }
     if (ts.isArrayTypeNode(typeNode)) {
-      return `${this.operand(typeNode.elementType)}[]`;
+      return `${this.render(typeNode.elementType)}[]`;
     }
     if (ts.isTupleTypeNode(typeNode)) {
       return `[${typeNode.elements.map((element) => this.render(element)).join(', ')}]`;
@@ -92,25 +91,16 @@ export class TypeIndex {
           : typeNode.operator === ts.SyntaxKind.ReadonlyKeyword
             ? 'readonly'
             : 'unique';
-      return `${operator} ${this.operand(typeNode.type)}`;
+      return `${operator} ${this.render(typeNode.type)}`;
     }
     if (ts.isIndexedAccessTypeNode(typeNode)) {
-      // A type indexed out of another (cva's `ButtonVariants['variant']`) names nothing a reader of
-      // the text can resolve, so it is written as the checker resolves it, if it can.
-      const type = this.checker.getTypeAtLocation(typeNode);
-      return type.flags & ts.TypeFlags.Any
-        ? `${this.render(typeNode.objectType)}[${this.render(typeNode.indexType)}]`
-        : this.renderCheckerType(type, typeNode);
+      return `${this.render(typeNode.objectType)}[${this.render(typeNode.indexType)}]`;
     }
     if (ts.isTypeReferenceNode(typeNode)) {
       const name = typeNode.typeName.getText();
       const symbol = this.checker.getSymbolAtLocation(typeNode.typeName);
       if (symbol) {
         this.addFromSymbol(symbol, name);
-      }
-      const writtenOut = symbol && this.declaredPrimitives(this.aliased(symbol), typeNode);
-      if (writtenOut) {
-        return writtenOut;
       }
       const args = typeNode.typeArguments?.length
         ? `<${typeNode.typeArguments.map((arg) => this.render(arg)).join(', ')}>`
@@ -120,19 +110,9 @@ export class TypeIndex {
     return collapseWhitespace(typeNode.getText());
   }
 
-  // A union written out where the source names it, within the brackets the source would need.
-  private operand(typeNode: tsModule.TypeNode): string {
-    const text = this.render(typeNode);
-    return !this.ts.isParenthesizedTypeNode(typeNode) && text.includes(' | ') ? `(${text})` : text;
-  }
-
   /** Render a checker type without losing aliases or truncating its spelling. */
   renderCheckerType(type: tsModule.Type, node: tsModule.Node): string {
     this.addFromType(type);
-    const writtenOut = type.aliasSymbol && this.declaredPrimitives(type.aliasSymbol, node);
-    if (writtenOut) {
-      return writtenOut;
-    }
     return stripImportQualifiers(
       this.checker.typeToString(type, node, this.ts.TypeFormatFlags.NoTruncation)
     );
@@ -290,56 +270,11 @@ export class TypeIndex {
    * the declaration's own name.
    */
   private addFromSymbol(symbol: tsModule.Symbol, referencedAs?: string): void {
-    for (const declaration of this.aliased(symbol).declarations ?? []) {
+    const target =
+      symbol.flags & this.ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    for (const declaration of target.declarations ?? []) {
       this.addDeclaration(declaration, referencedAs);
     }
-  }
-
-  private aliased(symbol: tsModule.Symbol): tsModule.Symbol {
-    return symbol.flags & this.ts.SymbolFlags.Alias
-      ? this.checker.getAliasedSymbol(symbol)
-      : symbol;
-  }
-
-  /**
-   * A union of primitives that only a declaration file names, as cdk's `BooleanInput`, written out:
-   * {@link addDeclaration} files no alias of a declaration file, so its name resolves to nothing.
-   */
-  private declaredPrimitives(alias: tsModule.Symbol, node: tsModule.Node): string | undefined {
-    const { ts } = this;
-    const aliases = (alias.declarations ?? []).filter((declaration) =>
-      ts.isTypeAliasDeclaration(declaration)
-    );
-    if (!aliases.length || !aliases.every((alias) => alias.getSourceFile().isDeclarationFile)) {
-      return undefined;
-    }
-    return this.unionOf(
-      this.checker.getDeclaredTypeOfSymbol(alias),
-      node,
-      ts.TypeFlags.String |
-        ts.TypeFlags.Number |
-        ts.TypeFlags.StringLiteral |
-        ts.TypeFlags.NumberLiteral |
-        ts.TypeFlags.BooleanLiteral |
-        ts.TypeFlags.Undefined |
-        ts.TypeFlags.Null
-    );
-  }
-
-  // A union of members all of `flags`, and of no enum, as the checker writes it. InTypeAlias stops
-  // the printer from answering with the name of the alias that names it.
-  private unionOf(type: tsModule.Type, node: tsModule.Node, flags: number): string | undefined {
-    const { checker, ts } = this;
-    return type.isUnion() &&
-      type.types.every(
-        (member) => member.flags & flags && !(member.flags & ts.TypeFlags.EnumLiteral)
-      )
-      ? checker.typeToString(
-          type,
-          node,
-          ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias
-        )
-      : undefined;
   }
 
   private addEnum(declaration: tsModule.EnumDeclaration, name: string): void {
@@ -400,15 +335,28 @@ export class TypeIndex {
   }
 
   private literalUnionFromChecker(typeNode: tsModule.TypeNode): string | undefined {
-    const { ts } = this;
-    return this.unionOf(
-      this.checker.getTypeAtLocation(typeNode),
-      typeNode,
+    const { checker, ts } = this;
+    const type = checker.getTypeAtLocation(typeNode);
+    if (!type.isUnion()) {
+      return undefined;
+    }
+    const literal =
       ts.TypeFlags.StringLiteral |
-        ts.TypeFlags.NumberLiteral |
-        ts.TypeFlags.BooleanLiteral |
-        ts.TypeFlags.Undefined |
-        ts.TypeFlags.Null
+      ts.TypeFlags.NumberLiteral |
+      ts.TypeFlags.BooleanLiteral |
+      ts.TypeFlags.Undefined |
+      ts.TypeFlags.Null;
+    const allLiteral = type.types.every(
+      (member) => member.flags & literal && !(member.flags & ts.TypeFlags.EnumLiteral)
+    );
+    if (!allLiteral) {
+      return undefined;
+    }
+    // InTypeAlias stops the printer from answering with the alias's own name.
+    return checker.typeToString(
+      type,
+      typeNode,
+      ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias
     );
   }
 

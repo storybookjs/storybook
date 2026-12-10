@@ -5,7 +5,6 @@ import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-m
 
 import { analyzeSourceFile, analyzerContext } from './analyzer/analyze-file.ts';
 import type { AnalyzerContext } from './analyzer/context.ts';
-import { templateScope } from './analyzer/template-scope.ts';
 import type { AngularClassMeta, AngularComponentMetaResult, AngularFileMeta } from './types.ts';
 
 export interface ComponentNames {
@@ -49,40 +48,6 @@ export function extractComponent(
       `${sourceFile.fileName}; it declares ${declaredNames(fileMeta).join(', ') || 'no classes'}`
   );
   return undefined;
-}
-
-type FileAnalysis = { json: AngularFileMeta; context: AnalyzerContext };
-
-// A file's analysis for as long as its program lives: a program that changes has a new type checker.
-const analysesByChecker = new WeakMap<DocgenTypeChecker, Map<ts.SourceFile, FileAnalysis>>();
-
-// The record of every component and directive that `templateScope` finds for `sourceFile`. A file
-// that declares one is analyzed once per program, so the story files that import one NgModule
-// share the analysis of what it exports.
-export function extractTemplateScope(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  sourceFile: ts.SourceFile
-): AngularComponentMetaResult[] {
-  let analyses = analysesByChecker.get(checker);
-  if (!analyses) {
-    analyses = new Map();
-    analysesByChecker.set(checker, analyses);
-  }
-  const analysisOf = (file: ts.SourceFile) => {
-    let analysis = analyses.get(file);
-    if (!analysis) {
-      const context = analyzerContext(typescript, file, checker);
-      analysis = { context, json: analyzeSourceFile(typescript, file, checker, context) };
-      analyses.set(file, analysis);
-    }
-    return analysis;
-  };
-  return templateScope(analyzerContext(typescript, sourceFile, checker)).flatMap((declaration) => {
-    const analysis = analysisOf(declaration.getSourceFile());
-    const entry = findRecord(analysis.json, declaration.name?.text);
-    return entry ? [{ entry, ...analysis }] : [];
-  });
 }
 
 const pickEntry = (

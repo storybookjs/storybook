@@ -1,12 +1,12 @@
 {
   "Back": "html`
-  <demo-wc-card .backSide=${false} .rows=${[]}
-    ><span slot="prefix"></span>A simple card</demo-wc-card
+  <demo-wc-card .backSide=${false} .header=${undefined} .rows=${[]}
+    ><span slot="prefix">${undefined}</span>A simple card</demo-wc-card
   >
 `",
   "Front": "html`
-  <demo-wc-card .backSide=${true} .rows=${[]}
-    ><span slot="prefix"></span>A simple card</demo-wc-card
+  <demo-wc-card .backSide=${true} .header=${undefined} .rows=${[]}
+    ><span slot="prefix">${undefined}</span>A simple card</demo-wc-card
   >
 `",
   "Prefix": "html`

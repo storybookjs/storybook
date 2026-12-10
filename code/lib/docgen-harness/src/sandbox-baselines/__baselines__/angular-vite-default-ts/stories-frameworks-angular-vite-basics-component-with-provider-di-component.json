@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "elRef": {
       "name": "elRef",
       "table": {
@@ -30,7 +24,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "injector": {
@@ -57,7 +52,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "testToken": {

@@ -1,5 +1,4 @@
 import { indent } from '../../../snippet-values.ts';
-import { declaresAttribute } from '../arg-types/extractArgTypes.ts';
 import type { MetaSource } from '../component-meta/component-meta.ts';
 
 /** The slice of a component's normalized `vue-component-meta` output the api description reads. */
@@ -15,7 +14,7 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 export function buildApiDescription(meta: ApiDescriptionSource): string | undefined {
   const { slots, exposed } = meta;
-  const bindableProps = meta.props.filter((prop) => !prop.global || declaresAttribute(prop));
+  const bindableProps = meta.props.filter((prop) => !prop.global);
   const eventsByName = new Map(meta.events.map((event) => [event.name, event]));
 
   const models = bindableProps.filter((prop) => eventsByName.has(`update:${prop.name}`));

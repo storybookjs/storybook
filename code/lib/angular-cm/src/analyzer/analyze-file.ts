@@ -1,5 +1,3 @@
-import { dirname, resolve } from 'node:path';
-
 import { logger } from 'storybook/internal/node-logger';
 
 import type * as tsModule from 'typescript';
@@ -18,7 +16,7 @@ import {
   resolveReference,
   stringOption,
 } from './decorators.ts';
-import { getJsDocDescription, hasJsDocTag } from './jsdoc.ts';
+import { hasJsDocTag } from './jsdoc.ts';
 import { TypeIndex } from './type-index.ts';
 
 /** A context over one source file; shared between the file's analysis and its argTypes extraction. */
@@ -75,19 +73,16 @@ export function analyzeSourceFile(
     const common = { file };
 
     if (kind === 'component' || kind === 'directive') {
-      const { selector, standalone, projectsContent } = componentMetadata(ctx, statement, kind);
-      const record: Directive &
-        typeof common & { selector?: string; standalone?: boolean; projectsContent?: boolean } = {
+      const { selector, standalone } = componentMetadata(ctx, statement, kind);
+      const record: Directive & typeof common & { selector?: string; standalone?: boolean } = {
         name,
         type: kind,
         ...(selector === undefined ? {} : { selector }),
         ...(standalone === undefined ? {} : { standalone }),
-        ...(projectsContent === undefined ? {} : { projectsContent }),
         inputsClass: members.inputs,
         outputsClass: members.outputs,
         propertiesClass: members.properties,
         methodsClass: members.methods,
-        ...getJsDocDescription(ts, statement, false),
         ...common,
       };
       (kind === 'component' ? meta.components : meta.directives).push(record);
@@ -163,28 +158,7 @@ const componentMetadata = (
   return {
     selector: metadata && decoratorSelector(ctx, metadata),
     standalone: metadata && decoratorStandalone(ctx, metadata),
-    ...(kind === 'component' && metadata && { projectsContent: decoratorContent(ctx, metadata) }),
   };
-};
-
-// Whether the template of a component's decorator, written in it or in the file its `templateUrl`
-// names, has an `<ng-content>`.
-const decoratorContent = (
-  ctx: AnalyzerContext,
-  metadata: tsModule.ObjectLiteralExpression
-): boolean | undefined => {
-  const text = (name: string) => {
-    const property = objectProperty(ctx, metadata, name);
-    const value = property && resolveReference(ctx, property);
-    return value && ctx.ts.isStringLiteralLike(value) ? value.text : undefined;
-  };
-  const url = text('templateUrl');
-  const template =
-    text('template') ??
-    (url === undefined
-      ? undefined
-      : ctx.ts.sys?.readFile(resolve(dirname(metadata.getSourceFile().fileName), url)));
-  return template === undefined ? undefined : /<ng-content[\s/>]/.test(template);
 };
 
 const decoratorSelector = (

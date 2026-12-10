@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 
 // Angular has no single-file-component format, so the JS/TS extensions the resolver already tries
 // are enough. One instance per process: the resolver caches its module resolutions.
-export const resolveMetaComponent = createMetaComponentResolver();
+const resolveMetaComponent = createMetaComponentResolver();
 
 const storyImportResolver = createModuleResolver({
   extensions: [...jsTsSourceExtensions],

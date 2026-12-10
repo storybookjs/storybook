@@ -1,7 +1,7 @@
 import { DOCS_RENDERED, STORY_CHANGED } from 'storybook/internal/core-events';
 import { addons } from 'storybook/preview-api';
 
-import type { ICollection, Parameters, StoryFnAngularReturnType } from '../types.ts';
+import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
 import { AbstractRenderer, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';
 import { getNextStoryUID } from './utils/StoryUID.ts';
 
@@ -10,9 +10,6 @@ export class DocsRenderer extends AbstractRenderer {
     storyId: string;
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
-    typed?: boolean;
-    skeleton?: string;
-    keptProps?: ICollection;
     component: any;
     parameters: Parameters;
     targetDOMNode: HTMLElement;
@@ -38,9 +35,7 @@ export class DocsRenderer extends AbstractRenderer {
       await DocsRenderer.resetApplications();
     });
 
-    // A story whose code was typed in keeps its app where only its props changed, as on its own
-    // page. Any other story is drawn afresh on every change, as a docs page always drew it.
-    await super.render({ ...options, forced: options.forced && options.typed === true });
+    await super.render({ ...options, forced: false });
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

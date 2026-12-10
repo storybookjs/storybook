@@ -8,48 +8,15 @@
  *
  * The renderer preset contributes the descriptor that points here.
  */
-import {
-  type DocgenResult,
-  createLazyDocgenMiddleware,
-  loadTypeScriptCompilerApi,
-} from 'storybook/internal/common';
+import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware, DocgenProviderInput } from 'storybook/internal/types';
+import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import {
-  type BuildDocgenContext,
-  buildBasicDocgen,
-  buildDocgenPayload,
-} from './component-docgen/build-docgen.ts';
-import { createSharedMetaSources } from './component-docgen/component-meta/component-meta.ts';
+import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
-import { buildStoryComponentsPayload } from './component-docgen/story-components.ts';
 
 export interface VueDocgenOptions {
   tsconfig?: string;
-}
-
-// The inputs that arrive together, as those of a static build do, share what they read. They are
-// extracted one after another: the checker lists the props of a type in an order that follows what
-// it resolved before, so inputs that run through each other get an order that varies.
-export async function extractBatch(
-  manager: VueComponentMetaManager,
-  inputs: DocgenProviderInput[]
-): Promise<DocgenResult[]> {
-  const context: BuildDocgenContext = {
-    getChecker: (componentPath) => manager.getCheckerForFile(componentPath),
-    typescript: manager.typeScriptModule,
-    collectMetaSources: createSharedMetaSources(),
-  };
-  const results: DocgenResult[] = [];
-  for (const input of inputs) {
-    const build = input.storyComponents ? buildStoryComponentsPayload : buildDocgenPayload;
-    const [result] = await Promise.allSettled([build(input, context)]);
-    results.push(result);
-    // Volar programs hold large type caches, so heap pressure is checked after each extraction.
-    manager.recycleIfHeapPressured();
-  }
-  return results;
 }
 
 /**
@@ -79,5 +46,14 @@ export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): Docge
       }
     },
     extractBasic: (input) => buildBasicDocgen(input),
-    extractBatch,
+    extract: async (manager, input) => {
+      const ours = await buildDocgenPayload(input, {
+        getChecker: (componentPath) => manager.getCheckerForFile(componentPath),
+        typescript: manager.typeScriptModule,
+      });
+      // Volar programs hold large type caches; check heap pressure after each extraction since Vue
+      // has no batch surface to hang this on.
+      manager.recycleIfHeapPressured();
+      return ours;
+    },
   });

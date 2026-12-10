@@ -6,7 +6,6 @@ import { isDeclaredInAngularCore, type MetadataIOEntry } from './decorators.ts';
 export interface ComponentMetadata {
   selector: string | undefined;
   standalone: boolean | undefined;
-  projectsContent?: boolean;
 }
 
 export interface ComponentDeclaration extends ComponentMetadata {
@@ -39,24 +38,12 @@ export const readComponentDeclaration = (
   return {
     selector: stringLiteral(ctx, typeArguments[1]),
     standalone: standaloneArgument ? booleanArgument(ctx, standaloneArgument) : false,
-    projectsContent: contentSelectors(ctx, typeArguments[NG_CONTENT_SELECTORS_ARGUMENT]),
     inputsOutputs: [
       ...ioMapEntries(ctx, typeArguments[3], 'inputs'),
       ...ioMapEntries(ctx, typeArguments[4], 'outputs'),
     ],
   };
 };
-
-// The selectors of a compiled component's `<ng-content>` elements, as a tuple of strings: `never` or
-// `[]` where its template projects nothing.
-const NG_CONTENT_SELECTORS_ARGUMENT = 6;
-
-const contentSelectors = ({ ts }: AnalyzerContext, argument: ts.TypeNode): boolean | undefined =>
-  ts.isTupleTypeNode(argument)
-    ? argument.elements.length > 0
-    : argument.getText() === 'never'
-      ? false
-      : undefined;
 
 const staticCmpType = (
   { ts }: AnalyzerContext,

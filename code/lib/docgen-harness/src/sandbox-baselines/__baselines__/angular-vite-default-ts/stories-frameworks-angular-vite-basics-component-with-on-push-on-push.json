@@ -13,12 +13,6 @@
         "name": "string"
       }
     },
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "word": {
       "name": "word",
       "table": {

@@ -11,7 +11,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     }
   },

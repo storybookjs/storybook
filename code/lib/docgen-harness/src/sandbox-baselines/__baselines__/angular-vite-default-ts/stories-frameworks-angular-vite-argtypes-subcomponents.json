@@ -140,13 +140,8 @@
         }
       },
       "type": {
-        "name": "function"
-      }
-    },
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
+        "name": "other",
+        "value": "void"
       }
     },
     "focus": {
@@ -253,7 +248,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "onClickListener": {
@@ -266,7 +262,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "processedItem": {
@@ -294,7 +291,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "publicMethod": {
@@ -308,7 +306,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "showKeyAlias": {
@@ -423,12 +422,6 @@
   "subcomponents": {
     "DocDirective": {
       "argTypes": {
-        "docDirective": {
-          "name": "docDirective",
-          "table": {
-            "disable": true
-          }
-        },
         "hasGrayBackground": {
           "description": "Will apply gray background color if set to true.",
           "name": "hasGrayBackground",
@@ -455,7 +448,8 @@
             }
           },
           "type": {
-            "name": "function"
+            "name": "other",
+            "value": "void"
           }
         }
       },

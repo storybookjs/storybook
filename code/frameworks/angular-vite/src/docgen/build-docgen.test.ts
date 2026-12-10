@@ -131,16 +131,6 @@ describe('buildDocgenPayload', () => {
     expect(payload?.compodoc).toBeUndefined();
     expect(payload?.subcomponents).toBeUndefined();
     expect(payload?.error).toBeUndefined();
-    expect(payload).not.toHaveProperty('codeName');
-  });
-
-  it('says the selector a template calls the component by', () => {
-    givenStoryFile();
-    const manager = managerReturning(metaFor(componentEntry({ selector: 'button[sbButton]' })));
-
-    const payload = buildDocgenPayload({ entry }, context(manager));
-
-    expect(payload).toMatchObject({ name: 'ButtonComponent', codeName: 'button[sbButton]' });
   });
 
   it.each([

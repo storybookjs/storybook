@@ -11,11 +11,8 @@ const HOST_CLASS = 'DemoComponent';
 export interface HostComponentSnippetInput {
   /** Template the story renders, as `buildTemplate` or `buildComponentOutletTemplate` produced it. */
   template: string;
-  /**
-   * Local name the template and the `imports` array refer to the story's component by; absent
-   * for a meta that names no component.
-   */
-  componentName: string | undefined;
+  /** Local name the template and the `imports` array refer to the story's component by. */
+  componentName: string;
   /** Import statement for the component; absent when it is declared in the story file itself. */
   componentImport?: string;
   /** Whether the template reaches the component through `*ngComponentOutlet` rather than a tag. */
@@ -121,7 +118,7 @@ export const buildHostComponentSnippet = ({
   // analysis cannot find reliably. The modules the story's own `moduleMetadata` lists are the next
   // best claim; without them the tag path leaves `imports` empty and warns why instead. A standalone
   // component imports itself and still needs those modules, since its template may depend on them.
-  const importable = componentName !== undefined && (viaComponentOutlet || standalone);
+  const importable = viaComponentOutlet || standalone;
   const moduleNames = viaComponentOutlet ? [] : (ngModules?.names ?? []);
   const imports = [
     ...(viaComponentOutlet ? ["import { NgComponentOutlet } from '@angular/common';"] : []),
@@ -134,7 +131,7 @@ export const buildHostComponentSnippet = ({
   // so the directive is what the host declares and the class has to be reachable from the template.
   const declared = viaComponentOutlet
     ? 'NgComponentOutlet'
-    : [...(standalone && componentName ? [componentName] : []), ...moduleNames].join(', ');
+    : [...(standalone ? [componentName] : []), ...moduleNames].join(', ');
   const members = [
     ...(viaComponentOutlet ? [`  protected readonly ${componentName} = ${componentName};`] : []),
     ...fields.map(({ name, value }) => `  ${memberName(name)} = ${memberValue(value)};`),
@@ -159,17 +156,14 @@ export const buildHostComponentSnippet = ({
     templateLiteral: true,
   };
 
-  const warning =
-    componentName === undefined
-      ? undefined
-      : importabilityWarning({
-          componentName,
-          componentImport,
-          viaComponentOutlet,
-          standalone,
-          importable,
-          moduleNames,
-        });
+  const warning = importabilityWarning({
+    componentName,
+    componentImport,
+    viaComponentOutlet,
+    standalone,
+    importable,
+    moduleNames,
+  });
 
   return warning === undefined ? { snippet, markupRange } : { snippet, markupRange, warning };
 };

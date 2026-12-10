@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "onCreateAccount": {
       "action": "onCreateAccount",
       "name": "onCreateAccount",
@@ -17,7 +11,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "onLogin": {
@@ -31,7 +26,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "onLogout": {
@@ -45,7 +41,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "user": {

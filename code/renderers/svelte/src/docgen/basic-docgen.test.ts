@@ -81,8 +81,6 @@ const files = {
   'Card.stories.svelte': svelteCsf(`import Card from './Card.svelte';`, 'Card'),
   'Alert.stories.svelte': svelteCsf(`import Alert from './Alert.svelte';`, 'Alert'),
   'Tooltip.stories.ts': csf(`import { Tooltip as Hint } from './barrel';`, 'Hint'),
-  'Kit.stories.svelte': svelteCsf(`import * as Kit from './barrel';`, 'Kit.Tooltip'),
-  'KitAs.stories.ts': csf(`import * as Kit from './barrel';`, 'Kit.Tooltip as any'),
   'Hook.stories.ts': dedent`
     export default { title: 'Hooks/use Thing' };
     export const Primary = {};
@@ -182,14 +180,4 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
     { name: 'The Broken' },
     undefined,
   ]);
-});
-
-it('names a component of a namespace as the story file writes it, so its tag is found', async () => {
-  const entry = entryFor('Kit.stories.svelte');
-  const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
-  const docgen = await createDocgenProvider()(async () => undefined)({ entry });
-
-  expect([basic?.name, docgen?.name]).toEqual(['Kit.Tooltip', 'Kit.Tooltip']);
-  // Also where the file casts it.
-  expect((await summarize(entryFor('KitAs.stories.ts')))?.name).toBe('Kit.Tooltip');
 });

@@ -86,7 +86,7 @@
   },
   "id": "stories-renderers-svelte-svelte-csf-test-subcomponents-barrel",
   "jsDocTags": {},
-  "name": "Parts.Layout",
+  "name": "Layout",
   "path": "./src/stories/renderers/svelte/svelte-csf/test/subcomponents-barrel.stories.svelte",
   "subcomponents": {
     "Button": {

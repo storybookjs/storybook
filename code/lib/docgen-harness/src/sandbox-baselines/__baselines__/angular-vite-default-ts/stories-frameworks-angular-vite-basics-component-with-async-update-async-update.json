@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "ngOnInit": {
       "name": "ngOnInit",
       "table": {
@@ -16,7 +10,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "text": {

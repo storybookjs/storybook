@@ -2,7 +2,6 @@ import './globals.ts';
 
 export { render, renderToCanvas } from './render.ts';
 export { decorateStory as applyDecorators } from './decorateStory.ts';
-export { renderFromCode } from './renderFromCode.ts';
 
 import { enhanceArgTypes } from 'storybook/internal/docs-tools';
 import type { ArgTypesEnhancer, Parameters } from 'storybook/internal/types';

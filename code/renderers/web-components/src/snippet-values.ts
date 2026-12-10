@@ -105,14 +105,3 @@ export function slottedHtml(name: string, html: string): string {
       return `<span ${quotedAttribute('slot', name)}>${html}</span>`;
   }
 }
-
-// A `${}` of a lit template that holds an arg, as `code`, with the binding `name=` before it, or none
-// for a child. For `undefined`, what lit draws: an attribute set to `""`, and no boolean attribute,
-// listener or child at all. A property is left out as the story leaves it unset, though lit sets it
-// to `undefined`, which differs only where the element has a default for it.
-export const printBinding = (name: string | undefined, code: string | undefined): string =>
-  code !== undefined
-    ? `${name ? `${name}=` : ''}\${${code}}`
-    : name && !/^[.?@]/.test(name)
-      ? `${name}=""`
-      : '';

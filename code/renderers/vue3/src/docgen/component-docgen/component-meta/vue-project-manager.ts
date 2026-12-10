@@ -281,6 +281,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
     return project.checker;
   }
 
+  /** Post-extraction heap check; Vue has no batch surface, so callers invoke this per payload. */
   recycleIfHeapPressured(): void {
     this.recycleProjectsIfHeapPressured();
   }

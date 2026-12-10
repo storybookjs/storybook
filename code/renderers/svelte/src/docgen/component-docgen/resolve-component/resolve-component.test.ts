@@ -51,8 +51,7 @@ it.each(['member-expression', 'member-expression-trap', 'member-expression-expor
       componentPath: join(fixtures, 'svelte-csf/Select.svelte'),
       // The property value binds the component's default export, not the property name.
       exportName: 'default',
-      // As the story file writes it, and markup its tag.
-      name: 'Input.Select',
+      name: 'Select',
     });
   }
 );
@@ -63,7 +62,7 @@ it('resolves a member expression through a spread that overrides the property', 
   ).toEqual({
     componentPath: join(fixtures, 'svelte-csf/Other.svelte'),
     exportName: 'default',
-    name: 'Input.Select',
+    name: 'Other',
   });
 });
 
@@ -85,7 +84,7 @@ it('resolves the component of a Svelte CSF file with a member expression of a na
   ).toEqual({
     componentPath: join(fixtures, 'svelte-csf/Button.svelte'),
     exportName: 'default',
-    name: 'ns.Button',
+    name: 'Button',
   });
 });
 
@@ -95,7 +94,7 @@ it('resolves the component of a Svelte CSF file with a member expression of a na
   ).toEqual({
     componentPath: join(fixtures, 'barrels/Button.svelte'),
     exportName: 'default',
-    name: 'UI.Button',
+    name: 'Button',
   });
 });
 
@@ -137,7 +136,7 @@ it.each([
   expect(await resolveStoryComponent(entryFor(`barrels/${barrel}.stories.ts`))).toEqual({
     componentPath: join(fixtures, 'barrels/Button.svelte'),
     exportName: 'default',
-    name: barrel.startsWith('namespace') ? 'UI.Button' : 'Button',
+    name: 'Button',
   });
 });
 

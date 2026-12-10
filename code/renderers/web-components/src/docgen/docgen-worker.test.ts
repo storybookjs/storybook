@@ -150,63 +150,6 @@ describe('createDocgenProvider', () => {
       storyFilePath: '/workspace/input.stories.ts',
     });
   });
-
-  const sourcesDeclare =
-    (...tags: string[]) =>
-    async (tag: string) =>
-      tags.includes(tag)
-        ? {
-            declaration: { name: tag, kind: 'class', customElement: true, tagName: tag },
-            manifestPath: `src/${tag}.ts`,
-          }
-        : { name: 'tag-not-found', message: `No declaration for "${tag}"` };
-
-  const storyFileNaming = (metaTag: string, html: string) =>
-    `export default { title: 'Fixture', component: '${metaTag}' };
-     export const Basic = { render: () => '${html}' };`;
-
-  it('answers the elements a story file names from the manifest, and its meta from sources when the manifest lacks it', async () => {
-    sourceFind.mockImplementation(sourcesDeclare('x-new', 'x-icon'));
-    vol.fromNestedJSON({
-      '/workspace/custom-elements.json': JSON.stringify({
-        modules: [
-          {
-            declarations: [
-              { name: 'XCard', kind: 'class', customElement: true, tagName: 'x-card' },
-            ],
-          },
-        ],
-      }),
-      '/workspace/input.stories.ts': storyFileNaming(
-        'x-new',
-        '<x-new><x-card></x-card><x-icon></x-icon></x-new>'
-      ),
-    });
-    const provider = createDocgenProvider({
-      manifestPaths: ['/workspace/custom-elements.json'],
-    })(async () => undefined);
-
-    const payload = await provider({ entry, storyComponents: true });
-
-    expect(Object.keys(payload?.storyComponents ?? {})).toEqual(['x-card', 'x-new']);
-    expect(sourceFind.mock.calls.map(([tag]) => tag)).toEqual(['x-new']);
-  });
-
-  it('answers the elements a story file names from sources when no manifest is configured', async () => {
-    sourceFind.mockImplementation(sourcesDeclare('x-card', 'x-icon'));
-    vol.fromNestedJSON({
-      '/workspace/input.stories.ts': storyFileNaming(
-        'x-card',
-        '<x-card><x-icon></x-icon></x-card>'
-      ),
-    });
-    const provider = createDocgenProvider({ manifestPaths: [] })(async () => undefined);
-
-    const payload = await provider({ entry, storyComponents: true });
-
-    expect(Object.keys(payload?.storyComponents ?? {})).toEqual(['x-card', 'x-icon']);
-  });
-
   it('keeps manifest docgen when the source tools fail to load', async () => {
     vi.mocked(loadGenerator).mockRejectedValue(new Error('broken install'));
     vol.fromNestedJSON({

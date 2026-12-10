@@ -134,23 +134,20 @@ describe('classifyArgs', () => {
     });
   });
 
-  it('listens with a declared event arg whose value is not a function expression, and names it', () => {
+  it('names a declared event arg whose value is not a function expression', () => {
     expect(classify(`{ label: 'ok', onSubmit: fn() }`, { events: ['submit'] })).toEqual({
-      args: [`label: 'ok' -> prop (inline)`, 'onSubmit: fn() -> event:submit (by name)'],
+      args: [`label: 'ok' -> prop (inline)`],
       unresolved: ['onSubmit: fn()'],
     });
   });
 
-  it('listens by name with a listener that captures a story-local binding, and names it', () => {
+  it('omits a listener that captures a story-local binding, and names it', () => {
     expect(
       classify(`{ label: 'ok', onSubmit: value => formatHelper(value) }`, {
         events: ['submit'],
       })
     ).toEqual({
-      args: [
-        `label: 'ok' -> prop (inline)`,
-        'onSubmit: value => formatHelper(value) -> event:submit (by name)',
-      ],
+      args: [`label: 'ok' -> prop (inline)`],
       unresolved: ['onSubmit: value => formatHelper(value)'],
     });
   });
@@ -217,6 +214,5 @@ function parseArgs(code: string): Record<string, Node> {
 function formatArg(arg: ClassifiedArg): string {
   const destination =
     arg.role === 'event' && arg.eventName ? `${arg.role}:${arg.eventName}` : arg.role;
-  const plan = arg.role === 'event' && arg.byName ? 'by name' : arg.plan.kind;
-  return `${arg.name}: ${printValue(arg.value)} -> ${destination} (${plan})`;
+  return `${arg.name}: ${printValue(arg.value)} -> ${destination} (${arg.plan.kind})`;
 }

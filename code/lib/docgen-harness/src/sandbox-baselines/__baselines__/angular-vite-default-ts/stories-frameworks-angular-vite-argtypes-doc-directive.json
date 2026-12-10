@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "docDirective": {
-      "name": "docDirective",
-      "table": {
-        "disable": true
-      }
-    },
     "hasGrayBackground": {
       "description": "Will apply gray background color if set to true.",
       "name": "hasGrayBackground",
@@ -32,7 +26,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     }
   },

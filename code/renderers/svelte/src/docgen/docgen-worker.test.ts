@@ -3,10 +3,7 @@ import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  buildDocgenPayload,
-  buildStoryComponentsPayload,
-} from './component-docgen/build-docgen.ts';
+import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { createDocgenProvider } from './docgen-worker.ts';
 
 vi.mock('./component-docgen/build-docgen.ts', { spy: true });
@@ -31,23 +28,6 @@ const entryFor = (importPath: string): IndexEntry => ({
 describe('createDocgenProvider', () => {
   beforeEach(() => {
     vi.mocked(buildDocgenPayload).mockReset().mockResolvedValue(undefined);
-    vi.mocked(buildStoryComponentsPayload).mockReset().mockResolvedValue(undefined);
-  });
-  it('answers an input that asks for the story components with those alone', async () => {
-    const storyComponents = { Button: { argTypes: {} } };
-    vi.mocked(buildStoryComponentsPayload).mockResolvedValueOnce({
-      id: 'button',
-      name: 'Button',
-      path: './Button.stories.svelte',
-      jsDocTags: {},
-      storyComponents,
-    });
-    const provider = createDocgenProvider()(async () => undefined);
-
-    await expect(
-      provider({ entry: entryFor('./Button.stories.svelte'), storyComponents: true })
-    ).resolves.toMatchObject({ storyComponents });
-    expect(buildDocgenPayload).not.toHaveBeenCalled();
   });
   it.each([
     { importPath: './Button.stories.svelte', extracts: true },

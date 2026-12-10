@@ -4,14 +4,10 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 
 import type { WebComponentsDocgenOptions } from './component-docgen/build-docgen.ts';
 import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
-import {
-  type BuildStoryComponentsContext,
-  buildStoryComponentsPayload,
-} from './component-docgen/build-story-components.ts';
 import { CemManager } from './component-docgen/manifest/cem-manager.ts';
 import { loadGenerator } from './component-docgen/source/generator.ts';
 import { SourceManager } from './component-docgen/source/source-manager.ts';
-import { firstMatch } from './component-docgen/tag-resolver.ts';
+import { type TagResolver, firstMatch } from './component-docgen/tag-resolver.ts';
 import { errorMessage } from './component-docgen/utils.ts';
 
 export const createDocgenProvider = ({
@@ -20,20 +16,15 @@ export const createDocgenProvider = ({
   tsconfig,
 }: WebComponentsDocgenOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
-    createManager: async (): Promise<BuildStoryComponentsContext | undefined> => {
+    createManager: async (): Promise<TagResolver | undefined> => {
       const sources = await loadSourceManager(previewFilePath, tsconfig, manifestPaths.length > 0);
-      const manifest = manifestPaths.length > 0 ? new CemManager(manifestPaths) : undefined;
-      const [first, ...rest] = [...(manifest ? [manifest] : []), ...(sources ? [sources] : [])];
-      // With a manifest, a tag it lacks is often an element of a package, and searching the sources
-      // for it analyzes what the story file imports: only the tag of a meta is worth that.
-      return first
-        ? { resolver: firstMatch([first, ...rest]), namedTagResolver: first, manifest }
-        : undefined;
+      const [first, ...rest] = [
+        ...(manifestPaths.length > 0 ? [new CemManager(manifestPaths)] : []),
+        ...(sources ? [sources] : []),
+      ];
+      return first ? firstMatch([first, ...rest]) : undefined;
     },
-    extract: async (context, input) =>
-      input.storyComponents
-        ? buildStoryComponentsPayload(input, context)
-        : buildDocgenPayload(input, context),
+    extract: async (resolver, input) => buildDocgenPayload(input, { resolver }),
   });
 
 /**

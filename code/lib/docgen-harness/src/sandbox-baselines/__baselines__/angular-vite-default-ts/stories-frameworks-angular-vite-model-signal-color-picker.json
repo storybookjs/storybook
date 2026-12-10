@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "color": {
       "name": "color",
       "table": {
@@ -31,7 +25,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     }
   },

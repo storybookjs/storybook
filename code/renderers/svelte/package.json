@@ -72,7 +72,6 @@
       "code": "./src/svelte-csf/compiler/transform.ts",
       "default": "./dist/svelte-csf/compiler/transform.js"
     },
-    "./internal/TypedMarkup.svelte": "./static/TypedMarkup.svelte",
     "./package.json": "./package.json",
     "./preset": "./dist/preset.js"
   },

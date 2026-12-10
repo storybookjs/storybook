@@ -51,8 +51,6 @@ export class SourceManager implements TagResolver {
       }
 
       const probes: Probe[] = [
-        () =>
-          this.findInManifest(tag, storyProject.analyzedManifestForRoots([story]), storyProject),
         () => this.findFromRememberedRoot(tag, storyProject),
         () => this.findFromRoots(tag, [story], storyProject),
         () =>
@@ -136,14 +134,7 @@ export class SourceManager implements TagResolver {
     roots: string[],
     project: GeneratorProject
   ): CemTag | undefined {
-    return this.findInManifest(tag, project.createManifestForRoots(roots), project);
-  }
-
-  private findInManifest(
-    tag: string,
-    manifest: ManifestPackage | undefined,
-    project: GeneratorProject
-  ): CemTag | undefined {
+    const manifest = project.createManifestForRoots(roots);
     const found = manifest ? cemTagFromManifest(tag, manifest) : undefined;
     if (!found) {
       return undefined;

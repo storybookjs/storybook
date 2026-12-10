@@ -1,12 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { logger } from 'storybook/internal/node-logger';
 import type {
   DocgenPayload,
   DocgenProviderInput,
   DocgenSubcomponent,
-  StoryComponent,
 } from 'storybook/internal/types';
 import {
   componentPathFromStory,
@@ -19,7 +17,6 @@ import { createServerArgTypes } from './arg-types/create-server-arg-types.ts';
 import { readComponentDescription } from './component-comment.ts';
 import {
   resolveStoryComponent,
-  resolveStoryComponents,
   resolveStorySubcomponents,
 } from './resolve-component/resolve-component.ts';
 import type { SvelteComponentMetaManager } from './component-meta/svelte-project-manager.ts';
@@ -108,46 +105,6 @@ export async function buildDocgenPayload(
       ...docs,
       error: failure(error),
     };
-  }
-}
-
-// The answer to an input that asks for `storyComponents`. A component whose props cannot be read is
-// left out, so that the others keep their answer. `undefined` when the story file cannot be read.
-export async function buildStoryComponentsPayload(
-  input: DocgenProviderInput,
-  context: BuildDocgenContext
-): Promise<DocgenPayload | undefined> {
-  const path = getStoryImportPathFromEntry(input.entry);
-  if (!path) return undefined;
-  const components = await resolveStoryComponents(input.entry).catch((error) => {
-    logger.debug(`The components ${path} names could not be resolved: ${error}`);
-    return undefined;
-  });
-  if (!components) return undefined;
-
-  // Two names can lead to one component, which is read once.
-  const read = new Map<string, Promise<StoryComponent | undefined>>();
-  const storyComponents: Record<string, StoryComponent> = {};
-  for (const [name, { componentPath }] of Object.entries(components)) {
-    if (!read.has(componentPath))
-      read.set(componentPath, readStoryComponent(componentPath, context));
-    const component = await read.get(componentPath);
-    if (component) storyComponents[name] = component;
-  }
-  return { ...basePayload(input, path), storyComponents };
-}
-
-async function readStoryComponent(
-  componentPath: string,
-  context: BuildDocgenContext
-): Promise<StoryComponent | undefined> {
-  try {
-    const docgen = context.componentMetaManager.generateDocgen(componentPath, { server: true });
-    const { description } = await readDocs(componentPath);
-    return { ...(description ? { description } : {}), argTypes: createServerArgTypes(docgen) };
-  } catch (error) {
-    logger.debug(`The props of ${componentPath} could not be read: ${error}`);
-    return undefined;
   }
 }
 

@@ -5,24 +5,18 @@
   "stories": {
     "webcomponentsstorydocs-string-template--default": {
       "id": "webcomponentsstorydocs-string-template--default",
-      "markup": "<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>",
       "name": "Default",
-      "narrow": "<string-template⟦attr label mode="field" ~"\n  "⟫
-  label="Default"⟧
-></string-template>",
       "snippet": "<string-template label="Default"></string-template>",
       "template": "<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>",
     },
     "webcomponentsstorydocs-string-template--plain-string": {
       "id": "webcomponentsstorydocs-string-template--plain-string",
-      "markup": "'<string-template label="static"></string-template>'",
       "name": "Plain String",
       "snippet": "'<string-template label="static"></string-template>'",
       "template": "'<string-template label="static"></string-template>'",
     },
     "webcomponentsstorydocs-string-template--untagged": {
       "id": "webcomponentsstorydocs-string-template--untagged",
-      "markup": "`<string-template label="${⟦code label⟫"Untagged"⟧}" ?fake=${⟦code flag⟫true⟧}></string-template>`",
       "name": "Untagged",
       "snippet": "`<string-template label="${'Untagged'}" ?fake=${true}></string-template>`",
       "template": "`<string-template label="${⟦code label⟫'Untagged'⟧}" ?fake=${⟦code flag⟫true⟧}></string-template>`",

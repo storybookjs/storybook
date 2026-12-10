@@ -12,7 +12,7 @@ import { queueBootstrapping } from './utils/BootstrapQueue.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
 
 type StoryRenderInfo = {
-  skeleton?: string;
+  storyFnAngular: StoryFnAngularReturnType;
   moduleMetadataSnapshot: string;
 };
 
@@ -59,11 +59,10 @@ export abstract class AbstractRenderer {
     });
   }
 
-  protected previousStoryRenderInfo = new WeakMap<HTMLElement, StoryRenderInfo>();
+  protected previousStoryRenderInfo = new Map<HTMLElement, StoryRenderInfo>();
 
-  // Observables to change the properties of each canvas dynamically without reloading angular
-  // module&component
-  protected storyProps$ = new WeakMap<HTMLElement, Subject<ICollection | undefined>>();
+  // Observable to change the properties dynamically without reloading angular module&component
+  protected storyProps$?: Subject<ICollection | undefined>;
 
   protected abstract beforeFullRender(domNode?: HTMLElement): Promise<void>;
 
@@ -84,19 +83,12 @@ export abstract class AbstractRenderer {
     storyId,
     storyFnAngular,
     forced,
-    skeleton,
-    keptProps,
     component,
     targetDOMNode,
   }: {
     storyId: string;
     storyFnAngular: StoryFnAngularReturnType;
     forced: boolean;
-    typed?: boolean;
-    // What of the template decides whether it is drawn afresh, if not the template itself.
-    skeleton?: string;
-    // What an app it keeps is given, if not all the props.
-    keptProps?: ICollection;
     component?: any;
     targetDOMNode: HTMLElement;
   }) {
@@ -106,17 +98,14 @@ export abstract class AbstractRenderer {
 
     const fullRendererRequired = this.fullRendererRequired({
       targetDOMNode,
-      skeleton: skeleton ?? storyFnAngular.template,
+      storyFnAngular,
       moduleMetadata: {
         ...storyFnAngular.moduleMetadata,
       },
       forced,
     });
-    const storyProps$ = this.storyProps$.get(targetDOMNode);
-    // Props go only to an app this canvas still has: a docs page destroys its apps when it is drawn
-    // again, and a bootstrap can fail.
-    if (storyProps$ && applicationRefs.has(targetDOMNode) && !fullRendererRequired) {
-      storyProps$.next(keptProps ?? storyFnAngular.props);
+    if (this.storyProps$ && !fullRendererRequired) {
+      this.storyProps$.next(storyFnAngular.props);
 
       return;
     }
@@ -124,8 +113,10 @@ export abstract class AbstractRenderer {
     await this.beforeFullRender(targetDOMNode);
 
     // Complete last BehaviorSubject and set a new one for the current module
-    storyProps$?.complete();
-    this.storyProps$.set(targetDOMNode, newStoryProps$);
+    if (this.storyProps$) {
+      this.storyProps$.complete();
+    }
+    this.storyProps$ = newStoryProps$;
 
     this.initAngularRootElement(targetDOMNode, targetSelector, storyId);
 
@@ -240,19 +231,19 @@ export abstract class AbstractRenderer {
 
   private fullRendererRequired({
     targetDOMNode,
-    skeleton,
+    storyFnAngular,
     moduleMetadata,
     forced,
   }: {
     targetDOMNode: HTMLElement;
-    skeleton?: string;
+    storyFnAngular: StoryFnAngularReturnType;
     moduleMetadata: NgModule;
     forced: boolean;
   }) {
     const previousStoryRenderInfo = this.previousStoryRenderInfo.get(targetDOMNode);
 
     const currentStoryRender = {
-      skeleton,
+      storyFnAngular,
       moduleMetadataSnapshot: stringify(moduleMetadata, { maxDepth: 50 }),
     };
 
@@ -264,7 +255,9 @@ export abstract class AbstractRenderer {
     }
 
     // force the rendering if the template has changed
-    const hasChangedTemplate = !!skeleton && previousStoryRenderInfo?.skeleton !== skeleton;
+    const hasChangedTemplate =
+      !!storyFnAngular?.template &&
+      previousStoryRenderInfo?.storyFnAngular?.template !== storyFnAngular.template;
     if (hasChangedTemplate) {
       return true;
     }

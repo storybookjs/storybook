@@ -7,7 +7,6 @@
       "description": "Documented without a component, so there is nothing to derive a snippet from.",
       "id": "storydocs-no-component--primary",
       "name": "Primary",
-      "warning": "No static snippet: the meta names no `component` for the story to draw.",
     },
   },
 }

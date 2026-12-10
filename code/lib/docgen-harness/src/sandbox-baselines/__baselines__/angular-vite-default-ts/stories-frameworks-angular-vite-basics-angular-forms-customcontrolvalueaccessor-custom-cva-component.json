@@ -1,11 +1,5 @@
 {
   "argTypes": {
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "disabled": {
       "name": "disabled",
       "table": {
@@ -69,7 +63,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "registerOnTouched": {
@@ -82,7 +77,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "setDisabledState": {
@@ -95,7 +91,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "value": {
@@ -122,7 +119,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     }
   },

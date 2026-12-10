@@ -19,7 +19,6 @@ describe('experimental_docgenProvider', () => {
       {
         moduleSpecifier: expect.stringMatching(/svelte[\\/]dist[\\/]docgen[\\/]docgen-worker\.js$/),
         options: { tsconfig: undefined },
-        storyComponents: true,
       },
     ]);
   });

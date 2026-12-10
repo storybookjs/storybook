@@ -28,7 +28,6 @@ export const experimental_docgenProvider = async (
       propsTable: resolvePropsTable(await options?.presets?.apply('frameworkOptions'), features),
       ...(options && (await getDocgenTypeScriptOptions(options))),
     },
-    storyComponents: true,
   };
 
   return [...existing, descriptor];

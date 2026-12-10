@@ -1,3 +1,5 @@
+import { dedent } from 'ts-dedent';
+
 import {
   getDefineMetaComponentName,
   getDefineMetaComponentValue,
@@ -70,10 +72,13 @@ export function getStoryContentRawCode(params: Params): string {
   const asChild =
     params.asChild ?? extractStoryAttributesNodes({ component, attributes: ['asChild'] }).asChild;
 
-  const children = component.fragment.nodes;
+  const { fragment } = component;
+  const firstNode = fragment.nodes[0];
+  const lastNode = fragment.nodes[fragment.nodes.length - 1];
+  const rawCode = dedent(originalCode.slice(firstNode.start, lastNode.end)).trim();
 
   if (asChild) {
-    return markupOf(originalCode, children);
+    return rawCode;
   }
 
   // <Story>...</Story>, where the content becomes the children of the meta component
@@ -85,73 +90,22 @@ export function getStoryContentRawCode(params: Params): string {
   // If there's no component defined in defineMeta, return the raw code directly
   // This handles static templates without a component wrapper
   if (!defineMetaComponentValue) {
-    return markupOf(originalCode, children);
+    return rawCode;
   }
 
   const componentName = getDefineMetaComponentName(defineMetaComponentValue);
 
-  return `<${componentName} {...args}>\n${markupOf(originalCode, children, '  ')}\n</${componentName}>`;
+  return dedent(`<${componentName} {...args}>
+    ${rawCode}
+  </${componentName}>`).trim();
 }
 
 function getSnippetBlockBodyRawCode(originalCode: string, node: SvelteAST.SnippetBlock) {
-  return markupOf(originalCode, node.body.nodes);
-}
+  const { body } = node;
+  const { nodes } = body;
+  const firstNode = nodes[0];
+  const lastNode = nodes[nodes.length - 1];
+  const rawCode = originalCode.slice(firstNode.start, lastNode.end);
 
-type AstNode = { type?: string; start: number; end: number; value?: unknown };
-
-// The markup of `nodes` without the indentation its lines share, each line after `indent`. A line
-// that starts inside a string or the text of an attribute keeps its own: its spaces are part of
-// that value.
-function markupOf(originalCode: string, nodes: SvelteAST.Fragment['nodes'], indent = '') {
-  const start = nodes[0].start;
-  const code = originalCode.slice(start, nodes[nodes.length - 1].end);
-  const values: AstNode[] = [];
-  const seen = new Set<object>();
-  const walk = (value: unknown) => {
-    if (!value || typeof value !== 'object' || seen.has(value)) {
-      return;
-    }
-    seen.add(value);
-    const node = value as AstNode;
-    if (
-      node.type === 'TemplateElement' ||
-      (node.type === 'Literal' && typeof node.value === 'string')
-    ) {
-      values.push(node);
-    } else if (node.type === 'Attribute' && Array.isArray(node.value)) {
-      values.push(...(node.value as AstNode[]).filter(({ type }) => type === 'Text'));
-    }
-    Object.values(value).forEach(walk);
-  };
-  walk(nodes);
-
-  let at = start;
-  const lines = code.split('\n').map((text) => {
-    const line = { text, inValue: values.some((value) => value.start < at && at < value.end) };
-    at += text.length + 1;
-    return line;
-  });
-  // The first line starts where the markup does, as on the line of `<Story>`, so has no indentation.
-  const shared = Math.min(
-    ...lines
-      .slice(1)
-      .filter(({ text, inValue }) => !inValue && text.trim())
-      .map(({ text }) => text.length - text.trimStart().length)
-  );
-  const shown = lines.map(({ text, inValue }, index) => ({
-    inValue,
-    text: inValue
-      ? text
-      : index === 0
-        ? text.trimStart()
-        : text.slice(Math.min(shared, text.length)),
-  }));
-  const blank = ({ text }: { text: string }) => !text.trim();
-  while (shown.length > 0 && blank(shown[0])) {
-    shown.shift();
-  }
-  while (shown.length > 0 && blank(shown[shown.length - 1])) {
-    shown.pop();
-  }
-  return shown.map(({ text, inValue }) => (inValue || !text ? text : indent + text)).join('\n');
+  return dedent(rawCode).trim();
 }

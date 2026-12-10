@@ -13,12 +13,6 @@
         "name": "string"
       }
     },
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "displayText": {
       "name": "displayText",
       "table": {
@@ -43,7 +37,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     }
   },

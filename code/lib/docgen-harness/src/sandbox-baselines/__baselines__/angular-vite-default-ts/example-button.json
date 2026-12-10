@@ -14,12 +14,6 @@
         "name": "string"
       }
     },
-    "children": {
-      "name": "children",
-      "table": {
-        "disable": true
-      }
-    },
     "classes": {
       "name": "classes",
       "table": {
@@ -62,7 +56,8 @@
         }
       },
       "type": {
-        "name": "function"
+        "name": "other",
+        "value": "void"
       }
     },
     "primary": {

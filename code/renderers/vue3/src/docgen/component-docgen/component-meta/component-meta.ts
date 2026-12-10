@@ -198,19 +198,6 @@ export async function collectComponentMetaSources(
   return metaSources;
 }
 
-// A `collectComponentMetaSources` that reads a file once for each checker, for the inputs that are
-// extracted together: the component a story file documents is one that other story files import.
-export function createSharedMetaSources(): typeof collectComponentMetaSources {
-  const read = new WeakMap<ComponentMetaChecker, Map<string, Promise<MetaSource[]>>>();
-  return (checker, id) => {
-    const ofChecker = read.get(checker) ?? new Map<string, Promise<MetaSource[]>>();
-    read.set(checker, ofChecker);
-    const metaSources = ofChecker.get(id) ?? collectComponentMetaSources(checker, id);
-    ofChecker.set(id, metaSources);
-    return metaSources;
-  };
-}
-
 /** Members tagged `@ignore` stay out of every docs surface, as they did with builder docgen. */
 const isDocumented = (member: { tags?: { name: string }[] }) =>
   !member.tags?.some((tag) => tag.name === 'ignore');

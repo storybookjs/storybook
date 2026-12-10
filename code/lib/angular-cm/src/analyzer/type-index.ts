@@ -120,10 +120,15 @@ export class TypeIndex {
     return collapseWhitespace(typeNode.getText());
   }
 
-  // A union written out where the source names it, within the brackets the source would need.
+  // A union written out where the source names it, within the brackets the source would need. Only
+  // a union needs them: `Record<string, "a" | "b">[]` holds its `|` inside the type arguments.
   private operand(typeNode: tsModule.TypeNode): string {
     const text = this.render(typeNode);
-    return !this.ts.isParenthesizedTypeNode(typeNode) && text.includes(' | ') ? `(${text})` : text;
+    return !this.ts.isParenthesizedTypeNode(typeNode) &&
+      text.includes(' | ') &&
+      this.checker.getTypeAtLocation(typeNode).isUnion()
+      ? `(${text})`
+      : text;
   }
 
   /** Render a checker type without losing aliases or truncating its spelling. */

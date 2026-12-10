@@ -142,6 +142,8 @@ describe('input transforms', () => {
       export class ListComponent {
         @Input() flags: BooleanInput[] = [];
         @Input() sizes: Sizes['size'][] = [];
+        @Input() frozen: readonly Sizes['size'][] = [];
+        @Input() records: Record<string, 'a' | 'b'>[] = [];
         @Input() unknown: Missing['x'];
         @Input() variant: Variant = 'primary';
         @Input() tones: Tones = undefined;
@@ -162,6 +164,8 @@ describe('input transforms', () => {
 
     expect(summary('flags')).toMatch(/^\((string \| boolean|boolean \| string)\)\[\]$/);
     expect(summary('sizes')).toMatch(/^\("sm" \| "lg"|"lg" \| "sm"\)\[\]$/);
+    expect(summary('frozen')).toMatch(/^readonly \(("sm" \| "lg"|"lg" \| "sm")\)\[\]$/);
+    expect(summary('records')).toBe('Record<string, "a" | "b">[]');
     expect(summary('unknown')).toBe('Missing["x"]');
     expect(summary('variant')).toMatch(/^("primary" \| "ghost"|"ghost" \| "primary")$/);
     expect(summary('tones')).toBe('Tones');

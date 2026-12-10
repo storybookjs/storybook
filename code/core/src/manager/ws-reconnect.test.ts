@@ -17,30 +17,38 @@ describe('watchForServerRestart', () => {
     vi.restoreAllMocks();
   });
 
-  it('polls with backoff while the server is unreachable and triggers onReconnect once it recovers', async () => {
+  it('polls every interval while the server is unreachable and triggers onReconnect once it recovers', async () => {
     fetchFn
       .mockRejectedValueOnce(new Error('ECONNREFUSED'))
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
-    watchForServerRestart({
-      url: 'http://localhost:6006/',
-      onReconnect,
-      fetchFn,
-      initialDelayMs: 1000,
-      maxDelayMs: 5000,
-    });
+    watchForServerRestart({ url: 'http://localhost:6006/', onReconnect, fetchFn });
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith(
+      'http://localhost:6006/',
+      expect.objectContaining({ method: 'HEAD', cache: 'no-store' })
+    );
     expect(onReconnect).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(onReconnect).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFn).toHaveBeenCalledTimes(3);
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops polling once the server has recovered', async () => {
+    fetchFn.mockResolvedValue(new Response(null, { status: 200 }));
+
+    watchForServerRestart({ url: 'http://localhost:6006/', onReconnect, fetchFn });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -60,37 +68,18 @@ describe('watchForServerRestart', () => {
       url: 'http://localhost:6006/',
       onReconnect,
       fetchFn,
-      initialDelayMs: 1000,
-      maxDelayMs: 5000,
       probeTimeoutMs: 1500,
     });
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(onReconnect).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1500);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(onReconnect).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(onReconnect).toHaveBeenCalledTimes(1);
-  });
-
-  it('stops polling when cancelled', async () => {
-    fetchFn.mockRejectedValue(new Error('ECONNREFUSED'));
-
-    const cancel = watchForServerRestart({
-      url: 'http://localhost:6006/',
-      onReconnect,
-      fetchFn,
-      initialDelayMs: 1000,
-    });
-
-    cancel();
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    expect(fetchFn).not.toHaveBeenCalled();
-    expect(onReconnect).not.toHaveBeenCalled();
   });
 });

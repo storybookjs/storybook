@@ -18,8 +18,6 @@ import Provider from './provider.ts';
 import { watchForServerRestart } from './ws-reconnect.ts';
 
 const WS_DISCONNECTED_NOTIFICATION_ID = 'CORE/WS_DISCONNECTED';
-const WS_RELOADING_STORAGE_KEY = 'storybook:ws-reloading';
-const WS_RELOAD_STABLE_MS = 5000;
 
 // Register the toolbar in the manager
 addons.register(TOOLBAR_ID, () =>
@@ -42,8 +40,6 @@ class ReactProvider extends Provider {
 
   channel: Channel = channel;
 
-  wsDisconnected = false;
-
   getElements(type: Addon_Types) {
     return this.addons.getElements(type);
   }
@@ -55,50 +51,25 @@ class ReactProvider extends Provider {
   handleAPI(api: API) {
     this.addons.loadAddons(api);
 
-    let reloadedAfterDisconnect = false;
-    try {
-      reloadedAfterDisconnect = sessionStorage.getItem(WS_RELOADING_STORAGE_KEY) === '1';
-      if (reloadedAfterDisconnect) {
-        const stableTimer = setTimeout(() => {
-          reloadedAfterDisconnect = false;
-          try {
-            sessionStorage.removeItem(WS_RELOADING_STORAGE_KEY);
-          } catch {
-            // Ignore storage errors in restricted contexts.
-          }
-        }, WS_RELOAD_STABLE_MS);
-        this.channel.once(CHANNEL_WS_DISCONNECT, () => clearTimeout(stableTimer));
-      }
-    } catch {
-      // Ignore storage errors in restricted contexts.
-    }
-
-    this.channel.once(CHANNEL_WS_DISCONNECT, () => {
-      this.wsDisconnected = true;
-
+    this.channel.once(CHANNEL_WS_DISCONNECT, ({ wasOpen }: { wasOpen?: boolean }) => {
       api.addNotification({
         id: WS_DISCONNECTED_NOTIFICATION_ID,
         content: {
           headline: 'Connection lost',
-          subHeadline: 'Please restart your Storybook server and reload the page',
+          subHeadline: wasOpen
+            ? 'This page reloads when your Storybook server is running again'
+            : 'Please restart your Storybook server and reload the page',
         },
         icon: <FailedIcon color={color.negative} />,
         link: undefined,
       });
 
-      // If we already reloaded for a disconnect and the socket failed again before stabilizing,
-      // stop auto-reloading so persistent WebSocket rejections do not cause a reload loop.
-      if (globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !reloadedAfterDisconnect) {
+      // A socket that never opened will not open after a reload either, behind a proxy without
+      // WebSocket support for example, so only a connection that was lost reloads the page.
+      if (wasOpen) {
         watchForServerRestart({
           url: window.location.href,
-          onReconnect: () => {
-            try {
-              sessionStorage.setItem(WS_RELOADING_STORAGE_KEY, '1');
-            } catch {
-              // Ignore storage errors in restricted contexts.
-            }
-            window.location.reload();
-          },
+          onReconnect: () => window.location.reload(),
         });
       }
     });

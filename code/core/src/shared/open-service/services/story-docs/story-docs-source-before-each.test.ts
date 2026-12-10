@@ -396,7 +396,10 @@ describe('storyDocsSourceBeforeEach', () => {
   it('emits the markup of a story with a transform, without its warning', async () => {
     const context = withLabel('hi', transformed());
     await render(context);
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, false, false);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, {
+      previewOnly: false,
+      format: false,
+    });
   });
 
   it('fills the template once the args change, loading the story docs once', async () => {
@@ -409,8 +412,7 @@ describe('storyDocsSourceBeforeEach', () => {
       expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
         `<Button label="${label}" />`,
         context,
-        false,
-        false
+        { previewOnly: false, format: false }
       );
     }
     expect(storyDocs.loaded).toHaveBeenCalledOnce();
@@ -426,7 +428,10 @@ describe('storyDocsSourceBeforeEach', () => {
 
     await render(context);
 
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, true, false);
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith(serviceMarkup, context, {
+      previewOnly: true,
+      format: false,
+    });
   });
 
   it('takes its emit back once the manager reads the args again', async () => {
@@ -503,12 +508,10 @@ describe('storyDocsSourceBeforeEach', () => {
     vi.stubGlobal('location', { search: '?id=button--primary&refId=design-system' });
     const context = withLabel('Go', {});
     await render(context);
-    expect(mockedEmitTransformCode).toHaveBeenCalledWith(
-      '<Button label="Go" />',
-      context,
-      false,
-      false
-    );
+    expect(mockedEmitTransformCode).toHaveBeenCalledWith('<Button label="Go" />', context, {
+      previewOnly: false,
+      format: false,
+    });
     vi.unstubAllGlobals();
   });
 
@@ -532,8 +535,7 @@ describe('storyDocsSourceBeforeEach', () => {
     expect(mockedEmitTransformCode).toHaveBeenLastCalledWith(
       `<Button label="Wait" />`,
       expect.anything(),
-      false,
-      false
+      { previewOnly: false, format: false }
     );
   });
 

@@ -106,33 +106,18 @@ function number(code: string) {
   return Number.isNaN(value) ? undefined : { value };
 }
 
-const ESCAPES: Record<string, string> = {
-  n: '\n',
-  r: '\r',
-  t: '\t',
-  b: '\b',
-  f: '\f',
-  v: '\v',
-  0: '\0',
-};
-
+// A string in either quotes is read as JSON reads it, once its quotes and raw characters are
+// JSON's: the escapes the printers write, which JSON shares with JavaScript. A string with any
+// other escape, such as `\x41` or a line continuation, is code.
 function string(code: string) {
+  const json = code
+    .slice(1, -1)
+    .replace(/\\[^]|["\u0000-\u001f]/g, (match) =>
+      match === "\\'" ? "'" : match.length === 2 ? match : JSON.stringify(match).slice(1, -1)
+    );
   try {
-    const value = code
-      .slice(1, -1)
-      .replace(
-        /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[^]))/g,
-        (_, point?: string, unit?: string, byte?: string, character = '') =>
-          character
-            ? // A backslash before a line break carries the string on to the next line.
-              /[\r\n\u2028\u2029]/.test(character)
-              ? ''
-              : (ESCAPES[character] ?? character)
-            : String.fromCodePoint(parseInt((point ?? unit ?? byte)!, 16))
-      );
-    return { value };
+    return { value: JSON.parse(`"${json}"`) };
   } catch {
-    // `\u{…}` names no character beyond the last code point.
     return undefined;
   }
 }

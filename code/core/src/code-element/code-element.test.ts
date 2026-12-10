@@ -102,8 +102,10 @@ describe('an expression', () => {
     ['(-3)', -3],
     ['true', true],
     ['null', null],
-    [`'it\\'s'`, "it's"],
-    [`"a\\n\\u00e9\\u{1F600}\\x41\\q"`, 'a\né😀Aq'],
+    [`'it is'`, 'it is'],
+    [`"say \\"hi\\"\\na\\u00e9"`, 'say "hi"\naé'],
+    [`'it\\'s "so"\\\\'`, `it's "so"\\`],
+    [`"line\\n\tindented"`, 'line\n\tindented'],
     [`[1, 'a', [true]]`, [1, 'a', [true]]],
     [`{ a: 1, 'b-c': { d: null }, 2: [] }`, { a: 1, 'b-c': { d: null }, 2: [] }],
   ])('%s is read as the value it writes out', (expression, value) => {
@@ -131,7 +133,8 @@ describe('an expression', () => {
     '1, 2',
     `'a' as const`,
     '3 /* three */',
-    `"\\u{110000}"`,
+    `"\\x41"`,
+    `'\\u{1F600}'`,
   ])('%s is its code', (expression) => {
     expect(read(expression)).toEqual({ code: expression });
   });

@@ -33,7 +33,6 @@ import {
 } from 'storybook/internal/preview-errors';
 import type {
   Args,
-  ArgsStoryFn,
   Globals,
   GlobalsUpdatedPayload,
   ModuleImportFn,
@@ -46,13 +45,13 @@ import type {
   StoryId,
   StoryIndex,
   StoryRenderOptions,
+  TypedRender,
 } from 'storybook/internal/types';
 
 import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
-import type { TypedRender } from '../store/StoryStore.ts';
 import { StoryRender } from './render/StoryRender.ts';
 import { storyCodeReadOnly } from './storyCode.ts';
 

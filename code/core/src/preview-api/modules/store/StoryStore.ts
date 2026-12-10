@@ -4,7 +4,6 @@ import {
   MissingStoryFromCsfFileError,
 } from 'storybook/internal/preview-errors';
 import type {
-  ArgsStoryFn,
   ComponentTitle,
   CSFFile,
   IndexEntry,
@@ -20,6 +19,7 @@ import type {
   StoryId,
   StoryIndex,
   StoryName,
+  TypedRender,
 } from 'storybook/internal/types';
 
 import { omitBy, pick } from 'es-toolkit/object';
@@ -71,12 +71,6 @@ export type ExtractedStory<TRenderer extends Renderer = Renderer> =
     /** @deprecated Use `name`. Kept for external extractors such as the Chromatic CLI. */
     story: StoryName;
   };
-
-/** The render made of code typed for a story, and what an error in drawing it goes to. */
-export type TypedRender<TRenderer extends Renderer> = {
-  render: ArgsStoryFn<TRenderer>;
-  onError: (error: unknown) => void;
-};
 
 export class StoryStore<TRenderer extends Renderer> {
   public storyIndex: StoryIndexStore;

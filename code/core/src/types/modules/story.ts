@@ -66,6 +66,12 @@ export type RenderFromCode<TRenderer extends Renderer> = (
   }
 ) => MaybePromise<ArgsStoryFn<TRenderer>>;
 
+/** The render `renderFromCode` made of code typed for a story, and what drawing it throws goes to. */
+export type TypedRender<TRenderer extends Renderer = Renderer> = {
+  render: ArgsStoryFn<TRenderer>;
+  onError: (error: unknown) => void;
+};
+
 export interface ProjectAnnotations<
   TRenderer extends Renderer,
 > extends BaseProjectAnnotations<TRenderer> {
@@ -171,11 +177,8 @@ export declare type RenderContext<TRenderer extends Renderer = Renderer> = Story
   showError: (error: { title: string; description: string }) => void;
   showException: (err: Error) => void;
   forceRemount: boolean;
-  /**
-   * Present while code typed for the story draws it, as `storyContext.originalStoryFn`, which
-   * `renderFromCode` made of it. What drawing it throws goes to `onError`, as it does there.
-   */
-  typedCode?: { onError: (error: unknown) => void };
+  /** Present while code typed for the story draws it, by `storyContext.originalStoryFn`. */
+  typedCode?: TypedRender<TRenderer>;
   storyContext: StoryContextWithArgTypes<TRenderer>;
   storyFn: PartialStoryFn<TRenderer>;
   unboundStoryFn: LegacyStoryFn<TRenderer>;

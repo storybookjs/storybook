@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  formatPropJsDocTags,
   parseReactComponentMeta as parseComponentMeta,
   parseReactDocgen as parseDocgen,
   parseReactDocgenTypescript as parseDocgenTypescript,
@@ -657,5 +658,86 @@ describe.each([
         },
       }
     `);
+  });
+
+  test('preserves per-prop jsDocTags when present and omits when absent', () => {
+    const result = parseComponentDocLike({
+      displayName: 'Stack',
+      filePath: 'src/Stack.tsx',
+      description: '',
+      methods: [],
+      props: {
+        gap: {
+          name: 'gap',
+          description: 'Space between children.',
+          jsDocTags: {
+            example: ['"4"', '{ initial: "2", md: "4" }'],
+            default: ['"0"'],
+          },
+          type: { name: 'string' },
+          defaultValue: { value: '"0"' },
+          required: false,
+        },
+        plain: {
+          name: 'plain',
+          description: 'Plain prop',
+          type: { name: 'boolean' },
+          defaultValue: null,
+          required: false,
+        },
+      },
+    });
+
+    expect(result).toMatchInlineSnapshot(`
+      {
+        "props": {
+          "gap": {
+            "defaultValue": ""0"",
+            "description": "Space between children.",
+            "jsDocTags": {
+              "default": [
+                ""0"",
+              ],
+              "example": [
+                ""4"",
+                "{ initial: "2", md: "4" }",
+              ],
+            },
+            "required": false,
+            "type": "string",
+          },
+          "plain": {
+            "defaultValue": undefined,
+            "description": "Plain prop",
+            "required": false,
+            "type": "boolean",
+          },
+        },
+      }
+    `);
+  });
+});
+
+describe('formatPropJsDocTags', () => {
+  test('formats @example and non-default tags while skipping default, type, and ignore', () => {
+    expect(
+      formatPropJsDocTags({
+        example: ['"4"', '```tsx\n<Stack gap="4" />\n```'],
+        deprecated: ['Use spacing'],
+        readonly: [''],
+        default: ['"0"'],
+        defaultValue: ['"0"'],
+        type: ['string'],
+        ignore: [''],
+      })
+    ).toEqual([
+      '@example "4"',
+      '@example',
+      '```tsx',
+      '<Stack gap="4" />',
+      '```',
+      '@deprecated Use spacing',
+      '@readonly',
+    ]);
   });
 });

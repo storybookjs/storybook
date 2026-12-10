@@ -1074,6 +1074,85 @@ describe('prop extraction', () => {
           primary: { description: 'Whether the button is in primary style' },
         },
       });
+      expect(entry.component?.reactComponentMeta?.props.label.jsDocTags).toBeUndefined();
+    });
+
+    it('extracts per-prop @example and other JSDoc tags into jsDocTags', async () => {
+      const entry = await extract(
+        'Stack',
+        dedent`
+          import React from 'react';
+          interface StackProps {
+            /**
+             * Space between children, from the spacing scale.
+             *
+             * @example "4"
+             * @example { initial: "2", md: "4" }
+             * @default "0"
+             */
+            gap?: string | Record<string, string>;
+            /**
+             * @example
+             * \`\`\`tsx
+             * <Stack direction="column" />
+             * \`\`\`
+             */
+            direction?: 'row' | 'column';
+            /**
+             * @deprecated Use gap instead.
+             * @see https://example.com
+             */
+            spacing?: string;
+          }
+          export const Stack = ({ gap = '0', ..._rest }: StackProps) => <div data-gap={gap} />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props?.gap).toMatchObject({
+        description: 'Space between children, from the spacing scale.',
+        defaultValue: { value: "'0'" },
+        jsDocTags: {
+          example: ['"4"', '{ initial: "2", md: "4" }'],
+          default: ['"0"'],
+        },
+      });
+      expect(props?.direction).toMatchObject({
+        description: '',
+        jsDocTags: {
+          example: ['```tsx\n<Stack direction="column" />\n```'],
+        },
+      });
+      expect(props?.spacing).toMatchObject({
+        jsDocTags: {
+          deprecated: ['Use gap instead.'],
+          see: ['https://example.com'],
+        },
+      });
+    });
+
+    it('handles Object.prototype-colliding JSDoc tag names like @constructor without failing extraction', async () => {
+      const entry = await extract(
+        'Widget',
+        dedent`
+          import React from 'react';
+          interface WidgetProps {
+            /**
+             * @constructor
+             * @example "demo"
+             */
+            name: string;
+          }
+          export const Widget = (props: WidgetProps) => <div />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta?.props.name).toMatchObject({
+        jsDocTags: {
+          constructor: [''],
+          example: ['"demo"'],
+        },
+      });
     });
   });
 });

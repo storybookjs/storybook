@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { groupBy } from 'storybook/internal/common';
 import { joinEnumMembers } from '../../../docs-tools/argTypes/utils.ts';
+import { formatPropJsDocTags } from '../../../shared/open-service/toolsets/docs/manifest-formatter/parse-react-docgen.ts';
 
 import type { ComponentDoc, PropItem } from 'react-docgen-typescript';
 
@@ -1221,6 +1222,7 @@ function renderComponentCard(
 
 type ParsedProp = {
   description?: string;
+  jsDocTags?: Record<string, string[]>;
   type?: string;
   defaultValue?: string;
   required?: boolean;
@@ -1299,14 +1301,19 @@ function renderPropsCode(entries: [string, ParsedProp][]) {
   return entries
     .map(([propName, info]) => {
       const description = (info?.description ?? '').trim();
+      const tagLines = formatPropJsDocTags(info?.jsDocTags);
+      const commentLines = [...(description ? description.split('\n') : []), ...tagLines];
       const type = (info?.type ?? 'any').trim();
       const optional = info?.required ? '' : '?';
       const defaultValue = (info?.defaultValue ?? '').trim();
       const fallback = defaultValue ? ` = ${defaultValue}` : '';
       const doc =
-        ['/**', ...description.split('\n').map((line) => ` * ${line}`), ' */'].join('\n') + '\n';
+        commentLines.length > 0
+          ? ['/**', ...commentLines.map((line) => (line ? ` * ${line}` : ' *')), ' */'].join('\n') +
+            '\n'
+          : '';
 
-      return `${description ? doc : ''}${propName}${optional}: ${type}${fallback}`;
+      return `${doc}${propName}${optional}: ${type}${fallback}`;
     })
     .join('\n\n');
 }
@@ -1410,6 +1417,9 @@ export const parseReactComponentMeta = (
         propName,
         {
           description: prop.description,
+          ...(prop.jsDocTags && Object.keys(prop.jsDocTags).length > 0
+            ? { jsDocTags: prop.jsDocTags }
+            : {}),
           type: docgenTypeString(prop.type),
           defaultValue: prop.defaultValue?.value,
           required: prop.required,

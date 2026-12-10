@@ -1040,6 +1040,84 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       `);
     });
 
+    it('renders per-prop @example and other JSDoc tags from reactComponentMeta without duplicating @default', () => {
+      const manifest: ComponentManifest = {
+        id: 'stack',
+        name: 'Stack',
+        path: 'src/Stack.tsx',
+        reactComponentMeta: {
+          displayName: 'Stack',
+          filePath: 'src/Stack.tsx',
+          description: '',
+          exportName: 'Stack',
+          props: {
+            gap: {
+              name: 'gap',
+              description: 'Space between children, from the spacing scale.',
+              jsDocTags: {
+                example: ['"4"', '{ initial: "2", md: "4" }'],
+                default: ['"0"'],
+              },
+              type: { name: 'string | Record<string, string>' },
+              defaultValue: { value: '"0"' },
+              required: false,
+            },
+            direction: {
+              name: 'direction',
+              description: '',
+              jsDocTags: {
+                example: ['"column"'],
+              },
+              type: { name: 'enum', raw: '"row" | "column"' },
+              defaultValue: { value: '"row"' },
+              required: false,
+            },
+            spacing: {
+              name: 'spacing',
+              description: 'Legacy spacing.',
+              jsDocTags: {
+                deprecated: ['Use gap instead.'],
+                example: ['```tsx\n<Stack gap="4" />\n```'],
+              },
+              type: { name: 'string' },
+              defaultValue: null,
+              required: false,
+            },
+          },
+        },
+      };
+
+      expect(formatComponentManifest(manifest)).toMatchInlineSnapshot(`
+        "# Stack
+
+        ID: stack
+
+        ## Props
+
+        \`\`\`
+        export type Props = {
+          /**
+           * Space between children, from the spacing scale.
+           * @example "4"
+           * @example { initial: "2", md: "4" }
+           */
+          gap?: string | Record<string, string> = "0";
+          /** @example "column" */
+          direction?: "row" | "column" = "row";
+          /**
+           * Legacy spacing.
+           * @deprecated Use gap instead.
+           * @example
+           * \`\`\`tsx
+           * <Stack gap="4" />
+           * \`\`\`
+           */
+          spacing?: string;
+        }
+        \`\`\`"
+      `);
+    });
+
     it('should prefer reactDocgen over reactDocgenTypescript when both are present', () => {
       const manifest: ComponentManifest = {
         id: 'button',

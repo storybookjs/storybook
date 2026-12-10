@@ -173,6 +173,41 @@ describe('renderComponentsManifest component API panel', () => {
     expect(html).toContain('label: string');
     expect(html).not.toContain('API description');
   });
+
+  it('renders per-prop JSDoc @example tags from reactComponentMeta in the API block', () => {
+    const html = renderComponentsManifest({
+      v: 1,
+      components: {
+        stack: component({
+          id: 'stack',
+          name: 'Stack',
+          reactComponentMeta: {
+            exportName: 'Stack',
+            filePath: '/repo/Stack.tsx',
+            description: '',
+            props: {
+              gap: {
+                name: 'gap',
+                description: 'Space between children.',
+                jsDocTags: {
+                  example: ['"4"', '{ initial: "2", md: "4" }'],
+                  default: ['"0"'],
+                },
+                required: false,
+                type: { name: 'string' },
+                defaultValue: { value: '"0"' },
+              },
+            },
+          },
+        } as Partial<RendererComponent>),
+      },
+    });
+
+    expect(html).toContain('Space between children.');
+    expect(html).toContain('@example &quot;4&quot;');
+    expect(html).toContain('@example { initial: &quot;2&quot;, md: &quot;4&quot; }');
+    expect(html).not.toContain('@default');
+  });
 });
 
 describe('renderComponentsManifest snippet warnings', () => {

@@ -212,26 +212,26 @@ export class ComponentMetaProject
     if (!program) {
       return;
     }
-    // Prop types can live in any file reachable through imports, not just the component file. The
-    // preview's imports can declare them too.
-    const entryFiles = [...allFiles, ...previewFiles].flatMap(
-      (fileName) => this.getSourceFile(fileName) ?? []
-    );
-    let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
-    if (this.files.ensureFresh(closure)) {
+    // Prop types can live in any file the stories, their components or the preview import. An edit,
+    // or a file created for an import that failed, can bring more files into reach, so look up to
+    // three times.
+    const closureOf = (current: ts.Program) =>
+      importClosure(
+        this.docgenTypeScript,
+        current.getTypeChecker(),
+        [...allFiles, ...previewFiles].flatMap((fileName) => this.getSourceFile(fileName) ?? [])
+      );
+    let closure = closureOf(program);
+    for (
+      let pass = 0;
+      pass < 3 && (this.files.ensureFresh(closure) || this.retryCreated(program, closure));
+      pass++
+    ) {
       program = this.service.getProgram();
       if (!program) {
         return;
       }
-      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
-    }
-    // A file created for an import that failed can bring more files into reach, so look twice.
-    for (let pass = 0; pass < 2 && this.retryCreated(program, closure); pass++) {
-      program = this.service.getProgram();
-      if (!program) {
-        return;
-      }
-      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
+      closure = closureOf(program);
     }
     extractEntries(
       {

@@ -239,10 +239,8 @@ describe('ComponentMetaManager program roots', () => {
         { previewFile: '.storybook/preview.ts' }
       );
       expect(extract()).toEqual(['label', 'tone']);
-      const edit = (name: string, text: string) => {
-        const { [name]: filePath } = writeFiles(tempDir!, { [name]: text });
-        manager!.onFilesChanged([{ filePath, type: 'changed' }]);
-      };
+      // No change events: the request itself compares the files with the disk.
+      const edit = (name: string, text: string) => writeFiles(tempDir!, { [name]: text });
 
       edit('.storybook/preview.ts', 'export default {};');
       expect(extract()).toEqual(['label']);

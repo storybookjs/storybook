@@ -128,19 +128,21 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     this.stale = true;
   }
 
-  docgen(componentPath: string, options: DocgenOptions): Docgen {
+  /** The files `contextFiles` import are checked against the disk with the component's. */
+  docgen(componentPath: string, options: DocgenOptions, contextFiles: string[] = []): Docgen {
     const fileName = virtualFileName(slash(componentPath));
+    const entries = [fileName, ...contextFiles.map((file) => virtualFileName(slash(file)))];
     this.ensureFiles([componentPath]);
     this.ensureFresh([fileName]);
     let program = this.getProgram();
-    // Types can live in any file the component imports. A file created for an import that failed
-    // can bring more files into reach, so look up to three times.
+    // Types can live in any file the component, the story or the preview imports. A file created for
+    // an import that failed can bring more files into reach, so look up to three times.
     for (let pass = 0; pass < 3; pass++) {
-      const sourceFile = program.getSourceFile(fileName);
+      const current = program;
       const closure = importClosure(
         docgenTypeScript,
-        program.getTypeChecker(),
-        sourceFile ? [sourceFile] : []
+        current.getTypeChecker(),
+        entries.flatMap((entry) => current.getSourceFile(entry) ?? [])
       );
       if (!this.ensureFresh(closure) && !this.retryCreated(program, closure)) {
         break;
@@ -239,8 +241,12 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
     super(ts, createSvelteProjectFactory(createDocgenCache()), options);
   }
 
-  generateDocgen(componentPath: string, options: DocgenOptions): Docgen {
-    const docgen = this.getProjectForFile(componentPath).docgen(componentPath, options);
+  /** The files `storyPath` and the preview file import are checked against the disk too. */
+  generateDocgen(componentPath: string, options: DocgenOptions, storyPath?: string): Docgen {
+    const docgen = this.getProjectForFile(componentPath).docgen(componentPath, options, [
+      ...(storyPath ? [storyPath] : []),
+      ...this.previewFiles,
+    ]);
     this.recycleProjectsIfHeapPressured();
     return docgen;
   }

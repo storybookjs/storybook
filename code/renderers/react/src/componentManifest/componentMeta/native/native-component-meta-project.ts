@@ -44,18 +44,22 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     );
     this.ensureFiles(allFiles);
     this.ensureFresh(allFiles);
-    // Prop types can live in any file reachable through imports, not just the component file. The
-    // preview's imports can declare them too.
-    const entryFiles = [...allFiles, ...previewFiles].flatMap(
-      (fileName) => this.getSourceFile(fileName) ?? []
-    );
-    let closure = importClosure(this.typescript, this.getChecker(), entryFiles);
-    if (this.ensureFresh(closure)) {
-      closure = importClosure(this.typescript, this.getChecker(), entryFiles);
-    }
-    // A file created for an import that failed can bring more files into reach, so look twice.
-    for (let pass = 0; pass < 2 && this.retryCreated(closure); pass++) {
-      closure = importClosure(this.typescript, this.getChecker(), entryFiles);
+    // Prop types can live in any file the stories, their components or the preview import. An edit,
+    // or a file created for an import that failed, can bring more files into reach, so look up to
+    // three times.
+    const closureOf = () =>
+      importClosure(
+        this.typescript,
+        this.getChecker(),
+        [...allFiles, ...previewFiles].flatMap((fileName) => this.getSourceFile(fileName) ?? [])
+      );
+    let closure = closureOf();
+    for (
+      let pass = 0;
+      pass < 3 && (this.ensureFresh(closure) || this.retryCreated(closure));
+      pass++
+    ) {
+      closure = closureOf();
     }
 
     try {

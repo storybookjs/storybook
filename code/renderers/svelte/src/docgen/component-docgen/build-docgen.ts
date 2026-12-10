@@ -77,7 +77,7 @@ export async function buildDocgenPayload(
     if (!described) return undefined;
     const { component } = described;
     docs = described.docs;
-    const props = componentProps(component.componentPath, component.name, context);
+    const props = componentProps(component.componentPath, component.name, path, context);
     const subcomponents: Record<string, DocgenSubcomponent> = {};
     for (const [name, subcomponent] of Object.entries(
       await resolveStorySubcomponents(input.entry)
@@ -87,7 +87,7 @@ export async function buildDocgenPayload(
           name,
           path: componentPathFromStory(path, resolve(path), subcomponent.componentPath),
           ...(await readDocs(subcomponent.componentPath)),
-          ...componentProps(subcomponent.componentPath, name, context),
+          ...componentProps(subcomponent.componentPath, name, path, context),
         };
       } catch {
         continue;
@@ -113,8 +113,17 @@ const readDocs = async (componentPath: string) =>
   readComponentDescription(await readFile(componentPath, 'utf8'));
 
 // The props of a component, which the type checker finds.
-function componentProps(componentPath: string, name: string, context: BuildDocgenContext) {
-  const docgen = context.componentMetaManager.generateDocgen(componentPath, { server: true });
+function componentProps(
+  componentPath: string,
+  name: string,
+  storyPath: string,
+  context: BuildDocgenContext
+) {
+  const docgen = context.componentMetaManager.generateDocgen(
+    componentPath,
+    { server: true },
+    resolve(storyPath)
+  );
   return {
     argTypes: createServerArgTypes(docgen),
     apiDescription: buildApiDescription(name, docgen),

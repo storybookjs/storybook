@@ -382,6 +382,42 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     }
   );
 
+  // The request-time check also compares the files the story and the preview import with the disk.
+  it.each([
+    ['the preview', '.storybook/preview.ts', "import '../src/theme';\nexport default {};\n"],
+    [
+      'the story',
+      'src/Button.stories.ts',
+      "import './theme';\nimport C from './Button.svelte';\nexport default { component: C };\n",
+    ],
+  ])('sees an edit not yet reported to a global type that only %s reaches', (_, importer, text) => {
+    const theme = (type: string) =>
+      `export {};\ndeclare global { interface Props { label: ${type} } }\n`;
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'src/Button.svelte': component('Props'),
+      'src/Button.stories.ts': `import C from './Button.svelte';\nexport default { component: C };\n`,
+      'src/theme.ts': theme('string'),
+      [importer]: text,
+    });
+    const manager = new SvelteComponentMetaManager({
+      previewFile: importer.startsWith('.storybook') ? join(root, importer) : undefined,
+    });
+    const labelType = () =>
+      manager
+        .generateDocgen(
+          join(root, 'src/Button.svelte'),
+          { server: true },
+          join(root, 'src/Button.stories.ts')
+        )
+        .props.find((prop) => prop.name === 'label')?.type?.type;
+    expect(labelType()).toBe('string');
+
+    write(join(root, 'src/theme.ts'), theme('number'));
+
+    expect(labelType()).toBe('number');
+  });
+
   it('keeps a global type from a .d.ts file nothing imports', () => {
     expect(
       labelType({

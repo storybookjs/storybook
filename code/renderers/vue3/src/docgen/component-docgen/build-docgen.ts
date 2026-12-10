@@ -56,8 +56,8 @@ const NON_COMPONENT_NAMES = new Set([
 ]);
 
 export interface BuildDocgenContext {
-  /** `storyFilePath` is the story that asks: the files it imports are checked against the disk too. */
-  getChecker: (componentFilePath: string, storyFilePath?: string) => ComponentMetaChecker;
+  /** `storyPath`, the absolute path of the story that asks, is checked against the disk with its imports. */
+  getChecker: (componentFilePath: string, storyPath?: string) => ComponentMetaChecker;
   resolvePath?: (importPath: string) => string;
   typescript: typeof ts;
 }
@@ -369,7 +369,7 @@ export async function buildDocgenPayload(
   const { csf, storyPath, storyFilePath, component } = described;
   const storyContext: BuildDocgenContext = {
     ...context,
-    getChecker: (componentFilePath) => context.getChecker(componentFilePath, storyFilePath),
+    getChecker: (componentFilePath) => context.getChecker(componentFilePath, storyPath),
   };
 
   // The primary and its declared subcomponents share one extraction chain and run concurrently:

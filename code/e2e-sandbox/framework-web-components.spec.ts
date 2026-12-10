@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import process from 'process';
 
+import { editorOf } from './editor.ts';
 import { SbPage } from './util.ts';
 
 /** A Controls panel interaction, keyed by the Playwright action it performs. */
@@ -214,6 +215,127 @@ test.describe('Web Components docgen server', () => {
     await expect(
       sbPage.panelContent().locator('span', { hasText: 'count-changed-event:' })
     ).toBeVisible();
+  });
+
+  test.describe("typing in a story's code", () => {
+    const typeCode = async (page: Page, typed: string) => {
+      const editor = await editorOf(
+        new SbPage(page, expect).panelContent().getByTestId('story-code')
+      );
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      // Put in as a whole, as a key that types `>` has the editor close the tag, but for the last
+      // key, which opens what the editor offers there.
+      await page.keyboard.insertText(typed.slice(0, -1));
+      await page.keyboard.type(typed.slice(-1));
+    };
+
+    test('typed html draws the story with its scripts, until it is reset', async ({ page }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(COUNTER_TITLE, 'attributes');
+      await sbPage.viewAddonPanel('Controls');
+      const value = sbPage.previewRoot().locator('demo-wc-counter [part="value"]');
+      await expect(value).toHaveText('3 clicks');
+
+      await typeCode(
+        page,
+        `<demo-wc-counter count="7"></demo-wc-counter><script>document.currentScript.previousElementSibling.unit = { singular: 'goal', plural: 'goals' };</script>`
+      );
+      await expect(value).toHaveText('7 goals');
+
+      await page.getByRole('button', { name: 'Reset code and controls' }).click();
+      await expect(value).toHaveText('3 clicks');
+    });
+
+    // A story drawn by its args has their controls until someone puts the caret in its code; then
+    // a control writes an attribute into the html, and a property the html cannot write has none.
+    test('a control sets the arg until the html is touched, then writes an attribute into it', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory(COUNTER_TITLE, 'attributes');
+      await sbPage.viewAddonPanel('Controls');
+      const panel = sbPage.panelContent();
+      const code = panel.getByTestId('story-code');
+      const head = panel.locator('thead th:first-of-type');
+      const counter = sbPage.previewRoot().locator('demo-wc-counter');
+      await expect(head).toHaveText('Name');
+      await expect(panel.locator('#control-count')).toHaveValue('3');
+
+      // `badges` is a property without an attribute: its control sets the arg, and the html says it
+      // in a script.
+      await panel.locator('select#control-badges').selectOption(['hot']);
+      await expect(counter.locator('[part="badge"]')).toHaveText('hot');
+      await expect(code).toContainText(".badges = ['hot']");
+
+      await code.locator('pre[tabindex]').getByText('<demo-wc-counter').first().click();
+      await expect(head).toHaveText('<demo-wc-counter>');
+      // `count="3"` is text in html, and the number `count` takes.
+      await panel.locator('#control-count').fill('7');
+      await expect(code).toContainText('count="7"');
+      await expect(counter.locator('[part="value"]')).toHaveText('7 clicks');
+      await expect(counter.locator('[part="badge"]')).toHaveText('hot');
+      // The code draws the story now, so an arg would go nowhere.
+      await expect(
+        panel.getByRole('row', { name: /^badges/ }).locator('input, select, textarea')
+      ).toHaveCount(0);
+    });
+
+    test('the editor offers every custom element of the project, and the attributes of one', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const options = page.locator('.cm-tooltip-autocomplete .cm-completionLabel');
+
+      // The story file of the card never writes the counter.
+      await typeCode(page, 'html`<demo-wc-c');
+      await expect(options).toHaveText(['demo-wc-card', 'demo-wc-counter']);
+
+      await page.keyboard.type('ounter ');
+      await expect(options.getByText('count', { exact: true })).toBeVisible();
+      const offered = await options.allInnerTexts();
+      // Slots, CSS parts and properties without an attribute are given another way.
+      expect(offered).not.toContain('badges');
+      expect(offered).not.toContain('value-part');
+    });
+
+    test('typed lit code draws the story, and code that throws keeps it as it was', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const card = sbPage.previewRoot().locator('demo-wc-card');
+
+      await typeCode(page, 'html`<demo-wc-card header="Typed in lit"></demo-wc-card>`');
+      await expect(card).toHaveAttribute('header', 'Typed in lit');
+
+      await typeCode(page, '() => missing');
+      await expect(sbPage.panelContent().getByTestId('story-code')).toContainText(
+        'missing is not defined'
+      );
+      await expect(card).toHaveAttribute('header', 'Typed in lit');
+    });
+
+    test('code that leaves a quote open keeps the story as it was, and says on which line', async ({
+      page,
+    }) => {
+      const sbPage = new SbPage(page, expect);
+      await sbPage.navigateToStory('stories/renderers/web-components/demo-wc-card', 'front');
+      await sbPage.viewAddonPanel('Controls');
+      const card = sbPage.previewRoot().locator('demo-wc-card');
+
+      await typeCode(page, 'html`<demo-wc-card header="Typed"></demo-wc-card>`');
+      await expect(card).toHaveAttribute('header', 'Typed');
+
+      await typeCode(page, 'html`\n<demo-wc-card header="Half></demo-wc-card>`');
+      await expect(sbPage.panelContent().getByTestId('story-code').getByRole('alert')).toHaveText(
+        'This does not compile: see line 2.'
+      );
+      await expect(card).toHaveAttribute('header', 'Typed');
+    });
   });
 
   for (const { row, expected } of DOCS_ROWS) {

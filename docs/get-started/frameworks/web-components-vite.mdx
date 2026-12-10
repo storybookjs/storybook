@@ -101,12 +101,14 @@ A story file with no `component` defined gets no automatic controls. The `Button
 
 ```js
 html`<style>
-  lit-slots-and-css::part(panel) { color: rebeccapurple; }
-</style>
-<lit-slots-and-css heading="Hello" style="--slot-panel-color: teal;">
-  Body <b>text</b>
-  <button slot="actions">Confirm</button>
-</lit-slots-and-css>`
+    lit-slots-and-css::part(panel) {
+      color: rebeccapurple;
+    }
+  </style>
+  <lit-slots-and-css heading="Hello" style="--slot-panel-color: teal;">
+    Body <b>text</b>
+    <button slot="actions">Confirm</button>
+  </lit-slots-and-css>`;
 ```
 
 Args that cannot be written as an attribute use Lit bindings: a property becomes `.name=${…}`, an event becomes `@name=${…}`, and slot content built in code becomes `${unsafeHTML(…)}`. The snippet does not include imports.

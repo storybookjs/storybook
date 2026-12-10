@@ -5,13 +5,22 @@
   "stories": {
     "webcomponentsstorydocs-csf4-shapes--bare": {
       "id": "webcomponentsstorydocs-csf4-shapes--bare",
+      "markup": "<csf-shapes⟦attr label mode="field" ~" "⟫ label="Factory"⟧⟦attr count mode="field" ~" "⟫⟧></csf-shapes>",
       "name": "Bare",
+      "narrow": "<csf-shapes⟦attr label mode="field" ~"\n  "⟫
+  label="Factory"⟧⟦attr count mode="field" ~"\n  "⟫⟧
+></csf-shapes>",
       "snippet": "<csf-shapes label="Factory"></csf-shapes>",
       "template": "<csf-shapes⟦attr label mode="field" ~" "⟫ label="Factory"⟧⟦attr count mode="field" ~" "⟫⟧></csf-shapes>",
     },
     "webcomponentsstorydocs-csf4-shapes--primary": {
       "id": "webcomponentsstorydocs-csf4-shapes--primary",
+      "markup": "<csf-shapes⟦attr label mode="field" ~" "⟫ label="Factory"⟧⟦attr count mode="field" ~" "⟫ count="3"⟧></csf-shapes>",
       "name": "Primary",
+      "narrow": "<csf-shapes⟦attr label mode="field" ~"\n  "⟫
+  label="Factory"⟧⟦attr count mode="field" ~"\n  "⟫
+  count="3"⟧
+></csf-shapes>",
       "snippet": "<csf-shapes label="Factory" count="3"></csf-shapes>",
       "template": "<csf-shapes⟦attr label mode="field" ~" "⟫ label="Factory"⟧⟦attr count mode="field" ~" "⟫ count="3"⟧></csf-shapes>",
     },

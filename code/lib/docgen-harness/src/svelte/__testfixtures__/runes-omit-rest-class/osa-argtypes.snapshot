@@ -46,9 +46,7 @@
     },
   },
   "input": {
-    "control": {
-      "type": "object",
-    },
+    "control": false,
     "description": "Input element reference.",
     "name": "input",
     "table": {
@@ -56,6 +54,7 @@
       "defaultValue": {
         "summary": undefined,
       },
+      "disable": true,
       "jsDocTags": {
         "bindable": [
           "",

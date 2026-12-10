@@ -8,7 +8,11 @@ import {
 } from 'storybook/internal/csf-tools';
 import { createHoleMarks, printValue } from 'storybook/internal/docs-tools';
 
+import type { MarkupRange } from 'storybook/internal/types';
+
+import { openAt } from '../../open-markup.ts';
 import type { HtmlHole, HtmlHolePlace, HtmlSnippetTemplate } from '../../snippet-holes.ts';
+import { printBinding } from '../../snippet-values.ts';
 import { evaluateArgValue } from './arg-values.ts';
 
 // A story's render function as its snippet: its own code, with each arg it reads, as `args.label`
@@ -17,13 +21,22 @@ import { evaluateArgValue } from './arg-values.ts';
 // whole prints the story's args as an object; such a render has no template, as no hole prints the
 // args a control did not change.
 //
+// An arg that is all a `${}` of a lit template holds, as an attribute, a property or a listener
+// binds it without quotes, or as a child, prints in a `binding` hole, which leaves out what lit
+// draws nothing for while the arg is `undefined`; see `printBinding`.
+//
+// A body that is a template literal of markup alone, which starts with a tag and escapes nothing
+// markup is read without, is the html it holds: its range is that text.
+//
 // `undefined` for a render whose names the snippet cannot fill in: a parameter with a default, a
 // rest or a nested pattern, or a body that binds or assigns a name it reads an arg through.
 export function renderSnippet(
   render: RenderFunction,
   exportName: string,
   args: Record<string, Node>
-): { snippet: string; template: HtmlSnippetTemplate | undefined } | undefined {
+):
+  | { snippet: string; template: HtmlSnippetTemplate | undefined; markupRange?: MarkupRange }
+  | undefined {
   const body = render.body!;
   const reads = argReads(render);
   if (!reads) {
@@ -35,33 +48,67 @@ export function renderSnippet(
   const indent = /\n([ \t]*)[^\n]*$/.exec(code)?.[1] ?? '';
   const dedent = (text: string) => (indent ? text.replaceAll(`\n${indent}`, '\n') : text);
 
-  const print = (mark?: (hole: HtmlHole, text: string) => string) => {
+  const edits = reads.map((read) =>
+    edit(read, args, (from, to) => code.slice(from - body.start, to - body.start))
+  );
+
+  const declaration = `const ${exportName} = `;
+  const print = (mark?: (hole: HtmlHole, text: string, space?: string) => string) => {
     let text = '';
     let cursor = 0;
-    for (const read of reads) {
-      const { before, value, after, hole } = edit(read, args);
-      text += dedent(code.slice(cursor, read.node.start - body.start));
-      text += before + (mark && hole ? mark(hole, value) : value) + after;
-      cursor = read.node.end - body.start;
+    for (const { start, end, before, value, after, hole, space } of edits) {
+      text += dedent(code.slice(cursor, start - body.start));
+      text += before + (mark && hole ? mark(hole, value, space && dedent(space)) : value) + after;
+      cursor = end - body.start;
     }
     text += dedent(code.slice(cursor));
     return body.type === 'BlockStatement'
-      ? `const ${exportName} = ${render.async ? 'async ' : ''}() => ${text};`
+      ? `${declaration}${render.async ? 'async ' : ''}() => ${text};`
       : text;
   };
 
   const snippet = print();
+  const markupRange =
+    body.type === 'BlockStatement'
+      ? // The function of a block body is how the story is drawn, without the name it is declared as.
+        { start: declaration.length, end: snippet.length - 1 }
+      : body.type === 'TemplateLiteral' &&
+          body.expressions.length === 0 &&
+          /^\s*</.test(body.quasis[0].value.raw) &&
+          // Markup is read without the escapes of `\\`, `` ` `` and `${`, and with no other.
+          !body.quasis[0].value.raw.replace(/\\(?:[\\`]|\$\{)/g, '').includes('\\')
+        ? markupOfLiteral(snippet)
+        : undefined;
   if (reads.some((read) => read.arg === undefined)) {
-    return { snippet, template: undefined };
+    return { snippet, template: undefined, markupRange };
   }
   const marks = createHoleMarks<HtmlHolePlace>([snippet]);
-  return { snippet, template: marks.toTemplate(print(marks.mark)) };
+  return { snippet, template: marks.toTemplate(print(marks.mark)), markupRange };
 }
+
+// The text a template literal holds, without the whitespace around it.
+const markupOfLiteral = (literal: string): MarkupRange => {
+  const text = literal.slice(1, -1);
+  const start = 1 + (text.length - text.trimStart().length);
+  return {
+    start,
+    end: Math.max(start, literal.length - 1 - (text.length - text.trimEnd().length)),
+    templateLiteral: true,
+  };
+};
 
 // A place the body reads `arg`, or the args as a whole but those in `rest`, as `node`. `shorthand`
 // where it is the value of a shorthand property, `{ label }`, and `wrap` where its value needs
-// parentheses.
-type Read = { node: Node; arg?: string; rest?: string[]; shorthand?: string; wrap: boolean };
+// parentheses. `literal` where it is all the `${}` at `index` of a template literal holds, and `tag`
+// the code of that literal's tag.
+type Read = {
+  node: Node;
+  arg?: string;
+  rest?: string[];
+  shorthand?: string;
+  wrap: boolean;
+  literal?: { node: E.TemplateLiteral; index: number; tag?: string };
+};
 
 function argReads(render: RenderFunction): Read[] | undefined {
   const [param] = render.params;
@@ -79,6 +126,7 @@ function argReads(render: RenderFunction): Read[] | undefined {
   ]);
   const reads: Read[] = [];
   let rebound = false;
+  const tags = new Map<Node, string>();
 
   walk(render.body!, (node, parent) => {
     // Types read no arg, but for the wrappers around an expression.
@@ -87,6 +135,9 @@ function argReads(render: RenderFunction): Read[] | undefined {
     }
     if (bindsName(node, names)) {
       rebound = true;
+    }
+    if (node.type === 'TaggedTemplateExpression') {
+      tags.set(node.quasi, textOf(node.tag));
     }
     if (isName(node, parent)) {
       return false;
@@ -112,6 +163,13 @@ function argReads(render: RenderFunction): Read[] | undefined {
           rest: [...destructured.values()],
         }),
       ...(parent?.type === 'Property' && parent.shorthand && { shorthand: textOf(parent.key) }),
+      ...(parent?.type === 'TemplateLiteral' && {
+        literal: {
+          node: parent,
+          index: parent.expressions.indexOf(node as E.Expression),
+          tag: tags.get(parent),
+        },
+      }),
       wrap: needsParentheses(node, parent),
     });
     return false;
@@ -201,24 +259,90 @@ const needsParentheses = (node: Node, parent: Node | null) =>
   parent?.type === 'UpdateExpression' ||
   (parent?.type === 'BinaryExpression' && parent.operator === '**');
 
-// The code a read is replaced with: the arg's value as code, in a hole for the arg.
+// The code a read is replaced with, from `start` to `end`: the arg's value as code, in a hole for
+// the arg, or a lit binding in place of the `${…}` it is all of; see `litBinding`.
 function edit(
   read: Read,
-  args: Record<string, Node>
-): { before: string; value: string; after: string; hole?: HtmlHole } {
+  args: Record<string, Node>,
+  source: (from: number, to: number) => string
+): {
+  start: number;
+  end: number;
+  before: string;
+  value: string;
+  after: string;
+  hole?: HtmlHole;
+  space?: string;
+} {
+  const span = { start: read.node.start, end: read.node.end };
   const before = `${read.shorthand ? `${read.shorthand}: ` : ''}${read.wrap ? '(' : ''}`;
   const after = read.wrap ? ')' : '';
   if (read.arg === undefined) {
     const entries = Object.entries(args)
       .filter(([name]) => !read.rest?.includes(name))
       .map(([name, node]) => `${printKey(name)}: ${valueCode(name, node)}`);
-    return { before, value: `{ ${entries.join(', ')} }`, after };
+    return { ...span, before, value: `{ ${entries.join(', ')} }`, after };
+  }
+  const code = valueCode(read.arg, args[read.arg]);
+  const binding = read.literal && litBinding(read.literal, read.node, source);
+  if (binding) {
+    const node = args[read.arg];
+    const value = node ? evaluateArgValue(node) : { kind: 'unset' as const };
+    const text = printBinding(binding.name, value.kind === 'unset' ? undefined : code);
+    // A binding left out takes the whitespace before it along.
+    const space = text === '' ? binding.space : '';
+    return {
+      start: binding.start - space.length,
+      end: binding.end,
+      before: '',
+      value: text,
+      after: '',
+      hole: { kind: 'binding', arg: read.arg, ...(binding.name && { name: binding.name }) },
+      ...(space && { space }),
+    };
+  }
+  return { ...span, before, value: code, after, hole: { kind: 'code', arg: read.arg } };
+}
+
+// Where a read is all the `${}` of an `html` or `svg` template holds, as an attribute, a property or
+// a listener `name` binds it without quotes, or as a child outside any tag: the span of the
+// `name=${…}`, or of the `${…}`, and the `space` before it.
+function litBinding(
+  { node: literal, index, tag }: NonNullable<Read['literal']>,
+  read: Node,
+  source: (from: number, to: number) => string
+): { start: number; end: number; name?: string; space: string } | undefined {
+  if (tag !== 'html' && tag !== 'svg') {
+    return undefined;
+  }
+  const { quasis } = literal;
+  const { raw } = quasis[index].value;
+  // The markup before the `${`, each `${}` before it written as `0`, and the text after its `}`.
+  const before = quasis
+    .slice(0, index + 1)
+    .map((quasi) => quasi.value.raw)
+    .join('0');
+  const after = quasis[index + 1].value.raw;
+  const [, space, name] = /(\s*)(?:(?<=\s)([.?@]?[^\s"'<>/=]+)=)?$/.exec(raw)!;
+  const inTag = openAt(before) !== -1;
+  if (name === undefined ? inTag : !inTag || !/^(\s|\/?>)/.test(after)) {
+    return undefined;
+  }
+  // The `${` right after the text before the read, which may or may not span the backtick or the
+  // `}` before it, and the `}` after the read, past whitespace and comments.
+  const lead = source(quasis[index].start, read.start);
+  const open = lead.indexOf('${', lead.startsWith(raw) ? raw.length : raw.length + 1);
+  const close = /^(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*\}/.exec(
+    source(read.end, quasis[index + 1].end)
+  );
+  if (open === -1 || !close) {
+    return undefined;
   }
   return {
-    before,
-    value: valueCode(read.arg, args[read.arg]),
-    after,
-    hole: { kind: 'code', arg: read.arg },
+    start: quasis[index].start + open - (name === undefined ? 0 : name.length + 1),
+    end: read.end + close[0].length,
+    ...(name !== undefined && { name }),
+    space,
   };
 }
 

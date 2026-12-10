@@ -140,8 +140,13 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
+      }
+    },
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
       }
     },
     "focus": {
@@ -248,8 +253,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "onClickListener": {
@@ -262,8 +266,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "processedItem": {
@@ -291,8 +294,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "publicMethod": {
@@ -306,8 +308,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "showKeyAlias": {

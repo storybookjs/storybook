@@ -63,9 +63,13 @@ const rawTagComment = (
 
 // `description` and `rawdescription` both carry the same plain text; nothing downstream parses it
 // as HTML, unlike the Markdown-rendered comments Compodoc produced.
+//
+// For a member an explicit `@description` wins over the text before it. For a class the text wins,
+// which is how `core/docgen` describes one, so `tagWins` is false there.
 export function getJsDocDescription(
   ts: DocgenTypeScript,
-  node: tsModule.Node
+  node: tsModule.Node,
+  tagWins = true
 ): { description?: string; rawdescription?: string } {
   const sourceText = node.getSourceFile().text;
   const jsDoc = ts
@@ -83,7 +87,7 @@ export function getJsDocDescription(
   const descriptionTag = ts
     .getJSDocTags(node)
     .find((tag) => tag.tagName.text === 'description' && tag.comment !== undefined);
-  if (descriptionTag) {
+  if (descriptionTag && (tagWins || !text?.trim())) {
     text = cleanCommentText(sourceText.slice(descriptionTag.tagName.end, descriptionTag.end));
   }
   const trimmed = text?.replace(/\s+$/, '');

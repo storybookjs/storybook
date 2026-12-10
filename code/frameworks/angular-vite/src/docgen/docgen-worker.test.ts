@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildDocgenPayload } from './build-docgen.ts';
 import { createDocgenProvider } from './docgen-worker.ts';
+import { buildStoryComponentsPayload } from './story-components.ts';
 
 // A structural fake keeps these tests runnable without a real TypeScript-backed analyzer.
 const { analyzer } = vi.hoisted(() => {
@@ -38,6 +39,7 @@ vi.mock('@storybook/angular-cm', () => ({
 }));
 // These tests cover the middleware chain, not payload building.
 vi.mock('./build-docgen.ts', () => ({ buildDocgenPayload: vi.fn() }));
+vi.mock('./story-components.ts', () => ({ buildStoryComponentsPayload: vi.fn() }));
 vi.mock(import('storybook/internal/node-logger'), { spy: true });
 
 beforeEach(() => {
@@ -111,6 +113,19 @@ describe('createDocgenProvider', () => {
     expect(payload).toMatchObject({ name: 'ButtonComponent', somethingElse: 'kept' });
     expect(payload?.argTypes?.label).toBeDefined();
     expect(payload?.argTypes?.caption).toBeUndefined();
+  });
+
+  it('answers an input that asks for story components with those, not with docgen', async () => {
+    const storyComponents = { 'sb-button': { argTypes: { label: { name: 'label' } } } };
+    vi.mocked(buildStoryComponentsPayload).mockReturnValue({ ...ours, storyComponents });
+
+    const payload = await createDocgenProvider({ propsTable: 'api' })(passthrough)({
+      entry,
+      storyComponents: true,
+    });
+
+    expect(payload?.storyComponents).toEqual(storyComponents);
+    expect(buildDocgenPayload).not.toHaveBeenCalled();
   });
 
   it('keeps another provider`s payload when our own extraction fails', async () => {

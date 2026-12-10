@@ -10,7 +10,9 @@ import type {
 import {
   importedName,
   isCanonicalCsf2BindCall,
+  isCsfFactoryCall,
   isStringLiteral,
+  normalizeStoryDeclaration,
   oneLineTextOf,
   staticKey,
   templateParts,
@@ -149,9 +151,15 @@ export const userTemplate = (
     return own;
   }
 
-  // CSF2: the story is the function, and Angular's idiom is to return `{ template }`.
+  // The story is the function, as CSF2 writes it and `meta.story(() => ...)`, and Angular's idiom
+  // is to return `{ template }`.
   const csf2 = csf2Shape(shape);
-  if (csf2) {
+  // A story is its own render: one whose returned object cannot be read must not inherit the
+  // meta's markup either.
+  if (csf2 && !csf2.returned) {
+    return { kind: 'unresolvable', source: oneLineTextOf(csf2.fn) };
+  }
+  if (csf2?.returned) {
     const templateProperty = resolvedProperty(csf2.returned, 'template');
     if (templateProperty.kind === 'unresolvable') {
       return { kind: 'unresolvable', source: oneLineTextOf(csf2.returned) };
@@ -507,6 +515,18 @@ const functionOf = (node: Node | undefined): E.Function | E.ArrowFunctionExpress
  * Only a single-exit body is readable: any statement that could return earlier (a conditional, a
  * loop) means the markup depends on which branch the story takes at runtime.
  */
+// Statements that are no other way out of a function: an expression, and a declaration of a value,
+// a function or a type. A function's own `return` is its own.
+const NO_EXIT = new Set([
+  'VariableDeclaration',
+  'FunctionDeclaration',
+  'ExpressionStatement',
+  'EmptyStatement',
+  'TSDeclareFunction',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+]);
+
 const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined => {
   const fn = functionOf(node);
   if (!fn?.body) {
@@ -523,12 +543,7 @@ const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined 
   if (last?.type !== 'ReturnStatement' || !last.argument) {
     return undefined;
   }
-  const singleExit = statements
-    .slice(0, -1)
-    .every(
-      (statement) =>
-        statement.type === 'VariableDeclaration' || statement.type === 'ExpressionStatement'
-    );
+  const singleExit = statements.slice(0, -1).every((statement) => NO_EXIT.has(statement.type));
   if (!singleExit) {
     return undefined;
   }
@@ -536,24 +551,40 @@ const returnedObject = (node: Node | undefined): E.ObjectExpression | undefined 
   return unwrapped.type === 'ObjectExpression' ? unwrapped : undefined;
 };
 
-/** The CSF2 function story and the object it returns, for `export const S = () => ({ template })`. */
-const csf2Shape = (shape: StoryShape): { fn: Node; returned: E.ObjectExpression } | undefined => {
+/**
+ * The story that is a function, as CSF2 writes it (`export const S = () => ({ template })`) and as
+ * `meta.story(() => ({ template }))` does, and the object it returns, where that can be read.
+ */
+const csf2Shape = (shape: StoryShape): { fn: Node; returned?: E.ObjectExpression } | undefined => {
   const declared = shape.csf._storyExports[shape.exportName];
-  const candidates: (Node | undefined | null)[] =
-    declared?.type === 'VariableDeclarator'
-      ? [declared.init]
-      : // `export { S }` records no declarator; the statement is the initializer it resolved to.
-        [declared, shape.csf._storyStatements[shape.exportName]];
-
+  // As the other renderers read it: through aliases, `Template.bind({})` and a CSF factory.
+  if (declared) {
+    try {
+      const normalized = normalizeStoryDeclaration(declared, shape.csf.editor);
+      return normalized.type === 'fn'
+        ? { fn: normalized.node, returned: returnedObject(normalized.node) }
+        : undefined;
+    } catch (error) {
+      // A story shape it cannot read is read as written below; anything else is a mistake here.
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+    }
+  }
+  // `export { S }` records no declarator: the statement is the initializer it resolved to.
+  const candidates = [declared, shape.csf._storyStatements[shape.exportName]];
   for (const candidate of candidates) {
     let fn = candidate ? unwrapExpression(candidate) : undefined;
     // `Template.bind({})` renders Template; the bound copy shares its body.
     if (fn && isCanonicalCsf2BindCall(fn)) {
       fn = declaredValue(shape, fn.callee.object);
     }
-    const returned = returnedObject(fn);
-    if (fn && returned) {
-      return { fn, returned };
+    // `meta.story(() => ...)`, the function its only argument.
+    if (fn && isCsfFactoryCall(fn) && fn.arguments.length === 1) {
+      fn = unwrapExpression(fn.arguments[0] as Node);
+    }
+    if (functionOf(fn)) {
+      return { fn: fn!, returned: returnedObject(fn) };
     }
   }
   return undefined;
@@ -592,6 +623,8 @@ const functionScope = (node: Node | undefined): FunctionScope => {
         for (const declarator of statement.declarations) {
           collectPatternNames(declarator.id, bodyDeclared);
         }
+      } else if (statement.type === 'FunctionDeclaration' && statement.id) {
+        bodyDeclared.add(statement.id.name);
       }
     }
   }

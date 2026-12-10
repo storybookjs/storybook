@@ -1,5 +1,12 @@
 {
-  "argTypes": {},
+  "argTypes": {
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
+      }
+    }
+  },
   "id": "stories-frameworks-angular-vite-basics-browser-target-styles-banner-component",
   "jsDocTags": {},
   "name": "BrowserTargetBannerComponent",

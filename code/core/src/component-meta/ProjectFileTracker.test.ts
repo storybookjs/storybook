@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { createStoryRootFilter } from './ComponentMetaManager.ts';
 import {
   type FileSnapshotCache,
   ProjectFileTracker,
   filterSourceFilePaths,
 } from './ProjectFileTracker.ts';
+import { normalizeStories } from '../common/utils/normalize-stories.ts';
 
 describe('filterSourceFilePaths', () => {
   it('drops files under a node_modules directory', () => {
@@ -75,5 +77,47 @@ describe('ProjectFileTracker path keys', () => {
     // The edit counter is what moves here: the mtime is pinned, so a version derived from mtime
     // alone would be unchanged and the DocumentRegistry would keep serving the old AST.
     expect(tracker.getScriptVersion('C:\\repo\\Tag.tsx')).not.toBe(before);
+  });
+});
+
+describe('createStoryRootFilter', () => {
+  it('takes story files by their suffix and declaration files outside node_modules', () => {
+    expect(
+      [
+        '/repo/src/Button.stories.tsx',
+        '/repo/src/Button.stories.mts',
+        '/repo/src/Button.story.cjs',
+        '/repo/src/Button.stories.svelte',
+        '/repo/src/stories.ts',
+        '/repo/src/env.d.ts',
+        '/repo/src/Button.tsx',
+        '/repo/src/history.ts',
+        '/repo/src/History.svelte',
+        '/repo/node_modules/pkg/index.d.ts',
+      ].filter(createStoryRootFilter())
+    ).toEqual([
+      '/repo/src/Button.stories.tsx',
+      '/repo/src/Button.stories.mts',
+      '/repo/src/Button.story.cjs',
+      '/repo/src/Button.stories.svelte',
+      '/repo/src/stories.ts',
+      '/repo/src/env.d.ts',
+    ]);
+  });
+
+  it('takes story files from the stories entries when there are any', () => {
+    const patterns = normalizeStories(['../src/**/*.sb.tsx'], {
+      configDir: '/repo/.storybook',
+      workingDir: '/repo',
+    }).map(({ importPathMatcher }) => importPathMatcher.source);
+
+    expect(
+      [
+        '/repo/src/Button.sb.tsx',
+        '/repo/src/Button.stories.tsx',
+        '/repo/apps/Card.sb.tsx',
+        '/repo/src/env.d.ts',
+      ].filter(createStoryRootFilter({ workingDir: '/repo', patterns }))
+    ).toEqual(['/repo/src/Button.sb.tsx', '/repo/src/env.d.ts']);
   });
 });

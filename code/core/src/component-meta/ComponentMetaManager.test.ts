@@ -114,6 +114,53 @@ describe('ComponentMetaManager file watching', () => {
   });
 });
 
+describe('ComponentMetaManager watching what a tsconfig includes', () => {
+  let root: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>> | undefined;
+
+  afterEach(() => {
+    manager?.dispose();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // With 'auto', a program holds only what the stories reach, so a folder the tsconfig includes can
+  // be outside the program until a story there is created.
+  it('reports a file created in an included folder outside the tsconfig directory that the program does not reach', async () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-include-watch-'));
+    const appFile = join(root, 'app', 'src', 'App.ts');
+    const packageFile = join(root, 'packages', 'ui', 'src', 'Card.ts');
+    const story = join(root, 'packages', 'ui', 'src', 'Card.stories.ts');
+    mkdirSync(join(root, 'app', 'src'), { recursive: true });
+    mkdirSync(join(root, 'packages', 'ui', 'src'), { recursive: true });
+    writeFileSync(join(root, 'app', 'tsconfig.json'), '{}');
+    writeFileSync(join(root, 'packages', 'ui', 'package.json'), '{}');
+    writeFileSync(appFile, 'export {};');
+    writeFileSync(packageFile, 'export {};');
+    const project = {
+      ...createProject(appFile),
+      getCommandLine: () => ({ fileNames: [appFile, packageFile] }),
+    };
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => project.getCommandLine(),
+        createConfiguredProject: () => project,
+        createInferredProject: () => createProject(appFile),
+      }
+    );
+    manager.startWatching({ always: true });
+    manager.getProjectForFile(appFile);
+
+    writeFileSync(story, 'export default {};');
+
+    await vi.waitFor(
+      () =>
+        expect(project.onFilesChanged).toHaveBeenCalledWith([{ filePath: story, type: 'created' }]),
+      { timeout: 5000 }
+    );
+  });
+});
+
 describe('ComponentMetaManager docgen tsconfig watching', () => {
   let root: string;
   let docgenDir: string;
@@ -144,7 +191,7 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
         },
         createInferredProject: () => createProject(trackedFile),
       },
-      { docgenTsconfig }
+      { tsconfig: docgenTsconfig }
     );
   });
 
@@ -323,7 +370,11 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   const docgenTsconfig = '/project/.storybook/tsconfig.docgen.json';
   const componentsTsconfig = '/project/tsconfig.components.json';
 
-  type CommandLine = { fileNames: string[]; projectReferences?: { path: string }[] };
+  type CommandLine = {
+    fileNames: string[];
+    rootFileNames?: string[];
+    projectReferences?: { path: string }[];
+  };
 
   const setup = (
     commandLines: Record<string, CommandLine>,
@@ -331,6 +382,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
   ) => {
     const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
       tsconfig,
+      roots: commandLine.rootFileNames,
       getCommandLine: () => commandLine,
       hasSourceFile: (fileName: string) =>
         commandLine.fileNames.includes(fileName) ||
@@ -340,7 +392,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
       getSourceFilePaths: vi.fn(() => []),
       dispose: vi.fn(),
     }));
-    return (tsconfig?: string) =>
+    return (tsconfig?: string, programOptions?: { programRoots?: 'full'; previewFile?: string }) =>
       new ComponentMetaManager(
         {
           sys: {
@@ -361,7 +413,7 @@ describe('ComponentMetaManager docgen tsconfig', () => {
           createConfiguredProject,
           createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
         },
-        { docgenTsconfig: tsconfig }
+        { tsconfig, ...programOptions }
       );
   };
 
@@ -439,6 +491,40 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
   });
+
+  const preview = '/project/.storybook/preview.ts';
+
+  it.each([
+    [undefined, undefined, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
+    [
+      undefined,
+      'full' as const,
+      appTsconfig,
+      ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
+    ],
+    [
+      docgenTsconfig,
+      undefined,
+      docgenTsconfig,
+      ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
+    ],
+  ])(
+    'with tsconfig %s and programRoots %s, uses %s and roots on %j',
+    (tsconfigOption, programRoots, tsconfig, roots) => {
+      const component = '/project/src/Button.tsx';
+      const commandLine = { fileNames: ['/project/src/Button.stories.tsx', component] };
+      const createManager = setup({ [appTsconfig]: commandLine, [docgenTsconfig]: commandLine });
+
+      expect(
+        createManager(tsconfigOption, { programRoots, previewFile: preview }).getProjectForFile(
+          component
+        )
+      ).toMatchObject({
+        tsconfig,
+        roots,
+      });
+    }
+  );
 });
 
 describe('watchingIsCheap', () => {

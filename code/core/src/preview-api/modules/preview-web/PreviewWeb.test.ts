@@ -4077,7 +4077,13 @@ describe('PreviewWeb', () => {
         resolveIndex(storyIndex);
         await later;
 
-        expect(mockChannel.emit).toHaveBeenCalledWith(PREVIEW_INITIALIZED, expect.anything());
+        const emitted = mockChannel.emit.mock.calls;
+        const initialized = emitted.findIndex(([event]) => event === PREVIEW_INITIALIZED);
+        const laterGlobals = emitted.findIndex(
+          ([event, payload]) => event === SET_GLOBALS && payload.globals.a === 'later'
+        );
+        expect(initialized).toBeGreaterThan(-1);
+        expect(laterGlobals).toBeGreaterThan(initialized);
         // @ts-expect-error Ignore protected property
         expect((preview.storyStoreValue as StoryStore<Renderer>)!.userGlobals.get()).toEqual(
           expect.objectContaining({ a: 'later' })

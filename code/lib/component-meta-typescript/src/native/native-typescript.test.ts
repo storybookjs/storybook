@@ -67,7 +67,6 @@ const ENUMS = {
     'Any',
     'BooleanLiteral',
     'EnumLiteral',
-    'Index',
     'Never',
     'Null',
     'NumberLiteral',

@@ -155,7 +155,6 @@ export interface DocgenTypeScript extends DocgenNodeGuards {
     | 'Any'
     | 'BooleanLiteral'
     | 'EnumLiteral'
-    | 'Index'
     | 'Never'
     | 'Null'
     | 'NumberLiteral'

@@ -4,7 +4,6 @@ import process from 'process';
 import { waitForPreviewReady } from './helpers.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
-const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
 
 const STORY_PATH = '/story/core-basics--basic';
 
@@ -80,11 +79,54 @@ test.describe('iframe messaging', () => {
     await expect.poll(() => page.evaluate(() => window.received)).toStrictEqual(['preview']);
   });
 
+  test('the preview ignores channel messages from a window that does not frame it', async ({
+    page,
+  }) => {
+    const previewFrame = await getIframeContent(page, '#storybook-preview-iframe');
+    await previewFrame.evaluate(() => {
+      window.received = [];
+      window.__STORYBOOK_ADDONS_CHANNEL__.on('e2e-probe', (from: unknown) =>
+        window.received.push(String(from))
+      );
+    });
+    await page.evaluate((url) => {
+      const iframe = document.createElement('iframe');
+      iframe.id = 'e2e-foreign-iframe';
+      iframe.src = url;
+      document.body.append(iframe);
+    }, FOREIGN_URL);
+    const foreignFrame = await getIframeContent(page, '#e2e-foreign-iframe');
+    await foreignFrame.waitForURL(FOREIGN_URL);
+
+    const rejection = page.waitForEvent('console', {
+      predicate: (message) => message.text().includes('does not frame this preview'),
+      timeout: 5000,
+    });
+    // A sibling holds the preview's window as one of its parent's frames.
+    await foreignFrame.evaluate(() =>
+      Array.from({ length: window.parent.frames.length }, (_, i) => window.parent.frames[i])
+        .filter((frame) => frame !== window)
+        .forEach((frame) =>
+          frame.postMessage(
+            JSON.stringify({
+              key: 'storybook-channel',
+              event: { type: 'e2e-probe', args: ['foreign'] },
+            }),
+            '*'
+          )
+        )
+    );
+    await rejection;
+
+    await page.evaluate(() => window.__STORYBOOK_ADDONS_CHANNEL__.emit('e2e-probe', 'manager'));
+    await expect
+      .poll(() => previewFrame.evaluate(() => window.received))
+      .toStrictEqual(['manager']);
+  });
+
   test('the manager ignores channel messages from a preview iframe that navigated to another origin', async ({
     page,
   }) => {
-    test.skip(!runsAgainstDevServer, 'A built manager accepts messages from any origin');
-
     await page.evaluate(() => {
       window.received = [];
       window.__STORYBOOK_ADDONS_CHANNEL__.on('e2e-probe', (from: unknown) =>
@@ -116,8 +158,6 @@ test.describe('iframe messaging', () => {
   test('a preview iframe that navigated to another origin stops receiving manager events', async ({
     page,
   }) => {
-    test.skip(!runsAgainstDevServer, 'A built manager addresses its messages to any origin');
-
     const previewFrame = await getIframeContent(page, '#storybook-preview-iframe');
     await previewFrame.evaluate(() => {
       window.received = [];

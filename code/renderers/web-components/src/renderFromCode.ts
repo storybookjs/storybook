@@ -6,30 +6,11 @@ import { openAt } from './open-markup.ts';
 import type { WebComponentsRenderer } from './types.ts';
 
 // Why markup that leaves a tag or a quote open does not compile, on the line of `code` it is in
-// where that is known.
-function stillOpen(code: string, offset: number | undefined) {
+// where that is known: in html, not in a lit template, whose text is not the code as written.
+function stillOpen(code: string, offset?: number) {
   return Object.assign(new SyntaxError('A tag or the quote of an attribute is still open.'), {
     ...(offset !== undefined && { codeLine: code.slice(0, offset).split('\n').length }),
   });
-}
-
-// Where in `code` the place `offset` of a template's text is, its holes written as one character:
-// each piece of the template is found after the one before it.
-function placeInCode(code: string, pieces: readonly string[], offset: number) {
-  let from = 0;
-  let left = offset;
-  for (const piece of pieces) {
-    const at = piece === '' ? from : code.indexOf(piece, from);
-    if (at === -1) {
-      return undefined;
-    }
-    if (left <= piece.length) {
-      return at + left;
-    }
-    left -= piece.length + 1;
-    from = at + piece.length;
-  }
-  return undefined;
 }
 
 // The first strings lit was given for each template, by their text. Lit draws a template it has
@@ -70,9 +51,8 @@ export const renderFromCode: RenderFromCode<WebComponentsRenderer> = (code, { sc
             if (!Array.isArray(strings) || !('raw' in strings)) {
               return html(strings, ...values);
             }
-            const open = openAt(strings.raw.join('0'));
-            if (open !== -1) {
-              throw stillOpen(code, placeInCode(code, strings.raw, open));
+            if (openAt(strings.raw.join('0')) !== -1) {
+              throw stillOpen(code);
             }
             return html(sameStrings(strings), ...values);
           },

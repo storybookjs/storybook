@@ -312,11 +312,19 @@ test.describe('Web Components docgen server', () => {
       await typeCode(page, 'html`<demo-wc-card header="Typed in lit"></demo-wc-card>`');
       await expect(card).toHaveAttribute('header', 'Typed in lit');
 
+      // A property binding is code, which no control writes over: not even with the attribute of
+      // the same name, which would turn the property into an attribute.
+      await typeCode(page, "html`<demo-wc-card .header=${'Bound'}></demo-wc-card>`");
+      await expect(card).toHaveJSProperty('header', 'Bound');
+      const header = sbPage.panelContent().getByRole('row', { name: /^header/ });
+      await expect(header.locator('td').last()).toContainText('-');
+      await expect(header.locator('input, select, textarea')).toHaveCount(0);
+
       await typeCode(page, '() => missing');
       await expect(sbPage.panelContent().getByTestId('story-code')).toContainText(
         'missing is not defined'
       );
-      await expect(card).toHaveAttribute('header', 'Typed in lit');
+      await expect(card).toHaveJSProperty('header', 'Bound');
     });
 
     test('code that leaves a quote open keeps the story as it was, and says on which line', async ({
@@ -327,10 +335,10 @@ test.describe('Web Components docgen server', () => {
       await sbPage.viewAddonPanel('Controls');
       const card = sbPage.previewRoot().locator('demo-wc-card');
 
-      await typeCode(page, 'html`<demo-wc-card header="Typed"></demo-wc-card>`');
+      await typeCode(page, '<demo-wc-card header="Typed"></demo-wc-card>');
       await expect(card).toHaveAttribute('header', 'Typed');
 
-      await typeCode(page, 'html`\n<demo-wc-card header="Half></demo-wc-card>`');
+      await typeCode(page, '<p>Card</p>\n<demo-wc-card header="Half></demo-wc-card>');
       await expect(sbPage.panelContent().getByTestId('story-code').getByRole('alert')).toHaveText(
         'This does not compile: see line 2.'
       );

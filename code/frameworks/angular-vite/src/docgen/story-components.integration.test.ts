@@ -169,7 +169,7 @@ describe.each(['compiler', 'native'] as const)('with the %s API of TypeScript', 
 
   // The native API replaces its program when a file is newer than the program, as a story file is
   // right after it is saved.
-  it('answers the component of the meta and what the module metadata imports for a story file that was just saved', async () => {
+  it('answers the component of the meta and what the file imports for a story file that was just saved', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'sb-story-components-'));
     scratchDirs.push(scratch);
     await cp(FIXTURES, scratch, { recursive: true });
@@ -181,9 +181,9 @@ describe.each(['compiler', 'native'] as const)('with the %s API of TypeScript', 
 
     expect(Object.keys(payload?.storyComponents ?? {})).toEqual([
       'sb-tabs',
+      'sb-button',
       'sb-tab',
       '[sbTooltip]',
-      'sb-button',
     ]);
   }, 30_000);
 });

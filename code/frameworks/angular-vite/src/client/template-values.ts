@@ -2,7 +2,6 @@ import {
   ASTWithSource,
   BindingType,
   CssSelector,
-  DomElementSchemaRegistry,
   LiteralPrimitive,
   SelectorMatcher,
   type TmplAstBoundAttribute,
@@ -10,7 +9,6 @@ import {
   TmplAstRecursiveVisitor,
   type TmplAstTemplate,
   type TmplAstText,
-  core,
   createCssSelectorFromNode,
   parseTemplate,
   tmplAstVisitAll,
@@ -20,38 +18,17 @@ import { ɵtransitiveScopesFor as transitiveScopesFor } from '@angular/core';
 
 import { getCompiledSelectorsInputs } from './renderer/utils/NgComponentAnalyzer.ts';
 
-// Elements whose text Angular keeps as written, and attributes that keep an element's content as
-// written or unbound.
+// Elements whose text Angular keeps as written, and an attribute that leaves an element unbound.
 const VERBATIM = new Set(['pre', 'textarea', 'template']);
-const KEEPING = new Set(['ngNonBindable', 'ngPreserveWhitespaces']);
+const UNBOUND = 'ngNonBindable';
 
-// Whether the browser gives an attribute a meaning on an element of `tag`, as `type` on an input,
-// or `id`, `title` and `slot` on any: a binding of an input by that name leaves it off the element.
-// Angular names an element of another namespace, as SVG, `:svg:circle`; all of those count.
-const ofElement = (tag: string, name: string) =>
-  name === 'class' || tag.startsWith(':') || name in document.createElement(tag);
-
-// The whitespace Angular collapses in text; a no-break space is not among it.
-const SPACE =
-  '[ \\f\\n\\r\\t\\v\\u1680\\u180e\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
-const WHITESPACE = new RegExp(`${SPACE}+`, 'g');
-const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, 'g');
-
-// Attributes that stay as written: Angular merges a class with those of directives, which read it
-// as written when they are made; forms directives match a `type` by its text.
-const WRITTEN = new Set(['class', 'type', 'ngProjectAs']);
-
-// Whether Angular sanitizes or refuses an attribute that is bound, as a link, a style, an iframe's
-// `src`, or its `allow`; a written one it trusts.
-const schema = new DomElementSchemaRegistry();
+// The binding types that bind a value; an animation's trigger takes no expression.
 const BINDS = new Set([
   BindingType.Property,
   BindingType.Attribute,
   BindingType.Class,
   BindingType.Style,
 ]);
-const checked = (tag: string, name: string) =>
-  schema.securityContext(tag, name, true) !== core.SecurityContext.NONE;
 
 // Angular's flags in a `CssSelectorList`: what follows a flag with `NOT` is a `:not` of a tag, of
 // attributes or of classes, and what follows `CLASS` is classes.
@@ -103,8 +80,9 @@ const attributesOf = ({ attrs, notSelectors }: CssSelector): string[] => [
   ...notSelectors.flatMap(attributesOf),
 ];
 
-// The declarables an NgModule exports, transitively, or else the declarable itself.
-const exported = (type: unknown): unknown[] => {
+// The declarables an NgModule exports, transitively, also of `forRoot()`, or else the declarable.
+const exported = (imported: unknown): unknown[] => {
+  const type = (imported as { ngModule?: unknown } | null)?.ngModule ?? imported;
   try {
     if (!(type as { ɵmod?: unknown } | null)?.ɵmod) {
       return [type];
@@ -117,48 +95,41 @@ const exported = (type: unknown): unknown[] => {
 };
 
 /**
- * A template that reads its literal values from props, and those values: a literal a binding holds
- * (`[label]="'Save'"`), text between tags, and the text an attribute gives an input of a component
- * or directive among `classes` (`size="large"`). Such an attribute stays as written, so the
- * template draws what the template it is read from draws, and is bound beside it. The skeleton
- * leaves it out: templates that differ in their values only have the same skeleton, and a template
- * drawn before draws the values of the other, so Angular draws an edit of a value into the running
- * app, which keeps what a reader did there.
- * `undefined` for a template Angular cannot read.
+ * A template that reads its values from props, its skeleton, and those values. Angular decides at
+ * creation what an element is from what is written on it: which directives match, where a parent
+ * projects it, what a directive injects. On each check it re-reads only what is bound or
+ * interpolated. So text and a literal a binding holds are values, and a written attribute is one
+ * only where it gives an input of a component or directive among `classes` and no selector or
+ * projection names it. Such an attribute stays as written and is bound beside it.
+ *
+ * The skeleton leaves the values out: templates that differ in their values only have the same
+ * skeleton, and the one drawn before draws the values of the other, so Angular draws an edit of a
+ * value into the running app, which keeps what a reader did there. `undefined` for a template
+ * Angular cannot read.
  */
 export function templateValues(
   template: string,
   classes: readonly unknown[]
 ): { template: string; skeleton: string; values: Record<string, unknown> } | undefined {
-  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: true });
+  // As Angular reads a template it compiles: text collapsed and with its references read.
+  const { nodes, errors } = parseTemplate(template, '', { preserveWhitespaces: false });
   if (errors?.length) {
     return undefined;
   }
-  // The inputs of each component or directive, by the name a template binds, by its selectors.
+  // The inputs of each component or directive by its selectors, and the attributes any selector
+  // or projection names.
   const matcher = new SelectorMatcher<string[]>();
-  // The attributes any selector names, which decide what directives an element has, and whether
-  // every declarable is known, so that an attribute no input takes is surely the element's own.
   const selecting = new Set<string>();
-  let known = true;
   for (const declarable of classes.filter(Boolean).flatMap(exported)) {
-    try {
-      const compiled = getCompiledSelectorsInputs(declarable);
-      const selectors = compiled ? cssSelectors(compiled.selectors) : [];
-      known &&= selectors.length > 0 || Boolean((declarable as { ɵpipe?: unknown }).ɵpipe);
-      for (const selector of selectors) {
-        attributesOf(selector).forEach((name) => selecting.add(name));
-        matcher.addSelectables([selector], compiled!.inputs);
-      }
-      // What a component projects its content by.
-      const projecting = (declarable as { ɵcmp?: { ngContentSelectors?: string[] } }).ɵcmp;
-      for (const projected of projecting?.ngContentSelectors ?? []) {
-        CssSelector.parse(projected)
-          .flatMap(attributesOf)
-          .forEach((name) => selecting.add(name));
-      }
-    } catch {
-      // A declarable Angular cannot read leaves unknown what its attributes are.
-      known = false;
+    const compiled = getCompiledSelectorsInputs(declarable);
+    for (const selector of compiled ? cssSelectors(compiled.selectors) : []) {
+      attributesOf(selector).forEach((name) => selecting.add(name));
+      matcher.addSelectables([selector], compiled!.inputs);
+    }
+    for (const projected of compiled?.projects ?? []) {
+      CssSelector.parse(projected)
+        .flatMap(attributesOf)
+        .forEach((name) => selecting.add(name));
     }
   }
 
@@ -174,21 +145,17 @@ export function templateValues(
 
   class Values extends TmplAstRecursiveVisitor {
     override visitElement(element: TmplAstElement) {
-      if (element.i18n || element.attributes.some(({ name }) => KEEPING.has(name))) {
+      if (element.i18n || element.attributes.some(({ name }) => name === UNBOUND)) {
         return;
       }
       const inputs = new Set<string>();
       matcher.match(createCssSelectorFromNode(element), (_, taken) =>
         taken.forEach((input) => inputs.add(input))
       );
-      // An input a selector names stays as written, as it decides what directives the element has
-      // and where a parent projects it. Angular binds no attribute named as an event handler
-      // (`only`), so such an input stays too.
+      // Angular binds `[class]` and `[style]` to the element too, and binds no attribute named as
+      // an event handler (`only`).
       const gives = (name: string) =>
-        inputs.has(name) &&
-        !selecting.has(name) &&
-        !ofElement(element.name, name) &&
-        !/^on/i.test(name);
+        inputs.has(name) && !selecting.has(name) && !/^(class|style|on.*)$/i.test(name);
       // An input given as text is also an attribute of the element, and one bound to a literal is
       // not: both read the attribute from a prop, which holds nothing for the binding, so the one
       // form written over the other has the same skeleton. A container has no attributes.
@@ -216,24 +183,6 @@ export function templateValues(
           attribute(input.name, input.sourceSpan.end.offset, null);
         }
       }
-      // An attribute that gives no input is the element's own, and is set beside it from a prop.
-      const bound = new Set(element.inputs.map((input) => input.name));
-      for (const { name, value, sourceSpan, i18n } of element.attributes) {
-        if (
-          known &&
-          element.name !== 'ng-container' &&
-          !inputs.has(name) &&
-          !bound.has(name) &&
-          !selecting.has(name) &&
-          !WRITTEN.has(name) &&
-          !/^on|:|^animate\./i.test(name) &&
-          !checked(element.name, name) &&
-          !i18n
-        ) {
-          const { start, end } = sourceSpan;
-          edits.push([start.offset, end.offset, value, (prop) => `[attr.${name}]="${prop}"`, true]);
-        }
-      }
       if (!VERBATIM.has(element.name)) {
         super.visitElement(element);
       }
@@ -245,21 +194,12 @@ export function templateValues(
       }
     }
 
-    override visitText({ sourceSpan, value: read }: TmplAstText) {
-      const written = template.slice(sourceSpan.start.offset, sourceSpan.end.offset);
-      const text = written.replace(EDGES, '');
-      // Text with a character reference holds what Angular reads, but not one at an edge, which
-      // can be whitespace, or Angular's own `&ngsp;`.
-      if (text && !(text.includes('&') && /^&|;$|&ngsp;/.test(text))) {
-        const start = sourceSpan.start.offset + written.indexOf(text);
-        const value = read.replace(EDGES, '').replace(WHITESPACE, ' ');
-        edits.push([start, start + text.length, value, (prop) => `{{ ${prop} }}`]);
-      }
+    override visitText({ sourceSpan, value }: TmplAstText) {
+      edits.push([sourceSpan.fullStart.offset, sourceSpan.end.offset, value, (p) => `{{ ${p} }}`]);
     }
   }
 
   // A binding of a value that holds a literal, whatever it binds to, binds the same from a prop.
-  // An animation's trigger takes no expression.
   const literal = ({ type, value, valueSpan }: TmplAstBoundAttribute) => {
     const ast = value instanceof ASTWithSource ? value.ast : value;
     if (ast instanceof LiteralPrimitive && valueSpan && BINDS.has(type)) {

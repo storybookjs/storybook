@@ -1,7 +1,6 @@
 import type { Args, ArgsStoryFn, Globals, RenderContext } from 'storybook/internal/types';
 
 import '@angular/compiler';
-import { CommonModule } from '@angular/common';
 
 import { errorsOfTypedTemplates, typedRenders } from './renderFromCode.ts';
 import { templateValues } from './template-values.ts';
@@ -45,8 +44,6 @@ export async function renderToCanvas(
   const valued =
     typed && typeof story.template === 'string'
       ? templateValues(story.template, [
-          // The renderer gives every story's template what CommonModule exports.
-          CommonModule,
           component,
           ...declarations.flat(Infinity),
           ...imports.flat(Infinity),

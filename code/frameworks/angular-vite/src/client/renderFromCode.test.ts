@@ -143,61 +143,6 @@ describe('renderFromCode', () => {
     expect(root.querySelector('sb-badge')).not.toBe(drawn);
   });
 
-  it("draws an edit of an element's own attribute, or of text with a character reference, into the running app", async () => {
-    const own: ArgsStoryFn<AngularRenderer> = (args) => ({ props: args });
-    const drawCode = (code: string) => {
-      const render = renderFromCode(code, {
-        scope: {},
-        render: own,
-        onError: vi.fn(),
-      });
-      return renderToCanvas(
-        {
-          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
-          showMain: () => {},
-          forceRemount: false,
-          storyContext: { id: 'typed-story', originalStoryFn: render },
-        } as unknown as RenderContext<AngularRenderer>,
-        root
-      );
-    };
-
-    await drawCode('<input placeholder="Name" /><p>Billing &amp; Plans</p>');
-    const drawn = root.querySelector('input');
-    expect(drawn?.getAttribute('placeholder')).toBe('Name');
-
-    await drawCode('<input placeholder="Email" /><p>Billing &amp; Subscription</p>');
-    expect(root.querySelector('input')).toBe(drawn);
-    expect(drawn?.getAttribute('placeholder')).toBe('Email');
-    expect(root.querySelector('p')?.textContent).toBe('Billing & Subscription');
-  });
-
-  it('draws an edit of an attribute a CommonModule directive matches by', async () => {
-    const own: ArgsStoryFn<AngularRenderer> = (args) => ({ props: args });
-    const drawCode = (code: string) => {
-      const render = renderFromCode(code, {
-        scope: {},
-        render: own,
-        onError: vi.fn(),
-      });
-      return renderToCanvas(
-        {
-          storyFn: () => (render as ArgsStoryFn<AngularRenderer>)({}, context),
-          showMain: () => {},
-          forceRemount: false,
-          storyContext: { id: 'typed-story', originalStoryFn: render },
-        } as unknown as RenderContext<AngularRenderer>,
-        root
-      );
-    };
-
-    await drawCode('<p ngClass="big">Hi</p>');
-    expect(root.querySelector('p')?.className).toBe('big');
-
-    await drawCode('<p ngClass="small">Hi</p>');
-    expect(root.querySelector('p')?.className).toBe('small');
-  });
-
   it("keeps what a reader did to the story's props through an edit of a value, and takes a new arg", async () => {
     const own: ArgsStoryFn<AngularRenderer> = (args) => ({
       props: { ...args, open: false, items: ['a'], since: new Date(0) },

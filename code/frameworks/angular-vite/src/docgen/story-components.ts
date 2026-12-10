@@ -50,7 +50,7 @@ const toStoryComponent = (
 //
 // Storybook compiles a story's template in a component that imports the meta's component and what
 // the `moduleMetadata` of the meta and of the story imports and declares. The answer is for the
-// file, so it holds what any of its stories imports. A class without a selector cannot be named, and
+// file, so it holds what the file imports and declares. A class without a selector cannot be named, and
 // one whose inputs cannot be read is left out, so that the others keep their answer.
 export const buildStoryComponentsPayload = (
   { entry }: DocgenProviderInput,
@@ -99,8 +99,8 @@ export const buildStoryComponentsPayload = (
     const { path } = metaComponent.component;
     add(() => (path ? [manager.extractComponentMeta(path, metaComponent.component)] : []));
   }
-  // The analyzer finds module metadata by that name, so a file that never writes it has none and
-  // is not given to the type checker.
+  // A file that writes no module metadata gives its templates the meta's component only, and is not
+  // given to the type checker.
   if (csf._code.includes('moduleMetadata')) {
     add(() => manager.extractTemplateScope(storyFilePath));
   }

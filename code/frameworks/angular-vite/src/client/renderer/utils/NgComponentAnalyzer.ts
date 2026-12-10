@@ -160,17 +160,17 @@ const addCompiledInputsOutputs = (
 
 /**
  * What a template matches a component or directive by, and what it can set on it, as Angular
- * compiled them: its selectors, in Angular's `CssSelectorList` form, and the template names of its
- * inputs, with those its host directives take. `undefined` for a class without such a definition,
- * or with one of another shape.
+ * compiled them: its selectors, in Angular's `CssSelectorList` form, the template names of its
+ * inputs, with those its host directives take, and the selectors a component projects its content
+ * by. `undefined` for a class without such a definition, or with one of another shape.
  */
 export const getCompiledSelectorsInputs = (
   type: unknown
-): { selectors: unknown[][]; inputs: string[] } | undefined => {
+): { selectors: unknown[][]; inputs: string[]; projects: string[] } | undefined => {
   try {
     // A directive's definition is `ɵdir`, where Angular's own `getDirectiveDef` reads it.
     const def = getComponentDef(type as Type<unknown>) ?? (type as any)?.ɵdir;
-    const { selectors, inputs } = def ?? {};
+    const { selectors, inputs, ngContentSelectors = [] } = def ?? {};
     if (
       !Array.isArray(selectors) ||
       !selectors.every(Array.isArray) ||
@@ -179,7 +179,7 @@ export const getCompiledSelectorsInputs = (
       return undefined;
     }
     const hosted = hostDirectiveConfigs(def).flatMap((config) => hostBindingNames(config.inputs));
-    return { selectors, inputs: [...Object.keys(inputs), ...hosted] };
+    return { selectors, inputs: [...Object.keys(inputs), ...hosted], projects: ngContentSelectors };
   } catch {
     return undefined;
   }

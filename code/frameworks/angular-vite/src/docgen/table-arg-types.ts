@@ -1,5 +1,7 @@
 import type { ArgTypes } from 'storybook/internal/types';
 
+import { CssSelector } from '@angular/compiler';
+
 // What a template can set on a component, for its props table and for the controls of its element
 // in a story's code. An output or a method is a function, which no control writes. An attribute
 // that its selector names, as `sbAction` of `button[sbAction]`, only makes the selector match and
@@ -10,9 +12,8 @@ export const tableArgTypes = <Rows extends ArgTypes>(
   { selector, projectsContent }: { selector?: string; projectsContent?: boolean }
 ): Rows => {
   // An attribute under `:not(...)` is one the element must not have.
-  const matched = (selector ?? '').replace(/:not\([^)]*\)/g, '');
-  const attributes = [...matched.matchAll(/\[([-.\w*\\$]+)[^\]]*\]/g)].map(([, name]) =>
-    name.replaceAll('\\', '')
+  const attributes = CssSelector.parse(selector ?? '').flatMap(({ attrs }) =>
+    attrs.filter((_, index) => index % 2 === 0)
   );
   const rowless = [...attributes, ...(projectsContent === false ? ['children'] : [])].filter(
     (name) => !Object.hasOwn(argTypes, name)

@@ -34,7 +34,8 @@ export type ModuleExports = Record<string, ModuleExport>;
 export type ModuleImportFn = (path: Path) => Promise<ModuleExports>;
 /**
  * Return the module the preview uses for `importPath`, a path as in the story index. `importFn`
- * imports it from the build, and rejects for a path the build doesn't have.
+ * imports it from the build. For a story file it rejects for a path the build doesn't have. For the
+ * preview file it gives that file, whatever the path.
  *
  * Return the same object for the same module: the store caches by it, and a new object remounts
  * the story. Cache a fetched module by its path, and a module derived from what `importFn` returns

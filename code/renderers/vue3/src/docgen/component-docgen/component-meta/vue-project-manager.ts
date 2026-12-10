@@ -142,10 +142,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
   }
 
-  // Compares the files `componentPath` imports, directly or through each other, with the disk. An
-  // edit goes to the checker as text. A deleted file, or an import that failed but finds a file now,
+  // Compares the files `componentPath` and `previewFiles` import, directly or through each other, with
+  // the disk. An edit goes to the checker as text. A deleted file, or an import that failed but finds a file now,
   // needs a new checker: the old one keeps every file it read and every import it could not resolve.
-  ensureFresh(componentPath: string): void {
+  ensureFresh(componentPath: string, previewFiles: string[] = []): void {
     const { docgenTypeScript } = this.factory;
     const fileName = slash(componentPath);
     // A file created for an import that failed can bring more files into reach, so look three times.
@@ -154,11 +154,10 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       if (!program) {
         return;
       }
-      const sourceFile = program.getSourceFile(fileName);
       const closure = importClosure(
         docgenTypeScript,
         program.getTypeChecker(),
-        sourceFile ? [sourceFile] : []
+        [fileName, ...previewFiles].flatMap((name) => program.getSourceFile(name) ?? [])
       );
       let edited = false;
       let deleted = false;
@@ -371,7 +370,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   getCheckerForFile(componentPath: string): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh(componentPath);
+    project.ensureFresh(componentPath, this.previewFiles);
     return project.checker;
   }
 

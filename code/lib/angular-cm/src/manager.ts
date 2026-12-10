@@ -114,7 +114,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
     componentPath: string,
     names: ComponentNames
   ): AngularComponentMetaResult | undefined {
-    return this.getProjectForFile(componentPath).extract(componentPath, names);
+    return this.getProjectForFile(componentPath).extract(componentPath, names, this.previewFiles);
   }
 
   /** Release cached projects under heap pressure; with no batch surface, call it per payload. */

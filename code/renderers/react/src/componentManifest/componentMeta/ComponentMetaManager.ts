@@ -166,7 +166,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     for (const [project, projectEntries] of byProject) {
       this.addBatchFiles(project, batchFiles);
       try {
-        project.extractPropsFromStories(projectEntries);
+        project.extractPropsFromStories(projectEntries, this.previewFiles);
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }

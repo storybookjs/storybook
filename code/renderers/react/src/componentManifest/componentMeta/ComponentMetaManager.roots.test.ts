@@ -214,6 +214,50 @@ describe('ComponentMetaManager program roots', () => {
     }
   );
 
+  // The request-time check also compares the files the preview imports with the disk.
+  it(
+    'sees an augmentation in a file created after the preview failed to import it',
+    { timeout: 30_000 },
+    () => {
+      setup(
+        { '.storybook/preview.ts': `import '../src/theme'; export default {};` },
+        { previewFile: '.storybook/preview.ts' }
+      );
+      expect(extract()).toEqual(['label']);
+
+      const { 'src/theme.ts': theme } = writeFiles(tempDir!, {
+        'src/theme.ts': augmentation('./Button'),
+      });
+      manager!.onFilesChanged([{ filePath: theme, type: 'created' }]);
+
+      expect(extract()).toEqual(['label', 'tone']);
+    }
+  );
+
+  it(
+    'sees an augmentation that the preview reaches, edited while the preview did not import it',
+    { timeout: 30_000 },
+    () => {
+      const withTheme = `import '../src/theme'; export default {};`;
+      setup(
+        { 'src/theme.ts': augmentation('./Button'), '.storybook/preview.ts': withTheme },
+        { previewFile: '.storybook/preview.ts' }
+      );
+      expect(extract()).toEqual(['label', 'tone']);
+      const edit = (name: string, text: string) => {
+        const { [name]: filePath } = writeFiles(tempDir!, { [name]: text });
+        manager!.onFilesChanged([{ filePath, type: 'changed' }]);
+      };
+
+      edit('.storybook/preview.ts', 'export default {};');
+      expect(extract()).toEqual(['label']);
+      edit('src/theme.ts', augmentation('./Button').replace('tone?', 'size?: string; tone?'));
+      edit('.storybook/preview.ts', withTheme);
+
+      expect(extract()).toEqual(['label', 'size', 'tone']);
+    }
+  );
+
   it(
     'keeps the program as it was when a file that nothing imports is created',
     { timeout: 30_000 },

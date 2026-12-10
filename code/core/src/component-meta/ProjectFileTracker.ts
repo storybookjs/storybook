@@ -70,7 +70,8 @@ export class ProjectFileTracker<Snapshot> {
 
   /**
    * Batch-add files to the project's root set (inferred projects and on-demand inclusion). Bumps
-   * projectVersion once for the whole batch to avoid repeated program rebuilds.
+   * projectVersion once for the whole batch to avoid repeated program rebuilds. A changed file list
+   * of the tsconfig replaces the roots; the next docs request adds its files again.
    */
   ensureFiles(fileNames: string[]): void {
     const roots = this.roots();

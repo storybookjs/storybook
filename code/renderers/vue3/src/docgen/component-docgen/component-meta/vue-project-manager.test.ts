@@ -520,6 +520,8 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     `<script setup lang="ts">\nimport type { Props } from '${specifier}';\ndefineProps<Props>();\n</script>\n<template><button /></template>\n`;
   const story = `import Button from './Button.vue';\nexport default { component: Button };\n`;
   const edited = 'export interface Props { label: string; size: string }\n';
+  const augment = (props: string) =>
+    `export {};\ndeclare module './types' { interface Props { ${props} } }\n`;
 
   beforeEach(() => {
     // Inside the package, so that `vue` resolves from the component.
@@ -568,6 +570,35 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     start({ previewFile: join(dir, '.storybook/preview.ts') });
 
     expect(propNames(button)).toEqual(['label', 'tone']);
+  });
+
+  // The request-time check also compares the files the preview imports with the disk.
+  it('sees an augmentation in a file created after the preview failed to import it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    write('.storybook/preview.ts', "import '../src/theme';\nexport default {};\n");
+    start({ previewFile: join(dir, '.storybook/preview.ts') });
+    expect(propNames(button)).toEqual(['label']);
+
+    const theme = write('src/theme.ts', augment('tone?: string'));
+    manager!.onFilesChanged([{ filePath: theme, type: 'created' }]);
+
+    expect(propNames(button)).toEqual(['label', 'tone']);
+  });
+
+  it('sees an augmentation that the preview reaches, edited while the preview did not import it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    write('src/theme.ts', augment('tone?: string'));
+    const withTheme = "import '../src/theme';\nexport default {};\n";
+    write('.storybook/preview.ts', withTheme);
+    start({ previewFile: join(dir, '.storybook/preview.ts') });
+    expect(propNames(button)).toEqual(['label', 'tone']);
+
+    write('.storybook/preview.ts', 'export default {};\n');
+    expect(propNames(button)).toEqual(['label']);
+    write('src/theme.ts', augment('size?: string; tone?: string'));
+    write('.storybook/preview.ts', withTheme);
+
+    expect(propNames(button)).toEqual(['label', 'size', 'tone']);
   });
 
   it('keeps the tsconfig setting `extends` from another folder', () => {

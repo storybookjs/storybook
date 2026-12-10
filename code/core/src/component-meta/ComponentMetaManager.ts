@@ -70,7 +70,8 @@ export class ComponentMetaManager<
 
   private readonly docgenTsconfig: string | undefined;
   private readonly rootsOf: (fileNames: string[]) => string[];
-  private readonly preview: string[];
+  /** The preview file, a root of every program. Extraction also checks the files it imports. */
+  protected readonly previewFiles: string[];
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -101,11 +102,14 @@ export class ComponentMetaManager<
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
     this.docgenTsconfig = tsconfig && slash(tsconfig);
-    this.preview = previewFile ? [slash(previewFile)] : [];
+    this.previewFiles = previewFile ? [slash(previewFile)] : [];
     const fromStories = !this.docgenTsconfig && programRoots !== 'full';
     const isStoryRoot = createStoryRootFilter(storyFiles);
     this.rootsOf = (fileNames) => [
-      ...new Set([...(fromStories ? fileNames.filter(isStoryRoot) : fileNames), ...this.preview]),
+      ...new Set([
+        ...(fromStories ? fileNames.filter(isStoryRoot) : fileNames),
+        ...this.previewFiles,
+      ]),
     ];
   }
 
@@ -433,7 +437,7 @@ export class ComponentMetaManager<
       this.inferredProject = this.factory.createInferredProject();
     }
 
-    this.inferredProject.ensureFiles([fileName, ...this.preview]);
+    this.inferredProject.ensureFiles([fileName, ...this.previewFiles]);
 
     return this.inferredProject;
   }

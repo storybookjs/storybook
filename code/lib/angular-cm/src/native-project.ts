@@ -12,7 +12,12 @@ import type { AngularComponentMetaResult } from './types.ts';
 export class NativeAngularComponentMetaProject extends NativeProject {
   private readonly refusedImports = new Set<string>();
 
-  extract(componentPath: string, names: ComponentNames): AngularComponentMetaResult | undefined {
+  /** `previewFiles` are checked against the disk with the component's imports. */
+  extract(
+    componentPath: string,
+    names: ComponentNames,
+    previewFiles: string[] = []
+  ): AngularComponentMetaResult | undefined {
     if (this.disposed) {
       return undefined;
     }
@@ -25,8 +30,15 @@ export class NativeAngularComponentMetaProject extends NativeProject {
       this.debug(`${fileName} is in no TypeScript program, so nothing was extracted from it`);
       return undefined;
     }
-    // Sweeping every file the program has instead costs one stat per project file per component.
-    let closure = importClosure(this.typescript, this.getChecker(), [sourceFile]);
+    // Sweeping every file the program has instead costs one stat per project file per component. The
+    // preview's imports can declare types the component uses.
+    const closureOf = () =>
+      importClosure(
+        this.typescript,
+        this.getChecker(),
+        [fileName, ...previewFiles].flatMap((name) => this.getSourceFile(name) ?? [])
+      );
+    let closure = closureOf();
     let changed = this.ensureFresh(closure);
     // After the edits, retry imports that failed but find a file now. A created file can bring more
     // files into reach, so look up to three times.
@@ -36,7 +48,7 @@ export class NativeAngularComponentMetaProject extends NativeProject {
         this.debug(`${fileName} left the program while being refreshed`);
         return undefined;
       }
-      closure = importClosure(this.typescript, this.getChecker(), [sourceFile]);
+      closure = closureOf();
       changed = false;
     }
     return extractComponent(this.typescript, this.getChecker(), sourceFile, names, (message) =>

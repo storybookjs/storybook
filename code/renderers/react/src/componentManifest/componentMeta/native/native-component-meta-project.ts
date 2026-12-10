@@ -34,7 +34,7 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     );
   }
 
-  extractPropsFromStories(entries: StoryRef[]): void {
+  extractPropsFromStories(entries: StoryRef[], previewFiles: string[] = []): void {
     if (this.disposed) {
       return;
     }
@@ -44,8 +44,11 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     );
     this.ensureFiles(allFiles);
     this.ensureFresh(allFiles);
-    // Prop types can live in any file reachable through imports, not just the component file.
-    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
+    // Prop types can live in any file reachable through imports, not just the component file. The
+    // preview's imports can declare them too.
+    const entryFiles = [...allFiles, ...previewFiles].flatMap(
+      (fileName) => this.getSourceFile(fileName) ?? []
+    );
     let closure = importClosure(this.typescript, this.getChecker(), entryFiles);
     if (this.ensureFresh(closure)) {
       closure = importClosure(this.typescript, this.getChecker(), entryFiles);

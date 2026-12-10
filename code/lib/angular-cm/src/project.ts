@@ -85,7 +85,12 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     return this.commandLine;
   }
 
-  extract(componentPath: string, names: ComponentNames): AngularComponentMetaResult | undefined {
+  /** `previewFiles` are checked against the disk with the component's imports. */
+  extract(
+    componentPath: string,
+    names: ComponentNames,
+    previewFiles: string[] = []
+  ): AngularComponentMetaResult | undefined {
     const fileName = slash(componentPath);
 
     // Extractions can land inside the watcher's debounce window, or with no watcher at all.
@@ -104,8 +109,15 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       return undefined;
     }
 
-    // Sweeping every cached snapshot instead costs one stat per project file per component.
-    let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
+    // Sweeping every cached snapshot instead costs one stat per project file per component. The
+    // preview's imports can declare types the component uses.
+    const closureOf = (current: ts.Program) =>
+      importClosure(
+        this.docgenTypeScript,
+        current.getTypeChecker(),
+        [fileName, ...previewFiles].flatMap((name) => current.getSourceFile(name) ?? [])
+      );
+    let closure = closureOf(program);
     let changed = this.files.ensureFresh(closure);
     // After the edits, retry imports that failed but find a file now. A created file can bring more
     // files into reach, so look up to three times.
@@ -116,7 +128,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
         this.debug(`${fileName} left the program while being refreshed`);
         return undefined;
       }
-      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
+      closure = closureOf(program);
       changed = false;
     }
 

@@ -29,7 +29,8 @@ import {
 import { extractEntries } from './extract-entries.ts';
 
 export interface ReactComponentMetaProject {
-  extractPropsFromStories(entries: StoryRef[]): void;
+  /** `previewFiles` are checked against the disk with the entries' imports. */
+  extractPropsFromStories(entries: StoryRef[], previewFiles?: string[]): void;
 }
 
 export class ComponentMetaProject
@@ -198,7 +199,7 @@ export class ComponentMetaProject
     );
   }
 
-  extractPropsFromStories(entries: StoryRef[]): void {
+  extractPropsFromStories(entries: StoryRef[], previewFiles: string[] = []): void {
     this.entries = entries;
 
     const allFiles = entries.flatMap((entry) =>
@@ -211,8 +212,11 @@ export class ComponentMetaProject
     if (!program) {
       return;
     }
-    // Prop types can live in any file reachable through imports, not just the component file.
-    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
+    // Prop types can live in any file reachable through imports, not just the component file. The
+    // preview's imports can declare them too.
+    const entryFiles = [...allFiles, ...previewFiles].flatMap(
+      (fileName) => this.getSourceFile(fileName) ?? []
+    );
     let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
     if (this.files.ensureFresh(closure)) {
       program = this.service.getProgram();

@@ -235,6 +235,50 @@ const soleStory = async (
 };
 
 describe('buildStoryDocsPayload', () => {
+  it('reads the template of a story in a file whose meta names no component', async () => {
+    const stories = await storiesOf(`
+      import preview from '../.storybook/preview';
+      const meta = preview.meta({ title: 'Example/Table' });
+      export const Own = meta.story({ render: () => ({ template: '<table><tr><td>One</td></tr></table>' }) });
+      export const Fn = meta.story(() => ({ template: '<h1 class="big">Title</h1>' }));
+      export const Plain = meta.story({ args: { label: 'Hi' } });
+    `);
+    expect([...stories.keys()]).toEqual(['Own', 'Fn', 'Plain']);
+    expect(extractHostComponentTemplate(stories.get('Own')!.snippet!)).toBe(
+      '<table>\n  <tr>\n    <td>One</td>\n  </tr>\n</table>'
+    );
+    expect(extractHostComponentTemplate(stories.get('Fn')!.snippet!)).toBe(
+      '<h1 class="big">Title</h1>'
+    );
+    expect(stories.get('Plain')!.snippet).toBeUndefined();
+    expect(stories.get('Plain')!.warning).toBe(
+      'No static snippet: the meta names no `component` for the story to draw.'
+    );
+    expect(stories.get('Own')!.snippet).not.toContain('import { undefined');
+    expect(stories.get('Own')!.snippet).toContain('imports: [],');
+    expect(stories.get('Own')!.warning).toBeUndefined();
+  });
+
+  it('says why a story of a meta without component shows no code, where its template is not read', async () => {
+    const warnings = await warningsOf(`
+      import preview from '../.storybook/preview';
+      import { argsToTemplate } from '@storybook/angular-vite';
+      const meta = preview.meta({ title: 'Example/Table' });
+      const makeRender = (text) => () => ({ template: text });
+      export const Made = meta.story({ render: makeRender('<b>x</b>') });
+      export const Spread = meta.story({
+        args: { label: 'Hi' },
+        render: (args) => ({ props: args, template: \`<sb-button \${argsToTemplate(args)}></sb-button>\` }),
+      });
+    `);
+    expect(warnings.get('Made')).toMatch(
+      /^No static snippet: `.*makeRender.*` could not be resolved statically\.$/
+    );
+    expect(warnings.get('Spread')).toMatch(
+      /^No static snippet: .* could not be resolved statically\.$/
+    );
+  });
+
   it('returns undefined for entries without a story file or with an unparsable one', async () => {
     const docsEntry: IndexEntry = {
       id: 'docs--page',
@@ -267,6 +311,7 @@ describe('buildStoryDocsPayload', () => {
       id: 'example-button--default',
       name: 'Default',
       description: 'Documented without a component.',
+      warning: 'No static snippet: the meta names no `component` for the story to draw.',
     });
   });
 
@@ -1788,6 +1833,104 @@ describe('buildStoryDocsPayload', () => {
       expect(templates.get('Secondary')).toBe(
         `<sb-button [label]="'Secondary'" [count]="1" (clicked)="clicked($event)" />`
       );
+    });
+
+    it('reads the template of a factory story that is the function itself', async () => {
+      const templates = await templatesOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ title: 'Example/Button', component: ButtonComponent });
+        export const Arrow = meta.story(() => ({ template: '<sb-button label="Arrow"></sb-button>' }));
+        export const Body = meta.story(function () {
+          return { template: '<div><sb-button label="Body"></sb-button></div>' };
+        });
+      `);
+      expect(templates.get('Arrow')).toBe(`<sb-button label="Arrow"></sb-button>`);
+      expect(templates.get('Body')).toBe(`<div>\n  <sb-button label="Body"></sb-button>\n</div>`);
+    });
+
+    it('reads the template of a story function that declares a type or a function before it returns', async () => {
+      const templates = await templatesOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ title: 'Example/Button', component: ButtonComponent });
+        export const Typed = meta.story(() => {
+          type Label = (typeof labels)[number];
+          interface Shown { label: Label }
+          const labels = ['Typed'] as const;
+          const shown: Shown = { label: labels[0] };
+          function format(label: Label): string {
+            return label.toUpperCase();
+          }
+          return {
+            props: { shown, format },
+            template: '<sb-button [label]="format(shown.label)"></sb-button>',
+          };
+        });
+      `);
+      expect(templates.get('Typed')).toBe(`<sb-button [label]="format(shown.label)"></sb-button>`);
+    });
+
+    it("reads a name the story function declares as its own, not the file's", async () => {
+      const warnings = await warningsOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ title: 'Example/Button', component: ButtonComponent });
+        const label = 'Module';
+        export const Shadowed = meta.story(() => {
+          function label() {
+            return 'Local';
+          };
+          return { template: \`<sb-button label="\${label}"></sb-button>\` };
+        });
+      `);
+      expect(warnings.get('Shadowed')).toContain('label');
+    });
+
+    it('reads the args a factory story that is the function takes into its template', async () => {
+      const stories = await storiesOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({ component: ButtonComponent, args: { label: 'Hi' } });
+        export const Named = meta.story(({ label }) => ({
+          template: \`<sb-button label="\${label}"></sb-button>\`,
+        }));
+        const Exported = meta.story(() => ({ template: '<sb-button label="Exported"></sb-button>' }));
+        export { Exported };
+      `);
+      const named = stories.get('Named')!;
+      expect(extractHostComponentTemplate(named.snippet!)).toBe(
+        `<sb-button label="Hi"></sb-button>`
+      );
+      expect(named.template).toContainEqual(expect.objectContaining({ arg: 'label' }));
+      const aliased = await templatesOf(`
+        import { ButtonComponent } from './button.component';
+        export default { component: ButtonComponent };
+        const Impl = () => ({ template: '<sb-button label="Alias"></sb-button>' });
+        export const Alias = Impl;
+      `);
+      expect(aliased.get('Alias')).toBe(`<sb-button label="Alias"></sb-button>`);
+      expect(extractHostComponentTemplate(stories.get('Exported')!.snippet!)).toBe(
+        `<sb-button label="Exported"></sb-button>`
+      );
+    });
+
+    it('says so for a factory story that is a function whose template it cannot read', async () => {
+      const warnings = await warningsOf(`
+        import preview from '../.storybook/preview';
+        import { ButtonComponent } from './button.component';
+        const meta = preview.meta({
+          component: ButtonComponent,
+          render: () => ({ template: '<sb-button from-meta></sb-button>' }),
+        });
+        export const Branches = meta.story(() => {
+          if (Math.random() > 0.5) {
+            return { template: '<a></a>' };
+          }
+          return { template: '<b></b>' };
+        });
+      `);
+      expect(warnings.get('Branches')).toContain('could not be resolved statically');
     });
 
     it('merges the parent chain of a factory `extend` story the way the runtime does', async () => {

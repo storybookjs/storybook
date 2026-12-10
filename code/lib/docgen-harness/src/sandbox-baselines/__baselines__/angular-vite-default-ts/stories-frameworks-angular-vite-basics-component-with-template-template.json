@@ -11,8 +11,13 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
+      }
+    },
+    "children": {
+      "name": "children",
+      "table": {
+        "disable": true
       }
     },
     "inc": {
@@ -25,8 +30,7 @@
         }
       },
       "type": {
-        "name": "other",
-        "value": "void"
+        "name": "function"
       }
     },
     "label": {

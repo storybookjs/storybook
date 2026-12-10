@@ -8,11 +8,6 @@
       "id": "forms-props-basic-types--props-as-written",
       "markup": "<PropsBasicTypes⟦attr count ~" "⟫ :count="2"⟧⟦attr enabled ~" "⟫ enabled⟧⟦attr label ~" "⟫ label="Hello"⟧⟦props * except=["label","count","enabled"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<PropsBasicTypes⟦attr count ~"\n  "⟫
-  :count="2"⟧⟦attr enabled ~"\n  "⟫
-  enabled⟧⟦attr label ~"\n  "⟫
-  label="Hello"⟧⟦props * except=["label","count","enabled"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import PropsBasicTypes from './PropsBasicTypes.vue';
 </script>

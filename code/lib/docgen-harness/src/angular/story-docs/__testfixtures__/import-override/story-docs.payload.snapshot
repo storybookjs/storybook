@@ -7,9 +7,6 @@
       "id": "storydocs-import-override--primary",
       "markup": "<sb-import-override [heading]="⟦bind heading⟫'Overridden'⟧" />",
       "name": "Primary",
-      "narrow": "<sb-import-override
-  [heading]="⟦bind heading⟫'Overridden'⟧"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { OverrideComponent } from '@design-system/components';
 

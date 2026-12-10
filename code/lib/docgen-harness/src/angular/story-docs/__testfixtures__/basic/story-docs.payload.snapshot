@@ -8,11 +8,6 @@
       "id": "storydocs-basic--primary",
       "markup": "<sb-basic [label]="⟦bind label⟫'Base'⟧" [count]="⟦bind count⟫3⟧" (pressed)="pressed($event)" />",
       "name": "Primary",
-      "narrow": "<sb-basic
-  [label]="⟦bind label⟫'Base'⟧"
-  [count]="⟦bind count⟫3⟧"
-  (pressed)="pressed($event)"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { BasicComponent } from './basic.component.ts';
 
@@ -42,10 +37,6 @@ export class DemoComponent {
       "id": "storydocs-basic--renamed",
       "markup": "<sb-basic [label]="⟦bind label⟫'Override'⟧"⟦prop count ~" "⟫⟧ (pressed)="pressed($event)" />",
       "name": "Custom name",
-      "narrow": "<sb-basic
-  [label]="⟦bind label⟫'Override'⟧"⟦prop count ~"\n  "⟫⟧
-  (pressed)="pressed($event)"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { BasicComponent } from './basic.component.ts';
 

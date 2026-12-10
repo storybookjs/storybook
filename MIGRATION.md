@@ -2194,7 +2194,7 @@ It never reads argTypes or waits for docgen, so a story renders the same with or
 | `<name>-part`, `<name>-state`                               | `::part(<name>)` / `:state(<name>)` rule scoped to the story |
 | anything else                                               | property                                                     |
 
-`undefined` and `null` leave an arg unbound. `''` reaches a property but never sets an attribute.
+`undefined` leaves an arg unbound. `null` and `''` reach a property but never set an attribute, slot or style.
 
 An element registered after the story renders, for example by an autoloader or a lazy import, cannot be inspected, so its plain keys fall back to properties; suffixed keys still bind.
 

@@ -8,9 +8,9 @@ import {
 import { logger, prompt } from 'storybook/internal/node-logger';
 import {
   ErrorCollector,
+  getErrorHash,
   getPrecedingUpgrade,
   isTelemetryStateResolved,
-  oneWayHash,
   onPayloadError,
   setTelemetryEnabled,
   telemetry,
@@ -121,13 +121,6 @@ export async function sendTelemetryError(
 
       const error = _error as Error & Record<string, any>;
 
-      let errorHash;
-      if ('message' in error) {
-        errorHash = error.message ? oneWayHash(error.message) : 'EMPTY_MESSAGE';
-      } else {
-        errorHash = 'NO_MESSAGE';
-      }
-
       const { code, name, category } = error;
       await telemetry(
         'error',
@@ -139,7 +132,7 @@ export async function sendTelemetryError(
           blocking,
           precedingUpgrade,
           error: errorLevel === 'full' ? error : undefined,
-          errorHash,
+          errorHash: getErrorHash(error),
           // if we ever end up sending a non-error instance, we'd like to know
           isErrorInstance: error instanceof Error,
           // Include parent error information if this is a sub-error

@@ -17,8 +17,18 @@ export const convert = (type: PTType): SBType | any => {
 
   switch (name) {
     case 'enum': {
-      const values = computed ? value : value.map((v: PTType) => parseLiteral(v.value));
-      return { ...base, name, value: values };
+      if (computed) {
+        return { ...base, name, value };
+      }
+      const values: ReturnType<typeof parseLiteral>[] = value.map((v: PTType) =>
+        parseLiteral(v.value)
+      );
+      // react-docgen-typescript lists `null` first; every other producer offers it last.
+      return {
+        ...base,
+        name,
+        value: [...values.filter((v) => v !== null), ...values.filter((v) => v === null)],
+      };
     }
     case 'string':
     case 'number':

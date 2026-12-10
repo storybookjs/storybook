@@ -9,18 +9,17 @@
  *
  * **Path 2 (fallback)**: `resolvePropsFromComponentType()` — for args-only stories with no JSX,
  * inspects the component's type directly via `getCallSignatures()[0].parameters[0]` (similar to
- * Vue's component-meta approach). A generic function keeps its type parameters here. A polymorphic
- * call signature is not instantiated (TS #61133).
+ * Vue's component-meta approach). Does NOT work for polymorphic/generic components (TS #61133).
  *
  * The story path returns the selected component target together with its props type, and the
  * fallback path still resolves the props type directly. `serializeComponentDoc()` uses the selected
  * symbol and component ref from that target so member components keep their own metadata.
  *
  * TypeScript resolves props the same way as autocompletion — by calling
- * `checker.getResolvedSignature()` on the JSX element. Only a generic function, arrow function,
- * function expression, or function type keeps its declared type parameters. An interface call
- * signature (Mantine's polymorphicFactory) stays instantiated, so the default element contributes
- * its props (TS #61133).
+ * `checker.getResolvedSignature()` on the JSX element. For polymorphic components with generic call
+ * signatures (e.g. Mantine's polymorphicFactory), TypeScript instantiates the generic with its
+ * default type parameter, giving the correct concrete props. This avoids the `ComponentProps<T>` /
+ * `infer P` limitation (TS #61133).
  */
 import type ts from 'typescript';
 
@@ -79,9 +78,6 @@ const LARGE_SOURCE_THRESHOLD = 30;
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
 const MAX_UNWRAP_DEPTH = 5;
 const MAX_SERIALIZATION_DEPTH = 5;
-const MAX_TYPE_PARAMETER_WALK = 32;
-// A depth cap does not bound a type that branches at every step.
-const MAX_TYPE_PARAMETER_VISITS = 4096;
 const ARRAY_SYMBOL_NAMES = new Set(['Array', 'ReadonlyArray']);
 type WrappedExpression =
   | ts.ParenthesizedExpression
@@ -95,74 +91,6 @@ function isLiteralType(type: ts.Type): type is ts.LiteralType {
 
 function isUnionType(type: ts.Type): type is ts.UnionType {
   return type.isUnion();
-}
-
-// getApparentProperties() on a union type only returns common members.
-// For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
-// variant-specific props like `value`, `defaultValue` would be lost.
-// Collect all properties across all union members, deduplicating by name.
-// When deduplicating, prefer symbols with real types (e.g. `value: number` over
-// `value?: never` which resolves to `undefined`). Props that are degraded or
-// optional in any variant are force-optional since the caller doesn't always need them.
-function collectApparentProperties(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  propsType: ts.Type,
-  contextNode: ts.Node
-): { properties: ts.Symbol[]; forceOptional?: Set<string> } {
-  if (!isUnionType(propsType)) {
-    return { properties: propsType.getApparentProperties() };
-  }
-
-  const seen = new Map<string, ts.Symbol>();
-  const forceOptional = new Set<string>();
-  const allMemberPropSets: Set<string>[] = [];
-  for (const member of propsType.types) {
-    const memberPropNames = new Set<string>();
-    for (const prop of member.getApparentProperties()) {
-      const name = prop.getName();
-      memberPropNames.add(name);
-
-      const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);
-      const isOptional = !!(prop.flags & typescript.SymbolFlags.Optional);
-      // `value?: never` resolves to type `undefined` (Never + Optional → Undefined).
-      // Detect these "degraded" props so we can prefer the real variant.
-      const isDegraded =
-        !!(propType.getFlags() & typescript.TypeFlags.Never) ||
-        !!(propType.getFlags() & typescript.TypeFlags.Undefined);
-
-      // Props with degraded type or optional in any variant → force optional
-      if (isOptional || isDegraded) {
-        forceOptional.add(name);
-      }
-
-      const existing = seen.get(name);
-      if (!existing) {
-        seen.set(name, prop);
-      } else if (!isDegraded) {
-        // Replace if existing is degraded but this one isn't
-        const existingType = checker.getTypeOfSymbolAtLocation(existing, contextNode);
-        const existingIsDegraded =
-          !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
-          !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
-        if (existingIsDegraded) {
-          seen.set(name, prop);
-        }
-      }
-    }
-    allMemberPropSets.push(memberPropNames);
-  }
-
-  // Props not present in ALL union members → force optional.
-  // A prop that exists in variant B but not variant A must be optional
-  // since the caller may pass variant A which doesn't have it.
-  for (const name of seen.keys()) {
-    if (!allMemberPropSets.every((memberNames) => memberNames.has(name))) {
-      forceOptional.add(name);
-    }
-  }
-
-  return { properties: Array.from(seen.values()), forceOptional };
 }
 
 function isWrappedExpression(
@@ -432,223 +360,6 @@ export function metaComponentMatchesRef(
   return false;
 }
 
-type GenericFunctionNode =
-  | ts.FunctionDeclaration
-  | ts.FunctionExpression
-  | ts.ArrowFunction
-  | ts.FunctionTypeNode;
-
-// Interface call signatures stay instantiated: that is how polymorphic `as` components gain the
-// default element's props. A generic function's type parameters are the component's API.
-function genericFunctionNode(
-  typescript: DocgenTypeScript,
-  node: ts.Node
-): GenericFunctionNode | undefined {
-  if (
-    typescript.isFunctionDeclaration(node) ||
-    typescript.isFunctionExpression(node) ||
-    typescript.isArrowFunction(node) ||
-    typescript.isFunctionTypeNode(node)
-  ) {
-    return node.typeParameters?.length ? node : undefined;
-  }
-  return undefined;
-}
-
-type TypeParameterWalk = {
-  seen: Set<ts.Type>;
-  visits: number;
-};
-
-// An instantiation mentions a component type parameter only through its type arguments.
-// An empty list still stands for that instantiation, so its body is not walked.
-function instantiatedTypeArguments(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  type: ts.Type
-): readonly ts.Type[] | undefined {
-  const objectFlags = (type as ts.ObjectType).objectFlags ?? 0;
-  if ((objectFlags & typescript.ObjectFlags.Reference) !== 0) {
-    return checker.getTypeArguments(type as ts.TypeReference);
-  }
-  // Partial<T> and Record<string, T> have no call signature, so the story's type stays.
-  if (type.aliasSymbol && type.getCallSignatures().length > 0) {
-    return type.aliasTypeArguments ?? [];
-  }
-  return undefined;
-}
-
-function typeMentionsParameter(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  type: ts.Type,
-  parameters: ReadonlySet<ts.Node>,
-  walk: TypeParameterWalk,
-  depth: number
-): boolean {
-  if (walk.seen.has(type)) {
-    return false;
-  }
-  if ((type.getFlags() & typescript.TypeFlags.TypeParameter) !== 0) {
-    const declarations = type.getSymbol()?.getDeclarations() ?? [];
-    return declarations.some((declaration) => parameters.has(declaration));
-  }
-  if (depth >= MAX_TYPE_PARAMETER_WALK || walk.visits >= MAX_TYPE_PARAMETER_VISITS) {
-    return false;
-  }
-  walk.seen.add(type);
-  walk.visits += 1;
-
-  const instantiated = instantiatedTypeArguments(typescript, checker, type);
-  if (instantiated !== undefined) {
-    return instantiated.some((argument) =>
-      typeMentionsParameter(typescript, checker, argument, parameters, walk, depth + 1)
-    );
-  }
-
-  if (
-    (type.isUnion() || type.isIntersection()) &&
-    type.types.some((part) =>
-      typeMentionsParameter(typescript, checker, part, parameters, walk, depth + 1)
-    )
-  ) {
-    return true;
-  }
-
-  for (const signature of type.getCallSignatures()) {
-    const parameterMentions = signature
-      .getParameters()
-      .some((parameter) =>
-        typeMentionsParameter(
-          typescript,
-          checker,
-          checker.getTypeOfSymbol(parameter),
-          parameters,
-          walk,
-          depth + 1
-        )
-      );
-    if (
-      parameterMentions ||
-      typeMentionsParameter(
-        typescript,
-        checker,
-        signature.getReturnType(),
-        parameters,
-        walk,
-        depth + 1
-      )
-    ) {
-      return true;
-    }
-  }
-
-  if ((type.getFlags() & typescript.TypeFlags.Index) !== 0) {
-    const indexed = (type as ts.IndexType).type;
-    return (
-      !!indexed && typeMentionsParameter(typescript, checker, indexed, parameters, walk, depth + 1)
-    );
-  }
-  return false;
-}
-
-function callSignaturePropsType(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  signature: ts.Signature | undefined
-): ts.Type | undefined {
-  const parameter = signature?.getParameters()[0];
-  if (!parameter) {
-    return undefined;
-  }
-  const propsType = checker.getTypeOfSymbol(parameter);
-  if (propsType.flags & typescript.TypeFlags.Any) {
-    return undefined;
-  }
-  return propsType;
-}
-
-// The component's own call signature, before this JSX element instantiates it. `Select<string>`
-// has already substituted T here, even though the signature's declaration is still `Select<T>`.
-function propsTypeBeforeJsxInference(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  resolved: ts.Signature,
-  componentType: ts.Type,
-  genericFunction: GenericFunctionNode
-): { propsType: ts.Type; at: ts.Node } | undefined {
-  const exposed = componentType
-    .getCallSignatures()
-    .find((signature) => signature.declaration === resolved.declaration);
-  if (!exposed) {
-    return undefined;
-  }
-  const propsType = callSignaturePropsType(typescript, checker, exposed);
-  const parameter = exposed.getParameters()[0];
-  return propsType && parameter
-    ? { propsType, at: parameter.valueDeclaration ?? genericFunction }
-    : undefined;
-}
-
-// Props that still name a type parameter on the component's own signature use that signature.
-// The prop list still includes instantiated-only props, and each union variant's props.
-function declaredGenericPropTypes(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  signature: ts.Signature,
-  instantiated: ts.Type,
-  at: ts.Node,
-  componentType: ts.Type
-): ReadonlyMap<string, ts.Type> | undefined {
-  const declaration = signature.declaration;
-  const genericFunction = declaration && genericFunctionNode(typescript, declaration);
-  if (!genericFunction) {
-    return undefined;
-  }
-  const declared = propsTypeBeforeJsxInference(
-    typescript,
-    checker,
-    signature,
-    componentType,
-    genericFunction
-  );
-  if (!declared) {
-    return undefined;
-  }
-
-  const declaredByName = new Map(
-    collectApparentProperties(typescript, checker, declared.propsType, declared.at).properties.map(
-      (prop) => [prop.getName(), prop]
-    )
-  );
-  const parameters = new Set(genericFunction.typeParameters ?? []);
-  const overrides = new Map<string, ts.Type>();
-  for (const prop of collectApparentProperties(typescript, checker, instantiated, at).properties) {
-    const name = prop.getName();
-    // A name shared by variants has one aggregate type. A name on only one variant does not.
-    const declaredProp =
-      checker.getPropertyOfType(declared.propsType, name) ?? declaredByName.get(name);
-    if (!declaredProp) {
-      continue;
-    }
-    const declaredType = checker.getTypeOfSymbolAtLocation(declaredProp, declared.at);
-    if (
-      !typeMentionsParameter(
-        typescript,
-        checker,
-        declaredType,
-        parameters,
-        { seen: new Set(), visits: 0 },
-        0
-      )
-    ) {
-      continue;
-    }
-    overrides.set(name, declaredType);
-  }
-  return overrides.size > 0 ? overrides : undefined;
-}
-
 /**
  * Resolves the selected component symbol and props type by finding JSX usage of the target
  * component in a story file.
@@ -656,7 +367,7 @@ function declaredGenericPropTypes(
  * Story files already contain JSX like `<Button />` that TypeScript has resolved. This function
  * walks the story AST to find a JSX element matching the target component and extracts the props
  * type via `getResolvedSignature()` — the same mechanism as autocomplete and the former probe
- * approach. Generic functions then keep declared type parameters for props that use them.
+ * approach.
  *
  * @param importSpecifier - The import specifier as written in the story file (e.g., './Button',
  *   '@mantine/core')
@@ -686,7 +397,7 @@ export function resolvePropsFromStoryFile(
 
   function extractPropsFromJsx(
     node: ts.JsxSelfClosingElement | ts.JsxOpeningElement
-  ): Pick<ResolvedComponentTarget, 'propsType' | 'propTypeOverrides'> | undefined {
+  ): ts.Type | undefined {
     const sig = checker.getResolvedSignature(node);
     if (!sig) {
       return undefined;
@@ -694,20 +405,9 @@ export function resolvePropsFromStoryFile(
     const params = sig.getParameters();
     if (params.length === 0) {
       // Component with no props
-      return { propsType: typescript.getEmptyObjectType(checker) };
+      return typescript.getEmptyObjectType(checker);
     }
-    const propsType = checker.getTypeOfSymbolAtLocation(params[0], node);
-    return {
-      propsType,
-      propTypeOverrides: declaredGenericPropTypes(
-        typescript,
-        checker,
-        sig,
-        propsType,
-        node,
-        checker.getTypeAtLocation(node.tagName)
-      ),
-    };
+    return checker.getTypeOfSymbolAtLocation(params[0], node);
   }
 
   function visit(node: ts.Node) {
@@ -723,15 +423,15 @@ export function resolvePropsFromStoryFile(
         if (typescript.isPropertyAccessExpression(tagName) && tagName.name.text === memberAccess) {
           const leftSym = checker.getSymbolAtLocation(tagName.expression);
           if (leftSym && importSymbol && leftSym === importSymbol) {
-            const resolvedProps = extractPropsFromJsx(node);
-            if (resolvedProps) {
+            const propsType = extractPropsFromJsx(node);
+            if (propsType) {
               const memberSymbol =
                 checker.getSymbolAtLocation(tagName.name) ??
                 checker.getTypeAtLocation(tagName.expression).getProperty(tagName.name.text) ??
                 resolveComponentSymbolFromNode(typescript, checker, tagName);
               result = {
                 componentRef,
-                ...resolvedProps,
+                propsType,
                 symbol: memberSymbol
                   ? resolveComponentSymbol(typescript, checker, memberSymbol, tagName.name)
                   : resolveAliasedSymbol(typescript, checker, importSymbol),
@@ -745,11 +445,11 @@ export function resolvePropsFromStoryFile(
         if (typescript.isIdentifier(tagName)) {
           const sym = checker.getSymbolAtLocation(tagName);
           if (sym && importSymbol && sym === importSymbol) {
-            const resolvedProps = extractPropsFromJsx(node);
-            if (resolvedProps) {
+            const propsType = extractPropsFromJsx(node);
+            if (propsType) {
               result = {
                 componentRef,
-                ...resolvedProps,
+                propsType,
                 symbol: resolveAliasedSymbol(typescript, checker, sym),
               };
               return;
@@ -921,27 +621,27 @@ function getPropSourceFile(prop: ts.Symbol): string | undefined {
   return declarations[0].getSourceFile().fileName;
 }
 
-function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
-    return undefined;
-  }
-
+function getParentDeclaration(
+  typescript: DocgenTypeScript,
+  prop: ts.Symbol
+): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
   // Walk up the AST from the property's parent to find the enclosing named type.
   // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
   // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = declarations[0].parent;
+  let node: ts.Node | undefined = prop.getDeclarations()?.[0]?.parent;
   while (node) {
     if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-      return {
-        name: node.name.getText(),
-        fileName: node.getSourceFile().fileName,
-      };
+      return node;
     }
     node = node.parent;
   }
 
   return undefined;
+}
+
+function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
+  const parent = getParentDeclaration(typescript, prop);
+  return parent && { name: parent.name.getText(), fileName: parent.getSourceFile().fileName };
 }
 
 function getAllDeclarationParents(
@@ -1061,7 +761,8 @@ function serializeType(
   type: ts.Type,
   isRequired: boolean,
   depth = 0,
-  declaredTypeNode?: ts.TypeNode
+  declaredTypeNode?: ts.TypeNode,
+  offerNull = true
 ): PropItemType {
   if (depth > MAX_SERIALIZATION_DEPTH) {
     return { name: checker.typeToString(type) };
@@ -1081,8 +782,21 @@ function serializeType(
     const booleanLiterals = nonUndefinedTypes.filter(
       (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
     );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
+    const nonNullishTypes = nonUndefinedTypes.filter(
+      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
+    );
+    const withNull = offerNull && nonNullishTypes.length < nonUndefinedTypes.length;
+    const isBoolean = booleanLiterals.length === 2 && nonNullishTypes.length === 2;
+    if (isBoolean && !withNull) {
       return { name: 'boolean' };
+    }
+    // A switch cannot reach `null`, so a nullable boolean offers all three values.
+    if (isBoolean) {
+      return {
+        name: 'enum',
+        raw: 'boolean | null',
+        value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+      };
     }
 
     // TypeScript orders union members by when its checker first met each type, which depends on
@@ -1101,14 +815,16 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === nonUndefinedTypes.length) {
+    // `null` is offered last, as it is usually declared, whatever order the checker met it in.
+    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
+      const nullParts = withNull ? ['null'] : [];
       return {
         name: 'enum',
-        raw: rawParts.join(' | '),
-        value: literalMembers.map((m) => ({
-          value: JSON.stringify(m.value),
-        })),
+        raw: [...rawParts, ...nullParts].join(' | '),
+        value: [...literalMembers.map((m) => JSON.stringify(m.value)), ...nullParts].map(
+          (value) => ({ value })
+        ),
       };
     }
 
@@ -1126,22 +842,11 @@ function serializeType(
       nonUndefinedTypes.length === 1 &&
       nonUndefinedTypes.length < type.types.length
     ) {
-      // Fold a lone type parameter (`as?: C`) to its constraint, same as a required `value: T`.
-      return serializeType(
-        typescript,
-        checker,
-        nonUndefinedTypes[0],
-        true,
-        depth + 1,
-        declaredTypeNode
-      );
+      return serializeLeaf(typescript, checker, nonUndefinedTypes[0], depth);
     }
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
     // type so the args table can offer the array control.
-    const nonNullishTypes = nonUndefinedTypes.filter(
-      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
-    );
     if (nonNullishTypes.length === 1 && isArrayType(nonNullishTypes[0])) {
       return {
         name: checker.typeToString(type),
@@ -1152,7 +857,15 @@ function serializeType(
 
   const constraint = type.getConstraint?.();
   if (constraint && constraint !== type) {
-    return serializeType(typescript, checker, constraint, isRequired, depth + 1);
+    return serializeType(
+      typescript,
+      checker,
+      constraint,
+      isRequired,
+      depth + 1,
+      undefined,
+      offerNull
+    );
   }
 
   return serializeLeaf(typescript, checker, type, depth);
@@ -1182,7 +895,8 @@ function serializeElement(
   depth: number
 ): PropItemType {
   const [element] = checker.getTypeArguments(arrayType);
-  return serializeType(typescript, checker, element, true, depth + 1);
+  // A multi-select cannot hold `null`, so an element offers only its literals.
+  return serializeType(typescript, checker, element, true, depth + 1, undefined, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -1783,6 +1497,7 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
  */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
   properties: ts.Symbol[]
 ): Set<string> {
   const bulkCandidates = properties.flatMap((prop) => {
@@ -1791,12 +1506,14 @@ function getBulkSourceExclusions(
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it extends is counted alongside the file.
-    return [{ prop, source, parent: getParentType(typescript, prop)?.name }];
+    // prop in its own file, so the interface it augments is counted alongside the file. The symbol
+    // identifies that interface: two packages can each declare one with the same name.
+    const parent = getParentDeclaration(typescript, prop);
+    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });
 
-  const countBy = (keys: (string | undefined)[]) => {
-    const counts = new Map<string, number>();
+  const countBy = <Key>(keys: (Key | undefined)[]) => {
+    const counts = new Map<Key, number>();
     for (const key of keys) {
       if (key) {
         counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -1806,7 +1523,7 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const isBulk = (counts: Map<string, number>, key: string | undefined) =>
+  const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
   return new Set(
@@ -1893,10 +1610,73 @@ export function serializeComponentDoc(
         .find((candidate) => candidate.getName() === exportName)
     : undefined;
 
-  const collected = collectApparentProperties(typescript, checker, propsType, contextNode);
-  const allProperties = orderByDeclaration(collected.properties);
-  const unionForceOptional = collected.forceOptional;
-  const excluded = getBulkSourceExclusions(typescript, allProperties);
+  // getApparentProperties() on a union type only returns common members.
+  // For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
+  // variant-specific props like `value`, `defaultValue` would be lost.
+  // Collect all properties across all union members, deduplicating by name.
+  // When deduplicating, prefer symbols with real types (e.g. `value: number` over
+  // `value?: never` which resolves to `undefined`). Props that are degraded or
+  // optional in any variant are force-optional since the caller doesn't always need them.
+  let allProperties: ts.Symbol[];
+  let unionForceOptional: Set<string> | undefined;
+  if (isUnionType(propsType)) {
+    const seen = new Map<string, ts.Symbol>();
+    const forceOptional = new Set<string>();
+    const unionMembers = propsType.types;
+
+    const allMemberPropSets: Set<string>[] = [];
+    for (const member of unionMembers) {
+      const memberPropNames = new Set<string>();
+      for (const prop of member.getApparentProperties()) {
+        const name = prop.getName();
+        memberPropNames.add(name);
+
+        const propType = checker.getTypeOfSymbolAtLocation(prop, contextNode);
+        const isOptional = !!(prop.flags & typescript.SymbolFlags.Optional);
+        // `value?: never` resolves to type `undefined` (Never + Optional → Undefined).
+        // Detect these "degraded" props so we can prefer the real variant.
+        const isDegraded =
+          !!(propType.getFlags() & typescript.TypeFlags.Never) ||
+          !!(propType.getFlags() & typescript.TypeFlags.Undefined);
+
+        // Props with degraded type or optional in any variant → force optional
+        if (isOptional || isDegraded) {
+          forceOptional.add(name);
+        }
+
+        const existing = seen.get(name);
+        if (!existing) {
+          seen.set(name, prop);
+        } else if (!isDegraded) {
+          // Replace if existing is degraded but this one isn't
+          const existingType = checker.getTypeOfSymbolAtLocation(existing, contextNode);
+          const existingIsDegraded =
+            !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
+            !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
+          if (existingIsDegraded) {
+            seen.set(name, prop);
+          }
+        }
+      }
+      allMemberPropSets.push(memberPropNames);
+    }
+
+    // Props not present in ALL union members → force optional.
+    // A prop that exists in variant B but not variant A must be optional
+    // since the caller may pass variant A which doesn't have it.
+    for (const name of seen.keys()) {
+      if (!allMemberPropSets.every((s) => s.has(name))) {
+        forceOptional.add(name);
+      }
+    }
+
+    allProperties = Array.from(seen.values());
+    unionForceOptional = forceOptional;
+  } else {
+    allProperties = propsType.getApparentProperties();
+  }
+  allProperties = orderByDeclaration(allProperties);
+  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);
@@ -1946,7 +1726,7 @@ export function serializeComponentDoc(
       prop,
       contextNode,
       defaultsMap,
-      resolvedComponent.propTypeOverrides?.get(prop.getName()) ?? unionPropType
+      unionPropType
     );
     if (unionForceOptional?.has(prop.getName())) {
       item.required = false;

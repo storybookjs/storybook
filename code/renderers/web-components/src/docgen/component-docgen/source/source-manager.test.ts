@@ -439,7 +439,7 @@ describe('SourceManager', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('answers a tag again from the analysis of its story file', async () => {
+  it('answers a tag again from the analysis of its story file, and one its sources lack', async () => {
     tsconfig();
     file('x-card.ts', litElement('x-card', 'XCard'));
     const storyPath = story('x-card', "import './x-card.ts';");
@@ -448,8 +448,10 @@ describe('SourceManager', () => {
 
     await manager.find('x-card', { storyFilePath: storyPath });
     const again = await manager.find('x-card', { storyFilePath: storyPath });
+    const lacking = await manager.find('x-from-a-package', { storyFilePath: storyPath });
 
     expect(hasDeclaration(again)).toBe(true);
+    expect(hasDeclaration(lacking)).toBe(false);
     expect(generate).toHaveBeenCalledTimes(1);
   });
 

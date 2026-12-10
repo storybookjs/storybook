@@ -208,12 +208,13 @@ const buildStoryDoc = (
     return { doc: baseStoryDoc(csf, exportName, story, result), language: result.language };
   } catch (e) {
     const err = e instanceof Error ? e : undefined;
-    const doc = {
-      id: story.id,
-      name: story.name ?? storyNameFromExport(exportName),
-      error: { name: err?.name ?? 'Error', message: err?.message ?? String(e) },
+    return {
+      doc: {
+        id: story.id,
+        name: story.name ?? storyNameFromExport(exportName),
+        error: { name: err?.name ?? 'Error', message: err?.message ?? String(e) },
+      },
     };
-    return { doc };
   }
 };
 

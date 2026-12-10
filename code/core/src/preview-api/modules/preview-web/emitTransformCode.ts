@@ -15,8 +15,7 @@ type Transformer =
 export async function emitTransformCode(
   source: string | undefined,
   context: ReducedStoryContext,
-  previewOnly = false,
-  format?: false
+  { previewOnly = false, format }: { previewOnly?: boolean; format?: false } = {}
 ) {
   const transform = context.parameters?.docs?.source?.transform as Transformer;
   const { id, unmappedArgs } = context;

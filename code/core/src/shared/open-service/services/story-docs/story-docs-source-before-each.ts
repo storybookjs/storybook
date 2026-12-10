@@ -95,7 +95,7 @@ export function storyDocsSourceBeforeEach(context: StoryContext): CleanupCallbac
       }
       overridden.add(storyId);
       // A provider prints its markup as it reads by itself, so nothing formats it.
-      return emitTransformCode(markup, context, argsLost, false);
+      return emitTransformCode(markup, context, { previewOnly: argsLost, format: false });
     })
     .catch(notEmitted(storyId));
   emits.set(storyId, emit);

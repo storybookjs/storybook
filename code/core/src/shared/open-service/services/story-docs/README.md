@@ -104,8 +104,8 @@ never reads a place's fields but its `kind`:
   print unless that is empty; `withHoleSpace` moves the whitespace before the holes a provider
   names into them, so a cleared attribute leaves no gap.
 - A renderer throws an `UnprintableArgError` for a value it cannot print, and the static snippet
-  is shown with a warning that names the arg. Once the args change, a story whose markup is code
-  shows its static markup with a warning that it does not follow them.
+  is shown, while the `liveSnippet` result warns of the arg. Once the args change, a story whose
+  markup is code shows its static markup, and the result warns that it does not follow them.
 
 `stripHoles(template)`, every segment joined with each hole's `text`, is the snippet. A template
 that does not print its snippet gives no holes to the markup, and the service sends markup without
@@ -120,8 +120,8 @@ as one string, `⟦kind arg field=value… ~space⟫text⟧`, for test snapshots
 The Controls panel, the code under a story on a docs page and the `Source` block show the static
 markup while a story has the args it is written with, and fill its holes once the args change,
 in dev and in static builds alike. The `warning` says what the snippet leaves out, which the filled
-snippet leaves out too. The `Source` block shows it with either; the code of a story page and the
-code under a story show none, as that code runs with the names of the story's file.
+snippet leaves out too. It is in the `liveSnippet` and `storyDocs` results and in the components
+manifest; no code shown in the UI says it.
 
 A story's `markup` is stored next to its `snippet`, in the same story docs, so the preview has it as
 soon as the story docs load.

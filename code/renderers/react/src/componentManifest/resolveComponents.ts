@@ -3,10 +3,10 @@ import {
   type ResolvedMetaComponent,
   createMetaComponentResolver,
   extractDeclaredSubcomponents,
+  isInNodeModules,
   readDeclarationDocs,
   resolveFileOrUndefined,
   supportedExtensions,
-  isInNodeModules,
 } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {

@@ -798,6 +798,33 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
+    it('counts two interfaces with the same name in different packages separately', async () => {
+      // Ant Design's `TableProps` extends the `TableProps` of the `@rc-component/table` it wraps.
+      const props = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+      const entry = await extractFromStory(
+        {
+          'node_modules/wrapped-table/index.d.ts': `export interface TableProps { ${props('wrapped', 20)} }`,
+          'node_modules/ui-library/index.d.ts': dedent`
+            import type { TableProps as WrappedTableProps } from 'wrapped-table';
+            export interface TableProps extends WrappedTableProps { ${props('own', 20)} }
+          `,
+          'sameName/Table.tsx': dedent`
+            import type { TableProps } from 'ui-library';
+            export const Table = (props: TableProps) => <table />;
+          `,
+          'sameName/Table.stories.tsx': dedent`
+            import { Table } from './Table';
+            export default { component: Table };
+            export const Primary = {};
+          `,
+        },
+        'sameName/Table.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',

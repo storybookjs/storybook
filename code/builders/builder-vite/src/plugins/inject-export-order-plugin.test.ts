@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import { injectExportOrderPlugin } from './inject-export-order-plugin.ts';
 
-const transform = async (code: string, id: string) => {
+const transform = async (code: string, id: string, mode: 'dev' | 'build' = 'build') => {
   const plugin = await injectExportOrderPlugin();
   const context = {
+    environment: { mode },
     error(error: Rollup.RollupError, pos?: number) {
       throw { ...error, pos };
     },
-  } as Rollup.TransformPluginContext;
+  } as unknown as Rollup.TransformPluginContext;
   return plugin.transform.handler.call(context, code, id);
 };
 
@@ -21,6 +22,22 @@ describe('injectExportOrderPlugin', () => {
     );
 
     expect(result?.code).toContain(';export const __namedExportsOrder = ["Primary","Secondary"];');
+  });
+
+  it('returns no source map in a build, since appending moves no code', async () => {
+    const code = 'export default {};\nexport const Primary = {};';
+    const result = await transform(code, '/src/Button.stories.js', 'build');
+
+    expect(result?.code.startsWith(code)).toBe(true);
+    expect(result?.map).toBeNull();
+  });
+
+  it('returns a source map in dev, where it can be the only one a story gets', async () => {
+    const result = await transform('export const Primary = {};', '/src/Button.stories.js', 'dev');
+
+    expect(JSON.parse(result?.map as string)).toMatchObject({
+      sources: ['/src/Button.stories.js'],
+    });
   });
 
   it('suggests a JSX extension when a .js story file cannot be parsed', async () => {

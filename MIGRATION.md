@@ -1286,7 +1286,7 @@ You can also run it with `storybook automigrate docgen-server`.
 Server-side docgen replaces React's `typescript.reactDocgen` and Vue's `framework.options.docgen`.
 For React it reads props from TypeScript types, and defaults from inline destructuring and `defaultProps`, with destructuring taking precedence.
 It does not read `propTypes`, so a component that declares its props only through `propTypes` shows no props.
-RDT options such as `propFilter` and a Vue docgen `tsconfig` have no server equivalent.
+RDT options such as `propFilter` have no server equivalent. A Vue docgen `tsconfig` keeps working: server docgen reads it as [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig).
 Set `features.docgenServer: false` to keep builder extraction.
 For Angular-Vite, `framework.options.compodoc: false` does not disable the docgen server; use the feature flag to opt out.
 
@@ -1625,7 +1625,7 @@ Run the automigration to remove the calls it can handle - those that only pass y
 npx storybook automigrate vitest-setup-file
 ```
 
-It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
+It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. A setup file that ends up empty stays in place as an empty file when none of the Vitest or Vite configs that the automigration reads lists it or computes a `setupFiles` entry at runtime, because a config outside its search may still load it. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
 
 To migrate a file yourself:
 
@@ -1815,7 +1815,6 @@ Storybook no longer bundles Babel or recast to read and write story and config f
 
 These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` fields such as `_ast`, so they stop loading on Storybook 11 until they publish a release for it. No release with the fix is known yet; upgrade each once it ships:
 
-- `storybook-solidjs-vite`
 - `msw-storybook-addon`, for its migration CLI
 - `storybook-addon-test-codegen`
 - `@storybook/experimental-devtools`
@@ -1823,6 +1822,8 @@ These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` field
 - `storybook-detox-test-runner`
 - `@parcel/transformer-storybook`, used by `storybook-builder-parcel`
 - `storybook-builder-rsbuild`, which passes the removed `babelParser` to Storybook's mocking utilities
+
+`storybook-solidjs-vite` supports Storybook 11 from its 11.x releases. Until 11.x is published to `latest`, install `storybook-solidjs-vite@next`.
 
 #### Changes for tooling that imports Storybook's internal entry points
 
@@ -2193,7 +2194,7 @@ It never reads argTypes or waits for docgen, so a story renders the same with or
 | `<name>-part`, `<name>-state`                               | `::part(<name>)` / `:state(<name>)` rule scoped to the story |
 | anything else                                               | property                                                     |
 
-`undefined` and `null` leave an arg unbound. `''` reaches a property but never sets an attribute.
+`undefined` leaves an arg unbound. `null` and `''` reach a property but never set an attribute, slot or style.
 
 An element registered after the story renders, for example by an autoloader or a lazy import, cannot be inspected, so its plain keys fall back to properties; suffixed keys still bind.
 

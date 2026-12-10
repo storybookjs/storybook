@@ -353,6 +353,85 @@ describe('prop extraction', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'optional string literals',
+        input: `size?: 'sm' | 'md' | 'lg' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | "lg" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'required string literals',
+        input: `size: 'sm' | 'md' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'number literals',
+        input: `columns?: 1 | 2 | null`,
+        expected: {
+          name: 'enum',
+          raw: '1 | 2 | null',
+          value: [{ value: '1' }, { value: '2' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'optional booleans',
+        input: `active?: boolean | null`,
+        expected: {
+          name: 'enum',
+          raw: 'boolean | null',
+          value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'a single boolean literal',
+        input: `active?: true | null`,
+        expected: { name: 'true | null | undefined' },
+      },
+      {
+        name: 'an array of string literals',
+        input: `sizes?: ('a' | 'b' | null)[]`,
+        expected: {
+          name: '("a" | "b" | null)[]',
+          element: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+      {
+        name: 'an array of booleans',
+        input: `flags?: (boolean | null)[]`,
+        expected: { name: '(boolean | null)[]', element: { name: 'boolean' } },
+      },
+      {
+        name: 'a lone null with a string',
+        input: `value?: string | null`,
+        expected: { name: 'string | null | undefined' },
+      },
+    ])('extracts a union of $name and null', async ({ input, expected }) => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          interface Props { ${input} }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(Object.values(entry.component?.reactComponentMeta?.props ?? {})[0]?.type).toEqual(
+        expected
+      );
+    });
+
     it('extracts number literal union as enum', async () => {
       const entry = await extract(
         'Grid',
@@ -967,22 +1046,6 @@ describe('prop extraction', () => {
           label: { description: 'The button label text' },
           primary: { description: 'Whether the button is in primary style' },
         },
-      });
-    });
-
-    it('extracts component-level description', async () => {
-      const entry = await extract(
-        'Button',
-        dedent`
-          import React from 'react';
-          interface Props { label: string }
-          /** Primary UI component for user interaction */
-          export const Button = (props: Props) => <button />;
-        `
-      );
-
-      expect(entry.component?.reactComponentMeta).toMatchObject({
-        description: 'Primary UI component for user interaction',
       });
     });
   });

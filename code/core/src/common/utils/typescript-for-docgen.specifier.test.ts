@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Options } from 'storybook/internal/types';
 
-import { dirname, relative } from 'pathe';
+import { dirname, relative, resolve } from 'pathe';
 
 import {
   TypeScriptMissingForDocgenError,
@@ -15,7 +15,7 @@ import {
 } from '../../server-errors.ts';
 import {
   getTypeScriptForDocgenError,
-  getTypeScriptSpecifierForDocgen,
+  getDocgenTypeScriptOptions,
   isTypeScriptReadyForDocgen,
   readTypeScriptPackageForDocgen,
 } from './typescript-for-docgen.ts';
@@ -29,20 +29,31 @@ const BOTH_APIS = ['compiler', 'native'] as const;
 const presetsWith = (typescript: object) =>
   ({ apply: async () => typescript }) as unknown as Options['presets'];
 
-describe('getTypeScriptSpecifierForDocgen', () => {
-  it('is undefined when the main config sets no docgenSpecifier', async () => {
+describe('getDocgenTypeScriptOptions', () => {
+  it('is empty when the main config sets no docgen options', async () => {
     await expect(
-      getTypeScriptSpecifierForDocgen({ configDir, presets: presetsWith({}) })
-    ).resolves.toBeUndefined();
+      getDocgenTypeScriptOptions({ configDir, presets: presetsWith({}) })
+    ).resolves.toEqual({ typeScriptSpecifier: undefined, tsconfig: undefined });
   });
 
   it('pairs the docgenSpecifier with the config directory it resolves from', async () => {
     await expect(
-      getTypeScriptSpecifierForDocgen({
+      getDocgenTypeScriptOptions({
         configDir,
         presets: presetsWith({ docgenSpecifier: '@typescript/native' }),
       })
-    ).resolves.toEqual({ specifier: '@typescript/native', configDir });
+    ).resolves.toMatchObject({
+      typeScriptSpecifier: { specifier: '@typescript/native', configDir },
+    });
+  });
+
+  it('resolves the docgenTsconfig from the config directory', async () => {
+    await expect(
+      getDocgenTypeScriptOptions({
+        configDir,
+        presets: presetsWith({ docgenTsconfig: '../tsconfig.docgen.json' }),
+      })
+    ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
   });
 });
 

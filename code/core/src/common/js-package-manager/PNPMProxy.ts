@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'pathe';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -16,7 +16,8 @@ import { Document, isMap, parseDocument } from 'yaml';
 
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand, executeCommandSync } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
+import * as effects from '../utils/effects.ts';
+import { getProjectRelativePath } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import { type OverrideSource, toOverrides } from './overrides.ts';
@@ -361,7 +362,9 @@ export class PNPMProxy extends JsPackageManager {
         doc.setIn(['allowBuilds', pkg], true);
       }
       this.#writeWorkspaceYaml({ path, doc });
-      logger.info(`Approved build scripts for ${pending.join(', ')} in ${path}`);
+      logger.info(
+        `Approved build scripts for ${pending.join(', ')} in ${getProjectRelativePath(path)}`
+      );
     } catch (e) {
       logger.warn(
         `Could not allow build scripts of ${STORYBOOK_BUILD_SCRIPT_PACKAGES.join(', ')} in ${path}: ${String(e)}`
@@ -371,7 +374,7 @@ export class PNPMProxy extends JsPackageManager {
 
   #writeWorkspaceYaml({ path, doc }: { path: string; doc: Document }): void {
     logger.debug(`Writing pnpm workspace file ${path}`);
-    writeFileSync(path, doc.toString(), 'utf8');
+    effects.writeFileSync(path, doc.toString());
   }
 
   // pnpm reads the nearest file above the package, even past the VCS and Storybook project roots.
@@ -386,7 +389,7 @@ export class PNPMProxy extends JsPackageManager {
       return null;
     }
     try {
-      const doc = parseDocument(readFileSync(path, 'utf8'));
+      const doc = parseDocument(effects.readFileSync(path));
       if (doc.errors.length > 0) {
         throw doc.errors[0];
       }

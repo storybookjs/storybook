@@ -1,0 +1,12 @@
+{
+  "name": "@storybook/eval-harness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../check/check-package.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.85",
+    "@openai/codex-sdk": "^0.117.0"
+  }
+}

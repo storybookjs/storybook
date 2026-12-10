@@ -842,6 +842,63 @@ function isSkillInvoked(skillName: string): boolean {
   return getShellCommands().some((command) => skillPathPattern.test(command));
 }
 
+// The package must be listed in package.json, as a dependency or a devDependency, whatever its
+// version spec.
+export function expectDependency(packageName: string): void {
+  expect(
+    readDependencies()[packageName],
+    `Expected a ${packageName} dependency in package.json`
+  ).toBeTypeOf('string');
+}
+
+function readDependencies(): Record<string, unknown> {
+  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
+  if (!isRecord(packageJson)) {
+    expect.fail('Expected package.json to contain a JSON object');
+  }
+
+  return {
+    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
+    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
+  };
+}
+
+// Matches `key: value` in agent-written source whether or not the key is quoted, so an eval grades
+// the configured value and not the agent's formatting. `value` keeps its capture groups and flags.
+export function propertyPattern(key: string, value: RegExp): RegExp {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w$-])['"]?${escapedKey}['"]?\\s*:\\s*(?:${value.source})`, value.flags);
+}
+
+// The preview's backgrounds options must point at CSS variables, at least two of them, and every
+// variable they name must be one the theme stylesheet defines, so the options follow the theme
+// instead of freezing one theme's colors.
+export function expectBackgroundsUseThemeVariables(options: {
+  previewPath: string;
+  themeCssPath: string;
+}): void {
+  const preview = readFileSync(options.previewPath, 'utf8');
+  const themeVariables = new Set(
+    [...readFileSync(options.themeCssPath, 'utf8').matchAll(/(--[\w-]+)\s*:/g)].map(
+      ([, name]) => name
+    )
+  );
+  const backgroundVariables = [
+    ...preview.matchAll(propertyPattern('value', /['"`]var\((--[\w-]+)\)['"`]/g)),
+  ].map(([, name]) => name);
+
+  expect(
+    backgroundVariables.length,
+    'Expected at least two backgrounds options whose value is a CSS variable'
+  ).toBeGreaterThanOrEqual(2);
+  for (const variable of backgroundVariables) {
+    expect(
+      themeVariables,
+      `Expected ${variable} to be defined in ${options.themeCssPath}`
+    ).toContain(variable);
+  }
+}
+
 // Lifecycle-outcome check for the upgrade evals: the given Storybook packages
 // in package.json must end up at or above the minimum version — an
 // under-upgrade (e.g. 9.x → 10.0.0 when the current release is 10.4.6) does
@@ -859,15 +916,7 @@ export function expectStorybookDependenciesAtLeast(
     ifPresent?: string[];
   }
 ): void {
-  const packageJson = parseJson(readFileSync('package.json', 'utf8'));
-  if (!isRecord(packageJson)) {
-    expect.fail('Expected package.json to contain a JSON object');
-  }
-
-  const dependencies = {
-    ...(isRecord(packageJson.dependencies) ? packageJson.dependencies : {}),
-    ...(isRecord(packageJson.devDependencies) ? packageJson.devDependencies : {}),
-  };
+  const dependencies = readDependencies();
 
   const minimum = parseSemverTriple(minInclusiveVersion);
   if (minimum === undefined) {
@@ -974,9 +1023,96 @@ export function expectShellCommandMatching(pattern: RegExp): void {
 // bootable Storybook. Boots on a non-default port so an instance the agent
 // left running on 6006 cannot mask a broken script.
 export async function expectStorybookBoots(options?: { timeoutMs?: number }): Promise<void> {
-  const port = 6017;
-  const timeoutMs = options?.timeoutMs ?? 180_000;
+  await withStorybookServer(6017, options?.timeoutMs ?? 180_000, async () => {});
+}
 
+// Boots the configured Storybook, renders one story with the Themes addon global set to each
+// theme and nothing else, and reads the background of the canvas element the backgrounds decorator
+// styles (`.sb-show-main`, which Storybook puts on `<body>` in story mode). The background must be
+// opaque and differ between the two themes, which only the backgrounds tool can achieve as long as
+// the fixture's own CSS leaves `<body>` unstyled. That is what "backgrounds follow the theme" means
+// to a user: switching the theme in the toolbar changes the canvas without touching the backgrounds
+// tool. Returns the computed background per theme.
+export async function expectCanvasFollowsTheme(options?: {
+  /** The story to render; defaults to the first story whose id mentions a button. */
+  storyId?: RegExp;
+  themes?: [string, string];
+  /** Applies to the server start and to each story render. */
+  timeoutMs?: number;
+}): Promise<Record<string, string>> {
+  const themes = options?.themes ?? ['light', 'dark'];
+  const storyId = options?.storyId ?? /button/i;
+  const timeoutMs = options?.timeoutMs ?? 180_000;
+  // The fixture's own playwright: the sandbox installs its chromium (eval-template.json).
+  const { chromium } = await import('playwright');
+
+  return withStorybookServer(6018, timeoutMs, async (base) => {
+    const response = await fetch(`${base}/index.json`);
+    if (!response.ok) {
+      expect.fail(`Expected ${base}/index.json to be served. Received: ${response.status}`);
+    }
+    const index = (await response.json()) as {
+      entries: Record<string, { id: string; type: string }>;
+    };
+    const stories = Object.values(index.entries).filter((entry) => entry.type === 'story');
+    const story = stories.find((entry) => storyId.test(entry.id));
+    if (story === undefined) {
+      expect.fail(
+        `Expected a story whose id matches ${storyId}. Received: ${truncateForMessage(
+          JSON.stringify(stories.map((entry) => entry.id))
+        )}`
+      );
+    }
+
+    const browser = await chromium.launch();
+    const backgrounds: Record<string, string> = {};
+    try {
+      const page = await browser.newPage();
+      // The backgrounds decorator animates background-color unless motion is reduced; a read
+      // during the transition would see an intermediate color.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const theme of themes) {
+        await page.goto(
+          `${base}/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`,
+          {
+            waitUntil: 'networkidle',
+          }
+        );
+        await page.waitForSelector('#storybook-root > *', { timeout: timeoutMs });
+        backgrounds[theme] = await page.evaluate(() => {
+          const canvas = document.querySelector('.sb-show-main');
+          if (canvas === null) {
+            throw new Error('Expected the story canvas (.sb-show-main) to be shown');
+          }
+          return getComputedStyle(canvas).backgroundColor;
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+
+    for (const theme of themes) {
+      expect(
+        backgrounds[theme],
+        `Expected an opaque canvas background in the ${theme} theme`
+      ).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    expect(
+      backgrounds[themes[1]],
+      `Expected the canvas background to change between the ${themes[0]} and ${themes[1]} themes`
+    ).not.toBe(backgrounds[themes[0]]);
+    return backgrounds;
+  });
+}
+
+// Runs the project's own `storybook` script on the given port until it serves the story index,
+// hands the server's origin to `run`, and kills the whole process tree afterwards, whatever
+// happened. Fails when the process dies or stays silent past the timeout.
+async function withStorybookServer<T>(
+  port: number,
+  timeoutMs: number,
+  run: (base: string) => Promise<T>
+): Promise<T> {
   // --ci skips interactive prompts and does not open a browser; supported by
   // every Storybook major this helper is used against (9.x onwards).
   const child = spawn('npm', ['run', 'storybook', '--', '--port', String(port), '--ci'], {
@@ -991,6 +1127,7 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
   });
 
   try {
+    const base = `http://127.0.0.1:${port}`;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (spawnError !== undefined) {
@@ -1009,8 +1146,8 @@ export async function expectStorybookBoots(options?: { timeoutMs?: number }): Pr
       // /index.json is a real build artifact (the story index), so a dev
       // server that merely serves an error shell on / does not count as
       // booted.
-      if (await isHttpReady(`http://127.0.0.1:${port}/index.json`)) {
-        return;
+      if (await isHttpReady(`${base}/index.json`)) {
+        return await run(base);
       }
       await delay(1_000);
     }

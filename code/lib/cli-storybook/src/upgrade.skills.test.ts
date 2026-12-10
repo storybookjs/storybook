@@ -9,6 +9,9 @@ import { type JsPackageManager, isCI } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
 
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
+import { blocker as webpack5Blocker } from './autoblock/block-webpack5-frameworks.ts';
+import type { AutoblockerResult, Blocker } from './autoblock/types.ts';
 import { runAutomigrations } from './automigrate/multi-project.ts';
 import { FixStatus } from './automigrate/types.ts';
 import { displayDoctorResults, runMultiProjectDoctor } from './doctor/index.ts';
@@ -32,6 +35,7 @@ vi.mock(import('storybook/internal/common'), async (importOriginal) => {
         type: 'npm',
         installDependencies: async () => {},
         isStorybookInMonorepo: () => false,
+        getPackageCommand: (args: string[]) => `npx ${args.join(' ')}`,
       }),
     }),
   };
@@ -55,13 +59,13 @@ const project = (
       precheckStorybookPackageInstall: async () => {},
       installDependencies: async () => {},
       isStorybookInMonorepo: () => false,
+      getPackageCommand: (args: string[]) => `npx ${args.join(' ')}`,
     } as Partial<JsPackageManager> as JsPackageManager,
     ...overrides,
   }) as unknown as CollectProjectsSuccessResult;
 
 const baseOptions: UpgradeOptions = {
   skipCheck: true,
-  dryRun: false,
   yes: false,
   force: false,
   disableTelemetry: false,
@@ -84,7 +88,7 @@ beforeEach(() => {
   vi.mocked(runMultiProjectDoctor).mockResolvedValue({});
   vi.mocked(displayDoctorResults).mockReturnValue(false);
   vi.mocked(isCI).mockReturnValue(false);
-  for (const method of ['info', 'step', 'log', 'warn', 'debug'] as const) {
+  for (const method of ['info', 'step', 'log', 'warn', 'error', 'debug'] as const) {
     vi.mocked(logger[method]).mockImplementation(() => {});
   }
   vi.mocked(prompt.taskLog).mockReturnValue({
@@ -266,36 +270,125 @@ describe('upgrade: refreshing the skills', () => {
 
     expect(installSkills).not.toHaveBeenCalled();
   });
+});
 
-  it('does not refresh on a dry run', async () => {
-    await upgrade({ ...baseOptions, dryRun: true });
+describe('upgrade: a monorepo', () => {
+  it('installs and dedupes the dependencies', async () => {
+    const installDependencies = vi.fn(async () => {});
+    const dedupeDependencies = vi.fn(async () => {});
+    const monorepo = project('/repo/a/.storybook');
+    Object.assign(monorepo.packageManager, {
+      type: 'pnpm',
+      installDependencies,
+      dedupeDependencies,
+      isStorybookInMonorepo: () => true,
+    });
+    useProjects(monorepo);
 
-    expect(installSkills).not.toHaveBeenCalled();
+    await upgrade({ ...baseOptions, yes: true });
+
+    expect(installDependencies).toHaveBeenCalledTimes(1);
+    expect(dedupeDependencies).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('upgrade: --dry-run', () => {
-  it.each([
-    { dryRun: true, calls: 0 },
-    { dryRun: false, calls: 1 },
-  ])(
-    'installs and dedupes $calls time(s) in a monorepo when dryRun is $dryRun',
-    async ({ dryRun, calls }) => {
-      const installDependencies = vi.fn(async () => {});
-      const dedupeDependencies = vi.fn(async () => {});
-      const monorepo = project('/repo/a/.storybook');
-      Object.assign(monorepo.packageManager, {
-        type: 'pnpm',
-        installDependencies,
-        dedupeDependencies,
-        isStorybookInMonorepo: () => true,
-      });
-      useProjects(monorepo);
+describe('upgrade: telemetry', () => {
+  it('does not report blockers that passed as pre-check failures', async () => {
+    const blocker = {
+      id: 'passingBlocker',
+      check: async () => false as const,
+      log: () => ({ title: '', message: '' }),
+    };
+    useProjects(
+      project('/repo/a/.storybook', { autoblockerCheckResults: [{ result: false, blocker }] })
+    );
 
-      await upgrade({ ...baseOptions, dryRun, yes: true });
+    await upgrade({ ...baseOptions, yes: true });
 
-      expect(installDependencies).toHaveBeenCalledTimes(calls);
-      expect(dedupeDependencies).toHaveBeenCalledTimes(calls);
-    }
-  );
+    const [, payload] = vi.mocked(telemetry).mock.calls.find(([type]) => type === 'upgrade')!;
+    expect(payload).not.toHaveProperty('automigrationPreCheckFailure');
+  });
+
+  it('reports the ids of the blockers that stopped the upgrade, once each', async () => {
+    const blocker = (id: string) => ({
+      id,
+      check: async () => false as const,
+      log: () => ({ title: id, message: id }),
+    });
+    useProjects(
+      project('/repo/a/.storybook', {
+        autoblockerCheckResults: [
+          { result: true, blocker: blocker('majorVersionGap') },
+          { result: false, blocker: blocker('passingBlocker') },
+        ],
+      }),
+      project('/repo/b/.storybook', {
+        autoblockerCheckResults: [
+          { result: { configDir: '.storybook' }, blocker: blocker('majorVersionGap') },
+          { result: true, blocker: blocker('storybookOverrides') },
+        ],
+      })
+    );
+
+    await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'blockers',
+        blockers: ['majorVersionGap', 'storybookOverrides'],
+      },
+      { stripMetadata: true }
+    );
+    expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
+  });
+
+  it('reports each dependency the dependencies blocker found outdated once, by name and major.minor', async () => {
+    const outdated = (packageName: string, installedVersion: string) => ({
+      packageName,
+      installedVersion,
+      minimumVersion: '99.0.0',
+    });
+    // Widened, because `Blocker<T>` is invariant in `T`.
+    const fired = (blocker: Blocker<any, any>, result: unknown) =>
+      ({ blocker, result }) as AutoblockerResult<unknown>;
+    useProjects(
+      project('/repo/a/.storybook', {
+        autoblockerCheckResults: [
+          fired(dependenciesBlocker, [
+            outdated('typescript', '5.8.2'),
+            outdated('vite', '5.4.0-beta.0'),
+          ]),
+        ],
+      }),
+      project('/repo/b/.storybook', {
+        autoblockerCheckResults: [
+          fired(dependenciesBlocker, [outdated('vite', '5.4.1')]),
+          // Shares the id, but reports a single package that this field leaves out.
+          fired(webpack5Blocker, outdated('@storybook/vue3-webpack5', '8.6.0')),
+        ],
+      })
+    );
+    await expect(upgrade({ ...baseOptions, yes: true })).rejects.toThrow('Blockers detected');
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'blockers',
+        blockers: ['dependenciesVersions'],
+        outdatedDependencies: ['typescript@5.8', 'vite@5.4'],
+      },
+      { stripMetadata: true }
+    );
+  });
+
+  it('sends no exit event when no blocker fired', async () => {
+    useProjects(project('/repo/a/.storybook', { autoblockerCheckResults: null }));
+
+    await upgrade({ ...baseOptions, yes: true });
+
+    expect(telemetry).not.toHaveBeenCalledWith('exit', expect.anything(), expect.anything());
+  });
 });

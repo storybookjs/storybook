@@ -8,10 +8,6 @@
       "id": "forms-type-intersection-whole--props-as-written",
       "markup": "<TypeIntersectionWhole⟦attr id ~" "⟫ id="save-button"⟧⟦attr size ~" "⟫ size="medium"⟧⟦props * except=["id","size","default"] separator=" " ~" "⟫⟧ ⟦slots * slots=["default"] indent="    " tag="TypeIntersectionWhole" closing=" />"⟫/>⟧",
       "name": "Props As Written",
-      "narrow": "<TypeIntersectionWhole⟦attr id ~"\n  "⟫
-  id="save-button"⟧⟦attr size ~"\n  "⟫
-  size="medium"⟧⟦props * except=["id","size","default"] separator="\n  " ~"\n  "⟫⟧
-⟦slots * slots=["default"] indent="    " tag="TypeIntersectionWhole" closing=" />"⟫/>⟧",
       "snippet": "<script lang="ts" setup>
 import TypeIntersectionWhole from './TypeIntersectionWhole.vue';
 </script>

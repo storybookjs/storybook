@@ -7,9 +7,6 @@
       "id": "storydocs-import-alias--primary",
       "markup": "<sb-import-alias [heading]="⟦bind heading⟫'Aliased'⟧" />",
       "name": "Primary",
-      "narrow": "<sb-import-alias
-  [heading]="⟦bind heading⟫'Aliased'⟧"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { ImportAliasComponent as Alias } from './aliased.component.ts';
 

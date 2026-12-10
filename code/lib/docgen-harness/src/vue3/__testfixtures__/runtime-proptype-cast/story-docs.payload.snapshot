@@ -8,10 +8,6 @@
       "id": "forms-runtime-proptype-cast--props-as-written",
       "markup": "<RuntimePropTypeCast⟦attr kind ~" "⟫ kind="secondary"⟧⟦attr measure ~" "⟫ :measure="42"⟧⟦props * except=["kind","measure"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<RuntimePropTypeCast⟦attr kind ~"\n  "⟫
-  kind="secondary"⟧⟦attr measure ~"\n  "⟫
-  :measure="42"⟧⟦props * except=["kind","measure"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import RuntimePropTypeCast from './RuntimePropTypeCast.vue';
 </script>

@@ -8,10 +8,6 @@
       "id": "forms-h-args-expression--primary",
       "markup": "<HArgsExpression :count="⟦value count in="attribute" quote="\""⟫2⟧ + 1" :label="`${⟦value count in="attribute" quote="\""⟫2⟧} items`" />",
       "name": "Primary",
-      "narrow": "<HArgsExpression
-  :count="⟦value count in="attribute" quote="\""⟫2⟧ + 1"
-  :label="`${⟦value count in="attribute" quote="\""⟫2⟧} items`"
-/>",
       "snippet": "<script lang="ts" setup>
 import HArgsExpression from './HArgsExpression.vue';
 </script>

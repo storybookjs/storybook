@@ -8,9 +8,6 @@
       "id": "forms-define-expose--props-as-written",
       "markup": "<DefineExpose⟦attr label ~" "⟫ label="Increment"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<DefineExpose⟦attr label ~"\n  "⟫
-  label="Increment"⟧⟦props * except=["label"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import DefineExpose from './DefineExpose.vue';
 </script>

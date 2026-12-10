@@ -8,10 +8,6 @@
       "id": "forms-jsdoc-tags--props-as-written",
       "markup": "<JsdocTags⟦attr label ~" "⟫ label="Old label"⟧⟦attr title ~" "⟫ title="New title"⟧⟦props * except=["label","title"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<JsdocTags⟦attr label ~"\n  "⟫
-  label="Old label"⟧⟦attr title ~"\n  "⟫
-  title="New title"⟧⟦props * except=["label","title"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import JsdocTags from './JsdocTags.vue';
 </script>

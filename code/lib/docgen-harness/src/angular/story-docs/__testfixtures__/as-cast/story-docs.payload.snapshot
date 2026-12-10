@@ -8,10 +8,6 @@
       "id": "storydocs-as-cast--casted",
       "markup": "<sb-as-cast [label]="⟦bind label⟫'Cast'⟧" [tone]="⟦bind tone⟫'warn'⟧" />",
       "name": "Casted",
-      "narrow": "<sb-as-cast
-  [label]="⟦bind label⟫'Cast'⟧"
-  [tone]="⟦bind tone⟫'warn'⟧"
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';
 
@@ -35,9 +31,6 @@ export class DemoComponent {}",
       "id": "storydocs-as-cast--satisfied",
       "markup": "<sb-as-cast [label]="⟦bind label⟫'Satisfies'⟧"⟦prop tone ~" "⟫⟧ />",
       "name": "Satisfied",
-      "narrow": "<sb-as-cast
-  [label]="⟦bind label⟫'Satisfies'⟧"⟦prop tone ~"\n  "⟫⟧
-/>",
       "snippet": "import { Component } from '@angular/core';
 import { AsCastComponent } from './as-cast.component.ts';
 

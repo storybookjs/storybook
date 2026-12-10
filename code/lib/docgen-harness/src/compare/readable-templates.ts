@@ -2,9 +2,10 @@ import { type SnippetTemplate, formatTemplate } from 'storybook/internal/docs-to
 import type { PrintedStoryDoc, StoryDocsPayload } from 'storybook/internal/types';
 
 /**
- * A story-docs payload as a snapshot reads it best: each story's `template`, `markup` and `narrow`
- * written as one string by `formatTemplate`, so it shows each hole in place in the code, and
- * without its `markupRange`, which `markup` shows. For snapshots only; it is not read back.
+ * A story-docs payload as a snapshot reads it best: each story's `template` and `markup` written as
+ * one string by `formatTemplate`, so it shows each hole in place in the code, and without its
+ * `markupRange`, which `markup` shows, or its `narrow`, which core formats and tests, not the
+ * renderer. For snapshots only; it is not read back.
  */
 export function withReadableTemplates<Payload>(payload: Payload): Payload;
 export function withReadableTemplates(payload: unknown): unknown {
@@ -17,15 +18,16 @@ export function withReadableTemplates(payload: unknown): unknown {
   return {
     ...payload,
     stories: Object.fromEntries(
-      Object.entries(stories).map(([id, { markupRange: _markupRange, ...story }]) => [
-        id,
-        {
-          ...story,
-          ...(story.template !== undefined && { template: readable(story.template) }),
-          ...(story.markup !== undefined && { markup: readable(story.markup) }),
-          ...(story.narrow !== undefined && { narrow: readable(story.narrow) }),
-        },
-      ])
+      Object.entries(stories).map(
+        ([id, { markupRange: _markupRange, narrow: _narrow, ...story }]) => [
+          id,
+          {
+            ...story,
+            ...(story.template !== undefined && { template: readable(story.template) }),
+            ...(story.markup !== undefined && { markup: readable(story.markup) }),
+          },
+        ]
+      )
     ),
   };
 }

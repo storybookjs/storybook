@@ -8,10 +8,6 @@
       "id": "forms-props-union-enum--props-as-written",
       "markup": "<PropsUnionEnum⟦attr size ~" "⟫ size="medium"⟧⟦attr status ~" "⟫ status="ok"⟧⟦props * except=["size","status"] separator=" " ~" "⟫⟧ />",
       "name": "Props As Written",
-      "narrow": "<PropsUnionEnum⟦attr size ~"\n  "⟫
-  size="medium"⟧⟦attr status ~"\n  "⟫
-  status="ok"⟧⟦props * except=["size","status"] separator="\n  " ~"\n  "⟫⟧
-/>",
       "snippet": "<script lang="ts" setup>
 import PropsUnionEnum from './PropsUnionEnum.vue';
 </script>

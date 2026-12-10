@@ -266,8 +266,8 @@ export class PostMessageTransport implements ChannelTransport {
     return [];
   }
 
-  // The origin a preview iframe must be on to get and send channel messages, or '*'. A link in a
-  // story can take the frame to any page. A built Storybook holds a composed Storybook's frame to no
+  // The origin a preview iframe must be on to get and send channel messages, or '*'. Story code, or
+  // a page that frames the manager, can take the frame to any page. A built Storybook holds a composed Storybook's frame to no
   // origin, as its URL may redirect to another one.
   private getIframeTargetOrigin(element: HTMLIFrameElement): string {
     if (
@@ -379,7 +379,8 @@ export class PostMessageTransport implements ChannelTransport {
 
   // A channel message reaches the manager only from a preview iframe it rendered itself: the local
   // preview or a composed ref. `event.source` is set by the browser and cannot be forged, but it
-  // survives navigation, so the message must also come from the origin the iframe was given.
+  // survives navigation, so the message must also come from the origin the iframe was given, except
+  // from a composed Storybook's frame in a built Storybook.
   private isAllowedToContactManager(rawEvent: MessageEvent): boolean {
     const senderFrame = findSenderFrame(rawEvent);
     if (senderFrame?.hasAttribute('data-is-storybook')) {

@@ -417,8 +417,41 @@ describe('PostMessageTransport origin validation', () => {
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'someEvent' }));
     });
 
-    // A link in a story can take the preview's frame to any page, which could then speak for the
-    // preview.
+    it('drops a channel message from a ref iframe on another origin in dev mode', () => {
+      const contentWindow = registerStorybookIframe(
+        'data-is-storybook',
+        'https://ref.example.com/iframe.html',
+        'storybook-ref-design-system'
+      );
+      createTransport('manager');
+
+      receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(EVIL_ORIGIN));
+    });
+
+    // A browser resolves `src` against a `<base>` too, which the attribute alone does not show.
+    it('holds a preview iframe to the origin of its src as the browser resolved it', () => {
+      const contentWindow = registerStorybookIframe('data-is-storybook', 'iframe.html');
+      const [iframe] = Array.from(document.querySelectorAll('iframe'));
+      Object.defineProperty(iframe, 'src', {
+        value: 'https://ref.example.com/storybook/iframe.html',
+      });
+      createTransport('manager', { configType: 'PRODUCTION' });
+
+      receiveFrom(contentWindow, OWN_ORIGIN, { key: KEY, event: { type: 'fromOwn', args: [] } });
+      receiveFrom(contentWindow, 'https://ref.example.com', {
+        key: KEY,
+        event: { type: 'fromBase', args: [] },
+      });
+
+      expect(handler.mock.calls.map(([event]) => (event as { type: string }).type)).toEqual([
+        'fromBase',
+      ]);
+    });
+
+    // Story code can take the preview's frame to any page, which could then speak for the preview.
     it('drops a channel message from its preview iframe on another origin in a built Storybook', () => {
       const contentWindow = registerStorybookIframe();
       createTransport('manager', { configType: 'PRODUCTION' });

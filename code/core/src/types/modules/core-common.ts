@@ -739,14 +739,17 @@ export interface SecurityConfig {
 
   /**
    * The manager and preview restrict who can communicate with them via `postMessage`. The manager
-   * only accepts messages from its own preview iframes. In dev mode, a preview only accepts
-   * messages from a manager on localhost, and both send messages only to the expected origin.
+   * only accepts messages from its own preview iframes, and from its local preview only on the
+   * origin of that iframe's `src`. A preview only accepts messages from the window that frames it
+   * and from its own iframes on its own origin. In dev mode, that framing window must be on the
+   * preview's origin or a local host, and both send messages only to the expected origin.
    *
    * If you need remote Storybooks to compose this Storybook while it is running in dev mode,
-   * you may set `insecureIframeMessaging` to `true`.
+   * you may set `insecureIframeMessaging` to `true`. It also makes a preview accept messages from
+   * any window again.
    *
-   * Built previews accept messages from any origin, so composing a built Storybook doesn't need
-   * this flag.
+   * A built preview accepts messages from a framing window on any origin, so composing a built
+   * Storybook doesn't need this flag.
    *
    * @default false
    */

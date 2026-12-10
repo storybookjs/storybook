@@ -422,13 +422,67 @@ describe('SourceManager', () => {
     );
   });
 
-  it('regenerates from the remembered element root on a second lookup', async () => {
+  it('analyzes the sources of a story file once for every tag it is asked for', async () => {
+    tsconfig();
+    file('x-card.ts', litElement('x-card', 'XCard'));
+    file('x-icon.ts', litElement('x-icon', 'XIcon'));
+    const storyPath = story('x-card', "import './x-card.ts'; import './x-icon.ts';");
+    const generate = vi.spyOn(generator, 'generate');
+    const manager = createManager();
+
+    const found = [
+      await manager.find('x-card', { storyFilePath: storyPath }),
+      await manager.find('x-icon', { storyFilePath: storyPath }),
+    ];
+
+    expect(found.map(hasDeclaration)).toEqual([true, true]);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a tag again from the analysis of its story file, and one its sources lack', async () => {
+    tsconfig();
+    file('x-card.ts', litElement('x-card', 'XCard'));
+    const storyPath = story('x-card', "import './x-card.ts';");
+    const generate = vi.spyOn(generator, 'generate');
+    const manager = createManager();
+
+    await manager.find('x-card', { storyFilePath: storyPath });
+    const again = await manager.find('x-card', { storyFilePath: storyPath });
+    const lacking = await manager.find('x-from-a-package', { storyFilePath: storyPath });
+
+    expect(hasDeclaration(again)).toBe(true);
+    expect(hasDeclaration(lacking)).toBe(false);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('analyzes the sources of a story file again once a file it imports has changed', async () => {
+    tsconfig();
+    file('x-card.ts', litElement('x-card', 'XCard'));
+    const iconPath = file('x-icon.ts', litElement('x-icon', 'XIcon'));
+    const storyPath = story('x-card', "import './x-card.ts'; import './x-icon.ts';");
+    const manager = createManager();
+    await manager.find('x-card', { storyFilePath: storyPath });
+
+    writeFileSync(iconPath, litElement('x-icon', 'XIcon', "@property() name = '';"));
+    const mtime = new Date(statSync(iconPath).mtimeMs + 10);
+    utimesSync(iconPath, mtime, mtime);
+
+    await expect(manager.find('x-icon', { storyFilePath: storyPath })).resolves.toMatchObject({
+      declaration: {
+        members: expect.arrayContaining([expect.objectContaining({ name: 'name' })]),
+      },
+    });
+  });
+
+  it('looks a tag up from its remembered element root once its story file has changed', async () => {
     tsconfig();
     const elementPath = file('remembered-card.ts', litElement('remembered-card', 'RememberedCard'));
     const storyPath = story('remembered-card', "import './remembered-card.ts';");
     const manager = createManager();
 
     await manager.find('remembered-card', { storyFilePath: storyPath });
+    const mtime = new Date(statSync(storyPath).mtimeMs + 10);
+    utimesSync(storyPath, mtime, mtime);
     vi.mocked(GeneratorProject.prototype.createManifestForRoots).mockClear();
     await manager.find('remembered-card', { storyFilePath: storyPath });
 

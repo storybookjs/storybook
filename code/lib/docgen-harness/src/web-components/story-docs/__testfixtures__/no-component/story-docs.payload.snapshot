@@ -10,8 +10,10 @@
     },
     "webcomponentsstorydocs-no-component--default": {
       "id": "webcomponentsstorydocs-no-component--default",
+      "markup": "html`<h1>⟦binding heading⟫${"Hello"}⟧</h1>`",
       "name": "Default",
-      "warning": "No static snippet: `meta.component` is not set.",
+      "snippet": "html`<h1>${'Hello'}</h1>`",
+      "template": "html`<h1>⟦binding heading⟫${'Hello'}⟧</h1>`",
     },
   },
 }

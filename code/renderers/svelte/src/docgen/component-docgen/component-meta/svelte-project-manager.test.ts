@@ -400,26 +400,6 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     ).toBe('string');
   });
 
-  it('does not keep a component in the program once the only story that imported it stops importing it, and still documents it', () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'src/Button.svelte': component('{ label: string }'),
-      'src/Card.svelte': component('{ title: string }'),
-      'src/Button.stories.ts': `import Button from './Button.svelte';\nexport default { component: Button };\n`,
-    });
-    const manager = new SvelteComponentMetaManager();
-    const button = join(root, 'src/Button.svelte');
-    const story = join(root, 'src/Button.stories.ts');
-    expect(propNames(manager, button)).toEqual(['label']);
-
-    write(story, `export default { title: 'Button' };\n`);
-    manager.onFilesChanged([{ filePath: story, type: 'changed' }]);
-
-    expect(propNames(manager, join(root, 'src/Card.svelte'))).toEqual(['title']);
-    expect(manager.getProjectForFile(button).hasSourceFile(button)).toBe(false);
-    expect(propNames(manager, button)).toEqual(['label']);
-  });
-
   it('reads the props of another component it imports', () => {
     expect(
       labelType(

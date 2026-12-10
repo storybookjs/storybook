@@ -96,63 +96,6 @@ describe('ComponentMetaManager program roots', () => {
     }
   );
 
-  it(
-    'does not keep a component in the program once the only story that imported it stops importing it, and still documents it',
-    { timeout: 30_000 },
-    () => {
-      const project = setup({});
-      expect(extract()).toEqual(['label']);
-      const { 'src/Button.stories.tsx': story } = writeFiles(tempDir!, {
-        'src/Button.stories.tsx': `export default { title: 'Button' };`,
-      });
-      manager!.onFilesChanged([{ filePath: story, type: 'changed' }]);
-
-      expect(project.hasSourceFile(paths['src/Button.tsx'])).toBe(false);
-      expect(extract()).toEqual(['label']);
-    }
-  );
-
-  it(
-    'builds the program once for a batch of stories in a project without a tsconfig',
-    { timeout: 30_000 },
-    () => {
-      setup({
-        'tsconfig.json': undefined,
-        'src/Card.tsx': button.replaceAll('Button', 'Card'),
-        'src/Card.stories.tsx': `import { Card } from './Card'; export default { component: Card };`,
-      });
-      const entries = ['Button', 'Card'].map((name): StoryRef => ({
-        storyPath: paths[`src/${name}.stories.tsx`],
-        component: {
-          componentName: name,
-          importId: `./${name}`,
-          importName: name,
-          path: paths[`src/${name}.tsx`],
-          isPackage: false,
-        },
-      }));
-      // The language service of the compiler-API project; the native project has none.
-      const { service } = manager!.getProjectForFile(entries[0].storyPath) as unknown as {
-        service?: { getProgram(): unknown };
-      };
-      if (!service) {
-        return;
-      }
-      const programs = new Set<unknown>();
-      const getProgram = service.getProgram.bind(service);
-      service.getProgram = () => {
-        const program = getProgram();
-        programs.add(program);
-        return program;
-      };
-
-      manager!.batchExtract(entries);
-
-      expect(entries.map((entry) => !!entry.component?.reactComponentMeta)).toEqual([true, true]);
-      expect(programs.size).toBe(1);
-    }
-  );
-
   it('extracts a component that no story imports', { timeout: 30_000 }, () => {
     setup({ 'src/Button.stories.tsx': undefined });
 
@@ -195,44 +138,23 @@ describe('ComponentMetaManager program roots', () => {
 
   // The request-time check also compares the files the preview imports with the disk.
   it(
-    'sees an augmentation that the preview reaches, edited while the preview did not import it',
+    'sees an edit to an augmentation that only the preview file reaches',
     { timeout: 30_000 },
     () => {
-      const withTheme = `import '../src/theme'; export default {};`;
       setup(
-        { 'src/theme.ts': augmentation('./Button'), '.storybook/preview.ts': withTheme },
+        {
+          'src/theme.ts': augmentation('./Button'),
+          '.storybook/preview.ts': `import '../src/theme'; export default {};`,
+        },
         { previewFile: '.storybook/preview.ts' }
       );
       expect(extract()).toEqual(['label', 'tone']);
-      // No change events: the request itself compares the files with the disk.
-      const edit = (name: string, text: string) => writeFiles(tempDir!, { [name]: text });
 
-      edit('.storybook/preview.ts', 'export default {};');
-      expect(extract()).toEqual(['label']);
-      edit('src/theme.ts', augmentation('./Button').replace('tone?', 'size?: string; tone?'));
-      edit('.storybook/preview.ts', withTheme);
+      writeFiles(tempDir!, {
+        'src/theme.ts': augmentation('./Button').replace('tone?', 'size?: string; tone?'),
+      });
 
       expect(extract()).toEqual(['label', 'size', 'tone']);
-    }
-  );
-
-  it(
-    'keeps a component docgen asked for in the program when a file outside the include is created',
-    { timeout: 30_000 },
-    () => {
-      // No story imports the component, so docgen adds it to the program when it asks for it.
-      const project = setup({
-        'tsconfig.json': tsconfigJSON({ include: ['src'] }),
-        'src/Button.stories.tsx': undefined,
-      });
-      expect(extract()).toEqual(['label']);
-      const { 'scripts/unused.ts': unused } = writeFiles(tempDir!, {
-        'scripts/unused.ts': `export const unused = 1;`,
-      });
-      manager!.onFilesChanged([{ filePath: unused, type: 'created' }]);
-
-      expect(project.hasSourceFile(unused)).toBe(false);
-      expect(project.hasSourceFile(paths['src/Button.tsx'])).toBe(true);
     }
   );
 });

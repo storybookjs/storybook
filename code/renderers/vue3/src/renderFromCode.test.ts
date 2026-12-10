@@ -481,13 +481,12 @@ describe('renderFromCode', () => {
   });
 
   it('reports code that throws when it is drawn, in place of showing an exception', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const html = await draw(compile('<Broken />'));
 
     expect(html).toBe('<!---->');
     expect(onError).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
-    expect(logged).toHaveBeenCalledWith(new Error('Broken cannot be drawn'));
     expect(showException).not.toHaveBeenCalled();
   });
 

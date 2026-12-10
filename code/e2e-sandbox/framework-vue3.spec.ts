@@ -165,25 +165,6 @@ test.describe('Vue 3', () => {
     await expect(button).toHaveText('Clicked 1 times');
   });
 
-  test('a listener that is an array runs at the event, as a single-file component runs it', async ({
-    page,
-  }) => {
-    const sbPage = new SbPage(page, expect);
-    await sbPage.navigateToStory(title, 'with-setup');
-    await sbPage.viewAddonPanel('Controls');
-    const editor = await editorOf(sbPage.panelContent().getByTestId('story-code'));
-    await editor.click();
-    await page.keyboard.press('ControlOrMeta+a');
-    // A bundled Vue takes `[count++]` for the name of a handler and runs it as it draws.
-    await page.keyboard.insertText(
-      '<button type="button" @click="[count++, count++]">Typed {{ count }}</button>'
-    );
-    const button = sbPage.previewRoot().getByRole('button');
-    await expect(button).toHaveText('Typed 0');
-    await button.click();
-    await expect(button).toHaveText('Typed 2');
-  });
-
   test('the controls are of the element the caret is in, and write into the template', async ({
     page,
   }) => {

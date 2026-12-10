@@ -1,4 +1,3 @@
-import { logger } from 'storybook/internal/client-logger';
 import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 
 import {
@@ -128,25 +127,6 @@ const BUILT_IN = new Set([
   'Transition',
   'TransitionGroup',
 ]);
-// Whether code is an array as a whole, as `[a(), b()]`, and not a member of one, as `[a, b][i]`.
-function isArray(code: string) {
-  const trimmed = code.trim();
-  let depth = 0;
-  let quote: string | undefined;
-  for (const [index, char] of [...trimmed].entries()) {
-    if (quote) {
-      quote = char === quote && trimmed[index - 1] !== '\\' ? undefined : quote;
-    } else if (`'"\``.includes(char)) {
-      quote = char;
-    } else if (char === '[') {
-      depth++;
-    } else if (char === ']' && --depth === 0) {
-      return index === trimmed.length - 1 && trimmed.startsWith('[');
-    }
-  }
-  return false;
-}
-
 // Where text is only text, `<` too.
 const RAW_TEXT = new Set(['textarea', 'title', 'script', 'style']);
 const lineIn = ({ loc }: TemplateNode, index: number) =>
@@ -212,12 +192,6 @@ const readTemplate =
           `\`${prop.rawName ?? prop.name}\` follows the attribute before it without a space.`,
           prop.loc.start.line
         );
-      }
-      // A listener that is an array, which a bundled Vue takes for the name of a handler and
-      // evaluates as it draws: it is statements, as Vue's compiler of single-file components reads
-      // it, and as Prettier writes `[a(), b()];` without its `;`.
-      if (prop.type === 7 && prop.name === 'on' && prop.exp && isArray(prop.exp.content)) {
-        prop.exp.content += ';';
       }
       // An attribute named with a quote, a `<` or a leading `=`, which no element can have.
       if (/^=|["'<]/.test(prop.rawName ?? prop.name)) {
@@ -337,7 +311,6 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
                 : isVNode(story)
                   ? story
                   : h(story as Component);
-            logger.error(error);
             shown.value!.onError(error, { drawing: true });
           }
           return last;
@@ -359,7 +332,6 @@ export const renderFromCode: RenderFromCode<VueRenderer> = (code, { scope, rende
     return {
       setup() {
         onErrorCaptured((error) => {
-          logger.error(error);
           shown.value!.onError(error);
           return false;
         });

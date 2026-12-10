@@ -41,14 +41,21 @@ describe('PostMessageTransport origin validation', () => {
     return transport;
   };
 
-  const receiveChannelMessage = (origin: string, type = 'someEvent') => {
+  // The window that frames the preview under test.
+  const framer = { postMessage: vi.fn() } as unknown as Window;
+
+  const receiveChannelMessage = (
+    origin: string,
+    { type = 'someEvent', source = framer }: { type?: string; source?: Window | null } = {}
+  ) => {
     messageListener(
-      new MessageEvent('message', { data: { key: KEY, event: { type, args: [] } }, origin })
+      new MessageEvent('message', { data: { key: KEY, event: { type, args: [] } }, origin, source })
     );
   };
 
   beforeEach(() => {
     handler = vi.fn<ChannelHandler>();
+    vi.stubGlobal('parent', framer);
   });
 
   afterEach(() => {
@@ -85,6 +92,7 @@ describe('PostMessageTransport origin validation', () => {
         new MessageEvent('message', {
           data: JSON.stringify({ key: KEY, event: { type: 'someEvent', args: [] } }),
           origin: EVIL_ORIGIN,
+          source: framer,
         })
       );
 
@@ -96,7 +104,11 @@ describe('PostMessageTransport origin validation', () => {
       createTransport('preview');
 
       messageListener(
-        new MessageEvent('message', { data: { source: 'react-devtools' }, origin: EVIL_ORIGIN })
+        new MessageEvent('message', {
+          data: { source: 'react-devtools' },
+          origin: EVIL_ORIGIN,
+          source: framer,
+        })
       );
 
       expect(handler).not.toHaveBeenCalled();
@@ -188,13 +200,94 @@ describe('PostMessageTransport origin validation', () => {
   });
 
   describe('built preview', () => {
-    it('accepts channel messages from any origin', () => {
+    it('accepts channel messages from the window that frames it, on any origin', () => {
       createTransport('preview', { configType: 'PRODUCTION' });
 
       receiveChannelMessage(EVIL_ORIGIN);
 
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'someEvent' }));
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    // A page that opened the preview, or the top of a page that frames the manager, holds the
+    // preview's window and can post to it. What it posts must not drive the preview.
+    it('drops and warns once on a channel message from a window that does not frame it', () => {
+      const opener = { postMessage: vi.fn() } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(EVIL_ORIGIN, { type: 'services:entry', source: opener });
+      receiveChannelMessage(EVIL_ORIGIN, { type: 'services:sync-reply', source: opener });
+      receiveChannelMessage(EVIL_ORIGIN, { type: 'services:entry', source: null });
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('does not frame'));
+    });
+
+    // A manager whose address has `?refId=` says so in each message; the preview's services would
+    // then take it for a composed Storybook and ignore it.
+    it('names no composed Storybook from what its manager says', () => {
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      messageListener(
+        new MessageEvent('message', {
+          data: { key: KEY, refId: 'design-system', event: { type: 'someEvent', args: [] } },
+          origin: OWN_ORIGIN,
+          source: framer,
+        })
+      );
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.not.objectContaining({ refId: expect.anything() })
+      );
+    });
+
+    it('accepts no channel message while nothing frames it', () => {
+      vi.stubGlobal('parent', globalThis.self);
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(OWN_ORIGIN, { source: globalThis.self });
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    // A docs page hears a story it draws in a frame of its own (`inline: false`), as the story's
+    // `useArgs` updates its args there.
+    it('accepts a channel message from a frame of its own on its own origin', () => {
+      const child = { parent: globalThis.self } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(OWN_ORIGIN, { type: 'updateStoryArgs', source: child });
+
+      expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'updateStoryArgs' }));
+    });
+
+    it('drops a channel message from a frame of its own on an opaque origin', () => {
+      vi.stubGlobal('location', { ...globalThis.location, origin: 'null' });
+      const child = { parent: globalThis.self } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage('null', { type: 'services:entry', source: child });
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('drops a channel message from a frame of its own that went to another origin', () => {
+      const child = { parent: globalThis.self } as unknown as Window;
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(EVIL_ORIGIN, { type: 'services:entry', source: child });
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('accepts a channel message from any window when insecureIframeMessaging is enabled', () => {
+      vi.stubGlobal('INSECURE_IFRAME_MESSAGING', true);
+      createTransport('preview', { configType: 'PRODUCTION' });
+
+      receiveChannelMessage(EVIL_ORIGIN, { source: null });
+
+      expect(handler).toHaveBeenCalledTimes(1);
     });
 
     it('sends to the parent window with "*", whatever the referrer', () => {
@@ -215,9 +308,11 @@ describe('PostMessageTransport origin validation', () => {
     // event source once the sender passes the frame check.
     const registerStorybookIframe = (
       attribute = 'data-is-storybook',
-      src = `${OWN_ORIGIN}/iframe.html`
+      src = `${OWN_ORIGIN}/iframe.html`,
+      id = 'storybook-preview-iframe'
     ) => {
       const iframe = document.createElement('iframe');
+      iframe.id = id;
       iframe.setAttribute(attribute, 'true');
       iframe.setAttribute('src', src);
       const contentWindow = {} as Window;
@@ -242,6 +337,45 @@ describe('PostMessageTransport origin validation', () => {
 
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'someEvent' }));
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('names a composed Storybook by its frame, whatever its message says', () => {
+      const contentWindow = registerStorybookIframe(
+        'data-is-storybook',
+        'https://ref.example.com/iframe.html?refId=design-system',
+        'storybook-ref-design-system'
+      );
+      createTransport('manager', { configType: 'PRODUCTION' });
+
+      receiveFrom(contentWindow, 'https://ref.example.com', {
+        key: KEY,
+        event: { type: 'services:entry', args: [] },
+      });
+      receiveFrom(contentWindow, 'https://ref.example.com', {
+        key: KEY,
+        refId: 'another',
+        event: { type: 'services:entry', args: [], refId: 'another' },
+      });
+
+      expect(handler.mock.calls.map(([event]) => (event as { refId?: string }).refId)).toEqual([
+        'design-system',
+        'design-system',
+      ]);
+    });
+
+    it('names no composed Storybook for its own preview, whatever its message says', () => {
+      const contentWindow = registerStorybookIframe();
+      createTransport('manager');
+
+      receiveFrom(contentWindow, OWN_ORIGIN, {
+        key: KEY,
+        refId: 'design-system',
+        event: { type: 'someEvent', args: [], refId: 'design-system' },
+      });
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.not.objectContaining({ refId: expect.anything() })
+      );
     });
 
     it('drops and warns on a channel message from a registered iframe on an unexpected origin', () => {
@@ -270,13 +404,62 @@ describe('PostMessageTransport origin validation', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('accepts a channel message from a registered iframe on another origin in a built Storybook', () => {
-      const contentWindow = registerStorybookIframe();
+    it('accepts a channel message from a ref iframe on another origin in a built Storybook', () => {
+      const contentWindow = registerStorybookIframe(
+        'data-is-storybook',
+        'https://ref.example.com/iframe.html',
+        'storybook-ref-design-system'
+      );
       createTransport('manager', { configType: 'PRODUCTION' });
 
       receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
 
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'someEvent' }));
+    });
+
+    it('drops a channel message from a ref iframe on another origin in dev mode', () => {
+      const contentWindow = registerStorybookIframe(
+        'data-is-storybook',
+        'https://ref.example.com/iframe.html',
+        'storybook-ref-design-system'
+      );
+      createTransport('manager');
+
+      receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(EVIL_ORIGIN));
+    });
+
+    // A browser resolves `src` against a `<base>` too, which the attribute alone does not show.
+    it('holds a preview iframe to the origin of its src as the browser resolved it', () => {
+      const contentWindow = registerStorybookIframe('data-is-storybook', 'iframe.html');
+      const [iframe] = Array.from(document.querySelectorAll('iframe'));
+      Object.defineProperty(iframe, 'src', {
+        value: 'https://ref.example.com/storybook/iframe.html',
+      });
+      createTransport('manager', { configType: 'PRODUCTION' });
+
+      receiveFrom(contentWindow, OWN_ORIGIN, { key: KEY, event: { type: 'fromOwn', args: [] } });
+      receiveFrom(contentWindow, 'https://ref.example.com', {
+        key: KEY,
+        event: { type: 'fromBase', args: [] },
+      });
+
+      expect(handler.mock.calls.map(([event]) => (event as { type: string }).type)).toEqual([
+        'fromBase',
+      ]);
+    });
+
+    // Story code can take the preview's frame to any page, which could then speak for the preview.
+    it('drops a channel message from its preview iframe on another origin in a built Storybook', () => {
+      const contentWindow = registerStorybookIframe();
+      createTransport('manager', { configType: 'PRODUCTION' });
+
+      receiveFrom(contentWindow, EVIL_ORIGIN, { key: KEY, event: { type: 'someEvent', args: [] } });
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(EVIL_ORIGIN));
     });
 
     it('drops and warns once on a channel message whose source is not a registered iframe', () => {
@@ -392,25 +575,29 @@ describe('PostMessageTransport origin validation', () => {
       expect(postMessage).toHaveBeenCalledWith(expect.any(String), 'https://ref.example.com');
     });
 
-    it('sends to a preview iframe with "*" in a built Storybook', () => {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('data-is-storybook', 'true');
-      iframe.setAttribute('data-is-loaded', 'true');
-      iframe.id = 'storybook-preview-iframe';
-      iframe.setAttribute('src', 'https://ref.example.com/iframe.html');
-      const postMessage = vi.fn();
-      Object.defineProperty(iframe, 'contentWindow', { value: { postMessage } });
-      vi.spyOn(document, 'querySelectorAll').mockReturnValue([iframe] as unknown as ReturnType<
-        typeof document.querySelectorAll
-      >);
+    it('sends to its own preview iframe with its origin, and to a ref with "*", in a built Storybook', () => {
+      const frame = (id: string) => {
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('data-is-storybook', 'true');
+        iframe.setAttribute('data-is-loaded', 'true');
+        iframe.id = id;
+        iframe.setAttribute('src', 'https://ref.example.com/iframe.html');
+        const postMessage = vi.fn();
+        Object.defineProperty(iframe, 'contentWindow', { value: { postMessage } });
+        return { iframe, postMessage };
+      };
+      const own = frame('storybook-preview-iframe');
+      const ref = frame('storybook-ref-design-system');
+      vi.spyOn(document, 'querySelectorAll').mockReturnValue([
+        own.iframe,
+        ref.iframe,
+      ] as unknown as ReturnType<typeof document.querySelectorAll>);
 
       const transport = createTransport('manager', { configType: 'PRODUCTION' });
-      transport.send(
-        { type: 'someEvent', args: [], from: 'manager' },
-        { target: 'storybook-preview-iframe' }
-      );
+      transport.send({ type: 'someEvent', args: [], from: 'manager' });
 
-      expect(postMessage).toHaveBeenCalledWith(expect.any(String), '*');
+      expect(own.postMessage).toHaveBeenCalledWith(expect.any(String), 'https://ref.example.com');
+      expect(ref.postMessage).toHaveBeenCalledWith(expect.any(String), '*');
     });
 
     it('sends to a preview iframe with "*" when insecureIframeMessaging is enabled', () => {

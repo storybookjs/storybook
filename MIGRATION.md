@@ -1,5 +1,7 @@
 <h1>Migration</h1>
 
+- [From version 11.0.x to 11.1.0](#from-version-110x-to-1110)
+  - [A preview only hears the window that frames it](#a-preview-only-hears-the-window-that-frames-it)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -650,6 +652,28 @@
   - [Webpack upgrade](#webpack-upgrade)
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
+
+## From version 11.0.x to 11.1.0
+
+### A preview only hears the window that frames it
+
+Who may speak on the channel between the manager and its preview is narrower now, in `storybook dev` and in a built Storybook alike:
+
+- A preview only accepts channel messages from the window that frames it (the manager, or a page that composes or embeds it) and from its own iframes on its own origin (not an opaque origin such as `file://`), such as a docs story with `inline: false`.
+- The manager talks with its own preview iframe, both ways, only on the origin of that iframe's `src`. A composed Storybook's iframe keeps any origin in a built Storybook.
+- The manager knows a composed Storybook by the iframe its messages come from, not by the `refId` they carry.
+- The host's services take no state from a composed Storybook and answer none of its sync requests: a composed Storybook's `services:*` messages are its own.
+
+These cases stop working:
+
+- **Tooling that posts `storybook-channel` messages to a preview from a window that does not frame it**, for example a page that opened a top-level `iframe.html` with `window.open`, or a script that posts to the preview's own window with `window.postMessage`. Nothing frames a top-level preview, and a preview's own window is not its parent, so it takes neither message. Emit on `window.__STORYBOOK_ADDONS_CHANNEL__` from inside the preview's page instead (as test runners can with `page.evaluate`), or frame `iframe.html` and post from the framing page.
+- **A page that posts into the preview of a Storybook it embeds whole**, for example to sync a theme with `UPDATE_GLOBALS`, or any other window that is neither the preview's parent nor one of its own frames. The preview's parent is then the manager, not that page. To start the embedded Storybook with given globals, put them in its address (`&globals=theme:dark`); this applies when the page loads, not later. To change them while it runs, embed `iframe.html` directly and post from that page.
+- **A built Storybook embedded in a sandbox without `allow-same-origin`.** Its pages are on an opaque origin, so the manager and its preview no longer hear each other at all. Add `allow-same-origin` to the sandbox.
+- **A built Storybook whose `iframe.html` redirects to another origin** while the manager stays on its own. Serve `iframe.html` from the manager's origin, or open the manager on the origin that serves `iframe.html`.
+
+A page can still frame your Storybook and post to the window it frames. The control against a framing page is on the host: send a `Content-Security-Policy` with `frame-ancestors` that lists the pages allowed to embed your Storybook.
+
+`security.insecureIframeMessaging` takes messages from any window again, as before.
 
 ## From version 10.x to 11.0.0
 

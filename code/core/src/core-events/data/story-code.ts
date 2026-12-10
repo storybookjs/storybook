@@ -7,8 +7,11 @@ export interface StoryCodePayload {
   storyId: string;
 }
 
-/** What a preview says of code typed for a story that does not compile. */
-export const STORY_CODE_DOES_NOT_COMPILE = 'This does not compile.';
+/**
+ * Why typed code does not draw its story: it does not compile, on `line` of the code where its
+ * renderer knows which, counted from 1, or drawing it threw `message`. The editor says it in words.
+ */
+export type StoryCodeError = { compiles: false; line?: number } | { message: string };
 
 /** What a preview says of the code of one of its stories. */
 export interface StoryCodeState {
@@ -19,7 +22,7 @@ export interface StoryCodeState {
    */
   code?: string;
   /** Why `code` does not draw the story, which is then drawn as it last was. */
-  error?: { message: string };
+  error?: StoryCodeError;
   /** The story's code cannot be edited. Absent when it can. */
   readOnly?: true;
   /**

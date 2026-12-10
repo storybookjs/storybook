@@ -6,7 +6,6 @@ import type { ArgsStoryFn, RenderFromCode } from 'storybook/internal/types';
 import { isMockFunction } from 'storybook/test';
 import { transform } from 'sucrase';
 
-import { typedRenders } from './renderToCanvas.tsx';
 import type { ReactRenderer } from './types.ts';
 
 // A spy that typed code gives a prop, `onClick={fn()}`, is named after the prop, as the spy of an
@@ -25,7 +24,7 @@ const createElement = (
 };
 const typedReact = { createElement, Fragment: React.Fragment };
 
-export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onError }) => {
+export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope }) => {
   let compiled;
   try {
     // The code is on lines of its own: it may end in a comment, and its columns stay its own.
@@ -54,10 +53,7 @@ export const renderFromCode: RenderFromCode<ReactRenderer> = (code, { scope, onE
   // A typed function is called as the story's own render is, by the story function, whose hooks
   // it calls: React keeps their state where it calls the same ones. Anything else is what the
   // story draws.
-  const render: ArgsStoryFn<ReactRenderer> =
-    typeof value === 'function'
-      ? (args, context) => (value as ArgsStoryFn<ReactRenderer>)(args, context)
-      : () => value as ReactRenderer['storyResult'];
-  typedRenders.set(render, onError);
-  return render;
+  return typeof value === 'function'
+    ? (args, context) => (value as ArgsStoryFn<ReactRenderer>)(args, context)
+    : () => value as ReactRenderer['storyResult'];
 };

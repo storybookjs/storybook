@@ -70,6 +70,7 @@ const buildStore = (overrides: Partial<StoryStore<Renderer>> = {}): StoryStore<R
     }),
     addCleanupCallbacks: vi.fn(),
     cleanupStory: vi.fn(),
+    getRenderFromCode: vi.fn(),
     ...overrides,
   }) as any;
 

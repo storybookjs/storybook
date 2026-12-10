@@ -1080,7 +1080,7 @@ export const TypedCodeWithAnError: Story = {
   decorators: withFramedPreview,
   beforeEach: previewSays({
     code: '<Button variant= />',
-    error: { message: 'This does not compile.' },
+    error: { compiles: false },
   }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('This does not compile.');

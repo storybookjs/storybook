@@ -129,7 +129,7 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
         onCaret,
         components,
         onReset: edited ? reset : undefined,
-        error: said?.error?.message,
+        error: said?.error,
         // The primary story's code has the controls right under it.
         collapsible: Boolean(props.story?.__primary),
       }}

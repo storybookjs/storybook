@@ -66,7 +66,8 @@ export const runStorybookInstallPrecheck = async (
   }
 };
 
-type DependencyTree = Record<string, { version: string; dependencies?: DependencyTree }>;
+// npm lists a package it cannot find (`missing`) without a version.
+type DependencyTree = Record<string, { version?: string; dependencies?: DependencyTree }>;
 
 // Breadth-first, so the version a project depends on comes before those its dependencies bring in.
 export const findInstallationsInDependencyTree = (
@@ -78,7 +79,11 @@ export const findInstallationsInDependencyTree = (
   let level = Object.entries(tree);
   while (level.length > 0) {
     for (const [name, { version }] of level) {
-      if (regexes.some((regex) => regex.test(name)) && !versions[name]?.includes(version)) {
+      if (
+        typeof version === 'string' &&
+        regexes.some((regex) => regex.test(name)) &&
+        !versions[name]?.includes(version)
+      ) {
         (versions[name] ??= []).push(version);
       }
     }

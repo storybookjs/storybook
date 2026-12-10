@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -391,6 +392,16 @@ export interface TypescriptOptions {
    * @default 'typescript'
    */
   docgenSpecifier?: string;
+
+  /**
+   * The tsconfig that docgen uses for every file, in place of the closest `tsconfig.json`. A path,
+   * absolute or relative to the config directory. A file that the tsconfig and its project
+   * references do not list joins its program. Use it to give docgen a smaller program than the
+   * app's, for example one that includes only the components and their stories. Only server-side
+   * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
+   * `framework.options.docgen.tsconfig`.
+   */
+  docgenTsconfig?: string;
 }
 
 export type Preset =
@@ -516,6 +527,7 @@ export interface ComponentsManifest {
       | 'compodoc'
       | 'custom-elements-manifest'
       | 'svelte2tsx'
+      | 'solid-component-meta'
       | 'astro-docgen';
     durationMs: number;
   };

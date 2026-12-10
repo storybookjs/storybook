@@ -20,7 +20,7 @@ import PropSlotNameCollision from './PropSlotNameCollision.vue';
 </script>
 
 <template>
-  <PropSlotNameCollision⟦attr icon ~" "⟫ icon="pi pi-check"⟧⟦props * except=["icon","default"] ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision"⟫ />⟧
+  <PropSlotNameCollision⟦attr icon ~" "⟫ icon="pi pi-check"⟧⟦props * except=["icon","default"] separator=" " ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="PropSlotNameCollision" closing=" />"⟫ />⟧
 </template>",
     },
   },

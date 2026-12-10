@@ -1,4 +1,5 @@
 import type { DocgenPropType } from 'storybook/internal/docs-tools';
+import { joinEnumMembers } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -6,11 +7,18 @@ import type {
   StrictArgTypes,
 } from 'storybook/internal/types';
 
-import { type DocgenResult, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  type DocgenResult,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
 
-import { buildComponentDocgenFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
+import {
+  buildComponentDocgenFromResolved,
+  describeComponent,
+} from '../componentManifest/buildReactComponentDocgen.ts';
 import {
   type ComponentMetaManager,
   isExtractable,
@@ -26,6 +34,7 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
+  resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
@@ -87,6 +96,11 @@ export function extractArgTypesFromComponentMeta(
     const table = argTypes?.[name]?.table;
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
+    }
+    const members = prop.type.value?.map((member) => member.value) ?? [];
+    // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
+    if (members.includes('true') && members.includes('false') && table) {
+      table.type = { ...table.type, summary: joinEnumMembers(members) };
     }
   }
   return argTypes;
@@ -200,12 +214,34 @@ export async function buildDocgenPayloads(
   return extractEach(inputs, (input) => buildDocgenPayload(input, { ...context, batchFiles }));
 }
 
+// The part of `buildDocgenPayload` that comes from source, which needs no type checker.
+export async function buildBasicDocgen(
+  input: DocgenProviderInput,
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
+): Promise<DocgenPayload | undefined> {
+  const storyFilePath = getStoryImportPathFromEntry(input.entry);
+  if (!storyFilePath) {
+    return undefined;
+  }
+  const resolved = await resolvePrimaryComponent({
+    storyPath: resolveStoryPath(storyFilePath, context),
+    title: input.entry.title,
+  }).catch(() => undefined);
+  return (
+    resolved && {
+      id: getComponentIdFromEntry(input.entry),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, ...resolved }),
+    }
+  );
+}
+
 /**
  * Build a {@link DocgenPayload} for the component found in one CSF story file.
  *
  * Uses {@link resolveStoryFileComponents} and {@link buildComponentDocgenFromResolved} for
- * shared field shaping, runs RCM `batchExtract`, then returns component docgen without story
- * snippets (those live in `core/story-docs`).
+ * shared field shaping, runs RCM `batchExtract` for the props, then returns component docgen
+ * without story snippets (those live in `core/story-docs`).
  *
  * Returns `undefined` when the story file cannot be read or parsed — the docgen-service provider
  * chain treats undefined as "no docgen here, fall through to the next provider". Resolution errors

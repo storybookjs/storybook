@@ -116,7 +116,9 @@ For example, in Next.js, this would be your `pages/profile.js` component.
 
 #### Mocking global containers in Storybook
 
-If you’ve set up `GlobalContainerContext`, you’ll need to set up a decorator within Storybook’s `preview.js` to provide context to all stories. For example:
+If you’ve set up `GlobalContainerContext`, you’ll need to set up a decorator within Storybook’s `preview.js` to provide context to all stories.
+
+With CSF 4, story files import your preview file, so the preview can't borrow a mock from a story: that would be a circular import. Export the mock from its own module instead. For example:
 
 <CodeSnippets path="mock-context-container-global.md" />
 

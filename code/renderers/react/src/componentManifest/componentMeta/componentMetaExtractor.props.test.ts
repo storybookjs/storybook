@@ -353,6 +353,85 @@ describe('prop extraction', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'optional string literals',
+        input: `size?: 'sm' | 'md' | 'lg' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | "lg" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'required string literals',
+        input: `size: 'sm' | 'md' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'number literals',
+        input: `columns?: 1 | 2 | null`,
+        expected: {
+          name: 'enum',
+          raw: '1 | 2 | null',
+          value: [{ value: '1' }, { value: '2' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'optional booleans',
+        input: `active?: boolean | null`,
+        expected: {
+          name: 'enum',
+          raw: 'boolean | null',
+          value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'a single boolean literal',
+        input: `active?: true | null`,
+        expected: { name: 'true | null | undefined' },
+      },
+      {
+        name: 'an array of string literals',
+        input: `sizes?: ('a' | 'b' | null)[]`,
+        expected: {
+          name: '("a" | "b" | null)[]',
+          element: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+      {
+        name: 'an array of booleans',
+        input: `flags?: (boolean | null)[]`,
+        expected: { name: '(boolean | null)[]', element: { name: 'boolean' } },
+      },
+      {
+        name: 'a lone null with a string',
+        input: `value?: string | null`,
+        expected: { name: 'string | null | undefined' },
+      },
+    ])('extracts a union of $name and null', async ({ input, expected }) => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          interface Props { ${input} }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(Object.values(entry.component?.reactComponentMeta?.props ?? {})[0]?.type).toEqual(
+        expected
+      );
+    });
+
     it('extracts number literal union as enum', async () => {
       const entry = await extract(
         'Grid',
@@ -798,6 +877,33 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
+    it('counts two interfaces with the same name in different packages separately', async () => {
+      // Ant Design's `TableProps` extends the `TableProps` of the `@rc-component/table` it wraps.
+      const props = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+      const entry = await extractFromStory(
+        {
+          'node_modules/wrapped-table/index.d.ts': `export interface TableProps { ${props('wrapped', 20)} }`,
+          'node_modules/ui-library/index.d.ts': dedent`
+            import type { TableProps as WrappedTableProps } from 'wrapped-table';
+            export interface TableProps extends WrappedTableProps { ${props('own', 20)} }
+          `,
+          'sameName/Table.tsx': dedent`
+            import type { TableProps } from 'ui-library';
+            export const Table = (props: TableProps) => <table />;
+          `,
+          'sameName/Table.stories.tsx': dedent`
+            import { Table } from './Table';
+            export default { component: Table };
+            export const Primary = {};
+          `,
+        },
+        'sameName/Table.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',
@@ -967,22 +1073,6 @@ describe('prop extraction', () => {
           label: { description: 'The button label text' },
           primary: { description: 'Whether the button is in primary style' },
         },
-      });
-    });
-
-    it('extracts component-level description', async () => {
-      const entry = await extract(
-        'Button',
-        dedent`
-          import React from 'react';
-          interface Props { label: string }
-          /** Primary UI component for user interaction */
-          export const Button = (props: Props) => <button />;
-        `
-      );
-
-      expect(entry.component?.reactComponentMeta).toMatchObject({
-        description: 'Primary UI component for user interaction',
       });
     });
   });

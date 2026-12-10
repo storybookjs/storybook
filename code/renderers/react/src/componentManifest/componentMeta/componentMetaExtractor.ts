@@ -23,8 +23,6 @@
  */
 import type ts from 'typescript';
 
-import { extractComponentJsDocInfo } from 'storybook/internal/component-meta';
-
 import type { ComponentRef, ResolvedComponentTarget } from '../types.ts';
 import { groupByToMap } from '../utils.ts';
 import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-meta-typescript';
@@ -60,8 +58,6 @@ export interface ComponentDoc {
   displayName?: string;
   exportName: string;
   filePath: string;
-  description: string;
-  jsDocTags?: Record<string, string[]>;
   props: Record<string, PropItem>;
 }
 
@@ -625,27 +621,27 @@ function getPropSourceFile(prop: ts.Symbol): string | undefined {
   return declarations[0].getSourceFile().fileName;
 }
 
-function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
-    return undefined;
-  }
-
+function getParentDeclaration(
+  typescript: DocgenTypeScript,
+  prop: ts.Symbol
+): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
   // Walk up the AST from the property's parent to find the enclosing named type.
   // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
   // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = declarations[0].parent;
+  let node: ts.Node | undefined = prop.getDeclarations()?.[0]?.parent;
   while (node) {
     if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-      return {
-        name: node.name.getText(),
-        fileName: node.getSourceFile().fileName,
-      };
+      return node;
     }
     node = node.parent;
   }
 
   return undefined;
+}
+
+function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
+  const parent = getParentDeclaration(typescript, prop);
+  return parent && { name: parent.name.getText(), fileName: parent.getSourceFile().fileName };
 }
 
 function getAllDeclarationParents(
@@ -765,7 +761,8 @@ function serializeType(
   type: ts.Type,
   isRequired: boolean,
   depth = 0,
-  declaredTypeNode?: ts.TypeNode
+  declaredTypeNode?: ts.TypeNode,
+  offerNull = true
 ): PropItemType {
   if (depth > MAX_SERIALIZATION_DEPTH) {
     return { name: checker.typeToString(type) };
@@ -785,8 +782,21 @@ function serializeType(
     const booleanLiterals = nonUndefinedTypes.filter(
       (t) => t.getFlags() & typescript.TypeFlags.BooleanLiteral
     );
-    if (booleanLiterals.length === 2 && booleanLiterals.length === nonUndefinedTypes.length) {
+    const nonNullishTypes = nonUndefinedTypes.filter(
+      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
+    );
+    const withNull = offerNull && nonNullishTypes.length < nonUndefinedTypes.length;
+    const isBoolean = booleanLiterals.length === 2 && nonNullishTypes.length === 2;
+    if (isBoolean && !withNull) {
       return { name: 'boolean' };
+    }
+    // A switch cannot reach `null`, so a nullable boolean offers all three values.
+    if (isBoolean) {
+      return {
+        name: 'enum',
+        raw: 'boolean | null',
+        value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+      };
     }
 
     // TypeScript orders union members by when its checker first met each type, which depends on
@@ -805,14 +815,16 @@ function serializeType(
           compareNumericOrByCodeUnit(a.value, b.value)
       );
 
-    if (literalMembers.length > 0 && literalMembers.length === nonUndefinedTypes.length) {
+    // `null` is offered last, as it is usually declared, whatever order the checker met it in.
+    if (literalMembers.length > 0 && literalMembers.length === nonNullishTypes.length) {
       const rawParts = literalMembers.map((m) => checker.typeToString(m));
+      const nullParts = withNull ? ['null'] : [];
       return {
         name: 'enum',
-        raw: rawParts.join(' | '),
-        value: literalMembers.map((m) => ({
-          value: JSON.stringify(m.value),
-        })),
+        raw: [...rawParts, ...nullParts].join(' | '),
+        value: [...literalMembers.map((m) => JSON.stringify(m.value)), ...nullParts].map(
+          (value) => ({ value })
+        ),
       };
     }
 
@@ -835,9 +847,6 @@ function serializeType(
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element
     // type so the args table can offer the array control.
-    const nonNullishTypes = nonUndefinedTypes.filter(
-      (t) => !(t.getFlags() & typescript.TypeFlags.Null)
-    );
     if (nonNullishTypes.length === 1 && isArrayType(nonNullishTypes[0])) {
       return {
         name: checker.typeToString(type),
@@ -848,7 +857,15 @@ function serializeType(
 
   const constraint = type.getConstraint?.();
   if (constraint && constraint !== type) {
-    return serializeType(typescript, checker, constraint, isRequired, depth + 1);
+    return serializeType(
+      typescript,
+      checker,
+      constraint,
+      isRequired,
+      depth + 1,
+      undefined,
+      offerNull
+    );
   }
 
   return serializeLeaf(typescript, checker, type, depth);
@@ -878,7 +895,8 @@ function serializeElement(
   depth: number
 ): PropItemType {
   const [element] = checker.getTypeArguments(arrayType);
-  return serializeType(typescript, checker, element, true, depth + 1);
+  // A multi-select cannot hold `null`, so an element offers only its literals.
+  return serializeType(typescript, checker, element, true, depth + 1, undefined, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -1479,6 +1497,7 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
  */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
   properties: ts.Symbol[]
 ): Set<string> {
   const bulkCandidates = properties.flatMap((prop) => {
@@ -1487,12 +1506,14 @@ function getBulkSourceExclusions(
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it extends is counted alongside the file.
-    return [{ prop, source, parent: getParentType(typescript, prop)?.name }];
+    // prop in its own file, so the interface it augments is counted alongside the file. The symbol
+    // identifies that interface: two packages can each declare one with the same name.
+    const parent = getParentDeclaration(typescript, prop);
+    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });
 
-  const countBy = (keys: (string | undefined)[]) => {
-    const counts = new Map<string, number>();
+  const countBy = <Key>(keys: (Key | undefined)[]) => {
+    const counts = new Map<Key, number>();
     for (const key of keys) {
       if (key) {
         counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -1502,7 +1523,7 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const isBulk = (counts: Map<string, number>, key: string | undefined) =>
+  const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
   return new Set(
@@ -1655,7 +1676,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const excluded = getBulkSourceExclusions(typescript, allProperties);
+  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);
@@ -1721,30 +1742,10 @@ export function serializeComponentDoc(
     }) ??
     displayNameOverride;
 
-  const resolvedJsDocInfo = extractComponentJsDocInfo(typescript, checker, resolved);
-  const description = resolvedJsDocInfo.description;
-  const selectedJsDocTags = resolvedJsDocInfo.jsDocTags;
-  const exportResolved =
-    exportSymbol && exportSymbol !== resolved
-      ? resolveAliasedSymbol(typescript, checker, exportSymbol)
-      : undefined;
-  const exportJsDocTags = exportResolved
-    ? extractComponentJsDocInfo(typescript, checker, exportResolved).jsDocTags
-    : undefined;
-  const jsDocTags =
-    selectedJsDocTags?.import || !exportJsDocTags?.import
-      ? selectedJsDocTags
-      : {
-          ...(selectedJsDocTags ?? {}),
-          import: exportJsDocTags.import,
-        };
-
   return {
     displayName,
     exportName,
     filePath,
-    description,
-    jsDocTags,
     props,
   };
 }

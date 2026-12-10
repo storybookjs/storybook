@@ -288,6 +288,32 @@ stages:
 
 </details>
 
+<details>
+<summary>Buddy.Works</summary>
+
+Create a file in the root of your repo, `buddy.yml`:
+
+```yaml title="buddy.yml"
+- pipeline: ui-tests
+  name: UI Tests
+  events:
+    - type: PUSH
+      refs:
+        - refs/heads/main
+  actions:
+    - action: Run Storybook tests
+      type: BUILD
+      # Make sure to grab the latest version of the Playwright image
+      # https://playwright.dev/docs/docker#pull-the-image
+      docker_image_name: mcr.microsoft.com/playwright
+      docker_image_tag: v1.58.2-noble
+      commands: |-
+        npm ci
+        npm run test-storybook
+```
+
+</details>
+
 <Callout variant="info">
 
 Storybook Test uses Playwright to render your stories by default. For the fastest experience, you should use [a machine image that has Playwright already installed](https://playwright.dev/docs/docker#pull-the-image) (as in most of the snippets above).

@@ -7,7 +7,6 @@ import { logger } from 'storybook/internal/node-logger';
 import type { Options, PresetProperty, StorybookConfigRaw } from 'storybook/internal/types';
 
 import { resolvePackageDir } from '../../../core/src/shared/utils/module';
-import { vite as csfPluginVite, webpack as csfPluginWebpack } from './csf-plugin/index.ts';
 import type { CompileOptions } from './compiler';
 import { registerMdxService } from './mdx-service/server.ts';
 
@@ -41,6 +40,7 @@ async function webpack(webpackConfig: any = {}, options: DocsOptions) {
   const { csfPluginOptions = {}, mdxPluginOptions = {} } = options;
 
   const enrichCsf = await options.presets.apply('experimental_enrichCsf');
+  const { webpack: csfPluginWebpack } = await import('./csf-plugin/index.ts');
 
   const rehypeSlug = (await import('rehype-slug')).default;
   const rehypeExternalLinks = (await import('rehype-external-links')).default;
@@ -158,6 +158,7 @@ export const viteFinal = async (config: any, options: DocsOptions) => {
   const { csfPluginOptions = {} } = options;
 
   const { mdxPlugin } = await import('./mdx-plugin');
+  const { vite: csfPluginVite } = await import('./csf-plugin/index.ts');
   const enrichCsf = await options.presets.apply('experimental_enrichCsf');
 
   // Use the resolvedReact preset to alias react and react-dom to either the users version or the version shipped with addon-docs

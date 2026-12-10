@@ -97,6 +97,10 @@ describe('buildDocgenPayload', () => {
       const meta = payload!.reactComponentMeta as ComponentDoc | undefined;
       expect(Object.keys(meta?.props ?? {}).sort()).toEqual(['disabled', 'label']);
       expect(meta?.props.label.required).toBe(true);
+      // Docgen payloads must stay portable: no absolute paths from the build machine.
+      expect(path.isAbsolute(meta?.filePath ?? '')).toBe(false);
+      expect(path.isAbsolute(meta?.props.label.parent?.fileName ?? '')).toBe(false);
+      expect(meta?.props.label.declarations?.every((d) => !path.isAbsolute(d.fileName))).toBe(true);
       expect(payload!.argTypes?.label).toMatchObject({
         name: 'label',
         type: { name: 'string', required: true },
@@ -259,6 +263,30 @@ describe('buildDocgenPayload', () => {
       },
     },
     {
+      name: '"sm" | "md" | null',
+      input: {
+        name: 'enum',
+        raw: '"sm" | "md" | null',
+        value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+      },
+      expected: {
+        type: { name: 'enum', raw: '"sm" | "md" | null', value: ['sm', 'md', null] },
+        summary: '"sm" | "md" | null',
+      },
+    },
+    {
+      name: 'boolean | null',
+      input: {
+        name: 'enum',
+        raw: 'boolean | null',
+        value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+      },
+      expected: {
+        type: { name: 'enum', raw: 'boolean | null', value: [true, false, null] },
+        summary: 'boolean | null',
+      },
+    },
+    {
       name: '[string, number]',
       input: { name: '[string, number]' },
       expected: { type: { name: 'other', value: '[string, number]' }, summary: '[string, number]' },
@@ -267,7 +295,6 @@ describe('buildDocgenPayload', () => {
     const argType = extractArgTypesFromComponentMeta({
       exportName: 'List',
       filePath: '/List.tsx',
-      description: '',
       props: {
         items: { name: 'items', required: false, description: '', defaultValue: null, type: input },
       },

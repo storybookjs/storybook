@@ -285,6 +285,12 @@ const patternParts = (pattern: Node, ids: E.BindingIdentifier[], expressions: No
   }
 };
 
+export const patternIdentifiers = (pattern: Node): E.BindingIdentifier[] => {
+  const ids: E.BindingIdentifier[] = [];
+  patternParts(pattern, ids, []);
+  return ids;
+};
+
 const declarationStatements = (node: Node): Node[] => {
   switch (node.type) {
     case 'Program':
@@ -346,9 +352,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
     const kind: BindingKind =
       declaration.kind === 'var' ? 'var' : declaration.kind === 'const' ? 'const' : 'let';
     for (const declarator of declaration.declarations) {
-      const ids: E.BindingIdentifier[] = [];
-      patternParts(declarator.id, ids, []);
-      for (const id of ids) {
+      for (const id of patternIdentifiers(declarator.id)) {
         declare(scope, id, kind, declarator, declaration);
       }
     }
@@ -412,9 +416,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         declare(scope, fn.id, 'function', fn);
       }
       for (const param of fn.params) {
-        const ids: E.BindingIdentifier[] = [];
-        patternParts(param, ids, []);
-        for (const id of ids) {
+        for (const id of patternIdentifiers(param)) {
           declare(scope, id, 'param', param);
         }
       }
@@ -428,9 +430,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
     } else if (node.type === 'ClassExpression' && node.id) {
       declare(scope, node.id, 'class', node);
     } else if (node.type === 'CatchClause' && node.param) {
-      const ids: E.BindingIdentifier[] = [];
-      patternParts(node.param, ids, []);
-      for (const id of ids) {
+      for (const id of patternIdentifiers(node.param)) {
         declare(scope, id, 'param', node.param);
       }
     } else if (
@@ -814,11 +814,9 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
       const declaration = exported ? (statement.declaration as Node) : statement;
       const declared: string[] = [];
       if (declaration.type === 'VariableDeclaration' && exported) {
-        const ids: E.BindingIdentifier[] = [];
         for (const declarator of declaration.declarations) {
-          patternParts(declarator.id, ids, []);
+          declared.push(...patternIdentifiers(declarator.id).map((id) => id.name));
         }
-        declared.push(...ids.map((id) => id.name));
       } else if (
         TS_DECLARATIONS.has(declaration.type) ||
         (exported && EXPORTED_DECLARATIONS.has(declaration.type))

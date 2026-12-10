@@ -1,8 +1,3 @@
-import { isInNodeModules } from 'storybook/internal/common';
-import {
-  type ComponentJsDocInfo,
-  extractComponentJsDocInfo,
-} from 'storybook/internal/component-meta';
 import { logger } from 'storybook/internal/node-logger';
 
 import type * as ts from 'typescript';
@@ -32,16 +27,7 @@ export function extractComponent(
   const entry = pickEntry(typescript, fileMeta, sourceFile, names);
   if (entry) {
     debug(`${describe(entry)} from ${sourceFile.fileName}`);
-    return {
-      entry,
-      json: fileMeta,
-      context,
-      ...jsDocInfoField(
-        typescript,
-        checker,
-        findClassDeclaration(typescript, sourceFile, entry.name)
-      ),
-    };
+    return { entry, json: fileMeta, context };
   }
   const viaExports = extractViaModuleExports(
     typescript,
@@ -63,38 +49,6 @@ export function extractComponent(
   );
   return undefined;
 }
-
-// `node_modules` is the boundary: a dependency's sources do not change under a running dev server.
-export const importClosure = (
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  entry: ts.SourceFile
-): string[] => {
-  const closure = new Set<string>();
-  const queue: ts.SourceFile[] = [entry];
-  while (queue.length > 0) {
-    const file = queue.pop()!;
-    if (closure.has(file.fileName) || isInNodeModules(file.fileName)) {
-      continue;
-    }
-    closure.add(file.fileName);
-    for (const statement of file.statements) {
-      const specifier =
-        typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
-          ? statement.moduleSpecifier
-          : undefined;
-      if (!specifier) {
-        continue;
-      }
-      for (const declaration of checker.getSymbolAtLocation(specifier)?.declarations ?? []) {
-        if (typescript.isSourceFile(declaration)) {
-          queue.push(declaration);
-        }
-      }
-    }
-  }
-  return [...closure];
-};
 
 const pickEntry = (
   typescript: DocgenTypeScript,
@@ -155,12 +109,7 @@ const extractViaModuleExports = (
         : analyzeSourceFile(typescript, declarationFile, checker, targetContext);
     const entry = findRecord(targetMeta, declaration.name.text);
     if (entry) {
-      return {
-        entry,
-        json: targetMeta,
-        context: targetContext,
-        ...jsDocInfoField(typescript, checker, declaration),
-      };
+      return { entry, json: targetMeta, context: targetContext };
     }
   }
   return undefined;
@@ -192,26 +141,6 @@ const findRecord = (
   name: string | undefined
 ): AngularClassMeta | undefined =>
   name ? allRecords(fileMeta).find((record) => record.name === name) : undefined;
-
-function findClassDeclaration(
-  typescript: DocgenTypeScript,
-  sourceFile: ts.SourceFile,
-  name: string
-): ts.ClassDeclaration | undefined {
-  return sourceFile.statements.find(
-    (statement): statement is ts.ClassDeclaration =>
-      typescript.isClassDeclaration(statement) && statement.name?.text === name
-  );
-}
-
-function jsDocInfoField(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  declaration: ts.ClassDeclaration | undefined
-): { jsDocInfo?: ComponentJsDocInfo } {
-  const symbol = declaration?.name && checker.getSymbolAtLocation(declaration.name);
-  return symbol ? { jsDocInfo: extractComponentJsDocInfo(typescript, checker, symbol) } : {};
-}
 
 function findDefaultExportedClassName(
   typescript: DocgenTypeScript,

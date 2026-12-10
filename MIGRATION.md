@@ -671,6 +671,7 @@ A story's code no longer has a panel of its own. It stands in the Controls panel
 - With `features.docgenServer`, the code stands in the Controls panel of a project without `@storybook/addon-docs` too. The panel keeps the title "Controls", also for a story that has code and no controls.
 - Gone with the old UI: the "Show code", "Copy code" and "No code available" buttons of the bar under a story, with their `.docblock-code-toggle`, `.docblock-code-toggle--expanded` and `.docblock-code-toggle--disabled` classes. The code now has a copy button in its corner.
 - `storybook/internal/docs-tools` no longer exports `PANEL_ID` and `shouldWaitForServiceSnippet`.
+- The warning that 11.0 showed over a snippet that is an incomplete example is gone, and so is the `warning` prop of the `Source` component: such a snippet is shown without it. The `liveSnippet` query of the story-docs service still says why.
 
 ### The `Source` block follows the docs theme and no longer uses Prism
 

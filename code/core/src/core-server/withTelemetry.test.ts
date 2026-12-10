@@ -4,8 +4,8 @@ import { cache, isCI, loadAllPresets, loadMainConfig } from 'storybook/internal/
 import { prompt } from 'storybook/internal/node-logger';
 import {
   ErrorCollector,
+  getErrorHash,
   isTelemetryStateResolved,
-  oneWayHash,
   setTelemetryEnabled,
   telemetry,
 } from 'storybook/internal/telemetry';
@@ -553,7 +553,7 @@ describe('sendTelemetryError', () => {
     const mockError = new Error('Test error');
     const eventType: any = 'testEventType';
 
-    vi.mocked(oneWayHash).mockReturnValueOnce('some-hash');
+    vi.mocked(getErrorHash).mockReturnValueOnce('some-hash');
 
     await sendTelemetryError(mockError, eventType, options);
 

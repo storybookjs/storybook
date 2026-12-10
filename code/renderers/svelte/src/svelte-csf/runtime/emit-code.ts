@@ -1,9 +1,8 @@
-import { SNIPPET_RENDERED } from 'storybook/internal/docs-tools';
+import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 import { addons } from 'storybook/internal/preview-api';
 import type { StoryObj } from '@storybook/svelte';
 import { get } from 'es-toolkit/compat';
 
-import { skipSourceRender } from '../../docs/sourceDecorator.ts';
 import type { StoryContext } from '../types.ts';
 
 type Params = {
@@ -18,7 +17,12 @@ export const emitCode = (params: Params) => {
   if (globalThis.FEATURES?.docgenServer) return;
   const { storyContext } = params;
 
-  if (!storyContext.parameters.__svelteCsf?.rawCode || skipSourceRender(storyContext)) {
+  // A story's markup is its code whether or not it reads args, unless the story gives its own.
+  const source = storyContext.parameters.docs?.source;
+  if (
+    !storyContext.parameters.__svelteCsf?.rawCode ||
+    (source?.type !== SourceType.DYNAMIC && (source?.code || source?.type === SourceType.CODE))
+  ) {
     return;
   }
 

@@ -42,6 +42,8 @@ export abstract class ProgramBackedProject<
 > implements ComponentMetaProjectBase {
   protected abstract readonly service: ProgramProvider<Source>;
   protected abstract readonly files: ProjectFileTracker<Snapshot>;
+  /** The project's tsconfig; `undefined` for the inferred project. */
+  abstract readonly configFileName: string | undefined;
 
   /** Narrowed by renderers to their own parsed command line, which core must not name. */
   abstract getCommandLine(): ProjectCommandLine;
@@ -50,9 +52,15 @@ export abstract class ProgramBackedProject<
     this.service.dispose();
   }
 
-  // A file the program already holds, such as a component a story imports, does not become a root.
+  // In a configured project, a file the program already holds, such as a component a story imports,
+  // does not become a root. The inferred project is built from the files docgen asks for, so it takes
+  // them as they come: asking the program first would build it once per file.
   ensureFiles(fileNames: string[]): void {
-    this.files.ensureFiles(fileNames.filter((fileName) => !this.hasSourceFile(fileName)));
+    this.files.ensureFiles(
+      this.configFileName
+        ? fileNames.filter((fileName) => !this.hasSourceFile(fileName))
+        : fileNames
+    );
   }
 
   hasSourceFile(fileName: string): boolean {

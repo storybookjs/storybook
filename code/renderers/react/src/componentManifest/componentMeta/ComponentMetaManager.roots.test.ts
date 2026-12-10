@@ -123,6 +123,47 @@ describe('ComponentMetaManager program roots', () => {
     }
   );
 
+  it(
+    'builds the program once for a batch of stories that no tsconfig includes',
+    { timeout: 30_000 },
+    () => {
+      setup({
+        'tsconfig.json': undefined,
+        'src/Card.tsx': button.replaceAll('Button', 'Card'),
+        'src/Card.stories.tsx': `import { Card } from './Card'; export default { component: Card };`,
+      });
+      const entries = ['Button', 'Card'].map((name): StoryRef => ({
+        storyPath: paths[`src/${name}.stories.tsx`],
+        component: {
+          componentName: name,
+          importId: `./${name}`,
+          importName: name,
+          path: paths[`src/${name}.tsx`],
+          isPackage: false,
+        },
+      }));
+      // The language service of the compiler-API project; the native project has none.
+      const { service } = manager!.getProjectForFile(entries[0].storyPath) as unknown as {
+        service?: { getProgram(): unknown };
+      };
+      if (!service) {
+        return;
+      }
+      const programs = new Set<unknown>();
+      const getProgram = service.getProgram.bind(service);
+      service.getProgram = () => {
+        const program = getProgram();
+        programs.add(program);
+        return program;
+      };
+
+      manager!.batchExtract(entries);
+
+      expect(entries.map((entry) => !!entry.component?.reactComponentMeta)).toEqual([true, true]);
+      expect(programs.size).toBe(1);
+    }
+  );
+
   it('extracts a component that no story imports', { timeout: 30_000 }, () => {
     setup({ 'src/Button.stories.tsx': undefined });
 

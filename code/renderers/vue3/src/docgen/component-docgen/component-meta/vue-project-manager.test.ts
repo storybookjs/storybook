@@ -345,9 +345,9 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     return path.replace(/\\/g, '/');
   };
   const remove = (name: string) => rmSync(join(dir, name));
-  const propNames = (path: string) =>
+  const propNames = (path: string, story?: string) =>
     manager
-      .getCheckerForFile(path)
+      .getCheckerForFile(path, story)
       .getComponentMeta(path)
       .props.filter((prop) => !prop.global)
       .map((prop) => prop.name)
@@ -389,6 +389,25 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     write('shared/types.ts', edited);
 
     expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees an edit to a type file that only the story imports', () => {
+    const globals = (props: string) =>
+      `export {};\ndeclare global { interface ButtonProps { ${props} } }\n`;
+    write('shared/globals.ts', globals('label: string'));
+    const story = write(
+      'src/Button.stories.ts',
+      "import '../shared/globals';\nexport default {};\n"
+    );
+    const button = write(
+      'src/Button.vue',
+      '<script setup lang="ts">\ndefineProps<ButtonProps>();\n</script>\n<template><button /></template>\n'
+    );
+    expect(propNames(button, story)).toEqual(['label']);
+
+    write('shared/globals.ts', globals('label: string; size: string'));
+
+    expect(propNames(button, story)).toEqual(['label', 'size']);
   });
 
   it('sees a type file deleted, then created again after a docs request', () => {

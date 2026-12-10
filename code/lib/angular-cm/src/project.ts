@@ -11,8 +11,9 @@ import type * as ts from 'typescript';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
-  importClosure,
-  retryImportsOfCreatedFiles,
+  type RefreshHost,
+  createLanguageServiceRefreshHost,
+  refreshImports,
 } from '@storybook/component-meta-typescript';
 
 import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
@@ -34,7 +35,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
   protected readonly service: ts.LanguageService;
   protected readonly files: ProjectFileTracker<ts.IScriptSnapshot>;
   private readonly docgenTypeScript: DocgenTypeScript;
-  private readonly refusedImports = new Set<string>();
+  private readonly refreshHost: RefreshHost;
 
   constructor(
     private typescript: typeof ts,
@@ -79,77 +80,46 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       hasInvalidatedResolutions: (fileName) => this.files.hasInvalidatedResolutions(fileName),
     };
     this.service = typescript.createLanguageService(host, this.documentRegistry);
+    this.refreshHost = createLanguageServiceRefreshHost(
+      typescript,
+      this.service,
+      this.files,
+      () => this.commandLine.options
+    );
   }
 
   getCommandLine(): ts.ParsedCommandLine {
     return this.commandLine;
   }
 
-  extract(componentPath: string, names: ComponentNames): AngularComponentMetaResult | undefined {
+  /** `requestFiles` are the other files the request reads: the story that asks. */
+  extract(
+    componentPath: string,
+    names: ComponentNames,
+    requestFiles: string[] = []
+  ): AngularComponentMetaResult | undefined {
     const fileName = slash(componentPath);
 
     // Extractions can land inside the watcher's debounce window, or with no watcher at all.
     this.files.ensureFresh([fileName]);
-
-    let program = this.service.getProgram();
-    let sourceFile = program?.getSourceFile(fileName);
-    if (!sourceFile) {
+    if (!this.service.getProgram()?.getSourceFile(fileName)) {
       // Not in the root set: an inferred project, or a component outside the tsconfig's include.
       this.ensureFiles([fileName]);
-      program = this.service.getProgram();
-      sourceFile = program?.getSourceFile(fileName);
     }
+    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles]);
+
+    const program = this.service.getProgram();
+    const sourceFile = program?.getSourceFile(fileName);
     if (!program || !sourceFile) {
       this.debug(`${fileName} is in no TypeScript program, so nothing was extracted from it`);
       return undefined;
     }
-
-    // Sweeping every cached snapshot instead costs one stat per project file per component.
-    let closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
-    let changed = this.files.ensureFresh(closure);
-    // After the edits, retry imports that failed but find a file now. A created file can bring more
-    // files into reach, so look up to three times.
-    for (let pass = 0; pass < 3 && (changed || this.retryCreated(program, closure)); pass++) {
-      program = this.service.getProgram();
-      sourceFile = program?.getSourceFile(fileName);
-      if (!program || !sourceFile) {
-        this.debug(`${fileName} left the program while being refreshed`);
-        return undefined;
-      }
-      closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile]);
-      changed = false;
-    }
-
     return extractComponent(
       this.docgenTypeScript,
       program.getTypeChecker(),
       sourceFile,
       names,
       (message) => this.debug(message)
-    );
-  }
-
-  private retryCreated(program: ts.Program, closure: string[]): boolean {
-    return retryImportsOfCreatedFiles(
-      this.docgenTypeScript,
-      program.getTypeChecker(),
-      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      {
-        resolve: (specifier, file) =>
-          this.typescript.resolveModuleName(
-            specifier.text,
-            file.fileName,
-            this.commandLine.options,
-            this.typescript.sys,
-            undefined,
-            undefined,
-            program.getModeForUsageLocation(file, specifier)
-          ).resolvedModule?.resolvedFileName,
-        inProgram: (fileName) => !!this.service.getProgram()?.getSourceFile(fileName),
-        program: () => this.service.getProgram(),
-        retry: (importers) => this.files.invalidateResolutions(importers),
-        refused: this.refusedImports,
-      }
     );
   }
 

@@ -22,6 +22,7 @@ import type {
 } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
+import { refreshImports } from '../import-closure.ts';
 import { NativeFacades } from './native-facades.ts';
 import type { NativeDocgenTypeScript } from './native-typescript.ts';
 
@@ -36,6 +37,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
   private moduleResolver?: ModuleResolver;
   private facades?: NativeFacades;
   private fileMtimes = new Map<string, number | undefined>();
+  private readonly refusedImports = new Set<string>();
   private readonly createdAt = Date.now();
   protected disposed = false;
 
@@ -138,6 +140,28 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     return changed.length > 0;
   }
 
+  /** Makes the program current for a docs request that reads `entryFileNames`. */
+  protected refreshImports(entryFileNames: readonly string[]): void {
+    refreshImports(
+      this.typescript,
+      {
+        getProgram: () => ({
+          getSourceFile: (fileName) => this.getSourceFile(fileName),
+          getTypeChecker: () => this.getChecker(),
+        }),
+        ensureFresh: (fileNames) => this.ensureFresh(fileNames),
+        // Without a snapshot, the resolver reads the disk as it is now, including files created since.
+        resolve: (specifier, file) =>
+          this.getModuleResolver().resolveModuleName(specifier.text, dirname(file.fileName))
+            .resolvedModule?.resolvedFileName,
+        retry: (_, found) =>
+          this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
+        refused: this.refusedImports,
+      },
+      entryFileNames
+    );
+  }
+
   protected getChecker(): DocgenTypeChecker {
     this.facades ??= new NativeFacades(this.project, this.typescript);
     return this.facades.createChecker();
@@ -206,12 +230,6 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
 
   private reconfigureParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {
     return { id: this.project.id, ...this.programParams(rootFiles, commandLine) };
-  }
-
-  // Without a snapshot, the resolver reads the disk as it is now, including files created since.
-  protected resolveModuleOnDisk(importId: string, fromFile: string): string | undefined {
-    return this.getModuleResolver().resolveModuleName(importId, dirname(fromFile)).resolvedModule
-      ?.resolvedFileName;
   }
 
   private getModuleResolver(): ModuleResolver {

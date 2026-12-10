@@ -323,6 +323,45 @@ describe('AngularComponentMetaManager', () => {
     expect(typeOfValue()).toBe('string');
   });
 
+  it('sees an edit to a type file that only the story imports, without a change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-story-import-');
+    const dir = dirname(componentPath);
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
+        files: ['host.component.ts', 'host.stories.ts'],
+      })
+    );
+    const globals = (type: string) => `export {};\ndeclare global { const TONE: ${type}; }\n`;
+    const globalsPath = normalize(join(dir, 'globals.ts'));
+    await writeFile(globalsPath, globals('string'));
+    const storyPath = normalize(join(dir, 'host.stories.ts'));
+    await writeFile(storyPath, "import './globals';\nexport default {};\n");
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      [
+        "import { Component, Input } from '@angular/core';",
+        '',
+        "@Component({ selector: 'sb-host', template: '' })",
+        'export class HostComponent {',
+        '  @Input() value = TONE;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    const typeOfValue = () =>
+      inputsOf(
+        manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' }, storyPath)
+      ).find((input) => input.name === 'value')?.type;
+    expect(typeOfValue()).toBe('string');
+
+    await writeFile(globalsPath, globals('number'));
+
+    expect(typeOfValue()).toBe('number');
+  });
+
   it('sees a base class outside the tsconfig deleted, then created again, without change events', async () => {
     const componentPath = await makeScratchCopy('sb-acm-recreated-');
     const sharedPath = normalize(join(dirname(componentPath), '..', 'shared', 'base.ts'));

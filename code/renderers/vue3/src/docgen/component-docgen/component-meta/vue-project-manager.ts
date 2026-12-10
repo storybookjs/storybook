@@ -31,9 +31,9 @@ import type ts from 'typescript';
 import { type ComponentMetaChecker, createChecker, createCheckerByJson } from 'vue-component-meta';
 import {
   type DocgenTypeScript,
+  type RefreshHost,
   createCompilerDocgenTypeScript,
-  importClosure,
-  retryImportsOfCreatedFiles,
+  refreshImports,
 } from '@storybook/component-meta-typescript';
 
 import { CHECKER_OPTIONS } from './component-meta.ts';
@@ -138,67 +138,46 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
   }
 
-  // Compares the files `componentPath` imports, directly or through each other, with the disk. An
-  // edit goes to the checker as text. A deleted file, or an import that failed but finds a file now,
-  // needs a new checker: the old one keeps every file it read and every import it could not resolve.
-  ensureFresh(componentPath: string): void {
-    const { docgenTypeScript } = this.factory;
-    const fileName = slash(componentPath);
-    // A file created for an import that failed can bring more files into reach, so look three times.
-    for (let pass = 0; pass < 3; pass++) {
-      const program = this.program();
-      if (!program) {
-        return;
-      }
-      const sourceFile = program.getSourceFile(fileName);
-      const closure = importClosure(
-        docgenTypeScript,
-        program.getTypeChecker(),
-        sourceFile ? [sourceFile] : []
-      );
-      let edited = false;
-      let deleted = false;
-      for (const file of closure) {
-        const mtime = statMtime(file);
-        if (mtime === this.mtimes.get(file)) {
-          continue;
-        }
-        const text = tryReadFile(file);
-        if (text === undefined) {
-          deleted = true;
-          break;
-        }
-        this.checker.updateFile(file, text);
-        this.mtimes.set(file, mtime);
-        edited = true;
-      }
-      if (deleted) {
-        this.recreate(fileName);
-      } else if (!edited && !this.retryCreated(program, closure, fileName)) {
-        return;
-      }
-    }
-  }
-
-  private retryCreated(program: ts.Program, closure: string[], componentPath: string): boolean {
+  // Compares what a docs request reads with the disk: the files `componentPath` and `requestFiles`,
+  // the story that asks, import. An edit goes to the checker as text. A deleted file, or an import
+  // that failed but finds a file now, needs a new checker: the old one keeps every file it read and
+  // every import it could not resolve.
+  ensureFresh(componentPath: string, requestFiles: string[] = []): void {
     const { typescript, docgenTypeScript } = this.factory;
-    return retryImportsOfCreatedFiles(
-      docgenTypeScript,
-      program.getTypeChecker(),
-      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      {
-        resolve: (specifier, file) =>
-          resolveOnDisk(typescript, specifier.text, file.fileName, program.getCompilerOptions()),
-        // A module the import cannot see counts as missing: the checker keeps the failed lookup.
-        inProgram: (fileName) => {
-          const file = this.program()?.getSourceFile(fileName);
-          return !!file && !typescript.isExternalModule(file);
-        },
-        program: () => this.program(),
-        retry: () => this.recreate(componentPath),
-        refused: this.refusedImports,
-      }
-    );
+    const fileName = slash(componentPath);
+    const host: RefreshHost = {
+      getProgram: () => this.program(),
+      ensureFresh: (closure) => {
+        let edited = false;
+        for (const file of closure) {
+          const mtime = statMtime(file);
+          if (mtime === this.mtimes.get(file)) {
+            continue;
+          }
+          const text = tryReadFile(file);
+          if (text === undefined) {
+            this.recreate(fileName);
+            return true;
+          }
+          this.checker.updateFile(file, text);
+          this.mtimes.set(file, mtime);
+          edited = true;
+        }
+        return edited;
+      },
+      resolve: (specifier, file) => {
+        const options = this.program()?.getCompilerOptions();
+        return options && resolveOnDisk(typescript, specifier.text, file.fileName, options);
+      },
+      // A module the import cannot see counts as missing: the checker keeps the failed lookup.
+      inProgram: (name) => {
+        const file = this.program()?.getSourceFile(name);
+        return !!file && !typescript.isExternalModule(file);
+      },
+      retry: () => this.recreate(fileName),
+      refused: this.refusedImports,
+    };
+    refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)]);
   }
 
   private recreate(componentPath: string): void {
@@ -351,12 +330,13 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   /**
    * Checker for the tsconfig project that covers `componentPath`, with that file guaranteed
    * present and fresh. Extraction only ever feeds the checker the component file — the story file
-   * is parsed separately with babel and never enters the TS program.
+   * is parsed separately with babel. `storyPath` is the story that asks: the files it imports are
+   * compared with the disk too, since they can declare types the component uses.
    */
-  getCheckerForFile(componentPath: string): ComponentMetaChecker {
+  getCheckerForFile(componentPath: string, storyPath?: string): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh(componentPath);
+    project.ensureFresh(componentPath, storyPath ? [storyPath] : []);
     return project.checker;
   }
 

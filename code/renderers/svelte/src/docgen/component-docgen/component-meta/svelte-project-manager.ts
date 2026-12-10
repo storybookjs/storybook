@@ -11,9 +11,9 @@ import {
 
 import ts from 'typescript';
 import {
+  type RefreshHost,
   createCompilerDocgenTypeScript,
-  importClosure,
-  retryImportsOfCreatedFiles,
+  refreshImports,
 } from '@storybook/component-meta-typescript';
 
 import {
@@ -45,8 +45,6 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private resolutionsStale = false;
   // Requested components the config does not include.
   private extraRoots: string[] = [];
-  private readonly refusedImports = new Set<string>();
-
   private commandLine: SvelteCommandLine;
   private readonly cache: DocgenCache;
   private readonly getCommandLineFn?: () => SvelteCommandLine;
@@ -112,25 +110,17 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     this.stale = true;
   }
 
-  docgen(componentPath: string, options: DocgenOptions): Docgen {
+  /** `requestFiles` are the other files the request reads: the story that asks. */
+  docgen(componentPath: string, options: DocgenOptions, requestFiles: string[] = []): Docgen {
     const fileName = virtualFileName(slash(componentPath));
     this.ensureFiles([componentPath]);
     this.ensureFresh([fileName]);
-    let program = this.getProgram();
-    // Types can live in any file the component imports. A file created for an import that failed
-    // can bring more files into reach, so look up to three times.
-    for (let pass = 0; pass < 3; pass++) {
-      const sourceFile = program.getSourceFile(fileName);
-      const closure = importClosure(
-        docgenTypeScript,
-        program.getTypeChecker(),
-        sourceFile ? [sourceFile] : []
-      );
-      if (!this.ensureFresh(closure) && !this.retryCreated(program, closure)) {
-        break;
-      }
-      program = this.getProgram();
-    }
+    // Types can live in any file the component or the story imports.
+    refreshImports(docgenTypeScript, this.refreshHost, [
+      fileName,
+      ...requestFiles.map((file) => virtualFileName(slash(file))),
+    ]);
+    const program = this.getProgram();
     return extractDocgen(program, program.getTypeChecker(), fileName, options);
   }
 
@@ -148,34 +138,29 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     return this.stale;
   }
 
-  private retryCreated(program: ts.Program, closure: string[]): boolean {
-    return retryImportsOfCreatedFiles(
-      docgenTypeScript,
-      program.getTypeChecker(),
-      closure.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      {
-        resolve: (specifier, file) =>
-          ts.resolveModuleName(
-            specifier.text,
-            file.fileName,
-            program.getCompilerOptions(),
-            // `realpath`: a linked workspace package resolves outside `node_modules`.
-            { fileExists: svelteFileExists, readFile: ts.sys.readFile, realpath: ts.sys.realpath },
-            undefined,
-            undefined,
-            program.getModeForUsageLocation(file, specifier)
-          ).resolvedModule?.resolvedFileName,
-        inProgram: (fileName) => !!this.getProgram().getSourceFile(fileName),
-        program: () => this.getProgram(),
-        // The old program would keep the import that failed.
-        retry: () => {
-          this.resolutionsStale = true;
-          this.stale = true;
-        },
-        refused: this.refusedImports,
-      }
-    );
-  }
+  private readonly refreshHost: RefreshHost = {
+    getProgram: () => this.getProgram(),
+    ensureFresh: (fileNames) => this.ensureFresh(fileNames),
+    resolve: (specifier, file) => {
+      const program = this.getProgram();
+      return ts.resolveModuleName(
+        specifier.text,
+        file.fileName,
+        program.getCompilerOptions(),
+        // `realpath`: a linked workspace package resolves outside `node_modules`.
+        { fileExists: svelteFileExists, readFile: ts.sys.readFile, realpath: ts.sys.realpath },
+        undefined,
+        undefined,
+        program.getModeForUsageLocation(file, specifier)
+      ).resolvedModule?.resolvedFileName;
+    },
+    // The old program would keep the import that failed.
+    retry: () => {
+      this.resolutionsStale = true;
+      this.stale = true;
+    },
+    refused: new Set(),
+  };
 
   private getProgram(): ts.Program {
     const commandLine = this.getCommandLine();
@@ -225,8 +210,13 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
     });
   }
 
-  generateDocgen(componentPath: string, options: DocgenOptions): Docgen {
-    const docgen = this.getProjectForFile(componentPath).docgen(componentPath, options);
+  /** `storyPath` is the story that asks: the files it imports are compared with the disk too. */
+  generateDocgen(componentPath: string, options: DocgenOptions, storyPath?: string): Docgen {
+    const docgen = this.getProjectForFile(componentPath).docgen(
+      componentPath,
+      options,
+      storyPath ? [storyPath] : []
+    );
     this.recycleProjectsIfHeapPressured();
     return docgen;
   }

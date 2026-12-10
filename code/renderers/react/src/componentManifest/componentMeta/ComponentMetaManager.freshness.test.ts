@@ -111,4 +111,56 @@ describe('freshness without onFilesChanged', () => {
       expect(invalidate).toHaveBeenCalledOnce();
     }
   );
+
+  it(
+    're-extracts an edit to a type file that the project of another tsconfig read first',
+    { timeout: 30_000 },
+    () => {
+      tempDir = createTempDir();
+      const component = (name: string) => dedent`
+        import React from 'react';
+        import type { Tokens } from '../shared/tokens';
+        export const ${name} = (_props: Tokens) => <button />;
+      `;
+      const story = (name: string) => dedent`
+        import { ${name} } from './${name}';
+        export default { component: ${name} };
+      `;
+      const files = writeFiles(tempDir, {
+        'shared/tokens.ts': 'export interface Tokens { label: string }',
+        'a/tsconfig.json': tsconfigJSON(),
+        'a/Button.tsx': component('Button'),
+        'a/Button.stories.tsx': story('Button'),
+        'b/tsconfig.json': tsconfigJSON(),
+        'b/Card.tsx': component('Card'),
+        'b/Card.stories.tsx': story('Card'),
+      });
+      manager = new ComponentMetaManager(typescript);
+      const extractProps = (dir: string, name: string) => {
+        const entry: StoryRef = {
+          storyPath: files[`${dir}/${name}.stories.tsx`],
+          component: {
+            componentName: name,
+            importName: name,
+            path: files[`${dir}/${name}.tsx`],
+            isPackage: false,
+          },
+        };
+        manager.batchExtract([entry]);
+        return Object.keys(entry.component?.reactComponentMeta?.props ?? {});
+      };
+      expect(extractProps('a', 'Button')).toEqual(['label']);
+      expect(extractProps('b', 'Card')).toEqual(['label']);
+
+      fs.writeFileSync(
+        files['shared/tokens.ts'],
+        'export interface Tokens { label: string; disabled?: boolean }'
+      );
+      const later = new Date(Date.now() + 10_000);
+      fs.utimesSync(files['shared/tokens.ts'], later, later);
+
+      expect(extractProps('a', 'Button')).toEqual(['label', 'disabled']);
+      expect(extractProps('b', 'Card')).toEqual(['label', 'disabled']);
+    }
+  );
 });

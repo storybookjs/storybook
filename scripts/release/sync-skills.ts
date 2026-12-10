@@ -20,6 +20,7 @@ export const DIRECTORIES: { to: string; from: string; paths?: string[] }[] = [
     from: 'code/lib/claude-plugin',
     paths: ['.claude-plugin', 'assets', 'skills', 'README.md'],
   },
+  // The Codex package is a marketplace, with its one plugin in `plugins/storybook`.
   { to: 'plugins/codex', from: 'code/lib/codex-plugin/plugins/storybook' },
 ];
 // `storybook-init` adds Storybook to a project that has none. `storybook init` and `storybook upgrade`

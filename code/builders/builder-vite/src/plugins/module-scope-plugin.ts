@@ -10,13 +10,7 @@ import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
 export function moduleScopePlugin(options: Options) {
-  const stories = options.presets
-    .apply<StoryIndexGenerator>('storyIndexGenerator')
-    .then(({ specifiers, options: indexOptions }) => {
-      // Vite knows a file by its real path, as the index does once its own folder is real too.
-      const workingDir = realpathSync.native(indexOptions.workingDir);
-      return { workingDir, matches: storiesMatcher(specifiers, workingDir) };
-    });
+  const storyIndexGenerator = options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
 
   return {
     name: 'storybook:module-scope-plugin',
@@ -25,8 +19,10 @@ export function moduleScopePlugin(options: Options) {
     transform: {
       filter: { id: /\.[cm]?[jt]sx?$/ },
       async handler(code: string, id: string) {
-        const { workingDir, matches } = await stories;
-        if (!matches(id)) {
+        const { specifiers, options: indexOptions } = await storyIndexGenerator;
+        // Vite knows a file by its real path, as the index does once its own folder is real too.
+        const workingDir = realpathSync.native(indexOptions.workingDir);
+        if (!storiesMatcher(specifiers, workingDir)(id)) {
           return undefined;
         }
         const source = await readFile(id, 'utf8').catch(() => undefined);

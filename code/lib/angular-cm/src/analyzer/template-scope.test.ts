@@ -63,6 +63,25 @@ describe('the template scope of a story file', () => {
     ]);
   });
 
+  it('holds what the file imports a default of, or in an object of module metadata', () => {
+    expect(
+      selectorsNamedIn(
+        `
+          import Tabs from './default.ts';
+          import { shared } from './shared.ts';
+        `,
+        {
+          'default.ts': `export { TabsComponent as default } from './ui.ts';`,
+          'shared.ts': `
+            import { TabComponent, TooltipDirective } from './ui.ts';
+            const declarations = [TooltipDirective];
+            export const shared = { imports: [TabComponent], declarations, ...{ providers: [] } };
+          `,
+        }
+      )
+    ).toEqual(['sb-tabs', 'sb-tab', '[sbTooltip]']);
+  });
+
   it('holds what the file declares itself, exported or not', () => {
     expect(
       selectorsNamedIn(`

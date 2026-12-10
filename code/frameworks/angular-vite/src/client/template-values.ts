@@ -2,6 +2,7 @@ import {
   ASTWithSource,
   BindingType,
   CssSelector,
+  DomElementSchemaRegistry,
   LiteralPrimitive,
   SelectorMatcher,
   type TmplAstBoundAttribute,
@@ -29,6 +30,8 @@ const BINDS = new Set([
   BindingType.Class,
   BindingType.Style,
 ]);
+
+const schema = new DomElementSchemaRegistry();
 
 // Angular's flags in a `CssSelectorList`: what follows a flag with `NOT` is a `:not` of a tag, of
 // attributes or of classes, and what follows `CLASS` is classes.
@@ -100,7 +103,8 @@ const exported = (imported: unknown): unknown[] => {
  * projects it, what a directive injects. On each check it re-reads only what is bound or
  * interpolated. So text and a literal a binding holds are values, and a written attribute is one
  * only where it gives an input of a component or directive among `classes` and no selector or
- * projection names it. Such an attribute stays as written and is bound beside it.
+ * projection names it. Such an attribute stays as written and is bound beside it. A directive that
+ * reads such an attribute when it is made (`HostAttributeToken`) keeps what it read.
  *
  * The skeleton leaves the values out: templates that differ in their values only have the same
  * skeleton, and the one drawn before draws the values of the other, so Angular draws an edit of a
@@ -152,10 +156,14 @@ export function templateValues(
       matcher.match(createCssSelectorFromNode(element), (_, taken) =>
         taken.forEach((input) => inputs.add(input))
       );
-      // Angular binds `[class]` and `[style]` to the element too, and binds no attribute named as
-      // an event handler (`only`).
+      // An attribute that names a property of the element, as `disabled`, `id`, `href` or
+      // `class`, a directive may bind on its host too, Angular binds to the element too, or
+      // checks once bound. Angular binds no attribute named as an event handler (`only`).
       const gives = (name: string) =>
-        inputs.has(name) && !selecting.has(name) && !/^(class|style|on.*)$/i.test(name);
+        inputs.has(name) &&
+        !selecting.has(name) &&
+        !schema.hasProperty(element.name, schema.getMappedPropName(name), []) &&
+        !/^on/i.test(name);
       // An input given as text is also an attribute of the element, and one bound to a literal is
       // not: both read the attribute from a prop, which holds nothing for the binding, so the one
       // form written over the other has the same skeleton. A container has no attributes.

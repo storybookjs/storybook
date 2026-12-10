@@ -29,6 +29,7 @@ describe('an element that matches a selector', () => {
     ['<input type="checkbox" />', 'input[type=CHECKBOX]'],
     ['<p id="intro"></p>', 'p#Intro'],
     ['<use xlink:href="#a" />', 'use[href]'],
+    ['<h2 level="2"></h2>', 'h2[level=2]'],
   ])('%s matches %s', (tag, selector) => {
     expect(matchesSelector(element(tag), selector)).toBe(true);
   });

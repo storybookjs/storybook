@@ -11,7 +11,11 @@ function probe({ name, props }: CodeElement): Element | undefined {
     for (const [prop, given] of Object.entries(props)) {
       if (/^[-\w:]+$/.test(prop) && prop !== 'children' && !/^i18n(-|$)/.test(prop)) {
         const text = 'value' in given && typeof given.value === 'string' ? given.value : '';
-        probed.setAttribute(prop.replace(/^[-\w]+:/, ''), text.toLowerCase());
+        try {
+          probed.setAttribute(prop.replace(/^[-\w]+:/, ''), text.toLowerCase());
+        } catch {
+          // A name the browser refuses matches no selector.
+        }
       }
     }
     return probed;
@@ -20,8 +24,9 @@ function probe({ name, props }: CodeElement): Element | undefined {
   }
 }
 
-// The first selector of `selectorList` that `element` matches, as Angular matches a directive. The
-// empty selector of a component without docs matches nothing.
+// The first selector of `selectorList` that `element` matches, as Angular matches a directive, with
+// the values the browser takes only in quotes quoted (`h2[level=2]`). The empty selector of a
+// component without docs matches nothing.
 const matched = (element: CodeElement, selectorList: string) => {
   const probed = probe(element);
   return selectorList
@@ -29,7 +34,8 @@ const matched = (element: CodeElement, selectorList: string) => {
     .map((selector) => selector.trim())
     .find((selector) => {
       try {
-        return probed?.matches(selector.toLowerCase()) ?? false;
+        const quoted = selector.replace(/=([^\]"']*)\]/g, '="$1"]');
+        return probed?.matches(quoted.toLowerCase()) ?? false;
       } catch {
         return false;
       }

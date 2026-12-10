@@ -16,6 +16,7 @@ class ButtonComponent {
   @Input() only = false;
   @Input() id = '';
   @Input() class = '';
+  @Input() style = '';
   @Input() slot = '';
 }
 
@@ -23,6 +24,7 @@ class ButtonComponent {
 class ActionComponent {
   @Input() tone = 'neutral';
   @Input() sbAction = '';
+  @Input() disabled = false;
 }
 
 @Directive({ selector: '[sbTone]', standalone: true })
@@ -65,7 +67,8 @@ describe('templateValues', () => {
     const template = [
       `<p [title]="name | uppercase" (click)="go()" @fade="" [@fade]="'open'">{{ name }}</p>`,
       `@for (item of items; track item) {<i>{{ item }}</i>}`,
-      `<pre> as is </pre><textarea> as is </textarea><div ngNonBindable>raw</div>`,
+      `<pre> as is </pre><textarea> as is </textarea><template> as is </template>`,
+      `<div ngNonBindable>raw</div>`,
       `<ng-template i18n>Translated</ng-template><span i18n>Translated</span>`,
     ].join('');
 
@@ -74,21 +77,16 @@ describe('templateValues', () => {
 
   it('reads an attribute that gives an input, and keeps it written beside its binding', () => {
     expect(
-      templateValues(`<sb-button size="large" [label]="'Save'" id="main" title="Hint" />`, [
-        ButtonComponent,
-      ])
+      templateValues(`<sb-button size="large" [label]="'Save'" title="Hint" />`, [ButtonComponent])
     ).toEqual({
-      template: `<sb-button size="large" [size]="__sbValue0" [attr.size]="__sbValue1" [label]="__sbValue2" [attr.label]="__sbValue3" id="main" [id]="__sbValue4" [attr.id]="__sbValue5" title="Hint" />`,
-      skeleton: `<sb-button [size]="__sbValue0" [attr.size]="__sbValue1" [label]="__sbValue2" [attr.label]="__sbValue3" [id]="__sbValue4" [attr.id]="__sbValue5" title="Hint" />`,
-      values: {
-        __sbValue0: 'large',
-        __sbValue1: 'large',
-        __sbValue2: 'Save',
-        __sbValue3: null,
-        __sbValue4: 'main',
-        __sbValue5: 'main',
-      },
+      template: `<sb-button size="large" [size]="__sbValue0" [attr.size]="__sbValue1" [label]="__sbValue2" [attr.label]="__sbValue3" title="Hint" />`,
+      skeleton: `<sb-button [size]="__sbValue0" [attr.size]="__sbValue1" [label]="__sbValue2" [attr.label]="__sbValue3" title="Hint" />`,
+      values: { __sbValue0: 'large', __sbValue1: 'large', __sbValue2: 'Save', __sbValue3: null },
     });
+    // Given both ways, the input keeps the attribute it is given as text.
+    expect(templateValues(`<sb-button size="a" [size]="'b'" />`, [ButtonComponent])?.template).toBe(
+      `<sb-button size="a" [size]="__sbValue0" [attr.size]="__sbValue1" [size]="__sbValue2" />`
+    );
   });
 
   it('gives templates that differ in their values only, also in the form of an input, one skeleton', () => {
@@ -99,10 +97,12 @@ describe('templateValues', () => {
     );
   });
 
-  it('keeps as written an input that Angular binds to the element too, or as no attribute', () => {
-    const template = `<sb-button class="wide" only="x" /><ng-container sbTone tone="x" />`;
+  it('keeps as written an input that names a property of the element, Angular binds to it too, or as no attribute', () => {
+    const template = `<sb-button id="main" class="wide" style="x" only="x" size="a" i18n-size /><button sbAction disabled></button><ng-container sbTone tone="x" />`;
 
-    expect(templateValues(template, [ButtonComponent, ToneDirective])?.template).toBe(
+    expect(
+      templateValues(template, [ButtonComponent, ActionComponent, ToneDirective])?.template
+    ).toBe(
       // A container has no attributes.
       template.replace('tone="x"', '$& [tone]="__sbValue0"')
     );

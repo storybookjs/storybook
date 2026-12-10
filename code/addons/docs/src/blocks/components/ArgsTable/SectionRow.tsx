@@ -49,11 +49,20 @@ const ExpanderIconRight = styled(ChevronRightIcon)(({ theme }) => ({
   },
 }));
 
-const FlexWrapper = styled.span(({ theme }) => ({
+const FlexWrapper = styled.span({
   display: 'flex',
   lineHeight: '20px',
   alignItems: 'center',
-}));
+});
+
+// After the title in its line of text, so that where both do not fit the count goes under the
+// title, and the title does not break for it.
+const Caption = styled.span({
+  display: 'inline-block',
+  paddingInlineStart: 12,
+  fontWeight: 'normal',
+  whiteSpace: 'nowrap',
+});
 
 const Section = styled.td(({ theme }) => ({
   position: 'relative',
@@ -66,9 +75,6 @@ const Section = styled.td(({ theme }) => ({
       ? transparentize(0.4, theme.color.defaultText)
       : transparentize(0.6, theme.color.defaultText),
   background: `${theme.background.app} !important`,
-  '& ~ td': {
-    background: `${theme.background.app} !important`,
-  },
 }));
 
 const Subsection = styled.td(({ theme }) => ({
@@ -77,10 +83,6 @@ const Subsection = styled.td(({ theme }) => ({
   fontSize: theme.typography.size.s2 - 1,
   background: theme.background.app,
 }));
-
-const StyledTd = styled.td({
-  position: 'relative',
-});
 
 const StyledTr = styled.tr(({ theme }) => ({
   '&:hover > td': {
@@ -129,25 +131,20 @@ export const SectionRow: FC<SectionRowProps> = ({
   return (
     <>
       <StyledTr title={helperText}>
-        <Level colSpan={1}>
+        {/* One cell across the row: the title is as wide as its band, so it breaks inside a word
+            only where the whole band is too narrow for that word. */}
+        <Level colSpan={colSpan}>
           <ClickIntercept onClick={(e) => setExpanded(!expanded)} tabIndex={0}>
             {helperText}
           </ClickIntercept>
           <FlexWrapper>
             {expanded ? <ExpanderIconDown /> : <ExpanderIconRight />}
-            {label}
+            <span>
+              {label}
+              {expanded || !caption ? null : <Caption>{caption}</Caption>}
+            </span>
           </FlexWrapper>
         </Level>
-        <StyledTd colSpan={colSpan - 1}>
-          <ClickIntercept
-            onClick={(e) => setExpanded(!expanded)}
-            tabIndex={-1}
-            style={{ outline: 'none' }}
-          >
-            {helperText}
-          </ClickIntercept>
-          {expanded ? null : caption}
-        </StyledTd>
       </StyledTr>
       {expanded ? children : null}
     </>

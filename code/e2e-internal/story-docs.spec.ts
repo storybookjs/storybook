@@ -700,6 +700,67 @@ test.describe('story-docs open service', () => {
         expect(wrong).toStrictEqual([]);
       });
     }
+
+    // A section's title is as wide as its band, not the name column it starts in: no word of it
+    // breaks across two lines, as "properties" and "HTMLInputElement" would in that column. Where
+    // a folded subsection's count does not fit beside its title, it goes under it.
+    test('keep each word of a section title on one line', async ({ page }) => {
+      await gotoStory(
+        page,
+        '/story/addons-docs-components-argstable-argstable--sections-on-a-phone'
+      );
+      const titles = previewFrame(page).locator('tbody > tr[title] > td:first-child');
+      await expect(titles).toHaveCount(3, { timeout: PREVIEW_STORY_TIMEOUT });
+      const brokenWords = () =>
+        titles.evaluateAll((cells) =>
+          cells.flatMap((cell) =>
+            [...cell.querySelectorAll('span')]
+              .flatMap((span) => [...span.childNodes].filter((node) => node instanceof Text))
+              .flatMap((node) =>
+                [...node.data.matchAll(/\S+/g)]
+                  .filter((word) => {
+                    const range = document.createRange();
+                    range.setStart(node, word.index);
+                    range.setEnd(node, word.index + word[0].length);
+                    const lines = new Set(
+                      [...range.getClientRects()].map(({ top }) => Math.round(top))
+                    );
+                    return lines.size > 1;
+                  })
+                  .map(([word]) => word)
+              )
+          )
+        );
+      expect(await brokenWords()).toStrictEqual([]);
+
+      await previewFrame(page).getByRole('button', { name: 'Hide 2 items' }).click();
+      await expect(previewFrame(page).getByText('2 items', { exact: true })).toBeVisible();
+      await previewFrame(page)
+        .locator('.docblock-argstable-card')
+        .evaluate((card) => {
+          card.parentElement!.style.width = '220px';
+        });
+      expect(await brokenWords()).toStrictEqual([]);
+    });
+  });
+
+  // A table without a card, as the ArgTypes block's, keeps its sections in its own width: a title
+  // box sized by the window, as `100cqi` is where no card is the container, scrolls the page.
+  test.describe('a table of sections without a card', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('stays within the page', async ({ page }) => {
+      await gotoStory(page, '/docs/addons-docs-blocks-argtypes--docs');
+      const sections = previewFrame(page).locator('tbody > tr[title] > td:first-child');
+      await expect(sections.first()).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+      const overflow = await previewFrame(page)
+        .locator('body')
+        .evaluate(() => {
+          const root = document.scrollingElement!;
+          return root.scrollWidth - root.clientWidth;
+        });
+      expect(overflow).toBe(0);
+    });
   });
 
   // The table of the element the caret is in changes once when the caret goes to another: its rows

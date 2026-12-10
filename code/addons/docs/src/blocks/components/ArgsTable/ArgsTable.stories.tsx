@@ -102,6 +102,35 @@ export const SubsectionsOnly = {
   },
 };
 
+/**
+ * On a phone a section's title is as wide as its band, not its name column, so no word of it breaks.
+ * `e2e-internal/story-docs.spec.ts` checks each word.
+ */
+export const SectionsOnAPhone: Story = {
+  args: {
+    card: true,
+    rows: {
+      a: {
+        ...stringType,
+        key: 'stringA',
+        table: { ...stringType.table, category: 'properties', subcategory: 'HTMLInputElement' },
+      },
+      b: {
+        ...numberType,
+        table: { ...stringType.table, category: 'properties', subcategory: 'HTMLInputElement' },
+      },
+      c: { ...stringType, key: 'stringB', table: { ...stringType.table, category: 'events' } },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 320 }}>
+        <Story />
+      </div>
+    ),
+  ],
+};
+
 export const AllControls = {
   args: {
     rows: {

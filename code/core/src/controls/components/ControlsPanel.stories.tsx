@@ -900,12 +900,12 @@ const storyComponentsService: any = {
 };
 
 /**
- * Once someone puts the caret in the code of a story drawn by its args, its controls are of the
- * element the caret is in, whatever it is, and before that of the first that is the story's
- * component. The props of a component that is not the story's own come from what the story's file
- * can name. A control shows what the tag says, and setting it writes into the code as it is now,
- * through the preview's frame, also one that sets its first value with a button, such as "Set
- * number", after another control wrote into the code. It sets no arg.
+ * A story drawn by its args has their controls until someone puts the caret in its code. Then they
+ * are of the element the caret is in, whatever it is. The props of a component that is not the
+ * story's own come from what the story's file can name. A control shows what the tag says, and
+ * setting it writes into the code as it is now, through the preview's frame, also one that sets its
+ * first value with a button, such as "Set number", after another control wrote into the code. It
+ * sets no arg.
  */
 export const ControlsOfTheElementAtTheCaret: Story = {
   args: {
@@ -924,7 +924,6 @@ export const ControlsOfTheElementAtTheCaret: Story = {
     describedChannel.emit.mockClear();
     const editor = await editorOf(canvasElement);
     await expect(await tableTitle(canvasElement)).toHaveTextContent('<Button>');
-    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeChecked();
 
     await userEvent.click(editor);
     getSelection()!.collapse(within(editor).getByText('Icon').firstChild, 1);
@@ -977,6 +976,35 @@ export const EditedCode: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Reset code and controls' }));
     await expect(describedManagerContext.api.resetStoryArgs).toHaveBeenCalled();
     await expect(framedPreview.resetStoryCode).toHaveBeenCalledWith({ storyId });
+  },
+};
+
+const functionOfArgs = '(args) => <Button {...args} />';
+
+/**
+ * A function that takes the story's args has the controls of those, also once it was typed in:
+ * the typed function gets the args.
+ */
+export const TypedFunctionOfTheArgs: Story = {
+  args: { storyDocsService: liveServiceOf(functionOfArgs), docgenService },
+  decorators: withFramedPreview,
+  beforeEach: () => {
+    previewSays({ code: `${functionOfArgs} /* typed */` })();
+    clearArgsApi();
+  },
+  play: async ({ canvas, canvasElement }) => {
+    describedChannel.emit(STORY_FINISHED, { storyId });
+
+    await userEvent.click(await canvas.findByRole('radio', { name: 'secondary' }));
+
+    await expect(describedManagerContext.api.updateStoryArgs).toHaveBeenCalledWith(
+      describedStoryData,
+      { variant: 'secondary' }
+    );
+    await expect(
+      canvasElement.querySelector('thead th:first-of-type code')
+    ).not.toBeInTheDocument();
+    await expect(framedPreview.updateStoryCode).not.toHaveBeenCalled();
   },
 };
 

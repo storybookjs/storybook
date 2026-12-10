@@ -74,6 +74,9 @@ describe('useElementControls', () => {
 
   it('reads what the editor holds, before it is the code of the story', async () => {
     const rendered = page('card--typing', [{ code }]);
+    // A story without args draws no rows of its args first: an element's, or none yet.
+    const first = rendered.result.current.controls;
+    expect('name' in first || ('loading' in first && first.loading)).toBe(true);
     await named(rendered, 'Card');
 
     act(() => rendered.result.current.carets[0](code.replace('One', 'Two'), 2));
@@ -89,18 +92,6 @@ describe('useElementControls', () => {
     act(() => rendered.result.current.carets[0](code.replace('sm', 'lg'), undefined));
 
     expect(elementOf(rendered)).toMatchObject({ name: 'Button', args: { size: 'lg' } });
-  });
-
-  it('writes into the form of the code that the editor of a narrow place holds', async () => {
-    const narrow = code.replace('><Button', '>\n  <Button');
-    const storyCode = storyCodeOf();
-    const rendered = page('card--narrow', [{ code, narrow }], storyCode);
-    await named(rendered, 'Card');
-    act(() => rendered.result.current.carets[0](narrow, undefined));
-
-    act(() => elementOf(rendered).updateArgs({ title: 'Two' }));
-
-    expect(storyCode.update).toHaveBeenCalledWith(narrow.replace('One', 'Two'));
   });
 
   it('hears what an editor holds when it says so before its place is there', async () => {

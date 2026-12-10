@@ -153,8 +153,18 @@ describe('elementRows', () => {
     expect(rows.children).toMatchObject({ control: { type: 'text' } });
   });
 
-  it('gives a value that is code no control', () => {
+  it('gives a value that is code no control, also where its component gives the prop one', () => {
     expect(read().rows.onClick.control).toEqual({ disable: true });
+    const { rows } = elementRows({
+      element: { ...button, props: { ...button.props, icon: { code: '<Star />' } } },
+      argTypes: { icon: { name: 'icon', control: { type: 'text' } } },
+      first: [],
+      storyId: 'card--default',
+      parameters: {},
+      inferRows,
+      content: 'children',
+    });
+    expect(rows.icon.control).toEqual({ disable: true });
   });
 
   it('has a row for a prop the component does not say, edited as what the tag writes', () => {

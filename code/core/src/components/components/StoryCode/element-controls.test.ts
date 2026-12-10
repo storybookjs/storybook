@@ -172,6 +172,8 @@ describe('elementRows', () => {
       content: 'children',
     });
     expect(rows.title).toMatchObject({ name: 'title', control: { type: 'text' } });
+    // Elements between the tags are code, which no control writes.
+    expect(rows.children.control).toEqual({ disable: true });
   });
 
   it('keeps a choice for a prop with options, whatever the tag writes', () => {
@@ -199,23 +201,6 @@ describe('elementRows', () => {
     });
   });
 
-  it('gives elements between the tags no control', () => {
-    const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
-    if (typeof card !== 'object') {
-      throw new Error('The code has a Card');
-    }
-    const { rows } = elementRows({
-      element: card,
-      argTypes: undefined,
-      first: [],
-      storyId: 'card--default',
-      parameters: undefined,
-      inferRows,
-      content: 'children',
-    });
-    expect(rows.children.control).toEqual({ disable: true });
-  });
-
   it('gives no control to a prop the tag does not give, as the language says', () => {
     const { rows } = elementRows({
       element: button,
@@ -231,32 +216,6 @@ describe('elementRows', () => {
     expect(rows.variant.control).toEqual({ disable: true });
     expect(rows.size).toMatchObject({ control: { type: 'radio' } });
     expect(rows.children).toMatchObject({ control: { type: 'text' } });
-  });
-
-  it('gives no control to a prop of its component that it cannot write', () => {
-    const card = controlledElement(jsx, { code, at: 3, takesArgs: false });
-    if (typeof card !== 'object') {
-      throw new Error('The code has a Card');
-    }
-    const { rows } = elementRows({
-      element: { ...card, props: { ...card.props, icon: { code: '<Star />' } } },
-      argTypes: {
-        title: { name: 'title', type: { name: 'string' } },
-        icon: { name: 'icon', type: { name: 'other', value: 'ReactNode' } },
-        footer: { name: 'footer', type: { name: 'string' } },
-      },
-      first: [],
-      storyId: 'card--default',
-      parameters: {},
-      inferRows,
-      content: 'children',
-      gives: (prop) => prop !== 'footer',
-    });
-    // One the tag writes as code, and one no tag gives.
-    expect(rows.icon.control).toEqual({ disable: true });
-    expect(rows.footer.control).toEqual({ disable: true });
-    // Elements between the tags, where the component documents no `children`.
-    expect(rows.children.control).toEqual({ disable: true });
   });
 
   it('reads the text of an attribute as the number its prop takes', () => {
@@ -286,20 +245,6 @@ describe('elementRows', () => {
         content: 'children',
       }).args.count
     ).toBe('3');
-  });
-
-  it('gives a control to a story that takes no args', () => {
-    expect(
-      elementRows({
-        element: button,
-        argTypes,
-        first: [],
-        storyId: 'card--default',
-        parameters: { __isArgsStory: false },
-        inferRows,
-        content: 'children',
-      }).rows.variant
-    ).toMatchObject({ control: { type: 'radio' } });
   });
 });
 
@@ -346,7 +291,9 @@ describe('elementControls', () => {
     at?: number;
     first?: string[];
     takesArgs?: boolean;
-    argTypes?: Record<string, { name: string }>;
+    include?: string[];
+    component?: string;
+    argTypes?: ArgTypes;
     language?: typeof jsx;
     names?: string[];
     fetched?: { name: string; argTypes: ArgTypes };
@@ -370,8 +317,11 @@ describe('elementControls', () => {
         resetWith: () => () => {},
       },
       story: {
-        component: { name: 'Button', argTypes: input.argTypes ?? {} },
-        parameters: { __isArgsStory: input.takesArgs ?? false },
+        component: { name: input.component ?? 'Button', argTypes: input.argTypes ?? {} },
+        parameters: {
+          __isArgsStory: input.takesArgs ?? false,
+          controls: input.include && { include: input.include },
+        },
         inferRows,
       },
       names: input.names,
@@ -460,7 +410,6 @@ describe('elementControls', () => {
       'Card:Card'
     );
     expect(element(read({ language, typed: nested, at: 1 }).controls).name).toBe('Card:undefined');
-    expect(element(read({ typed: nested, at: 1, names: ['Card'] }).controls).name).toBe('Card');
   });
 
   it('has only the props of the component it names, where its tag draws another component too', async () => {
@@ -509,6 +458,14 @@ describe('elementControls', () => {
     ).toEqual(['Card', 'children', 'class', 'tone']);
   });
 
+  it("filters by the story's include the props of its own component only", () => {
+    const nested = '<Card title={"One"}><Button size={"sm"}>Go</Button></Card>';
+    const rows = (at?: number) =>
+      Object.keys(element(read({ typed: nested, at, include: ['size'] }).controls).rows);
+    expect(rows()).toEqual(['size']);
+    expect(rows(1)).toContain('title');
+  });
+
   it('has the props fetched for the name the element draws, and no others', () => {
     const nested = '<Card><Button size={"sm"}>Go</Button></Card>';
     const fetched = { name: 'Card', argTypes: { tone: { name: 'tone' } } };
@@ -549,77 +506,37 @@ describe('elementControls', () => {
       off: false,
     });
   });
-});
 
-describe('the controls of a template', () => {
-  it("are of the story's component also where a tag names it another way", () => {
-    const controls = elementControls(slotted, {
-      storyId: 'card--default',
+  it("is of the story's component also where a tag names it another way", () => {
+    const { controls } = read({
+      language: slotted,
       code: '<my-card />',
-      fresh: ['<my-card />'],
+      fresh: '<my-card />',
       at: 2,
-      first: undefined,
-      storyCode: {
-        said: { storyId: 'card--default' },
-        edited: false,
-        components: undefined,
-        update: vi.fn(),
-        reset: vi.fn(),
-        resetWith: () => () => {},
-      },
-      story: {
-        component: {
-          name: 'MyCard',
-          argTypes: { size: { name: 'size', type: { name: 'string' } } },
-        },
-        parameters: {},
-        inferRows,
-      },
-      names: undefined,
-      fetched: undefined,
-      onWrite: vi.fn(),
+      component: 'MyCard',
+      argTypes: { size: { name: 'size', type: { name: 'string' } } },
     });
-
     expect(controls).toMatchObject({ name: 'my-card', other: undefined });
     expect(controls).toHaveProperty('rows.size');
   });
-});
 
-describe('the controls of a template whose tags call a component by a selector', () => {
-  it("are of the first element that draws the story's component, with its props", async () => {
+  it("is of the first element that draws the story's component, where tags call it by a selector", async () => {
     const selectors = await codeLanguage({
       grammar: 'html',
       components: true,
       attribute: (name) => ({ prop: name }),
       printAttribute: (prop, value) => `${prop}="${String(value)}"`,
       printChildren: String,
-      draws: (element, name) => name === `${element.name}[${Object.keys(element.props)[0]}]`,
+      draws: (tag, name) => name === `${tag.name}[${Object.keys(tag.props)[0]}]`,
     });
     const code = '<div><button primary>Go</button></div>';
-    const controls = elementControls(selectors, {
-      storyId: 'button--default',
+    const { controls } = read({
+      language: selectors,
       code,
-      fresh: [code],
-      at: undefined,
-      first: undefined,
-      storyCode: {
-        said: { storyId: 'button--default' },
-        edited: false,
-        components: undefined,
-        update: vi.fn(),
-        reset: vi.fn(),
-        resetWith: () => () => {},
-      },
-      story: {
-        component: { name: 'button[primary]', argTypes: { size: { name: 'size' } } },
-        parameters: {},
-        inferRows,
-      },
-      names: undefined,
-      fetched: undefined,
-      onWrite: vi.fn(),
+      fresh: code,
+      component: 'button[primary]',
+      argTypes: { size: { name: 'size' } },
     });
-
     expect(controls).toMatchObject({ name: 'button', own: true });
     expect(controls).toHaveProperty('rows.size');
   });

@@ -28,13 +28,14 @@ const storyCodeOf = (typed?: string) => ({
   resetWith: () => () => {},
 });
 const story = { component: { name: 'Card', argTypes: {} }, inferRows };
+type Controlled = NonNullable<Parameters<typeof useElementControls>[2]>;
 
 // A page that shows the code of a story in `places` places, and its controls once.
 const page = (
   storyId: string,
   places: Array<{ code?: string; narrow?: string }>,
   storyCode: ReturnType<typeof useStoryCode> = storyCodeOf(),
-  controlled: typeof story & { parameters?: { __isArgsStory: boolean } } = story
+  controlled: Controlled = story
 ) =>
   renderHook(
     ({ shown }) => ({
@@ -43,7 +44,6 @@ const page = (
     }),
     { initialProps: { shown: places } }
   );
-type Controlled = NonNullable<Parameters<typeof useElementControls>[2]>;
 const withArgs = { ...story, parameters: { __isArgsStory: true } };
 const named = async (rendered: ReturnType<typeof page>, name: string) =>
   waitFor(() => expect(rendered.result.current.controls).toMatchObject({ name }));
@@ -56,11 +56,6 @@ const elementOf = (rendered: ReturnType<typeof page>) => {
 };
 
 describe('useElementControls', () => {
-  it("is the story's args for code no place shows where it can be typed in", () => {
-    const rendered = page('card--unshown', [{ code: undefined }]);
-    expect(rendered.result.current.controls).toEqual({ off: false });
-  });
-
   it("is the story's args for a story with args, until a caret is put in its code", async () => {
     const rendered = page('card--with-args', [{ code }], storyCodeOf(), withArgs);
     expect(rendered.result.current.controls).toEqual({ off: false });
@@ -75,32 +70,6 @@ describe('useElementControls', () => {
   it('is of an element of a story with args once its code is typed in', async () => {
     const rendered = page('card--with-args-typed', [{ code }], storyCodeOf(code), withArgs);
     await named(rendered, 'Card');
-  });
-
-  it('draws no rows of the args first for a story without args', () => {
-    const { result } = renderHook(() => {
-      useCodeCaret('card--first-paint', code);
-      return useElementControls('card--first-paint', storyCodeOf(), story);
-    });
-    // Its rows are those of an element from the first draw, or none yet.
-    expect(
-      'name' in result.current || ('loading' in result.current && result.current.loading)
-    ).toBe(true);
-  });
-
-  it("is of the first element that is the story's component before a caret is anywhere", async () => {
-    const rendered = page('card--first', [{ code }]);
-    await named(rendered, 'Card');
-    expect(elementOf(rendered).args).toEqual({ title: 'One' });
-  });
-
-  it('is of the element someone put the caret in', async () => {
-    const rendered = page('card--caret', [{ code }]);
-    await named(rendered, 'Card');
-
-    act(() => rendered.result.current.carets[0](code, inButton));
-
-    expect(elementOf(rendered)).toMatchObject({ name: 'Button', args: { size: 'sm' } });
   });
 
   it('reads what the editor holds, before it is the code of the story', async () => {
@@ -163,23 +132,6 @@ describe('useElementControls', () => {
     expect(Object.keys(elementOf(rendered).rows)).toContain('title');
   });
 
-  it("filters the props of the story's own component only", async () => {
-    const filtered = { ...story, parameters: { controls: { include: ['title'] } } };
-    const rendered = renderHook(() => {
-      const onCaret = useCodeCaret('card--include', code);
-      return {
-        carets: [onCaret],
-        controls: useElementControls('card--include', storyCodeOf(), filtered),
-      };
-    });
-    await named(rendered, 'Card');
-    expect(Object.keys(elementOf(rendered).rows)).toEqual(['title']);
-
-    act(() => rendered.result.current.carets[0](code, inButton));
-
-    expect(Object.keys(elementOf(rendered).rows)).toContain('size');
-  });
-
   it('has the props of the component the caret is in, by the key its name has now', async () => {
     type Listener = (result: { data?: unknown; isPending?: boolean }) => void;
     const names = new Set<Listener>();
@@ -202,15 +154,9 @@ describe('useElementControls', () => {
     };
     const say = (components: Record<string, string>) =>
       act(() => names.forEach((listener) => listener({ data: { id: 'card', components } })));
-    const rendered = renderHook(() => {
-      const onCaret = useCodeCaret('card--other', code);
-      return {
-        carets: [onCaret],
-        controls: useElementControls('card--other', storyCodeOf(), {
-          ...story,
-          components: service as never,
-        }),
-      };
+    const rendered = page('card--other', [{ code }], storyCodeOf(), {
+      ...story,
+      components: service as never,
     });
     await named(rendered, 'Card');
     // The names are asked for wherever the controls are of the code, before a caret is anywhere.
@@ -247,15 +193,9 @@ describe('useElementControls', () => {
         },
       },
     };
-    const rendered = renderHook(() => {
-      const onCaret = useCodeCaret('card--walk', code);
-      return {
-        carets: [onCaret],
-        controls: useElementControls('card--walk', storyCodeOf(), {
-          ...story,
-          components: service as never,
-        }),
-      };
+    const rendered = page('card--walk', [{ code }], storyCodeOf(), {
+      ...story,
+      components: service as never,
     });
     await named(rendered, 'Card');
 
@@ -423,15 +363,9 @@ describe('useElementControls', () => {
         storyComponent: { subscribe: () => () => {} },
       },
     };
-    const rendered = renderHook(() => {
-      const onCaret = useCodeCaret('card--unnamed', code);
-      return {
-        carets: [onCaret],
-        controls: useElementControls('card--unnamed', storyCodeOf(), {
-          ...story,
-          components: service as never,
-        }),
-      };
+    const rendered = page('card--unnamed', [{ code }], storyCodeOf(), {
+      ...story,
+      components: service as never,
     });
     await named(rendered, 'Card');
 

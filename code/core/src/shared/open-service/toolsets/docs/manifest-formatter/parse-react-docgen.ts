@@ -44,7 +44,7 @@ type Documentation = {
       required?: boolean;
       tsType?: TsType;
       type?: TsType;
-      defaultValue?: { value?: string };
+      defaultValue?: { value?: string } | null;
     }
   >;
 };

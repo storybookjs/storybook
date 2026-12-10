@@ -20,8 +20,9 @@ export type StorybookConfigVite = {
    * Import every story file and the project's preview file through this module. It exports
    * `importModule`, typed as `ImportModule` from `storybook/internal/types`. An absolute path.
    *
-   * The last preset that sets it wins. The module evaluates before the preview file. In Addon
-   * Vitest only the preview file goes through it.
+   * One preset is expected to set it: when two do, the last one wins and the other importer is not
+   * used. The module evaluates before the preview file. In Addon Vitest only the preview file goes
+   * through it.
    *
    * @example
    *

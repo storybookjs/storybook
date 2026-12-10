@@ -31,6 +31,16 @@ const isEscaped = (selector: string, index: number) => {
   return precedingBackslashes % 2 === 1;
 };
 
+const pseudoClassContinuationPattern = /^[a-zA-Z0-9_\\(-]/;
+
+const endsPseudoClassName = (selector: string, endIndex: number) => {
+  if (endIndex >= selector.length) {
+    return true;
+  }
+  const ch = selector[endIndex];
+  return ch.charCodeAt(0) < 0x80 && !pseudoClassContinuationPattern.test(ch);
+};
+
 const findPseudoStates = (selector: string) => {
   const matches: PseudoStateMatch[] = [];
   pseudoStatePattern.lastIndex = 0;
@@ -38,7 +48,8 @@ const findPseudoStates = (selector: string) => {
   let match = pseudoStatePattern.exec(selector);
   while (match) {
     const index = match.index;
-    if (!isEscaped(selector, index)) {
+    const endIndex = index + match[0].length;
+    if (!isEscaped(selector, index) && endsPseudoClassName(selector, endIndex)) {
       matches.push({ index, state: match[1], text: match[0] });
     }
     match = pseudoStatePattern.exec(selector);

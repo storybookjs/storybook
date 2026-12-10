@@ -706,4 +706,29 @@ describe('rewriteStyleSheet', () => {
     expect(finalRule.getSelectors()).toContain('b.pseudo-hover');
     expect(finalRule.cssRules[0].getSelectors()).not.toContain('c.pseudo-hover');
   });
+
+  it('does not match pseudo-classes that share a prefix with pseudo-state names', () => {
+    const selectors = [
+      'html:active-view-transition-type(slide) .box',
+      'html:active-view-transition .box',
+      '.marker:target-current',
+      'button:focus-other',
+      'a:target(foo)',
+    ];
+    for (const selector of selectors) {
+      const sheet = new Sheet(`${selector} { color: red }`);
+      expect(rewriteStyleSheet(sheet as any)).toEqual(false);
+      expect(sheet.cssRules[0].getSelectors()).toEqual([selector]);
+    }
+  });
+
+  it('rewrites real pseudo-states alongside longer pseudo-classes that share a prefix', () => {
+    const sheet = new Sheet('html:active-view-transition-type(slide) .box:hover { color: red }');
+    expect(rewriteStyleSheet(sheet as any)).toEqual(true);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      'html:active-view-transition-type(slide) .box:hover',
+      'html:active-view-transition-type(slide) .box.pseudo-hover',
+      '.pseudo-hover-all html:active-view-transition-type(slide) .box',
+    ]);
+  });
 });

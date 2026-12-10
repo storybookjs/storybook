@@ -115,6 +115,10 @@ export const fmt = defineJob('Format check', () => ({
   ],
 }));
 
+/**
+ * Checks that the monorepo installs and compiles on Windows (daily and `ci:windows` only), and saves
+ * the Windows node_modules cache.
+ */
 export const build_windows = defineJob('Build (windows)', () => ({
   executor: {
     name: 'win/default',
@@ -127,18 +131,6 @@ export const build_windows = defineJob('Build (windows)', () => ({
     ...installWithCache('windows'),
     compileStep(),
     git.check(),
-    verdaccio.start(),
-    workspace.persist(
-      [
-        ...packageDirs.flatMap((p) => [
-          `code/${p.replace('src', 'dist')}`,
-          `code/${p.replace('src', 'node_modules')}`,
-        ]),
-        `.verdaccio-cache`,
-        `code/bench`,
-      ],
-      `${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`
-    ),
   ],
 }));
 
@@ -436,6 +428,8 @@ export const testsUnit_linux = defineJob(
 
 const CHANGED_FILES_PATH = '/tmp/changed-files.txt';
 
+const VITEST_RELATED = `yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`;
+
 const writeChangedFiles = (changedFiles: readonly string[]) => ({
   run: {
     name: 'Write changed files',
@@ -634,7 +628,7 @@ export const defineAffectedUnitTests = (changedFiles: readonly string[]) =>
         {
           run: {
             name: 'Run affected tests',
-            command: `NODE_OPTIONS=--max_old_space_size=4096 yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: `NODE_OPTIONS=--max_old_space_size=4096 ${VITEST_RELATED}`,
           },
         },
         testResults.persist(`test-results`),
@@ -673,54 +667,85 @@ export const testsStories_linux = defineJob(
   [commonJobsNoOpJob]
 );
 
+// The Linux build's `dist`, with a Windows install that skips builds: the unit tests load no native
+// addon. Only build--windows saves the cache.
+const restoreWindowsForUnitTests = () => [
+  git.checkout({ forceHttps: true }),
+  node.installOnWindows(),
+  workspace.attach(WINDOWS_ROOT_DIR),
+  cache.attach([NODE_MODULES_CACHE_KEY('windows')]),
+  {
+    run: {
+      name: 'Install dependencies',
+      command: 'yarn install --mode=skip-build',
+    },
+  },
+];
+
+// ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the root install
+// leaves its dependencies out.
+const ecosystemQaSteps = () => [
+  {
+    run: {
+      name: 'Install ecosystem-qa',
+      working_directory: 'ecosystem-qa',
+      command: 'yarn install --mode=skip-build',
+    },
+  },
+  {
+    run: {
+      name: 'Run ecosystem-qa unit tests',
+      working_directory: 'ecosystem-qa',
+      command: `yarn test ${UNIT_TEST_REPORTERS}`,
+    },
+  },
+  testResults.persist(`ecosystem-qa/test-results`),
+];
+
+const WINDOWS_EXECUTOR = { name: 'win/default', size: 'large', shell: 'bash.exe' } as const;
+
 export const testUnit_windows = defineJob(
   'Tests unit (windows)',
   () => ({
-    executor: {
-      name: 'win/default',
-      size: 'large',
-      shell: 'bash.exe',
-    },
+    executor: WINDOWS_EXECUTOR,
     steps: [
-      git.checkout({ forceHttps: true }),
-      node.installOnWindows(),
-      workspace.attach(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`),
+      ...restoreWindowsForUnitTests(),
       {
         run: {
-          name: 'Install dependencies',
-          // The unit tests load no native addon.
-          command: 'yarn install --mode=skip-build',
-        },
-      },
-      {
-        run: {
-          command:
-            'yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml',
+          command: `yarn test ${UNIT_TEST_REPORTERS}`,
           name: 'Run unit tests',
         },
       },
       testResults.persist(`test-results`),
-      // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the install
-      // above leaves its dependencies out.
-      {
-        run: {
-          name: 'Install ecosystem-qa',
-          working_directory: 'ecosystem-qa',
-          command: 'yarn install --mode=skip-build',
-        },
-      },
-      {
-        run: {
-          name: 'Run ecosystem-qa unit tests',
-          working_directory: 'ecosystem-qa',
-          command: `yarn test ${UNIT_TEST_REPORTERS}`,
-        },
-      },
-      testResults.persist(`ecosystem-qa/test-results`),
+      ...ecosystemQaSteps(),
     ],
   }),
-  [build_windows]
+  [commonJobsNoOpJob]
 );
+
+/** Run the unit tests whose imports reach `changedFiles` on Windows. */
+export const defineAffectedUnitTests_windows = (changedFiles: readonly string[]) =>
+  defineJob(
+    'Tests (windows, affected)',
+    () => ({
+      executor: WINDOWS_EXECUTOR,
+      steps: [
+        ...restoreWindowsForUnitTests(),
+        writeChangedFiles(changedFiles),
+        {
+          run: {
+            name: 'Run affected tests',
+            command: VITEST_RELATED,
+          },
+        },
+        testResults.persist(`test-results`),
+        ...(changedFiles.some((file) => file.startsWith('ecosystem-qa/'))
+          ? ecosystemQaSteps()
+          : []),
+      ],
+    }),
+    [commonJobsNoOpJob]
+  );
 
 export const defineCircleciCompletion = (requires: JobOrNoOpJob[]) =>
   defineJob(

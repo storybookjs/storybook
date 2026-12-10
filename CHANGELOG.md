@@ -1,3 +1,34 @@
+## 11.0.4
+
+- Addon Vitest: Read the framework from main without evaluating it - [#38078](https://github.com/storybookjs/storybook/pull/38078), thanks @JReinhold!
+- CLI: Report which dependencies blocked an upgrade in telemetry - [#37907](https://github.com/storybookjs/storybook/pull/37907), thanks @ndelangen!
+- Core: Do not restart finished CSS transitions in pauseAnimations cleanup - [#37649](https://github.com/storybookjs/storybook/pull/37649), thanks @rome-xi!
+- Core: Make CSS transitions instant while animations are paused in tests - [#38096](https://github.com/storybookjs/storybook/pull/38096), thanks @SiKreuz!
+- Core: Rename manager chunk dir to sb-manager-chunks to fix GitHub Pages 404 - [#38089](https://github.com/storybookjs/storybook/pull/38089), thanks @obvious-autobuild!
+- Core: Resolve .js import specifiers to TypeScript sources in the module graph - [#38061](https://github.com/storybookjs/storybook/pull/38061), thanks @Codebater!
+- Core: Split the remote command ack window into chained ticks - [#38090](https://github.com/storybookjs/storybook/pull/38090), thanks @huang-julien!
+- Core: Update Nuxt Storybook 11 support - [#38066](https://github.com/storybookjs/storybook/pull/38066), thanks @huang-julien!
+- Docgen: Add typescript.docgenTsconfig to select the tsconfig of server docgen - [#38006](https://github.com/storybookjs/storybook/pull/38006), thanks @seanogdev!
+- Docgen: Size the worker's heap from the machine, build 95.6 s → 58.2 s - [#38010](https://github.com/storybookjs/storybook/pull/38010), thanks @kasperpeulen!
+- Module graph: Make `stories find-by-component` and `stories changed` ~0.2 s (9 to 11%) faster in large projects by not parsing twice - [#37946](https://github.com/storybookjs/storybook/pull/37946), thanks @kasperpeulen!
+
+## 11.0.3
+
+- Addon Docs: Hide the Stories block when only one story is shown - [#37464](https://github.com/storybookjs/storybook/pull/37464), thanks @ndelangen!
+- CLI: List each package once in doctor, with every reason it needs attention - [#37508](https://github.com/storybookjs/storybook/pull/37508), thanks @ndelangen!
+- Change detection: Find changed files with non-ASCII names - [#37958](https://github.com/storybookjs/storybook/pull/37958), thanks @kasperpeulen!
+- Core: Cut the dev server's freeze after a file edit from 39 s to 2.2 s in large projects - [#37997](https://github.com/storybookjs/storybook/pull/37997), thanks @kasperpeulen!
+- Core: Make `docs show-story` return only the story, without docgen, 5-8x faster - [#37986](https://github.com/storybookjs/storybook/pull/37986), thanks @kasperpeulen!
+- Core: Start every `storybook` command ~7 ms sooner by dropping wrap-ansi - [#37933](https://github.com/storybookjs/storybook/pull/37933), thanks @kasperpeulen!
+- Core: Start the dev server without waiting for the composed refs check (−0.7 s to the first story with remote refs) - [#37993](https://github.com/storybookjs/storybook/pull/37993), thanks @kasperpeulen!
+- Core: Stop blocking the dev start on the update check (−0.3 to −0.4 s when its 24 h cache is stale) - [#37992](https://github.com/storybookjs/storybook/pull/37992), thanks @kasperpeulen!
+- Core: Strip query and fragment suffixes in ChangeDetectionResolverFactory - [#38026](https://github.com/storybookjs/storybook/pull/38026), thanks @abdul-karim-mia!
+- Next.js Vite: Preserve modern JSON import attributes - [#37978](https://github.com/storybookjs/storybook/pull/37978), thanks @omerfarukgurbuz!
+- Skills: Leave storybook-init out of projects and say "read its output" - [#37990](https://github.com/storybookjs/storybook/pull/37990), thanks @kasperpeulen!
+- Skills: Leave storybook-init out of the skills repository so the install needs no skill list - [#38018](https://github.com/storybookjs/storybook/pull/38018), thanks @kasperpeulen!
+- Vue3-vite: Alias only the bare vue specifier - [#38039](https://github.com/storybookjs/storybook/pull/38039), thanks @seanogdev!
+- WC: Enable component manifest  by default - [#38035](https://github.com/storybookjs/storybook/pull/38035), thanks @huang-julien!
+
 ## 11.0.2
 
 - Addon A11y: Always pre-bundle axe-core on Vite - [#37950](https://github.com/storybookjs/storybook/pull/37950), thanks @ndelangen!

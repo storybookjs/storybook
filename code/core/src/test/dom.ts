@@ -1,0 +1,123 @@
+import * as domTestingLibrary from '@testing-library/dom';
+import type { FireFunction, FireObject } from '@testing-library/dom';
+
+import { once } from 'storybook/internal/client-logger';
+import { instrument } from 'storybook/internal/instrumenter';
+
+import { dedent } from 'ts-dedent';
+import type { Writable } from 'type-fest';
+
+import type { Promisify, PromisifyObject } from './utils.ts';
+
+type TestingLibraryDom = typeof domTestingLibrary;
+
+const testingLibrary = instrument(
+  { ...domTestingLibrary },
+  {
+    getKeys: (obj) => Object.keys(obj).filter((key) => key !== 'eventWrapper'),
+    intercept: (method, path) =>
+      path[0] === 'fireEvent' || method.startsWith('find') || method.startsWith('waitFor'),
+  }
+) as {} as Writable<Omit<TestingLibraryDom, 'fireEvent'>> & {
+  fireEvent: Promisify<FireFunction> & PromisifyObject<FireObject>;
+};
+
+testingLibrary.screen = new Proxy(testingLibrary.screen, {
+  get(target, prop, receiver) {
+    if (typeof window !== 'undefined' && globalThis.location?.href?.includes('viewMode=docs')) {
+      once.warn(dedent`
+        You are using Testing Library's \`screen\` object while the story is rendered in docs mode. This will likely lead to issues, as multiple stories are rendered in the same page and therefore screen will potentially find multiple elements. Use the \`canvas\` utility from the story context instead, which will scope the queries to each story's canvas.
+
+        More info: https://storybook.js.org/docs/writing-tests/interaction-testing?ref=error#querying-the-canvas
+      `);
+    }
+    return Reflect.get(target, prop, receiver);
+  },
+});
+
+export const {
+  buildQueries,
+  configure,
+  createEvent,
+  fireEvent,
+  findAllByAltText,
+  findAllByDisplayValue,
+  findAllByLabelText,
+  findAllByPlaceholderText,
+  findAllByRole,
+  findAllByTestId,
+  findAllByText,
+  findAllByTitle,
+  findByAltText,
+  findByDisplayValue,
+  findByLabelText,
+  findByPlaceholderText,
+  findByRole,
+  findByTestId,
+  findByText,
+  findByTitle,
+  getAllByAltText,
+  getAllByDisplayValue,
+  getAllByLabelText,
+  getAllByPlaceholderText,
+  getAllByRole,
+  getAllByTestId,
+  getAllByText,
+  getAllByTitle,
+  getByAltText,
+  getByDisplayValue,
+  getByLabelText,
+  getByPlaceholderText,
+  getByRole,
+  getByTestId,
+  getByText,
+  getByTitle,
+  getConfig,
+  getDefaultNormalizer,
+  getElementError,
+  getNodeText,
+  getQueriesForElement,
+  getRoles,
+  getSuggestedQuery,
+  isInaccessible,
+  logDOM,
+  logRoles,
+  prettyDOM,
+  queries,
+  queryAllByAltText,
+  queryAllByAttribute,
+  queryAllByDisplayValue,
+  queryAllByLabelText,
+  queryAllByPlaceholderText,
+  queryAllByRole,
+  queryAllByTestId,
+  queryAllByText,
+  queryAllByTitle,
+  queryByAltText,
+  queryByAttribute,
+  queryByDisplayValue,
+  queryByLabelText,
+  queryByPlaceholderText,
+  queryByRole,
+  queryByTestId,
+  queryByText,
+  queryByTitle,
+  queryHelpers,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+  prettyFormat,
+} = testingLibrary;
+
+const testingLibraryGlobals = globalThis as typeof globalThis & {
+  __STORYBOOK_TL_CONFIG__?: Parameters<typeof configure>[0];
+  __STORYBOOK_TL_CONFIGURE__?: typeof configure;
+  __STORYBOOK_TESTING_LIBRARY_DOM__?: { within: typeof within };
+};
+
+testingLibraryGlobals.__STORYBOOK_TESTING_LIBRARY_DOM__ = { within };
+testingLibraryGlobals.__STORYBOOK_TL_CONFIGURE__ = configure;
+if (testingLibraryGlobals.__STORYBOOK_TL_CONFIG__) {
+  configure(testingLibraryGlobals.__STORYBOOK_TL_CONFIG__);
+}

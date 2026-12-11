@@ -134,9 +134,10 @@ const bootTestRunner = async ({
   const crashAlreadyReported = new Error('The test runner process crashed');
 
   const startChildProcess = async () => {
-    const storyIndexGenerator =
-      await options.presets.apply<Promise<StoryIndexGenerator>>('storyIndexGenerator');
-    const previewAnnotations = await getPreviewAnnotations(options);
+    const [storyIndexGenerator, previewAnnotations] = await Promise.all([
+      options.presets.apply<Promise<StoryIndexGenerator>>('storyIndexGenerator'),
+      getPreviewAnnotations(options),
+    ]);
     if (bootGeneration !== generation) {
       throw crashAlreadyReported;
     }

@@ -215,10 +215,7 @@ export async function loadPreset(
         return true;
       };
 
-      if (
-        storybookOptions.isCritical !== true &&
-        (storybookOptions.build?.test?.disabledAddons?.length || 0) > 0
-      ) {
+      if ((storybookOptions.build?.test?.disabledAddons?.length || 0) > 0) {
         filter = (i: PresetConfig) => {
           // @ts-expect-error (Converted from ts-ignore)
           const name = i.name ? i.name : i;

@@ -33,6 +33,24 @@ describe('setViewport', () => {
     expect(page.viewport).not.toHaveBeenCalled();
   });
 
+  it('should not resize a frame that already has the requested size', async () => {
+    vi.stubGlobal('innerWidth', DEFAULT_VIEWPORT_DIMENSIONS.width);
+    vi.stubGlobal('innerHeight', DEFAULT_VIEWPORT_DIMENSIONS.height);
+
+    try {
+      await setViewport();
+      expect(page.viewport).not.toHaveBeenCalled();
+
+      await setViewport(
+        { viewport: { options: INITIAL_VIEWPORTS } },
+        { viewport: { value: 'ipad' } }
+      );
+      expect(page.viewport).toHaveBeenCalledWith(768, 1024);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe('globals API', () => {
     it('should fall back to DEFAULT_VIEWPORT_DIMENSIONS if selected viewport does not exist', async () => {
       const viewportsGlobal: ViewportsGlobal = {

@@ -73,6 +73,11 @@
       "code": "./src/channels/index.ts",
       "default": "./dist/channels/index.js"
     },
+    "./internal/channels/channel-slot": {
+      "types": "./dist/channels/channel-slot.d.ts",
+      "code": "./src/channels/channel-slot.ts",
+      "default": "./dist/channels/channel-slot.js"
+    },
     "./internal/cli": {
       "types": "./dist/cli/index.d.ts",
       "code": "./src/cli/index.ts",
@@ -123,6 +128,11 @@
       "types": "./dist/csf/csf-utils.d.ts",
       "code": "./src/csf/csf-utils.ts",
       "default": "./dist/csf/csf-utils.js"
+    },
+    "./internal/csf/preview-annotations": {
+      "types": "./dist/csf/preview-annotations.d.ts",
+      "code": "./src/csf/preview-annotations.ts",
+      "default": "./dist/csf/preview-annotations.js"
     },
     "./internal/docgen-worker": "./dist/shared/open-service/services/docgen/worker/docgen-worker.js",
     "./internal/docs-tools": {
@@ -177,6 +187,11 @@
       "code": "./src/preview-api/index.ts",
       "default": "./dist/preview-api/index.js"
     },
+    "./internal/preview-api/portable": {
+      "types": "./dist/preview-api/portable.d.ts",
+      "code": "./src/preview-api/portable.ts",
+      "default": "./dist/preview-api/portable.js"
+    },
     "./internal/preview-errors": {
       "types": "./dist/preview-errors.d.ts",
       "code": "./src/preview-errors.ts",
@@ -209,6 +224,36 @@
       "default": "./dist/telemetry/index.js"
     },
     "./internal/telemetry/sender": "./dist/telemetry/sender.js",
+    "./internal/test/dom": {
+      "types": "./dist/test/dom.d.ts",
+      "code": "./src/test/dom.ts",
+      "default": "./dist/test/dom.js"
+    },
+    "./internal/test/jest-dom": {
+      "types": "./dist/test/jest-dom.d.ts",
+      "code": "./src/test/jest-dom.ts",
+      "default": "./dist/test/jest-dom.js"
+    },
+    "./internal/test/load-testing-library": {
+      "types": "./dist/test/load-testing-library.d.ts",
+      "code": "./src/test/load-testing-library.ts",
+      "default": "./dist/test/load-testing-library.js"
+    },
+    "./internal/test/spy": {
+      "types": "./dist/test/spy.d.ts",
+      "code": "./src/test/spy.ts",
+      "default": "./dist/test/spy.js"
+    },
+    "./internal/test/testing-library": {
+      "types": "./dist/test/testing-library.d.ts",
+      "code": "./src/test/testing-library.ts",
+      "default": "./dist/test/testing-library.js"
+    },
+    "./internal/test/user-event": {
+      "types": "./dist/test/user-event.d.ts",
+      "code": "./src/test/user-event.ts",
+      "default": "./dist/test/user-event.js"
+    },
     "./internal/tools": {
       "types": "./dist/cli/tools/sdk/index.d.ts",
       "code": "./src/cli/tools/sdk/index.ts",

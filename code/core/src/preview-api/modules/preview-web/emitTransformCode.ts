@@ -1,6 +1,6 @@
 import type { Args, StoryContext } from 'storybook/internal/csf';
 
-import { SNIPPET_RENDERED } from '../../../docs-tools/index.ts';
+import { SNIPPET_RENDERED } from '../../../docs-tools/shared.ts';
 import { addons } from '../addons/index.ts';
 
 type ReducedStoryContext = Omit<

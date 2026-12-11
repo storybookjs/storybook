@@ -10,6 +10,20 @@ import { inferControls } from '../inferControls.ts';
 import { normalizeArrays } from './normalizeArrays.ts';
 import { normalizeInputTypes } from './normalizeInputTypes.ts';
 
+const NORMALIZED_PROJECT_ANNOTATIONS = Symbol.for(
+  'storybook.internal.normalizedProjectAnnotations'
+);
+
+export function isNormalizedProjectAnnotations<TRenderer extends Renderer>(
+  annotations: ProjectAnnotations<TRenderer> | undefined
+): annotations is NormalizedProjectAnnotations<TRenderer> {
+  return (
+    annotations != null &&
+    typeof annotations === 'object' &&
+    (annotations as Record<symbol, unknown>)[NORMALIZED_PROJECT_ANNOTATIONS] === true
+  );
+}
+
 // TODO(kasperpeulen) Consolidate this function with composeConfigs
 // As composeConfigs is the real normalizer, and always run before normalizeProjectAnnotations
 // tmeasday: Alternatively we could get rid of composeConfigs and just pass ProjectAnnotations[] around -- and do the composing here.
@@ -24,7 +38,7 @@ export function normalizeProjectAnnotations<TRenderer extends Renderer>({
   initialGlobals,
   ...annotations
 }: ProjectAnnotations<TRenderer>): NormalizedProjectAnnotations<TRenderer> {
-  return {
+  const normalized: NormalizedProjectAnnotations<TRenderer> = {
     ...(argTypes && { argTypes: normalizeInputTypes(argTypes as ArgTypes) }),
     decorators: normalizeArrays(decorators),
     loaders: normalizeArrays(loaders),
@@ -53,4 +67,12 @@ export function normalizeProjectAnnotations<TRenderer extends Renderer>({
     initialGlobals,
     ...(annotations as NormalizedProjectAnnotations<TRenderer>),
   };
+
+  Object.defineProperty(normalized, NORMALIZED_PROJECT_ANNOTATIONS, {
+    value: true,
+    enumerable: false,
+    configurable: true,
+  });
+
+  return normalized;
 }

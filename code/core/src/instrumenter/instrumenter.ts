@@ -9,6 +9,7 @@ import type { StoryId } from 'storybook/internal/types';
 
 import { processError } from '@vitest/utils/error';
 
+import { isTestEnvironment } from '../preview-api/modules/preview-web/render/animation-utils.ts';
 import { EVENTS } from './EVENTS.ts';
 import { addons } from './preview-api.ts';
 import type {
@@ -765,6 +766,12 @@ export function instrument<TObj extends Record<string, any>>(
 
     // Don't do any instrumentation if not loaded in an iframe unless it's forced - instrumentation can also be skipped.
     if ((globalThis.window?.parent === globalThis.window && !forceInstrument) || skipInstrument) {
+      return obj;
+    }
+
+    // Vitest browser mode runs stories in an iframe too, but no manager reads the call log there,
+    // so recording and serializing every call would only slow the tests down.
+    if (isTestEnvironment() && !forceInstrument) {
       return obj;
     }
 

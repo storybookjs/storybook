@@ -1,4 +1,4 @@
-import { type CleanupCallback, isExportStory } from 'storybook/internal/csf';
+import { type CleanupCallback, hasCoreAnnotations, isExportStory } from 'storybook/internal/csf';
 import {
   MountMustBeDestructuredError,
   ProjectAnnotationsAlreadyAppliedError,
@@ -36,7 +36,10 @@ import { composeConfigs } from './composeConfigs.ts';
 import { composeProjectAnnotationsWithCore } from './composeProjectAnnotationsWithCore.ts';
 import { getCsfFactoryAnnotations } from './csf-factory-utils.ts';
 import { normalizeComponentAnnotations } from './normalizeComponentAnnotations.ts';
-import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
+import {
+  isNormalizedProjectAnnotations,
+  normalizeProjectAnnotations,
+} from './normalizeProjectAnnotations.ts';
 import { normalizeStory } from './normalizeStory.ts';
 import { hideArgTypes } from './hideArgTypes.ts';
 import { prepareContext, prepareStory } from './prepareStory.ts';
@@ -48,6 +51,7 @@ declare global {
   // Set by @storybook/addon-vitest once its setup file has applied the project annotations.
   var __STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__: boolean | undefined;
   var __STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__: boolean | undefined;
+  var __STORYBOOK_PROJECT_ANNOTATIONS_ALREADY_APPLIED_ERROR__: (new () => Error) | undefined;
 }
 
 export function setDefaultProjectAnnotations<TRenderer extends Renderer = Renderer>(
@@ -69,8 +73,26 @@ export function setProjectAnnotations<TRenderer extends Renderer = Renderer>(
     throw new ProjectAnnotationsAlreadyAppliedError();
   }
   globalThis.__STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__ = true;
+  globalThis.__STORYBOOK_PROJECT_ANNOTATIONS_ALREADY_APPLIED_ERROR__ =
+    ProjectAnnotationsAlreadyAppliedError;
 
   const annotations = Array.isArray(projectAnnotations) ? projectAnnotations : [projectAnnotations];
+  // CSF4 `definePreview().composed` is already composed with core annotations and normalized, so
+  // reuse it directly when no default project annotations need to be merged underneath.
+  const singleAnnotation =
+    annotations.length === 1
+      ? (annotations[0] as ProjectAnnotations<TRenderer> | undefined)
+      : undefined;
+  if (
+    singleAnnotation &&
+    !globalThis.defaultProjectAnnotations &&
+    hasCoreAnnotations(singleAnnotation) &&
+    isNormalizedProjectAnnotations(singleAnnotation)
+  ) {
+    globalThis.globalProjectAnnotations = singleAnnotation;
+    return globalThis.globalProjectAnnotations;
+  }
+
   // Pass the raw annotation modules (which may use `default` and/or named exports, e.g. from
   // `import * as annotations from '.storybook/preview'`) straight through: `composeConfigs` unwraps
   // those, and `composeProjectAnnotationsWithCore` detects the CSF4 marker (set by `definePreview`,
@@ -112,12 +134,29 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     normalizedComponentAnnotations
   );
 
-  const normalizedProjectAnnotations = normalizeProjectAnnotations<TRenderer>(
-    composeConfigs([
-      defaultConfig ?? globalThis.globalProjectAnnotations ?? {},
-      projectAnnotations ?? {},
-    ])
-  );
+  const baseProjectAnnotations = defaultConfig ?? globalThis.globalProjectAnnotations ?? {};
+  const isInitialGlobalsOnly =
+    !projectAnnotations ||
+    Object.keys(projectAnnotations).every(
+      (key) =>
+        key === 'initialGlobals' ||
+        projectAnnotations[key as keyof ProjectAnnotations<TRenderer>] === undefined
+    );
+
+  const normalizedProjectAnnotations =
+    isNormalizedProjectAnnotations(baseProjectAnnotations) && isInitialGlobalsOnly
+      ? projectAnnotations?.initialGlobals
+        ? {
+            ...baseProjectAnnotations,
+            initialGlobals: {
+              ...baseProjectAnnotations.initialGlobals,
+              ...projectAnnotations.initialGlobals,
+            },
+          }
+        : baseProjectAnnotations
+      : normalizeProjectAnnotations<TRenderer>(
+          composeConfigs([baseProjectAnnotations, projectAnnotations ?? {}])
+        );
 
   const story = prepareStory<TRenderer>(
     normalizedStory,
@@ -354,6 +393,16 @@ async function runStory<TRenderer extends Renderer>(
       };
     }
     await playFunction(hookContext);
+  }
+
+  const hasActiveAfterEach = (
+    story.applyAfterEach as unknown as {
+      [k: symbol]: ((ctx: StoryContext<TRenderer>) => boolean) | undefined;
+    }
+  )[Symbol.for('storybook.internal.hasActiveAfterEach')];
+
+  if (hasActiveAfterEach && !hasActiveAfterEach(hookContext)) {
+    return;
   }
 
   let cleanUp: CleanupCallback | undefined;

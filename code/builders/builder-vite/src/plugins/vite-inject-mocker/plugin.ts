@@ -6,6 +6,7 @@ const ENTRY_PATH = '/vite-inject-mocker-entry.js';
 
 export const viteInjectMockerRuntime = (options: {
   previewConfigPath?: string | null;
+  shouldInject?: () => boolean;
 }): import('vite').Plugin => {
   // Get the actual file path so Vite can resolve relative imports
   const mockerRuntimePath = fileURLToPath(
@@ -13,12 +14,13 @@ export const viteInjectMockerRuntime = (options: {
   );
 
   let viteConfig: ResolvedConfig;
+  const isEnabled = () => options.shouldInject?.() ?? true;
 
   return {
     name: 'vite:storybook-inject-mocker-runtime',
     enforce: 'pre',
     buildStart() {
-      if (viteConfig.command === 'build') {
+      if (viteConfig.command === 'build' && isEnabled()) {
         this.emitFile({
           type: 'chunk',
           id: mockerRuntimePath,
@@ -51,6 +53,9 @@ export const viteInjectMockerRuntime = (options: {
       },
     },
     transformIndexHtml(html: string) {
+      if (!isEnabled()) {
+        return;
+      }
       const headTag = html.match(/<head[^>]*>/);
 
       if (headTag) {

@@ -108,4 +108,32 @@ describe('context userEvent', () => {
 
     expect(context.userEvent).toEqual({});
   });
+
+  it('skips setting up canvas and userEvent in Vitest browser mode when play does not use them', async () => {
+    vi.stubGlobal('__vitest_browser__', true);
+    try {
+      const noPlayContext = { canvasElement: document.body } as any;
+      await enhanceContext(noPlayContext);
+      expect(noPlayContext.canvas).toBeUndefined();
+      expect(noPlayContext.userEvent).toBeUndefined();
+
+      const canvasOnlyContext = {
+        canvasElement: document.body,
+        playFunction: async ({ canvas }: { canvas: unknown }) => canvas,
+      } as any;
+      await enhanceContext(canvasOnlyContext);
+      expect(canvasOnlyContext.canvas).toBeDefined();
+      expect(canvasOnlyContext.userEvent).toBeUndefined();
+
+      const fullContext = {
+        canvasElement: document.body,
+        playFunction: async (ctx: any) => ctx,
+      } as any;
+      await enhanceContext(fullContext);
+      expect(fullContext.canvas).toBeDefined();
+      expect(fullContext.userEvent).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

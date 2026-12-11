@@ -167,8 +167,36 @@ const config: BuildEntries = {
         entryPoint: './src/test/index.ts',
       },
       {
+        exportEntries: ['./internal/test/spy'],
+        entryPoint: './src/test/spy.ts',
+      },
+      {
+        exportEntries: ['./internal/test/dom'],
+        entryPoint: './src/test/dom.ts',
+      },
+      {
+        exportEntries: ['./internal/test/user-event'],
+        entryPoint: './src/test/user-event.ts',
+      },
+      {
+        exportEntries: ['./internal/test/testing-library'],
+        entryPoint: './src/test/testing-library.ts',
+      },
+      {
+        exportEntries: ['./internal/test/jest-dom'],
+        entryPoint: './src/test/jest-dom.ts',
+      },
+      {
+        exportEntries: ['./internal/test/load-testing-library'],
+        entryPoint: './src/test/load-testing-library.ts',
+      },
+      {
         exportEntries: ['./preview-api', './internal/preview-api'],
         entryPoint: './src/preview-api/index.ts',
+      },
+      {
+        exportEntries: ['./internal/preview-api/portable'],
+        entryPoint: './src/preview-api/portable.ts',
       },
       {
         exportEntries: ['./highlight'],
@@ -197,6 +225,10 @@ const config: BuildEntries = {
       {
         exportEntries: ['./internal/csf'],
         entryPoint: './src/csf/index.ts',
+      },
+      {
+        exportEntries: ['./internal/csf/preview-annotations'],
+        entryPoint: './src/csf/preview-annotations.ts',
       },
       {
         exportEntries: ['./internal/csf/csf-utils'],
@@ -257,6 +289,10 @@ const config: BuildEntries = {
       {
         exportEntries: ['./internal/channels'],
         entryPoint: './src/channels/index.ts',
+      },
+      {
+        exportEntries: ['./internal/channels/channel-slot'],
+        entryPoint: './src/channels/channel-slot.ts',
       },
       {
         exportEntries: ['./internal/types'],

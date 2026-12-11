@@ -4,8 +4,6 @@ import { commands } from 'vitest/browser';
 
 import { logger } from 'storybook/internal/client-logger';
 
-import { isFunction } from 'es-toolkit/predicate';
-
 // The cursor belongs to the page, which outlives each test file's iframe, so the flag lives there too.
 const page = window.parent as typeof window & { __STORYBOOK_VITEST_CURSOR_RESET__?: boolean };
 
@@ -16,7 +14,7 @@ const markCursorMoved = (event: PointerEvent) => {
 };
 
 export const resetMousePositionBeforeTests = async () => {
-  if (!('resetMousePosition' in commands) || !isFunction(commands.resetMousePosition)) {
+  if (!('resetMousePosition' in commands) || typeof commands.resetMousePosition !== 'function') {
     return;
   }
   if (page.__STORYBOOK_VITEST_CURSOR_RESET__) {

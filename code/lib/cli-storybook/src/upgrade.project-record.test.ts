@@ -52,6 +52,7 @@ const project = (dir = configDir) =>
     packageManager: {
       type: 'npm',
       packageJsonPaths: [],
+      getDependencyFilePaths: () => [],
       precheckStorybookPackageInstall: async () => {},
       installDependencies: () => installDependencies(),
       isStorybookInMonorepo: () => false,
@@ -220,7 +221,7 @@ it('records the version a skipped Storybook started from when a package.json it 
   const packageJsonPath = join(root, 'package.json');
   writeFileSync(packageJsonPath, '{"devDependencies":{"storybook":"10.3.0"}}');
   const upgraded = project();
-  upgraded.packageManager.packageJsonPaths = [packageJsonPath];
+  upgraded.packageManager.getDependencyFilePaths = () => [packageJsonPath];
   const unreadConfigDir = join(root, 'apps', 'unread', '.storybook');
   const unselected = {
     ...project(join(root, 'apps', 'unselected', '.storybook')),
@@ -233,7 +234,7 @@ it('records the version a skipped Storybook started from when a package.json it 
     ({ configDir: dir } = {}) =>
       (dir === unreadConfigDir
         ? {
-            packageJsonPaths: [packageJsonPath],
+            getDependencyFilePaths: () => [packageJsonPath],
             getModulePackageJSON: async () => ({ version: '10.2.0' }),
           }
         : upgraded.packageManager) as JsPackageManager
@@ -262,7 +263,10 @@ it('writes nothing for a skipped Storybook whose package.json does not change', 
   const ownPackageJson = join(root, 'apps', 'unselected', 'package.json');
   const unselected = {
     ...project(join(root, 'apps', 'unselected', '.storybook')),
-    packageManager: { ...project().packageManager, packageJsonPaths: [ownPackageJson] },
+    packageManager: {
+      ...project().packageManager,
+      getDependencyFilePaths: () => [ownPackageJson],
+    },
   } as CollectProjectsSuccessResult;
   mkdirSync(unselected.configDir, { recursive: true });
   writeFileSync(ownPackageJson, '{"devDependencies":{"storybook":"10.3.0"}}');

@@ -56,6 +56,7 @@ const project = (
     packageManager: {
       type: 'npm',
       packageJsonPaths: [],
+      getDependencyFilePaths: () => [],
       precheckStorybookPackageInstall: async () => {},
       installDependencies: async () => {},
       isStorybookInMonorepo: () => false,

@@ -19,8 +19,9 @@ import {
   setDefaultProjectAnnotations,
 } from 'storybook/preview-api';
 
+import * as reactArgTypesAnnotations from '@storybook/react/entry-preview-argtypes';
+
 import * as reactProjectAnnotations from './entry-preview.tsx';
-import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';
 import type { Meta } from './public-types.ts';
 import type { ReactRenderer } from './types.ts';
 

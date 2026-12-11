@@ -24,12 +24,10 @@ const config: BuildEntries = {
       {
         exportEntries: ['./entry-preview-argtypes'],
         entryPoint: './src/entry-preview-argtypes.ts',
-        dts: false,
       },
       {
         exportEntries: ['./entry-preview-docs'],
         entryPoint: './src/entry-preview-docs.ts',
-        dts: false,
       },
       {
         exportEntries: ['./entry-preview-rsc'],

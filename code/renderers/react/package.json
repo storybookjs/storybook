@@ -27,8 +27,16 @@
       "default": "./dist/index.js"
     },
     "./entry-preview": "./dist/entry-preview.js",
-    "./entry-preview-argtypes": "./dist/entry-preview-argtypes.js",
-    "./entry-preview-docs": "./dist/entry-preview-docs.js",
+    "./entry-preview-argtypes": {
+      "types": "./dist/entry-preview-argtypes.d.ts",
+      "code": "./src/entry-preview-argtypes.ts",
+      "default": "./dist/entry-preview-argtypes.js"
+    },
+    "./entry-preview-docs": {
+      "types": "./dist/entry-preview-docs.d.ts",
+      "code": "./src/entry-preview-docs.ts",
+      "default": "./dist/entry-preview-docs.js"
+    },
     "./entry-preview-rsc": "./dist/entry-preview-rsc.js",
     "./internal/builder-docgen": {
       "types": "./dist/builder-docgen.d.ts",

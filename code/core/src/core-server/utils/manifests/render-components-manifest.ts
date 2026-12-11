@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { groupBy } from 'storybook/internal/common';
+import { joinEnumMembers } from '../../../docs-tools/argTypes/utils.ts';
 
 import type { ComponentDoc, PropItem } from 'react-docgen-typescript';
 
@@ -1372,7 +1373,7 @@ const docgenTypeString = (propType?: {
 }): string | undefined => {
   const members = (propType?.value ?? []).map((member) => member.value);
   if (members.length > 0) {
-    return members.join(' | ');
+    return joinEnumMembers(members);
   }
   return propType?.raw ?? propType?.name;
 };

@@ -201,6 +201,11 @@ function initializerToDefaultValue(
   return { text: UNPRINTABLE_DEFAULT };
 }
 
+// Without `jsx`, TypeScript resolves `import Inner from './Inner.svelte'` to `Inner.svelte.tsx` but
+// leaves that file out of the program (TS6142). Builder docgen shares this on purpose; svelte2tsx
+// output has no JSX, so its output does not change. A function, because TypeScript 7 has no `JsxEmit`.
+const defaultOptions = (): ts.CompilerOptions => ({ jsx: ts.JsxEmit.Preserve });
+
 const FORCED_OPTIONS: ts.CompilerOptions = {
   sourceMap: false,
   noEmit: true,
@@ -212,9 +217,10 @@ const FORCED_OPTIONS: ts.CompilerOptions = {
 };
 
 /**
- * A parsed config, as a docgen program is built from it. `rootNames` are the config's `.svelte` files
- * as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and `projectReferences` are
- * what core's component-meta manager matches components against.
+ * A parsed config. `rootNames`, what builder docgen's program is built from, are the config's
+ * `.svelte` files as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and
+ * `projectReferences` are what core's component-meta manager matches components against and picks
+ * the server program's roots from.
  */
 export interface SvelteCommandLine {
   fileNames: string[];
@@ -230,7 +236,7 @@ export function virtualFileName(fileName: string): string {
   return fileName.endsWith('.svelte') ? `${fileName}.tsx` : fileName;
 }
 
-function shimFileName(server: boolean): string {
+export function shimFileName(server: boolean): string {
   const shimFilename = import.meta.resolve('svelte2tsx/svelte-shims-v4.d.ts');
   return server ? fileURLToPath(shimFilename) : shimFilename;
 }
@@ -271,6 +277,7 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
       shimFileName(server),
     ],
     options: {
+      ...defaultOptions(),
       ...config.options,
       ...FORCED_OPTIONS,
     },
@@ -279,7 +286,11 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
 
 /** Build the config for a component no tsconfig or jsconfig covers. */
 export function inferredCommandLine(server = true): SvelteCommandLine {
-  return { fileNames: [], rootNames: [shimFileName(server)], options: FORCED_OPTIONS };
+  return {
+    fileNames: [],
+    rootNames: [shimFileName(server)],
+    options: { ...defaultOptions(), ...FORCED_OPTIONS },
+  };
 }
 
 function loadConfig(basepath: string, server: boolean): SvelteCommandLine {
@@ -467,6 +478,16 @@ export function generateDocgen(
   return extractDocgen(program, program.getTypeChecker(), targetFileName, options);
 }
 
+// Whether `fileName` is on disk, counting a virtual `.svelte.tsx` file as its `.svelte` file.
+export function svelteFileExists(fileName: string): boolean {
+  return ts.sys.fileExists(fileName) || ts.sys.fileExists(diskFileName(fileName));
+}
+
+// The file on disk behind a program file: a virtual `.svelte.tsx` file is its `.svelte` file.
+export function diskFileName(fileName: string): string {
+  return /\.svelte\.[jt]sx$/.test(fileName) ? fileName.slice(0, -4) : fileName;
+}
+
 /**
  * Build a program over `rootNames` whose host compiles `.svelte` files with svelte2tsx, reusing every
  * source file whose mtime has not moved since `cache` saw it.
@@ -500,19 +521,7 @@ export function createDocgenProgram(
         return true;
       }
 
-      let exists = originalHost.fileExists(fileName);
-      if (exists) {
-        return exists;
-      }
-
-      // Virtual .svelte.tsx file
-      if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {
-        fileName = fileName.slice(0, -4); // remove .tsx or .jsx
-        exists = originalHost.fileExists(fileName);
-        return exists;
-      }
-
-      return false;
+      return svelteFileExists(fileName);
     },
     getSourceFile(fileName, languageVersion, onError) {
       if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {

@@ -26,6 +26,15 @@ const WORKSPACE_YAML = '/root/pnpm-workspace.yaml';
 
 const writtenYaml = () => vol.toJSON()[WORKSPACE_YAML] as string;
 
+const FOUR_SPACE_YAML = `packages:
+    - "apps/*"
+
+catalog:
+    # Storybook
+    "@storybook/react-vite": ^10.6.1
+    storybook: ^10.6.1
+`;
+
 describe('PNPMProxy catalogs', () => {
   let pnpmProxy: PNPMProxy;
 
@@ -237,14 +246,16 @@ describe('PNPMProxy catalogs', () => {
       expect(writtenYaml()).toContain('"@vitest/coverage-v8": ^3.2.0');
     });
 
-    it('reuses the anchor catalog entry format instead of the resolved exact version', () => {
+    it('adds the catalog entry with the same version range and indentation as the anchor', () => {
       vi.spyOn(pnpmProxy, 'getAllDependencies').mockReturnValue({ vitest: 'catalog:' });
-      vol.fromJSON({ [WORKSPACE_YAML]: 'catalog:\n  vitest: ^3.2.0\n' });
+      vol.fromJSON({ [WORKSPACE_YAML]: 'catalog:\n    vitest: ^3.2.0\n' });
 
       // 3.2.4 is the installed version; the catalog entry should keep the user's range style.
       pnpmProxy.applyVersionToRelatedPackages(['@vitest/coverage-v8'], '3.2.4', 'vitest');
 
-      expect(writtenYaml()).toContain('"@vitest/coverage-v8": ^3.2.0');
+      expect(writtenYaml()).toBe(
+        ['catalog:', '    vitest: ^3.2.0', '    "@vitest/coverage-v8": ^3.2.0', ''].join('\n')
+      );
     });
 
     it('does not override an entry the user already pinned', () => {
@@ -329,6 +340,26 @@ describe('PNPMProxy catalogs', () => {
         '# Storybook\ncatalog:\n  storybook: ^11.0.0\ncatalogs:\n  sb:\n    "@storybook/react-vite": 11.0.0\n'
       );
     });
+
+    it('changes only the upgraded entries of a workspace file indented by four spaces', () => {
+      vol.fromJSON({ [WORKSPACE_YAML]: FOUR_SPACE_YAML });
+
+      pnpmProxy.writeCatalogUpgrades(['storybook@11.0.0', '@storybook/react-vite@11.0.0'], {
+        storybook: 'catalog:',
+        '@storybook/react-vite': 'catalog:',
+      });
+
+      expect(writtenYaml()).toBe(FOUR_SPACE_YAML.replaceAll('^10.6.1', '^11.0.0'));
+    });
+
+    it('keeps two spaces when the only deeper indentation is a tab before a comment', () => {
+      const yaml = 'catalog:\n  storybook: ^10.6.1\n\t# one\n\t# two\n\t# three\npackages: []\n';
+      vol.fromJSON({ [WORKSPACE_YAML]: yaml });
+
+      pnpmProxy.writeCatalogUpgrades(['storybook@11.0.0'], { storybook: 'catalog:' });
+
+      expect(writtenYaml()).toContain('catalog:\n  storybook: ^11.0.0\n');
+    });
   });
 
   describe('upgradeDeclaredDependency', () => {
@@ -398,6 +429,17 @@ describe('PNPMProxy catalogs', () => {
         '# ws\npackages:\n  - "packages/*"\nallowBuilds:\n  esbuild: true\n'
       );
       expect(vol.toJSON()[createdYaml()]).toBeUndefined();
+    });
+
+    it.each([
+      ['a workspace with a catalog', FOUR_SPACE_YAML],
+      ['a workspace with only a packages list', 'packages:\n    - "apps/*"\n'],
+    ])('adds `allowBuilds` with the indentation of %s', (_, yaml) => {
+      vol.fromJSON({ [WORKSPACE_YAML]: yaml });
+
+      allowBuildScripts();
+
+      expect(writtenYaml()).toBe(`${yaml}allowBuilds:\n    esbuild: true\n`);
     });
 
     it('does not create a workspace file for readers that only look up catalogs', async () => {

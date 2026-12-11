@@ -8,7 +8,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dedent } from 'ts-dedent';
 
 import type { StoryRef } from '../getComponentImports.ts';
-import { ComponentMetaManager, isFileInDir, sortTSConfigs } from './ComponentMetaManager.ts';
+import {
+  ComponentMetaManager,
+  isFileInDir,
+  projectFilesOf,
+  sortTSConfigs,
+} from './ComponentMetaManager.ts';
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './test-helpers.ts';
 import { DOCGEN_TS_API, loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
@@ -31,6 +36,19 @@ describe('isFileInDir', () => {
 
   it('returns false for the directory itself', () => {
     expect(isFileInDir('/project', '/project')).toBe(false);
+  });
+});
+
+describe('projectFilesOf', () => {
+  const component = { componentName: 'Button', importName: 'Button', isPackage: false };
+
+  it('tries only the story for a component in node_modules', () => {
+    expect(
+      projectFilesOf({
+        storyPath: '/p/Button.stories.tsx',
+        component: { ...component, path: '/p/node_modules/ui/dist/index.d.ts', isPackage: true },
+      })
+    ).toEqual(['/p/Button.stories.tsx']);
   });
 });
 
@@ -139,9 +157,13 @@ describe('multi-project management', () => {
 
     manager = new ComponentMetaManager(typescript);
 
-    const buttonProject = manager.getProjectForFile(path.join(tempDir, 'app/Button.tsx'));
-    const cardProject = manager.getProjectForFile(path.join(tempDir, 'lib/Card.tsx'));
+    const button = path.join(tempDir, 'app/Button.tsx');
+    const card = path.join(tempDir, 'lib/Card.tsx');
+    const buttonProject = manager.getProjectForFile(button);
+    const cardProject = manager.getProjectForFile(card);
     expect(buttonProject).not.toBe(cardProject);
+    buttonProject.ensureFiles([button]);
+    cardProject.ensureFiles([card]);
 
     const sharedPath = path.join(tempDir, 'shared.ts');
     const fromButton = buttonProject.getSourceFile(sharedPath);
@@ -153,6 +175,61 @@ describe('multi-project management', () => {
     // instance is the only observable difference.
     expect(fromButton).toBe(fromCard);
   });
+
+  it(
+    'extracts a story that the docgen tsconfig does not list with the docgen tsconfig',
+    { timeout: 30_000 },
+    () => {
+      tempDir = createTempDir();
+      // The app resolves `#size` to a union, the docgen tsconfig to a stub; the stories live outside
+      // the folder the docgen tsconfig includes.
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            jsx: 'react-jsx',
+            strict: true,
+            moduleResolution: 'bundler',
+            module: 'ESNext',
+            paths: { '#size': ['./src/size.ts'] },
+          },
+        }),
+        'tsconfig.docgen.json': JSON.stringify({
+          extends: './tsconfig.json',
+          compilerOptions: { paths: { '#size': ['./stub/size.ts'] } },
+          include: ['src/components'],
+        }),
+        'src/size.ts': `export type Size = 'small' | 'large';`,
+        'stub/size.ts': `export type Size = string;`,
+        'src/components/Button.tsx': dedent`
+          import React from 'react';
+          import type { Size } from '#size';
+          export const Button = (_props: { size: Size }) => <button />;
+        `,
+        'stories/Button.stories.tsx': dedent`
+          import { Button } from '../src/components/Button';
+          export default { component: Button };
+        `,
+      });
+      manager = new ComponentMetaManager(typescript, undefined, {
+        tsconfig: path.join(tempDir, 'tsconfig.docgen.json'),
+      });
+      const ref: StoryRef = {
+        storyPath: files['stories/Button.stories.tsx'],
+        component: {
+          componentName: 'Button',
+          importName: 'Button',
+          path: files['src/components/Button.tsx'],
+          isPackage: false,
+        },
+      };
+
+      manager.batchExtract([ref]);
+
+      expect(ref.component?.reactComponentMeta?.props?.size?.type).toMatchObject({
+        name: 'string',
+      });
+    }
+  );
 
   it('falls back to inferred project when no tsconfig found', { timeout: 30_000 }, () => {
     tempDir = createTempDir();
@@ -707,7 +784,7 @@ describe('multi-project management', () => {
 
         const batchFiles = manager.groupFilesByProject(
           [button, card].map(({ storyPath, component }) => ({
-            projectFile: storyPath,
+            projectFiles: [storyPath],
             files: [storyPath, component!.path!],
           }))
         );
@@ -723,7 +800,7 @@ describe('multi-project management', () => {
       const { button, card } = setup();
       const batchFiles = manager.groupFilesByProject(
         [button, card].map(({ storyPath, component }) => ({
-          projectFile: storyPath,
+          projectFiles: [storyPath],
           files: [storyPath, component!.path!],
         }))
       );
@@ -768,7 +845,7 @@ describe('multi-project management', () => {
       const entries = [toRef('app', 'Button'), toRef('lib', 'Card')];
       const batchFiles = manager.groupFilesByProject(
         entries.map(({ storyPath, component }) => ({
-          projectFile: storyPath,
+          projectFiles: [storyPath],
           files: [storyPath, component!.path!],
         }))
       );
@@ -819,7 +896,7 @@ describe('multi-project management', () => {
 
       const batchFiles = manager.groupFilesByProject([
         {
-          projectFile: files['app/Button.stories.tsx'],
+          projectFiles: [files['app/Button.stories.tsx']],
           files: [files['app/Button.stories.tsx'], files['lib/Button.tsx']],
         },
       ]);
@@ -845,11 +922,11 @@ describe('multi-project management', () => {
         manager = new ComponentMetaManager(typescript);
         const groups = {
           pkg: {
-            projectFile: files['pkg/Button.stories.tsx'],
+            projectFiles: [files['pkg/Button.stories.tsx']] as const,
             files: [files['pkg/Button.stories.tsx'], files['pkg/Button.tsx']],
           },
           docs: {
-            projectFile: files['docs/Intro.stories.tsx'],
+            projectFiles: [files['docs/Intro.stories.tsx']] as const,
             files: [files['docs/Intro.stories.tsx'], files['docs/Intro.tsx']],
           },
         };
@@ -862,6 +939,57 @@ describe('multi-project management', () => {
         expect(batchFiles.get(docsProject)).toContain(files['pkg/Button.tsx']);
       }
     );
+
+    it('reads a story that no tsconfig includes with the tsconfig of its component', () => {
+      tempDir = createTempDir();
+      // A library whose tsconfig is its build config: it includes `src` only, and its components
+      // import through a `paths` alias that only this tsconfig defines.
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            target: 'ES2020',
+            jsx: 'react-jsx',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            strict: true,
+            paths: { '@/*': ['./src/*'] },
+          },
+          include: ['src'],
+        }),
+        'src/types.ts': 'export interface ChartProps { width: number; height: number }',
+        'src/Chart.tsx': dedent`
+          import React from 'react';
+          import type { ChartProps } from '@/types';
+          export const Chart = (_props: ChartProps) => <svg />;
+        `,
+        'stories/Chart.stories.tsx': dedent`
+          import { Chart } from '../src/Chart';
+          export default { component: Chart };
+        `,
+      });
+      manager = new ComponentMetaManager(typescript);
+      const ref: StoryRef = {
+        storyPath: files['stories/Chart.stories.tsx'],
+        component: {
+          componentName: 'Chart',
+          importId: '../src/Chart',
+          importName: 'Chart',
+          path: files['src/Chart.tsx'],
+          isPackage: false,
+        },
+      };
+
+      const batchFiles = manager.groupFilesByProject([
+        { projectFiles: projectFilesOf(ref), files: [ref.storyPath, ref.component!.path!] },
+      ]);
+      manager.batchExtract([ref], batchFiles);
+
+      expect(batchFiles.size).toBe(0);
+      expect(ref.component?.reactComponentMeta?.props).toMatchObject({
+        width: { type: { name: 'number' } },
+        height: { type: { name: 'number' } },
+      });
+    });
 
     it('lets go of the batch`s projects when it recycles them', { timeout: 30_000 }, () => {
       tempDir = createTempDir();
@@ -895,7 +1023,7 @@ describe('multi-project management', () => {
       const [button, card] = [toRef('a', 'Button'), toRef('b', 'Card')];
       const batchFiles = manager.groupFilesByProject(
         [button, card].map(({ storyPath, component }) => ({
-          projectFile: storyPath,
+          projectFiles: [storyPath],
           files: [storyPath, component!.path!],
         }))
       );

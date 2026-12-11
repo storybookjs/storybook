@@ -60,7 +60,7 @@
   ],
   "dependencies": {
     "@storybook/builder-webpack5": "workspace:*",
-    "telejson": "8.0.0",
+    "telejson": "9.0.0",
     "ts-dedent": "^2.2.0",
     "tsconfig-paths-webpack-plugin": "^4.0.1",
     "webpack": "5"
@@ -82,7 +82,6 @@
     "@storybook/core-webpack": "workspace:*",
     "@types/node": "^22.19.1",
     "empathic": "^2.0.0",
-    "rimraf": "^6.0.1",
     "typescript": "^6.0.3",
     "webpack": "5",
     "zone.js": "^0.16.0"

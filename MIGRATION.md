@@ -1,5 +1,7 @@
 <h1>Migration</h1>
 
+- [From version 11.0.3 to 11.0.4](#from-version-1103-to-1104)
+  - [Server-side docgen builds its TypeScript program from the stories](#server-side-docgen-builds-its-typescript-program-from-the-stories)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -651,6 +653,30 @@
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
 
+## From version 11.0.3 to 11.0.4
+
+### Server-side docgen builds its TypeScript program from the stories
+
+A prop can be missing from Controls and the docs, or its type can fall back, when a `declare module` or `declare global` sits in a `.ts` file that neither a story nor your preview file imports. To get it back, do one of these:
+
+- Import the file in your preview file. When it must not run in Storybook, such as an app's entry file, a type-only import is enough: `import type {} from '../src/main';`.
+- Move the declaration to a `.d.ts` file that the tsconfig includes.
+- Set [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig) to `'full'`:
+
+  ```ts
+  // .storybook/main.ts
+  typescript: {
+    docgenTsconfig: 'full',
+  },
+  ```
+
+This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` that includes each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+
+This is the new default value of `typescript.docgenTsconfig`, `'auto'`, for React, Angular, Vue and Svelte. With `'full'`, the program is built from every file of the tsconfig as before, now with the preview file as well. Two renderers differ:
+
+- Svelte used to build the program from every `.svelte` file of the tsconfig. It now follows the rule above.
+- Web Components build the program from the files each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'`. Import the file from a story, or move the declaration to a `.d.ts` file.
+
 ## From version 10.x to 11.0.0
 
 ### `@storybook/codemod` is no longer published
@@ -989,13 +1015,15 @@ Angular projects that start Storybook through the `start-storybook` builder of `
 
 ### `viewport.defaultViewport` parameter and `responsiveViewport` removed
 
-Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead:
+Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead, as `initialGlobals` in the preview and as `globals` in a meta or story:
 
 ```diff
 // .storybook/preview.ts
 export default {
--  viewport: {
--    defaultViewport: 'mobile1',
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
 -  },
 +  initialGlobals: {
 +    viewport: {
@@ -1004,6 +1032,30 @@ export default {
 +  },
 };
 ```
+
+```diff
+// Button.stories.ts
+export const Mobile = {
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
+-  },
++  globals: {
++    viewport: {
++      value: 'mobile1',
++    },
++  },
+};
+```
+
+The `viewport-default-viewport` automigration moves it in your preview and story files when you upgrade, or when you run `npx storybook automigrate viewport-default-viewport`.
+
+When the same object already sets a `viewport` global with a `value`, the automigration keeps it and removes `defaultViewport`.
+Files it cannot edit safely, such as stories that share one `parameters` object, are listed in `automigrations-summary.md` for you to change by hand.
+
+Before, the Vitest addon let any viewport global take precedence over any `defaultViewport`, even one set in the preview over one set in a story, and the Storybook UI ignored `defaultViewport`.
+After the migration, the more specific value wins, like every other global, and the UI shows the story in that viewport with the viewport toolbar locked.
 
 `parameters.viewport.viewports` and `parameters.viewport.options`, which define the available viewports, remain unchanged.
 
@@ -1286,7 +1338,7 @@ You can also run it with `storybook automigrate docgen-server`.
 Server-side docgen replaces React's `typescript.reactDocgen` and Vue's `framework.options.docgen`.
 For React it reads props from TypeScript types, and defaults from inline destructuring and `defaultProps`, with destructuring taking precedence.
 It does not read `propTypes`, so a component that declares its props only through `propTypes` shows no props.
-RDT options such as `propFilter` and a Vue docgen `tsconfig` have no server equivalent.
+RDT options such as `propFilter` have no server equivalent. A Vue docgen `tsconfig` keeps working: server docgen reads it as [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig).
 Set `features.docgenServer: false` to keep builder extraction.
 For Angular-Vite, `framework.options.compodoc: false` does not disable the docgen server; use the feature flag to opt out.
 
@@ -1815,7 +1867,6 @@ Storybook no longer bundles Babel or recast to read and write story and config f
 
 These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` fields such as `_ast`, so they stop loading on Storybook 11 until they publish a release for it. No release with the fix is known yet; upgrade each once it ships:
 
-- `storybook-solidjs-vite`
 - `msw-storybook-addon`, for its migration CLI
 - `storybook-addon-test-codegen`
 - `@storybook/experimental-devtools`
@@ -1823,6 +1874,8 @@ These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` field
 - `storybook-detox-test-runner`
 - `@parcel/transformer-storybook`, used by `storybook-builder-parcel`
 - `storybook-builder-rsbuild`, which passes the removed `babelParser` to Storybook's mocking utilities
+
+`storybook-solidjs-vite` supports Storybook 11 from its 11.x releases. Until 11.x is published to `latest`, install `storybook-solidjs-vite@next`.
 
 #### Changes for tooling that imports Storybook's internal entry points
 
@@ -2193,7 +2246,7 @@ It never reads argTypes or waits for docgen, so a story renders the same with or
 | `<name>-part`, `<name>-state`                               | `::part(<name>)` / `:state(<name>)` rule scoped to the story |
 | anything else                                               | property                                                     |
 
-`undefined` and `null` leave an arg unbound. `''` reaches a property but never sets an attribute.
+`undefined` leaves an arg unbound. `null` and `''` reach a property but never set an attribute, slot or style.
 
 An element registered after the story renders, for example by an autoloader or a lazy import, cannot be inspected, so its plain keys fall back to properties; suffixed keys still bind.
 

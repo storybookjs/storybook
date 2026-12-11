@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -14,7 +15,7 @@ import { once } from 'storybook/internal/node-logger';
 
 import { join, normalize } from 'pathe';
 
-import { ComponentMetaManager } from './ComponentMetaManager.ts';
+import { ComponentMetaManager, watchingIsCheap } from './ComponentMetaManager.ts';
 import type { ComponentMetaProjectBase, FileChange } from './types.ts';
 
 const isWindows = process.platform === 'win32';
@@ -60,7 +61,7 @@ describe('ComponentMetaManager file watching', () => {
         createInferredProject: () => createProject(trackedFile),
       }
     );
-    manager.startWatching();
+    manager.startWatching({ always: true });
     manager.getProjectForFile(trackedFile);
 
     rawEvents = [];
@@ -110,6 +111,137 @@ describe('ComponentMetaManager file watching', () => {
       .filter(({ filename }) => filename === 'src/Card.ts')
       .map(({ eventType }) => eventType);
     expect(cardEvents).toContain('rename');
+  });
+});
+
+// With 'auto', a program holds only what the stories reach, so a folder the tsconfig includes can be
+// outside the program until a story there is created.
+describe('ComponentMetaManager watching what a tsconfig includes', () => {
+  let root: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>> | undefined;
+
+  afterEach(() => {
+    manager?.dispose();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('reports a file created in an included folder outside the tsconfig directory that the program does not reach', async () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-include-watch-'));
+    const appFile = join(root, 'app', 'src', 'App.ts');
+    const packageFile = join(root, 'packages', 'ui', 'src', 'Card.ts');
+    const story = join(root, 'packages', 'ui', 'src', 'Card.stories.ts');
+    mkdirSync(join(root, 'app', 'src'), { recursive: true });
+    mkdirSync(join(root, 'packages', 'ui', 'src'), { recursive: true });
+    writeFileSync(join(root, 'app', 'tsconfig.json'), '{}');
+    writeFileSync(join(root, 'packages', 'ui', 'package.json'), '{}');
+    writeFileSync(appFile, 'export {};');
+    writeFileSync(packageFile, 'export {};');
+    const project = {
+      ...createProject(appFile),
+      getCommandLine: () => ({ fileNames: [appFile, packageFile] }),
+    };
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => project.getCommandLine(),
+        createConfiguredProject: () => project,
+        createInferredProject: () => createProject(appFile),
+      }
+    );
+    manager.startWatching({ always: true });
+    manager.getProjectForFile(appFile);
+
+    writeFileSync(story, 'export default {};');
+
+    await vi.waitFor(
+      () =>
+        expect(project.onFilesChanged).toHaveBeenCalledWith([{ filePath: story, type: 'created' }]),
+      { timeout: 5000 }
+    );
+  });
+});
+
+describe('ComponentMetaManager docgen tsconfig watching', () => {
+  let root: string;
+  let docgenDir: string;
+  let trackedFile: string;
+  let docgenTsconfig: string;
+  let manager: ComponentMetaManager<ReturnType<typeof createProject>>;
+  let projects: Map<string, ReturnType<typeof createProject>[]>;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-docgen-watch-'));
+    trackedFile = join(root, 'src', 'Button.ts');
+    // Outside the project root, so no watch on the root sees it.
+    docgenDir = mkdtempSync(join(tmpdir(), 'component-meta-docgen-config-'));
+    docgenTsconfig = join(docgenDir, 'tsconfig.docgen.json');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'tsconfig.json'), '{}');
+    writeFileSync(trackedFile, 'export const Button = 1;');
+
+    projects = new Map();
+    manager = new ComponentMetaManager(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => ({ fileNames: [trackedFile] }),
+        createConfiguredProject: (_commandLine, tsconfig) => {
+          const project = createProject(trackedFile);
+          projects.set(tsconfig, [...(projects.get(tsconfig) ?? []), project]);
+          return project;
+        },
+        createInferredProject: () => createProject(trackedFile),
+      },
+      { tsconfig: docgenTsconfig }
+    );
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(root, { recursive: true, force: true });
+    rmSync(docgenDir, { recursive: true, force: true });
+  });
+
+  const docgenProjects = () => projects.get(docgenTsconfig) ?? [];
+
+  it('uses a docgen tsconfig that is created after watching starts', async () => {
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
+    manager.startWatching({ always: true });
+    expect(() => manager.getProjectForFile(trackedFile)).toThrow(docgenTsconfig);
+
+    writeFileSync(docgenTsconfig, '{}');
+
+    await vi.waitFor(
+      () => expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects()[0]),
+      { timeout: 5000 }
+    );
+  });
+
+  it('survives a file event that fails', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching({ always: true });
+    const project = manager.getProjectForFile(trackedFile);
+    const hasSourceFile = vi.spyOn(project, 'hasSourceFile').mockImplementation(() => {
+      throw new Error('the tsconfig is gone');
+    });
+
+    writeFileSync(join(docgenDir, 'created.ts'), '');
+
+    // An error that escapes the watcher would fail the run as an uncaught exception.
+    await vi.waitFor(() => expect(hasSourceFile).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
+  it('rebuilds the docgen project after an atomic save of the docgen tsconfig', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching({ always: true });
+    const first = manager.getProjectForFile(trackedFile);
+    expect(first).toBe(docgenProjects()[0]);
+
+    writeFileSync(`${docgenTsconfig}.tmp`, '{ }');
+    renameSync(`${docgenTsconfig}.tmp`, docgenTsconfig);
+
+    await vi.waitFor(() => expect(first.dispose).toHaveBeenCalled(), { timeout: 5000 });
+    expect(manager.getProjectForFile(trackedFile)).toBe(docgenProjects().at(-1));
+    expect(docgenProjects().length).toBeGreaterThan(1);
   });
 });
 
@@ -227,5 +359,241 @@ describe('ComponentMetaManager heap-pressure recycle', () => {
 
     expect(project.dispose).toHaveBeenCalledOnce();
     expect(createConfiguredProject).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ComponentMetaManager docgen tsconfig', () => {
+  const button = '/project/src/components/Button.ts';
+  const card = '/project/src/components/Card.ts';
+  const page = '/project/src/app/Page.ts';
+  const appTsconfig = '/project/tsconfig.json';
+  const docgenTsconfig = '/project/.storybook/tsconfig.docgen.json';
+  const componentsTsconfig = '/project/tsconfig.components.json';
+
+  type CommandLine = {
+    fileNames: string[];
+    rootFileNames?: string[];
+    projectReferences?: { path: string }[];
+  };
+
+  const setup = (
+    commandLines: Record<string, CommandLine>,
+    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
+  ) => {
+    const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
+      tsconfig,
+      roots: commandLine.rootFileNames,
+      getCommandLine: () => commandLine,
+      hasSourceFile: (fileName: string) =>
+        commandLine.fileNames.includes(fileName) ||
+        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
+      ensureFiles: vi.fn(),
+      onFilesChanged: vi.fn(),
+      getSourceFilePaths: vi.fn(() => []),
+      dispose: vi.fn(),
+    }));
+    return (tsconfig?: string, programOptions?: { programRoots?: 'full'; previewFile?: string }) =>
+      new ComponentMetaManager(
+        {
+          sys: {
+            fileExists: (path) => normalize(path) in commandLines,
+            directoryExists: () => false,
+          },
+        },
+        {
+          parseCommandLine: (tsconfigPath) => {
+            if (!(tsconfigPath in commandLines)) {
+              if (options?.parseMissingAsEmpty) {
+                return { fileNames: [] };
+              }
+              throw new Error(`Cannot read ${tsconfigPath}`);
+            }
+            return commandLines[tsconfigPath];
+          },
+          createConfiguredProject,
+          createInferredProject: () => createConfiguredProject({ fileNames: [] }, 'inferred'),
+        },
+        { tsconfig, ...programOptions }
+      );
+  };
+
+  const appCommandLine = { fileNames: [button, card, page] };
+
+  beforeEach(() => {
+    vi.spyOn(once, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses the docgen tsconfig for a file that it includes', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(docgenTsconfig);
+    expect(createManager().getProjectForFile(button).tsconfig).toBe(appTsconfig);
+  });
+
+  it('uses the docgen tsconfig for a file that its program reaches through an import', () => {
+    const createManager = setup(
+      { [appTsconfig]: appCommandLine, [docgenTsconfig]: { fileNames: [button] } },
+      { programFiles: [card] }
+    );
+
+    expect(createManager(docgenTsconfig).getProjectForFile(card).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('uses a tsconfig that the docgen tsconfig references', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(button).tsconfig).toBe(
+      componentsTsconfig
+    );
+  });
+
+  it('uses the docgen tsconfig for a file that it does not include', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
+
+  it('uses the docgen tsconfig for a file that none of its project references lists', () => {
+    const createManager = setup({
+      [appTsconfig]: appCommandLine,
+      [docgenTsconfig]: { fileNames: [], projectReferences: [{ path: componentsTsconfig }] },
+      [componentsTsconfig]: { fileNames: [button] },
+    });
+
+    expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
+  });
+
+  describe('getProjectForFiles', () => {
+    const story = '/project/stories/Button.stories.ts';
+    const libTsconfig = '/project/lib/tsconfig.json';
+    const libButton = '/project/lib/Button.ts';
+
+    it('uses the tsconfig of the first file that a tsconfig includes', () => {
+      const manager = setup({
+        [appTsconfig]: appCommandLine,
+        [libTsconfig]: { fileNames: [libButton] },
+      })();
+
+      expect(manager.getProjectForFiles([story, button]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([page, libButton]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([story, libButton]).tsconfig).toBe(libTsconfig);
+    });
+
+    it('puts the first file in the inferred project when no tsconfig includes any', () => {
+      const manager = setup({ [appTsconfig]: appCommandLine })();
+
+      const project = manager.getProjectForFiles([story, '/project/stories/Local.ts']);
+
+      expect(project.tsconfig).toBe('inferred');
+      expect(project.ensureFiles).toHaveBeenCalledWith([story]);
+    });
+
+    it.each([{ order: ['docs', 'shared'] }, { order: ['shared', 'docs'] }])(
+      'gives a batch the same projects for the order $order, also when looked up again',
+      ({ order }) => {
+        // The root tsconfig includes everything; the docs app's own tsconfig only its `src`. The
+        // shared component has no tsconfig of its own, so looking it up finds the root tsconfig.
+        const rootTsconfig = '/repo/tsconfig.json';
+        const docsTsconfig = '/repo/apps/docs/tsconfig.json';
+        const docsStory = '/repo/apps/docs/stories/Docs.stories.ts';
+        const docsComponent = '/repo/apps/docs/src/Docs.ts';
+        const sharedStory = '/repo/apps/docs/stories/Shared.stories.ts';
+        const sharedComponent = '/repo/libs/shared/Shared.ts';
+        const manager = setup({
+          [rootTsconfig]: { fileNames: [docsStory, docsComponent, sharedStory, sharedComponent] },
+          [docsTsconfig]: { fileNames: [docsComponent] },
+        })();
+        const groups = {
+          docs: { projectFiles: [docsStory, docsComponent] as const, files: [docsStory] },
+          shared: { projectFiles: [sharedStory, sharedComponent] as const, files: [sharedStory] },
+        };
+
+        const batchFiles = manager.groupFilesByProject(
+          order.map((name) => groups[name as keyof typeof groups])
+        );
+
+        expect([...batchFiles].map(([project, files]) => [project.tsconfig, files])).toEqual([
+          [rootTsconfig, order.map((name) => groups[name as keyof typeof groups].files[0])],
+        ]);
+        expect(manager.getProjectForFiles(groups.docs.projectFiles).tsconfig).toBe(rootTsconfig);
+      }
+    );
+  });
+
+  it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {
+    const createManager = setup({ [appTsconfig]: appCommandLine });
+
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+
+  it('reports an error instead of using the closest tsconfig when the docgen tsconfig does not exist', () => {
+    // TypeScript parses a missing file as `{}` instead of throwing.
+    const createManager = setup({ [appTsconfig]: appCommandLine }, { parseMissingAsEmpty: true });
+
+    expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
+    expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+
+  const preview = '/project/.storybook/preview.ts';
+
+  it.each([
+    [undefined, undefined, appTsconfig, ['/project/src/Button.stories.tsx', preview]],
+    [
+      undefined,
+      'full' as const,
+      appTsconfig,
+      ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
+    ],
+    [
+      docgenTsconfig,
+      undefined,
+      docgenTsconfig,
+      ['/project/src/Button.stories.tsx', '/project/src/Button.tsx', preview],
+    ],
+  ])(
+    'with tsconfig %s and programRoots %s, uses %s and roots on %j',
+    (tsconfigOption, programRoots, tsconfig, roots) => {
+      const component = '/project/src/Button.tsx';
+      const commandLine = { fileNames: ['/project/src/Button.stories.tsx', component] };
+      const createManager = setup({ [appTsconfig]: commandLine, [docgenTsconfig]: commandLine });
+
+      expect(
+        createManager(tsconfigOption, { programRoots, previewFile: preview }).getProjectForFile(
+          component
+        )
+      ).toMatchObject({
+        tsconfig,
+        roots,
+      });
+    }
+  );
+});
+
+describe('watchingIsCheap', () => {
+  it.each([
+    ['linux', '22.22.3', false],
+    ['linux', '24.13.1', false],
+    ['linux', '24.14.0', true],
+    ['linux', '25.9.0', false],
+    ['linux', '26.0.0', true],
+    ['darwin', '22.22.3', true],
+    ['win32', '22.22.3', true],
+  ])('on %s with Node %s is %s', (platform, nodeVersion, cheap) => {
+    expect(watchingIsCheap(platform, nodeVersion)).toBe(cheap);
   });
 });

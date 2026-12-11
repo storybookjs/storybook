@@ -1,3 +1,74 @@
+## 11.0.5
+
+- CLI: Add automigration for the removed `viewport.defaultViewport` parameter - [#37851](https://github.com/storybookjs/storybook/pull/37851), thanks @dannediesel!
+- CLI: Keep the indentation of pnpm-workspace.yaml when Storybook writes to it - [#37647](https://github.com/storybookjs/storybook/pull/37647), thanks @aleksaToljic!
+- CLI: Skip automigrations without a link in upgrade summary - [#37321](https://github.com/storybookjs/storybook/pull/37321), thanks @Sun-Wukhan!
+- Core: Reload the manager when the dev server comes back - [#38068](https://github.com/storybookjs/storybook/pull/38068), thanks @nilesh0002!
+- React: Count same-named props interfaces of different packages separately in server docgen - [#38041](https://github.com/storybookjs/storybook/pull/38041), thanks @XueHua-s!
+- Telemetry: Stabilize error hashes and report the main config load in init - [#38079](https://github.com/storybookjs/storybook/pull/38079), thanks @JReinhold!
+
+## 11.0.4
+
+- Addon Vitest: Read the framework from main without evaluating it - [#38078](https://github.com/storybookjs/storybook/pull/38078), thanks @JReinhold!
+- CLI: Report which dependencies blocked an upgrade in telemetry - [#37907](https://github.com/storybookjs/storybook/pull/37907), thanks @ndelangen!
+- Core: Do not restart finished CSS transitions in pauseAnimations cleanup - [#37649](https://github.com/storybookjs/storybook/pull/37649), thanks @rome-xi!
+- Core: Make CSS transitions instant while animations are paused in tests - [#38096](https://github.com/storybookjs/storybook/pull/38096), thanks @SiKreuz!
+- Core: Rename manager chunk dir to sb-manager-chunks to fix GitHub Pages 404 - [#38089](https://github.com/storybookjs/storybook/pull/38089), thanks @obvious-autobuild!
+- Core: Resolve .js import specifiers to TypeScript sources in the module graph - [#38061](https://github.com/storybookjs/storybook/pull/38061), thanks @Codebater!
+- Core: Split the remote command ack window into chained ticks - [#38090](https://github.com/storybookjs/storybook/pull/38090), thanks @huang-julien!
+- Core: Update Nuxt Storybook 11 support - [#38066](https://github.com/storybookjs/storybook/pull/38066), thanks @huang-julien!
+- Docgen: Add typescript.docgenTsconfig to select the tsconfig of server docgen - [#38006](https://github.com/storybookjs/storybook/pull/38006), thanks @seanogdev!
+- Docgen: Size the worker's heap from the machine, build 95.6 s → 58.2 s - [#38010](https://github.com/storybookjs/storybook/pull/38010), thanks @kasperpeulen!
+- Module graph: Make `stories find-by-component` and `stories changed` ~0.2 s (9 to 11%) faster in large projects by not parsing twice - [#37946](https://github.com/storybookjs/storybook/pull/37946), thanks @kasperpeulen!
+
+## 11.0.3
+
+- Addon Docs: Hide the Stories block when only one story is shown - [#37464](https://github.com/storybookjs/storybook/pull/37464), thanks @ndelangen!
+- CLI: List each package once in doctor, with every reason it needs attention - [#37508](https://github.com/storybookjs/storybook/pull/37508), thanks @ndelangen!
+- Change detection: Find changed files with non-ASCII names - [#37958](https://github.com/storybookjs/storybook/pull/37958), thanks @kasperpeulen!
+- Core: Cut the dev server's freeze after a file edit from 39 s to 2.2 s in large projects - [#37997](https://github.com/storybookjs/storybook/pull/37997), thanks @kasperpeulen!
+- Core: Make `docs show-story` return only the story, without docgen, 5-8x faster - [#37986](https://github.com/storybookjs/storybook/pull/37986), thanks @kasperpeulen!
+- Core: Start every `storybook` command ~7 ms sooner by dropping wrap-ansi - [#37933](https://github.com/storybookjs/storybook/pull/37933), thanks @kasperpeulen!
+- Core: Start the dev server without waiting for the composed refs check (−0.7 s to the first story with remote refs) - [#37993](https://github.com/storybookjs/storybook/pull/37993), thanks @kasperpeulen!
+- Core: Stop blocking the dev start on the update check (−0.3 to −0.4 s when its 24 h cache is stale) - [#37992](https://github.com/storybookjs/storybook/pull/37992), thanks @kasperpeulen!
+- Core: Strip query and fragment suffixes in ChangeDetectionResolverFactory - [#38026](https://github.com/storybookjs/storybook/pull/38026), thanks @abdul-karim-mia!
+- Next.js Vite: Preserve modern JSON import attributes - [#37978](https://github.com/storybookjs/storybook/pull/37978), thanks @omerfarukgurbuz!
+- Skills: Leave storybook-init out of projects and say "read its output" - [#37990](https://github.com/storybookjs/storybook/pull/37990), thanks @kasperpeulen!
+- Skills: Leave storybook-init out of the skills repository so the install needs no skill list - [#38018](https://github.com/storybookjs/storybook/pull/38018), thanks @kasperpeulen!
+- Vue3-vite: Alias only the bare vue specifier - [#38039](https://github.com/storybookjs/storybook/pull/38039), thanks @seanogdev!
+- WC: Enable component manifest  by default - [#38035](https://github.com/storybookjs/storybook/pull/38035), thanks @huang-julien!
+
+## 11.0.2
+
+- Addon A11y: Always pre-bundle axe-core on Vite - [#37950](https://github.com/storybookjs/storybook/pull/37950), thanks @ndelangen!
+- Addon Vitest: Reset the cursor once per page instead of before every story - [#37951](https://github.com/storybookjs/storybook/pull/37951), thanks @ndelangen!
+- Builder-Vite: Make `storybook tools` ~25 ms (10%) faster in React-Vite projects by not loading Vite - [#37919](https://github.com/storybookjs/storybook/pull/37919), thanks @kasperpeulen!
+- Builder-Vite: Pass dev server WebSocket options as server.ws on Vite 8.1+ - [#37848](https://github.com/storybookjs/storybook/pull/37848), thanks @AndrewBogdanovTSS!
+- Builder-Vite: Skip two per-character source maps per story file, 7% faster CI build in a large project - [#37982](https://github.com/storybookjs/storybook/pull/37982), thanks @kasperpeulen!
+- Builder-Vite: Stop escaping non-glob optimizeDeps entries on Vite 6 - [#37941](https://github.com/storybookjs/storybook/pull/37941), thanks @ndelangen!
+- CLI: Install a community framework's next tag when its latest lags the Storybook major - [#37973](https://github.com/storybookjs/storybook/pull/37973), thanks @ndelangen!
+- CLI: Print notification automigration notices during upgrade - [#37908](https://github.com/storybookjs/storybook/pull/37908), thanks @valentinpalkovic!
+- CLI: Read Yarn package versions from colourised output - [#37975](https://github.com/storybookjs/storybook/pull/37975), thanks @ndelangen!
+- Core: Build the story index faster by reading the tsconfig once per build, saving ~50 ms per `docs list` in the Storybook repository - [#37949](https://github.com/storybookjs/storybook/pull/37949), thanks @kasperpeulen!
+- Core: Make `storybook build` 1.5 s (9%) faster on Storybook's own Storybook by reading the story index once - [#37940](https://github.com/storybookjs/storybook/pull/37940), thanks @kasperpeulen!
+- Core: Make `storybook tools docs list --withStoryIds` 6.4 s (73%) faster in large projects by listing story ids from the story index - [#37954](https://github.com/storybookjs/storybook/pull/37954), thanks @kasperpeulen!
+- Core: Make `storybook tools` ~15–18 ms (6–7%) faster by loading preset dependencies on first use - [#37937](https://github.com/storybookjs/storybook/pull/37937), thanks @kasperpeulen!
+- Core: Make every `storybook tools` call ~8 ms faster by finding `main` without glob - [#37936](https://github.com/storybookjs/storybook/pull/37936), thanks @kasperpeulen!
+- Core: Reuse the running Storybook's story index in attached `tools docs`, making it 0.4 s (25%) faster in the Storybook repository - [#36152](https://github.com/storybookjs/storybook/pull/36152), thanks @kasperpeulen!
+- Logger: Stop the dev server from growing by up to 900 KB per edit - [#37991](https://github.com/storybookjs/storybook/pull/37991), thanks @kasperpeulen!
+- Next.js-Vite: Make `storybook tools` ~100 ms faster by not loading Next.js - [#37930](https://github.com/storybookjs/storybook/pull/37930), thanks @kasperpeulen!
+- Next.js-Vite: Resolve browserslist targets once per build, 1 s faster CI build in a large project - [#37983](https://github.com/storybookjs/storybook/pull/37983), thanks @kasperpeulen!
+- Next.js-Vite: Skip SWC source maps in builds that write none, 6–11% faster `--test` build - [#37994](https://github.com/storybookjs/storybook/pull/37994), thanks @kasperpeulen!
+- React: Make `storybook tools docs list` ~580 ms (24%) faster in large projects - [#37947](https://github.com/storybookjs/storybook/pull/37947), thanks @kasperpeulen!
+- React: Refresh docgen when a file the component imports changes - [#37995](https://github.com/storybookjs/storybook/pull/37995), thanks @smashercosmo!
+- Setup: Configure theme and backgrounds - [#37874](https://github.com/storybookjs/storybook/pull/37874), thanks @Sidnioulz!
+- Skills: Describe the upgrade guide in the upgrade skill and drop curl - [#37980](https://github.com/storybookjs/storybook/pull/37980), thanks @kasperpeulen!
+- Telemetry: Remove `projectSince`, saving 0.6 s per command in the Storybook repository - [#37914](https://github.com/storybookjs/storybook/pull/37914), thanks @kasperpeulen!
+
+## 11.0.1
+
+- CLI: Scaffold CSF 4 and offer agent skills for SolidJS - [#37517](https://github.com/storybookjs/storybook/pull/37517), thanks @kachurun!
+
 ## 11.0.0
 
 > Ergonomic UI development for human and agents

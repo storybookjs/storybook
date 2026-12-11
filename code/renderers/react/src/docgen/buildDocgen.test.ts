@@ -263,6 +263,30 @@ describe('buildDocgenPayload', () => {
       },
     },
     {
+      name: '"sm" | "md" | null',
+      input: {
+        name: 'enum',
+        raw: '"sm" | "md" | null',
+        value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+      },
+      expected: {
+        type: { name: 'enum', raw: '"sm" | "md" | null', value: ['sm', 'md', null] },
+        summary: '"sm" | "md" | null',
+      },
+    },
+    {
+      name: 'boolean | null',
+      input: {
+        name: 'enum',
+        raw: 'boolean | null',
+        value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+      },
+      expected: {
+        type: { name: 'enum', raw: 'boolean | null', value: [true, false, null] },
+        summary: 'boolean | null',
+      },
+    },
+    {
       name: '[string, number]',
       input: { name: '[string, number]' },
       expected: { type: { name: 'other', value: '[string, number]' }, summary: '[string, number]' },
@@ -634,6 +658,51 @@ describe('buildDocgenPayloads', () => {
         'fulfilled',
         'fulfilled',
       ]);
+    }
+  );
+
+  it(
+    'reads a story that no tsconfig includes with the tsconfig of the component its title names',
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-outside');
+      const dir = tempDir;
+      // The tsconfig includes `src` only, and the component imports its props through a `paths`
+      // alias that only it defines. The story has no `meta.component`, so the title picks it.
+      writeFiles(dir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            target: 'ES2020',
+            jsx: 'react-jsx',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            strict: true,
+            paths: { '@/*': ['./src/*'] },
+          },
+          include: ['src'],
+        }),
+        'src/types.ts': 'export interface ChartProps { width: number; max?: number }',
+        'src/Chart.tsx': dedent`
+          import React from 'react';
+          import type { ChartProps } from '@/types';
+          export const Chart = (_props: ChartProps) => <div />;
+        `,
+        'stories/Chart.stories.tsx': dedent`
+          import { Chart } from '../src/Chart';
+          export default { title: 'Charts/Chart' };
+          export const Primary = () => <Chart width={1} />;
+        `,
+      });
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const [result] = await buildDocgenPayloads(
+        [{ entry: makeStoryIndexEntry('./stories/Chart.stories.tsx', 'Charts/Chart') }],
+        { componentMetaManager, resolvePath: (p) => path.join(dir, p) }
+      );
+
+      expect(
+        result.status === 'fulfilled' ? Object.keys(result.value?.argTypes ?? {}).sort() : result
+      ).toEqual(['max', 'width']);
     }
   );
 

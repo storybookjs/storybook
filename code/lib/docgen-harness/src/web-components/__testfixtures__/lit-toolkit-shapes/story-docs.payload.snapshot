@@ -6,30 +6,20 @@
     "webcomponentsfixtures-lit-toolkit-shapes--args-default-render": {
       "id": "webcomponentsfixtures-lit-toolkit-shapes--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<lit-toolkit-shapes
+      "snippet": "html`<lit-toolkit-shapes
   size="small"
   level="3"
-  tags="[&quot;b&quot;]"
+  .tags=${['b']}
   label="Default render"
-></lit-toolkit-shapes>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('toolkit-resize', () => {});
-  }
-</script>",
-      "template": "⟦style base-part selector="lit-toolkit-shapes::part(base)"⟫⟧⟦style active-state selector="lit-toolkit-shapes:state(active)"⟫⟧<lit-toolkit-shapes⟦attr size mode="field" ~"\n  "⟫
+  .onToolkitResize=${() => {}}
+></lit-toolkit-shapes>`",
+      "template": "html`⟦style base-part selector="lit-toolkit-shapes::part(base)"⟫⟧⟦style active-state selector="lit-toolkit-shapes:state(active)"⟫⟧<lit-toolkit-shapes⟦attr size mode="field" ~"\n  "⟫
   size="small"⟧⟦attr level mode="field" ~"\n  "⟫
   level="3"⟧⟦attr tags mode="field" ~"\n  "⟫
-  tags="[&quot;b&quot;]"⟧⟦attr label mode="field" ~"\n  "⟫
-  label="Default render"⟧⟦attr oldSize name="old-size" mode="field" ~"\n  "⟫⟧⟦attr target mode="field" ~"\n  "⟫⟧⟦attr when mode="field" ~"\n  "⟫⟧⟦cssattr * properties=[{"arg":"--toolkit-color","property":"--toolkit-color"},{"arg":"--toolkit-scale","property":"--toolkit-scale"},{"arg":"--toolkit-font","property":"--toolkit-font"},{"arg":"--toolkit-gap","property":"--toolkit-gap"}] ~"\n  "⟫⟧
->⟦slot default-slot name="default"⟫⟧⟦slot label-slot name="label"⟫⟧</lit-toolkit-shapes>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('toolkit-resize', () => {});
-  }
-</script>⟦props * properties=[{"arg":"computed","name":"computed","tag":"lit-toolkit-shapes"},{"arg":"version","name":"version","tag":"lit-toolkit-shapes"},{"arg":"pressed","name":"pressed","tag":"lit-toolkit-shapes"},{"arg":"onSelect","name":"onSelect","tag":"lit-toolkit-shapes"}] ~"\n"⟫⟧",
+  .tags=${['b']}⟧⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧⟦prop onToolkitResize ~"\n  "⟫
+  .onToolkitResize=${() => {}}⟧⟦attr oldSize name="old-size" mode="field" ~"\n  "⟫⟧⟦attr target mode="field" ~"\n  "⟫⟧⟦attr when mode="field" ~"\n  "⟫⟧⟦cssattr * properties=[{"arg":"--toolkit-color","property":"--toolkit-color"},{"arg":"--toolkit-scale","property":"--toolkit-scale"},{"arg":"--toolkit-font","property":"--toolkit-font"},{"arg":"--toolkit-gap","property":"--toolkit-gap"}] ~"\n  "⟫⟧⟦prop computed ~"\n  "⟫⟧⟦prop version ~"\n  "⟫⟧⟦prop pressed ~"\n  "⟫⟧⟦prop onSelect ~"\n  "⟫⟧
+>⟦slot default-slot name="default"⟫⟧⟦slot label-slot name="label"⟫⟧</lit-toolkit-shapes>`",
     },
     "webcomponentsfixtures-lit-toolkit-shapes--dom-node": {
       "id": "webcomponentsfixtures-lit-toolkit-shapes--dom-node",

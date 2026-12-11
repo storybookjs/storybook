@@ -15,12 +15,23 @@ export const readJsonFile = async (
   }
 };
 
-export const findWorkspaceFiles = async (basename: string): Promise<string[]> => {
+/**
+ * Absolute paths of the project files that match `patterns`, outside dependencies and builds. With
+ * `gitignore`, files that `.gitignore` files leave out are skipped too.
+ */
+export const globWorkspaceFiles = async (
+  patterns: string[],
+  { gitignore = false }: { gitignore?: boolean } = {}
+): Promise<string[]> => {
   // eslint-disable-next-line depend/ban-dependencies
   const { globby } = await import('globby');
-  return globby([`**/${basename}`], {
+  return globby(patterns, {
     cwd: getProjectRoot(),
     ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**'],
     absolute: true,
+    gitignore,
   });
 };
+
+export const findWorkspaceFiles = (basename: string): Promise<string[]> =>
+  globWorkspaceFiles([`**/${basename}`]);

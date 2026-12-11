@@ -144,10 +144,13 @@ describe('preview html', () => {
 });
 
 describe('internal setup files', () => {
-  it('registers internal setup files', async () => {
+  it('replaces the base setup file with the single browser setup file in browser mode', async () => {
     const { test, plugin } = await getPluginConfig(REPO_ROOT);
     const project = {
-      config: { browser: { enabled: true }, setupFiles: ['/repo/my-own-setup.ts'] },
+      config: {
+        browser: { enabled: true },
+        setupFiles: ['/repo/my-own-setup.ts', ...(test.setupFiles as string[])],
+      },
     };
 
     await (plugin.configureVitest as (context: unknown) => Promise<void>)({
@@ -156,11 +159,9 @@ describe('internal setup files', () => {
     });
 
     const resolve = (specifier: string) => fileURLToPath(import.meta.resolve(specifier));
-    expect([...project.config.setupFiles, ...(test.setupFiles as string[])]).toEqual([
+    expect(project.config.setupFiles).toEqual([
       '/repo/my-own-setup.ts',
-      resolve('@storybook/addon-vitest/internal/setup-file.browser.4'),
-      '@storybook/addon-vitest/internal/setup-file',
-      '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
+      resolve('@storybook/addon-vitest/internal/setup-file-browser'),
     ]);
   });
 
@@ -174,7 +175,6 @@ describe('internal setup files', () => {
 
     expect(merged.test.setupFiles).toEqual([
       '/repo/my-own-setup.ts',
-      '@storybook/addon-vitest/internal/setup-file',
       '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
     ]);
   });
@@ -286,8 +286,9 @@ describe('docs in story tests', () => {
 
     const stubId = resolveId('@storybook/addon-docs', `${CONFIG_DIR}/preview.ts`)!;
 
-    expect(load(stubId)).toContain("from '@storybook/addon-docs/preview'");
+    expect(load(stubId)).toContain('export default () => ({})');
     expect(load(stubId)).not.toContain('blocks');
+    expect(load(stubId)).not.toContain('@storybook/addon-docs/preview');
   });
 
   it('leaves the docs addon of a package and its other entries alone', async () => {
@@ -301,6 +302,63 @@ describe('docs in story tests', () => {
 
   it('loads docs when the project asks for them', async () => {
     expect(await getDocsStub({ disableAddonDocs: false })).toBeUndefined();
+  });
+
+  it('aliases preview-only core annotations and renderer docs/argtypes entries to stubs', async () => {
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const plugin = plugins.find((p) => p.name === 'vite-plugin-storybook-test')!;
+    const config = await (plugin.config as (c: unknown, env: unknown) => Promise<any>)(
+      {},
+      { mode: 'test' }
+    );
+    const aliases = config.resolve?.alias as Array<{ find: string; replacement: string }>;
+    const finds = aliases.map((entry) => entry.find);
+
+    expect(finds).toContain('storybook/internal/csf/preview-annotations');
+    expect(finds).toContain('@storybook/react/entry-preview-argtypes');
+    expect(finds).toContain('@storybook/react/entry-preview-docs');
+    expect(finds).toContain('@storybook/addon-docs/preview');
+  });
+
+  it('drops storybook:optimize-deps-plugin and excludes docs deps from optimizeDeps', async () => {
+    vi.mocked(experimental_loadStorybook).mockResolvedValueOnce({
+      presets: {
+        apply: vi.fn(async (key: string) => {
+          if (key === 'viteCorePlugins') {
+            return [{ name: 'storybook:optimize-deps-plugin' }, { name: 'keep-me' }];
+          }
+          if (key === 'optimizeViteDeps') {
+            return [
+              '/repo/node_modules/storybook/dist/preview/runtime.js',
+              '@storybook/addon-docs/blocks',
+              '@storybook/addon-a11y > axe-core',
+            ];
+          }
+          if (key === 'stories') return ['../src/**/*.stories.ts'];
+          if (key === 'framework') return '@storybook/react-vite';
+          if (key === 'viteFinal') return { root: PACKAGE_ROOT, plugins: [] };
+          if (key === 'staticDirs') return [];
+          if (key === 'features') return {};
+          return undefined;
+        }),
+      },
+    } as never);
+
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    expect(plugins.map((p) => p.name)).toContain('keep-me');
+    expect(plugins.map((p) => p.name)).not.toContain('storybook:optimize-deps-plugin');
+
+    const plugin = plugins.find((p) => p.name === 'vite-plugin-storybook-test')!;
+    const config = await (plugin.config as (c: unknown, env: unknown) => Promise<any>)(
+      {},
+      { mode: 'test' }
+    );
+    expect(config.optimizeDeps.include).toContain('@storybook/addon-a11y > axe-core');
+    expect(config.optimizeDeps.include).not.toContain('@storybook/addon-docs/blocks');
+    expect(config.optimizeDeps.include).not.toContain(
+      '/repo/node_modules/storybook/dist/preview/runtime.js'
+    );
+    expect(config.optimizeDeps.exclude).toContain('@storybook/addon-docs');
   });
 });
 

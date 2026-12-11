@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module';
+import { statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -11,18 +11,12 @@ import {
   DEFAULT_FILES_PATTERN,
   HandledError,
   getInterpretedFile,
-  normalizeStories,
   optionalEnvToBoolean,
   resolvePathInStorybookCache,
   validateConfigurationFiles,
   versions,
 } from 'storybook/internal/common';
-import {
-  StoryIndexGenerator,
-  Tag,
-  experimental_loadStorybook,
-  mapStaticDir,
-} from 'storybook/internal/core-server';
+import { Tag, experimental_loadStorybook, mapStaticDir } from 'storybook/internal/core-server';
 import { componentTransform, readConfig, vitestTransform } from 'storybook/internal/csf-tools';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
 import {
@@ -83,14 +77,103 @@ const hasUserParallelism = (context: { vitest: { config: object }; project: { co
       (config.providedOptions ? !!config.providedOptions.maxWorkers : !!config.maxWorkers)
   );
 
-/** Whether the project can resolve the docs addon, so that Vite can be told to pre-bundle it. */
-const hasAddonDocs = (configDir: string) => {
-  try {
-    createRequire(join(configDir, 'preview.js')).resolve('@storybook/addon-docs/package.json');
-    return true;
-  } catch {
-    return false;
+type LoadedStorybookData = {
+  presets: Presets;
+  corePlugins: PluginOption[];
+  stories: any[];
+  framework: any;
+  viteConfigFromStorybook: { plugins?: Plugin[]; root: string };
+  staticDirs: any[];
+  previewLevelTags: string[];
+  core: any;
+  features: Record<string, any>;
+  optimizeViteDeps: string[];
+};
+
+const getFileStamp = (filePath: string | undefined) => {
+  if (!filePath) {
+    return '';
   }
+  try {
+    const stats = statSync(filePath);
+    return `${filePath}:${stats.mtimeMs}:${stats.size}`;
+  } catch {
+    return '';
+  }
+};
+
+// Vitest evaluates vite.config.ts multiple times in one process (main config, project config,
+// browser Vite server). Cache preset loading by configDir + main/preview file stamps so repeated
+// invocations reuse the loaded presets instead of booting Storybook three times per run.
+const loadedStorybookCache = new Map<string, Promise<LoadedStorybookData>>();
+
+const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
+  const mainPath = getInterpretedFile(join(configDir, 'main'));
+  const previewPath = getInterpretedFile(join(configDir, 'preview'));
+  const mainStamp = getFileStamp(mainPath);
+  const cacheKey = mainStamp ? `${configDir}|${mainStamp}|${getFileStamp(previewPath)}` : '';
+
+  if (cacheKey) {
+    const cached = loadedStorybookCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const promise = (async (): Promise<LoadedStorybookData> => {
+    const { presets } = await experimental_loadStorybook({
+      configDir,
+      packageJson: {},
+    });
+
+    const commonConfig = { root: resolve(configDir, '..') };
+
+    const [
+      corePlugins,
+      stories,
+      framework,
+      viteConfigFromStorybook,
+      staticDirs,
+      previewLevelTags,
+      core,
+      features,
+      optimizeViteDeps,
+    ] = await Promise.all([
+      presets.apply<PluginOption[]>('viteCorePlugins', []),
+      presets.apply<any[]>('stories', []),
+      presets.apply('framework', undefined),
+      presets.apply<{ plugins?: Plugin[]; root: string }>('viteFinal', commonConfig),
+      presets.apply<any[]>('staticDirs', []),
+      extractTagsFromPreview(configDir),
+      presets.apply('core'),
+      presets.apply<Record<string, any>>('features', {}),
+      presets.apply<string[]>('optimizeViteDeps', []),
+    ]);
+
+    return {
+      presets,
+      corePlugins,
+      stories,
+      framework,
+      viteConfigFromStorybook,
+      staticDirs,
+      previewLevelTags,
+      core,
+      features,
+      optimizeViteDeps,
+    };
+  })();
+
+  if (cacheKey) {
+    loadedStorybookCache.set(cacheKey, promise);
+    promise.catch(() => {
+      if (loadedStorybookCache.get(cacheKey) === promise) {
+        loadedStorybookCache.delete(cacheKey);
+      }
+    });
+  }
+
+  return promise;
 };
 
 const defaultOptions = {
@@ -116,35 +199,14 @@ const extractTagsFromPreview = async (configDir: string) => {
   return tags;
 };
 
-const getStoryGlobsAndFiles = async (
-  presets: Presets,
-  directories: { configDir: string; workingDir: string }
-) => {
-  const stories = await presets.apply('stories', []);
-
-  const normalizedStories = normalizeStories(stories, {
-    configDir: directories.configDir,
-    workingDir: directories.workingDir,
-  });
-
-  const matchingStoryFiles = await StoryIndexGenerator.findMatchingFilesForSpecifiers(
-    normalizedStories,
-    directories.workingDir
-  );
-
-  return {
-    storiesGlobs: stories,
-    storiesFiles: StoryIndexGenerator.storyFileNames(
-      new Map(matchingStoryFiles.map(([specifier, cache]) => [specifier, cache]))
-    ),
-  };
-};
-
 const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
+const EMPTY_PREVIEW_STUB_ID = '\0storybook:empty-preview-stub';
+
+const stubbedPreviewSuffixes = ['/entry-preview-argtypes.js', '/entry-preview-docs.js'];
 
 /**
- * Keeps docs out of story tests: MDX files become empty modules, and `@storybook/addon-docs` becomes
- * its preview annotations alone.
+ * Keeps docs out of story tests: MDX files become empty modules, `@storybook/addon-docs` becomes
+ * its preview annotations alone, and renderer docs/argtypes preview entries become empty modules.
  *
  * The package entry exports `DocsRenderer` next to the `addonDocs()` preview addon, so a preview
  * written with `definePreview({ addons: [addonDocs()] })` would otherwise load every docs block
@@ -162,18 +224,18 @@ const docsStubPlugin: Plugin = {
     if (id === '@storybook/addon-docs' && !importer?.includes('node_modules')) {
       return ADDON_DOCS_STUB_ID;
     }
+    if (stubbedPreviewSuffixes.some((suffix) => id.endsWith(suffix))) {
+      return EMPTY_PREVIEW_STUB_ID;
+    }
     return null;
   },
   load(id) {
-    if (id.endsWith('.mdx')) {
+    if (id.endsWith('.mdx') || id === EMPTY_PREVIEW_STUB_ID) {
       return `export default {};`;
     }
     if (id === ADDON_DOCS_STUB_ID) {
       return dedent`
-        import { definePreviewAddon } from 'storybook/internal/csf';
-        import * as addonAnnotations from '@storybook/addon-docs/preview';
-
-        export default () => definePreviewAddon(addonAnnotations);
+        export default () => ({});
 
         export class DocsRenderer {
           render() {
@@ -300,34 +362,19 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     workingDir: WORKING_DIR,
   };
 
-  const { presets } = await experimental_loadStorybook({
-    configDir: finalOptions.configDir,
-    packageJson: {},
-  });
-
-  const stories = await presets.apply('stories', []);
-
-  const commonConfig = { root: resolve(finalOptions.configDir, '..') };
-
-  const [
+  const {
+    presets,
     corePlugins,
-    { storiesGlobs },
+    stories,
     framework,
     viteConfigFromStorybook,
     staticDirs,
     previewLevelTags,
     core,
     features,
-  ] = await Promise.all([
-    presets.apply<PluginOption[]>('viteCorePlugins', []),
-    getStoryGlobsAndFiles(presets, directories),
-    presets.apply('framework', undefined),
-    presets.apply<{ plugins?: Plugin[]; root: string }>('viteFinal', commonConfig),
-    presets.apply('staticDirs', []),
-    extractTagsFromPreview(finalOptions.configDir),
-    presets.apply('core'),
-    presets.apply('features', {}),
-  ]);
+    optimizeViteDeps,
+  } = await loadStorybookData(finalOptions.configDir);
+  const storiesGlobs = stories;
 
   await setTelemetryEnabled(!core?.disableTelemetry);
 
@@ -336,6 +383,10 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     'vite:react-docgen-typescript', // aka @joshwooding/vite-plugin-react-docgen-typescript
     'storybook:svelte-docgen-plugin',
     'storybook:vue-component-meta-plugin',
+    // storybook:optimize-deps-plugin builds a full StoryIndexGenerator on every Vitest start and
+    // adds Storybook's preview runtime + docs blocks + every story path to optimizeDeps. Vitest
+    // already scans test.include, and we forward the needed preset optimizeViteDeps below.
+    'storybook:optimize-deps-plugin',
   ];
 
   if (finalOptions.disableAddonDocs) {
@@ -344,8 +395,11 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
   const plugins: Plugin[] = [
-    ...(corePlugins as Plugin[]),
-    ...(await withoutVitePlugins(viteConfigFromStorybook.plugins ?? [], pluginsToIgnore)),
+    ...((await withoutVitePlugins(corePlugins ?? [], pluginsToIgnore)) as Plugin[]),
+    ...((await withoutVitePlugins(
+      viteConfigFromStorybook.plugins ?? [],
+      pluginsToIgnore
+    )) as Plugin[]),
   ];
 
   if (finalOptions.disableAddonDocs) {
@@ -435,8 +489,61 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
       userApiPermissions = getUserApiPermissions(testConfig);
 
+      const corePreviewAnnotationsStub = fileURLToPath(
+        import.meta.resolve('@storybook/addon-vitest/internal/stubs/core-preview-annotations')
+      );
+      const emptyModuleStub = fileURLToPath(
+        import.meta.resolve('@storybook/addon-vitest/internal/stubs/empty-module')
+      );
+
+      const docsOptimizeDeps = new Set([
+        '@storybook/addon-docs',
+        '@storybook/addon-docs/blocks',
+        '@storybook/addon-docs > @mdx-js/react',
+      ]);
+      const filteredOptimizeViteDeps = optimizeViteDeps.filter((dep) => {
+        if (dep.endsWith('/preview/runtime.js') || dep.endsWith('\\preview\\runtime.js')) {
+          return false;
+        }
+        if (finalOptions.disableAddonDocs && docsOptimizeDeps.has(dep)) {
+          return false;
+        }
+        return true;
+      });
+      const previewConfigPath = getInterpretedFile(join(finalOptions.configDir, 'preview'));
+
       const baseConfig: Omit<ViteUserConfig, 'plugins'> = {
         cacheDir: resolvePathInStorybookCache('sb-vitest', projectId),
+        resolve: {
+          alias: [
+            // Skip preview-UI-only core annotations (measure, backgrounds, highlight, outline,
+            // server-only docgen/story-docs) in story tests so Vite never bundles or evaluates
+            // them into test iframes.
+            {
+              find: 'storybook/internal/csf/preview-annotations',
+              replacement: corePreviewAnnotationsStub,
+            },
+            // Docgen plugins are stripped in story tests, so argtypes extraction has nothing to
+            // extract and would otherwise pull react-element-to-jsx-string + docs-tools into every
+            // story frame.
+            {
+              find: '@storybook/react/entry-preview-argtypes',
+              replacement: emptyModuleStub,
+            },
+            ...(finalOptions.disableAddonDocs
+              ? [
+                  {
+                    find: '@storybook/addon-docs/preview',
+                    replacement: emptyModuleStub,
+                  },
+                  {
+                    find: '@storybook/react/entry-preview-docs',
+                    replacement: emptyModuleStub,
+                  },
+                ]
+              : []),
+          ],
+        },
         test: {
           expect: { requireAssertions: false },
 
@@ -447,10 +554,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             return nonMutableInputConfig.test?.onStackTrace?.(error, frame) ?? true;
           },
 
-          setupFiles: [
-            '@storybook/addon-vitest/internal/setup-file',
-            '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
-          ],
+          setupFiles: ['@storybook/addon-vitest/internal/setup-file-with-project-annotations'],
 
           ...(finalOptions.storybookScript
             ? {
@@ -523,11 +627,17 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         },
 
         optimizeDeps: {
+          // Scan the story globs and preview file up front so component deps (e.g. CJS/UI libs
+          // imported by stories) are optimized before workers start, preventing mid-run dep
+          // reloads without building a StoryIndexGenerator.
+          entries: [...includeStories, ...(previewConfigPath ? [previewConfigPath] : [])],
           include: [
-            '@storybook/addon-vitest/internal/setup-file',
-            '@storybook/addon-vitest/internal/setup-file.browser.4',
-            '@storybook/addon-vitest/internal/global-setup',
+            ...filteredOptimizeViteDeps,
             '@storybook/addon-vitest/internal/test-utils',
+            'storybook/internal/client-logger',
+            'storybook/internal/csf',
+            'storybook/internal/preview-api',
+            'storybook/internal/preview-errors',
             'storybook/preview-api',
             // imported by the setup files; without pinning, its CJS-only deps (via
             // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
@@ -535,15 +645,16 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
               ? ['react-dom/test-utils']
               : []),
-            // imported by the docs stub, a virtual module that Vite's dependency scan does not
-            // read; found only during the run, Vite would optimize it then and reload the tests
-            ...(finalOptions.disableAddonDocs && hasAddonDocs(finalOptions.configDir)
-              ? ['@storybook/addon-docs/preview']
-              : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable
           // coverage later, and without this Vite would optimize them mid-run and reload the tests.
-          exclude: ['@vitest/coverage-v8/browser', '@vitest/coverage-istanbul'],
+          // Excluding `@storybook/addon-docs` when docs are disabled stops Vite's dep scanner from
+          // pre-bundling docs blocks, emotion, and syntax-highlighter into `sb-vitest/deps`.
+          exclude: [
+            '@vitest/coverage-v8/browser',
+            '@vitest/coverage-istanbul',
+            ...(finalOptions.disableAddonDocs ? ['@storybook/addon-docs'] : []),
+          ],
         },
 
         define: {
@@ -589,11 +700,19 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       }
 
       if (isBrowserModeEnabled) {
+        const baseSetupSpecifier =
+          '@storybook/addon-vitest/internal/setup-file-with-project-annotations';
+        const baseSetupFile = fileURLToPath(import.meta.resolve(baseSetupSpecifier));
         const browserSetupFile = fileURLToPath(
-          import.meta.resolve('@storybook/addon-vitest/internal/setup-file.browser.4')
+          import.meta.resolve('@storybook/addon-vitest/internal/setup-file-browser')
         );
 
-        if (!context.project.config.setupFiles.includes(browserSetupFile)) {
+        const existingIndex = context.project.config.setupFiles.findIndex(
+          (file) => file === baseSetupFile || file === baseSetupSpecifier
+        );
+        if (existingIndex !== -1) {
+          context.project.config.setupFiles[existingIndex] = browserSetupFile;
+        } else if (!context.project.config.setupFiles.includes(browserSetupFile)) {
           context.project.config.setupFiles.push(browserSetupFile);
         }
 

@@ -20,7 +20,7 @@ import {
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
-import type { CleanupCallback } from 'storybook/internal/csf';
+import { type CleanupCallback, getCoreAnnotations } from 'storybook/internal/csf';
 import {
   CalledPreviewMethodBeforeInitializationError,
   MissingRenderToCanvasError,
@@ -159,9 +159,10 @@ export class Preview<TRenderer extends Renderer> {
       // services in the preview — run at init. Plain (CSF1-3) previews don't fold core annotations
       // into `getProjectAnnotations()`, and core annotations would otherwise only be prepended later,
       // inside the store, which is too late for the `beforeAll` we run below.
-      const projectAnnotations = composeProjectAnnotationsWithCore<TRenderer>([
-        await this.getProjectAnnotations(),
-      ]);
+      const projectAnnotations = composeProjectAnnotationsWithCore<TRenderer>(
+        [await this.getProjectAnnotations()],
+        getCoreAnnotations
+      );
 
       this.renderToCanvas = projectAnnotations.renderToCanvas;
 

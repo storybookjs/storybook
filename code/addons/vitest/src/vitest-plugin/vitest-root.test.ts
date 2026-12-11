@@ -192,6 +192,8 @@ describe('parallelism', () => {
   interface WorkersConfig {
     watch?: boolean;
     maxWorkers?: number;
+    fileParallelism?: boolean;
+    browser?: { fileParallelism?: boolean };
     providedOptions?: { maxWorkers?: boolean };
   }
 
@@ -236,6 +238,32 @@ describe('parallelism', () => {
 
     expect(await getProjectMaxWorkers(vitest, project)).toBe(expected);
   });
+
+  it.each<[string, WorkersConfig, WorkersConfig]>([
+    // Vitest 5 turns `fileParallelism: false` into `maxWorkers: 1` without recording it as provided.
+    [
+      'the project',
+      { watch: true, maxWorkers: 2, providedOptions: {} },
+      { maxWorkers: 1, fileParallelism: false, providedOptions: {} },
+    ],
+    [
+      'Vitest',
+      { watch: true, maxWorkers: 1, fileParallelism: false, providedOptions: {} },
+      { maxWorkers: 1, providedOptions: {} },
+    ],
+    [
+      'the browser of the project',
+      { watch: true, maxWorkers: 2, providedOptions: {} },
+      { maxWorkers: 1, browser: { fileParallelism: false }, providedOptions: {} },
+    ],
+  ])(
+    'keeps story files in sequence when `fileParallelism` is off on %s',
+    async (_where, vitest, project) => {
+      vi.stubEnv('VITEST_STORYBOOK', 'true');
+
+      expect(await getProjectMaxWorkers(vitest, project)).toBe(1);
+    }
+  );
 
   it('leaves the parallelism of the Vitest CLI alone', async () => {
     expect(await getProjectMaxWorkers({ watch: true }, {})).toBeUndefined();

@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -62,19 +63,35 @@ const WORKING_DIR = process.cwd();
 /** How many test files `vitest run` runs in parallel in browser mode when nothing is configured. */
 const getRunModeMaxWorkers = () => Math.max(Math.min(12, availableParallelism() - 1), 1);
 
-type MaxWorkersConfig = { maxWorkers?: number; providedOptions?: { maxWorkers?: boolean } };
+type ParallelismConfig = {
+  maxWorkers?: number;
+  fileParallelism?: boolean;
+  browser?: { fileParallelism?: boolean };
+  providedOptions?: { maxWorkers?: boolean };
+};
 
 /**
- * Whether the project's `maxWorkers` is the user's choice. Vitest 5 always resolves a number and
- * records what the user provided; Vitest 4 leaves the option unset.
+ * Whether the user chose how many test files run in parallel, with `maxWorkers` or by turning
+ * `fileParallelism` off. Vitest 5 always resolves `maxWorkers` to a number and records what the
+ * user provided; Vitest 4 leaves the option unset.
  */
-const hasUserMaxWorkers = (context: {
-  vitest: { config: MaxWorkersConfig };
-  project: { config: MaxWorkersConfig };
-}) =>
-  [context.project.config, context.vitest.config].some((config) =>
-    config.providedOptions ? !!config.providedOptions.maxWorkers : !!config.maxWorkers
+const hasUserParallelism = (context: { vitest: { config: object }; project: { config: object } }) =>
+  ([context.project.config, context.vitest.config] as ParallelismConfig[]).some(
+    (config) =>
+      config.fileParallelism === false ||
+      config.browser?.fileParallelism === false ||
+      (config.providedOptions ? !!config.providedOptions.maxWorkers : !!config.maxWorkers)
   );
+
+/** Whether the project can resolve the docs addon, so that Vite can be told to pre-bundle it. */
+const hasAddonDocs = (configDir: string) => {
+  try {
+    createRequire(join(configDir, 'preview.js')).resolve('@storybook/addon-docs/package.json');
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const defaultOptions = {
   storybookScript: undefined,
@@ -140,8 +157,8 @@ const docsStubPlugin: Plugin = {
     if (id.endsWith('.mdx')) {
       return id;
     }
-    // A package that imports the entry needs the real one: `@storybook/angular` extends
-    // `DocsRenderer`.
+    // Only the project's own files get the stub, such as its preview. A package that imports the
+    // entry may need the real `DocsRenderer`.
     if (id === '@storybook/addon-docs' && !importer?.includes('node_modules')) {
       return ADDON_DOCS_STUB_ID;
     }
@@ -518,6 +535,11 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
               ? ['react-dom/test-utils']
               : []),
+            // imported by the docs stub, a virtual module that Vite's dependency scan does not
+            // read; found only during the run, Vite would optimize it then and reload the tests
+            ...(finalOptions.disableAddonDocs && hasAddonDocs(finalOptions.configDir)
+              ? ['@storybook/addon-docs/preview']
+              : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable
           // coverage later, and without this Vite would optimize them mid-run and reload the tests.
@@ -562,7 +584,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       // test files in parallel as `vitest run` does (one instead of three on four cores, with
       // Vitest 4). A run that Storybook starts is a batch like `vitest run`, so it gets the same
       // parallelism.
-      if (isVitestStorybook && context.vitest.config.watch && !hasUserMaxWorkers(context)) {
+      if (isVitestStorybook && context.vitest.config.watch && !hasUserParallelism(context)) {
         context.project.config.maxWorkers = getRunModeMaxWorkers();
       }
 

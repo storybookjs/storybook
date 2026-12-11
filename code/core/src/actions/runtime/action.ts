@@ -2,7 +2,7 @@ import { ImplicitActionsDuringRendering } from 'storybook/internal/preview-error
 import type { Renderer } from 'storybook/internal/types';
 
 import type { PreviewWeb } from 'storybook/preview-api';
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { EVENT_ID } from '../constants.ts';
 import type { ActionDisplay, ActionOptions, HandlerFunction } from '../models/index.ts';

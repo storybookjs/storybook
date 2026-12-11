@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoryContext } from 'storybook/internal/types';
 
-vi.mock('storybook/preview-api', () => ({
+vi.mock('storybook/internal/preview-api/portable', () => ({
   useEffect: (cb: () => void) => {
     cb();
   },

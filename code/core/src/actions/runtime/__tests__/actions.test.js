@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { actions } from '../..';
 
-vi.mock('storybook/preview-api');
+vi.mock('storybook/internal/preview-api/portable');
 
 const createChannel = () => {
   const channel = { emit: vi.fn() };

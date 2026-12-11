@@ -54,6 +54,7 @@
     "@typescript-eslint/rule-tester": "^8.60.0",
     "@vitest/coverage-v8": "^5.0.0",
     "eslint": "^8.57.1",
+    "eslint-v9": "npm:eslint@^9.39.0",
     "prompts": "^2.4.0",
     "storybook": "workspace:*",
     "ts-dedent": "^2.2.0",

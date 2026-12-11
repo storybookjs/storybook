@@ -161,6 +161,21 @@ describe('probeConfigGit', () => {
     });
   });
 
+  it('reports tracked when the other config dir has a path that git quotes', async () => {
+    git(root, ['init', '-q']);
+    addFile('apps/日本語/.storybook/main.ts');
+    addFile('apps/日本語/.storybook/preview.ts');
+    commitAll('add storybook a', '2020-01-01T00:00:00Z');
+    rmSync(join(root, 'apps/日本語/.storybook/preview.ts'));
+    addFile('apps/b/.storybook/main.ts');
+    commitAll('add storybook b', '2024-01-01T00:00:00Z');
+
+    expect(await probe('apps/b/.storybook')).toEqual({
+      state: 'tracked',
+      since: '2024-01-01T00:00:00Z',
+    });
+  });
+
   it('reports tracked for a config dir from the first commit when git hides root commit diffs', async () => {
     git(root, ['init', '-q']);
     git(root, ['config', 'log.showRoot', 'false']);

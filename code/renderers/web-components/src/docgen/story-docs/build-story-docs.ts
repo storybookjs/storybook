@@ -8,10 +8,12 @@ import type {
 } from 'storybook/internal/csf-tools';
 import {
   authoredSource,
+  collectStoryConstants,
   createStoryArgsResolver,
   createStoryReferenceResolver,
   detachedTextOf,
   extractStoryJSDocInfo,
+  freeNames,
   noSnippetWarning,
   resolveEffectiveRender,
   oneLineTextOf,
@@ -31,7 +33,7 @@ import {
   resolveStoryComponent,
 } from '../component-docgen/resolve-component/resolve-component.ts';
 import type { HtmlHolePlace, HtmlSnippetTemplate, SnippetProperty } from '../../snippet-holes.ts';
-import { evaluateArgValue, isFunctionNode } from './arg-values.ts';
+import { type ArgValue, argEvaluator, isFunctionNode } from './arg-values.ts';
 import { classifyArg, type ArgBinding } from './classify-args.ts';
 import { parseArgKey } from '../../arg-keys.ts';
 import type { ElementSnippet } from './print-element.ts';
@@ -237,11 +239,17 @@ const renderedArgsSnippet = (
 ): SnippetResult => {
   const warnings: (string | undefined)[] = [];
   const render = resolveEffectiveRender(deps.csf, exportName, deps.resolveStoryArgs.ctx);
+  // Only the constants React and Vue could declare again are worked out, which is stricter than
+  // working out a value needs.
+  const evaluate = argEvaluator(collectStoryConstants(resolved.args, deps.resolveStoryArgs.ctx));
   if (render.kind === 'resolved') {
     // The render function's own code, with the args it reads filled in.
-    const code = render.node.body && renderSnippet(render.node, exportName, resolved.args);
+    const code =
+      render.node.body && renderSnippet(render.node, exportName, resolved.args, evaluate);
     if (code) {
-      return code;
+      const { verbatim, ...snippet } = code;
+      const unresolved = stillUnresolved(resolved.unresolved, verbatim);
+      return { ...snippet, ...joinWarnings([unresolvedWarning(unresolved)]) };
     }
     warnings.push(unresolvedWarning([oneLineTextOf(render.node)]));
   } else if (render.kind === 'unresolved') {
@@ -254,6 +262,7 @@ const renderedArgsSnippet = (
     deps.docgenPayload.argTypes ?? {},
     deps.tag,
     resolved.unresolved,
+    evaluate,
     render.kind !== 'missing'
   );
   warnings.push(args.warning);
@@ -281,6 +290,7 @@ const argsSnippet = (
   argTypes: WebComponentsDocgenPayload['argTypes'],
   tag: string,
   unresolvedArgs: readonly string[],
+  evaluate: (node: Node) => ArgValue,
   customRender: boolean
 ): SnippetResult => {
   const snippet: ElementSnippet = {
@@ -295,9 +305,16 @@ const argsSnippet = (
   const listeners: string[] = [];
   const properties: string[] = [];
   const unknown: string[] = [];
+  // Code the snippet prints as written or leaves out, whose names it still needs.
+  const verbatim: Node[] = [];
+  const kinds = new Map<string, ArgValue['kind']>();
 
   for (const [key, node] of Object.entries(args)) {
-    const value = evaluateArgValue(node);
+    const value = evaluate(node);
+    kinds.set(key, value.kind);
+    if (value.kind === 'unresolved') {
+      verbatim.push(node);
+    }
     if (value.kind === 'unset') {
       continue;
     }
@@ -305,7 +322,9 @@ const argsSnippet = (
     switch (binding.kind) {
       case 'listener':
         if (binding.event) {
-          snippet.listeners.push({ event: binding.event, handler: listenerHandler(node), tag });
+          const handler = listenerHandler(node);
+          verbatim.push(...handler.reads);
+          snippet.listeners.push({ event: binding.event, handler: handler.text, tag });
         } else {
           listeners.push(key);
         }
@@ -342,7 +361,7 @@ const argsSnippet = (
     incompleteList(unknown, `args not declared by \`${tag}\``),
     incompleteList(falseDefaultAttributes(snippet), 'false values that HTML cannot express'),
   ];
-  const allUnresolved = [...unresolvedArgs, ...unresolved];
+  const allUnresolved = [...stillUnresolved(unresolvedArgs, verbatim), ...unresolved];
   const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
@@ -352,7 +371,7 @@ const argsSnippet = (
   const html = printElementSnippet(snippet);
   return {
     snippet: html,
-    template: elementTemplate(html, snippet, args, argTypes, declaration, customRender),
+    template: elementTemplate(html, snippet, argTypes, declaration, customRender, kinds),
     ...joinWarnings(warnings),
   };
 };
@@ -365,14 +384,11 @@ const argsSnippet = (
 const elementTemplate = (
   html: string,
   snippet: ElementSnippet,
-  args: Record<string, Node>,
   argTypes: WebComponentsDocgenPayload['argTypes'],
   declaration: ManifestDeclaration,
-  customRender: boolean
+  customRender: boolean,
+  kinds: ReadonlyMap<string, ArgValue['kind']>
 ): HtmlSnippetTemplate | undefined => {
-  const kinds = new Map(
-    Object.entries(args).map(([key, node]) => [key, evaluateArgValue(node).kind])
-  );
   const template: ElementSnippet = {
     ...snippet,
     attributes: [...snippet.attributes],
@@ -382,7 +398,7 @@ const elementTemplate = (
   };
   const properties: SnippetProperty[] = [];
   const guarded: string[] = [];
-  for (const key of new Set([...Object.keys(args), ...Object.keys(argTypes ?? {})])) {
+  for (const key of new Set([...kinds.keys(), ...Object.keys(argTypes ?? {})])) {
     const binding = classifyArg(key, kinds.get(key) === 'function', argTypes ?? {}, declaration);
     switch (binding.kind) {
       case 'attribute':
@@ -513,8 +529,17 @@ const hasSnippetContent = (snippet: ElementSnippet): boolean =>
 // from the story file to the snippet.
 const handlerText = (node: Node): string => reindent(detachedTextOf(node), '', '    ');
 
-const listenerHandler = (node: Node): string =>
-  isFunctionNode(unwrapExpression(node)) ? handlerText(node) : '() => {}';
+// A name is still unresolved when code the snippet prints as written or leaves out reads it; any
+// other entry, as an unread spread, always is.
+const stillUnresolved = (unresolved: readonly string[], code: Node[]): string[] => {
+  const read = new Set(code.flatMap((node) => [...freeNames(node)]));
+  return unresolved.filter((name) => !/^[\w$]+$/.test(name) || read.has(name));
+};
+
+const listenerHandler = (node: Node): { text: string; reads: Node[] } =>
+  isFunctionNode(unwrapExpression(node))
+    ? { text: handlerText(node), reads: [node] }
+    : { text: '() => {}', reads: [] };
 
 const incompleteList = (names: string[], suffix: string): string | undefined =>
   names.length === 0

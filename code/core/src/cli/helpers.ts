@@ -1,8 +1,8 @@
 // eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 // eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
-import { cp, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, relative, resolve } from 'node:path';
 
 import {
   type JsPackageManager,
@@ -113,6 +113,34 @@ export const cliStoriesTargetPath = async () => {
   return './stories';
 };
 
+async function copiedDestinations(
+  sourceDir: string,
+  destinationDir: string,
+  filter: (file: string) => boolean
+) {
+  const copied: string[] = [];
+
+  const walk = async (directory: string) => {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const sourcePath = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await walk(sourcePath);
+      } else if (filter(sourcePath)) {
+        copied.push(join(destinationDir, relative(sourceDir, sourcePath)));
+      }
+    }
+  };
+
+  try {
+    await walk(sourceDir);
+  } catch {
+    return [];
+  }
+
+  return copied;
+}
+
 export async function copyTemplateFiles({
   packageManager,
   templateLocation,
@@ -160,12 +188,15 @@ export async function copyTemplateFiles({
 
   const destinationPath = destination ?? (await cliStoriesTargetPath());
   const filter = (file: string) => features.has(Feature.DOCS) || !file.endsWith('.mdx');
+  const copied: string[] = [];
   if (commonAssetsDir) {
+    copied.push(...(await copiedDestinations(commonAssetsDir, destinationPath, filter)));
     await cp(commonAssetsDir, destinationPath, { recursive: true, filter });
   }
   const tmpPath = await templatePath();
 
   if (tmpPath) {
+    copied.push(...(await copiedDestinations(tmpPath, destinationPath, filter)));
     await cp(tmpPath, destinationPath, { recursive: true, filter });
   }
 
@@ -174,6 +205,8 @@ export async function copyTemplateFiles({
 
     await adjustTemplate(join(destinationPath, 'Configure.mdx'), { renderer: rendererType });
   }
+
+  return copied;
 }
 
 export async function adjustTemplate(templatePath: string, templateData: Record<string, any>) {

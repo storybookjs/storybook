@@ -28,6 +28,29 @@ type TypeDeclaration = E.TSTypeAliasDeclaration | E.TSInterfaceDeclaration;
 const isTypeDeclaration = (node: Node | null | undefined): node is TypeDeclaration =>
   node?.type === 'TSTypeAliasDeclaration' || node?.type === 'TSInterfaceDeclaration';
 
+const functionParams = (node: Node | null) => {
+  if (
+    node?.type === 'ArrowFunctionExpression' ||
+    node?.type === 'FunctionExpression' ||
+    node?.type === 'FunctionDeclaration'
+  ) {
+    return node.params;
+  }
+  return undefined;
+};
+
+// A function parameter is a value binding, including `(Story = Button) =>`. It does not use `type Story`.
+const isParameterBinding = (editor: SourceEditor, node: Node) => {
+  if (node.type !== 'Identifier') {
+    return false;
+  }
+
+  const parent = editor.parentOf(node);
+  const pattern = parent?.type === 'AssignmentPattern' && parent.left === node ? parent : node;
+  const fn = pattern === node ? parent : editor.parentOf(pattern);
+  return !!functionParams(fn)?.some((param) => param === pattern);
+};
+
 /**
  * Remove unused Storybook-specific type aliases from the program, then the Storybook type imports
  * nothing uses anymore. Commits the editor after each removal pass.
@@ -66,7 +89,7 @@ export function removeUnusedTypes(editor: SourceEditor): void {
           referencedTypes.add(node.id.name);
         }
       } else if (node.type === 'Identifier') {
-        if (isTypeDeclaration(parent) && parent.id === node) {
+        if ((isTypeDeclaration(parent) && parent.id === node) || isParameterBinding(editor, node)) {
           return;
         }
         if (declaredTypes.has(node.name)) {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestResult } from 'vitest/node';
 
 import { Tag, experimental_MockUniversalStore } from 'storybook/internal/core-server';
@@ -75,6 +75,10 @@ beforeEach(() => {
   vitest.projects = [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }];
   vitest.config.coverage.enabled = false;
   createVitest.mockResolvedValue(vitest);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 const mockIndex = {
@@ -236,6 +240,20 @@ describe('TestManager', () => {
     await vi.waitFor(() => {
       expect(options.onReady).toHaveBeenCalled();
     });
+  });
+
+  it('starts Vitest in watch mode, so that it sees files change between runs', async () => {
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(Tag.TEST, expect.objectContaining({ watch: true }));
+  });
+
+  it('starts Vitest in run mode for a one-shot host', async () => {
+    vi.stubEnv('VITEST_STORYBOOK_ONE_SHOT', 'true');
+
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(Tag.TEST, expect.objectContaining({ watch: false }));
   });
 
   it('TestManager.start should start vitest and resolve when ready', async () => {

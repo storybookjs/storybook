@@ -130,7 +130,8 @@ export class VitestManager {
       this.vitest = await createVitest('test', {
         root: vitestConfigLocation ?? vitestConfigFallbackLocation,
         configLoader: this.testManager.configLoader,
-        watch: true,
+        // A one-shot host ends with its run, so nothing would read what a file watcher reports.
+        watch: process.env.VITEST_STORYBOOK_ONE_SHOT !== 'true',
         passWithNoTests: false,
         project: [projectName],
         // TODO:

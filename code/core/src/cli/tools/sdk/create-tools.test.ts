@@ -127,6 +127,22 @@ describe('createTools', () => {
     expect(tools.storybook.version).toEqual(expect.any(String));
   });
 
+  it('loads the configuration as one-shot when the caller makes one call', async () => {
+    await createTools({ cwd: process.cwd(), mode: 'local', oneShot: true });
+
+    expect(bootstrapToolsRuntime).toHaveBeenCalledWith(expect.objectContaining({ oneShot: true }));
+  });
+
+  it('hands oneShot to the child host that loads a project in another directory', async () => {
+    spawnChild.mockResolvedValue({ mode: 'local', host: 'child' });
+
+    await createTools({ cwd: ELSEWHERE, mode: 'local', oneShot: true }, { spawnChild });
+
+    expect(spawnChild).toHaveBeenCalledWith(
+      expect.objectContaining({ options: expect.objectContaining({ oneShot: true }) })
+    );
+  });
+
   it('spawns a child host in local mode when cwd is another directory', async () => {
     const spawned = {
       mode: 'local' as const,

@@ -332,7 +332,7 @@ describe('local tools', () => {
     expect(result).toMatchObject({ exitCode: 0, output: 'ready' });
   });
 
-  it('hosts the run on an SDK instance for the targeted project, identified as the CLI', async () => {
+  it('hosts the run on a one-shot SDK instance for the targeted project, identified as the CLI', async () => {
     const { deps, createTools } = makeDeps();
 
     await runToolsCommand(
@@ -350,6 +350,7 @@ describe('local tools', () => {
       configDir: '.storybook',
       mode: 'auto',
       clientInfo: { name: 'storybook-cli', version: expect.any(String), kind: 'cli' },
+      oneShot: true,
     });
   });
 

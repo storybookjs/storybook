@@ -52,6 +52,19 @@ describe('bootstrapToolsRuntime', () => {
     expect(setChangeDetectionHost).toHaveBeenCalledWith(expect.any(Function));
   });
 
+  it('loads the configuration of a one-shot host as one-shot', async () => {
+    vi.mocked(experimental_loadStorybook).mockResolvedValue({} as never);
+
+    await bootstrapToolsRuntime(
+      { cwd: process.cwd(), configDir: '.storybook', oneShot: true },
+      { setChangeDetectionHost: vi.fn() }
+    );
+
+    expect(experimental_loadStorybook).toHaveBeenCalledWith(
+      expect.objectContaining({ oneShot: true })
+    );
+  });
+
   it('does not change process.cwd()', async () => {
     const cwdBefore = process.cwd();
     vi.mocked(prepareHeadlessUniversalStores).mockReturnValue({} as Channel);

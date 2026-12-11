@@ -51,7 +51,7 @@ export type ToolsRuntime = {
  * differ, instead of changing this process.
  */
 export async function bootstrapToolsRuntime(
-  target: ToolsTarget,
+  target: ToolsTarget & { oneShot?: boolean },
   deps: { setChangeDetectionHost?: typeof experimental_setChangeDetectionHost } = {}
 ): Promise<ToolsRuntime> {
   const cwd = resolve(target.cwd ?? process.cwd());
@@ -71,7 +71,11 @@ export async function bootstrapToolsRuntime(
   // only hear events on the channel they were prepared with.
   const channel = prepareHeadlessUniversalStores();
 
-  const options = await experimental_loadStorybook({ configDir, channel });
+  const options = await experimental_loadStorybook({
+    configDir,
+    channel,
+    oneShot: target.oneShot,
+  });
 
   const setChangeDetectionHost = deps.setChangeDetectionHost ?? experimental_setChangeDetectionHost;
   setChangeDetectionHost(() => startChangeDetectionInProcess(options));

@@ -41,6 +41,7 @@ import {
   executeTypeScriptDependency,
   executeUserPreferences,
 } from './commands/index.ts';
+import { RN_STORYBOOK_DIR } from '../../../core/src/shared/constants/config-folder.ts';
 import { DependencyCollector } from './dependency-collector.ts';
 import { registerAllGenerators } from './generators/index.ts';
 import type { CommandOptions } from './generators/types.ts';
@@ -265,26 +266,32 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   if (configDir) {
     const version = versions.storybook as SemVer;
-    // The base generator adds the addons for these features, and React Native skips it.
-    const skippedFeatures = skippedBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
-    const decisions = getInitDecisions({
-      version,
-      selectedFeatures: new Set(
-        [...selectedFeatures].filter((feature) => !skippedFeatures.includes(feature))
-      ),
-      userDecidedFeatures,
-      unsupportedFeatures: new Set([
-        ...skippedFeatures,
-        ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
-        ...(FeatureCompatibilityService.supportsOnboarding(projectType)
-          ? []
-          : [Feature.ONBOARDING]),
-        ...(isAiAvailable ? [] : [Feature.AI]),
-      ]),
-    });
-    await effects.runStep(`record the Storybook setup in ${configDir}/storybook.lock`, () =>
-      updateProjectRecord(configDir, { projectVersion: version, decisions })
-    );
+    const without = (features: Set<Feature>, excluded: Feature[]) =>
+      new Set([...features].filter((feature) => !excluded.includes(feature)));
+    const recordSetup = (dir: string, skipsBaseGenerator: boolean) => {
+      // The base generator adds the addons for these features, and React Native skips it.
+      const skippedFeatures = skipsBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
+      const decisions = getInitDecisions({
+        version,
+        selectedFeatures: without(selectedFeatures, skippedFeatures),
+        userDecidedFeatures,
+        unsupportedFeatures: new Set([
+          ...skippedFeatures,
+          ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
+          ...(FeatureCompatibilityService.supportsOnboarding(projectType)
+            ? []
+            : [Feature.ONBOARDING]),
+          ...(isAiAvailable ? [] : [Feature.AI]),
+        ]),
+      });
+      return effects.runStep(`record the Storybook setup in ${dir}/storybook.lock`, () =>
+        updateProjectRecord(dir, { projectVersion: version, decisions })
+      );
+    };
+    await recordSetup(configDir, !!skippedBaseGenerator);
+    if (projectType === ProjectType.REACT_NATIVE_AND_RNW) {
+      await recordSetup(RN_STORYBOOK_DIR, true);
+    }
   }
 
   // Step 10: Track telemetry (pass configDir so RN `.rnstorybook` metadata is resolved)

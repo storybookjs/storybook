@@ -61,9 +61,12 @@ const killChild = () => {
 };
 
 const forwardUniversalStoreEvent =
-  (storeEventName: string) => (event: any, eventInfo: EventInfo) => {
+  (storeEventName: string, childActorIds: Set<string>) => (event: any, eventInfo: EventInfo) => {
     // Until the child is ready, runTestRunner queues run events and sends them after the story index
     if (!ready && event.type === 'TRIGGER_RUN') {
+      return;
+    }
+    if (childActorIds.has(eventInfo.actor.id)) {
       return;
     }
     child?.send({
@@ -186,8 +189,10 @@ const bootTestRunner = async ({
         }
       });
 
+      // The child's stores ignore their own events, so the bridge does not send those back.
+      const childActorIds = new Set<string>();
       unsubscribeBridges = universalStoreBridges.map((bridge) =>
-        bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName))
+        bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName, childActorIds))
       );
 
       child.on('message', (event: any) => {
@@ -215,6 +220,7 @@ const bootTestRunner = async ({
           });
           reject(crashAlreadyReported);
         } else if (bridgedEventNames.has(event.type)) {
+          childActorIds.add(event.args[0].eventInfo.actor.id);
           // Give the event to local store listeners only. emit() would also send it to browsers,
           // and the store leader already forwards that copy once.
           channel.receive(event);

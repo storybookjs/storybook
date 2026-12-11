@@ -78,7 +78,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   }
 
   return dedent`
-    import { composeConfigs } from 'storybook/preview-api';
+    import { composeConfigs } from 'storybook/internal/preview-api/portable';
 
     ${imports.join('\n')}
 

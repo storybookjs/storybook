@@ -219,21 +219,21 @@ export async function doInitiate(options: CommandOptions): Promise<
   // Step 8: Install the official Storybook skills for AI agents, and tell agents in AGENTS.md when
   // to use them
   const hasAiFeature = selectedFeatures.has(Feature.AI);
+  let skillsResult: Awaited<ReturnType<typeof installSkills>> | undefined;
   if (hasAiFeature) {
     // The section gets its test step only when the main config lists addon-vitest. When it cannot
     // be read, the test feature the user selected decides.
     const mainConfig = configDir
       ? await loadMainConfig({ configDir, skipCache: true }).catch(() => undefined)
       : undefined;
-    await telemetryService.trackSkills(
-      await installSkills({
-        packageManager,
-        source: 'ai-feature',
-        testSupported: mainConfig ? hasAddonVitest(mainConfig) : selectedFeatures.has(Feature.TEST),
-        // This is one Storybook of the project.
-        sawEveryStorybook: false,
-      })
-    );
+    skillsResult = await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: mainConfig ? hasAddonVitest(mainConfig) : selectedFeatures.has(Feature.TEST),
+      // This is one Storybook of the project.
+      sawEveryStorybook: false,
+    });
+    await telemetryService.trackSkills(skillsResult);
   }
 
   // Step 9: Print final summary
@@ -266,6 +266,9 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   if (configDir) {
     const version = versions.storybook as SemVer;
+    // CI skips the skills, so nobody chose them for this project.
+    const notAsked =
+      skillsResult?.result === 'skipped' && skillsResult.source === 'ci' ? [Feature.AI] : [];
     const without = (features: Set<Feature>, excluded: Feature[]) =>
       new Set([...features].filter((feature) => !excluded.includes(feature)));
     const recordSetup = (dir: string, skipsBaseGenerator: boolean) => {
@@ -273,8 +276,8 @@ export async function doInitiate(options: CommandOptions): Promise<
       const skippedFeatures = skipsBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
       const decisions = getInitDecisions({
         version,
-        selectedFeatures: without(selectedFeatures, skippedFeatures),
-        userDecidedFeatures,
+        selectedFeatures: without(selectedFeatures, [...notAsked, ...skippedFeatures]),
+        userDecidedFeatures: without(userDecidedFeatures, notAsked),
         unsupportedFeatures: new Set([
           ...skippedFeatures,
           ...(isTestFeatureAvailable ? [] : [Feature.TEST]),

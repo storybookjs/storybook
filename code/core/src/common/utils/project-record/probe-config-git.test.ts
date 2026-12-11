@@ -146,6 +146,32 @@ describe('probeConfigGit', () => {
     expect(await probe('packages/ui/.storybook')).toEqual({ state: 'moved' });
   });
 
+  it('reports tracked for a config dir that a commit adds while it deletes a file in another one', async () => {
+    git(root, ['init', '-q']);
+    addFile('apps/a/.storybook/main.ts');
+    addFile('apps/a/.storybook/preview.ts');
+    commitAll('add storybook a', '2020-01-01T00:00:00Z');
+    rmSync(join(root, 'apps/a/.storybook/preview.ts'));
+    addFile('apps/b/.storybook/main.ts');
+    commitAll('add storybook b', '2024-01-01T00:00:00Z');
+
+    expect(await probe('apps/b/.storybook')).toEqual({
+      state: 'tracked',
+      since: '2024-01-01T00:00:00Z',
+    });
+  });
+
+  it('reports tracked for a config dir from the first commit when git hides root commit diffs', async () => {
+    git(root, ['init', '-q']);
+    git(root, ['config', 'log.showRoot', 'false']);
+    addFile('.storybook/main.ts');
+    commitAll('initial commit', '2020-01-01T00:00:00Z');
+    addFile('README.md');
+    commitAll('readme', '2024-01-01T00:00:00Z');
+
+    expect(await probe()).toEqual({ state: 'tracked', since: '2020-01-01T00:00:00Z' });
+  });
+
   it('reports shallow in a shallow clone', async () => {
     const origin = join(root, 'origin');
     mkdirSync(origin);

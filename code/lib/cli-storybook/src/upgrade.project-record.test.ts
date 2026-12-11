@@ -135,7 +135,11 @@ it('records the new version, keeps the rest of the record, and reports the known
   });
   expect(upgradeEvent()).toEqual([
     'upgrade',
-    expect.objectContaining({ knownVersion: '10.3.0', checksumMatch: false }),
+    expect.objectContaining({
+      knownVersion: '10.3.0',
+      knownVersionSource: 'firstSeen',
+      checksumMatch: false,
+    }),
     { configDir },
   ]);
 });
@@ -145,14 +149,19 @@ it('reports a matching checksum for a record that a Storybook command wrote', as
 
   await runUpgrade();
 
-  expect(upgradeEvent()?.[1]).toMatchObject({ knownVersion: '10.3.0', checksumMatch: true });
+  expect(upgradeEvent()?.[1]).toMatchObject({
+    knownVersion: '10.3.0',
+    knownVersionSource: 'projectVersion',
+    checksumMatch: true,
+  });
 });
 
 it('records the new version in a project with no record', async () => {
   await runUpgrade();
 
   expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
-  expect(upgradeEvent()?.[1]).toMatchObject({ knownVersion: undefined, checksumMatch: undefined });
+  expect(upgradeEvent()?.[1]).not.toHaveProperty('knownVersion');
+  expect(upgradeEvent()?.[1]).not.toHaveProperty('checksumMatch');
 });
 
 it('keeps a known version when an automigration fails', async () => {

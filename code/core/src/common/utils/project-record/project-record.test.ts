@@ -10,11 +10,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import { join } from 'pathe';
 
-import { getKnownVersion, readProjectRecord, updateProjectRecord } from './project-record.ts';
+import { setDryRun } from '../effects.ts';
+import { readKnownVersion, readProjectRecord, updateProjectRecord } from './project-record.ts';
 
 const HEADER = `// Storybook wrote this file. Commit it. Do not edit it by hand.
 // It records which Storybook CLI commands ran on this project.
@@ -167,25 +168,52 @@ describe('readProjectRecord', () => {
   });
 });
 
-describe('getKnownVersion', () => {
-  it('prefers projectVersion over firstSeen', () => {
-    expect(
-      getKnownVersion({
-        schema: 1,
-        projectVersion: '11.0.1',
-        firstSeen: { version: '10.6.0', at: '2026-12-01T10:00:00Z' },
-      })
-    ).toBe('11.0.1');
+describe('readKnownVersion', () => {
+  it('prefers projectVersion over firstSeen', async () => {
+    writeLock(
+      '{ "schema": 1, "projectVersion": "11.0.1", "firstSeen": { "version": "10.6.0", "at": "2026-12-01T10:00:00Z" } }'
+    );
+
+    expect(await readKnownVersion(configDir)).toEqual({
+      knownVersion: '11.0.1',
+      knownVersionSource: 'projectVersion',
+      checksumMatch: false,
+    });
   });
 
-  it('falls back to firstSeen', () => {
-    expect(
-      getKnownVersion({ schema: 1, firstSeen: { version: '10.6.0', at: '2026-12-01T10:00:00Z' } })
-    ).toBe('10.6.0');
+  it('falls back to firstSeen', async () => {
+    writeLock(
+      '{ "schema": 1, "firstSeen": { "version": "10.6.0", "at": "2026-12-01T10:00:00Z" } }'
+    );
+
+    expect(await readKnownVersion(configDir)).toEqual({
+      knownVersion: '10.6.0',
+      knownVersionSource: 'firstSeen',
+      checksumMatch: false,
+    });
   });
 
-  it('is undefined without either', () => {
-    expect(getKnownVersion({ schema: 1 })).toBeUndefined();
+  it('knows no version without either field', async () => {
+    writeLock('{ "schema": 1 }');
+
+    expect(await readKnownVersion(configDir)).toEqual({ checksumMatch: false });
+  });
+
+  it('knows nothing without a valid file', async () => {
+    expect(await readKnownVersion(configDir)).toEqual({});
+  });
+
+  it('reads the version that a dry run wrote', async () => {
+    setDryRun(true);
+    onTestFinished(() => setDryRun(false));
+
+    await updateProjectRecord(configDir, { projectVersion: '11.0.1' });
+
+    expect(await readKnownVersion(configDir)).toEqual({
+      knownVersion: '11.0.1',
+      knownVersionSource: 'projectVersion',
+      checksumMatch: true,
+    });
   });
 });
 

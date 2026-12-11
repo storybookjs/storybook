@@ -16,7 +16,7 @@
     host.addEventListener('my-close', () => {});
   }
 </script>",
-    "template": "<lit-events⟦attr value mode="field" language="html" ~" "⟫ value="default event"⟧></lit-events>⟦script value properties=[{"name":"value","arg":"value","attribute":true}] listeners=[{"event":"my-change","handler":"() => {}"},{"event":"my-close","handler":"() => {}"}] language="html" ~"\n"⟫
+    "template": "<lit-events⟦attr value mode="field" language="html" ~" "⟫ value="default event"⟧></lit-events>⟦script value properties=[{"name":"value","arg":"value","attribute":"object"}] listeners=[{"event":"my-change","handler":"() => {}"},{"event":"my-close","handler":"() => {}"}] language="html" ~"\n"⟫
 <script>
   {
     const host = document.currentScript.previousElementSibling;

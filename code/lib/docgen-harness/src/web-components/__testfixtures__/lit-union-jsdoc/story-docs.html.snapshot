@@ -2,7 +2,7 @@
   "ArgsDefaultRender": {
     "filled": "<lit-union-jsdoc variant="ghost &amp; &lt;changed>" old-label="Legacy &amp; &lt;changed>" label="Default render &amp; &lt;changed>"></lit-union-jsdoc>",
     "snippet": "<lit-union-jsdoc variant="ghost" old-label="Legacy" label="Default render"></lit-union-jsdoc>",
-    "template": "<lit-union-jsdoc⟦attr variant mode="field" language="html" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" language="html" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>⟦script variant,oldLabel,label properties=[{"name":"variant","arg":"variant","attribute":true},{"name":"oldLabel","arg":"oldLabel","attribute":true},{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+    "template": "<lit-union-jsdoc⟦attr variant mode="field" language="html" ~" "⟫ variant="ghost"⟧⟦attr oldLabel name="old-label" mode="field" language="html" ~" "⟫ old-label="Legacy"⟧⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-union-jsdoc>⟦script variant,oldLabel,label properties=[{"name":"variant","arg":"variant","attribute":"object"},{"name":"oldLabel","arg":"oldLabel","attribute":"object"},{"name":"label","arg":"label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "DomNode": {
     "filled": "const DomNode = () => {

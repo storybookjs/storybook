@@ -1107,7 +1107,7 @@ describe('the template', () => {
       expected: '<test-element label="Go" mode="dark"></test-element>',
     },
   ] satisfies { format: CodeSnippetFormat; snippet: string; expected: string }[])(
-    '$format: follows an `-attr` key the render drops an object for once a control sets a string',
+    '$format: follows an `-attr` key the render drops an object for once a control sets a string, and keeps it out of the `<script>`',
     async ({ format, snippet: expectedSnippet, expected }) => {
       const initialArgs = { 'mode-attr': { a: 1 }, label: 'Go' };
       const { snippet, template } = await firstTemplate(
@@ -1126,7 +1126,6 @@ describe('the template', () => {
       expect(snippet).toBe(expectedSnippet);
       expect(fill(template, initialArgs, { 'mode-attr': 'dark' })).toBe(expected);
       expect(fill(template, initialArgs, { 'mode-attr': { b: 2 } })).toBe(snippet);
-      // An `-attr` key never sets a property, so the html `<script>` does not read it.
       const scriptArgs = template!.flatMap((segment) =>
         typeof segment !== 'string' && segment.kind === 'script' ? (segment.args ?? []) : []
       );
@@ -1346,6 +1345,7 @@ describe('a snippet in each format', () => {
           '  }',
           '</script>',
         ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedLabel`.',
       },
     },
     {
@@ -1362,7 +1362,7 @@ describe('a snippet in each format', () => {
       story: 'args: { variant: importedLabel, count: 2 }',
       expected: {
         snippet: '<test-element count="2"></test-element>',
-        warning: 'Incomplete snippet: `importedLabel` could not be resolved statically.',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `variant`.',
       },
     },
     {
@@ -1427,7 +1427,7 @@ describe('a snippet in each format', () => {
       story: "args: { 'default-slot': importedLabel, count: 2 }",
       expected: {
         snippet: '<test-element count="2"></test-element>',
-        warning: 'Incomplete snippet: `importedLabel` could not be resolved statically.',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `default-slot`.',
       },
     },
     {
@@ -1444,6 +1444,7 @@ describe('a snippet in each format', () => {
           '  }',
           '</script>',
         ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
       },
     },
     {
@@ -1499,12 +1500,11 @@ describe('a snippet in each format', () => {
       },
     },
     {
-      name: 'TypeScript code, which a `<script>` cannot run',
+      name: 'TypeScript code, which a `<script>` cannot run, after an outer `as` is stripped',
       format: 'html',
       story:
         "args: { 'shape-change-event': (event: Event) => {}, items: [importedItems as string], tags: importedItems as string[], onSelect: (value?) => {}, onPick: ({ a }?) => a, model: class { private x = 1 }, onOpen: () => a?.b?.(), label: 'Go' }",
       expected: {
-        // An outer `as` is not part of the value.
         snippet: [
           '<test-element label="Go"></test-element>',
           '<script>',
@@ -1515,8 +1515,10 @@ describe('a snippet in each format', () => {
           '  }',
           '</script>',
         ].join('\n'),
-        warning:
+        warning: [
           'Incomplete snippet: TypeScript a `<script>` cannot run: `shape-change-event`, `items`, `onSelect`, `onPick`, `model`.',
+          'Snippet reads names from the story file: `importedItems`.',
+        ].join('\n'),
       },
     },
     {
@@ -1529,12 +1531,31 @@ describe('a snippet in each format', () => {
       },
     },
     {
+      name: 'handlers that read a story-file name and a global, which only the first warns about',
+      format: 'html',
+      story:
+        "args: { 'shape-change-event': () => importedItems, onOpen: () => window.alert('hi') }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.onOpen = () => window.alert('hi');",
+          "    host.addEventListener('shape-change', () => importedItems);",
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
+      },
+    },
+    {
       name: 'code html cannot print as the only arg, which leaves the element',
       format: 'html',
       story: "args: { 'default-slot': importedLabel }",
       expected: {
         snippet: '<test-element></test-element>',
-        warning: 'Incomplete snippet: `importedLabel` could not be resolved statically.',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `default-slot`.',
       },
     },
     {
@@ -1580,6 +1601,7 @@ describe('a snippet in each format', () => {
           '  }',
           '</script>',
         ].join('\n'),
+        warning: 'Snippet reads names from the story file: `host`.',
       },
     },
     {
@@ -1619,6 +1641,43 @@ describe('a snippet in each format', () => {
           '  }',
           '</script>',
         ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
+      },
+    },
+    {
+      name: 'module code, which a classic `<script>` cannot run',
+      format: 'html',
+      story:
+        "args: { items: import.meta.url, tags: await Promise.resolve(['a']), onOpen: async () => await 1 }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.onOpen = async () => await 1;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning:
+          'Incomplete snippet: module code a classic `<script>` cannot run: `items`, `tags`.',
+      },
+    },
+    {
+      name: 'a tagged template whose raw text holds `</script`, which escaping would change',
+      format: 'html',
+      story: 'args: { items: String.raw`</script>${1}`, tags: String.raw`</script>` }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.tags = '\\x3C/script>';",
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Incomplete snippet: raw template text a `<script>` cannot hold: `items`.',
       },
     },
     {
@@ -1661,6 +1720,51 @@ describe('a snippet in each format', () => {
     );
     expect({ snippet, warning }).toEqual({ warning: undefined, ...expected });
   });
+
+  it.each([
+    { format: 'lit', snippet: 'html`<test-element .data-attr=${{ a: 1 }}></test-element>`' },
+    {
+      format: 'html',
+      snippet: [
+        '<test-element></test-element>',
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        "    host['data-attr'] = { a: 1 };",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+  ] satisfies { format: CodeSnippetFormat; snippet: string }[])(
+    '$format: an object on an `-attr` key that names a property, which the render sets',
+    async ({ format, snippet }) => {
+      const withField = {
+        ...declaration,
+        attributes: [...declaration.attributes, { name: 'data-attr', fieldName: 'data-attr' }],
+        members: [...declaration.members, { kind: 'field', name: 'data-attr' }],
+      } satisfies ManifestDeclaration;
+      const story = await firstStory(
+        `
+          export default { title: 'Example/TestElement', component: 'test-element' };
+          export const Primary = { args: { 'data-attr': { a: 1 } } };
+        `,
+        {
+          codeSnippetFormat: format,
+          docgen: payload({
+            argTypes: mapArgTypes(withField),
+            customElementsManifest: {
+              manifestPath: 'custom-elements.json',
+              declaration: withField,
+            },
+          }),
+        }
+      );
+      expect({ snippet: story.snippet, warning: story.warning }).toEqual({
+        snippet,
+        warning: undefined,
+      });
+    }
+  );
 
   it.each([
     { args: "{ 'shape-change-event': (event: Event) => local(event) }", key: 'shape-change-event' },

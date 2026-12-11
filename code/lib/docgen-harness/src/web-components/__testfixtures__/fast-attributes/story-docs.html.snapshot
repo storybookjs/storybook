@@ -14,7 +14,7 @@
     host.items = ['a'];
   }
 </script>",
-    "template": "<fast-attributes⟦attr label mode="field" language="html" ~" "⟫ label="Default count"⟧⟦attr size mode="field" language="html" ~" "⟫ size="large"⟧⟦attr maxCount name="max-count" mode="field" language="html" ~" "⟫ max-count="2"⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧></fast-attributes>⟦script items,count,label,size,disabled,maxCount properties=[{"name":"items","arg":"items","code":"['a']"},{"name":"count","arg":"count"},{"name":"label","arg":"label","attribute":true},{"name":"size","arg":"size","attribute":true},{"name":"disabled","arg":"disabled","attribute":true},{"name":"maxCount","arg":"maxCount","attribute":true}] listeners=[] language="html" ~"\n"⟫
+    "template": "<fast-attributes⟦attr label mode="field" language="html" ~" "⟫ label="Default count"⟧⟦attr size mode="field" language="html" ~" "⟫ size="large"⟧⟦attr maxCount name="max-count" mode="field" language="html" ~" "⟫ max-count="2"⟧⟦attr disabled mode="field" language="html" ~" "⟫⟧></fast-attributes>⟦script items,count,label,size,disabled,maxCount properties=[{"name":"items","arg":"items","code":"['a']"},{"name":"count","arg":"count"},{"name":"label","arg":"label","attribute":"object"},{"name":"size","arg":"size","attribute":"object"},{"name":"disabled","arg":"disabled","attribute":"object"},{"name":"maxCount","arg":"maxCount","attribute":"object"}] listeners=[] language="html" ~"\n"⟫
 <script>
   {
     const host = document.currentScript.previousElementSibling;

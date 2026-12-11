@@ -20,7 +20,7 @@
 <lit-slots-and-css⟦attr heading mode="field" language="html" ~" "⟫ heading="Default render"⟧ style="⟦css --slot-panel-color language="html"⟫--slot-panel-color: teal;⟧">⟦slot default-slot name="default" language="html" ~"\n  "⟫
   Body <b>text</b>⟧⟦slot actions-slot name="actions" language="html" ~"\n  "⟫
   <button slot="actions">Confirm</button>⟧
-</lit-slots-and-css>⟦script heading properties=[{"name":"heading","arg":"heading","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+</lit-slots-and-css>⟦script heading properties=[{"name":"heading","arg":"heading","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "DomNode": {
     "filled": "const DomNode = () => {

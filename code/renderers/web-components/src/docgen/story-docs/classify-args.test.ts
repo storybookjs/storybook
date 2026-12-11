@@ -95,7 +95,13 @@ describe('classifyArg', () => {
     {
       key: 'value-attr',
       isFunction: false,
-      expected: { kind: 'attribute', name: 'value', viaField: false, defaultValue: "'initial'" },
+      expected: {
+        kind: 'attribute',
+        name: 'value',
+        viaField: false,
+        defaultValue: "'initial'",
+        attrOnly: true,
+      },
     },
     {
       key: 'defaultValue',

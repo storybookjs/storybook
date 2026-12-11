@@ -15,7 +15,7 @@ import type {
 } from './manifest/types.ts';
 import { deprecationMessage, firstValue, trimmedOrUndefined } from './utils.ts';
 import { IDENTIFIER } from '../../arg-keys.ts';
-import { stringLiteral } from '../../snippet-values.ts';
+import { stringLiteral } from '../../string-literal.ts';
 
 export function buildApiDescription(declaration: ManifestDeclaration): string | undefined {
   const api = classifyDeclaration(declaration);

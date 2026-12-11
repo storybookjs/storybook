@@ -17,7 +17,7 @@
   max="5"⟧⟦attr variant mode="field" language="html" ~"\n  "⟫
   variant="full"⟧⟦attr labelText name="aria-label-text" mode="field" language="html" ~"\n  "⟫
   aria-label-text="Default rating"⟧⟦attr labels mode="field" language="html" ~"\n  "⟫⟧
-></stencil-props>⟦script hovered,value,max,variant,labelText,labels properties=[{"name":"hovered","arg":"hovered"},{"name":"value","arg":"value","attribute":true},{"name":"max","arg":"max","attribute":true},{"name":"variant","arg":"variant","attribute":true},{"name":"labelText","arg":"labelText","attribute":true},{"name":"labels","arg":"labels","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+></stencil-props>⟦script hovered,value,max,variant,labelText,labels properties=[{"name":"hovered","arg":"hovered"},{"name":"value","arg":"value","attribute":"object"},{"name":"max","arg":"max","attribute":"object"},{"name":"variant","arg":"variant","attribute":"object"},{"name":"labelText","arg":"labelText","attribute":"object"},{"name":"labels","arg":"labels","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "DomNode": {
     "filled": "const DomNode = () => {

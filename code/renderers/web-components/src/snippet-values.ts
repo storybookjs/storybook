@@ -1,17 +1,13 @@
 import { printValue } from 'storybook/internal/docs-tools/snippets';
 
-import { IDENTIFIER, parseArgKey } from './arg-keys.ts';
+import { IDENTIFIER } from './arg-keys.ts';
 import { type TopLevelNode, topLevelNodes } from './html-parse.ts';
 import type { ScriptListener, ScriptProperty } from './snippet-holes.ts';
+import { stringLiteral } from './string-literal.ts';
 
-const STRING_ESCAPES: Record<string, string> = {
-  '\\': '\\\\',
-  "'": "\\'",
-  '\n': '\\n',
-  '\r': '\\r',
-  '\u2028': '\\u2028',
-  '\u2029': '\\u2029',
-};
+// The `<` of `</script` or `<!--`, which would end or break a `<script>`.
+export const SCRIPT_BREAK = /<(?=\/script|!--)/i;
+const SCRIPT_BREAKS = new RegExp(SCRIPT_BREAK.source, 'gi');
 
 // How a story-docs snippet prints one arg value in html, for the story-docs build that prints the
 // static snippet and for `printHole`, which prints a value a control changed, so both print a
@@ -128,17 +124,16 @@ export const isLitValue = (value: unknown): boolean =>
     ('_$litDirective$' in value && value._$litDirective$ !== undefined));
 
 // How Storybook's render binds a value of an attribute's arg: an object, or a `true`-default
-// field's `false`, as the property of the arg's name, except that an `-attr` key drops an object.
+// field's `false`, as the property of the arg's name, except that an `attrOnly` arg drops an object.
 export const attributeBinding = (
-  key: string,
   value: unknown,
-  trueDefault?: boolean
+  trueDefault?: boolean,
+  attrOnly?: boolean
 ): 'attribute' | 'property' | 'none' => {
-  const attrKey = parseArgKey(key)?.category === 'attributes';
   if (isObjectValue(value)) {
-    return attrKey ? 'none' : 'property';
+    return attrOnly ? 'none' : 'property';
   }
-  return value === false && trueDefault && !attrKey ? 'property' : 'attribute';
+  return value === false && trueDefault ? 'property' : 'attribute';
 };
 
 // The `<script>` after an html snippet, or '' while it has no statement. A property prints the value
@@ -147,14 +142,14 @@ export function printScript(
   { properties, listeners }: { properties: ScriptProperty[]; listeners: ScriptListener[] },
   changed: Record<string, unknown> = {}
 ): string {
-  const assignments = properties.flatMap(({ name, arg, code, attribute, trueDefault }) => {
+  const assignments = properties.flatMap(({ name, arg, code, attribute }) => {
     if (arg === undefined || !Object.hasOwn(changed, arg)) {
       return code === undefined ? [] : [{ name, code }];
     }
     const value = changed[arg];
     return value === undefined ||
       value === null ||
-      (attribute && attributeBinding(arg, value, trueDefault) !== 'property')
+      (attribute && attributeBinding(value, attribute === 'object-or-false') !== 'property')
       ? []
       : [{ name, code: printValue(value, arg, { quote: "'", opaque: isLitValue }) }];
   });
@@ -177,22 +172,17 @@ export function printScript(
     .join('')}\n  }\n</script>`;
 }
 
-// `value` as a single-quoted JavaScript string on one line.
-export const stringLiteral = (value: string): string =>
-  `'${value.replace(/[\\'\n\r\u2028\u2029]/g, (char) => STRING_ESCAPES[char]!)}'`;
-
 // A string in a `<script>`, which `<` cannot end.
 const scriptString = (value: string): string => stringLiteral(value).replace(/</g, '\\x3C');
 
-// `</script` or `<!--` would end or break the `<script>`.
-const scriptCode = (code: string): string => code.replace(/<(?=\/script|!--)/gi, '\\x3C');
+const scriptCode = (code: string): string => code.replace(SCRIPT_BREAKS, '\\x3C');
 
 const memberAccess = (name: string): string =>
   IDENTIFIER.test(name) ? `.${name}` : `[${scriptString(name)}]`;
 
 // `name`, or `name` with a number, so that it is no name `code` reads.
 const freeName = (name: string, code: string[]): string => {
-  const reads = (candidate: string) =>
+  const reads = (candidate: string): boolean =>
     code.some((text) => new RegExp(`(?<![\\w$])${candidate}(?![\\w$])`).test(text));
   let candidate = name;
   for (let index = 2; reads(candidate); index++) {

@@ -14,7 +14,7 @@
     host.betaLabel = 'Default beta';
   }
 </script>",
-    "template": "<multi-beta⟦attr beta-label mode="render" language="html" ~" "⟫⟧></multi-beta>⟦script betaLabel,beta-label properties=[{"name":"betaLabel","arg":"betaLabel","code":"'Default beta'"},{"name":"beta-label","arg":"beta-label","attribute":true}] listeners=[] language="html" ~"\n"⟫
+    "template": "<multi-beta⟦attr beta-label mode="render" language="html" ~" "⟫⟧></multi-beta>⟦script betaLabel,beta-label properties=[{"name":"betaLabel","arg":"betaLabel","code":"'Default beta'"},{"name":"beta-label","arg":"beta-label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫
 <script>
   {
     const host = document.currentScript.previousElementSibling;

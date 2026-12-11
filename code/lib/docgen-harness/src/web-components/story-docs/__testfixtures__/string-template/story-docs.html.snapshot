@@ -2,7 +2,7 @@
   "Default": {
     "filled": "<string-template label="Default &amp; &lt;changed>"></string-template>",
     "snippet": "<string-template label="Default"></string-template>",
-    "template": "<string-template⟦attr label mode="field" language="html" ~" "⟫ label="Default"⟧></string-template>⟦script label properties=[{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+    "template": "<string-template⟦attr label mode="field" language="html" ~" "⟫ label="Default"⟧></string-template>⟦script label properties=[{"name":"label","arg":"label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "PlainString": {
     "filled": "'<string-template label="static"></string-template>'",

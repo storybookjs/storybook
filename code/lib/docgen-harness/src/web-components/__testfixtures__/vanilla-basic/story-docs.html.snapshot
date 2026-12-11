@@ -2,7 +2,7 @@
   "ArgsDefaultRender": {
     "filled": "<vanilla-basic label="Default vanilla &amp; &lt;changed>" count="2" disabled></vanilla-basic>",
     "snippet": "<vanilla-basic label="Default vanilla" count="1"></vanilla-basic>",
-    "template": "<vanilla-basic⟦attr label mode="render" language="html" ~" "⟫ label="Default vanilla"⟧⟦attr count mode="render" language="html" ~" "⟫ count="1"⟧⟦attr disabled mode="render" language="html" ~" "⟫⟧⟦attr legacy-label mode="render" language="html" ~" "⟫⟧></vanilla-basic>⟦script label,count,disabled,legacy-label properties=[{"name":"label","arg":"label","attribute":true},{"name":"count","arg":"count","attribute":true},{"name":"disabled","arg":"disabled","attribute":true},{"name":"legacy-label","arg":"legacy-label","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+    "template": "<vanilla-basic⟦attr label mode="render" language="html" ~" "⟫ label="Default vanilla"⟧⟦attr count mode="render" language="html" ~" "⟫ count="1"⟧⟦attr disabled mode="render" language="html" ~" "⟫⟧⟦attr legacy-label mode="render" language="html" ~" "⟫⟧></vanilla-basic>⟦script label,count,disabled,legacy-label properties=[{"name":"label","arg":"label","attribute":"object"},{"name":"count","arg":"count","attribute":"object"},{"name":"disabled","arg":"disabled","attribute":"object"},{"name":"legacy-label","arg":"legacy-label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "DomNode": {
     "filled": "const DomNode = () => {

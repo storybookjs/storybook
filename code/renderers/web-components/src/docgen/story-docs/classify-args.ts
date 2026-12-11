@@ -1,5 +1,7 @@
 import type { StrictArgTypes } from 'storybook/internal/types';
 
+import { parseArgKey } from '../../arg-keys.ts';
+
 import type {
   ManifestAttribute,
   ManifestClassField,
@@ -7,7 +9,14 @@ import type {
 } from '../component-docgen/manifest/types.ts';
 
 export type ArgBinding =
-  | { kind: 'attribute'; name: string; viaField: boolean; defaultValue?: string }
+  | {
+      kind: 'attribute';
+      name: string;
+      viaField: boolean;
+      defaultValue?: string;
+      // An `-attr` key naming no property, which the render binds to the attribute alone.
+      attrOnly?: true;
+    }
   | { kind: 'property'; name: string }
   | { kind: 'cssProperty'; name: string }
   | { kind: 'slot'; name: string }
@@ -24,6 +33,8 @@ export function classifyArg(
   declaration: ManifestDeclaration
 ): ArgBinding {
   const row = argTypes[key];
+  const attrOnly =
+    parseArgKey(key)?.category === 'attributes' && !fieldDeclaration(key, declaration);
   if (row) {
     if (isFunction || row.action) {
       return { kind: 'listener' };
@@ -35,7 +46,8 @@ export function classifyArg(
         return attributeBinding(
           name,
           attributeViaField(name, declaration),
-          attributeDefault(name, declaration)
+          attributeDefault(name, declaration),
+          attrOnly
         );
       case 'properties': {
         const attribute = pairedAttribute(name, declaration);
@@ -43,7 +55,8 @@ export function classifyArg(
           ? attributeBinding(
               attribute,
               true,
-              fieldDefault(name, declaration) ?? attributeDefault(attribute, declaration)
+              fieldDefault(name, declaration) ?? attributeDefault(attribute, declaration),
+              attrOnly
             )
           : { kind: 'property', name };
       }
@@ -85,12 +98,14 @@ export const pairedAttribute = (
 const attributeBinding = (
   name: string,
   viaField: boolean,
-  defaultValue: string | undefined
+  defaultValue: string | undefined,
+  attrOnly: boolean
 ): Extract<ArgBinding, { kind: 'attribute' }> => ({
   kind: 'attribute',
   name,
   viaField,
   ...(defaultValue === undefined ? {} : { defaultValue }),
+  ...(attrOnly && { attrOnly: true }),
 });
 
 const fieldDeclaration = (

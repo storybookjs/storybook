@@ -20,7 +20,6 @@ import {
   attrHole,
   htmlHoleMarks,
 } from '../../snippet-holes.ts';
-import { parseArgKey } from '../../arg-keys.ts';
 import { escapeTemplateText } from '../../lit-template.ts';
 import { printHtml } from './html-tree.ts';
 
@@ -39,6 +38,8 @@ export interface ElementSnippet {
     viaField?: boolean;
     // A field that defaults to `true`.
     trueDefault?: boolean;
+    // An `-attr` key that never sets a property.
+    attrOnly?: boolean;
     arg?: string;
   }[];
   cssProperties: { name: string; value: unknown; arg?: string }[];
@@ -53,25 +54,6 @@ export interface ElementSnippet {
     arg?: string;
   }[];
   styleRules: { selector: string; declarations: string | undefined; arg?: string }[];
-}
-
-// The element with its args as a Lit `html` template. With `marks`, its template: the same code
-// with each value an arg prints marked as a hole, after a `guard` hole for each arg in `guards`.
-export function printLitSnippet(
-  snippet: ElementSnippet,
-  marks?: HoleMarks<HtmlHolePlace>,
-  guards: string[] = []
-): string {
-  return printMarkup(snippet, marks, guards, LIT);
-}
-
-// The element with its args as html, with a `<script>` after it for its properties and listeners.
-export function printElementSnippet(
-  snippet: ElementSnippet,
-  marks?: HoleMarks<HtmlHolePlace>,
-  guards: string[] = []
-): string {
-  return printMarkup(snippet, marks && htmlHoleMarks(marks), guards, HTML);
 }
 
 interface MarkupFormat {
@@ -106,6 +88,25 @@ const HTML: MarkupFormat = {
   text: (code) => code,
   wrap: (code, snippet, marks) => code + elementScript(snippet, marks),
 };
+
+// The element with its args as a Lit `html` template. With `marks`, its template: the same code
+// with each value an arg prints marked as a hole, after a `guard` hole for each arg in `guards`.
+export function printLitSnippet(
+  snippet: ElementSnippet,
+  marks?: HoleMarks<HtmlHolePlace>,
+  guards: string[] = []
+): string {
+  return printMarkup(snippet, marks, guards, LIT);
+}
+
+// The element with its args as html, with a `<script>` after it for its properties and listeners.
+export function printElementSnippet(
+  snippet: ElementSnippet,
+  marks?: HoleMarks<HtmlHolePlace>,
+  guards: string[] = []
+): string {
+  return printMarkup(snippet, marks && htmlHoleMarks(marks), guards, HTML);
+}
 
 const printMarkup = (
   snippet: ElementSnippet,
@@ -209,18 +210,16 @@ const elementScript = (
       ...(arg !== undefined && { arg }),
       ...(expression !== undefined && { code: inScript(expression) }),
     })),
-    // An attribute's arg sets its property while it holds an object, or `false` with a `true`
-    // default; an `-attr` key never does.
-    ...snippet.attributes.flatMap(({ arg, expression, trueDefault }): ScriptProperty[] =>
-      arg === undefined || parseArgKey(arg)?.category === 'attributes'
+    // An `-attr` key never sets a property.
+    ...snippet.attributes.flatMap(({ arg, expression, trueDefault, attrOnly }): ScriptProperty[] =>
+      arg === undefined || attrOnly
         ? []
         : [
             {
               name: arg,
               arg,
               ...(expression !== undefined && { code: inScript(expression) }),
-              attribute: true,
-              ...(trueDefault && { trueDefault: true }),
+              attribute: trueDefault ? 'object-or-false' : 'object',
             },
           ]
     ),
@@ -268,7 +267,8 @@ const elementAttributes = (snippet: ElementSnippet, format: MarkupFormat): HtmlA
       attribute.arg,
       attribute.name,
       attribute.viaField ? 'field' : 'render',
-      attribute.trueDefault
+      attribute.trueDefault,
+      attribute.attrOnly
     );
     return [{ ...(node ?? { name: attribute.name, value: undefined, omitted: true }), hole }];
   });

@@ -2,7 +2,7 @@
   "ArgsDefaultRender": {
     "filled": "<lit-inheritance-mixin base-label="Default base &amp; &lt;changed>" count="3"></lit-inheritance-mixin>",
     "snippet": "<lit-inheritance-mixin base-label="Default base" mixed-active count="2"></lit-inheritance-mixin>",
-    "template": "<lit-inheritance-mixin⟦attr baseLabel name="base-label" mode="field" language="html" ~" "⟫ base-label="Default base"⟧⟦attr mixedActive name="mixed-active" mode="field" language="html" ~" "⟫ mixed-active⟧⟦attr count mode="field" language="html" ~" "⟫ count="2"⟧></lit-inheritance-mixin>⟦script baseLabel,mixedActive,count properties=[{"name":"baseLabel","arg":"baseLabel","attribute":true},{"name":"mixedActive","arg":"mixedActive","attribute":true},{"name":"count","arg":"count","attribute":true}] listeners=[] language="html" ~"\n"⟫⟧",
+    "template": "<lit-inheritance-mixin⟦attr baseLabel name="base-label" mode="field" language="html" ~" "⟫ base-label="Default base"⟧⟦attr mixedActive name="mixed-active" mode="field" language="html" ~" "⟫ mixed-active⟧⟦attr count mode="field" language="html" ~" "⟫ count="2"⟧></lit-inheritance-mixin>⟦script baseLabel,mixedActive,count properties=[{"name":"baseLabel","arg":"baseLabel","attribute":"object"},{"name":"mixedActive","arg":"mixedActive","attribute":"object"},{"name":"count","arg":"count","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
   },
   "DomNode": {
     "filled": "const DomNode = () => {

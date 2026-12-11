@@ -16,7 +16,7 @@
     host.config = { dense: true, theme: 'dark' };
   }
 </script>",
-    "template": "<lit-property-only⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-property-only>⟦script items,config,label properties=[{"name":"items","arg":"items","code":"[{ name: 'Alpha' }, { name: 'Beta' }]"},{"name":"config","arg":"config","code":"{ dense: true, theme: 'dark' }"},{"name":"label","arg":"label","attribute":true}] listeners=[] language="html" ~"\n"⟫
+    "template": "<lit-property-only⟦attr label mode="field" language="html" ~" "⟫ label="Default render"⟧></lit-property-only>⟦script items,config,label properties=[{"name":"items","arg":"items","code":"[{ name: 'Alpha' }, { name: 'Beta' }]"},{"name":"config","arg":"config","code":"{ dense: true, theme: 'dark' }"},{"name":"label","arg":"label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫
 <script>
   {
     const host = document.currentScript.previousElementSibling;

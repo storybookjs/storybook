@@ -41,7 +41,7 @@ const printLitHole = (hole: Extract<HtmlHole, { language?: never }>, changed: un
     case 'guard':
       throw new UnprintableArgError(arg);
     case 'attr':
-      switch (attributeBinding(arg, value, hole.trueDefault)) {
+      switch (attributeBinding(value, hole.trueDefault, hole.attrOnly)) {
         case 'attribute':
           return escapeTemplateText(printMarkup(hole, value, changed));
         case 'none':
@@ -71,7 +71,7 @@ const printHtmlHole = (hole: Extract<HtmlHole, { language: 'html' }>, changed: u
     case 'guard':
       throw new UnprintableArgError(arg);
     case 'attr':
-      switch (attributeBinding(arg, value, hole.trueDefault)) {
+      switch (attributeBinding(value, hole.trueDefault, hole.attrOnly)) {
         case 'attribute':
           return printMarkup(hole, value, changed);
         default:

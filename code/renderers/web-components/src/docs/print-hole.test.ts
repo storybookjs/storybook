@@ -342,12 +342,24 @@ describe('a changed arg', () => {
     },
     {
       name: 'a Lit object on an `-attr` key, which the render drops',
-      hole: { kind: 'attr', arg: 'mode-attr', name: 'mode', mode: 'render' },
+      hole: { kind: 'attr', arg: 'mode-attr', name: 'mode', mode: 'render', attrOnly: true },
       expected: '',
     },
     {
+      name: 'a Lit object on an `-attr` key that names a property, which the render sets',
+      hole: { kind: 'attr', arg: 'data-attr', mode: 'field' },
+      expected: '.data-attr=${{ a: 1 }}',
+    },
+    {
       name: 'an html object on an `-attr` key, which the render drops',
-      hole: { kind: 'attr', arg: 'mode-attr', name: 'mode', mode: 'render', language: 'html' },
+      hole: {
+        kind: 'attr',
+        arg: 'mode-attr',
+        name: 'mode',
+        mode: 'render',
+        attrOnly: true,
+        language: 'html',
+      },
       expected: '',
     },
   ] satisfies { name: string; hole: HtmlHole; expected: string }[])(
@@ -373,7 +385,7 @@ describe('a changed arg', () => {
       hole: {
         kind: 'script',
         args: ['active'],
-        properties: [{ name: 'active', arg: 'active', attribute: true, trueDefault: true }],
+        properties: [{ name: 'active', arg: 'active', attribute: 'object-or-false' }],
         listeners: [],
         language: 'html',
       },
@@ -456,7 +468,7 @@ describe('a changed arg', () => {
         properties: [
           { name: 'items', arg: 'items', code: "['a']" },
           { name: 'data-x', code: '1' },
-          { name: 'variant', arg: 'variant', attribute: true },
+          { name: 'variant', arg: 'variant', attribute: 'object' },
         ],
         listeners: [{ event: 'click', handler: 'go' }],
         language: 'html',
@@ -526,7 +538,7 @@ describe('a changed arg', () => {
       args: ['items', 'variant'],
       properties: [
         { name: 'items', arg: 'items', code: "['a']" },
-        { name: 'variant', arg: 'variant', attribute: true },
+        { name: 'variant', arg: 'variant', attribute: 'object' },
       ],
       listeners: [],
       language: 'html',

@@ -2,11 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { html } from 'lit';
-import { emitTransformCode } from 'storybook/preview-api';
+import { emitTransformCode } from 'storybook/internal/preview-api/portable';
 
 import { sourceDecorator } from './sourceDecorator';
 
-vi.mock('storybook/preview-api', () => ({
+vi.mock('storybook/internal/preview-api/portable', () => ({
   useEffect: vi.fn((cb) => setTimeout(() => cb(), 0)),
   emitTransformCode: vi.fn(),
 }));

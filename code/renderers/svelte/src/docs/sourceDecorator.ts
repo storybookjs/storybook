@@ -1,7 +1,7 @@
 import { SourceType } from 'storybook/internal/docs-tools';
 import type { Args, ArgsStoryFn, DecoratorFunction, StoryContext } from 'storybook/internal/types';
 
-import { emitTransformCode, useEffect, useRef } from 'storybook/preview-api';
+import { emitTransformCode, useEffect, useRef } from 'storybook/internal/preview-api/portable';
 import type { SvelteComponentDoc } from 'sveltedoc-parser';
 
 import type { SvelteRenderer, SvelteStoryResult } from '../types';

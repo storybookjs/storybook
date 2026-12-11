@@ -1,5 +1,5 @@
 import { SNIPPET_RENDERED } from 'storybook/internal/docs-tools';
-import { addons } from 'storybook/internal/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 import type { StoryObj } from '@storybook/svelte';
 import { get } from 'es-toolkit/compat';
 

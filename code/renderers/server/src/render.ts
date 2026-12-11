@@ -1,6 +1,9 @@
 import type { RenderContext } from 'storybook/internal/types';
 
-import { simulateDOMContentLoaded, simulatePageLoad } from 'storybook/preview-api';
+import {
+  simulateDOMContentLoaded,
+  simulatePageLoad,
+} from 'storybook/internal/preview-api/portable';
 import { dedent } from 'ts-dedent';
 
 import type { ArgTypes, Args, StoryFn } from './public-types.ts';

@@ -1,5 +1,5 @@
 import { UPDATE_STORY_ARGS } from 'storybook/internal/core-events';
-import { addons } from 'storybook/internal/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { isEqual, isPlainObject } from 'es-toolkit/predicate';
 

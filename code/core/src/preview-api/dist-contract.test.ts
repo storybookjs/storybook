@@ -177,3 +177,23 @@ describe('the preview shell', () => {
     });
   }
 });
+
+describe('the docs tools', () => {
+  const DOCS_TOOLS = 'storybook/internal/docs-tools';
+  const REACT_ENTRIES = {
+    withDocs: ['@storybook/react/entry-preview-argtypes', '@storybook/react/entry-preview-docs'],
+    withoutDocs: ['@storybook/react', '@storybook/react/preview', '@storybook/react/entry-preview'],
+  };
+
+  for (const entry of REACT_ENTRIES.withDocs) {
+    it.runIf(BUILT && isBuilt(entry))(`are loaded by ${entry}`, () => {
+      expect(readStaticImportClosure(entry).importedPackages).toContain(DOCS_TOOLS);
+    });
+  }
+
+  for (const entry of REACT_ENTRIES.withoutDocs) {
+    it.runIf(BUILT && isBuilt(entry))(`are not loaded by ${entry}`, () => {
+      expect(readStaticImportClosure(entry).importedPackages).not.toContain(DOCS_TOOLS);
+    });
+  }
+});

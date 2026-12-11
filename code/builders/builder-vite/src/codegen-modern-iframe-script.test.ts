@@ -135,6 +135,28 @@ describe('generateModernIframeScriptCodeFromPreviews', () => {
     `);
   });
 
+  it('imports the docs preview annotations before the project annotations', async () => {
+    const result = await generateModernIframeScriptCodeFromPreviews({
+      frameworkName: 'frameworkName',
+      docsPreviewAnnotations: ['/user/node_modules/renderer/dist/entry-preview-docs.js'],
+    });
+
+    expect(withStableRuntimePath(result).split('\n').slice(0, 10)).toMatchInlineSnapshot(`
+      [
+        "import { setup } from '<PREVIEW_RUNTIME_PATH>';",
+        "",
+        "import 'virtual:/@storybook/builder-vite/setup-addons.js';",
+        "",
+        "setup();",
+        "",
+        "import "/user/node_modules/renderer/dist/entry-preview-docs.js";",
+        "import { PreviewWeb } from 'storybook/preview-api';",
+        "import { importFn } from 'virtual:/@storybook/builder-vite/storybook-stories.js';",
+        "import { getProjectAnnotations } from 'virtual:/@storybook/builder-vite/project-annotations.js';",
+      ]
+    `);
+  });
+
   it('imports setup from the builder-context-resolved runtime path (SB-1981 regression guard)', async () => {
     const result = await generateModernIframeScriptCodeFromPreviews({
       frameworkName: 'frameworkName',

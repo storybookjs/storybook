@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { features, optimizeViteDeps } from './preset.ts';
+import type { Options } from 'storybook/internal/types';
+
+import { features, internal_docsPreviewAnnotations, optimizeViteDeps } from './preset.ts';
 
 describe('optimizeViteDeps', () => {
   it('includes react-dom/client', () => {
@@ -42,5 +44,22 @@ describe('features', () => {
       controls: true,
       componentsManifest: true,
     });
+  });
+});
+
+describe('internal_docsPreviewAnnotations', () => {
+  const optionsWithDocs = (docs: object) =>
+    ({ presets: { apply: async (name: string) => (name === 'docs' ? docs : {}) } }) as Options;
+  const entryNames = (entries: string[]) => entries.map((entry) => entry.replace(/.*[\\/]/, ''));
+
+  it('lists the argTypes entry, and the docs entry of a project with docs', async () => {
+    const withDocs = await internal_docsPreviewAnnotations(
+      [],
+      optionsWithDocs({ defaultName: 'Docs' })
+    );
+    const withoutDocs = await internal_docsPreviewAnnotations([], optionsWithDocs({}));
+
+    expect(entryNames(withDocs)).toEqual(['entry-preview-argtypes.js', 'entry-preview-docs.js']);
+    expect(entryNames(withoutDocs)).toEqual(['entry-preview-argtypes.js']);
   });
 });

@@ -481,20 +481,37 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     expect(manager!.getProjectForFile(button).hasSourceFile(server)).toBe(expected);
   });
 
-  it('sees an augmentation that the preview file reaches through a theme module', () => {
+  // The request-time check also compares the files the preview imports with the disk.
+  it('sees an augmentation that the preview file reaches through a theme module, and an edit to it', () => {
     const button = write('src/Button.vue', buttonFrom('./types'));
-    write(
-      'src/theme/props.ts',
-      "export {};\ndeclare module '../types' { interface Props { tone?: string } }\n"
-    );
+    const augment = (props: string) =>
+      `export {};\ndeclare module '../types' { interface Props { ${props} } }\n`;
+    write('src/theme/props.ts', augment('tone?: string'));
     write('src/theme/index.ts', "import './props';\nexport const theme = {};\n");
     write(
       '.storybook/preview.ts',
       "import { theme } from '../src/theme';\nexport default { theme };\n"
     );
     start({ previewFile: join(dir, '.storybook/preview.ts') });
-
     expect(propNames(button)).toEqual(['label', 'tone']);
+
+    const props = write('src/theme/props.ts', augment('size?: string; tone?: string'));
+    const later = new Date(Date.now() + 10_000);
+    utimesSync(props, later, later);
+
+    expect(propNames(button)).toEqual(['label', 'size', 'tone']);
+  });
+
+  it('still documents a component after the only story that imported it stops importing it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    start();
+    expect(propNames(button)).toEqual(['label']);
+
+    const stories = write('src/Button.stories.ts', `export default { title: 'Button' };\n`);
+    manager!.onFilesChanged([{ filePath: stories, type: 'changed' }]);
+
+    expect(manager!.getProjectForFile(button).hasSourceFile(button)).toBe(false);
+    expect(propNames(button)).toEqual(['label']);
   });
 
   it('keeps the tsconfig setting `extends` from another folder', () => {

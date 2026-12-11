@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
@@ -93,6 +93,57 @@ describe('ComponentMetaManager program roots', () => {
       expect(extract()).toEqual(['label']);
       expect(project.hasSourceFile(paths['src/globals.d.ts'])).toBe(true);
       expect(project.hasSourceFile(paths['src/server.ts'])).toBe(hasServer);
+    }
+  );
+
+  it(
+    'still documents a component after the only story that imported it stops importing it',
+    { timeout: 30_000 },
+    () => {
+      const project = setup({});
+      expect(extract()).toEqual(['label']);
+      const { 'src/Button.stories.tsx': story } = writeFiles(tempDir!, {
+        'src/Button.stories.tsx': `export default { title: 'Button' };`,
+      });
+      manager!.onFilesChanged([{ filePath: story, type: 'changed' }]);
+
+      expect(project.hasSourceFile(paths['src/Button.tsx'])).toBe(false);
+      expect(extract()).toEqual(['label']);
+    }
+  );
+
+  it(
+    'builds the program once for a batch of stories in a project without a tsconfig',
+    { timeout: 30_000 },
+    () => {
+      setup({
+        'tsconfig.json': undefined,
+        'src/Card.tsx': button.replaceAll('Button', 'Card'),
+        'src/Card.stories.tsx': `import { Card } from './Card'; export default { component: Card };`,
+      });
+      const entries = ['Button', 'Card'].map((name): StoryRef => ({
+        storyPath: paths[`src/${name}.stories.tsx`],
+        component: {
+          componentName: name,
+          importId: `./${name}`,
+          importName: name,
+          path: paths[`src/${name}.tsx`],
+          isPackage: false,
+        },
+      }));
+      // The language service of the compiler-API project; the native project has none.
+      const { service } = manager!.getProjectForFile(entries[0].storyPath) as unknown as {
+        service?: { getProgram(): unknown };
+      };
+      if (!service) {
+        return;
+      }
+      const getProgram = vi.spyOn(service, 'getProgram');
+
+      manager!.batchExtract(entries);
+
+      expect(entries.map((entry) => !!entry.component?.reactComponentMeta)).toEqual([true, true]);
+      expect(new Set(getProgram.mock.results.map(({ value }) => value)).size).toBe(1);
     }
   );
 

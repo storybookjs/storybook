@@ -77,7 +77,7 @@ export async function probeConfigGit(configDir: string): Promise<ConfigGit> {
     }
 
     const log = await git(
-      ['log', '--diff-filter=A', '--format=%H%x09%aI', '--', configPath],
+      ['log', '--root', '--diff-filter=A', '--format=%H%x09%aI', '--', configPath],
       topLevel,
       signal
     );
@@ -86,24 +86,30 @@ export async function probeConfigGit(configDir: string): Promise<ConfigGit> {
       return { state: 'error' };
     }
 
-    // A commit that deleted a dir with the same name elsewhere moved the config dir here, so the
-    // first commit is the move and not the setup.
+    // A commit that removed a whole dir with the same name elsewhere moved the config dir here, so
+    // the first commit is the move and not the setup.
     const changes = await git(
       ['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', '--no-renames', hash],
       topLevel,
       signal
     );
     const name = basename(configPath);
-    const moved = changes.split('\n').some((line) => {
-      const [status, path] = line.split('\t');
-      return (
-        status === 'D' &&
-        !path.startsWith(`${configPath}/`) &&
-        path.split('/').slice(0, -1).includes(name)
-      );
-    });
-    if (moved) {
-      return { state: 'moved' };
+    const deletedDirs = new Set(
+      changes.split('\n').flatMap((line) => {
+        const [status, path] = line.split('\t');
+        if (status !== 'D' || path.startsWith(`${configPath}/`)) {
+          return [];
+        }
+        const segments = path.split('/');
+        const index = segments.slice(0, -1).lastIndexOf(name);
+        return index === -1 ? [] : [segments.slice(0, index + 1).join('/')];
+      })
+    );
+    for (const dir of deletedDirs) {
+      const left = await git(['ls-tree', '-d', '--name-only', hash, '--', dir], topLevel, signal);
+      if (!left.trim()) {
+        return { state: 'moved' };
+      }
     }
 
     return { state: 'tracked', since: formatRecordDate(new Date(date)) };

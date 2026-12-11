@@ -117,6 +117,33 @@ describe('story test patterns', () => {
   });
 });
 
+describe('project name', () => {
+  const projectNameOverride = async () => {
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const { config } = plugins.find((p) => p.name === 'storybook:workspace-name-override')!;
+    return (config as { handler: () => unknown }).handler();
+  };
+
+  it('names the project after the config dir when Storybook starts the run', async () => {
+    vi.stubEnv('VITEST_STORYBOOK', 'true');
+
+    expect(await projectNameOverride()).toEqual({ test: { name: `storybook:${CONFIG_DIR}` } });
+  });
+
+  it('leaves the project name alone when the Vitest CLI starts the run', async () => {
+    expect(await projectNameOverride()).toBeUndefined();
+  });
+
+  it('registers the same plugins for both, so they share a Vite dependency cache', async () => {
+    const pluginNames = async () =>
+      (await storybookTest({ configDir: CONFIG_DIR })).map((plugin) => plugin.name);
+    const startedByVitest = await pluginNames();
+    vi.stubEnv('VITEST_STORYBOOK', 'true');
+
+    expect(await pluginNames()).toEqual(startedByVitest);
+  });
+});
+
 describe('preview html', () => {
   it('sets the framework options global ahead of the preview head', async () => {
     const applyPreset = presetApply.getMockImplementation()!;

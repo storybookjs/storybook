@@ -1,5 +1,4 @@
 import { createHmac } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -147,7 +146,7 @@ const serialize = (record: ProjectRecord) => {
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {
   let content: string;
   try {
-    content = await readFile(join(configDir, FILE_NAME), 'utf8');
+    content = await effects.readFile(join(configDir, FILE_NAME));
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return { status: 'missing' };

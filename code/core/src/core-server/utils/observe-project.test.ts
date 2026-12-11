@@ -63,7 +63,7 @@ describe('observeProject', () => {
       checksum: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(logger.info).toHaveBeenCalledExactlyOnceWith(
-      `Storybook created ${relative(process.cwd(), lockPath)}. Commit this file. It records the Storybook version that this project is set up for.`
+      `Storybook created ${relative(process.cwd(), lockPath)}. Commit this file. It records the first Storybook version that ran in this project.`
     );
   });
 

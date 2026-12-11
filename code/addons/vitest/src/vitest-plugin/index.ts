@@ -104,22 +104,32 @@ const getStoryGlobsAndFiles = async (
   };
 };
 
-/**
- * Plugin to stub MDX imports during testing This prevents the need to process MDX files in the test
- * environment
- */
-const mdxStubPlugin: Plugin = {
-  name: 'storybook:stub-mdx-plugin',
+const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
+
+// `@storybook/addon-docs` exports `DocsRenderer` next to the `addonDocs()` preview addon, so a
+// preview that lists `addonDocs()` would load every docs block into the frame of each story file.
+const docsStubPlugin: Plugin = {
+  name: 'storybook:stub-docs-plugin',
   enforce: 'pre',
-  resolveId(id) {
+  resolveId(id, importer) {
     if (id.endsWith('.mdx')) {
       return id;
+    }
+    // A package keeps the real addon: once Vite pre-bundles it, this hook never sees its imports.
+    if (id === '@storybook/addon-docs' && !importer?.includes('node_modules')) {
+      return ADDON_DOCS_STUB_ID;
     }
     return null;
   },
   load(id) {
     if (id.endsWith('.mdx')) {
       return `export default {};`;
+    }
+    if (id === ADDON_DOCS_STUB_ID) {
+      return dedent`
+        export default () => ({});
+        export class DocsRenderer {}
+      `;
     }
     return null;
   },
@@ -241,6 +251,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   const { presets } = await experimental_loadStorybook({
     configDir: finalOptions.configDir,
     packageJson: {},
+    build: finalOptions.disableAddonDocs
+      ? { test: { disabledAddons: ['@storybook/addon-docs'] } }
+      : undefined,
   });
 
   const stories = await presets.apply('stories', []);
@@ -277,7 +290,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   ];
 
   if (finalOptions.disableAddonDocs) {
-    pluginsToIgnore.push('storybook:package-deduplication', 'storybook:mdx-plugin');
+    // The docs addon can be registered under a path that `disabledAddons` does not match.
+    pluginsToIgnore.push('storybook:package-deduplication', 'storybook:mdx-plugin', 'plugin-csf');
   }
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
@@ -287,7 +301,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   ];
 
   if (finalOptions.disableAddonDocs) {
-    plugins.push(mdxStubPlugin);
+    plugins.push(docsStubPlugin);
   }
 
   let agent: ReturnType<typeof detectAgent> | undefined;

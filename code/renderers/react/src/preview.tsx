@@ -25,9 +25,10 @@ import type {
 
 import type { Simplify } from 'type-fest';
 
+import * as reactArgTypesAnnotations from '@storybook/react/entry-preview-argtypes';
+import * as reactDocsAnnotations from '@storybook/react/entry-preview-docs';
+
 import * as reactAnnotations from './entry-preview.tsx';
-import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';
-import * as reactDocsAnnotations from './entry-preview-docs.ts';
 import type { ReactTypes } from './types.ts';
 
 /**
@@ -70,11 +71,18 @@ export function __definePreview<Addons extends PreviewAddonEntry[]>(
       const story = defineStory(__input);
       // TODO: [test-syntax] Are we sure we want this? the Component construct was for
       // compatibility with raw portable stories. We don't actually use this in vitest.
-      story.Component = (
-        story as typeof story & {
-          __compose: () => ComposedStoryFn<ReactTypes & InferTypes<Addons>>;
-        }
-      ).__compose();
+      let cachedComponent: ComposedStoryFn<ReactTypes & InferTypes<Addons>> | undefined;
+      Object.defineProperty(story, 'Component', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          return (cachedComponent ??= (
+            story as typeof story & {
+              __compose: () => ComposedStoryFn<ReactTypes & InferTypes<Addons>>;
+            }
+          ).__compose());
+        },
+      });
       return story;
     };
     return meta;

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SET_CURRENT_STORY, STORY_RENDER_PHASE_CHANGED } from 'storybook/internal/core-events';
 
 import { EVENTS } from './EVENTS.ts';
-import { Instrumenter, isClass } from './instrumenter.ts';
+import { Instrumenter, instrument as instrumentInPreview, isClass } from './instrumenter.ts';
 import { addons } from './preview-api.ts';
 import type { Options } from './types.ts';
 
@@ -819,6 +819,29 @@ describe('Instrumenter', () => {
           },
         })
       );
+    });
+  });
+
+  describe('in Vitest browser mode', () => {
+    const { parent } = globalThis.window;
+
+    beforeEach(() => {
+      // Both the Storybook preview and a Vitest test file run in an iframe.
+      globalThis.window.parent = { ...parent };
+    });
+
+    afterEach(() => {
+      globalThis.window.parent = parent;
+      vi.unstubAllGlobals();
+    });
+
+    it('does not record calls, because no manager reads them there', () => {
+      const obj = { fn: () => {} };
+
+      expect(instrumentInPreview(obj).fn).not.toBe(obj.fn);
+
+      vi.stubGlobal('__vitest_browser__', true);
+      expect(instrumentInPreview(obj)).toBe(obj);
     });
   });
 

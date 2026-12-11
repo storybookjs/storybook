@@ -12,6 +12,7 @@ import { viteMockPlugin } from './plugins/vite-mock/plugin.ts';
 
 export async function corePlugins(options: Options): Promise<PluginOption[]> {
   const previewConfigPath = findConfigFile('preview', options.configDir);
+  let hasMockCalls = false;
 
   return [
     storybookProjectAnnotationsPlugin(options),
@@ -20,11 +21,17 @@ export async function corePlugins(options: Options): Promise<PluginOption[]> {
     ...(await storybookSanitizeEnvs(options)),
     ...(previewConfigPath
       ? [
-          viteInjectMockerRuntime({ previewConfigPath }),
           viteMockPlugin({
             previewConfigPath,
             coreOptions: await options.presets.apply('core'),
             configDir: options.configDir,
+            onMockCallsChange: (hasMocks) => {
+              hasMockCalls = hasMocks;
+            },
+          }),
+          viteInjectMockerRuntime({
+            previewConfigPath,
+            shouldInject: () => hasMockCalls,
           }),
         ]
       : []),

@@ -7,9 +7,10 @@ vi.mock('storybook/preview-api', () => ({
   useEffect: (cb: () => void) => {
     cb();
   },
-  useMemo: (cb: () => unknown) => cb(),
 }));
+vi.mock('./outlineCSS.ts', { spy: true });
 
+import outlineCSS from './outlineCSS.ts';
 import { withOutline } from './withOutline.ts';
 
 const OUTLINE_STYLE_ID = 'addon-outline';
@@ -24,6 +25,7 @@ const runDecorator = (context: Partial<StoryContext>) =>
 describe('withOutline', () => {
   beforeEach(() => {
     document.getElementById(OUTLINE_STYLE_ID)?.remove();
+    vi.mocked(outlineCSS).mockClear();
   });
   afterEach(() => {
     document.getElementById(OUTLINE_STYLE_ID)?.remove();
@@ -32,6 +34,12 @@ describe('withOutline', () => {
   it('applies outline styles when the outline global is enabled', () => {
     runDecorator({ globals: { outline: true }, parameters: {} });
     expect(document.getElementById(OUTLINE_STYLE_ID)).not.toBeNull();
+  });
+
+  it('does not build the stylesheet for a story that keeps the outline off', () => {
+    runDecorator({ globals: {}, parameters: {} });
+    expect(outlineCSS).not.toHaveBeenCalled();
+    expect(document.getElementById(OUTLINE_STYLE_ID)).toBeNull();
   });
 
   it('does not apply outline styles when disabled via parameters, even if the global is on', () => {

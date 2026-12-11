@@ -1,7 +1,8 @@
 import type { LoaderFunction } from 'storybook/internal/types';
 
-import { onMockCall } from 'storybook/test';
+import { onMockCall } from 'storybook/internal/test/spy';
 
+import { isTestEnvironment } from '../preview-api/modules/preview-web/render/animation-utils.ts';
 import { action } from './runtime/index.ts';
 
 let subscribed = false;
@@ -9,7 +10,7 @@ let subscribed = false;
 const logActionsWhenMockCalled: LoaderFunction = (context) => {
   const { parameters } = context;
 
-  if (parameters?.actions?.disable) {
+  if (parameters?.actions?.disable || isTestEnvironment()) {
     return;
   }
 

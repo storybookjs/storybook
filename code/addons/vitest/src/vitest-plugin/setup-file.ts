@@ -1,8 +1,12 @@
 import { afterEach, beforeAll, beforeEach, inject, vi } from 'vitest';
 import type { RunnerTask } from 'vitest';
 
-import { Channel } from 'storybook/internal/channels';
-import { getChannel, setChannel } from 'storybook/internal/channels';
+import type { ChannelLike } from 'storybook/internal/channels';
+import {
+  getChannel,
+  installNoopChannel,
+  setChannel,
+} from 'storybook/internal/channels/channel-slot';
 
 import { COMPONENT_TESTING_PANEL_ID, STORYBOOK_TEST_FEATURES_PROVIDE_KEY } from '../constants.ts';
 
@@ -16,26 +20,24 @@ if (features) {
 declare global {
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore - The module is augmented elsewhere but we need to duplicate it to avoid issues in no-link mode.
-  var __STORYBOOK_ADDONS_CHANNEL__: Channel;
+  var __STORYBOOK_ADDONS_CHANNEL__: ChannelLike;
 }
 
 export type Task = Partial<RunnerTask> & {
   meta: Record<string, any>;
 };
 
-let defaultChannel: Channel | null = null;
+let defaultChannel: ChannelLike | null = null;
 
 export const initTransport = () => {
   const existing = getChannel();
   if (existing) {
-    defaultChannel ??= existing as Channel;
+    defaultChannel ??= existing;
     return;
   }
 
-  const transport = { setHandler: vi.fn(), send: vi.fn() };
-  const channel = new Channel({ transport });
-  defaultChannel = channel;
-  setChannel(channel);
+  installNoopChannel();
+  defaultChannel = getChannel();
 };
 
 /** Restore the channel installed for story tests (e.g. after manager stories swap in a mock). */

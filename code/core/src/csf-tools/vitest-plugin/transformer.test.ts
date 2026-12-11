@@ -57,6 +57,45 @@ describe('transformer', () => {
     expect(result.code).not.toContain('\r');
   });
 
+  it('imports virtual project annotations for CSF3 files inside a CSF4 project, not for CSF4 files', async () => {
+    const csf3 = await originalTransform({
+      code: `export default { title: 'Button' };\nexport const Primary = {};`,
+      fileName: 'src/components/Button.stories.js',
+      configDir: '.storybook',
+      stories: [],
+      tagsFilter: { include: [Tag.TEST], exclude: [], skip: [] },
+      previewLevelTags: [],
+      isCsf4Project: true,
+    });
+    expect(csf3.code).toContain(
+      'import "virtual:/@storybook/builder-vite/project-annotations.js";'
+    );
+
+    const csf4 = await originalTransform({
+      code: `import preview from './preview';\nconst meta = preview.meta({ title: 'Button' });\nexport const Primary = meta.story({});`,
+      fileName: 'src/components/Button.stories.js',
+      configDir: '.storybook',
+      stories: [],
+      tagsFilter: { include: [Tag.TEST], exclude: [], skip: [] },
+      previewLevelTags: [],
+      isCsf4Project: true,
+    });
+    expect(csf4.code).not.toContain('virtual:/@storybook/builder-vite/project-annotations.js');
+
+    const csf3Excluded = await originalTransform({
+      code: `export default { title: 'Button', tags: ['!test'] };\nexport const Primary = {};`,
+      fileName: 'src/components/Button.stories.js',
+      configDir: '.storybook',
+      stories: [],
+      tagsFilter: { include: [Tag.TEST], exclude: [], skip: [] },
+      previewLevelTags: [],
+      isCsf4Project: true,
+    });
+    expect(csf3Excluded.code).toContain(
+      'import "virtual:/@storybook/builder-vite/project-annotations.js";'
+    );
+  });
+
   describe('CSF v1/v2/v3', () => {
     describe('default exports (meta)', () => {
       it('should add title to inline default export if not present', async () => {

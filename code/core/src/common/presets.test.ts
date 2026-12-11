@@ -795,6 +795,31 @@ describe('loadPreset', () => {
       ]
     `);
   });
+
+  it('should filter out disabledAddons during critical preset loading', async () => {
+    const loaded = await loadPreset(
+      {
+        name: '',
+        // @ts-expect-error (invalid use)
+        type: 'virtual',
+        framework: '@storybook/react',
+        addons: ['@storybook/addon-docs', 'addon-bar'],
+      },
+      0,
+      {
+        isCritical: true,
+        build: {
+          test: {
+            disabledAddons: ['@storybook/addon-docs'],
+          },
+        },
+      }
+    );
+
+    const names = loaded.map((entry) => entry.name);
+    expect(names).toContain('addon-bar');
+    expect(names).not.toContain('@storybook/addon-docs/preset');
+  });
 });
 
 describe('getPresets sequential module loading', () => {

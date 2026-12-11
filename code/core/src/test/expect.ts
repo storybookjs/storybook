@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-import * as matchers from '@testing-library/jest-dom/matchers';
 import type { TestingLibraryMatchers } from '@testing-library/jest-dom/matchers';
+
+import { matchers } from './jest-dom.ts';
 
 import type {
   AsymmetricMatchersContaining,
@@ -186,13 +187,42 @@ export function createExpect() {
   return expect as unknown as Expect;
 }
 
-const expect: Expect = createExpect();
+let initializedExpect: Expect | undefined;
 
-// @vitest/expect expects this to be set
-Object.defineProperty(globalThis, GLOBAL_EXPECT, {
-  value: expect,
-  writable: true,
-  configurable: true,
+const getExpect = (): Expect => {
+  if (!initializedExpect) {
+    initializedExpect = createExpect();
+    // @vitest/expect expects this to be set
+    Object.defineProperty(globalThis, GLOBAL_EXPECT, {
+      value: initializedExpect,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return initializedExpect;
+};
+
+// Lazily initialize Chai plugins and jest-dom matchers on first use so story files that never
+// call `expect` do not pay for registering ~100 matchers on every test iframe load.
+const expect = new Proxy(function expect() {} as unknown as Expect, {
+  apply(_target, thisArg, argArray) {
+    return Reflect.apply(getExpect(), thisArg, argArray);
+  },
+  get(_target, prop) {
+    return Reflect.get(getExpect(), prop);
+  },
+  set(_target, prop, value) {
+    return Reflect.set(getExpect(), prop, value);
+  },
+  has(_target, prop) {
+    return Reflect.has(getExpect(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getExpect());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    return Reflect.getOwnPropertyDescriptor(getExpect(), prop);
+  },
 });
 
 export { expect };

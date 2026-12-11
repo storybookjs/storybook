@@ -306,21 +306,32 @@ export class SourceEditor {
    * that cannot be read only costs the mapping through it: the map then starts at the editor's
    * code, as without one, and the reason is logged at debug level.
    */
-  generateMap(options: { source?: string; inputSourceMap?: InputSourceMap } = {}): GeneratedMap {
+  generateMap(
+    options: {
+      source?: string;
+      inputSourceMap?: InputSourceMap;
+      hires?: boolean | 'boundary';
+    } = {}
+  ): GeneratedMap {
     const source = options.source ?? this.fileName ?? '';
+    const hires = options.hires ?? true;
     if (options.inputSourceMap !== undefined) {
       try {
-        return this._generateMap(source, options.inputSourceMap);
+        return this._generateMap(source, options.inputSourceMap, hires);
       } catch (error) {
         logger.debug(`Could not compose the source map of ${source}: ${error}`);
       }
     }
-    return this._generateMap(source);
+    return this._generateMap(source, undefined, hires);
   }
 
-  _generateMap(source: string, inputSourceMap?: InputSourceMap): GeneratedMap {
+  _generateMap(
+    source: string,
+    inputSourceMap?: InputSourceMap,
+    hires: boolean | 'boundary' = true
+  ): GeneratedMap {
     const chain = [this.edits, ...this._committed.slice().reverse()].map((edits) =>
-      edits.generateMap({ hires: true, includeContent: true, source: mapSource(this) })
+      edits.generateMap({ hires, includeContent: true, source: mapSource(this) })
     );
     const [current] = chain;
     const input =

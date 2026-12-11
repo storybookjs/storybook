@@ -1,3 +1,7 @@
+// Side-effect import must stay external so `initTransport()` and `FEATURES` run before the
+// virtual project-annotations module evaluates `.storybook/preview`.
+import '@storybook/addon-vitest/internal/setup-file';
+
 import { setProjectAnnotations } from 'storybook/internal/preview-api';
 import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
 

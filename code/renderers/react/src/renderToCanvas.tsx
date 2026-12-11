@@ -4,6 +4,7 @@ import React, { Fragment, Component as ReactComponent, StrictMode } from 'react'
 import type { RenderContext } from 'storybook/internal/types';
 
 import { getAct } from './act-compat.ts';
+import { renderElement, unmountElement } from './react-dom-client.tsx';
 import type { ReactRenderer, StoryContext } from './types.ts';
 
 const { FRAMEWORK_OPTIONS } = globalThis;
@@ -74,7 +75,6 @@ export async function renderToCanvas(
   }: RenderContext<ReactRenderer>,
   canvasElement: ReactRenderer['canvasElement']
 ) {
-  const { renderElement, unmountElement } = await import('./react-dom-client.tsx');
   const Story = unboundStoryFn as FC<StoryContext<ReactRenderer>>;
 
   const isPortableStory = storyContext.parameters.__isPortableStory;

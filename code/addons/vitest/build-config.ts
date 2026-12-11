@@ -29,6 +29,37 @@ const config: BuildEntries = {
         dts: false,
       },
       {
+        exportEntries: ['./internal/setup-file-browser'],
+        entryPoint: './src/vitest-plugin/setup-file-browser.ts',
+        external: ['virtual:/@storybook/builder-vite/project-annotations.js'],
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/core-preview-annotations'],
+        entryPoint: './src/vitest-plugin/stubs/core-preview-annotations.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/empty-module'],
+        entryPoint: './src/vitest-plugin/stubs/empty-module.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/instrumenter'],
+        entryPoint: './src/vitest-plugin/stubs/instrumenter.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/load-testing-library'],
+        entryPoint: './src/vitest-plugin/stubs/load-testing-library.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/storybook-test'],
+        entryPoint: './src/vitest-plugin/stubs/storybook-test.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['./internal/test-utils'],
         entryPoint: './src/vitest-plugin/test-utils.ts',
         dts: false,

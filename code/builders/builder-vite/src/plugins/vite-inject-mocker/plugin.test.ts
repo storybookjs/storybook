@@ -95,4 +95,18 @@ describe('vite-inject-mocker plugin — transformIndexHtml', () => {
     );
     expect(cleaned).toBe(html);
   });
+
+  it('skips injecting when shouldInject returns false', () => {
+    let enabled = false;
+    const plugin = viteInjectMockerRuntime({
+      previewConfigPath: null,
+      shouldInject: () => enabled,
+    }) as any;
+    plugin.configResolved({ command: 'serve', base: '/' } as any);
+
+    expect(plugin.transformIndexHtml(makeHtml())).toBeUndefined();
+
+    enabled = true;
+    expect(plugin.transformIndexHtml(makeHtml())).toContain('src="/vite-inject-mocker-entry.js"');
+  });
 });

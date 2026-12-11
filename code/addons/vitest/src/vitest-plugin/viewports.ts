@@ -4,6 +4,8 @@ import { UnsupportedViewportDimensionError } from 'storybook/internal/preview-er
 import { MINIMAL_VIEWPORTS } from 'storybook/viewport';
 import type { ViewportMap } from 'storybook/viewport';
 
+import { DEFAULT_VIEWPORT_DIMENSIONS } from '../constants.ts';
+
 declare global {
   var __vitest_browser__: boolean;
 }
@@ -20,10 +22,7 @@ export interface ViewportsGlobal {
   disable?: boolean;
 }
 
-export const DEFAULT_VIEWPORT_DIMENSIONS = {
-  width: 1200,
-  height: 900,
-};
+export { DEFAULT_VIEWPORT_DIMENSIONS };
 
 const validPixelOrNumber = /^\d+(px)?$/;
 const percentagePattern = /^(\d+(\.\d+)?%)$/;
@@ -59,31 +58,38 @@ export const setViewport = async (parameters: Parameters = {}, globals: Globals 
   // Support new setting from globals
   const selectedViewport = !isDisabled ? viewportsGlobal.value : undefined;
 
-  const { page } = await import('vitest/browser').catch(() => ({
-    page: null,
-  }));
-
-  if (!page || !globalThis.__vitest_browser__) {
+  if (!globalThis.__vitest_browser__) {
     return;
   }
-
-  const options: ViewportMap = {
-    ...MINIMAL_VIEWPORTS,
-    ...viewportsParam.viewports,
-    ...viewportsParam.options,
-  };
 
   let viewportWidth = DEFAULT_VIEWPORT_DIMENSIONS.width;
   let viewportHeight = DEFAULT_VIEWPORT_DIMENSIONS.height;
 
-  if (selectedViewport && selectedViewport in options) {
-    const { styles } = options[selectedViewport];
-    if (styles?.width && styles?.height) {
-      const { width, height } = styles;
-      viewportWidth = parseDimension(width, 'width');
-      viewportHeight = parseDimension(height, 'height');
+  if (selectedViewport) {
+    const options: ViewportMap = {
+      ...MINIMAL_VIEWPORTS,
+      ...viewportsParam.viewports,
+      ...viewportsParam.options,
+    };
+    if (selectedViewport in options) {
+      const { styles } = options[selectedViewport];
+      if (styles?.width && styles?.height) {
+        const { width, height } = styles;
+        viewportWidth = parseDimension(width, 'width');
+        viewportHeight = parseDimension(height, 'height');
+      }
     }
   }
 
-  await page.viewport(viewportWidth, viewportHeight);
+  // Resizing is a round trip to the Vitest orchestrator, so skip it when the story's frame already
+  // has the requested size. That is the common case: most stories use the default viewport.
+  if (globalThis.innerWidth === viewportWidth && globalThis.innerHeight === viewportHeight) {
+    return;
+  }
+
+  const { page } = await import('vitest/browser').catch(() => ({
+    page: null,
+  }));
+
+  await page?.viewport(viewportWidth, viewportHeight);
 };

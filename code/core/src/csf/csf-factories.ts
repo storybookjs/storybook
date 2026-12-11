@@ -19,7 +19,7 @@ import {
   composeStory,
   normalizeArrays,
   normalizeProjectAnnotations,
-} from '../preview-api/index.ts';
+} from '../preview-api/portable.ts';
 import { mountDestructured } from '../preview-api/modules/preview-web/render/mount-utils.ts';
 import { Tag } from '../shared/constants/tags.ts';
 import { getCoreAnnotations, markAsComposedWithCoreAnnotations } from './core-annotations.ts';

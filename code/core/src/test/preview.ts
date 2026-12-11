@@ -1,16 +1,19 @@
-import type { LoaderFunction } from 'storybook/internal/csf';
 import { definePreviewAddon } from 'storybook/internal/csf';
+import type { LoaderFunction } from 'storybook/internal/csf';
 import { instrument } from 'storybook/internal/instrumenter';
-
 import {
   clearAllMocks,
   fn,
   isMockFunction,
   resetAllMocks,
   restoreAllMocks,
-  uninstrumentedUserEvent,
-  within,
-} from 'storybook/test';
+} from 'storybook/internal/test/spy';
+import {
+  loadTestingLibraryDom,
+  loadTestingLibraryUserEvent,
+} from 'storybook/internal/test/load-testing-library';
+
+import { isTestEnvironment } from '../preview-api/modules/preview-web/render/animation-utils.ts';
 
 const resetAllMocksLoader: LoaderFunction = ({ parameters }) => {
   if (parameters?.test?.mockReset === true) {
@@ -110,37 +113,117 @@ const guardFocusWithoutBrowsingContext = () => {
   focusGuarded = true;
 };
 
+const getPlayFunctionNeeds = (
+  playFunction: unknown
+): { needsDom: boolean; needsUserEvent: boolean } => {
+  if (!isTestEnvironment()) {
+    return { needsDom: true, needsUserEvent: true };
+  }
+  if (typeof playFunction !== 'function') {
+    return { needsDom: false, needsUserEvent: false };
+  }
+  const source = Function.prototype.toString.call(playFunction);
+  // Match a simple top-level destructured first parameter `({ a, b })` without nested braces or
+  // `...rest`. Anything else conservatively loads both helpers.
+  const match = /^(?:async\s+)?(?:function\b[^(]*)?\(\s*\{([^{}]*)\}\s*(?:,|\))/.exec(source);
+  if (!match || match[1].includes('...')) {
+    return { needsDom: true, needsUserEvent: true };
+  }
+  const params = match[1];
+  return {
+    needsDom: /\bcanvas\b/.test(params),
+    needsUserEvent: /\buserEvent\b/.test(params),
+  };
+};
+
 export const enhanceContext: LoaderFunction = async (context) => {
-  if (globalThis.HTMLElement && context.canvasElement instanceof globalThis.HTMLElement) {
-    context.canvas = within(context.canvasElement);
+  const { needsDom, needsUserEvent } = getPlayFunctionNeeds(context.playFunction);
+  if (!needsDom && !needsUserEvent) {
+    return;
   }
 
-  try {
-    // userEvent.setup() needs a DOM, so skip it where there is none, such as React Native.
-    // `navigator.clipboard` does not tell: browsers expose it only in secure contexts.
-    if (globalThis.document && globalThis.HTMLElement) {
-      const { navigator } = globalThis.window;
-      const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const globals = globalThis as typeof globalThis & {
+    __STORYBOOK_TESTING_LIBRARY_DOM__?: Awaited<ReturnType<typeof loadTestingLibraryDom>>;
+    __STORYBOOK_TESTING_LIBRARY_USER_EVENT__?: Awaited<
+      ReturnType<typeof loadTestingLibraryUserEvent>
+    >;
+  };
 
-      context.userEvent = instrument(
-        { userEvent: uninstrumentedUserEvent.setup() },
-        {
-          intercept: true,
-          getKeys: (obj) => Object.keys(obj).filter((key) => key !== 'eventWrapper'),
+  const domPromise =
+    needsDom && globalThis.HTMLElement && context.canvasElement instanceof globalThis.HTMLElement
+      ? (globals.__STORYBOOK_TESTING_LIBRARY_DOM__ ?? loadTestingLibraryDom())
+      : undefined;
+  const userEventPromise =
+    needsUserEvent && globalThis.document && globalThis.HTMLElement
+      ? (globals.__STORYBOOK_TESTING_LIBRARY_USER_EVENT__ ?? loadTestingLibraryUserEvent())
+      : undefined;
+
+  const [domModule, userEventModule] =
+    domPromise instanceof Promise || userEventPromise instanceof Promise
+      ? await Promise.all([domPromise, userEventPromise])
+      : [domPromise, userEventPromise];
+
+  if (domModule) {
+    const { within } = domModule;
+    let canvas: ReturnType<typeof within> | undefined;
+    Object.defineProperty(context, 'canvas', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return (canvas ??= within(context.canvasElement));
+      },
+      set(value) {
+        canvas = value;
+      },
+    });
+  }
+
+  // userEvent.setup() needs a DOM, so skip it where there is none, such as React Native.
+  // `navigator.clipboard` does not tell: browsers expose it only in secure contexts.
+  if (userEventModule) {
+    const { uninstrumentedUserEvent } = userEventModule;
+    guardFocusWithoutBrowsingContext();
+    let userEventInstance: ReturnType<typeof uninstrumentedUserEvent.setup> | undefined;
+    let hasCustomUserEvent = false;
+    Object.defineProperty(context, 'userEvent', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        if (hasCustomUserEvent) {
+          return userEventInstance;
         }
-      ).userEvent;
+        if (!userEventInstance) {
+          try {
+            const { navigator } = globalThis.window;
+            const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
-      // userEvent.setup() replaces `navigator.clipboard` with a stub. Put back what was there,
-      // so stories keep the browser clipboard, or keep no clipboard in an insecure context.
-      if (clipboardDescriptor) {
-        Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
-      } else {
-        Reflect.deleteProperty(navigator, 'clipboard');
-      }
+            userEventInstance = instrument(
+              { userEvent: uninstrumentedUserEvent.setup() },
+              {
+                intercept: true,
+                getKeys: (obj) => Object.keys(obj).filter((key) => key !== 'eventWrapper'),
+              }
+            ).userEvent;
 
-      guardFocusWithoutBrowsingContext();
-    }
-  } catch {}
+            // userEvent.setup() replaces `navigator.clipboard` with a stub. Put back what was there,
+            // so stories keep the browser clipboard, or keep no clipboard in an insecure context.
+            if (clipboardDescriptor) {
+              Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+            } else {
+              Reflect.deleteProperty(navigator, 'clipboard');
+            }
+
+            guardFocusWithoutBrowsingContext();
+          } catch {}
+        }
+        return userEventInstance;
+      },
+      set(value) {
+        hasCustomUserEvent = true;
+        userEventInstance = value;
+      },
+    });
+  }
 };
 
 interface TestParameters {

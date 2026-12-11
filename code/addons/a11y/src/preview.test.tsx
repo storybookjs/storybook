@@ -92,7 +92,7 @@ describe('afterEach', () => {
 
     mockedRun.mockResolvedValue(result as any);
 
-    await expect(() => afterEach(context)).rejects.toThrow();
+    await expect(() => afterEach(context)).rejects.toThrow('toHaveNoViolations');
 
     expect(mockedRun).toHaveBeenCalledWith(
       { ...context.parameters.a11y, options: { resultTypes: ['violations', 'incomplete'] } },

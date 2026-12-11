@@ -246,15 +246,19 @@ export type TestToolset = ToolsetDefinition<
  * promise is dropped from the description rather than made and then broken.
  */
 function describeRun(a11yEnabled: boolean): string {
-  return (
-    `Run story tests.
-Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-Results will include the failing stories${a11yEnabled ? ' and accessibility violation reports' : ''}. Passing stories are listed only with showPassing.` +
-    (a11yEnabled
-      ? `
-For visual/design accessibility violations (for example color contrast), ask the user before changing styles.`
-      : '')
-  );
+  const reports = a11yEnabled
+    ? 'the failing stories and accessibility violation reports'
+    : 'the failing stories';
+  return [
+    'Run story tests.',
+    'Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.',
+    `Results will include ${reports}. Passing stories are listed only with showPassing.`,
+    ...(a11yEnabled
+      ? [
+          'For visual/design accessibility violations (for example color contrast), ask the user before changing styles.',
+        ]
+      : []),
+  ].join('\n');
 }
 
 /**

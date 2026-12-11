@@ -1,7 +1,7 @@
 import { STORY_RENDER_PHASE_CHANGED } from 'storybook/internal/core-events';
 import { SvelteKitMocksSharedOnDocsPageError } from '../errors.ts';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import type { Mock } from 'storybook/test';
 

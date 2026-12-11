@@ -30,24 +30,9 @@ export const Lifecycle: Story = {
     const element = document.createElement('div');
     const immediatelyUnmountedElement = document.createElement('div');
     const layoutEffectElement = document.createElement('div');
-    const passiveEffectElement = document.createElement('div');
     document.body.appendChild(element);
     document.body.appendChild(immediatelyUnmountedElement);
     document.body.appendChild(layoutEffectElement);
-    document.body.appendChild(passiveEffectElement);
-
-    let hasRunPassiveEffect = false;
-    const SlowPassiveEffectContent = () => {
-      // Outlasts a React scheduler slice, so React yields to the browser before passive effects.
-      const renderEnd = performance.now() + 20;
-      while (performance.now() < renderEnd) {
-        // busy render
-      }
-      useEffect(() => {
-        hasRunPassiveEffect = true;
-      }, []);
-      return <div>passive effect</div>;
-    };
 
     let instanceCount = 0;
     const Stateful = () => {
@@ -65,9 +50,6 @@ export const Lifecycle: Story = {
     try {
       await renderElement(<LayoutEffectContent />, layoutEffectElement);
       await expect(layoutEffectElement).toHaveTextContent('committed');
-
-      await renderElement(<SlowPassiveEffectContent />, passiveEffectElement);
-      await expect(hasRunPassiveEffect).toBe(true);
 
       const interruptedRender = renderElement(<LayoutEffectContent />, immediatelyUnmountedElement);
       unmountElement(immediatelyUnmountedElement);
@@ -98,11 +80,37 @@ export const Lifecycle: Story = {
       unmountElement(element);
       unmountElement(immediatelyUnmountedElement);
       unmountElement(layoutEffectElement);
-      unmountElement(passiveEffectElement);
       element.remove();
       immediatelyUnmountedElement.remove();
       layoutEffectElement.remove();
-      passiveEffectElement.remove();
+    }
+  },
+};
+
+export const PassiveEffects: Story = {
+  play: async () => {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+
+    let hasRunPassiveEffect = false;
+    const SlowPassiveEffectContent = () => {
+      // Outlasts a React scheduler slice, so React yields to the browser before passive effects.
+      const renderEnd = performance.now() + 20;
+      while (performance.now() < renderEnd) {
+        // busy render
+      }
+      useEffect(() => {
+        hasRunPassiveEffect = true;
+      }, []);
+      return <div>passive effect</div>;
+    };
+
+    try {
+      await renderElement(<SlowPassiveEffectContent />, element);
+      await expect(hasRunPassiveEffect).toBe(true);
+    } finally {
+      unmountElement(element);
+      element.remove();
     }
   },
 };

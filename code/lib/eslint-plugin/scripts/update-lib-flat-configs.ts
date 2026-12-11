@@ -2,9 +2,9 @@
 This script updates `lib/configs/flat/*.js` files from rule's meta data.
 */
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 import { format } from 'oxfmt';
-import { join, resolve } from 'pathe';
 import type { TCategory } from './utils/categories.ts';
 import { categories } from './utils/categories.ts';
 import {
@@ -76,7 +76,7 @@ function formatCategory(category: TCategory) {
   `;
 }
 
-const FLAT_CONFIG_DIR = resolve(import.meta.dirname, '../src/configs/flat');
+const FLAT_CONFIG_DIR = path.resolve(import.meta.dirname, '../src/configs/flat');
 
 export async function update() {
   // setup config directory
@@ -85,7 +85,7 @@ export async function update() {
   // Update/add rule files
   await Promise.all(
     categories.map(async (category) => {
-      const filePath = join(FLAT_CONFIG_DIR, `${category.categoryId}.ts`);
+      const filePath = path.join(FLAT_CONFIG_DIR, `${category.categoryId}.ts`);
       const { code: content } = await format(
         `${category.categoryId}.ts`,
         formatCategory(category),

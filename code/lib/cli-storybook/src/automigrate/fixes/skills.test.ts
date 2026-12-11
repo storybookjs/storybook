@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { hasStorybookSkills, installSkills } from 'storybook/internal/cli';
-import { type JsPackageManager, isCI } from 'storybook/internal/common';
+import { hasStorybookSkills, installSkills, skipsSkillsInCI } from 'storybook/internal/cli';
+import type { JsPackageManager } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
@@ -58,7 +58,7 @@ const runSkills = (result: { afterAngularViteMigration?: boolean } = {}) =>
 describe('skills', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(isCI).mockReturnValue(false);
+    vi.mocked(skipsSkillsInCI).mockReturnValue(false);
     vi.mocked(hasStorybookSkills).mockResolvedValue(false);
     vi.mocked(installSkills).mockResolvedValue({ result: 'installed', source: 'automigration' });
     useDependencies({});
@@ -66,7 +66,7 @@ describe('skills', () => {
   });
 
   describe('check', () => {
-    it.each(['@storybook/react-vite', '@storybook/sveltekit'])(
+    it.each(['@storybook/react-vite', '@storybook/sveltekit', '@storybook-vue/nuxt'])(
       'applies on the upgrade into 11 on %s',
       async (framework) => {
         await expect(checkFix(skills, checkOptions(framework))).resolves.toEqual({});
@@ -75,7 +75,6 @@ describe('skills', () => {
 
     it.each([
       ['an unsupported framework', checkOptions('@storybook/html-vite')],
-      ['Nuxt', checkOptions('@storybook-vue/nuxt')],
       ['an upgrade within 11', checkOptions('@storybook/react-vite', { beforeVersion: '11.0.0' })],
       [
         'a prerelease of 11',
@@ -111,8 +110,8 @@ describe('skills', () => {
       ).resolves.toBeNull();
     });
 
-    it('does not apply in CI, where the skills are never installed', async () => {
-      vi.mocked(isCI).mockReturnValue(true);
+    it('does not apply in real CI, where the skills are never installed', async () => {
+      vi.mocked(skipsSkillsInCI).mockReturnValue(true);
 
       await expect(checkFix(skills, checkOptions('@storybook/react-vite'))).resolves.toBeNull();
     });
@@ -147,6 +146,8 @@ describe('skills', () => {
         packageManager,
         source: 'automigration',
         stdio: 'pipe',
+        testSupported: false,
+        sawEveryStorybook: false,
       });
     });
 

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
+
 import { parse, stringify } from 'telejson';
 
 import { HEARTBEAT_INTERVAL, WebsocketTransport } from './index.ts';
@@ -65,7 +67,6 @@ describe('WebsocketTransport heartbeat', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it('does not close the socket when no message arrives', () => {
@@ -109,5 +110,45 @@ describe('WebsocketTransport heartbeat', () => {
 
     expect(() => socket.receive({ type: 'ping' })).not.toThrow();
     expect(sentEvents(socket)).toContainEqual({ type: 'pong' });
+  });
+});
+
+describe('WebsocketTransport disconnect', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports that a socket that was open got lost', () => {
+    const { handler, socket } = createConnectedTransport();
+
+    socket.close(1006, '');
+
+    expect(handler).toHaveBeenCalledWith({
+      type: CHANNEL_WS_DISCONNECT,
+      args: [{ code: 1006, reason: '', wasOpen: true }],
+      from: 'manager',
+    });
+  });
+
+  it('reports that a socket never opened', () => {
+    const handler = vi.fn();
+    const transport = new WebsocketTransport({
+      url: 'ws://localhost:6006',
+      page: 'manager',
+      onError: vi.fn(),
+    });
+    transport.setHandler(handler);
+
+    socketRef.current.close(1006, '');
+
+    expect(handler).toHaveBeenCalledWith({
+      type: CHANNEL_WS_DISCONNECT,
+      args: [{ code: 1006, reason: '', wasOpen: false }],
+      from: 'manager',
+    });
   });
 });

@@ -74,7 +74,7 @@ export class WebsocketTransport implements ChannelTransport {
       invariant(this.handler, 'WebsocketTransport handler should be set');
       this.handler({
         type: EVENTS.CHANNEL_WS_DISCONNECT,
-        args: [{ reason: ev.reason, code: ev.code }],
+        args: [{ reason: ev.reason, code: ev.code, wasOpen: this.isReady }],
         from: page || 'preview',
       });
       this.isClosed = true;

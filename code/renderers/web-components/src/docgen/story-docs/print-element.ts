@@ -1,85 +1,140 @@
-import type { HtmlAttribute, HtmlNode } from './html-tree.ts';
-import { parseHtml, printHtml } from './html-tree.ts';
+import type { HoleMarks, TemplateHole } from 'storybook/internal/docs-tools';
 
+import {
+  attributeText,
+  cssDeclarations,
+  slotText,
+  slottedHtml,
+  styleElement,
+  styleRule,
+} from '../../snippet-values.ts';
+import { type HtmlAttribute, type HtmlNode, parseHtml } from '../../html-parse.ts';
+import {
+  type HtmlHole,
+  type HtmlHolePlace,
+  type HtmlSnippetTemplate,
+  attrHole,
+} from '../../snippet-holes.ts';
+import { escapeTemplateText } from '../../lit-template.ts';
+import { printHtml } from './html-tree.ts';
+
+// What the element of a story without a render prints. The template wraps an entry with an `arg`
+// in a hole; one whose value is `undefined` (or, for a style rule, whose declarations are) is an
+// arg the story does not set, which only the template has.
 export interface ElementSnippet {
   tag: string;
   attributes: {
     name: string;
     value: unknown;
+    // Code the Lit snippet binds in place of `value`.
+    expression?: string;
+    // Such as `.name` or `?name`.
+    expressionName?: string;
     viaField?: boolean;
-    defaultValue?: string;
-    source?: string;
+    // A field that defaults to `true`.
+    trueDefault?: boolean;
+    arg?: string;
   }[];
-  cssProperties: { name: string; value: unknown }[];
+  cssProperties: { name: string; value: unknown; arg?: string }[];
   listeners: { event: string; handler: string; tag: string }[];
-  slots: { name: string; html: unknown }[];
-  styleRules: { selector: string; declarations: string }[];
+  // `expression` is undefined for a template-only placeholder.
+  properties: { name: string; expression: string | undefined; arg?: string }[];
+  slots: {
+    name: string;
+    html: unknown;
+    // Code the Lit snippet binds as the slot's content.
+    expression?: string;
+    arg?: string;
+  }[];
+  styleRules: { selector: string; declarations: string | undefined; arg?: string }[];
 }
 
-export function escapeAttribute(value: string, quote: '"' | "'" = '"'): string {
-  const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return quote === "'" ? escaped.replace(/'/g, '&#39;') : escaped.replace(/"/g, '&quot;');
-}
-
-export function printElementSnippet(snippet: ElementSnippet): string {
-  const nodes = [
-    ...styleNodes(snippet.styleRules),
-    {
-      attributes: elementAttributes(snippet),
-      children: slotNodes(snippet.slots),
-      closed: true,
-      kind: 'element' as const,
-      name: snippet.tag,
-      selfClosing: false,
-    },
-  ];
-  const element = printHtml(nodes);
-  const listenerScript = printListenerScript(snippet.tag, snippet.listeners);
-  return listenerScript ? `${element}\n${listenerScript}` : element;
-}
-
-export function printListenerScript(
-  tag: string,
-  listeners: { event: string; handler: string; tag: string }[]
-): string | undefined {
-  const uniqueListeners = uniqueListenersByEvent(
-    listeners.filter((listener) => listener.tag === tag)
+// The element with its args as a Lit `html` template. With `marks`, its template: the same code
+// with each value an arg prints marked as a hole.
+export function printLitSnippet(snippet: ElementSnippet, marks?: HoleMarks<HtmlHolePlace>): string {
+  const rules = snippet.styleRules.filter(
+    (rule): rule is { selector: string; declarations: string; arg?: string } =>
+      rule.declarations !== undefined
   );
-  if (uniqueListeners.length === 0) {
-    return undefined;
-  }
-  const lines = uniqueListeners.map(({ event, handler }) => {
-    const target = 'host';
-    return `    ${target}.addEventListener('${escapeScriptString(
-      event
-    )}', ${sanitizeScriptHandler(handler)});`;
+  const element = templateText({
+    attributes: [...elementAttributes(snippet), ...litBindings(snippet)],
+    children: slotNodes(snippet.slots),
+    closed: true,
+    kind: 'element',
+    name: snippet.tag,
+    selfClosing: false,
   });
-  return `<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-${lines.join('\n')}
+  if (!marks) {
+    return litTemplate(
+      [
+        ...(rules.length > 0 ? [escapeTemplateText(styleElement(rules))] : []),
+        printHtml([element]),
+      ].join('\n')
+    );
   }
-</script>`;
+  // Each part and state rule is a hole in the `<style>`; one the story leaves unset goes in it, or
+  // is a `<style>` of its own while there is none.
+  const unset = snippet.styleRules.filter(
+    (rule): rule is { selector: string; declarations: undefined; arg: string } =>
+      rule.declarations === undefined && rule.arg !== undefined
+  );
+  const rule = ({ selector, arg }: { selector: string; arg: string }): HtmlHole => ({
+    kind: rules.length > 0 ? 'rule' : 'style',
+    selector,
+    arg,
+  });
+  const style =
+    rules.length > 0
+      ? `<style>\n${rules
+          .map((written) => {
+            const text = styleRule(written.selector, written.declarations);
+            return written.arg === undefined
+              ? text
+              : marks.mark(rule({ ...written, arg: written.arg }), text);
+          })
+          .join('\n')}${unset.map((arg) => marks.mark(rule(arg), '', '\n')).join('')}\n</style>\n`
+      : unset.map((arg) => marks.mark(rule(arg), '')).join('');
+  return litTemplate(`${escapeTemplateText(style)}${printHtml([element], marks)}`);
 }
 
-export function printRootListenerScript(
-  listeners: { event: string; handler: string }[]
-): string | undefined {
-  const uniqueListeners = uniqueListenersByEvent(listeners);
-  if (uniqueListeners.length === 0) {
-    return undefined;
+const litTemplate = (code: string): string => `html\`${code}\``;
+
+// `node` with its text escaped for a template literal; its expressions stay code.
+const templateText = (node: HtmlNode): HtmlNode => {
+  switch (node.kind) {
+    case 'element':
+      return {
+        ...node,
+        attributes: node.attributes.map(templateAttribute),
+        children: node.children.map(templateText),
+      };
+    case 'rawText':
+      return {
+        ...node,
+        attributes: node.attributes.map(templateAttribute),
+        text: escapeTemplateText(node.text),
+      };
+    case 'hole':
+      return { ...node, nodes: node.nodes.map(templateText) };
+    case 'expression':
+      return node;
+    default:
+      return { ...node, text: escapeTemplateText(node.text) };
   }
-  const lines = uniqueListeners.map(
-    ({ event, handler }) =>
-      `    host.addEventListener('${escapeScriptString(event)}', ${sanitizeScriptHandler(handler)});`
-  );
-  return `<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-${lines.join('\n')}
-  }
-</script>`;
-}
+};
+
+const templateAttribute = (attribute: HtmlAttribute): HtmlAttribute => ({
+  ...attribute,
+  name: escapeTemplateText(attribute.name),
+  ...(attribute.value !== undefined && { value: escapeTemplateText(attribute.value) }),
+  ...(attribute.holeValue && {
+    holeValue: attribute.holeValue.map((segment) =>
+      typeof segment === 'string'
+        ? escapeTemplateText(segment)
+        : { ...segment, text: escapeTemplateText(segment.text) }
+    ),
+  }),
+});
 
 const uniqueListenersByEvent = (
   listeners: { event: string; handler: string; tag?: string }[]
@@ -94,120 +149,148 @@ const uniqueListenersByEvent = (
   });
 };
 
-const styleNodes = (rules: ElementSnippet['styleRules']): HtmlNode[] =>
-  rules.length === 0
-    ? []
-    : [
-        {
-          attributes: [],
-          closed: true,
-          kind: 'rawText',
-          name: 'style',
-          text: `\n${rules
-            .map(({ selector, declarations }) => `  ${selector} { ${declarations} }`)
-            .join('\n')}\n`,
-        },
-      ];
-
+// The template has a hole for each attribute an arg prints, and for each custom property in the
+// `style` attribute. While none is set, the `style` attribute is a `cssattr` hole of them all.
 const elementAttributes = (snippet: ElementSnippet): HtmlAttribute[] => {
-  const attributes = snippet.attributes
-    .map(attributeNode)
-    .filter((attribute): attribute is HtmlAttribute => attribute !== undefined);
-  const style = printCssProperties(snippet.cssProperties);
-  return [...attributes, ...(style ? [{ name: 'style', value: style }] : [])];
+  const attributes = snippet.attributes.flatMap((attribute): HtmlAttribute[] => {
+    const node = attributeNode(attribute);
+    if (attribute.arg === undefined) {
+      return node ? [node] : [];
+    }
+    const hole = attrHole(
+      attribute.arg,
+      attribute.name,
+      attribute.viaField ? 'field' : 'render',
+      attribute.trueDefault
+    );
+    return [{ ...(node ?? { name: attribute.name, value: undefined, omitted: true }), hole }];
+  });
+  const style = cssDeclarations(snippet.cssProperties);
+  // A declaration the story leaves unset goes after the others, after a space once it prints.
+  const declaration = ({
+    name,
+    value,
+    arg,
+  }: ElementSnippet['cssProperties'][number]): string | TemplateHole<HtmlHolePlace> => {
+    const text = cssDeclarations([{ name, value }]) ?? '';
+    return arg === undefined
+      ? text
+      : {
+          kind: 'css',
+          arg,
+          ...(name !== arg && { property: name }),
+          text,
+          ...(text ? {} : { space: ' ' }),
+        };
+  };
+  const set = snippet.cssProperties.filter((property) => cssDeclarations([property]));
+  const unset = snippet.cssProperties.filter(
+    (property): property is typeof property & { arg: string } =>
+      property.arg !== undefined && !cssDeclarations([property])
+  );
+  if (style === undefined) {
+    const properties = unset.map(({ arg, name }) => ({ arg, property: name }));
+    return properties.length === 0
+      ? attributes
+      : [
+          ...attributes,
+          {
+            name: 'style',
+            value: undefined,
+            omitted: true,
+            hole: { kind: 'cssattr', spread: true, properties },
+          },
+        ];
+  }
+  const holeValue: HtmlSnippetTemplate = [
+    ...set.flatMap((property, index) => [...(index > 0 ? [' '] : []), declaration(property)]),
+    ...unset.map(declaration),
+  ];
+  return [...attributes, { name: 'style', value: style, holeValue }];
 };
 
-export function printAttribute({
-  name,
-  value,
-  viaField,
-}: ElementSnippet['attributes'][number]): string | undefined {
-  if (value === true) {
-    return name;
-  }
-  if (value === '') {
-    return viaField ? `${name}=""` : undefined;
-  }
-  if (value === false || value === null || value === undefined) {
-    return undefined;
-  }
-  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return `${name}="${escapeAttribute(text)}"`;
-}
-
-const printCssProperties = (properties: ElementSnippet['cssProperties']): string | undefined => {
-  const declarations = properties
-    .filter(({ value }) => value !== null && value !== undefined && value !== '')
-    .map(({ name, value }) => `${name}: ${String(value)};`);
-  return declarations.length === 0 ? undefined : declarations.join(' ');
-};
+// Each property as a `.name=${…}` binding, and each listener as an `@event=${…}` one. The template
+// has a hole for each property an arg sets.
+const litBindings = (snippet: ElementSnippet): HtmlAttribute[] => [
+  ...snippet.properties.flatMap(({ name, expression, arg }): HtmlAttribute[] => {
+    const node: HtmlAttribute =
+      expression === undefined
+        ? { name: `.${name}`, value: undefined, omitted: true }
+        : { name: `.${name}`, value: undefined, expression };
+    if (arg === undefined) {
+      return expression === undefined ? [] : [node];
+    }
+    return [{ ...node, hole: { kind: 'prop', arg, ...(name !== arg && { name }) } }];
+  }),
+  ...uniqueListenersByEvent(snippet.listeners.filter(({ tag }) => tag === snippet.tag)).map(
+    ({ event, handler }): HtmlAttribute => ({
+      name: `@${event}`,
+      value: undefined,
+      expression: handler,
+    })
+  ),
+];
 
 const attributeNode = ({
   name,
   value,
+  expression,
+  expressionName,
   viaField,
 }: ElementSnippet['attributes'][number]): HtmlAttribute | undefined => {
-  if (value === true) {
-    return { name, value: undefined };
+  if (expression !== undefined) {
+    return { name: expressionName ?? name, value: undefined, expression };
   }
-  if (value === '') {
-    return viaField ? { name, value: '' } : undefined;
-  }
-  if (value === false || value === null || value === undefined) {
-    return undefined;
-  }
-  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return { name, value: text };
+  const text = attributeText(value, viaField);
+  return text === undefined ? undefined : { name, value: text === true ? undefined : text };
 };
 
-const hasSlotContent = ({ html }: ElementSnippet['slots'][number]): boolean =>
-  html !== null && html !== undefined && html !== '';
-
+// The template has a hole for the html of each slot an arg sets.
 const slotNodes = (slots: ElementSnippet['slots']): HtmlNode[] => {
-  const contentSlots = slots.filter(hasSlotContent);
-  return contentSlots.flatMap(({ name, html }, index) => [
-    ...(index === 0 ? [] : [slotSeparatorNode()]),
-    ...nodesForSlot(name, String(html)),
-  ]);
+  let content = 0;
+  return slots.flatMap((slot): HtmlNode[] => {
+    const { expression } = slot;
+    const html = expression === undefined ? slotText(slot.html) : '';
+    const separator =
+      (html !== '' || expression !== undefined) && content++ > 0 ? [slotSeparatorNode()] : [];
+    const nodes =
+      expression !== undefined
+        ? expressionForSlot(slot.name, expression)
+        : html !== ''
+          ? nodesForSlot(slot.name, html)
+          : [];
+    return slot.arg === undefined
+      ? [...separator, ...nodes]
+      : [
+          ...separator,
+          {
+            hole: { kind: 'slot', arg: slot.arg, name: slot.name },
+            kind: 'hole',
+            nodes,
+          },
+        ];
+  });
 };
 
 const slotSeparatorNode = (): HtmlNode => ({ kind: 'text', text: '\n' });
 
-const nodesForSlot = (name: string, content: string): HtmlNode[] => {
-  const nodes = parseHtml(content);
-  if (name === 'default') {
-    return nodes;
-  }
-  const [only] = nodes;
-  if (
-    nodes.length === 1 &&
-    only?.kind === 'element' &&
-    !only.selfClosing &&
-    !hasSlotAttribute(only)
-  ) {
-    only.attributes.push({ name: 'slot', value: name });
-    return nodes;
-  }
-  return [
-    {
-      attributes: [{ name: 'slot', value: name }],
-      children: nodes,
-      closed: true,
-      kind: 'element',
-      name: 'span',
-      selfClosing: false,
-    },
-  ];
+// Storybook's render parses a slot arg as html, so the snippet does too. A named slot's expression
+// takes its `slot` attribute on a `<span>` around it.
+const expressionForSlot = (name: string, code: string): HtmlNode[] => {
+  const node: HtmlNode = { code: `unsafeHTML(${code})`, kind: 'expression' };
+  return name === 'default'
+    ? [node]
+    : [
+        {
+          attributes: [{ name: 'slot', value: name }],
+          children: [node],
+          closed: true,
+          kind: 'element',
+          name: 'span',
+          selfClosing: false,
+        },
+      ];
 };
 
-const hasSlotAttribute = (node: Extract<HtmlNode, { kind: 'element' }>): boolean =>
-  node.attributes.some((attribute) => attribute.name === 'slot');
-
-const escapeScriptString = (value: string): string =>
-  value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\x3C');
-
-const sanitizeScriptHandler = (value: string): string =>
-  value
-    .replace(/<!--/g, '<\\!--')
-    .replace(/<script/gi, '<\\script')
-    .replace(/<\/script/gi, '<\\/script');
+const nodesForSlot = (name: string, content: string): HtmlNode[] =>
+  parseHtml(slottedHtml(name, content));

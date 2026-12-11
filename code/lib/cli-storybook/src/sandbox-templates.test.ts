@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  allTemplates,
   baseTemplates,
+  daily,
   docgenServerTemplates,
   enablesDocgenServer,
+  normal,
   type Template,
+  type TemplateKey,
 } from './sandbox-templates.ts';
 
 describe('docgenServerTemplates', () => {
@@ -14,6 +18,8 @@ describe('docgenServerTemplates', () => {
       'svelte-vite/default-ts',
       'angular-vite/default-ts',
       'lit-vite/default-ts',
+      'react-vite/typescript-7-ts',
+      'angular-vite/typescript-7-ts',
     ]);
   });
 
@@ -60,6 +66,16 @@ describe('docgenServerTemplates', () => {
   });
 });
 
+describe('Vue prerelease sandbox', () => {
+  it('exempts the Vue runtime but keeps docgen behind the age gate', () => {
+    const exemptions = baseTemplates['vue3-vite/prerelease-ts'].minAgeGateExemptions;
+    expect(exemptions).toContain('vue');
+    expect(exemptions).not.toContain('@vue/*');
+    expect(exemptions).not.toContain('vue-component-meta');
+    expect(exemptions).not.toContain('@volar/*');
+  });
+});
+
 describe('React prerelease sandboxes', () => {
   it('pins React and React DOM to canary and types to latest', () => {
     const vite = baseTemplates['react-vite/prerelease-ts'];
@@ -67,7 +83,12 @@ describe('React prerelease sandboxes', () => {
 
     expect(vite.modifications).toMatchObject({
       extraDependencies: ['react@canary', 'react-dom@canary'],
-      extraDevDependencies: ['prop-types', '@types/react@latest', '@types/react-dom@latest'],
+      extraDevDependencies: [
+        'prop-types',
+        '@types/react@latest',
+        '@types/react-dom@latest',
+        'typescript@^6',
+      ],
       resolutions: {
         '@types/react': 'npm:@types/react@latest',
         '@types/react-dom': 'npm:@types/react-dom@latest',
@@ -88,5 +109,66 @@ describe('React prerelease sandboxes', () => {
       },
     });
     expect(webpack.minAgeGateExemptions).toEqual(['react', 'react-dom', 'scheduler']);
+  });
+});
+
+describe('React bench sandboxes', () => {
+  it('pin typescript to ^6 (their modifications replace the base template)', () => {
+    for (const key of [
+      'bench/react-vite-default-ts',
+      'bench/react-vite-default-ts-nodocs',
+      'bench/react-vite-default-ts-test-build',
+    ] as const) {
+      expect(allTemplates[key].modifications).toMatchObject({
+        extraDevDependencies: ['typescript@^6'],
+      });
+    }
+  });
+});
+
+describe('TypeScript 7.1 sandboxes', () => {
+  const keys = ['react-vite/typescript-7-ts', 'angular-vite/typescript-7-ts'] as const;
+
+  it('run daily only, without Chromatic', () => {
+    for (const key of keys) {
+      expect(daily).toContain(key);
+      expect(normal).not.toContain(key);
+      expect(allTemplates[key].skipTasks).toContain('chromatic');
+    }
+  });
+
+  it('install TypeScript 7.1 as typescript for React', () => {
+    expect(allTemplates['react-vite/typescript-7-ts'].modifications).toMatchObject({
+      extraDevDependencies: expect.arrayContaining(['typescript@7.1.0-beta']),
+      mainConfig: { features: { componentsManifest: true, docgenServer: true } },
+    });
+  });
+
+  it('install TypeScript 7.1 beside TypeScript 6 for Angular, and read types with it', () => {
+    expect(allTemplates['angular-vite/typescript-7-ts'].modifications).toMatchObject({
+      extraDependencies: expect.arrayContaining([
+        'typescript@^6',
+        '@typescript/native@npm:typescript@7.1.0-beta',
+      ]),
+      mainConfig: {
+        features: { componentsManifest: true, docgenServer: true },
+        typescript: { docgenSpecifier: '@typescript/native' },
+      },
+    });
+  });
+});
+
+describe('docgenBaselinesFrom', () => {
+  it('names a docgen server template that records its own baselines', () => {
+    const withServer = docgenServerTemplates();
+    for (const [key, template] of Object.entries(allTemplates)) {
+      const source = template.docgenBaselinesFrom;
+      if (!source) {
+        continue;
+      }
+      expect(withServer, key).toContain(key);
+      expect(withServer, key).toContain(source);
+      expect(allTemplates[source as TemplateKey].docgenBaselinesFrom, key).toBeUndefined();
+    }
   });
 });

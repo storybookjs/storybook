@@ -8,12 +8,16 @@
  *
  * The renderer preset contributes the descriptor that points here.
  */
-import { createLazyDocgenMiddleware } from 'storybook/internal/common';
+import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
+
+export interface VueDocgenOptions {
+  tsconfig?: string;
+}
 
 /**
  * Builds the Vue docgen middleware. Owns one {@link VueComponentMetaManager} for the worker's
@@ -22,12 +26,14 @@ import { VueComponentMetaManager } from './component-docgen/component-meta/vue-p
  * manager is created lazily on the first eligible request and memoized; when it cannot be created
  * the middleware passes through to the rest of the chain.
  */
-export const createDocgenProvider = (): DocgenMiddleware =>
+export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
-        const typescript = await import('typescript');
-        const manager = new VueComponentMetaManager(typescript.default ?? typescript);
+        const manager = new VueComponentMetaManager(
+          await loadTypeScriptCompilerApi(() => import('typescript')),
+          tsconfig
+        );
         manager.startWatching();
         return manager;
       } catch (error) {
@@ -39,6 +45,7 @@ export const createDocgenProvider = (): DocgenMiddleware =>
         return undefined;
       }
     },
+    extractBasic: (input) => buildBasicDocgen(input),
     extract: async (manager, input) => {
       const ours = await buildDocgenPayload(input, {
         getChecker: (componentPath) => manager.getCheckerForFile(componentPath),

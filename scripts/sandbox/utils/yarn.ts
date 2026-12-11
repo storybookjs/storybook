@@ -9,10 +9,7 @@ import { BEFORE_SANDBOX_NPM_MIN_VERSION, ROOT_DIRECTORY } from '../../utils/cons
 export { BEFORE_SANDBOX_NPM_MIN_VERSION };
 import { runCommand } from '../generate.ts';
 
-export {
-  LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
-  preapproveLocallyPublishedPackages,
-} from '../../utils/preapprove-local-packages.ts';
+export { preapproveLocallyPublishedPackages } from '../../utils/preapprove-local-packages.ts';
 
 interface SetupYarnOptions {
   cwd: string;
@@ -56,15 +53,16 @@ export async function localizeYarnConfigFiles(baseDir: string, beforeDir: string
 }
 
 /**
- * 7-day age gate for generated sandboxes.
+ * Age gate for generated sandboxes.
  *
- * - Yarn: `BEFORE_SANDBOX_MIN_AGE_GATE` / `BEFORE_SANDBOX_MIN_AGE_MINUTES`
+ * - Yarn: `BEFORE_SANDBOX_MIN_AGE_GATE`
  * - npm scaffold: `BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS` → `NPM_CONFIG_MIN_RELEASE_AGE`
+ *
+ * The Yarn gate is derived from the npm day count so the two cannot drift.
  */
-export const BEFORE_SANDBOX_MIN_AGE_GATE = '7d';
-export const BEFORE_SANDBOX_MIN_AGE_MINUTES = 7 * 24 * 60;
 /** npm `min-release-age` is in days (npm 11.10+). */
-export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 7;
+export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 3;
+export const BEFORE_SANDBOX_MIN_AGE_GATE = `${BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS}d`;
 export async function ensureNpmSupportsMinReleaseAge() {
   const { stdout } = await runCommand('npm --version', { cwd: process.cwd() });
   const version = String(stdout).trim();
@@ -116,7 +114,8 @@ interface RefreshLockfileOptions {
  *    legacy `yarn.lock`, `pnpm-lock.yaml`).
  * 2. Pin Yarn 4 via the `package.json` `packageManager` field so corepack
  *    resolves it deterministically (no network `yarn set version`).
- * 3. Set `npmMinimalAgeGate` to 7 days so resolution skips quarantined versions,
+ * 3. Set `npmMinimalAgeGate` to the `BEFORE_SANDBOX_MIN_AGE_GATE` duration so
+ *    resolution skips quarantined versions,
  *    plus any per-template `npmPreapprovedPackages` allowlist.
  * 4. Run `yarn install --mode=update-lockfile`, narrowing only the ranges that
  *    the gate leaves with no installable version (see `narrowQuarantinedRanges`).
@@ -175,7 +174,7 @@ export async function refreshBeforeStorybookLockfile({
   // named allowlist rather than switching it off, so a compromised release of
   // anything they do not explicitly track is still quarantined.
   await runCommand(
-    `yarn config set npmMinimalAgeGate ${BEFORE_SANDBOX_MIN_AGE_MINUTES}`,
+    `yarn config set npmMinimalAgeGate ${BEFORE_SANDBOX_MIN_AGE_GATE}`,
     { cwd, env },
     debug
   );
@@ -222,7 +221,7 @@ function narrowingDescriptor(name: string, range: string | undefined): string {
   // newer canaries without also admitting stable.
   if (semver.prerelease(floor)) {
     throw new Error(
-      `${name}@${range} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate, and narrowing a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
+      `${name}@${range} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate, and narrowing a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
     );
   }
 
@@ -309,7 +308,7 @@ async function narrowQuarantinedRanges({
       const transitive = fresh.filter((_, i) => ranges[i] === undefined);
       if (transitive.length) {
         throw new Error(
-          `${transitive.join(', ')} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate but is not a direct dependency, so only its parent can move off it. This usually clears once it passes the gate. To unblock sooner, add it to the template's minAgeGateExemptions if it is trusted.`,
+          `${transitive.join(', ')} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate but is not a direct dependency, so only its parent can move off it. This usually clears once it passes the gate. To unblock sooner, add it to the template's minAgeGateExemptions if it is trusted.`,
           { cause: error }
         );
       }
@@ -321,7 +320,7 @@ async function narrowQuarantinedRanges({
 
   if (!resolved) {
     throw new Error(
-      `Still hitting the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate after ${MAX_NARROWING_ROUNDS} rounds of narrowing (${quarantined.join(', ')}).`
+      `Still hitting the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate after ${MAX_NARROWING_ROUNDS} rounds of narrowing (${quarantined.join(', ')}).`
     );
   }
 
@@ -330,7 +329,7 @@ async function narrowQuarantinedRanges({
   }
 
   console.warn(
-    `⚠️ narrowed ${descriptors.length} range(s) with no release older than the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate: ${descriptors.join(', ')}`
+    `⚠️ narrowed ${descriptors.length} range(s) with no release older than the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate: ${descriptors.join(', ')}`
   );
 
   // So the committed lockfile is always the product of a plain `yarn install`.

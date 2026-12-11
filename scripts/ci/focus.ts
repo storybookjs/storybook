@@ -1,24 +1,27 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-
-import { join } from 'pathe';
+import { join } from 'node:path';
 
 import {
   allTemplates,
   daily,
+  docgenServerTemplates,
   type TemplateKey,
 } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { isGlobalInput, isTestFixture } from './global-inputs.ts';
 import {
+  agentTooling,
   build_linux,
   defineAffectedCheck,
   defineAffectedLintAndFormat,
   defineAffectedUnitTests,
+  defineAffectedUnitTests_windows,
   internalStorybookBuildE2e,
   internalStorybookE2e,
   storybookChromatic,
   testsStories_linux,
   testsUnit_linux,
+  testUnit_windows,
 } from './common-jobs.ts';
 import { defineEmptyInitFeatures, defineEmptyInitFlow } from './init-empty.ts';
 import { defineSandboxFlow, sandboxesNoOpJob } from './sandboxes.ts';
@@ -110,16 +113,55 @@ export function selectFocusSandboxes(changedFiles: readonly string[]): TemplateK
   return [DEFAULT_FOCUS_SANDBOX];
 }
 
-/** Select the other templates that run Chromatic and load a changed package. */
+/** Every sandbox that runs Chromatic links the core and addon template stories. */
+const isSharedTemplateFile = (file: string) => /^code\/(core|addons\/[^/]+)\/template\//.test(file);
+
+/** Select the other templates that run Chromatic and load a changed package or shared story. */
 export function selectChromaticSiblings(
   focused: readonly TemplateKey[],
   changedFiles: readonly string[]
 ): TemplateKey[] {
+  const sharedTemplateChanged = changedFiles.some(isSharedTemplateFile);
+
   return FOCUS_TEMPLATES.filter(
     (sibling) =>
       !focused.includes(sibling) &&
       !allTemplates[sibling].skipTasks?.includes('chromatic') &&
-      isChanged(Object.values(templateDirs(sibling)).flat(), changedFiles)
+      (sharedTemplateChanged ||
+        isChanged(Object.values(templateDirs(sibling)).flat(), changedFiles))
+  );
+}
+
+const DOCGEN_SHARED_PATHS = [
+  'code/core/src/component-meta/',
+  'code/core/src/csf-tools/',
+  'code/core/src/docs-tools/argTypes/',
+  'code/core/src/common/utils/component-id.ts',
+  'code/core/src/common/utils/component-path-from-story.ts',
+  'code/core/src/common/utils/resolve-meta-component.ts',
+  'code/core/src/common/utils/select-component-entry.ts',
+  'code/core/src/common/utils/subcomponents.ts',
+  'code/core/src/shared/open-service/',
+  'code/lib/docgen-harness/src/sandbox-baselines/',
+];
+
+/**
+ * Select the docgen server templates whose baselines the diff can move and that no other focus job
+ * creates. A sandbox verifies its docgen baselines when it is created, and the only React one is an
+ * internal template, which neither the focused nor the sibling selection ever picks.
+ */
+export function selectDocgenBaselineSandboxes(
+  created: readonly TemplateKey[],
+  changedFiles: readonly string[]
+): TemplateKey[] {
+  const sharedDocgenChanged = isChanged(DOCGEN_SHARED_PATHS, changedFiles);
+
+  return docgenServerTemplates().filter(
+    (key) =>
+      daily.includes(key) &&
+      !key.includes('prerelease') &&
+      !created.includes(key) &&
+      (sharedDocgenChanged || isChanged(Object.values(templateDirs(key)).flat(), changedFiles))
   );
 }
 
@@ -150,7 +192,10 @@ const portableStoryTest = (directory: string, sourcePaths: readonly string[]) =>
 });
 
 /** Jobs a focused run adds when the diff touches one of their paths or any global input. */
-export const PATH_TRIGGERED_JOBS: readonly { job: JobOrNoOpJob; paths: readonly string[] }[] = [
+export const PATH_TRIGGERED_JOBS: readonly {
+  job: JobOrNoOpJob;
+  paths: readonly string[];
+}[] = [
   { job: defineEmptyInitFlow('react-vite-ts'), paths: INIT_PATHS },
   {
     job: defineEmptyInitFeatures(),
@@ -162,18 +207,54 @@ export const PATH_TRIGGERED_JOBS: readonly { job: JobOrNoOpJob; paths: readonly 
   portableStoryTest('nextjs', ['code/frameworks/nextjs/']),
   {
     job: defineMcpTestStorybook(),
-    paths: ['code/addons/mcp/', 'code/lib/mcp/', 'test-storybooks/mcp/'],
+    // Its e2e tests also cover the test-run tool of addon-vitest, with a real Vitest.
+    paths: ['code/addons/mcp/', 'code/lib/mcp/', 'code/addons/vitest/', 'test-storybooks/mcp/'],
+  },
+  {
+    job: agentTooling,
+    // Outside its own directories the agent tooling depends on the type checker that `scripts/eval`
+    // runs, and on the files the three projects load from the rest of the repository.
+    paths: [
+      'agent-eval/',
+      'ecosystem-qa/',
+      'scripts/eval/',
+      'scripts/check/',
+      'scripts/utils/',
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      '.github/workflows/ecosystem-qa.yml',
+      'code/vitest.helpers.ts',
+      'code/core/src/cli/agentInstructions.ts',
+      'code/core/src/cli/skills/',
+      'code/core/src/cli/tools/',
+      'code/core/src/core-server/utils/ghost-stories/',
+      'code/core/src/shared/utils/ai-prompts.ts',
+    ],
   },
   { job: internalStorybookE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: internalStorybookBuildE2e, paths: INTERNAL_STORYBOOK_PATHS },
   { job: testsStories_linux, paths: INTERNAL_STORYBOOK_PATHS },
-  { job: storybookChromatic, paths: INTERNAL_STORYBOOK_PATHS },
 ];
 
+const touches = (changedFiles: readonly string[], paths: readonly string[]) =>
+  changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)));
+
 export const selectPathTriggeredJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
-  PATH_TRIGGERED_JOBS.filter(({ paths }) =>
-    changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)))
-  ).map(({ job }) => job);
+  PATH_TRIGGERED_JOBS.filter(({ paths }) => touches(changedFiles, paths)).map(({ job }) => job);
+
+const runsFullUnitSuite = (changedFiles: readonly string[]) =>
+  changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file));
+
+// A diff runs unit tests on Windows only when it touches code that has them.
+const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
+
+const selectWindowsJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
+  touches(changedFiles, WINDOWS_TEST_PATHS)
+    ? [
+        runsFullUnitSuite(changedFiles)
+          ? testUnit_windows
+          : defineAffectedUnitTests_windows(changedFiles),
+      ]
+    : [];
 
 export function getChangedFiles(baseRef: string): string[] {
   return execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--'], {
@@ -186,18 +267,25 @@ export function getChangedFiles(baseRef: string): string[] {
 /** Select the jobs a diff can affect. */
 export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
   const focused = selectFocusSandboxes(changedFiles);
-  const siblings = selectChromaticSiblings(focused, changedFiles).map(defineSandboxFlow);
+  const siblingKeys = selectChromaticSiblings(focused, changedFiles);
+  const siblings = siblingKeys.map(defineSandboxFlow);
+  const docgenSandboxes = selectDocgenBaselineSandboxes(
+    [...focused, ...siblingKeys],
+    changedFiles
+  ).map(defineSandboxFlow);
 
   return [
     build_linux,
     defineAffectedCheck(changedFiles),
-    changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file))
-      ? testsUnit_linux
-      : defineAffectedUnitTests(changedFiles),
+    runsFullUnitSuite(changedFiles) ? testsUnit_linux : defineAffectedUnitTests(changedFiles),
+    ...selectWindowsJobs(changedFiles),
     defineAffectedLintAndFormat(changedFiles),
+    // The internal Storybook loads stories from across `code`, and TurboSnap snapshots only those the diff affects.
+    storybookChromatic,
     ...selectPathTriggeredJobs(changedFiles),
     sandboxesNoOpJob,
     ...focused.flatMap((template) => defineSandboxFlow(template).jobs),
     ...siblings.flatMap(({ createJob, chromaticJob }) => [createJob, chromaticJob]),
+    ...docgenSandboxes.map(({ createJob }) => createJob),
   ];
 }

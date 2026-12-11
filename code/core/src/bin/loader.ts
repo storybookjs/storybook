@@ -137,6 +137,14 @@ export function addExtensionsToRelativeImports(source: string, filePath: string)
 }
 
 export const load: LoadHookSync = (url, context, nextLoad) => {
+  // In-thread `module.registerHooks()` hooks also run for `require()`, which `module.register()`
+  // hooks never see. Leave `require()` to Node, so a CommonJS `.ts` file loads the same with both.
+  // Checked on `import` rather than `require`, because a user's `--conditions=require` adds
+  // `require` to every request.
+  if (context.conditions && !context.conditions.includes('import')) {
+    return nextLoad(url, context);
+  }
+
   // Strip any query string (e.g. the cache-busting `?<timestamp>` importModule appends for
   // skipCache) before checking the extension, otherwise a cache-busted URL like
   // `file:///main.ts?123` no longer ends with `.ts` and silently skips the esbuild transform below.

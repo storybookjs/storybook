@@ -4,19 +4,21 @@ import { extractMockCalls, findMockRedirect } from 'storybook/internal/mocking-u
 import type { Options, PreviewAnnotation, StoryIndex } from 'storybook/internal/types';
 
 import { resolve } from 'pathe';
-import { type Plugin } from 'vite';
+import { isDynamicPattern } from 'tinyglobby';
+import { type Plugin, version } from 'vite';
 
 import { processPreviewAnnotation } from '../utils/process-preview-annotation.ts';
 import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
 
-/**
- * Escapes special glob characters in a file path so Vite's dep optimizer treats it as a literal
- * path rather than a glob pattern. This is necessary for paths containing characters like `(` and
- * `)` (e.g. Next.js route group directories such as `src/(group)/...`) which would otherwise be
- * interpreted as extglob patterns by fast-glob.
- */
-export function escapeGlobPath(filePath: string): string {
-  return filePath.replace(/[()[\]{}!*?|+@]/g, '\\$&');
+// Vite 7+ always globs entries; Vite 6 resolves them literally, backslashes included, unless one
+// of them is a glob.
+export function escapeGlobPath(
+  filePath: string,
+  viteMajor = Number(version.split('.')[0])
+): string {
+  return viteMajor >= 7 || isDynamicPattern(filePath)
+    ? filePath.replace(/[()[\]{}!*?|+@]/g, '\\$&')
+    : filePath;
 }
 
 /** Converts extracted sb.mock calls into optimizeDeps include entries for manual **mocks** files. */
@@ -28,7 +30,7 @@ export function getMockRedirectIncludeEntries(
       mockCalls
         .map((mockCall) => mockCall.redirectPath)
         .filter((redirectPath): redirectPath is string => redirectPath !== null)
-        .map(escapeGlobPath)
+        .map((redirectPath) => escapeGlobPath(redirectPath))
     )
   );
 }
@@ -80,15 +82,14 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
           // Story files + preview annotation files as entry points for the dep optimizer.
           // Vite will crawl these to discover all transitive CJS dependencies that need
           // pre-bundling, removing the need for a hard-coded include list.
-          // Paths are escaped so that special glob characters (e.g. parentheses in Next.js route
-          // group directories) are treated as literal characters, not glob syntax.
+          // Paths are escaped only where Vite would read them as globs (see escapeGlobPath).
           entries: [
             ...(typeof config.optimizeDeps?.entries === 'string'
               ? [config.optimizeDeps.entries]
               : (config.optimizeDeps?.entries ?? [])),
             ...mockRedirectIncludeEntries,
-            ...getUniqueImportPaths(index).map(escapeGlobPath),
-            ...previewAnnotationEntries.map(escapeGlobPath),
+            ...getUniqueImportPaths(index).map((path) => escapeGlobPath(path)),
+            ...previewAnnotationEntries.map((path) => escapeGlobPath(path)),
           ],
           // Extra deps explicitly included by Storybook presets (e.g. framework-specific packages).
           include: [...extraOptimizeDeps, ...(config.optimizeDeps?.include ?? [])],

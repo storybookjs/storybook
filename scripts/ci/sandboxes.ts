@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 import { join } from 'path';
 
@@ -22,8 +22,32 @@ import { defineJob, defineNoOpJob, isWorkflowOrAbove } from './utils/types.ts';
 
 const DOCGEN_HARNESS_DIR = 'code/lib/docgen-harness';
 
-/** The Chromatic job runs the CLI through npx, so it needs none of the repository's node_modules. */
-const CHROMATIC_VERSION: string = createRequire(import.meta.url)('chromatic/package.json').version;
+/**
+ * The Chromatic job runs the CLI through npx, so it needs none of the repository's node_modules.
+ * The version is read from the lockfile because this generator runs before anything is installed.
+ */
+const CHROMATIC_VERSION = getLockedVersion('chromatic');
+
+function getLockedVersion(name: string) {
+  const root = join(import.meta.dirname, '../..');
+  const range: string = JSON.parse(readFileSync(join(root, 'scripts/package.json'), 'utf8'))
+    .dependencies[name];
+  const descriptor = `${name}@npm:${range}`;
+  const entry = readFileSync(join(root, 'yarn.lock'), 'utf8')
+    .split('\n\n')
+    .find((block) =>
+      block
+        .split('\n')[0]
+        .replace(/^"|":$/g, '')
+        .split(', ')
+        .includes(descriptor)
+    );
+  const version = entry?.match(/^ {2}version: (.+)$/m)?.[1];
+  if (!version) {
+    throw new Error(`No yarn.lock entry for ${descriptor}`);
+  }
+  return version;
+}
 
 /**
  * Verifies the committed docgen baselines against the sandbox that was just built.
@@ -134,7 +158,7 @@ function defineSandboxJob_dev({
                   },
                   command: [
                     'TEST_FILES=$(circleci tests glob "code/e2e-sandbox/*.{test,spec}.{ts,js,mjs}")',
-                    `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests-dev --template ${template} --no-link -s e2e-tests-dev --junit" --verbose --index=0 --total=1`,
+                    `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests-dev --template ${template} --no-link -s task --junit" --index=0 --total=1`,
                   ].join('\n'),
                 },
               },
@@ -150,7 +174,6 @@ function defineSandboxJob_dev({
                 run: {
                   name: 'Run storybook smoke test',
                   working_directory: 'code',
-                  background: true,
                   command: `yarn task smoke-test --template ${template} --no-link -s dev`,
                 },
               },
@@ -356,7 +379,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
             },
             command: [
               `TEST_FILES=$(circleci tests glob "code/e2e-sandbox/*.{test,spec}.{ts,js,mjs}")`,
-              `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests --template ${key} --no-link -s e2e-tests --junit" --verbose --index=0 --total=1`,
+              `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests --template ${key} --no-link -s e2e-tests --junit" --index=0 --total=1`,
             ].join('\n'),
           },
         },
@@ -420,16 +443,16 @@ export function defineWindowsSandboxDev(sandbox: ReturnType<typeof defineSandbox
           run: {
             name: 'Run storybook',
             background: true,
-            working_directory: `${WINDOWS_ROOT_DIR}\\${SANDBOX_DIR}\\${sandbox.path}`,
-            command: 'yarn storybook --port 8001',
+            working_directory: 'code',
+            command: `yarn task dev --template ${sandbox.name} --no-link -s dev`,
           },
         },
-        server.wait(['8001']),
+        server.wait(['6006']),
         {
           run: {
             name: 'Running E2E Tests',
             working_directory: 'code',
-            command: `yarn task e2e-tests-dev --template ${sandbox.name} --no-link -s e2e-tests-dev --junit`,
+            command: `yarn task e2e-tests-dev --template ${sandbox.name} --no-link -s task --junit`,
           },
         },
         testResults.persist(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}\\test-results`),
@@ -506,8 +529,6 @@ const getListOfSandboxes = (workflow: Workflow) => {
   switch (workflow) {
     case 'normal':
       return sandboxTemplates.normal;
-    case 'merged':
-      return sandboxTemplates.merged;
     case 'daily':
       return sandboxTemplates.daily;
     default:

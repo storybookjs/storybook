@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { Tag } from 'storybook/internal/preview-api';
+import { Tag } from 'storybook/internal/preview-api/portable';
 
 import { configure } from 'storybook/test';
 

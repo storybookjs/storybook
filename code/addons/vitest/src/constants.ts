@@ -18,6 +18,12 @@ export const DOCUMENTATION_FATAL_ERROR_LINK = `${DOCUMENTATION_LINK}#what-happen
 
 export const COVERAGE_DIRECTORY = 'coverage';
 
+/** The size of a story's frame in a test when the story selects no viewport. */
+export const DEFAULT_VIEWPORT_DIMENSIONS = {
+  width: 1200,
+  height: 900,
+};
+
 export const storeOptions = {
   id: ADDON_ID,
   initialState: {

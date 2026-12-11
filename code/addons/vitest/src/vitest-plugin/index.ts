@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'vitest/config';
@@ -45,6 +46,7 @@ import { version as addonVersion } from '../../package.json';
 // Shared plugins from builder-vite (relative import to prebundle without adding a package dependency)
 import { withoutVitePlugins } from '../../../../builders/builder-vite/src/utils/without-vite-plugins.ts';
 import {
+  DEFAULT_VIEWPORT_DIMENSIONS,
   STORYBOOK_CORE_GHOST_STORIES_PROVIDE_KEY,
   STORYBOOK_CORE_RENDER_ANALYSIS_PROVIDE_KEY,
   STORYBOOK_TEST_FEATURES_PROVIDE_KEY,
@@ -56,6 +58,23 @@ import { isStorybookInternalFrame } from './stack-frames.ts';
 import { getIncompatibleStorybookMessage } from './version-check.ts';
 
 const WORKING_DIR = process.cwd();
+
+/** How many test files `vitest run` runs in parallel in browser mode when nothing is configured. */
+const getRunModeMaxWorkers = () => Math.max(Math.min(12, availableParallelism() - 1), 1);
+
+type MaxWorkersConfig = { maxWorkers?: number; providedOptions?: { maxWorkers?: boolean } };
+
+/**
+ * Whether the project's `maxWorkers` is the user's choice. Vitest 5 always resolves a number and
+ * records what the user provided; Vitest 4 leaves the option unset.
+ */
+const hasUserMaxWorkers = (context: {
+  vitest: { config: MaxWorkersConfig };
+  project: { config: MaxWorkersConfig };
+}) =>
+  [context.project.config, context.vitest.config].some((config) =>
+    config.providedOptions ? !!config.providedOptions.maxWorkers : !!config.maxWorkers
+  );
 
 const defaultOptions = {
   storybookScript: undefined,
@@ -104,22 +123,48 @@ const getStoryGlobsAndFiles = async (
   };
 };
 
+const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
+
 /**
- * Plugin to stub MDX imports during testing This prevents the need to process MDX files in the test
- * environment
+ * Keeps docs out of story tests: MDX files become empty modules, and `@storybook/addon-docs` becomes
+ * its preview annotations alone.
+ *
+ * The package entry exports `DocsRenderer` next to the `addonDocs()` preview addon, so a preview
+ * written with `definePreview({ addons: [addonDocs()] })` would otherwise load every docs block
+ * into the frame of each story file, where no docs render.
  */
-const mdxStubPlugin: Plugin = {
-  name: 'storybook:stub-mdx-plugin',
+const docsStubPlugin: Plugin = {
+  name: 'storybook:stub-docs-plugin',
   enforce: 'pre',
-  resolveId(id) {
+  resolveId(id, importer) {
     if (id.endsWith('.mdx')) {
       return id;
+    }
+    // A package that imports the entry needs the real one: `@storybook/angular` extends
+    // `DocsRenderer`.
+    if (id === '@storybook/addon-docs' && !importer?.includes('node_modules')) {
+      return ADDON_DOCS_STUB_ID;
     }
     return null;
   },
   load(id) {
     if (id.endsWith('.mdx')) {
       return `export default {};`;
+    }
+    if (id === ADDON_DOCS_STUB_ID) {
+      return dedent`
+        import { definePreviewAddon } from 'storybook/internal/csf';
+        import * as addonAnnotations from '@storybook/addon-docs/preview';
+
+        export default () => definePreviewAddon(addonAnnotations);
+
+        export class DocsRenderer {
+          render() {
+            throw new Error('Docs do not render in story tests, set disableAddonDocs: false in storybookTest() to render them.');
+          }
+          unmount() {}
+        }
+      `;
     }
     return null;
   },
@@ -287,7 +332,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   ];
 
   if (finalOptions.disableAddonDocs) {
-    plugins.push(mdxStubPlugin);
+    plugins.push(docsStubPlugin);
   }
 
   let agent: ReturnType<typeof detectAgent> | undefined;
@@ -434,6 +479,10 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           ],
 
           browser: {
+            // A story without a viewport runs at this size, so the frame of every story file starts
+            // at it. Otherwise each file starts at Vitest's default and has to be resized first.
+            viewport: DEFAULT_VIEWPORT_DIMENSIONS,
+
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
             ...(nonMutableInputConfig.test?.browser &&
             nonMutableInputConfig.test.browser.screenshotFailures === undefined
@@ -508,6 +557,14 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       context.vitest.config.coverage.exclude.push('storybook-static');
 
       const isBrowserModeEnabled = context.project.config.browser?.enabled === true;
+
+      // Storybook has to start Vitest in watch mode, and in watch mode Vitest runs half as many
+      // test files in parallel as `vitest run` does (one instead of three on four cores, with
+      // Vitest 4). A run that Storybook starts is a batch like `vitest run`, so it gets the same
+      // parallelism.
+      if (isVitestStorybook && context.vitest.config.watch && !hasUserMaxWorkers(context)) {
+        context.project.config.maxWorkers = getRunModeMaxWorkers();
+      }
 
       if (isBrowserModeEnabled) {
         const browserSetupFile = fileURLToPath(

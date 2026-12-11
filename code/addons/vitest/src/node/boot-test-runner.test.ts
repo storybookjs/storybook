@@ -160,6 +160,39 @@ describe('bootTestRunner', () => {
     await promise;
   });
 
+  it('tells the test runner process when the host is one-shot', async () => {
+    const promise = runTestRunner({
+      channel: mockChannel,
+      store: mockStore,
+      options: { ...mockOptions, oneShot: true },
+    });
+    await childSpawned();
+    expect(vi.mocked(executeNodeCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          env: expect.objectContaining({ VITEST_STORYBOOK_ONE_SHOT: 'true' }),
+        }),
+      })
+    );
+    message({ type: 'ready' });
+    await promise;
+  });
+
+  it('clears a one-shot mark that a host that stays inherited from its own environment', async () => {
+    const promise = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
+    await childSpawned();
+    expect(vi.mocked(executeNodeCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          extendEnv: true,
+          env: expect.objectContaining({ VITEST_STORYBOOK_ONE_SHOT: undefined }),
+        }),
+      })
+    );
+    message({ type: 'ready' });
+    await promise;
+  });
+
   it('should log stdout and stderr', async () => {
     const promise = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
     await childSpawned();

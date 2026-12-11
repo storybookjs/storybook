@@ -217,6 +217,7 @@ export async function runToolsCommand(
       ...(target.port != null ? { port: target.port } : {}),
       mode: requestedMode,
       clientInfo: CLI_CLIENT_INFO,
+      oneShot: true,
     });
   } catch (error) {
     if (isAttachGateError(error)) {

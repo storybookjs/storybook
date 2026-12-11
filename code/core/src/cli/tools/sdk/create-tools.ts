@@ -60,7 +60,11 @@ type AttachedInProcess = {
 
 /** Injectable dependencies for tests. Not part of the public SDK. */
 export type CreateToolsDeps = {
-  bootstrap?: (target: { cwd?: string; configDir?: string }) => Promise<ToolsRuntime>;
+  bootstrap?: (target: {
+    cwd?: string;
+    configDir?: string;
+    oneShot?: boolean;
+  }) => Promise<ToolsRuntime>;
   attach?: (
     target: { cwd?: string; configDir?: string; port?: number },
     deps?: unknown
@@ -279,6 +283,7 @@ async function createLocalTools(
     runtime = await (deps.bootstrap ?? bootstrapToolsRuntime)({
       cwd,
       configDir: options.configDir,
+      oneShot: options.oneShot,
     });
   } catch (error) {
     throw new ToolsRuntimeError({

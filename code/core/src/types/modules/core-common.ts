@@ -250,6 +250,12 @@ export interface LoadOptions {
    * @default '/'
    */
   basePath?: string;
+  /**
+   * The process that loads this configuration runs one command and exits, as the `storybook tools`
+   * CLI does. A preset can then leave out what only a later command would use, such as watching
+   * files.
+   */
+  oneShot?: boolean;
 }
 
 export interface CLIBaseOptions {

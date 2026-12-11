@@ -34,9 +34,9 @@ Use **AskQuestion** for two questions. Options from `.github/PULL_REQUEST_TEMPLA
 | Question   | Options                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
 | QA label   | `qa:needed`, `qa:skip`                                                                                                   |
-| Type label | `bug`, `maintenance`, `dependencies`, `build`, `cleanup`, `documentation`, `feature request`, `BREAKING CHANGE`, `other` |
+| Type label | `bug`, `maintenance`, `dependencies`, `build`, `cleanup`, `documentation`, `feature request`, `BREAKING CHANGE` |
 
-Verify the available labels with the PR template.
+The valid change types are the `pr-log` configuration in `code/package.json` plus its `skipLabels`. `other` is not among them, and `BREAKING CHANGE` only passes while that branch is on the next major. See [Pull requests](../../guidelines/pull-requests.md).
 
 ### 4. Draft title and body
 

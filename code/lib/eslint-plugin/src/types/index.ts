@@ -5,7 +5,7 @@ import type { CategoryId } from '../utils/constants.ts';
 export interface CompatibleFlatConfig {
   name?: string;
   files?: string[];
-  rules?: object;
+  rules?: Record<string, 'off' | 'warn' | 'error'>;
   plugins?: Record<string, { meta: { name: string } }>;
 }
 

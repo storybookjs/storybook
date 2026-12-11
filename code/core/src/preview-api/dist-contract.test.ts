@@ -26,7 +26,7 @@ const resolveEntry = (specifier: string) => {
 };
 
 const PORTABLE_ENTRY = 'storybook/internal/preview-api/portable';
-const ENTRIES_WITHOUT_PREVIEW_SHELL = [
+const GUARDED_ENTRIES = [
   'storybook/internal/csf',
   'storybook/actions',
   'storybook/actions/decorator',
@@ -129,9 +129,7 @@ function readStaticImportClosure(entry: string) {
 }
 
 it.runIf(process.env.CI)('every entry of this suite is built before it runs', () => {
-  expect(
-    [PORTABLE_ENTRY, ...ENTRIES_WITHOUT_PREVIEW_SHELL].filter((entry) => !isBuilt(entry))
-  ).toEqual([]);
+  expect([PORTABLE_ENTRY, ...GUARDED_ENTRIES].filter((entry) => !isBuilt(entry))).toEqual([]);
 });
 
 describe('the static import closure of storybook/internal/preview-api/portable', () => {
@@ -165,13 +163,49 @@ describe('the preview shell', () => {
     );
   });
 
-  for (const entry of ENTRIES_WITHOUT_PREVIEW_SHELL) {
+  for (const entry of GUARDED_ENTRIES) {
     it.runIf(BUILT && isBuilt(entry))(`is not loaded by ${entry}`, () => {
       const previewShell = readPreviewShell();
 
       expect(
         readStaticImportClosure(entry).bundledModules.filter((module) =>
           previewShell.includes(module)
+        )
+      ).toEqual([]);
+    });
+  }
+});
+
+describe('the channel transports', () => {
+  const CHANNEL_ENTRY = 'storybook/internal/channels/channel';
+  const CHANNEL_BUILT = BUILT && isBuilt(CHANNEL_ENTRY);
+
+  const readChannelTransports = () => {
+    const channel = readStaticImportClosure(CHANNEL_ENTRY).bundledModules;
+    return readStaticImportClosure('storybook/internal/channels').bundledModules.filter(
+      (module) =>
+        (module.startsWith('src/channels/') || module.startsWith('src/shared/universal-store/')) &&
+        !channel.includes(module)
+    );
+  };
+
+  it.runIf(CHANNEL_BUILT)('are what storybook/internal/channels adds to its channel entry', () => {
+    expect(readChannelTransports()).toEqual(
+      expect.arrayContaining([
+        'src/channels/postmessage/index.ts',
+        'src/channels/websocket/index.ts',
+        'src/shared/universal-store/index.ts',
+      ])
+    );
+  });
+
+  for (const entry of GUARDED_ENTRIES) {
+    it.runIf(CHANNEL_BUILT && isBuilt(entry))(`are not loaded by ${entry}`, () => {
+      const channelTransports = readChannelTransports();
+
+      expect(
+        readStaticImportClosure(entry).bundledModules.filter((module) =>
+          channelTransports.includes(module)
         )
       ).toEqual([]);
     });

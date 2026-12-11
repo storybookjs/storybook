@@ -6,15 +6,7 @@ import { PostMessageTransport } from './postmessage/index.ts';
 import type { ChannelTransport, Config } from './types.ts';
 import { SERVER_CHANNEL_PATH, WebsocketTransport } from './websocket/index.ts';
 
-export * from './main.ts';
-export {
-  clearChannel,
-  ensureChannel,
-  getChannel,
-  installNoopChannel,
-  requireChannel,
-  setChannel,
-} from './channel-slot.ts';
+export * from './channel.ts';
 
 export default Channel;
 
@@ -55,11 +47,3 @@ export function createBrowserChannel({ page, extraTransports = [] }: Options): C
 
   return channel;
 }
-
-export type {
-  Listener,
-  ChannelEvent,
-  ChannelTransport,
-  ChannelHandler,
-  ChannelLike,
-} from './types.ts';

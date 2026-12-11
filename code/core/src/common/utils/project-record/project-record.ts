@@ -17,8 +17,10 @@ export type RecordDate = `${number}-${number}-${number}T${number}:${number}:${nu
 /**
  * - `yes`: setup added the feature.
  * - `declined`: the user said no, at a prompt or with a flag.
- * - `not-asked`: setup neither asked nor added the feature.
+ * - `not-asked`: setup knew the feature, but neither asked nor added it, for example in CI.
  * - `unsupported`: setup could not offer the feature for this project at this version.
+ *
+ * A missing decision means that the Storybook that wrote the record did not know the feature.
  */
 export type ProjectRecordAnswer = 'yes' | 'declined' | 'not-asked' | 'unsupported';
 
@@ -38,9 +40,13 @@ export interface ProjectRecord {
   projectVersion?: SemVer;
   /** Written one time by a runtime entry point, when no file existed. Never updated. */
   firstSeen?: {
+    /** The project is set up for this version or an older one. */
     version: SemVer;
     at: RecordDate;
-    /** Date of the first git commit of the config dir, or `at` when git does not track it. */
+    /**
+     * Date of the first git commit of the config dir, or `at` when git does not track it. A date
+     * long before `at` shows a project that existed before `storybook.lock`, not a new one.
+     */
     configSince?: RecordDate;
   };
   /** Keys are open strings. Today they are the feature ids of `init`, such as `docs` or `test`. */
@@ -50,7 +56,10 @@ export interface ProjectRecord {
 
 export type ProjectRecordReadResult =
   | { status: 'missing' }
-  /** `checksumMatch` is false when the file has no checksum, or one that does not match its content. */
+  /**
+   * `checksumMatch` is false when the file has no checksum, or one that does not match its content.
+   * It catches hand edits, not deliberate ones: anyone can compute the checksum.
+   */
   | { status: 'ok'; record: ProjectRecord; checksumMatch: boolean }
   | { status: 'invalid' }
   /** The file exists, but reading it failed, for example with `EACCES`. */

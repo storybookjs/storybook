@@ -12,9 +12,10 @@ import * as find from 'empathic/find';
 import { normalize } from 'pathe';
 import { loadConfigFromFile } from 'vite';
 
+import { corePlugins } from './core-plugins.ts';
 import { storybookConfigPlugin } from './plugins/storybook-config-plugin.ts';
 import type { BuilderOptions } from './types.ts';
-import { commonConfig, resolveVitePublicDir } from './vite-config.ts';
+import { commonConfig, pluginConfig, resolveVitePublicDir } from './vite-config.ts';
 
 vi.mock('node:fs', { spy: true });
 vi.mock('vite', async (importOriginal) => ({
@@ -132,6 +133,18 @@ describe('commonConfig', () => {
       undefined,
       'native'
     );
+  });
+});
+
+describe('pluginConfig', () => {
+  const pluginNames = (plugins: unknown[]) =>
+    plugins.flat(Infinity).map((plugin) => (plugin as { name?: string } | null)?.name);
+
+  it('adds the story files as optimizer entries on top of the plugins shared with Vitest', async () => {
+    const storyEntries = 'storybook:optimize-story-deps-plugin';
+
+    expect(pluginNames(await pluginConfig(dummyOptions))).toContain(storyEntries);
+    expect(pluginNames(await corePlugins(dummyOptions))).not.toContain(storyEntries);
   });
 });
 

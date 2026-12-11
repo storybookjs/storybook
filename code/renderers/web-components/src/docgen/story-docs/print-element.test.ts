@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ElementSnippet } from './print-element.ts';
-import { printElementSnippet } from './print-element.ts';
+import { printLitSnippet } from './print-element.ts';
 
-type ElementSnippetFixture = Omit<ElementSnippet, 'listeners'> & {
+type ElementSnippetFixture = Omit<ElementSnippet, 'listeners' | 'properties'> & {
   listeners?: ListenerFixture[];
+  properties?: ElementSnippet['properties'];
 };
 
 type ListenerFixture = Omit<ElementSnippet['listeners'][number], 'tag'> & { tag?: string };
@@ -15,15 +16,16 @@ interface PrintCase {
   assert: (value: string) => void;
 }
 
-const withListeners = (snippet: ElementSnippetFixture): ElementSnippet => ({
+const withDefaults = (snippet: ElementSnippetFixture): ElementSnippet => ({
   ...snippet,
+  properties: snippet.properties ?? [],
   listeners: (snippet.listeners ?? []).map((listener) => ({
     ...listener,
     tag: listener.tag ?? snippet.tag,
   })),
 });
 
-describe('printElementSnippet', () => {
+describe('printLitSnippet', () => {
   const printCases: PrintCase[] = [
     {
       name: 'attributes only',
@@ -35,7 +37,9 @@ describe('printElementSnippet', () => {
         styleRules: [],
       },
       assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`"<demo-card label="Save &amp; &lt;go>"></demo-card>"`),
+        expect(value).toMatchInlineSnapshot(
+          `"html\`<demo-card label="Save &amp; &lt;go>"></demo-card>\`"`
+        ),
     },
     {
       name: 'booleans',
@@ -52,7 +56,7 @@ describe('printElementSnippet', () => {
         styleRules: [],
       },
       assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`"<demo-card disabled label=""></demo-card>"`),
+        expect(value).toMatchInlineSnapshot(`"html\`<demo-card disabled label=""></demo-card>\`"`),
     },
     {
       name: 'JSON',
@@ -65,7 +69,7 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(
-          `"<demo-card items="[{&quot;label&quot;:&quot;A&quot;}]"></demo-card>"`
+          `"html\`<demo-card items="[{&quot;label&quot;:&quot;A&quot;}]"></demo-card>\`"`
         ),
     },
     {
@@ -83,7 +87,7 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(
-          `"<demo-card label="Save" style="--accent: teal; --gap: 2;"></demo-card>"`
+          `"html\`<demo-card label="Save" style="--accent: teal; --gap: 2;"></demo-card>\`"`
         ),
     },
     {
@@ -101,14 +105,12 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
+          "html\`<demo-card>
             Body <b>text</b>
             <button slot="actions">Go</button>
-            <span slot="footer">
-              <b>One</b>
-              <i>Two</i>
-            </span>
-          </demo-card>"
+            <b slot="footer">One</b>
+            <i slot="footer">Two</i>
+          </demo-card>\`"
         `),
     },
     {
@@ -122,11 +124,9 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
-            <span slot="actions">
-              <button slot="menu">Go</button>
-            </span>
-          </demo-card>"
+          "html\`<demo-card>
+            <button slot="actions">Go</button>
+          </demo-card>\`"
         `),
     },
     {
@@ -142,7 +142,7 @@ describe('printElementSnippet', () => {
         ],
         styleRules: [],
       },
-      assert: (value) => expect(value).toMatchInlineSnapshot(`"<demo-card></demo-card>"`),
+      assert: (value) => expect(value).toMatchInlineSnapshot(`"html\`<demo-card></demo-card>\`"`),
     },
     {
       name: 'nested same tag slot',
@@ -155,11 +155,11 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
+          "html\`<demo-card>
             <button slot="actions">
               <button>Inner</button>
             </button>
-          </demo-card>"
+          </demo-card>\`"
         `),
     },
     {
@@ -173,9 +173,11 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
-            <span slot="actions"><b>a</b> and <b>c</b></span>
-          </demo-card>"
+          "html\`<demo-card>
+            <b slot="actions">a</b>
+            <span slot="actions">and</span>
+            <b slot="actions">c</b>
+          </demo-card>\`"
         `),
     },
     {
@@ -189,9 +191,10 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
-            <span slot="actions">before <button>Go</button></span>
-          </demo-card>"
+          "html\`<demo-card>
+            <span slot="actions">before</span>
+            <button slot="actions">Go</button>
+          </demo-card>\`"
         `),
     },
     {
@@ -205,11 +208,9 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
-            <span slot="actions">
-              <button></button>
-            </span>
-          </demo-card>"
+          "html\`<demo-card>
+            <button slot="actions"></button>
+          </demo-card>\`"
         `),
     },
     {
@@ -226,11 +227,11 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<style>
+          "html\`<style>
             demo-card::part(panel) { color: red; }
             demo-card:state(active) { outline: 1px solid; }
           </style>
-          <demo-card></demo-card>"
+          <demo-card></demo-card>\`"
         `),
     },
     {
@@ -247,16 +248,9 @@ describe('printElementSnippet', () => {
         styleRules: [],
       },
       assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card label="Save"></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('my-change', (event) => {});
-              host.addEventListener('my-close', () => {});
-            }
-          </script>"
-        `),
+        expect(value).toMatchInlineSnapshot(
+          `"html\`<demo-card label="Save" @my-change=\${(event) => {}} @my-close=\${() => {}}></demo-card>\`"`
+        ),
     },
     {
       name: 'duplicate listener event',
@@ -273,16 +267,9 @@ describe('printElementSnippet', () => {
         styleRules: [],
       },
       assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('my-change', (event) => first(event));
-              host.addEventListener('my-close', () => {});
-            }
-          </script>"
-        `),
+        expect(value).toMatchInlineSnapshot(
+          `"html\`<demo-card @my-change=\${(event) => first(event)} @my-close=\${() => {}}></demo-card>\`"`
+        ),
     },
     {
       name: 'nested-only listeners',
@@ -296,9 +283,9 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
+          "html\`<demo-card>
             <button>Go</button>
-          </demo-card>"
+          </demo-card>\`"
         `),
     },
     {
@@ -317,117 +304,51 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
+          "html\`<demo-card @my-change=\${() => {}}>
             <button>Go</button>
-          </demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('my-change', () => {});
-            }
-          </script>"
+          </demo-card>\`"
         `),
     },
     {
-      name: 'event name containing script close',
+      name: 'template literal syntax in text',
       snippet: {
         tag: 'demo-card',
-        attributes: [],
+        attributes: [{ name: 'label', value: 'a `b` ${c} \\d' }],
         cssProperties: [],
-        listeners: [{ event: 'before</script>after', handler: '() => {}' }],
-        slots: [],
+        slots: [{ name: 'default', html: 'Costs ${price} `now`' }],
+        styleRules: [{ selector: 'demo-card::part(label)', declarations: "content: '\\201C';" }],
+      },
+      assert: (value) =>
+        expect(value).toMatchInlineSnapshot(`
+        "html\`<style>
+          demo-card::part(label) { content: '\\\\201C'; }
+        </style>
+        <demo-card label="a \\\`b\\\` \\\${c} \\\\d">Costs \\\${price} \\\`now\\\`</demo-card>\`"
+      `),
+    },
+    {
+      name: 'expressions, left as code',
+      snippet: {
+        tag: 'demo-card',
+        attributes: [
+          { name: 'items', value: undefined, expression: "['`a`']", expressionName: '.items' },
+        ],
+        cssProperties: [],
+        properties: [{ name: 'config', expression: '{ size: `${x}` }' }],
+        listeners: [{ event: 'select', handler: '() => log(`${id}`)' }],
+        slots: [{ name: 'default', html: undefined, expression: '`<b>${x}</b>`' }],
         styleRules: [],
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<demo-card></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('before\\x3C/script>after', () => {});
-            }
-          </script>"
-        `),
-    },
-    {
-      name: 'handler containing script close',
-      snippet: {
-        tag: 'demo-card',
-        attributes: [],
-        cssProperties: [],
-        listeners: [{ event: 'click', handler: "() => '</script>'" }],
-        slots: [],
-        styleRules: [],
-      },
-      assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('click', () => '<\\/script>');
-            }
-          </script>"
-        `),
-    },
-    {
-      name: 'handler containing html comment open',
-      snippet: {
-        tag: 'demo-card',
-        attributes: [],
-        cssProperties: [],
-        listeners: [{ event: 'click', handler: "() => '<!--'" }],
-        slots: [],
-        styleRules: [],
-      },
-      assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('click', () => '<\\!--');
-            }
-          </script>"
-        `),
-    },
-    {
-      name: 'handler containing script open',
-      snippet: {
-        tag: 'demo-card',
-        attributes: [],
-        cssProperties: [],
-        listeners: [{ event: 'click', handler: "() => '<!--<script>'" }],
-        slots: [],
-        styleRules: [],
-      },
-      assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card></demo-card>
-          <script>
-            {
-              const host = document.currentScript.previousElementSibling;
-              host.addEventListener('click', () => '<\\!--<\\script>');
-            }
-          </script>"
-        `),
-    },
-    {
-      name: 'listener tag with quote',
-      snippet: {
-        tag: 'demo-card',
-        attributes: [],
-        cssProperties: [],
-        listeners: [{ event: 'click', handler: '() => {}', tag: "x-'button" }],
-        slots: [{ name: 'default', html: "<x-'button>Go</x-'button>" }],
-        styleRules: [],
-      },
-      assert: (value) =>
-        expect(value).toMatchInlineSnapshot(`
-          "<demo-card>
-            <x-'button>Go</x-'button>
-          </demo-card>"
-        `),
+        "html\`<demo-card
+          .items=\${['\`a\`']}
+          .config=\${{ size: \`\${x}\` }}
+          @select=\${() => log(\`\${id}\`)}
+        >
+          \${unsafeHTML(\`<b>\${x}</b>\`)}
+        </demo-card>\`"
+      `),
     },
     {
       name: 'everything together',
@@ -440,15 +361,15 @@ describe('printElementSnippet', () => {
       },
       assert: (value) =>
         expect(value).toMatchInlineSnapshot(`
-          "<style>
+          "html\`<style>
             demo-card::part(panel) { color: red; }
           </style>
-          <demo-card label="Save" style="--accent: teal;">Body</demo-card>"
+          <demo-card label="Save" style="--accent: teal;">Body</demo-card>\`"
         `),
     },
   ];
 
   it.each(printCases)('$name', ({ snippet, assert }) => {
-    assert(printElementSnippet(withListeners(snippet)));
+    assert(printLitSnippet(withDefaults(snippet)));
   });
 });

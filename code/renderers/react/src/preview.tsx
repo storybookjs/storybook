@@ -25,17 +25,16 @@ import type {
 
 import type { Simplify } from 'type-fest';
 
+import { docsAnnotations } from './docs-annotations.ts';
 import * as reactAnnotations from './entry-preview.tsx';
-import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';
-import * as reactDocsAnnotations from './entry-preview-docs.ts';
 import type { ReactTypes } from './types.ts';
 
 /**
  * Creates a React-specific preview configuration with CSF factories support.
  *
- * This function wraps the base `definePreview` and adds React-specific annotations for rendering
- * and documentation. It returns a `ReactPreview` that provides type-safe `meta()` and `story()`
- * factory methods.
+ * This function wraps the base `definePreview` and adds the React annotations for rendering, and in
+ * the Storybook UI those for Controls and docs. It returns a `ReactPreview` that provides type-safe
+ * `meta()` and `story()` factory methods.
  *
  * @example
  *
@@ -56,8 +55,7 @@ export function __definePreview<Addons extends PreviewAddonEntry[]>(
     ...input,
     addons: [
       reactAnnotations,
-      reactArgTypesAnnotations,
-      reactDocsAnnotations,
+      ...[docsAnnotations.argTypes, docsAnnotations.docs].filter((annotations) => !!annotations),
       ...(input.addons ?? []),
     ] as PreviewAddon<InferTypes<Addons>>[],
   }) as ReactPreview<ReactTypes & InferTypes<Addons>>;

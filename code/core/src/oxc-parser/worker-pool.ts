@@ -6,7 +6,7 @@ import { Worker } from 'node:worker_threads';
 import { logger } from 'storybook/internal/node-logger';
 
 import { OxcParseError } from './errors.ts';
-import type { ImportEdge } from './types.ts';
+import type { ParsedModule } from './types.ts';
 
 /**
  * Pool of worker threads that each run {@link ./parse.ts} against the files the main
@@ -15,7 +15,7 @@ import type { ImportEdge } from './types.ts';
  * returns `null` and callers transparently fall back to inline parsing.
  */
 interface Pending {
-  resolve: (edges: ImportEdge[]) => void;
+  resolve: (parsed: ParsedModule) => void;
   reject: (error: unknown) => void;
   /** Optional inactivity timer that rejects the entry if a worker hangs. */
   timer?: NodeJS.Timeout;
@@ -29,20 +29,20 @@ interface WorkerSlot {
 interface QueueEntry {
   filePath: string;
   source: string;
-  resolve: (edges: ImportEdge[]) => void;
+  resolve: (parsed: ParsedModule) => void;
   reject: (error: unknown) => void;
 }
 
 interface WorkerResponse {
   id: number;
   ok: boolean;
-  edges?: ImportEdge[];
+  parsed?: ParsedModule;
   message?: string;
   name?: string;
 }
 
 export interface OxcParsePool {
-  parse(filePath: string, source: string): Promise<ImportEdge[]>;
+  parse(filePath: string, source: string): Promise<ParsedModule>;
   dispose(): Promise<void>;
 }
 
@@ -101,11 +101,11 @@ export class OxcWorkerPool implements OxcParsePool {
     }
   }
 
-  parse(filePath: string, source: string): Promise<ImportEdge[]> {
+  parse(filePath: string, source: string): Promise<ParsedModule> {
     if (this.disposed) {
       return Promise.reject(new OxcParseError('oxc parse pool disposed'));
     }
-    return new Promise<ImportEdge[]>((resolve, reject) => {
+    return new Promise<ParsedModule>((resolve, reject) => {
       this.queue.push({ filePath, source, resolve, reject });
       this.drain();
     });
@@ -147,8 +147,8 @@ export class OxcWorkerPool implements OxcParsePool {
     }
     this.pending.delete(msg.id);
     slot.busy = false;
-    if (msg.ok && msg.edges) {
-      entry.resolve(msg.edges);
+    if (msg.ok && msg.parsed) {
+      entry.resolve(msg.parsed);
     } else {
       const err = new OxcParseError(msg.message ?? 'oxc-worker error');
       if (msg.name) {

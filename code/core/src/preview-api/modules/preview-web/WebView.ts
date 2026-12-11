@@ -1,24 +1,23 @@
 import { logger } from 'storybook/internal/client-logger';
 import type { PreparedStory } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import AnsiToHtml from 'ansi-to-html';
 import { parse } from 'picoquery';
 import { dedent } from 'ts-dedent';
 
+import { isReduceMotionEnabled } from '../../../shared/utils/is-reduced-motion-enabled.ts';
 import type { View } from './View.ts';
 
-const { document } = global;
+const { document } = globalThis;
 
 const PREPARING_DELAY = 100;
 
 enum Mode {
-  'MAIN' = 'MAIN',
-  'NOPREVIEW' = 'NOPREVIEW',
-  'PREPARING_STORY' = 'PREPARING_STORY',
-  'PREPARING_DOCS' = 'PREPARING_DOCS',
-  'ERROR' = 'ERROR',
+  MAIN = 'MAIN',
+  NOPREVIEW = 'NOPREVIEW',
+  PREPARING_STORY = 'PREPARING_STORY',
+  PREPARING_DOCS = 'PREPARING_DOCS',
+  ERROR = 'ERROR',
 }
 const classes: Record<Mode, string> = {
   PREPARING_STORY: 'sb-show-preparing-story',
@@ -117,7 +116,7 @@ export class WebView implements View<HTMLElement> {
     // getElementById instead of querySelector: anchor ids (e.g. story ids) may contain
     // characters that are invalid in CSS selectors.
     const element = document.getElementById(decodeURIComponent(hash.substring(1)));
-    element?.scrollIntoView({ behavior: 'smooth' });
+    element?.scrollIntoView({ behavior: isReduceMotionEnabled() ? 'instant' : 'smooth' });
   }
 
   applyLayout(layout: Layout = 'padded') {

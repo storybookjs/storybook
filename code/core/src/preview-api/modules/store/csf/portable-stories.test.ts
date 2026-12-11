@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ProjectAnnotations } from 'storybook/internal/csf';
+import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
 import type {
   ComponentAnnotations as Meta,
   Store_CSFExports,
@@ -124,7 +125,7 @@ describe('composeStory', () => {
     const projectAnnotations = {
       parameters: { injected: true },
       globalTypes: {
-        locale: { defaultValue: 'en' },
+        locale: {},
       },
       decorators: [decoratorFromProjectAnnotations],
       tags: ['projectTag'],
@@ -155,6 +156,27 @@ describe('composeStory', () => {
     expect(decoratorFromStoryAnnotations).toHaveBeenCalledOnce();
   });
 
+  it('should map args and leave out conditional args when the story is called', () => {
+    const Story: Story = {
+      render: (args) => args,
+      args: { label: 'Bold', advanced: false, extra: 'advanced only' },
+      argTypes: {
+        label: { options: ['Normal', 'Bold'], mapping: { Bold: 'mapped bold' } },
+        extra: { if: { arg: 'advanced' } },
+      },
+    };
+
+    const composedStory = composeStory(Story, meta);
+
+    expect(composedStory()).toEqual({ label: 'mapped bold', primary: true, advanced: false });
+    expect(composedStory({ advanced: true })).toEqual({
+      label: 'mapped bold',
+      primary: true,
+      advanced: true,
+      extra: 'advanced only',
+    });
+  });
+
   it('should compose with a play function', async () => {
     const spy = vi.fn();
     const Story: Story = () => {};
@@ -179,6 +201,36 @@ describe('composeStory', () => {
         },
       })
     );
+  });
+
+  it('hides argTypes from the play function and the render function', async () => {
+    const hookContexts: any[] = [];
+    const renderContexts: any[] = [];
+    const Story: Story = {
+      argTypes: { label: { name: 'label' } },
+      render: (_args, context) => {
+        renderContexts.push(context);
+      },
+      play: async (context) => {
+        hookContexts.push(context);
+      },
+    };
+
+    const composedStory = composeStory(Story, meta, {
+      mount: (context) => async () => {
+        context.renderToCanvas();
+        return context.canvas;
+      },
+      renderToCanvas: ({ storyFn }) => {
+        storyFn();
+      },
+    });
+    await composedStory.run({ canvasElement: {} });
+
+    expect(hookContexts).toHaveLength(1);
+    expect(() => hookContexts[0].argTypes).toThrow(ArgTypesRemovedFromStoryContextError);
+    expect(renderContexts).toHaveLength(1);
+    expect(() => renderContexts[0].argTypes).toThrow(ArgTypesRemovedFromStoryContextError);
   });
 
   it('should merge parameters with correct precedence in all combinations', async () => {
@@ -248,21 +300,20 @@ describe('composeStory', () => {
     );
   });
 
-  it('should provide globals based on globalTypes', async () => {
+  it('should seed globals from initialGlobals only; globalTypes declarations do not seed', async () => {
     const storyAnnotations = { render: () => {} };
-    const metaAnnotations: Meta = { globals: { language: 'de' } };
+    const metaAnnotations: Meta = {};
     const projectAnnotations: ProjectAnnotations = {
       initialGlobals: { language: 'nl' },
       globalTypes: {
-        theme: {
-          name: 'Theme',
-          defaultValue: 'light',
-        },
+        theme: {},
       },
     };
 
     const composed = composeStory(storyAnnotations, metaAnnotations, projectAnnotations);
-    expect(composed.globals.theme).toEqual('light');
+    // theme is declared but never seeded; language comes from initialGlobals alone
+    expect(composed.globals.theme).toBeUndefined();
+    expect(composed.globals.language).toEqual('nl');
   });
 
   it('should call and compose loaders data', async () => {
@@ -514,5 +565,18 @@ describe('composeStories', () => {
       );
       expect(Object.keys(result)).not.toContain('mockData');
     });
+  });
+});
+
+describe('setProjectAnnotations', () => {
+  it('throws once addon-vitest has applied the project annotations', () => {
+    onTestFinished(() => {
+      delete globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__;
+    });
+    globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = true;
+
+    expect(() => setProjectAnnotations({})).toThrow(
+      'setProjectAnnotations() was called from a Vitest setup file'
+    );
   });
 });

@@ -87,6 +87,12 @@ describe('VueComponentMetaManager', () => {
     expect(() => structuredClone(payload)).not.toThrow();
   });
 
+  it('leaves out props, events and slots marked @ignore, like builder docgen did', async () => {
+    const payload = await docgenForFixture('./IgnoredMembers.stories.ts', 'Example/IgnoredMembers');
+
+    expect(Object.keys(payload?.argTypes ?? {}).sort()).toEqual(['change', 'default', 'label']);
+  });
+
   it('uses the title-derived name when meta.component is null', async () => {
     const payload = await docgenForFixture('./NullComponent.stories.ts', 'Example/NullComponent');
 
@@ -120,7 +126,7 @@ describe('VueComponentMetaManager', () => {
     expect({ description: payload?.description, jsDocTags: payload?.jsDocTags })
       .toMatchInlineSnapshot(`
         {
-          "description": "Renders with {@link IconButton } in prose.
+          "description": "Renders with {@link IconButton} in prose.
         Use together with",
           "jsDocTags": {
             "deprecated": [
@@ -181,7 +187,7 @@ describe('VueComponentMetaManager', () => {
     expect({ description: payload?.description, jsDocTags: payload?.jsDocTags })
       .toMatchInlineSnapshot(`
         {
-          "description": "Renders with {@link IconButton } in prose.
+          "description": "Renders with {@link IconButton} in prose.
         Use together with",
           "jsDocTags": {
             "deprecated": [
@@ -208,12 +214,10 @@ describe('VueComponentMetaManager', () => {
 
     expect(payload?.error).toBeUndefined();
     expect({
-      componentJsDocTags: payload?.vueComponentMeta?.jsDocTags,
       description: payload?.description,
       jsDocTags: payload?.jsDocTags,
     }).toMatchInlineSnapshot(`
       {
-        "componentJsDocTags": {},
         "description": "Story-level description.",
         "jsDocTags": {
           "deprecated": [

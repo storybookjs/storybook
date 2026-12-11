@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { transformSync } from 'storybook/internal/babel';
+import { transformSync } from '@babel/core';
 
 import { mapValues } from 'es-toolkit/object';
 import requireFromString from 'require-from-string';
@@ -13,6 +13,21 @@ import { convert } from './index.ts';
 expect.addSnapshotSerializer({
   print: (val: any) => JSON.stringify(val, null, 2),
   test: (val) => typeof val !== 'string',
+});
+
+describe('react-docgen-typescript enums', () => {
+  it.each([
+    {
+      name: 'a nullable literal union',
+      input: ['null', '"sm"', '"md"'],
+      expected: ['sm', 'md', null],
+    },
+    { name: 'a nullable boolean', input: ['null', 'false', 'true'], expected: [false, true, null] },
+  ])('offers null last for $name', ({ input, expected }) => {
+    expect(
+      convert({ type: { name: 'enum', value: input.map((value) => ({ value })) } } as any)
+    ).toEqual({ name: 'enum', value: expected });
+  });
 });
 
 describe('storybook type system', () => {
@@ -654,8 +669,8 @@ describe('storybook type system', () => {
           "oneOfMiscellaneous": {
             "name": "enum",
             "value": [
-              "false",
-              "true",
+              false,
+              true,
               "undefined"
             ]
           },

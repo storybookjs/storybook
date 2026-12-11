@@ -7,7 +7,6 @@ import { logger } from 'storybook/internal/node-logger';
 import type { Options, PresetProperty, StorybookConfigRaw } from 'storybook/internal/types';
 
 import { resolvePackageDir } from '../../../core/src/shared/utils/module';
-import { vite as csfPluginVite, webpack as csfPluginWebpack } from './csf-plugin/index.ts';
 import type { CompileOptions } from './compiler';
 import { registerMdxService } from './mdx-service/server.ts';
 
@@ -41,6 +40,7 @@ async function webpack(webpackConfig: any = {}, options: DocsOptions) {
   const { csfPluginOptions = {}, mdxPluginOptions = {} } = options;
 
   const enrichCsf = await options.presets.apply('experimental_enrichCsf');
+  const { webpack: csfPluginWebpack } = await import('./csf-plugin/index.ts');
 
   const rehypeSlug = (await import('rehype-slug')).default;
   const rehypeExternalLinks = (await import('rehype-external-links')).default;
@@ -153,15 +153,12 @@ const docs: PresetProperty<'docs'> = (input = {}, options) => {
   return result;
 };
 
-export const addons: PresetProperty<'addons'> = [
-  import.meta.resolve('@storybook/react-dom-shim/preset'),
-];
-
 export const viteFinal = async (config: any, options: DocsOptions) => {
   const { plugins = [] } = config;
   const { csfPluginOptions = {} } = options;
 
   const { mdxPlugin } = await import('./mdx-plugin');
+  const { vite: csfPluginVite } = await import('./csf-plugin/index.ts');
   const enrichCsf = await options.presets.apply('experimental_enrichCsf');
 
   // Use the resolvedReact preset to alias react and react-dom to either the users version or the version shipped with addon-docs
@@ -226,11 +223,7 @@ export const resolvedReact = async (existing: any) => ({
 export const services = async (_value: void, options: Options): Promise<void> => {
   const features = await options.presets.apply('features');
 
-  if (
-    features?.experimentalDocgenServer &&
-    features?.componentsManifest &&
-    !options.ignorePreview
-  ) {
+  if (features?.docgenServer && features?.componentsManifest) {
     registerMdxService({
       getIndex: () =>
         options.presets
@@ -244,7 +237,6 @@ const optimizeViteDeps = [
   '@storybook/addon-docs',
   '@storybook/addon-docs/blocks',
   '@storybook/addon-docs > @mdx-js/react',
-  '@storybook/addon-docs > @storybook/react-dom-shim',
   'react-dom/client',
   'react/jsx-runtime',
   'react',

@@ -1,0 +1,6 @@
+html`<fast-attributes
+  label="Default count"
+  size="large"
+  max-count="2"
+  .items=${['a']}
+></fast-attributes>`

@@ -1,23 +1,37 @@
 import type { JsPackageManager } from 'storybook/internal/common';
-import type { StorybookConfig } from 'storybook/internal/types';
+import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 export interface AutoblockOptions {
   packageManager: JsPackageManager;
-  mainConfig: StorybookConfig;
+  mainConfig: StorybookConfigRaw;
   mainConfigPath: string;
   configDir: string;
+  previewConfigPath?: string;
+  storiesPaths: string[];
 }
 
 export type BlockerCheckResult<T> = T | false;
 
-export type BlockerModule<T> = Promise<{ blocker: Blocker<T> }>;
+export type BlockerModule<T> = Promise<{ blocker: Blocker<T, BlockerMessages> }>;
 
 export type AutoblockerResult<T> = {
   result: BlockerCheckResult<T>;
-  blocker: Blocker<T>;
+  blocker: Blocker<T, BlockerMessages>;
 };
 
-export interface Blocker<T> {
+export interface BlockerMessage {
+  /** The title of the blocker. */
+  title: string;
+  /** The message of the blocker. */
+  message: string;
+  /** A link to the documentation for the blocker. */
+  link?: string;
+}
+
+/** One message, or one message per finding when a blocker found several. */
+export type BlockerMessages = BlockerMessage | readonly BlockerMessage[];
+
+export interface Blocker<T, M extends BlockerMessages = BlockerMessage> {
   /** A unique string to identify the blocker with. */
   id: string;
   /**
@@ -32,18 +46,11 @@ export interface Blocker<T> {
    *
    * @param context
    * @param data Returned from the check method.
-   * @returns The string to print to the log-file.
+   * @returns The message to print, or one message per finding when the blocker found several.
    */
-  log: (data: T) => {
-    /** The title of the blocker. */
-    title: string;
-    /** The message of the blocker. */
-    message: string;
-    /** A link to the documentation for the blocker. */
-    link?: string;
-  };
+  log: (data: T) => M;
 }
 
-export function createBlocker<T>(block: Blocker<T>) {
+export function createBlocker<T, M extends BlockerMessages = BlockerMessage>(block: Blocker<T, M>) {
   return block;
 }

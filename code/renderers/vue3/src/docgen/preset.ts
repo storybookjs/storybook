@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
+import { getDocgenTypeScriptOptions } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -9,6 +10,7 @@ import type {
 } from 'storybook/internal/types';
 
 import type { VueDocgenPlugin } from '../types.ts';
+import type { VueDocgenOptions } from './docgen-worker.ts';
 import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
 
 const VUE_COMPONENT_META = 'vue-component-meta' satisfies VueDocgenPlugin;
@@ -16,20 +18,13 @@ const VUE_COMPONENT_META = 'vue-component-meta' satisfies VueDocgenPlugin;
 /** Contributes the Vue docgen worker descriptor. */
 export const experimental_docgenProvider = async (
   existing: DocgenProviderDescriptor[] = [],
-  options: Options
+  options?: Options
 ): Promise<DocgenProviderDescriptor[]> => {
-  const features = await options.presets.apply('features', {});
-
-  if (features?.experimentalDocgenServer !== true) {
-    return existing;
-  }
-
-  return [
-    ...existing,
-    {
-      moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
-    },
-  ];
+  const descriptor: DocgenProviderDescriptor<VueDocgenOptions> = {
+    moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
+    options: { tsconfig: options && (await getDocgenTypeScriptOptions(options)).tsconfig },
+  };
+  return [...existing, descriptor];
 };
 
 /** Declares the Vue component manifest engine. */
@@ -40,7 +35,7 @@ export const experimental_manifests: PresetPropertyFn<
 > = async (existingManifests = {}, options) => {
   const features = await options.presets.apply('features', {});
 
-  if (features?.experimentalDocgenServer !== true) {
+  if (features?.docgenServer !== true) {
     return existingManifests;
   }
 

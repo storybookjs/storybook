@@ -22,7 +22,10 @@ vitest.mock('storybook/internal/docs-tools', async (importOriginal) => {
 
 // What each engine extracts from a real component is recorded per fixture in
 // @storybook/docgen-harness, which runs both Vue docgen pipelines end to end. Only the
-// docgen-less guard is unit-tested here, because no fixture can produce it.
+// docgen-less guard is unit-tested here, because no fixture can produce it. The TSX slot and
+// dynamic-slot-name tests below pin the argTypes contract with synthetic meta so each case
+// only states its actual inputs (see the tsx/template fixtures in the harness for the
+// end-to-end equivalent).
 describe('extractArgTypes', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -62,6 +65,33 @@ describe('extractArgTypes', () => {
     });
   });
 
+  it('should key a folded dynamic slot argType by its resolved fallback name', () => {
+    (hasDocgen as unknown as Mock).mockReturnValue(true);
+    // mergeTemplateSlots has already folded `slotName ?? 'default'` to `default` upstream
+    const slotMeta = {
+      name: 'default',
+      description: '',
+    } as unknown as VueDocgenInfoEntry<'vue-docgen-api', 'slots'>;
+    (extractComponentProps as Mock).mockImplementation((_component: unknown, section: string) =>
+      section === 'slots' ? [{ docgenInfo: slotMeta, propDef: { defaultValue: undefined } }] : []
+    );
+
+    const argTypes = extractArgTypes({ __docgenInfo: { slots: [slotMeta] } } as any);
+
+    expect(Object.keys(argTypes ?? {})).toEqual(['default']);
+    expect(argTypes?.default).toMatchObject({ name: 'default', table: { category: 'slots' } });
+  });
+
+  it('should emit no slot argType when a dynamic name was skipped upstream', () => {
+    (hasDocgen as unknown as Mock).mockReturnValue(true);
+    // mergeTemplateSlots drops unresolvable dynamic names, so no slot entry reaches conversion
+    (extractComponentProps as Mock).mockImplementation(() => []);
+
+    const argTypes = extractArgTypes({ __docgenInfo: { slots: [] } } as any);
+
+    expect(argTypes).toEqual({});
+  });
+
   it('should not invoke the named-type resolver for the legacy vue-docgen-api extraction', () => {
     (hasDocgen as unknown as Mock).mockReturnValue(true);
     const doc = {
@@ -82,6 +112,62 @@ describe('extractArgTypes', () => {
 
     expect(resolveNamedTypeDetail).not.toHaveBeenCalled();
     expect(argTypes?.user?.table?.type).toEqual({ summary: 'string' });
+  });
+
+  it('should turn typed tsx slot metadata into slots-category argTypes', () => {
+    (hasDocgen as unknown as Mock).mockReturnValue(true);
+    // Metadata shape as vue-component-meta emits it for a .tsx
+    // `slots: Object as SlotsType<{ /** ... */ default?: { content: string } }>` option
+    // (recorded from direct invocation), flowing through the docgen-server path.
+    const slotMeta = {
+      name: 'default',
+      type: '[] | [{ content: string; } | undefined]',
+      description: 'The content rendered inside the card.',
+      tags: [],
+      schema: '{ content: string; }',
+      declarations: [],
+    } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'slots'>;
+    (extractComponentProps as Mock).mockImplementation((_component: unknown, section: string) =>
+      section === 'slots' ? [{ docgenInfo: slotMeta }] : []
+    );
+
+    const argTypes = extractArgTypes({
+      __docgenInfo: { props: [], events: [], slots: [slotMeta], exposed: [] },
+    } as any);
+
+    expect(argTypes?.default).toEqual({
+      name: 'default',
+      description: 'The content rendered inside the card.',
+      type: { name: 'other', value: '[] | [{ content: string; } | undefined]' },
+      table: {
+        type: { summary: '[] | [{ content: string; }]' },
+        category: 'slots',
+      },
+    });
+  });
+
+  it('should keep untyped tsx slot usage out of the argTypes', () => {
+    (hasDocgen as unknown as Mock).mockReturnValue(true);
+    // Untyped TSX components (useSlots()/context slots) extract no slot metadata at all,
+    // so the docgen carries an empty slots section - no phantom entries may appear.
+    const propMeta = {
+      name: 'label',
+      type: 'string | undefined',
+      required: false,
+      schema: 'string',
+      description: '',
+      tags: [],
+    } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+    (extractComponentProps as Mock).mockImplementation((_component: unknown, section: string) =>
+      section === 'props' ? [{ docgenInfo: propMeta }] : []
+    );
+
+    const argTypes = extractArgTypes({
+      __docgenInfo: { props: [propMeta], events: [], slots: [], exposed: [] },
+    } as any);
+
+    expect(Object.keys(argTypes ?? {})).toEqual(['label']);
+    expect(argTypes?.label?.table?.category).toBe('props');
   });
 });
 
@@ -143,6 +229,53 @@ describe('convertVueComponentMetaProp', () => {
         },
       })
     ).toEqual({ name: 'enum', value: ['small', 'medium', 'large'], required: true });
+  });
+
+  it.each([
+    {
+      name: 'optional string literals',
+      input: ['undefined', 'null', '"sm"', '"md"', '"lg"'],
+      expected: { name: 'enum', value: ['sm', 'md', 'lg', null], required: false },
+    },
+    {
+      name: 'TS enum members',
+      input: ['null', { kind: 'literal', type: 'Level.Low', value: '0' }],
+      expected: { name: 'enum', value: [0, null], required: false },
+    },
+    {
+      name: 'booleans',
+      input: ['undefined', 'null', 'false', 'true'],
+      expected: { name: 'enum', value: [true, false, null], required: false },
+    },
+    {
+      name: 'a single boolean literal',
+      input: ['undefined', 'null', 'true'],
+      expected: {
+        name: 'union',
+        value: [
+          { name: 'other', value: 'null', required: false },
+          { name: 'other', value: 'true', required: false },
+        ],
+        required: false,
+      },
+    },
+    {
+      name: 'a lone null',
+      input: ['undefined', 'null'],
+      expected: { name: 'other', value: 'T', required: false },
+    },
+  ] satisfies {
+    name: string;
+    input: VueDocgenInfoEntry<'vue-component-meta', 'props'>['schema'][];
+    expected: unknown;
+  }[])('should convert a union of $name and null', ({ input, expected }) => {
+    expect(
+      convertVueComponentMetaProp({
+        type: 'T',
+        required: false,
+        schema: { kind: 'enum', type: 'T', schema: input },
+      })
+    ).toEqual(expected);
   });
 
   it('should convert TS enum members to an enum sbType of their runtime values', () => {
@@ -284,6 +417,39 @@ describe('extractFromVueComponentMeta', () => {
     });
   });
 
+  it('should offer null after labelled TS enum options', () => {
+    const argType = extractFromVueComponentMeta(
+      propInfo({
+        type: 'Severity | null | undefined',
+        required: false,
+        schema: {
+          kind: 'enum',
+          type: 'Severity | null | undefined',
+          schema: [
+            'undefined',
+            'null',
+            { kind: 'literal', type: 'Severity.Info', value: '"info"' },
+            { kind: 'literal', type: 'Severity.Warning', value: '"warning"' },
+          ],
+        },
+      }),
+      'props'
+    );
+
+    const inferred = inferControls({
+      argTypes: { severity: argType } as any,
+      parameters: { __isArgsStory: true } as any,
+    });
+
+    expect(inferred.severity).toMatchObject({
+      control: {
+        type: 'radio',
+        labels: { info: 'Severity.Info', warning: 'Severity.Warning' },
+      },
+      options: ['info', 'warning', null],
+    });
+  });
+
   it('should leave a plain literal union unlabelled', () => {
     const argType = extractFromVueComponentMeta(
       propInfo({
@@ -297,7 +463,6 @@ describe('extractFromVueComponentMeta', () => {
     expect(argType).toEqual({
       name: 'size',
       description: '',
-      defaultValue: undefined,
       type: { name: 'enum', value: ['small', 'large'], required: true },
       table: {
         type: { summary: '"small" | "large"' },

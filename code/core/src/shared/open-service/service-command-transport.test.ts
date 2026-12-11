@@ -22,7 +22,7 @@ import {
   SERVICE_COMMAND_INVOKE,
   SERVICE_COMMAND_RESULT,
   SERVICE_COMMAND_UNHANDLED,
-  SERVICE_PATCHES,
+  SERVICE_ENTRY,
   type CommandErrorPayload,
   type CommandInvokePayload,
   type ServiceChannel,
@@ -111,7 +111,7 @@ describe('remote command requester (no local handler)', () => {
       commandName: 'doThing',
       input: { value: 'hi' },
       callId: expect.any(String),
-      clientId: expect.any(String),
+      runtimeId: expect.any(String),
     });
 
     unregisterService(remoteOnlyServiceDef.id);
@@ -129,7 +129,7 @@ describe('remote command requester (no local handler)', () => {
       serviceId: remoteOnlyServiceDef.id,
       callId,
       result: 'done',
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
 
     await expect(promise).resolves.toBe('done');
@@ -146,7 +146,7 @@ describe('remote command requester (no local handler)', () => {
     channel.emitExternal(SERVICE_COMMAND_ERROR, {
       serviceId: remoteOnlyServiceDef.id,
       callId,
-      clientId: 'peer',
+      runtimeId: 'peer',
       error: {
         __openServiceError__: true,
         name: 'OpenServiceValidationError',
@@ -174,7 +174,7 @@ describe('remote command requester (no local handler)', () => {
       serviceId: remoteOnlyServiceDef.id,
       callId,
       result: 'first',
-      clientId: 'peer-1',
+      runtimeId: 'peer-1',
     });
     // A later reply for the same call (a second implementer) must be ignored, not throw.
     expect(() =>
@@ -182,7 +182,7 @@ describe('remote command requester (no local handler)', () => {
         serviceId: remoteOnlyServiceDef.id,
         callId,
         result: 'second',
-        clientId: 'peer-2',
+        runtimeId: 'peer-2',
       })
     ).not.toThrow();
 
@@ -201,19 +201,19 @@ describe('remote command requester (no local handler)', () => {
       serviceId: 'some/other-service',
       callId,
       result: 'wrong-service',
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
     channel.emitExternal(SERVICE_COMMAND_RESULT, {
       serviceId: remoteOnlyServiceDef.id,
       callId: 'unknown-call',
       result: 'wrong-call',
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
     channel.emitExternal(SERVICE_COMMAND_RESULT, {
       serviceId: remoteOnlyServiceDef.id,
       callId,
       result: 'correct',
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
 
     await expect(promise).resolves.toBe('correct');
@@ -248,7 +248,7 @@ describe('remote command requester (no local handler)', () => {
     channel.emitExternal(SERVICE_COMMAND_ACK, {
       serviceId: remoteOnlyServiceDef.id,
       callId,
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
 
     await vi.advanceTimersByTimeAsync(REMOTE_COMMAND_ACK_TIMEOUT_MS);
@@ -257,7 +257,62 @@ describe('remote command requester (no local handler)', () => {
       serviceId: remoteOnlyServiceDef.id,
       callId,
       result: 'done',
-      clientId: 'peer',
+      runtimeId: 'peer',
+    });
+
+    await expect(promise).resolves.toBe('done');
+  });
+
+  it.each([
+    { name: 'from the start of the window', blocks: [[0, 400]], ackSentAtMs: 100 },
+    { name: 'over the end of the window', blocks: [[260, 700]], ackSentAtMs: 270 },
+    { name: 'until just after the end of the window', blocks: [[260, 340]], ackSentAtMs: 270 },
+    {
+      name: 'several times in a row',
+      blocks: [
+        [0, 200],
+        [280, 400],
+        [420, 520],
+      ],
+      ackSentAtMs: 430,
+    },
+  ])('resolves when the requester is blocked $name', async ({ blocks, ackSentAtMs }) => {
+    vi.useFakeTimers();
+    // `jump` blocks the thread: timers due meanwhile fire once, late, when the block ends.
+    const { clock } = setTimeout as unknown as { clock: { jump: (ms: number) => void } };
+
+    const channel = createTestChannel();
+    installTestChannel(channel);
+
+    const service = registerService(remoteOnlyServiceDef);
+    const promise = service.commands.doThing({ value: 'hi' });
+    promise.catch(() => {});
+
+    const { callId } = emittedCalls(channel, SERVICE_COMMAND_INVOKE)[0][1] as CommandInvokePayload;
+    const startedAt = Date.now();
+
+    for (const [blockStartMs, blockEndMs] of blocks) {
+      await vi.advanceTimersByTimeAsync(blockStartMs - (Date.now() - startedAt));
+      clock.jump(blockEndMs - blockStartMs);
+      if (ackSentAtMs >= blockStartMs && ackSentAtMs < blockEndMs) {
+        // The ack sent during the block is forwarded (manager -> preview) by a task that only starts
+        // once the block is over, after the window's overdue tick has run.
+        setTimeout(() => {
+          channel.emitExternal(SERVICE_COMMAND_ACK, {
+            serviceId: remoteOnlyServiceDef.id,
+            callId,
+            runtimeId: 'peer',
+          });
+        }, 0);
+      }
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    channel.emitExternal(SERVICE_COMMAND_RESULT, {
+      serviceId: remoteOnlyServiceDef.id,
+      callId,
+      result: 'done',
+      runtimeId: 'peer',
     });
 
     await expect(promise).resolves.toBe('done');
@@ -288,7 +343,7 @@ describe('remote command responder (has local handler)', () => {
       commandName: 'assignRecordField',
       input: { entryId: 'a', fieldKey: 'k', fieldValue: 'v' },
       callId: 'call-1',
-      clientId: 'requester',
+      runtimeId: 'requester',
     });
 
     // The ack is emitted synchronously on receipt, before the command runs.
@@ -297,7 +352,7 @@ describe('remote command responder (has local handler)', () => {
       expect.objectContaining({
         serviceId: mutableRecordLookupServiceDef.id,
         callId: 'call-1',
-        clientId: expect.any(String),
+        runtimeId: expect.any(String),
       })
     );
 
@@ -309,7 +364,7 @@ describe('remote command responder (has local handler)', () => {
     );
 
     expect(service.queries.recordFields.get({ entryId: 'a' })).toEqual({ k: 'v' });
-    expect(emittedCalls(channel, SERVICE_PATCHES).length).toBeGreaterThan(0);
+    expect(emittedCalls(channel, SERVICE_ENTRY).length).toBeGreaterThan(0);
   });
 
   it('replies with a serialized error (including the cause) when the handler throws', async () => {
@@ -323,7 +378,7 @@ describe('remote command responder (has local handler)', () => {
       commandName: 'boom',
       input: {},
       callId: 'call-err',
-      clientId: 'requester',
+      runtimeId: 'requester',
     });
 
     await vi.waitFor(() => expect(emittedCalls(channel, SERVICE_COMMAND_ERROR)).toHaveLength(1));
@@ -348,7 +403,7 @@ describe('remote command responder (has local handler)', () => {
       commandName: 'doThing',
       input: { value: 'hi' },
       callId: 'call-unhandled',
-      clientId: 'requester',
+      runtimeId: 'requester',
     });
 
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
@@ -361,7 +416,6 @@ describe('remote command responder (has local handler)', () => {
         expect.objectContaining({
           serviceId: remoteOnlyServiceDef.id,
           callId: 'call-unhandled',
-          clientId: expect.any(String),
         }),
       ],
     ]);
@@ -401,7 +455,7 @@ describe('ack delivery with a busy responder', () => {
 
       const requester = connectCommandTransport({
         serviceId,
-        ownClientId: 'requester',
+        ownRuntimeId: 'requester',
         channel,
         localCommands: {},
         implementedCommandNames: new Set(),
@@ -410,7 +464,7 @@ describe('ack delivery with a busy responder', () => {
       });
       const responder = connectCommandTransport({
         serviceId,
-        ownClientId: 'responder',
+        ownRuntimeId: 'responder',
         channel,
         localCommands: {
           fanOut: async (input) => {
@@ -442,7 +496,7 @@ describe('command-unhandled reporting', () => {
 
     const requester = connectCommandTransport({
       serviceId,
-      ownClientId: 'requester',
+      ownRuntimeId: 'requester',
       channel,
       localCommands: {},
       implementedCommandNames: new Set(),
@@ -451,7 +505,7 @@ describe('command-unhandled reporting', () => {
     });
     const responder = connectCommandTransport({
       serviceId,
-      ownClientId: 'responder',
+      ownRuntimeId: 'responder',
       channel,
       localCommands: {},
       implementedCommandNames: new Set(),
@@ -480,7 +534,7 @@ describe('command-unhandled reporting', () => {
       commandName: 'doThing',
       input: { value: 'hi' },
       callId: 'call-mid-hmr',
-      clientId: 'requester',
+      runtimeId: 'requester',
     });
 
     expect(emittedCalls(channel, SERVICE_COMMAND_UNHANDLED)).toHaveLength(0);
@@ -497,13 +551,12 @@ describe('command-unhandled reporting', () => {
     channel.emitExternal(SERVICE_COMMAND_UNHANDLED, {
       serviceId: remoteOnlyServiceDef.id,
       callId,
-      clientId: 'peer-without-handler',
     });
     channel.emitExternal(SERVICE_COMMAND_RESULT, {
       serviceId: remoteOnlyServiceDef.id,
       callId,
       result: 'done',
-      clientId: 'peer-with-handler',
+      runtimeId: 'peer-with-handler',
     });
 
     await expect(promise).resolves.toBe('done');
@@ -520,7 +573,7 @@ describe('command-unhandled reporting', () => {
       commandName: 'doThing',
       input: {},
       callId: 'call-unknown-service',
-      clientId: 'requester',
+      runtimeId: 'requester',
     });
 
     expect(emittedCalls(channel, SERVICE_COMMAND_UNHANDLED)).toEqual([
@@ -532,6 +585,7 @@ describe('command-unhandled reporting', () => {
         }),
       ],
     ]);
+    expect(emittedCalls(channel, SERVICE_COMMAND_UNHANDLED)[0][1]).not.toHaveProperty('runtimeId');
   });
 });
 
@@ -568,7 +622,7 @@ describe('load bodies and command routing', () => {
       commandName: 'preloadValue',
       input: { entryId: 'entry-a' },
       callId: expect.any(String),
-      clientId: expect.any(String),
+      runtimeId: expect.any(String),
     });
 
     const { callId } = emittedCalls(
@@ -579,7 +633,7 @@ describe('load bodies and command routing', () => {
       serviceId: loadInvokesRemoteCommandServiceDef.id,
       callId,
       result: undefined,
-      clientId: 'peer',
+      runtimeId: 'peer',
     });
 
     await expect(promise).resolves.toBeNull();

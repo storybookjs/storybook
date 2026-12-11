@@ -411,6 +411,63 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
   });
 
+  describe('getProjectForFiles', () => {
+    const story = '/project/stories/Button.stories.ts';
+    const libTsconfig = '/project/lib/tsconfig.json';
+    const libButton = '/project/lib/Button.ts';
+
+    it('uses the tsconfig of the first file that a tsconfig includes', () => {
+      const manager = setup({
+        [appTsconfig]: appCommandLine,
+        [libTsconfig]: { fileNames: [libButton] },
+      })();
+
+      expect(manager.getProjectForFiles([story, button]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([page, libButton]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([story, libButton]).tsconfig).toBe(libTsconfig);
+    });
+
+    it('puts the first file in the inferred project when no tsconfig includes any', () => {
+      const manager = setup({ [appTsconfig]: appCommandLine })();
+
+      const project = manager.getProjectForFiles([story, '/project/stories/Local.ts']);
+
+      expect(project.tsconfig).toBe('inferred');
+      expect(project.ensureFiles).toHaveBeenCalledWith([story]);
+    });
+
+    it.each([{ order: ['docs', 'shared'] }, { order: ['shared', 'docs'] }])(
+      'gives a batch the same projects for the order $order, also when looked up again',
+      ({ order }) => {
+        // The root tsconfig includes everything; the docs app's own tsconfig only its `src`. The
+        // shared component has no tsconfig of its own, so looking it up finds the root tsconfig.
+        const rootTsconfig = '/repo/tsconfig.json';
+        const docsTsconfig = '/repo/apps/docs/tsconfig.json';
+        const docsStory = '/repo/apps/docs/stories/Docs.stories.ts';
+        const docsComponent = '/repo/apps/docs/src/Docs.ts';
+        const sharedStory = '/repo/apps/docs/stories/Shared.stories.ts';
+        const sharedComponent = '/repo/libs/shared/Shared.ts';
+        const manager = setup({
+          [rootTsconfig]: { fileNames: [docsStory, docsComponent, sharedStory, sharedComponent] },
+          [docsTsconfig]: { fileNames: [docsComponent] },
+        })();
+        const groups = {
+          docs: { projectFiles: [docsStory, docsComponent] as const, files: [docsStory] },
+          shared: { projectFiles: [sharedStory, sharedComponent] as const, files: [sharedStory] },
+        };
+
+        const batchFiles = manager.groupFilesByProject(
+          order.map((name) => groups[name as keyof typeof groups])
+        );
+
+        expect([...batchFiles].map(([project, files]) => [project.tsconfig, files])).toEqual([
+          [rootTsconfig, order.map((name) => groups[name as keyof typeof groups].files[0])],
+        ]);
+        expect(manager.getProjectForFiles(groups.docs.projectFiles).tsconfig).toBe(rootTsconfig);
+      }
+    );
+  });
+
   it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {
     const createManager = setup({ [appTsconfig]: appCommandLine });
 

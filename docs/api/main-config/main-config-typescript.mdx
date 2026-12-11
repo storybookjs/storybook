@@ -118,6 +118,12 @@ The tsconfig that Storybook uses to read your component types for Controls and t
 
 By default, Storybook builds a TypeScript program from the closest `tsconfig.json`, which often includes the whole app. Set this option to give docgen a smaller program, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`. A smaller program uses less time and memory.
 
+<If renderer="react">
+
+Without this option, Storybook reads a component with the tsconfig that includes its story. When no tsconfig includes the story, it uses the tsconfig that includes the component, and when none includes that either, default compiler options.
+
+</If>
+
 <CodeSnippets path="main-config-typescript-docgen-tsconfig.md" />
 
 </If>

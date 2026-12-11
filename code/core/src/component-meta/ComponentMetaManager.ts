@@ -96,38 +96,62 @@ export class ComponentMetaManager<
   // ---------------------------------------------------------------------------
 
   getProjectForFile(fileName: string): P {
-    const tsconfig = this.findMatchTSConfig(fileName);
-    if (tsconfig) {
+    return this.getProjectForFiles([fileName]);
+  }
+
+  /**
+   * The project of the first of `fileNames` that a tsconfig includes. When none is, the inferred
+   * project, which takes the first file.
+   */
+  getProjectForFiles(fileNames: readonly [string, ...string[]]): P {
+    for (const fileName of fileNames) {
+      const tsconfig = this.findMatchTSConfig(fileName);
       // Adapted from:
       // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L71-L77
       // Always go through getOrCreateConfiguredProject — never raw map lookup.
-      return (
-        this.getOrCreateConfiguredProject(tsconfig) ?? this.getOrCreateInferredProject(fileName)
-      );
+      const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
+      if (project) {
+        return project;
+      }
     }
-    return this.getOrCreateInferredProject(fileName);
+    return this.getOrCreateInferredProject(fileNames[0]);
   }
 
   /**
    * Group the files of a batch by the project that extracts them: the project of each group's
-   * `projectFile`.
+   * `projectFiles`, picked as {@link getProjectForFiles} does.
    *
    * A file goes to the project that extracts it, which is not always the project it belongs to: a
    * component can live under another tsconfig than the story that imports it.
    */
-  groupFilesByProject(groups: { projectFile: string; files: string[] }[]): Map<P, string[]> {
-    const groupsByProjectFile = Map.groupBy(groups, (g) => g.projectFile);
-    this.discoverTsConfigsAbove(groupsByProjectFile.keys());
+  groupFilesByProject(
+    groups: { projectFiles: readonly [string, ...string[]]; files: string[] }[]
+  ): Map<P, string[]> {
+    this.discoverTsConfigsFor(groups.map((group) => group.projectFiles));
+    const groupsByProjectFiles = Map.groupBy(groups, (group) => group.projectFiles.join('\0'));
     const filesByProject = new Map<P, Set<string>>();
-    for (const [projectFile, projectFileGroups] of groupsByProjectFile) {
-      const project = this.getProjectForFile(projectFile);
+    for (const sameProjectFiles of groupsByProjectFiles.values()) {
+      const project = this.getProjectForFiles(sameProjectFiles[0].projectFiles);
       const files = filesByProject.get(project) ?? new Set<string>();
       filesByProject.set(project, files);
-      for (const group of projectFileGroups) {
-        group.files.forEach((file) => files.add(file));
-      }
+      sameProjectFiles.forEach((group) => group.files.forEach((file) => files.add(file)));
     }
     return new Map(Array.from(filesByProject, ([project, files]) => [project, [...files]]));
+  }
+
+  /**
+   * Find the tsconfigs that a batch of {@link getProjectForFiles} lookups can match before any of them
+   * runs, so the lookups of one batch agree whatever their order: a lookup only sees tsconfigs found so
+   * far, which is also why a story looked up alone can get another tsconfig than in a batch. These
+   * are the tsconfigs above each list's first file, and above the later files of the lists whose
+   * first file no tsconfig includes. The later files of the other lists stay unsearched, because
+   * finding a tsconfig builds its program in a watching dev server.
+   */
+  protected discoverTsConfigsFor(fileLists: readonly (readonly [string, ...string[]])[]): void {
+    this.discoverTsConfigsAbove(fileLists.map(([first]) => first));
+    this.discoverTsConfigsAbove(
+      fileLists.filter(([first]) => !this.findMatchTSConfig(first)).flatMap(([, ...rest]) => rest)
+    );
   }
 
   private discoverTsConfigsAbove(files: Iterable<string>): void {

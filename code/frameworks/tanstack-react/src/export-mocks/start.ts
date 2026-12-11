@@ -1,5 +1,5 @@
 import React from 'react';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 import type { createServerFn as _createServerFn } from '@tanstack/start-client-core';
 import { onNavigate } from './spies.ts';
 

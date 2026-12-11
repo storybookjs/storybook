@@ -11,7 +11,7 @@
  */
 
 import { noteConfiguration, noteMockSet } from '@storybook/sveltekit/internal/mocks/docs-isolation';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 /**
  * @typedef {Object} App

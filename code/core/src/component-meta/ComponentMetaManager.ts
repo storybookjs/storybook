@@ -15,7 +15,7 @@
  */
 import { logger, once } from 'storybook/internal/node-logger';
 
-import { type FSWatcher, existsSync, watch } from 'fs';
+import { type FSWatcher, existsSync, statSync, watch } from 'fs';
 import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
@@ -46,6 +46,7 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
+  private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
@@ -219,6 +220,7 @@ export class ComponentMetaManager<
 
   private findMatchTSConfig(filePath: string): string | null {
     const fileName = slash(filePath);
+    this.dropChangedConfigs();
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
@@ -407,9 +409,11 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
+        const mtime = mtimeOf(tsconfig);
         const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
+        this.configMtimes.set(tsconfig, mtime);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -423,6 +427,17 @@ export class ComponentMetaManager<
       }
     }
     return project;
+  }
+
+  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
+  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  private dropChangedConfigs(): void {
+    for (const tsconfig of this.configProjects.keys()) {
+      const mtime = mtimeOf(tsconfig);
+      if (mtime !== this.configMtimes.get(tsconfig)) {
+        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -485,8 +500,16 @@ export class ComponentMetaManager<
   // Our own file watching layer (no Volar equivalent — we're standalone)
   // ---------------------------------------------------------------------------
 
-  startWatching(): void {
-    if (this.watching) {
+  /**
+   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. Without it,
+   * every request still compares the files it imports and its tsconfig with the disk. The watcher
+   * updates the program before the next request, and notices a created tsconfig and a file only its
+   * `include` reaches.
+   * `always` is for a renderer that needs the watcher to see created files, and for the tests of the
+   * watcher.
+   */
+  startWatching({ always = false } = {}): void {
+    if (this.watching || !(always || watchingIsCheap())) {
       return;
     }
     this.watching = true;
@@ -590,7 +613,7 @@ export class ComponentMetaManager<
     }
 
     try {
-      const watcher = watch(dir, { recursive: true }, (eventType, filename) => {
+      const watcher = watch(dir, { recursive: true, ...IGNORED }, (eventType, filename) => {
         if (!filename) {
           return;
         }
@@ -616,14 +639,16 @@ export class ComponentMetaManager<
           timeout: setTimeout(() => {
             this.pendingEvents.delete(filePath);
 
-            if (renamed) {
-              if (existsSync(filePath)) {
-                this.handleFileEvent(filePath, 'created');
+            // A file event that fails, such as one for a tsconfig that is gone, must not take the
+            // worker down: the next request compares what it reads with the disk anyway.
+            try {
+              if (renamed) {
+                this.handleFileEvent(filePath, existsSync(filePath) ? 'created' : 'deleted');
               } else {
-                this.handleFileEvent(filePath, 'deleted');
+                this.handleFileEvent(filePath, 'changed');
               }
-            } else {
-              this.handleFileEvent(filePath, 'changed');
+            } catch (err) {
+              logger.debug(`[component-meta] The file event for ${filePath} failed: ${err}`);
             }
           }, 50),
         });
@@ -700,6 +725,25 @@ export class ComponentMetaManager<
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
   }
+}
+
+const mtimeOf = (fileName: string) => statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
+
+// `fs.watch` leaves these folders out since Node 24.14. `@types/node` does not know the option yet.
+const IGNORED = { ignore: ['**/node_modules/**', '**/.git/**'] } as object;
+
+/**
+ * On Linux, a recursive watcher walks every folder it watches. That is cheap only when `fs.watch`
+ * can leave `node_modules` out, which Node 24.14 and Node 26 can. In this repository, with 20,000
+ * folders, the watcher costs 322 MB and 1.7 s on Node 22, and 117 MB and 0.3 s on Node 24.14. Node
+ * 25 can since 25.5, but that line has ended, so it counts as not cheap.
+ */
+export function watchingIsCheap(
+  platform: string = process.platform,
+  nodeVersion: string = process.versions.node
+): boolean {
+  const [major, minor] = nodeVersion.split('.').map(Number);
+  return platform !== 'linux' || major >= 26 || (major === 24 && minor >= 14);
 }
 
 // Adapted from:

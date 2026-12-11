@@ -8681,6 +8681,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@storybook/svelte@workspace:code/renderers/svelte"
   dependencies:
+    "@storybook/component-meta-typescript": "workspace:*"
     "@sveltejs/vite-plugin-svelte": "npm:^6.2.0"
     "@testing-library/svelte": "npm:^5.2.4"
     "@types/estree": "npm:^1.0.6"
@@ -8789,6 +8790,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@storybook/vue3@workspace:code/renderers/vue3"
   dependencies:
+    "@storybook/component-meta-typescript": "workspace:*"
     "@testing-library/vue": "npm:^8.0.0"
     "@types/pug": "npm:2.0.10"
     "@vitejs/plugin-vue": "npm:^4.6.2"

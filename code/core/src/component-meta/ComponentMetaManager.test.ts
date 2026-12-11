@@ -15,7 +15,7 @@ import { once } from 'storybook/internal/node-logger';
 
 import { join, normalize } from 'pathe';
 
-import { ComponentMetaManager } from './ComponentMetaManager.ts';
+import { ComponentMetaManager, watchingIsCheap } from './ComponentMetaManager.ts';
 import type { ComponentMetaProjectBase, FileChange } from './types.ts';
 
 const isWindows = process.platform === 'win32';
@@ -61,7 +61,7 @@ describe('ComponentMetaManager file watching', () => {
         createInferredProject: () => createProject(trackedFile),
       }
     );
-    manager.startWatching();
+    manager.startWatching({ always: true });
     manager.getProjectForFile(trackedFile);
 
     rawEvents = [];
@@ -158,7 +158,7 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
 
   it('uses a docgen tsconfig that is created after watching starts', async () => {
     vi.spyOn(once, 'error').mockImplementation(() => undefined);
-    manager.startWatching();
+    manager.startWatching({ always: true });
     expect(() => manager.getProjectForFile(trackedFile)).toThrow(docgenTsconfig);
 
     writeFileSync(docgenTsconfig, '{}');
@@ -169,9 +169,23 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
     );
   });
 
+  it('survives a file event that fails', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching({ always: true });
+    const project = manager.getProjectForFile(trackedFile);
+    const hasSourceFile = vi.spyOn(project, 'hasSourceFile').mockImplementation(() => {
+      throw new Error('the tsconfig is gone');
+    });
+
+    writeFileSync(join(docgenDir, 'created.ts'), '');
+
+    // An error that escapes the watcher would fail the run as an uncaught exception.
+    await vi.waitFor(() => expect(hasSourceFile).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
   it('rebuilds the docgen project after an atomic save of the docgen tsconfig', async () => {
     writeFileSync(docgenTsconfig, '{}');
-    manager.startWatching();
+    manager.startWatching({ always: true });
     const first = manager.getProjectForFile(trackedFile);
     expect(first).toBe(docgenProjects()[0]);
 
@@ -481,5 +495,19 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+});
+
+describe('watchingIsCheap', () => {
+  it.each([
+    ['linux', '22.22.3', false],
+    ['linux', '24.13.1', false],
+    ['linux', '24.14.0', true],
+    ['linux', '25.9.0', false],
+    ['linux', '26.0.0', true],
+    ['darwin', '22.22.3', true],
+    ['win32', '22.22.3', true],
+  ])('on %s with Node %s is %s', (platform, nodeVersion, cheap) => {
+    expect(watchingIsCheap(platform, nodeVersion)).toBe(cheap);
   });
 });

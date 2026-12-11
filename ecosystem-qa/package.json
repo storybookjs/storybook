@@ -21,7 +21,7 @@
     "playwright": "1.58.2",
     "pngjs": "^7.0.0",
     "yaml": "^2.8.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",

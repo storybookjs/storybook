@@ -62,6 +62,8 @@ To remove a tag from a story, prefix it with `!`. For example:
 
 Tags can be removed for all stories in your project (in `.storybook/preview.*`), all stories for a component (in the CSF file meta), or a single story (as above).
 
+A test created with the [experimental `.test` method on CSF 4](./csf/api.mdx#storytest) inherits the tags of its story. To give every test different default tags, such as removing a tag its story has, use the [`testTags` annotation](./csf/api.mdx#testtags) in `.storybook/preview.*`.
+
 ## Tags on docs pages
 
 The [autodocs](../writing-docs/autodocs.mdx) page of a component and the [MDX](../writing-docs/mdx.mdx) pages attached to it with `<Meta of={...} />` get their tags like one more story in the CSF file: they inherit the tags of the project and of the meta. They don't inherit tags from the other stories in the file, in the same way that one story doesn't inherit the tags of another story.

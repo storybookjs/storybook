@@ -5,8 +5,14 @@ import { testType } from 'type-plus';
 import { getCoreAnnotations, hasCoreAnnotations } from './core-annotations.ts';
 import * as legacyDefault from './__testfixtures__/legacy-preview-default.ts';
 import * as legacyNamed from './__testfixtures__/legacy-preview-named.ts';
-import { definePreview, definePreviewAddon, getStoryChildren } from './csf-factories.ts';
-import type { Tag } from './story.ts';
+import {
+  type PreviewAddon,
+  type Story,
+  definePreview,
+  definePreviewAddon,
+  getStoryChildren,
+} from './csf-factories.ts';
+import type { ProjectAnnotations, Renderer, Tag } from './story.ts';
 
 interface Addon1Types {
   parameters: { foo?: { value: string } };
@@ -204,6 +210,139 @@ describe('test function', () => {
     // execute test
     await test.run();
     expect(testFn).toHaveBeenCalled();
+  });
+});
+
+describe('tags of story.test() children', () => {
+  const render = () => 'hello';
+  const testFn = () => {};
+  const definePlainPreview = (input: ProjectAnnotations<Renderer> & { addons?: PreviewAddon[] }) =>
+    definePreview<Renderer, PreviewAddon[]>(input);
+  const childOf = <TRenderer extends Renderer>(story: Story<TRenderer>, name: string) =>
+    getStoryChildren(story).find(({ input }) => input.name === name)!;
+
+  test('a child inherits the tags of its story when no testTags are set', () => {
+    const plainPreview = definePlainPreview({ tags: ['!snapshot'] });
+    const Parent = plainPreview.meta({ render }).story({ tags: ['snapshot'] });
+    Parent.test('child', testFn);
+
+    expect(Parent.composed.tags).toContain('snapshot');
+    expect(childOf(Parent, 'child').composed.tags).toContain('snapshot');
+    expect(childOf(Parent, 'child').composed.tags).toContain('test-fn');
+  });
+
+  test('a child that removes an inherited tag itself does not keep it', () => {
+    const plainPreview = definePlainPreview({});
+    const Parent = plainPreview.meta({ render }).story({ tags: ['snapshot'] });
+    Parent.test('child', { tags: ['!snapshot'] }, testFn);
+
+    expect(childOf(Parent, 'child').composed.tags).not.toContain('snapshot');
+  });
+
+  test('the testTags of an addon apply to the children of a story', () => {
+    const snapshotAddon = definePreviewAddon({ tags: ['snapshot'], testTags: ['!snapshot'] });
+    const addonPreview = definePlainPreview({ addons: [snapshotAddon] });
+    const Parent = addonPreview.meta({ render }).story({});
+    Parent.test('first', testFn);
+    Parent.test('second', testFn);
+
+    expect(Parent.composed.tags).toContain('snapshot');
+    expect(childOf(Parent, 'first').composed.tags).not.toContain('snapshot');
+    expect(childOf(Parent, 'second').composed.tags).not.toContain('snapshot');
+  });
+
+  test('the testTags of the project apply to the children of a story', () => {
+    const projectPreview = definePlainPreview({ testTags: ['!snapshot'] });
+    const Parent = projectPreview
+      .meta({ render, tags: ['snapshot'] })
+      .story({ tags: ['snapshot'] });
+    Parent.test('child', testFn);
+
+    expect(Parent.composed.tags).toContain('snapshot');
+    expect(childOf(Parent, 'child').composed.tags).not.toContain('snapshot');
+  });
+
+  test('the tags of a child override testTags', () => {
+    const projectPreview = definePlainPreview({ testTags: ['!snapshot'] });
+    const Parent = projectPreview.meta({ render }).story({ tags: ['snapshot'] });
+    Parent.test('opts in', { tags: ['snapshot'] }, testFn);
+    Parent.test('opts out', testFn);
+
+    expect(childOf(Parent, 'opts in').composed.tags).toContain('snapshot');
+    expect(childOf(Parent, 'opts out').composed.tags).not.toContain('snapshot');
+  });
+
+  test('testTags do not change the tags of stories', () => {
+    const projectPreview = definePlainPreview({ tags: ['snapshot'], testTags: ['!snapshot'] });
+    const Story = projectPreview.meta({ render }).story({});
+    const Extended = Story.extend({ tags: ['extended'] });
+
+    expect(Story.composed.tags).toContain('snapshot');
+    expect(Extended.composed.tags).toEqual(expect.arrayContaining(['snapshot', 'extended']));
+  });
+
+  test('project testTags come after addon testTags, and the tags of a child come last', () => {
+    const addonA = definePreviewAddon({ tags: ['snapshot'], testTags: ['!snapshot', 'a11y'] });
+    const addonB = definePreviewAddon({ testTags: ['!a11y', 'visual'] });
+    const conflictPreview = definePlainPreview({
+      addons: [addonA, addonB],
+      tags: ['a11y'],
+      testTags: ['a11y'],
+    });
+    const Parent = conflictPreview
+      .meta({ render, tags: ['visual'] })
+      .story({ tags: ['!visual', 'parent'] });
+    Parent.test('defaults', testFn);
+    Parent.test('own tags', { tags: ['snapshot', '!a11y', '!visual'] }, testFn);
+
+    expect(Parent.composed.tags).toEqual(expect.arrayContaining(['snapshot', 'a11y', 'parent']));
+    expect(Parent.composed.tags).not.toContain('visual');
+
+    const defaults = childOf(Parent, 'defaults').composed.tags;
+    expect(defaults).toEqual(expect.arrayContaining(['a11y', 'visual', 'parent', 'test-fn']));
+    expect(defaults).not.toContain('snapshot');
+
+    const ownTags = childOf(Parent, 'own tags').composed.tags;
+    expect(ownTags).toEqual(expect.arrayContaining(['snapshot', 'parent', 'test-fn']));
+    expect(ownTags).not.toContain('a11y');
+    expect(ownTags).not.toContain('visual');
+  });
+
+  test('a child still drops autodocs and keeps test-fn when testTags are set', () => {
+    const docsPreview = definePlainPreview({ tags: ['autodocs'], testTags: ['!snapshot'] });
+    const Parent = docsPreview.meta({ render }).story({ tags: ['snapshot'] });
+    Parent.test('child', testFn);
+    Parent.test('with docs', { tags: ['autodocs'] }, testFn);
+
+    expect(Parent.composed.tags).toContain('autodocs');
+    expect(Parent.composed.tags).not.toContain('test-fn');
+    expect(childOf(Parent, 'child').composed.tags).not.toContain('autodocs');
+    expect(childOf(Parent, 'child').composed.tags).toContain('test-fn');
+    expect(childOf(Parent, 'with docs').composed.tags).toContain('autodocs');
+  });
+
+  test('testTags cannot remove test-fn or add autodocs, like the story index', () => {
+    const builtInPreview = definePlainPreview({ testTags: ['!test-fn', 'autodocs'] });
+    const Parent = builtInPreview.meta({ render }).story({});
+    Parent.test('child', testFn);
+
+    const tags = childOf(Parent, 'child').composed.tags;
+    expect(tags).toContain('test-fn');
+    expect(tags).not.toContain('autodocs');
+  });
+
+  test('testTags only accept tags at the project level', () => {
+    definePreviewAddon({ testTags: ['!snapshot'] });
+    definePlainPreview({ testTags: ['snapshot', '!snapshot'] });
+
+    // @ts-expect-error testTags is a list of tags
+    definePlainPreview({ testTags: 'snapshot' });
+    // @ts-expect-error testTags is a list of tags
+    definePreviewAddon({ testTags: [1] });
+    // @ts-expect-error testTags is only set on the preview or an addon
+    preview.meta({ testTags: ['!snapshot'] });
+    // @ts-expect-error testTags is only set on the preview or an addon
+    meta.story({ testTags: ['!snapshot'] });
   });
 });
 

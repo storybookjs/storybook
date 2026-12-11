@@ -65,6 +65,7 @@ export function composeConfigs<TRenderer extends Renderer>(
     applyDecorators: getSingletonField(moduleExportList, 'applyDecorators'),
     runStep: composeStepRunners<TRenderer>(stepRunners),
     tags: getArrayField(moduleExportList, 'tags'),
+    testTags: getArrayField(moduleExportList, 'testTags'),
     mount: getSingletonField(moduleExportList, 'mount'),
     testingLibraryRender: getSingletonField(moduleExportList, 'testingLibraryRender'),
   };

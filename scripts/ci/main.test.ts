@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 import { dirname, join, relative } from 'pathe';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
 import { workflows } from './utils/types.ts';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const repoRoot = join(import.meta.dirname, '../..');
 

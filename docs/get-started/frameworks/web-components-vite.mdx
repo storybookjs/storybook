@@ -97,23 +97,23 @@ A story file with no `component` defined gets no automatic controls. The `Button
 
 ### Code snippets
 
-[Autodocs](../../writing-docs/autodocs.mdx) and the [Code panel](../../writing-docs/code-panel.mdx) show HTML that Storybook generates from your story. For a story that uses args, the snippet is one element with its attributes and slot content, plus a `<style>` block when needed. For example, the `Basic` story above becomes:
+[Autodocs](../../writing-docs/autodocs.mdx) and the [Code panel](../../writing-docs/code-panel.mdx) show a Lit template that Storybook generates from your story. For a story that uses args, the snippet is one element with its attributes and slot content, plus a `<style>` block when needed. For example, the `Basic` story above becomes:
 
-```html
-<style>
-  lit-slots-and-css::part(panel) {
-    color: rebeccapurple;
-  }
-</style>
-<lit-slots-and-css heading="Hello" style="--slot-panel-color: teal;">
-  Body <b>text</b>
-  <button slot="actions">Confirm</button>
-</lit-slots-and-css>
+```js
+html`<style>
+    lit-slots-and-css::part(panel) {
+      color: rebeccapurple;
+    }
+  </style>
+  <lit-slots-and-css heading="Hello" style="--slot-panel-color: teal;">
+    Body <b>text</b>
+    <button slot="actions">Confirm</button>
+  </lit-slots-and-css>`;
 ```
 
-For a story with a `render` function, the snippet is the Lit template with the arg values filled in. If the story has event args, the snippet also includes a `<script>` that adds the listeners.
+For a story with a `render` function, the snippet is the Lit template with the arg values filled in.
 
-Some things cannot be shown as HTML, such as a Lit directive or a property that has no matching attribute. In those cases, Storybook shows a warning above the snippet. To write the snippet yourself, set `parameters.docs.source.code`. To hide it, set that parameter to `null`. For all options, see the [Source block](../../api/doc-blocks/doc-block-source.mdx) API.
+Some values cannot be read from your story file, such as a variable declared in it. In those cases, Storybook prints the code as written and shows a warning above the snippet. To write the snippet yourself, set `parameters.docs.source.code`. To hide it, set that parameter to `null`. For all options, see the [Source block](../../api/doc-blocks/doc-block-source.mdx) API.
 
 ### Custom Elements Manifest
 

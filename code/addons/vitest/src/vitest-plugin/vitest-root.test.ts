@@ -115,6 +115,45 @@ describe('story test patterns', () => {
     expect(config.root).toBe(PACKAGE_ROOT);
     expect(config.test.include).toEqual(['stories/**/*.stories.tsx']);
   });
+
+  it('turns a file that matches any story glob into tests, and leaves other modules alone', async () => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) =>
+      key === 'stories'
+        ? ['../stories/**/*.stories.tsx', { directory: '../src' }]
+        : applyPreset(key, fallback)
+    );
+    const { plugin } = await getPluginConfig(REPO_ROOT);
+    const transform = plugin.transform as (code: string, id: string) => Promise<unknown>;
+    const story = `export default { title: 'Button' }; export const Primary = {};`;
+
+    expect(await transform(story, `${PACKAGE_ROOT}/stories/Button.stories.tsx`)).toMatchObject({
+      code: expect.stringContaining('_test('),
+    });
+    expect(await transform(story, `${PACKAGE_ROOT}/src/Card.stories.ts`)).toMatchObject({
+      code: expect.stringContaining('_test('),
+    });
+    expect(await transform(story, `${PACKAGE_ROOT}/src/Button.tsx`)).toBeUndefined();
+    expect(await transform(story, `${PACKAGE_ROOT}/lib/Other.stories.tsx`)).toBeUndefined();
+  });
+
+  it('reads a glob that starts with a negated group as a glob of its own, as Vitest does for its include', async () => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) =>
+      key === 'stories'
+        ? ['../!(internal)/**/*.stories.tsx', '../stories/**/*.stories.tsx']
+        : applyPreset(key, fallback)
+    );
+    const { plugin, test } = await getPluginConfig(REPO_ROOT);
+    const transform = plugin.transform as (code: string, id: string) => Promise<unknown>;
+    const story = `export default { title: 'Button' }; export const Primary = {};`;
+
+    expect(test.include).toEqual(['!(internal)/**/*.stories.tsx', 'stories/**/*.stories.tsx']);
+    expect(await transform(story, `${PACKAGE_ROOT}/src/Button.stories.tsx`)).toMatchObject({
+      code: expect.stringContaining('_test('),
+    });
+    expect(await transform(story, `${PACKAGE_ROOT}/internal/Button.stories.tsx`)).toBeUndefined();
+  });
 });
 
 describe('preview html', () => {

@@ -57,7 +57,8 @@ export type AngularDocgenPayload = DocgenPayload & {
 export interface AngularComponentMetaSource {
   extractComponentMeta(
     componentPath: string,
-    names: { exportName: string; localName?: string }
+    names: { exportName: string; localName?: string },
+    storyPath?: string
   ): AngularComponentMetaResult | undefined;
 }
 
@@ -206,10 +207,11 @@ const extractClassDocgen = (
   // The language service can throw a TS Debug Failure on a single pathological file.
   let meta: AngularComponentMetaResult | undefined;
   try {
-    meta = manager.extractComponentMeta(component.path, {
-      exportName: component.exportName,
-      localName: component.localName,
-    });
+    meta = manager.extractComponentMeta(
+      component.path,
+      { exportName: component.exportName, localName: component.localName },
+      story.filePath
+    );
   } catch (err) {
     return {
       error: {

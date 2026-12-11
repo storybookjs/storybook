@@ -1,12 +1,17 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { slash } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
 import type { ComponentMetaChecker } from 'vue-component-meta';
+import { createCompilerDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
@@ -289,7 +294,11 @@ describe('VueComponentMetaManager', () => {
     } satisfies ts.ParsedCommandLine;
     const getCommandLine = vi.fn(() => refreshedCommandLine);
     const project = new VueComponentMetaProject(
-      checker,
+      {
+        typescript: ts,
+        docgenTypeScript: createCompilerDocgenTypeScript(ts),
+        createChecker: () => checker,
+      },
       { options: {}, fileNames: [], errors: [] },
       join(fixturesDir, 'tsconfig.json'),
       getCommandLine
@@ -314,5 +323,104 @@ describe('VueComponentMetaManager', () => {
     project.getCommandLine();
     expect(getCommandLine).toHaveBeenCalledOnce();
     expect(checker.updateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('VueComponentMetaManager checks the files a component imports on each request', () => {
+  let dir: string;
+  let manager: VueComponentMetaManager;
+  let tick = 0;
+  // Distinct mtimes in the past, as a file read before the program was built has.
+  const write = (name: string, content: string) => {
+    const path = join(dir, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    const time = new Date(Date.now() - 1_000_000 + ++tick * 1000);
+    utimesSync(path, time, time);
+    return slash(path);
+  };
+  const remove = (name: string) => rmSync(join(dir, name));
+  const propNames = (path: string, story?: string) =>
+    manager
+      .getCheckerForFile(path, story)
+      .getComponentMeta(path)
+      .props.filter((prop) => !prop.global)
+      .map((prop) => prop.name)
+      .sort();
+  const buttonFrom = (specifier: string) =>
+    `<script setup lang="ts">\nimport type { Props } from '${specifier}';\ndefineProps<Props>();\n</script>\n<template><button /></template>\n`;
+  const edited = 'export interface Props { label: string; size: string }\n';
+
+  beforeEach(() => {
+    // `shared` is outside the tsconfig's `include`, so its files are in the program only because the
+    // component imports them.
+    dir = mkdtempSync(join(tmpdir(), 'vue-component-meta-'));
+    mkdirSync(join(dir, 'node_modules'));
+    symlinkSync(
+      dirname(createRequire(import.meta.url).resolve('vue/package.json')),
+      join(dir, 'node_modules', 'vue'),
+      'junction'
+    );
+    write(
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: { strict: true, moduleResolution: 'bundler' },
+        include: ['src'],
+      })
+    );
+    write('shared/types.ts', 'export interface Props { label: string }\n');
+    manager = new VueComponentMetaManager(ts);
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('sees an edit to a type file that only the story imports', () => {
+    const globals = (props: string) =>
+      `export {};\ndeclare global { interface ButtonProps { ${props} } }\n`;
+    write('shared/globals.ts', globals('label: string'));
+    const story = write(
+      'src/Button.stories.ts',
+      "import '../shared/globals';\nexport default {};\n"
+    );
+    const button = write(
+      'src/Button.vue',
+      '<script setup lang="ts">\ndefineProps<ButtonProps>();\n</script>\n<template><button /></template>\n'
+    );
+    expect(propNames(button, story)).toEqual(['label']);
+
+    write('shared/globals.ts', globals('label: string; size: string'));
+
+    expect(propNames(button, story)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file created, edited, deleted and created again', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/props'));
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/props.ts', 'export interface Props { label: string }\n');
+    expect(propNames(button)).toEqual(['label']);
+
+    write('shared/props.ts', edited);
+    expect(propNames(button)).toEqual(['label', 'size']);
+
+    remove('shared/props.ts');
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/props.ts', edited);
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file created in the program after its import failed', () => {
+    const button = write('src/Button.vue', buttonFrom('./props'));
+    expect(propNames(button)).toEqual([]);
+
+    // The file event makes the new file part of the program, but not the import that failed.
+    const props = write('src/props.ts', edited);
+    manager.onFilesChanged([{ filePath: props, type: 'created' }]);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
   });
 });

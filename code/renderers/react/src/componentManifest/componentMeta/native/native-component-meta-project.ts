@@ -1,4 +1,4 @@
-import { NativeProject, importClosure } from '@storybook/component-meta-typescript';
+import { NativeProject } from '@storybook/component-meta-typescript';
 
 import type { StoryRef } from '../../getComponentImports.ts';
 import type { ReactComponentMetaProject } from '../ComponentMetaProject.ts';
@@ -21,8 +21,7 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     this.ensureFiles(allFiles);
     this.ensureFresh(allFiles);
     // Prop types can live in any file reachable through imports, not just the component file.
-    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
-    this.ensureFresh(importClosure(this.typescript, this.getChecker(), entryFiles));
+    this.refreshImports(allFiles);
 
     try {
       extractEntries(

@@ -10,6 +10,11 @@ import {
 } from 'storybook/internal/component-meta';
 
 import ts from 'typescript';
+import {
+  type RefreshHost,
+  createCompilerDocgenTypeScript,
+  refreshImports,
+} from '@storybook/component-meta-typescript';
 
 import {
   type Docgen,
@@ -19,11 +24,15 @@ import {
   assertCompilerApi,
   createDocgenCache,
   createDocgenProgram,
+  diskFileName,
   extractDocgen,
   inferredCommandLine,
   parseSvelteConfig,
+  svelteFileExists,
   virtualFileName,
 } from '../svelte2tsx/generate-docgen.ts';
+
+const docgenTypeScript = createCompilerDocgenTypeScript(ts);
 
 // The root set is the config's `.svelte` files plus the svelte2tsx shim, not only the requested ones:
 // types a component reads from another component, such as the events it forwards, resolve only when
@@ -36,7 +45,6 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private resolutionsStale = false;
   // Requested components the config does not include.
   private extraRoots: string[] = [];
-
   private commandLine: SvelteCommandLine;
   private readonly cache: DocgenCache;
   private readonly getCommandLineFn?: () => SvelteCommandLine;
@@ -102,25 +110,57 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     this.stale = true;
   }
 
-  docgen(componentPath: string, options: DocgenOptions): Docgen {
+  /** `requestFiles` are the other files the request reads: the story that asks. */
+  docgen(componentPath: string, options: DocgenOptions, requestFiles: string[] = []): Docgen {
+    const fileName = virtualFileName(slash(componentPath));
     this.ensureFiles([componentPath]);
-    this.ensureFresh(componentPath);
+    this.ensureFresh([fileName]);
+    // Types can live in any file the component or the story imports.
+    refreshImports(docgenTypeScript, this.refreshHost, [
+      fileName,
+      ...requestFiles.map((file) => virtualFileName(slash(file))),
+    ]);
     const program = this.getProgram();
-    return extractDocgen(
-      program,
-      program.getTypeChecker(),
-      virtualFileName(componentPath),
-      options
-    );
+    return extractDocgen(program, program.getTypeChecker(), fileName, options);
   }
 
-  // Catches a save the watcher has not reported yet: its events arrive debounced.
-  private ensureFresh(componentPath: string): void {
-    const cached = this.cache.filenameToModifiedTime[virtualFileName(slash(componentPath))];
-    if (cached?.getTime() !== statMtime(componentPath)) {
-      this.stale = true;
+  // The cache is shared by the projects, so a file another project read again counts as changed.
+  private ensureFresh(fileNames: string[]): boolean {
+    for (const fileName of fileNames) {
+      const cached = this.cache.filenameToModifiedTime[fileName];
+      if (
+        cached?.getTime() !== statMtime(diskFileName(fileName)) ||
+        this.program?.getSourceFile(fileName) !== this.cache.filenameToSourceFile[fileName]
+      ) {
+        this.stale = true;
+      }
     }
+    return this.stale;
   }
+
+  private readonly refreshHost: RefreshHost = {
+    getProgram: () => this.getProgram(),
+    ensureFresh: (fileNames) => this.ensureFresh(fileNames),
+    resolve: (specifier, file) => {
+      const program = this.getProgram();
+      return ts.resolveModuleName(
+        specifier.text,
+        file.fileName,
+        program.getCompilerOptions(),
+        // `realpath`: a linked workspace package resolves outside `node_modules`.
+        { fileExists: svelteFileExists, readFile: ts.sys.readFile, realpath: ts.sys.realpath },
+        undefined,
+        undefined,
+        program.getModeForUsageLocation(file, specifier)
+      ).resolvedModule?.resolvedFileName;
+    },
+    // The old program would keep the import that failed.
+    retry: () => {
+      this.resolutionsStale = true;
+      this.stale = true;
+    },
+    refused: new Set(),
+  };
 
   private getProgram(): ts.Program {
     const commandLine = this.getCommandLine();
@@ -170,8 +210,13 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
     });
   }
 
-  generateDocgen(componentPath: string, options: DocgenOptions): Docgen {
-    const docgen = this.getProjectForFile(componentPath).docgen(componentPath, options);
+  /** `storyPath` is the story that asks: the files it imports are compared with the disk too. */
+  generateDocgen(componentPath: string, options: DocgenOptions, storyPath?: string): Docgen {
+    const docgen = this.getProjectForFile(componentPath).docgen(
+      componentPath,
+      options,
+      storyPath ? [storyPath] : []
+    );
     this.recycleProjectsIfHeapPressured();
     return docgen;
   }

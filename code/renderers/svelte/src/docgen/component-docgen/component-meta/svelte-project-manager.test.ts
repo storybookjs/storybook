@@ -166,7 +166,7 @@ describe('SvelteComponentMetaManager', () => {
       'packages/app/src/Button.svelte': `<script lang="ts">\n  import type { Props } from '#shared';\n  let { ...rest }: Props = $props();\n</script>\n`,
     });
     const componentMetaManager = new SvelteComponentMetaManager();
-    componentMetaManager.startWatching();
+    componentMetaManager.startWatching({ always: true });
     try {
       const button = join(root, 'packages/app/src/Button.svelte');
       expect(propNames(componentMetaManager, button)).toEqual(['label']);
@@ -203,6 +203,60 @@ describe('SvelteComponentMetaManager', () => {
     const componentMetaManager = new SvelteComponentMetaManager();
 
     expect(propNames(componentMetaManager, join(root, 'src/Button.svelte'))).toEqual(['label']);
+  });
+});
+
+// `shared` is outside the tsconfig's `include`, so its files are in the program only because a
+// component imports them.
+describe('SvelteComponentMetaManager checks the files a component imports on each request', () => {
+  const importing = (specifier: string) =>
+    `<script lang="ts">\n  import type { Props } from '${specifier}';\n  let { ...rest }: Props = $props();\n</script>\n`;
+  const edited = 'export interface Props { label: string; size: string }\n';
+  const setUp = (files: Record<string, string> = {}) => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'shared/types.ts': 'export interface Props { label: string }\n',
+      'src/Button.svelte': importing('../shared/types'),
+      ...files,
+    });
+    return {
+      root,
+      manager: new SvelteComponentMetaManager(),
+      button: join(root, 'src/Button.svelte'),
+    };
+  };
+
+  it('sees a type file created, edited, deleted and created again', () => {
+    const { root, manager, button } = setUp({ 'src/Button.svelte': importing('../shared/props') });
+    const props = join(root, 'shared/props.ts');
+    expect(propNames(manager, button)).toEqual([]);
+
+    write(props, 'export interface Props { label: string }\n');
+    expect(propNames(manager, button)).toEqual(['label']);
+
+    write(props, edited);
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+
+    unlinkSync(props);
+    expect(propNames(manager, button)).toEqual([]);
+
+    write(props, edited);
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
+  });
+
+  it('sees an edit to a type file that the program of another tsconfig read first', () => {
+    const { root, manager, button } = setUp({
+      'other/tsconfig.json': TSCONFIG,
+      'other/src/Card.svelte': importing('../../shared/types'),
+    });
+    const card = join(root, 'other/src/Card.svelte');
+    expect(propNames(manager, button)).toEqual(['label']);
+    expect(propNames(manager, card)).toEqual(['label']);
+
+    write(join(root, 'shared/types.ts'), edited);
+
+    expect(propNames(manager, card)).toEqual(['label', 'size']);
+    expect(propNames(manager, button)).toEqual(['label', 'size']);
   });
 });
 

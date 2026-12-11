@@ -467,6 +467,16 @@ export function generateDocgen(
   return extractDocgen(program, program.getTypeChecker(), targetFileName, options);
 }
 
+// Whether `fileName` is on disk, counting a virtual `.svelte.tsx` file as its `.svelte` file.
+export function svelteFileExists(fileName: string): boolean {
+  return ts.sys.fileExists(fileName) || ts.sys.fileExists(diskFileName(fileName));
+}
+
+// The file on disk behind a program file: a virtual `.svelte.tsx` file is its `.svelte` file.
+export function diskFileName(fileName: string): string {
+  return /\.svelte\.[jt]sx$/.test(fileName) ? fileName.slice(0, -4) : fileName;
+}
+
 /**
  * Build a program over `rootNames` whose host compiles `.svelte` files with svelte2tsx, reusing every
  * source file whose mtime has not moved since `cache` saw it.
@@ -500,19 +510,7 @@ export function createDocgenProgram(
         return true;
       }
 
-      let exists = originalHost.fileExists(fileName);
-      if (exists) {
-        return exists;
-      }
-
-      // Virtual .svelte.tsx file
-      if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {
-        fileName = fileName.slice(0, -4); // remove .tsx or .jsx
-        exists = originalHost.fileExists(fileName);
-        return exists;
-      }
-
-      return false;
+      return svelteFileExists(fileName);
     },
     getSourceFile(fileName, languageVersion, onError) {
       if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {

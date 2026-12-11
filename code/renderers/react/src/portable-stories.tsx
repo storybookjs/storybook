@@ -11,13 +11,13 @@ import type {
   StoryAnnotationsOrFn,
 } from 'storybook/internal/types';
 
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
 import {
   composeConfigs,
   composeStories as originalComposeStories,
   composeStory as originalComposeStory,
-  setProjectAnnotations as originalSetProjectAnnotations,
   setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+} from 'storybook/internal/preview-api/portable';
 
 import * as reactProjectAnnotations from './entry-preview.tsx';
 import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';

@@ -44,6 +44,7 @@ export { combineParameters } from './modules/store/parameters.ts';
 export { type Report, ReporterAPI } from './modules/store/reporter-api.ts';
 export {
   composeConfigs,
+  composeProjectAnnotationsWithCore,
   composeStepRunners,
   composeStories,
   composeStory,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { generateModernIframeScriptCodeFromPreviews } from './codegen-modern-iframe-script.ts';
+import { generateProjectAnnotationsCodeFromPreviews } from './codegen-project-annotations.ts';
 import { generateAddonSetupCode } from './codegen-set-addon-channel.ts';
 import { optimizeViteDeps } from './preset.ts';
 import { previewRuntimePath } from './utils/preview-runtime-path.ts';
@@ -183,7 +184,13 @@ describe('optimizeDeps coverage for virtual module imports', () => {
     // pre-bundled explicitly via optimizeViteDeps.
     const iframeCode = await generateModernIframeScriptCodeFromPreviews({ frameworkName: 'test' });
     const addonCode = await generateAddonSetupCode();
-    const allVirtualModuleCode = [iframeCode, addonCode].join('\n');
+    const projectAnnotationsCode = generateProjectAnnotationsCodeFromPreviews({
+      previewAnnotations: ['/user/.storybook/preview'],
+      projectRoot: '/user',
+      frameworkName: 'test',
+      isCsf4: false,
+    });
+    const allVirtualModuleCode = [iframeCode, addonCode, projectAnnotationsCode].join('\n');
 
     const packageImports = extractPackageImports(allVirtualModuleCode);
 

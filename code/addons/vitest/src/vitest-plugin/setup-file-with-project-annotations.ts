@@ -1,4 +1,4 @@
-import { setProjectAnnotations } from 'storybook/internal/preview-api';
+import { setProjectAnnotations } from 'storybook/internal/csf';
 import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
 
 // @ts-expect-error - virtual module provided by storybook-project-annotations-plugin

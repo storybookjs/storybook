@@ -38,6 +38,8 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   isCsf4: boolean;
 }) {
   const { projectRoot } = options;
+  // The project's preview file comes last, and is undefined when the project has none
+  const hasPreviewFile = options.previewAnnotations.at(-1) !== undefined;
   const previewAnnotationURLs = options.previewAnnotations
     .filter((path) => path !== undefined)
     .map((path) => processPreviewAnnotation(path, projectRoot));
@@ -77,6 +79,14 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
     `.trim();
   }
 
+  // A definePreview re-exported from another module is only recognizable once it is loaded
+  const returnProjectAnnotations = hasPreviewFile
+    ? dedent`
+        const preview = configs[${variables.length - 1}].default;
+        return preview?._tag === 'Preview' ? preview.composed : composeConfigs(configs);
+      `
+    : 'return composeConfigs(configs);';
+
   return dedent`
     import { composeConfigs } from 'storybook/preview-api';
 
@@ -91,12 +101,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
         ),
         '  '
       )};
-      // A definePreview re-exported from another module is only recognizable once it is loaded
-      const preview = configs[configs.length - 1]?.default;
-      if (preview?._tag === 'Preview') {
-        return preview.composed;
-      }
-      return composeConfigs(configs);
+      ${returnProjectAnnotations}
     }
 
     if (import.meta.hot) {

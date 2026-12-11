@@ -270,6 +270,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   await setTelemetryEnabled(!core?.disableTelemetry);
 
   const pluginsToIgnore = [
+    // Vitest's tester page sets its own `__vitest_mocker__`, which replaces the runtime's.
+    'vite:storybook-inject-mocker-runtime',
     'storybook:react-docgen-plugin',
     'vite:react-docgen-typescript', // aka @joshwooding/vite-plugin-react-docgen-typescript
     'storybook:svelte-docgen-plugin',
@@ -282,7 +284,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
   const plugins: Plugin[] = [
-    ...(corePlugins as Plugin[]),
+    ...(await withoutVitePlugins(corePlugins as Plugin[], pluginsToIgnore)),
     ...(await withoutVitePlugins(viteConfigFromStorybook.plugins ?? [], pluginsToIgnore)),
   ];
 

@@ -7,6 +7,7 @@ import { validateConfigurationFiles, versions } from 'storybook/internal/common'
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 
+import { viteInjectMockerRuntime } from '../../../../builders/builder-vite/src/plugins/vite-inject-mocker/plugin.ts';
 import { storybookTest } from './index.ts';
 
 const REPO_ROOT = '/repo';
@@ -138,6 +139,24 @@ describe('preview html', () => {
     expect(await transformIndexHtml('<html><head></head><body></body></html>')).toBe(
       '<html><head><script>window.FRAMEWORK_OPTIONS = {"strictMode":true};</script><meta name="preview-head" /></head><body></body></html>'
     );
+  });
+});
+
+describe('module mocker runtime', () => {
+  it("leaves out the plugin that injects Storybook's mocker runtime", async () => {
+    const mockerRuntimePlugin = viteInjectMockerRuntime({ previewConfigPath: null });
+    const mockLoaderPlugin = { name: 'storybook:mock-loader' };
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) =>
+      key === 'viteCorePlugins'
+        ? [mockerRuntimePlugin, [mockLoaderPlugin]]
+        : applyPreset(key, fallback)
+    );
+
+    const plugins = (await storybookTest({ configDir: CONFIG_DIR })).flat();
+
+    expect(plugins).not.toContain(mockerRuntimePlugin);
+    expect(plugins).toContain(mockLoaderPlugin);
   });
 });
 

@@ -5,7 +5,6 @@ import type { Docblock } from './jsdoc.ts';
 import { type E, type Node, staticKey } from './estree/ast.ts';
 import {
   type SourceEditor,
-  appendMembers,
   appendStatement,
   prependMembers,
   triviaBefore,
@@ -57,37 +56,23 @@ export const enrichCsfStory = (
   }
 };
 
+// The description has the lowest priority: it goes before any spread and never replaces a value the
+// author wrote.
 const addComponentDescription = (
   editor: SourceEditor,
   node: E.ObjectExpression,
-  path: string[],
+  [key, ...rest]: string[],
   value: string
 ) => {
-  if (!path.length) {
-    const hasExistingComponent = node.properties.some(
-      (p) => p.type === 'Property' && staticKey(p) === 'component'
-    );
-    if (!hasExistingComponent) {
-      // make this the lowest-priority so that if the user is object-spreading on top of it,
-      // the users' code will "win"
-      prependMembers(editor, node, [`component: ${value}`]);
-    }
-    return;
-  }
-  const [first, ...rest] = path;
   const existing = node.properties.find(
-    (p): p is E.ObjectProperty =>
-      p.type === 'Property' && staticKey(p) === first && p.value.type === 'ObjectExpression'
+    (p): p is E.ObjectProperty => p.type === 'Property' && staticKey(p) === key
   );
-  if (existing) {
-    addComponentDescription(editor, existing.value as E.ObjectExpression, rest, value);
-    return;
+  if (!existing) {
+    const nested = rest.reduceRight((inner, nestedKey) => `{ ${nestedKey}: ${inner} }`, value);
+    prependMembers(editor, node, [`${key}: ${nested}`]);
+  } else if (rest.length && existing.value.type === 'ObjectExpression') {
+    addComponentDescription(editor, existing.value, rest, value);
   }
-  const nested = rest.reduceRight(
-    (inner, key) => `{ ${key}: ${inner} }`,
-    `{ component: ${value} }`
-  );
-  appendMembers(editor, node, [`${first}: ${nested}`]);
 };
 
 export const enrichCsfMeta = (csf: CsfFile, csfSource: CsfFile, options?: EnrichCsfOptions) => {
@@ -100,7 +85,7 @@ export const enrichCsfMeta = (csf: CsfFile, csfSource: CsfFile, options?: Enrich
       addComponentDescription(
         csf.editor,
         metaNode,
-        ['parameters', 'docs', 'description'],
+        ['parameters', 'docs', 'description', 'component'],
         JSON.stringify(description)
       );
     }

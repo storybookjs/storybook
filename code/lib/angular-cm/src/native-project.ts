@@ -6,7 +6,7 @@ import { type ComponentNames, debugExtraction, extractComponent } from './extrac
 import type { AngularComponentMetaResult } from './types.ts';
 
 export class NativeAngularComponentMetaProject extends NativeProject {
-  /** `requestFiles` are the other files the request reads: the story that asks. */
+  /** `requestFiles` are the other files the request reads: the story that asks and the preview. */
   extract(
     componentPath: string,
     names: ComponentNames,

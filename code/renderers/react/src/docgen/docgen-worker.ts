@@ -14,7 +14,7 @@
  * `react-docgen-typescript` engine used by the legacy manifest path — not here.
  */
 import {
-  type TypeScriptSpecifierForDocgen,
+  type DocgenTypeScriptOptions,
   createLazyDocgenMiddleware,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
@@ -25,10 +25,7 @@ import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
-export interface ReactDocgenOptions {
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
-}
+export type ReactDocgenOptions = DocgenTypeScriptOptions;
 
 /**
  * Builds the React docgen middleware. Owns one {@link ComponentMetaManager} for the worker's
@@ -38,7 +35,7 @@ export interface ReactDocgenOptions {
  */
 export const createDocgenProvider = ({
   typeScriptSpecifier,
-  tsconfig,
+  ...programOptions
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
@@ -46,7 +43,7 @@ export const createDocgenProvider = ({
         const manager = new ComponentMetaManager(
           await loadDocgenTypeScript(typeScriptSpecifier),
           undefined,
-          { keepParsedFilesOnRecycle: true, tsconfig }
+          { keepParsedFilesOnRecycle: true, ...programOptions }
         );
         manager.startWatching();
         return manager;

@@ -8,6 +8,8 @@ export type { FileSnapshotCache } from './ProjectFileTracker.ts';
 export type {
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
+  DocgenProgramOptions,
   FileChange,
   ProjectCommandLine,
+  StoryFilePatterns,
 } from './types.ts';

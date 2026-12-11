@@ -7521,7 +7521,7 @@ __metadata:
     react-dom: "npm:^18.2.0"
     rehype-external-links: "npm:^3.0.0"
     rehype-slug: "npm:^6.0.0"
-    telejson: "npm:8.0.0"
+    telejson: "npm:9.0.0"
     tocbot: "npm:^4.20.1"
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
@@ -7690,7 +7690,7 @@ __metadata:
     "@types/node": "npm:^22.19.1"
     empathic: "npm:^2.0.0"
     memfs: "npm:^4.11.1"
-    telejson: "npm:8.0.0"
+    telejson: "npm:9.0.0"
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
     vite: "npm:>=8.0.0"
@@ -7749,7 +7749,7 @@ __metadata:
     "@storybook/core-webpack": "workspace:*"
     "@types/node": "npm:^22.19.1"
     empathic: "npm:^2.0.0"
-    telejson: "npm:8.0.0"
+    telejson: "npm:9.0.0"
     ts-dedent: "npm:^2.2.0"
     tsconfig-paths-webpack-plugin: "npm:^4.0.1"
     typescript: "npm:^6.0.3"
@@ -28378,7 +28378,7 @@ __metadata:
     store2: "npm:^2.14.2"
     strip-ansi: "npm:^7.1.0"
     strip-json-comments: "npm:^5.0.1"
-    telejson: "npm:8.0.0"
+    telejson: "npm:9.0.0"
     tiny-invariant: "npm:^1.3.1"
     ts-dedent: "npm:^2.2.0"
     tsconfig-paths: "npm:^4.2.0"
@@ -29054,10 +29054,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"telejson@npm:8.0.0":
-  version: 8.0.0
-  resolution: "telejson@npm:8.0.0"
-  checksum: 10c0/518d4aefee5a6630de9a91cffa8927e961df8b59b3a65eb4eb01e23e6f0a0716067b69d38b255c9a5711b426f66a720ff8407f23106ba0b8542bd7fe36a7adf3
+"telejson@npm:9.0.0":
+  version: 9.0.0
+  resolution: "telejson@npm:9.0.0"
+  checksum: 10c0/efe4f9d713c44a9b616088cf54a472000eee811d36e6a79d72b723bf37f57d8df9ede384054c3075623619ee3853f1e7e842729e46d673ee6e155506ce707678
   languageName: node
   linkType: hard
 

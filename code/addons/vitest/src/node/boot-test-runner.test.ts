@@ -456,6 +456,7 @@ describe('bootTestRunner', () => {
     const onReady = deferredIndex();
     storyIndexGenerator.getIndex.mockReturnValueOnce(onReady.promise);
     message({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
     storyIndexGenerator.getIndex.mockResolvedValueOnce(indexV2);
     await sendStoryIndexToTestRunner(storyIndexGenerator as never);
     onReady.resolve(indexV1);
@@ -516,13 +517,21 @@ describe('bootTestRunner', () => {
     expect(sentTypes()).toEqual(['index:']);
   });
 
-  it('should report a fatal error when the story index generator cannot be loaded', async () => {
+  it('should report a fatal error and kill the child when the story index generator cannot be loaded', async () => {
     const fatalErrors = vi.fn();
     mockStore.subscribe('FATAL_ERROR', fatalErrors);
     const options = {
       ...mockOptions,
-      presets: { apply: vi.fn().mockRejectedValue(new Error('no index')) },
+      presets: {
+        apply: vi.fn(async (key: string, fallback?: unknown) => {
+          if (key === 'storyIndexGenerator') {
+            throw new Error('no index');
+          }
+          return mockOptions.presets.apply(key, fallback);
+        }),
+      },
     } as unknown as Options;
+    child.kill.mockClear();
 
     await expect(
       runTestRunner({ channel: mockChannel, store: mockStore, options })
@@ -534,6 +543,38 @@ describe('bootTestRunner', () => {
       }),
       expect.anything()
     );
+    expect(child.kill).toHaveBeenCalled();
+  });
+
+  it('should start the child while the story index is still being built', async () => {
+    let indexBuilt!: (generator: typeof storyIndexGenerator) => void;
+    const options = {
+      ...mockOptions,
+      presets: {
+        apply: vi.fn((key: string, fallback?: unknown) =>
+          key === 'storyIndexGenerator'
+            ? new Promise((resolve) => {
+                indexBuilt = resolve;
+              })
+            : mockOptions.presets.apply(key, fallback)
+        ),
+      },
+    } as unknown as Options;
+
+    const promise = runTestRunner({ channel: mockChannel, store: mockStore, options });
+    await childSpawned();
+    message({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(child.send).not.toHaveBeenCalled();
+
+    indexBuilt(storyIndexGenerator);
+    await promise;
+
+    expect(child.send).toHaveBeenCalledWith({
+      type: STORY_INDEX_CHANNEL_EVENT_NAME,
+      args: [storyIndex],
+      from: 'server',
+    });
   });
 
   it('should boot a new child after the child dies, and run the trigger that boots it', async () => {

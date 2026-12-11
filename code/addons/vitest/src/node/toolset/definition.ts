@@ -15,10 +15,11 @@ import {
   type ToolsetTelemetryReport,
 } from 'storybook/open-service';
 
+import type { ErrorLike } from '../../types.ts';
 import { countTestRunFailures, formatTestRun, summarizeTestRun } from './format.ts';
 import { createAsyncQueue, runStoryTests, type ChangedStories, type TestChannel } from './run.ts';
 
-const errorLikeSchema: v.GenericSchema = v.object({
+const errorLikeSchema: v.GenericSchema<ErrorLike> = v.object({
   message: v.string(),
   name: v.optional(v.string()),
   stack: v.optional(v.string()),

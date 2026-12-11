@@ -495,8 +495,8 @@ export function resolvePropsFromStoryFile(
  * signature → return type → `props` property
  *
  * This is the fallback for args-only stories that have no JSX in the story file. Does NOT work for
- * polymorphic/generic components (TS #61133), which is acceptable since args-only stories for
- * polymorphic components don't exist in practice.
+ * polymorphic components (TS #61133), which is acceptable since args-only stories for polymorphic
+ * components don't exist in practice.
  */
 export function resolvePropsFromComponentType(
   typescript: DocgenTypeScript,

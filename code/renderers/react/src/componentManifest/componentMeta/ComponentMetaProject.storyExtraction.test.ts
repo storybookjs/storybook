@@ -129,6 +129,38 @@ describe('prop extraction via story JSX', () => {
     expect(Object.fromEntries(documented)).toEqual(props);
   });
 
+  it('generic component whose story infers its type arguments keeps its docs', async () => {
+    const entry = await extractFromStory(
+      {
+        'generic/Select.tsx': dedent`
+          interface SelectProps<T> {
+            /** The selected value */
+            value: T;
+            size?: 'sm' | 'lg';
+          }
+          export function Select<T>({ value, size = 'sm' }: SelectProps<T>) { return null; }
+        `,
+        'generic/Select.stories.tsx': dedent`
+          import React from 'react';
+          import { Select } from './Select';
+          export default { component: Select };
+          export const Story = () => <Select value="a" />;
+        `,
+      },
+      'generic/Select.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+      value: {
+        type: { name: 'T' },
+        required: true,
+        description: 'The selected value',
+        parent: { name: 'SelectProps' },
+      },
+      size: { required: false, defaultValue: { value: "'sm'" }, parent: { name: 'SelectProps' } },
+    });
+  });
+
   it('generic component with an args story (TypeScript keeps the type parameters)', async () => {
     const entry = await extractFromStory(
       {

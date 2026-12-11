@@ -6,18 +6,18 @@
     "webcomponentsfixtures-stencil-props--args-default-render": {
       "id": "webcomponentsfixtures-stencil-props--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<stencil-props
+      "snippet": "html`<stencil-props
   value="1"
   max="5"
   variant="full"
   aria-label-text="Default rating"
-></stencil-props>",
-      "template": "<stencil-props⟦attr value mode="field" ~"\n  "⟫
+></stencil-props>`",
+      "template": "html`<stencil-props⟦attr value mode="field" ~"\n  "⟫
   value="1"⟧⟦attr max mode="field" ~"\n  "⟫
   max="5"⟧⟦attr variant mode="field" ~"\n  "⟫
   variant="full"⟧⟦attr labelText name="aria-label-text" mode="field" ~"\n  "⟫
-  aria-label-text="Default rating"⟧⟦attr labels mode="field" ~"\n  "⟫⟧
-></stencil-props>⟦props * properties=[{"arg":"hovered","name":"hovered","tag":"stencil-props"}] ~"\n"⟫⟧",
+  aria-label-text="Default rating"⟧⟦attr labels mode="field" ~"\n  "⟫⟧⟦prop hovered ~"\n  "⟫⟧
+></stencil-props>`",
     },
     "webcomponentsfixtures-stencil-props--dom-node": {
       "id": "webcomponentsfixtures-stencil-props--dom-node",

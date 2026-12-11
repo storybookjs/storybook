@@ -7,8 +7,11 @@ import { fileURLToPath } from 'node:url';
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
 
+import { dropInheritedPnpmConfig } from '../utils/package-manager-env.ts';
 import { disableMinimumReleaseAge } from './disable-minimum-release-age.ts';
 import { readRootOverrides, toSandboxResolutions } from './sandbox-resolutions.ts';
+
+dropInheritedPnpmConfig();
 
 const filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(filename);
@@ -37,3 +40,4 @@ const sandboxDir = dirname(sandboxPackageJsonPath);
 await disableMinimumReleaseAge(sandboxDir);
 await execaCommand('pnpm add playwright', { cwd: sandboxDir, shell: true });
 await execaCommand('pnpm exec playwright install', { cwd: sandboxDir, shell: true });
+await execaCommand('pnpm install', { cwd: sandboxDir, shell: true, stdio: 'inherit' });

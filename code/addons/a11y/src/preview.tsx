@@ -1,7 +1,5 @@
 import type { AfterEach } from 'storybook/internal/types';
 
-import { expect } from 'storybook/internal/test/expect';
-
 import { run } from './a11yRunner.ts';
 import type { A11yParameters } from './params.ts';
 import { getIsVitestStandaloneRun } from './utils.ts';
@@ -75,6 +73,7 @@ export const afterEach: AfterEach<any> = async ({
          */
         if (isStandalone) {
           if (hasViolations && getMode() === 'failed') {
+            const { expect } = await import('storybook/internal/test/expect');
             if (!vitestMatchersExtended) {
               // @ts-expect-error (unknown why vitest-axe is not typed correctly)
               const { toHaveNoViolations } = await import('vitest-axe/matchers');

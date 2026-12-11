@@ -10,6 +10,7 @@ export { default as build } from './standalone.ts';
 export { mapStaticDir, useStatics } from './utils/server-statics.ts';
 export { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
 export { getStoriesPathsFromConfig } from './utils/get-stories-paths-from-config.ts';
+export { observeProject, type ProjectObservation } from './utils/observe-project.ts';
 export type { ComponentArgTypesData } from './utils/get-dummy-args-from-argtypes.ts';
 
 export { loadStorybook as experimental_loadStorybook } from './load.ts';

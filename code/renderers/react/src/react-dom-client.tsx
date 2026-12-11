@@ -19,6 +19,9 @@ const WithCallback: React.FC<{ callback: () => void; children: ReactElement }> =
   children,
 }) => {
   const once = React.useRef<() => void>();
+  // Keep this a passive effect. It runs after the story's own `useEffect` callbacks, as `act()`
+  // guarantees in development, so a play function finds the listeners they attach. A layout
+  // effect resolves before them in production builds and on docs pages.
   React.useEffect(() => {
     if (once.current === callback) {
       return;
@@ -63,12 +66,12 @@ export const renderElement = async (node: ReactElement, el: Element, rootOptions
   }
 
   const { promise, resolve } = createPromise<void>();
-  const onCommit = () => {
-    state.pendingRenders.delete(onCommit);
+  const onRendered = () => {
+    state.pendingRenders.delete(onRendered);
     resolve();
   };
-  state.pendingRenders.add(onCommit);
-  state.root.render(<WithCallback callback={onCommit}>{node}</WithCallback>);
+  state.pendingRenders.add(onRendered);
+  state.root.render(<WithCallback callback={onRendered}>{node}</WithCallback>);
   return promise;
 };
 

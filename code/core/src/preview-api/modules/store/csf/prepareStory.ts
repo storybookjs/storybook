@@ -1,4 +1,5 @@
-import { type CleanupCallback, combineTags, includeConditionalArg } from 'storybook/internal/csf';
+import type { CleanupCallback } from 'storybook/internal/csf';
+import { combineTags } from 'storybook/internal/csf/csf-utils';
 import { NoRenderFunctionError } from 'storybook/internal/preview-errors';
 import type {
   Args,
@@ -17,6 +18,7 @@ import type {
   StrictArgTypes,
 } from 'storybook/internal/types';
 
+import { includeConditionalArg } from '../../../../csf/includeConditionalArg.ts';
 import { Tag } from '../../../../shared/constants/tags.ts';
 import { applyHooks } from '../../addons/index.ts';
 import { mountDestructured } from '../../preview-web/render/mount-utils.ts';

@@ -1,4 +1,4 @@
-import { storyNameFromExport, toId } from 'storybook/internal/csf';
+import { storyNameFromExport, toId } from 'storybook/internal/csf/csf-utils';
 import type {
   ArgTypes,
   ArgsStoryFn,

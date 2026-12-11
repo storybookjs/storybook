@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 // eslint-disable-next-line local-rules/project-writes-through-effects -- createFirstSeenRecord needs an exclusive create, and its callers (dev, build, Vitest) have no dry run
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -19,8 +19,10 @@ export type RecordDate = `${number}-${number}-${number}T${number}:${number}:${nu
 /**
  * - `yes`: setup added the feature.
  * - `declined`: the user said no, at a prompt or with a flag.
- * - `not-asked`: setup neither asked nor added the feature.
+ * - `not-asked`: setup knew the feature, but neither asked nor added it, for example in CI.
  * - `unsupported`: setup could not offer the feature for this project at this version.
+ *
+ * A missing decision means that the Storybook that wrote the record did not know the feature.
  */
 export type ProjectRecordAnswer = 'yes' | 'declined' | 'not-asked' | 'unsupported';
 
@@ -40,9 +42,13 @@ export interface ProjectRecord {
   projectVersion?: SemVer;
   /** Written one time by a runtime entry point, when no file existed. Never updated. */
   firstSeen?: {
+    /** The project is set up for this version or an older one. */
     version: SemVer;
     at: RecordDate;
-    /** Date of the first git commit of the config dir, or `at` when git does not track it. */
+    /**
+     * Date of the first git commit of the config dir, or `at` when git does not track it. A date
+     * long before `at` shows a project that existed before `storybook.lock`, not a new one.
+     */
     configSince?: RecordDate;
   };
   /** Keys are open strings. Today they are the feature ids of `init`, such as `docs` or `test`. */
@@ -52,7 +58,10 @@ export interface ProjectRecord {
 
 export type ProjectRecordReadResult =
   | { status: 'missing' }
-  /** `checksumMatch` is false when the file has no checksum, or one that does not match its content. */
+  /**
+   * `checksumMatch` is false when the file has no checksum, or one that does not match its content.
+   * It catches hand edits, not deliberate ones: anyone can compute the checksum.
+   */
   | { status: 'ok'; record: ProjectRecord; checksumMatch: boolean }
   | { status: 'invalid' }
   /** The file exists, but reading it failed, for example with `EACCES`. */
@@ -152,7 +161,7 @@ export const formatRecordDate = (date: Date) =>
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {
   let content: string;
   try {
-    content = await readFile(join(configDir, FILE_NAME), 'utf8');
+    content = await effects.readFile(join(configDir, FILE_NAME));
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return { status: 'missing' };
@@ -185,9 +194,35 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
   };
 }
 
-/** Get the Storybook version that a project record says the project is set up for. */
-export function getKnownVersion(record: ProjectRecord): string | undefined {
-  return record.projectVersion ?? record.firstSeen?.version;
+export interface KnownVersion {
+  /** The Storybook version that the project is set up for. */
+  knownVersion?: SemVer;
+  knownVersionSource?: 'projectVersion' | 'firstSeen';
+  checksumMatch?: boolean;
+}
+
+/** Read the Storybook version that `storybook.lock` in a config dir says the project is set up for. */
+export async function readKnownVersion(configDir: string): Promise<KnownVersion> {
+  const result = await readProjectRecord(configDir);
+  if (result.status !== 'ok') {
+    return {};
+  }
+  const { record, checksumMatch } = result;
+  if (record.projectVersion) {
+    return {
+      knownVersion: record.projectVersion,
+      knownVersionSource: 'projectVersion',
+      checksumMatch,
+    };
+  }
+  if (record.firstSeen) {
+    return {
+      knownVersion: record.firstSeen.version,
+      knownVersionSource: 'firstSeen',
+      checksumMatch,
+    };
+  }
+  return { checksumMatch };
 }
 
 /**

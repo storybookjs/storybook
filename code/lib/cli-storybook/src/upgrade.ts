@@ -403,10 +403,20 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     recordStates.set(configDir, await readKnownVersion(configDir));
   }
   const updatedConfigDirs = new Set<string>();
+  const records = storybookProjects.map(({ configDir }) => recordStates.get(configDir) ?? {});
+  // An upgrade that stops before the `upgrade` events still reports the records it started from.
+  let sentOutcome = false;
+  const sendExit = async (reason: 'failed' | 'cancelled') => {
+    if (!sentOutcome) {
+      sentOutcome = true;
+      await telemetry('exit', { eventType: 'upgrade', reason, records }).catch(() => {});
+    }
+  };
 
   // Set up signal handling for interruptions
   const handleInterruption = async () => {
     logger.log('\n\nUpgrade interrupted by user.');
+    await sendExit('cancelled');
     if (allProjects.length > 1) {
       await sendMultiUpgradeTelemetry({
         allProjects,
@@ -446,12 +456,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
           eventType: 'upgrade',
           reason: 'blockers',
           blockers: [...blockers],
+          records,
           ...(outdatedDependencies.size > 0 && {
             outdatedDependencies: [...outdatedDependencies],
           }),
         },
         { stripMetadata: true }
       );
+      sentOutcome = true;
       throw new HandledError('Blockers detected');
     }
 
@@ -707,6 +719,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         { configDir: project.configDir }
       );
     }
+    sentOutcome = true;
 
     await sendMultiUpgradeTelemetry({
       allProjects,
@@ -720,6 +733,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         'Some automigrations failed or skipped files. Review the upgrade output.'
       );
     }
+  } catch (error) {
+    await sendExit('failed');
+    throw error;
   } finally {
     // Clean up signal handlers
     process.removeListener('SIGINT', handleInterruption);

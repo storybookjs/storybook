@@ -30,18 +30,16 @@ const map = (arg: unknown, argType: InputType): any => {
       return Number(arg);
     case 'boolean':
       return String(arg) === 'true';
-    case 'array':
+    case 'array': {
       if (!type.value || !Array.isArray(arg)) {
         return INCOMPATIBLE;
       }
-      return arg.reduce((acc, item, index) => {
-        const mapped = map(item, { type: type.value });
-
-        if (mapped !== INCOMPATIBLE) {
-          acc[index] = mapped;
-        }
-        return acc;
-      }, new Array(arg.length));
+      // The array is one value: if any item doesn't fit the element type, drop the whole array so
+      // the arg keeps its last valid value, instead of leaving holes that are merged by index.
+      // `map` keeps the holes of sparse arrays persisted in the URL.
+      const mapped = arg.map((item) => map(item, { type: type.value }));
+      return mapped.includes(INCOMPATIBLE) ? INCOMPATIBLE : mapped;
+    }
     case 'object':
       if (typeof arg === 'string' || typeof arg === 'number') {
         return arg;

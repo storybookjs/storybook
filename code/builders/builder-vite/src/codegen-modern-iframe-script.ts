@@ -2,6 +2,8 @@ import { getFrameworkName } from 'storybook/internal/common';
 import { STORY_HOT_UPDATED } from 'storybook/internal/core-events';
 import type { Options } from 'storybook/internal/types';
 
+import { genImport } from 'knitwork';
+import { normalize } from 'pathe';
 import { dedent } from 'ts-dedent';
 
 import { VIRTUAL_ID as PROJECT_ANNOTATIONS_VIRTUAL_ID } from './plugins/storybook-project-annotations-plugin.ts';
@@ -9,17 +11,22 @@ import { previewRuntimePath } from './utils/preview-runtime-path.ts';
 import { SB_VIRTUAL_FILES } from './virtual-file-names.ts';
 
 export async function generateModernIframeScriptCode(options: Options) {
-  const frameworkName = await getFrameworkName(options);
+  const [frameworkName, docsPreviewAnnotations] = await Promise.all([
+    getFrameworkName(options),
+    options.presets.apply<string[]>('internal_docsPreviewAnnotations', [], options),
+  ]);
 
   return generateModernIframeScriptCodeFromPreviews({
     frameworkName,
+    docsPreviewAnnotations,
   });
 }
 
 export async function generateModernIframeScriptCodeFromPreviews(options: {
   frameworkName: string;
+  docsPreviewAnnotations?: string[];
 }) {
-  const { frameworkName } = options;
+  const { frameworkName, docsPreviewAnnotations = [] } = options;
 
   const generateHMRHandler = (): string => {
     // Web components are not compatible with HMR, so disable HMR, reload page instead.
@@ -43,6 +50,12 @@ export async function generateModernIframeScriptCodeFromPreviews(options: {
     }`.trim();
   };
 
+  // These entries register themselves, and a preview made with `definePreview` composes what is
+  // registered when it is first imported, which is by the project annotations module below.
+  const docsImports = docsPreviewAnnotations
+    .map((entry) => `${genImport(normalize(entry))}\n`)
+    .join('');
+
   /**
    * This code is largely taken from
    * https://github.com/storybookjs/storybook/blob/d1195cbd0c61687f1720fefdb772e2f490a46584/builders/builder-webpack4/src/preview/virtualModuleModernEntry.js.handlebars
@@ -58,7 +71,7 @@ export async function generateModernIframeScriptCodeFromPreviews(options: {
   
   setup();
   
-  import { PreviewWeb } from 'storybook/preview-api';
+  ${docsImports}import { PreviewWeb } from 'storybook/preview-api';
   import { importFn } from '${SB_VIRTUAL_FILES.VIRTUAL_STORIES_FILE}';
   import { getProjectAnnotations } from '${PROJECT_ANNOTATIONS_VIRTUAL_ID}';
     

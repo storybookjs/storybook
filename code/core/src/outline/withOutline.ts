@@ -1,6 +1,6 @@
 import type { DecoratorFunction } from 'storybook/internal/types';
 
-import { useEffect, useMemo } from 'storybook/preview-api';
+import { useEffect, useMemo } from 'storybook/internal/preview-api/portable';
 
 import { PARAM_KEY } from './constants.ts';
 import { addOutlineStyles, clearStyles } from './helpers.ts';

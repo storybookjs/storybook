@@ -1,7 +1,7 @@
 /* eslint-env browser */
 import type { DecoratorFunction } from 'storybook/internal/types';
 
-import { useEffect } from 'storybook/preview-api';
+import { useEffect } from 'storybook/internal/preview-api/portable';
 
 import { destroy, init, rescale } from './box-model/canvas.ts';
 import { drawSelectedElement } from './box-model/visualizer.ts';

@@ -1,9 +1,10 @@
 import { logger } from 'storybook/internal/client-logger';
 import type { CleanupCallback } from 'storybook/internal/csf';
+import { emitTransformCode } from 'storybook/internal/preview-api/portable';
 import type { StoryContext } from 'storybook/internal/types';
 import { shouldSkipStoryDocsEmit } from '../../../../docs-tools/storyDocsCodePanel.ts';
 
-import { emitTransformCode, getService } from 'storybook/preview-api';
+import { getService } from '../../preview.ts';
 
 import { argChanges } from '../../../../docs-tools/snippetTemplate.ts';
 import { argsReachManager } from './live-snippet.ts';

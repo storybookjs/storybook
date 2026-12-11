@@ -6,12 +6,11 @@ import {
   printValue,
   registerPrintHole,
 } from 'storybook/internal/docs-tools';
+import { emitTransformCode } from 'storybook/internal/preview-api/portable';
 import type { StoryContext } from 'storybook/internal/types';
 
 import { parse, stringify } from 'telejson';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { emitTransformCode, getService } from 'storybook/preview-api';
 
 import { type StoryDocsService, storyDocsServiceDef } from './definition.ts';
 import { argsReachManager, selectLiveSnippetForStory } from './live-snippet.ts';
@@ -22,8 +21,10 @@ import {
 } from './story-docs-source-before-each.ts';
 import type { PrintHole, SnippetTemplate } from '../../../../docs-tools/snippetTemplate.ts';
 import type { StoryDocsPayload } from './types.ts';
+import { getService } from '../../preview.ts';
 
-vi.mock('storybook/preview-api', { spy: true });
+vi.mock('storybook/internal/preview-api/portable', { spy: true });
+vi.mock('../../preview.ts', { spy: true });
 
 const mockedEmitTransformCode = vi.mocked(emitTransformCode);
 

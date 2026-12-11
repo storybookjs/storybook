@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ImplicitActionsDuringRendering } from 'storybook/internal/preview-errors';
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { action, configureActions } from '../..';
 
-vi.mock('storybook/preview-api');
+vi.mock('storybook/internal/preview-api/portable');
 
 const createChannel = () => {
   const channel = { emit: vi.fn() };

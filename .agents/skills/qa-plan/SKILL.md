@@ -1,6 +1,6 @@
 ---
 name: qa-plan
-description: Write the QA plan of a Storybook release line for the ecosystem QA sweep, from the PRs merged into next since the last minor, and open it as a PR against qa/plans for a person to review. Use when asked to write or redo a QA plan, or for /qa-plan.
+description: Write the QA plan of a Storybook release line for the ecosystem QA sweep, from the PRs merged into next since the last minor, or of a patch release from the PRs it cherry-picked, and open it as a PR against qa/plans for a person to review. Use when asked to write or redo a QA plan, or for /qa-plan.
 allowed-tools: Bash, Read, Write, Edit
 metadata:
   internal: true
@@ -67,9 +67,18 @@ The workflow "Ecosystem QA: write the plan" runs steps 1 to 6 with nobody to ask
 Where this skill or `qa-plan-iterate` asks a person, it does this instead:
 
 - It makes no choice: a change that the sweep could test gets an entry, never a decision of the kind "A choice".
-- It writes only a new plan. The workflow refuses a line that `qa/plans` has a plan for, so it never changes a merged plan.
+- It writes only a new plan. The workflow refuses a plan whose name `qa/plans` has already, so it never changes a merged plan.
 - It does not stop when `qa/plans` is behind `next`: the smoke check of the plan PR says so, and the reviewer merges `next` into `qa/plans` first.
 - It answers no review thread. The reviewer of the plan PR does, and only that person merges it.
+
+## A patch release
+
+A patch plan tests a patch of a line, such as 11.0.2, after it is on npm, since a patch has no prerelease and the sweep upgrades to a published version.
+Its version is that patch, and its window runs from the release before it on the line, `v11.0.1` for 11.0.2, or from the older release of the line that you are given, to `v11.0.2`.
+Pass exactly those two tags to `window.ts` in step 1, which lists the PRs that the patch cherry-picked.
+Take the entries, rows, and groups from the PRs of that window only, never from the plan of the line.
+Name the plan after the version, `11.0.2.md` with its window `11.0.2.window.json`, in every step where this skill writes `<line>`; its header still names the line, 11.0, and `check` refuses a plan whose name and header disagree.
+The plan PR is titled `Ecosystem QA: Plan for Storybook 11.0.2`.
 
 ## Step 1: Collect the window
 

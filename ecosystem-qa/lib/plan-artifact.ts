@@ -15,16 +15,16 @@ import { redactSecrets } from './redact.ts';
 // The largest window so far, of 11.0, has 0.65 MB.
 export const FILE_LIMIT_BYTES = 4 * 1024 * 1024;
 
-export const planFileNames = (line: string) => ({
-  plan: `${line}.md`,
-  window: `${line}.window.json`,
+export const planFileNames = (name: string) => ({
+  plan: `${name}.md`,
+  window: `${name}.window.json`,
   draft: 'draft.json',
 });
 
 export const CHECK_FILE = 'check.txt';
 
-const artifactNames = (line: string): string[] => [
-  ...Object.values(planFileNames(line)),
+const artifactNames = (name: string): string[] => [
+  ...Object.values(planFileNames(name)),
   CHECK_FILE,
 ];
 
@@ -73,13 +73,13 @@ export const readHandedOver = (file: string, where: string): Read => {
   }
 };
 
-// Read the artifact of a plan run, which has to hold exactly the plan files of its line and the
-// output of `check`, or say why it is refused.
+// Read the artifact of a plan run, which has to hold exactly the plan files of the plan's name and
+// the output of `check`, or say why it is refused.
 export const readArtifact = (
   dir: string,
-  line: string
+  name: string
 ): { files: Record<string, Buffer> } | { refusal: string } => {
-  const expected = artifactNames(line);
+  const expected = artifactNames(name);
   let present: string[];
   try {
     present = readdirSync(dir);

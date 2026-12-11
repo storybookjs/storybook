@@ -58,6 +58,17 @@ describe('readArtifact', () => {
     });
   });
 
+  it('takes the files of a patch plan by its name, and refuses those of its line', () => {
+    writeArtifact('11.0.2');
+
+    expect(Object.keys((readArtifact(dir, '11.0.2') as { files: object }).files)).toContain(
+      '11.0.2.md'
+    );
+    expect(readArtifact(dir, '11.0')).toEqual({
+      refusal: expect.stringContaining('The artifact holds "11.0.2.md", which is not one of'),
+    });
+  });
+
   it('refuses a missing file', () => {
     writeArtifact();
     rmSync(join(dir, '11.1.window.json'));

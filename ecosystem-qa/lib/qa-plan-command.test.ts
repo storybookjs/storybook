@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
+import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
 
 import { draftOfPlan, planFromWindow } from './plan-draft.ts';
@@ -59,6 +61,23 @@ describe('qa-plan.ts check', () => {
       `/dev/stdin is no window:\n✖ expected a tag of printable ASCII without spaces\n  → at ${key}`
     );
     expect(`${stdout}${stderr}`).not.toContain(tag);
+  });
+
+  it('refuses a plan whose name is of a version that its header does not have', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qa-plan-check-'));
+    try {
+      const file = join(dir, '11.0.2.md');
+      writeFileSync(file, FIXTURE);
+
+      const { status, stderr } = qaPlan(['check', file]);
+
+      expect(status).toBe(1);
+      expect(stderr).toContain(
+        `${file}:6: the name 11.0.2.md is of the version 11.0.2, not of the version 11.0.0-beta.3 of the plan`
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a second file instead of checking only the first', () => {

@@ -403,6 +403,18 @@ Start the `Ecosystem QA` workflow by hand and pick the repos, version, engines a
 `plan.ts` turns the inputs into one job for each repo, operating system and engine, and a repo runs on Windows only when the catalog marks it `windows`.
 Linux runs the agent in `docker()`; Windows runs it with `noSandbox()`, and the API key is the only secret in that job.
 Screenshots on Windows come from the runner's Google Chrome, not from the Chromium that Playwright pins, so a Windows screenshot can differ from a Linux one in how the browser renders.
+When the sweep has a Linux job and runs on `next` or `qa/plans`, the `image` job runs first, on the runner label of the Linux jobs; on any other branch every runner builds its own image.
+It names the sandbox image by a hash of the Dockerfile and the build arguments, which are the two agent CLI versions and the runner's uid and gid, and builds and pushes it to `ghcr.io/storybookjs/ecosystem-qa-sandbox` only when no image has that tag yet.
+`tools/sandbox-image.sh` is the one place that lists the build arguments: the `image` job and a runner that builds its own image both run it.
+It builds only when the registry answers that the tag does not exist; any other error of the registry ends the `image` job red, so that no error can overwrite the tag.
+It uses a tag that exists only when a GitHub attestation says that this workflow built its digest on `next` or `qa/plans`, and otherwise builds and pushes the image again, so a tag that anyone else pushed is replaced by the next sweep and never handed on.
+After a push it attests the provenance of the new digest with `actions/attest-build-provenance`, which stores the attestation in the registry as well.
+It prints the image with its digest, and each Linux runner logs in to the registry with its job token, checks the attestation again with `gh attestation verify`, pulls that digest, tags it `sb-ecosystem-qa` and logs out before its agent starts.
+So an image reaches a runner only with an attestation from a run of this workflow on `next` or `qa/plans`.
+When the check or the pull fails, or the `image` job failed, the runner builds the image itself as before, so a registry outage only costs time.
+The package is private when the first push creates it, and the pull fails until a person makes it public, as [Set up by hand](#set-up-by-hand) says.
+`run.ts` reads the image's `org.js.storybook.ecosystem-qa.playwright` label before it clones, and ends the run when that version is not the Playwright of the workspace, because the evidence tools would find no browser in the image.
+The Dockerfile takes that version as `PLAYWRIGHT_VERSION` and pins the base image by `PLAYWRIGHT_DIGEST`, and the build fails when the two disagree; a Playwright upgrade changes both and the `playwright` pin in `package.json`.
 The agent keys live in the `ecosystem-qa` environment.
 The app key that makes the push tokens is the organization secret `STORYBOOK_BOT_APP_PRIVATE_KEY`, which other workflows of the repository read too; in this workflow only the filing job reads it, and only that job enters `ecosystem-qa-file`.
 
@@ -608,6 +620,12 @@ A pull request that touches `ecosystem-qa/` or the workflow runs only the smoke 
 The smoke job runs typecheck, tests, `qa-plan.ts check` on the fixture plan and on every plan in `ecosystem-qa/plans/`, and a fake run through collect and a dry filing, with no environment and no secrets.
 For a pull request against `qa/plans` it also compares the harness of the merge with `next`, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 That is how a pull request against `qa/plans` that adds a plan gets its red or green check.
+
+### Set up by hand
+
+The package `ecosystem-qa-sandbox` of `storybookjs` stays private.
+The first push of the `image` job creates it and links it to this repository, so the workflows of this repository read it with their job token.
+Whoever can write the package can push under its tags, but no runner uses an image without an attestation from a run of this workflow on `next` or `qa/plans`, and the next sweep there replaces such a tag.
 
 ## Where results land
 

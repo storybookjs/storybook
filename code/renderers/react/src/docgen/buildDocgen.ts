@@ -1,4 +1,5 @@
 import type { DocgenPropType } from 'storybook/internal/docs-tools';
+import { joinEnumMembers } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -95,6 +96,11 @@ export function extractArgTypesFromComponentMeta(
     const table = argTypes?.[name]?.table;
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
+    }
+    const members = prop.type.value?.map((member) => member.value) ?? [];
+    // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
+    if (members.includes('true') && members.includes('false') && table) {
+      table.type = { ...table.type, summary: joinEnumMembers(members) };
     }
   }
   return argTypes;

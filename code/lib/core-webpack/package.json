@@ -1,6 +1,6 @@
 {
   "name": "@storybook/core-webpack",
-  "version": "11.0.4",
+  "version": "11.0.5",
   "description": "Storybook framework-agnostic API",
   "keywords": [
     "storybook"

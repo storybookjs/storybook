@@ -359,6 +359,35 @@ describe('docs in story tests', () => {
       '/repo/node_modules/storybook/dist/preview/runtime.js'
     );
     expect(config.optimizeDeps.exclude).toContain('@storybook/addon-docs');
+    expect(config.resolve.alias).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ find: /^storybook\/internal\/instrumenter$/ }),
+        expect.objectContaining({ find: /^storybook\/test$/ }),
+        expect.objectContaining({
+          find: /^storybook\/(?:internal\/)?preview-api$/,
+          replacement: 'storybook/internal/preview-api/portable',
+        }),
+      ])
+    );
+  });
+
+  it('drops plugin-csf when addon-docs is disabled', async () => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) => {
+      if (key === 'viteFinal') {
+        return {
+          ...(fallback as Record<string, unknown>),
+          plugins: [{ name: 'plugin-csf' }, { name: 'unplugin-csf' }, { name: 'keep-me' }],
+        };
+      }
+      return applyPreset(key, fallback);
+    });
+
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const names = plugins.map((p) => p.name);
+    expect(names).not.toContain('plugin-csf');
+    expect(names).not.toContain('unplugin-csf');
+    expect(names).toContain('keep-me');
   });
 });
 

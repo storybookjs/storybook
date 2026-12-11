@@ -45,6 +45,16 @@ const config: BuildEntries = {
         dts: false,
       },
       {
+        exportEntries: ['./internal/stubs/instrumenter'],
+        entryPoint: './src/vitest-plugin/stubs/instrumenter.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/stubs/storybook-test'],
+        entryPoint: './src/vitest-plugin/stubs/storybook-test.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['./internal/test-utils'],
         entryPoint: './src/vitest-plugin/test-utils.ts',
         dts: false,

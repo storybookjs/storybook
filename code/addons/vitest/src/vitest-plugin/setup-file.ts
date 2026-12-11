@@ -2,7 +2,15 @@ import { afterEach, beforeAll, beforeEach, inject, vi } from 'vitest';
 import type { RunnerTask } from 'vitest';
 
 import type { ChannelLike } from 'storybook/internal/channels';
-import { getChannel, installNoopChannel, setChannel } from 'storybook/internal/preview-api';
+import {
+  getChannel,
+  installNoopChannel,
+  setChannel,
+  setProjectAnnotations,
+} from 'storybook/internal/preview-api';
+import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
+
+export { ProjectAnnotationsAlreadyAppliedError, setProjectAnnotations };
 
 import { COMPONENT_TESTING_PANEL_ID, STORYBOOK_TEST_FEATURES_PROVIDE_KEY } from '../constants.ts';
 

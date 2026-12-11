@@ -62,21 +62,22 @@ export const setViewport = async (parameters: Parameters = {}, globals: Globals 
     return;
   }
 
-  const options: ViewportMap = {
-    ...MINIMAL_VIEWPORTS,
-    ...viewportsParam.viewports,
-    ...viewportsParam.options,
-  };
-
   let viewportWidth = DEFAULT_VIEWPORT_DIMENSIONS.width;
   let viewportHeight = DEFAULT_VIEWPORT_DIMENSIONS.height;
 
-  if (selectedViewport && selectedViewport in options) {
-    const { styles } = options[selectedViewport];
-    if (styles?.width && styles?.height) {
-      const { width, height } = styles;
-      viewportWidth = parseDimension(width, 'width');
-      viewportHeight = parseDimension(height, 'height');
+  if (selectedViewport) {
+    const options: ViewportMap = {
+      ...MINIMAL_VIEWPORTS,
+      ...viewportsParam.viewports,
+      ...viewportsParam.options,
+    };
+    if (selectedViewport in options) {
+      const { styles } = options[selectedViewport];
+      if (styles?.width && styles?.height) {
+        const { width, height } = styles;
+        viewportWidth = parseDimension(width, 'width');
+        viewportHeight = parseDimension(height, 'height');
+      }
     }
   }
 

@@ -29,7 +29,7 @@ import {
 } from 'storybook/internal/telemetry';
 import type { Presets } from 'storybook/internal/types';
 
-import { match } from 'micromatch';
+import { matcher as createGlobMatcher } from 'micromatch';
 import { join, normalize, relative, resolve, sep } from 'pathe';
 import path from 'pathe';
 import picocolors from 'picocolors';
@@ -38,7 +38,8 @@ import { dedent } from 'ts-dedent';
 import type { PluginOption } from 'vite';
 
 import { version as addonVersion } from '../../package.json';
-// Shared plugins from builder-vite (relative import to prebundle without adding a package dependency)
+// Shared helpers from builder-vite (relative imports to prebundle without adding a package dependency)
+import { generateProjectAnnotationsCode } from '../../../../builders/builder-vite/src/codegen-project-annotations.ts';
 import { withoutVitePlugins } from '../../../../builders/builder-vite/src/utils/without-vite-plugins.ts';
 import {
   DEFAULT_VIEWPORT_DIMENSIONS,
@@ -390,7 +391,15 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   ];
 
   if (finalOptions.disableAddonDocs) {
-    pluginsToIgnore.push('storybook:package-deduplication', 'storybook:mdx-plugin');
+    pluginsToIgnore.push(
+      'storybook:package-deduplication',
+      'storybook:mdx-plugin',
+      // plugin-csf (from @storybook/addon-docs) reads and re-parses every story file from disk to
+      // attach `parameters.docs.source.originalSource` and JSDoc descriptions, which story tests
+      // do not render.
+      'plugin-csf',
+      'unplugin-csf'
+    );
   }
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
@@ -410,15 +419,69 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   let withinAgenticSetupSession = false;
 
   let userApiPermissions: ApiPermissions = {};
+  let resolvedProjectRoot = WORKING_DIR;
+  let storyFileMatchers: ((value: string) => boolean)[] = [];
+  let cachedBrowserSetupCode: Promise<string> | undefined;
+  let cachedHtmlSnippets:
+    | Promise<{
+        frameworkOptions: unknown;
+        headHtmlSnippet: string | undefined;
+        bodyHtmlSnippet: string | undefined;
+      }>
+    | undefined;
+  const browserSetupFilePath = normalize(
+    fileURLToPath(import.meta.resolve('@storybook/addon-vitest/internal/setup-file-browser'))
+  );
 
   const storybookTestPlugin: Plugin = {
     name: 'vite-plugin-storybook-test',
+    configResolved(config) {
+      resolvedProjectRoot = config.root;
+    },
+    async load(id) {
+      const cleanId = normalize(id.split('?')[0]);
+      if (cleanId === browserSetupFilePath) {
+        cachedBrowserSetupCode ??= generateProjectAnnotationsCode(
+          { presets, configDir: finalOptions.configDir } as Parameters<
+            typeof generateProjectAnnotationsCode
+          >[0],
+          resolvedProjectRoot
+        ).then(
+          (projectAnnotationsCode) => dedent`
+            import { setProjectAnnotations, ProjectAnnotationsAlreadyAppliedError } from '@storybook/addon-vitest/internal/setup-file';
+            import '@storybook/addon-vitest/internal/setup-file.browser.4';
+
+            ${projectAnnotationsCode}
+
+            if (
+              globalThis.__STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__ &&
+              !globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__
+            ) {
+              throw new ProjectAnnotationsAlreadyAppliedError();
+            }
+
+            globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = false;
+
+            setProjectAnnotations(getProjectAnnotations());
+
+            globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = true;
+          `
+        );
+        return cachedBrowserSetupCode;
+      }
+      return null;
+    },
     async transformIndexHtml(html) {
-      const [frameworkOptions, headHtmlSnippet, bodyHtmlSnippet] = await Promise.all([
+      cachedHtmlSnippets ??= Promise.all([
         presets.apply('frameworkOptions'),
         presets.apply('previewHead'),
         presets.apply('previewBody'),
-      ]);
+      ]).then(([frameworkOptions, headHtmlSnippet, bodyHtmlSnippet]) => ({
+        frameworkOptions,
+        headHtmlSnippet: headHtmlSnippet as string | undefined,
+        bodyHtmlSnippet: bodyHtmlSnippet as string | undefined,
+      }));
+      const { frameworkOptions, headHtmlSnippet, bodyHtmlSnippet } = await cachedHtmlSnippets;
 
       return html
         .replace(
@@ -484,6 +547,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         });
 
       finalOptions.includeStories = includeStories;
+      storyFileMatchers = includeStories.map((glob) => createGlobMatcher(glob));
 
       const projectId = oneWayHash(finalOptions.configDir);
 
@@ -494,6 +558,12 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       );
       const emptyModuleStub = fileURLToPath(
         import.meta.resolve('@storybook/addon-vitest/internal/stubs/empty-module')
+      );
+      const instrumenterStub = fileURLToPath(
+        import.meta.resolve('@storybook/addon-vitest/internal/stubs/instrumenter')
+      );
+      const storybookTestStub = fileURLToPath(
+        import.meta.resolve('@storybook/addon-vitest/internal/stubs/storybook-test')
       );
 
       const docsOptimizeDeps = new Set([
@@ -522,6 +592,24 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             {
               find: 'storybook/internal/csf/preview-annotations',
               replacement: corePreviewAnnotationsStub,
+            },
+            // The interactions panel instrumenter is a no-op in Vitest browser mode; stubbing it
+            // keeps telejson/lodash/stringify (~120 KB) out of every test iframe.
+            {
+              find: /^storybook\/internal\/instrumenter$/,
+              replacement: instrumenterStub,
+            },
+            // Reuse Vitest's already-loaded `expect` (extended with jest-dom matchers) instead of
+            // bundling a second copy of Chai and @vitest/expect inside `storybook/test`.
+            {
+              find: /^storybook\/test$/,
+              replacement: storybookTestStub,
+            },
+            // Story tests run via portable stories (`composeStory`), not Storybook's browser UI
+            // shell (`PreviewWeb`, `StoryStore`, `DocsContext`, `WebView`).
+            {
+              find: /^storybook\/(?:internal\/)?preview-api$/,
+              replacement: 'storybook/internal/preview-api/portable',
             },
             // Docgen plugins are stripped in story tests, so argtypes extraction has nothing to
             // extract and would otherwise pull react-element-to-jsx-string + docs-tools into every
@@ -633,15 +721,17 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           entries: [...includeStories, ...(previewConfigPath ? [previewConfigPath] : [])],
           include: [
             ...filteredOptimizeViteDeps,
+            '@storybook/addon-vitest/internal/setup-file',
             '@storybook/addon-vitest/internal/test-utils',
-            'storybook/internal/client-logger',
             'storybook/internal/csf',
-            'storybook/internal/preview-api',
-            'storybook/internal/preview-errors',
-            'storybook/preview-api',
-            // imported by the setup files; without pinning, its CJS-only deps (via
-            // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
-            'storybook/test',
+            'storybook/internal/preview-api/portable',
+            // Keep jest-dom as its own small pre-bundled chunk (~64 KB) because `@adobe/css-tools`
+            // defines `atimport()`, which matches Vitest's `/import\s*\(/` mocker check. Keeping it
+            // separate stops Vitest from AST-parsing and inlining a multi-MB sourcemap on the full
+            // testing-library bundle.
+            'storybook/internal/test/jest-dom',
+            'storybook/internal/test/dom',
+            'storybook/internal/test/user-event',
             ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
               ? ['react-dom/test-utils']
               : []),
@@ -785,7 +875,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     async transform(code, id) {
       const relativeId = relative(finalOptions.vitestRoot, id);
 
-      if (match([relativeId], finalOptions.includeStories).length > 0) {
+      if (storyFileMatchers.some((isMatch) => isMatch(relativeId))) {
         return vitestTransform({
           code,
           fileName: id,

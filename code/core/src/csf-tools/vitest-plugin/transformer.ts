@@ -73,7 +73,7 @@ export class GeneratedTail {
 // is never written to disk, so it keeps the editor's `\n` line endings.
 export const printWithTail = (editor: SourceEditor, tail: GeneratedTail, fileName: string) => {
   const head = editor.edits.toString();
-  const map = editor.generateMap({ source: fileName });
+  const map = editor.generateMap({ source: fileName, hires: 'boundary' });
   const decoded = decode(map.mappings);
   const firstLine = head.split('\n').length;
   const separator = head.endsWith('\n') ? '' : '\n';

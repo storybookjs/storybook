@@ -6,7 +6,7 @@ import * as chai from 'chai';
 
 import { expect as rawExpect } from './expect.ts';
 
-export * from './spy.ts';
+export * from 'storybook/internal/test/spy';
 export type { Assertion, Expect } from './expect.ts';
 
 export type UserEventObject = ReturnType<typeof userEvent.setup>;

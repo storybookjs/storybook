@@ -1,4 +1,5 @@
 import { logger } from 'storybook/internal/client-logger';
+import { getAnsiToHtmlConverter } from 'storybook/internal/csf/preview-annotations';
 import type { PreparedStory } from 'storybook/internal/types';
 
 import { parse } from 'picoquery';
@@ -34,14 +35,6 @@ const layoutClassMap = {
 type Layout = keyof typeof layoutClassMap | 'none';
 
 const ANSI_ESCAPE_RE = /\x1b\[/;
-let ansiConverterPromise: Promise<{ toHtml: (input: string) => string }> | undefined;
-
-const getAnsiConverter = () => {
-  ansiConverterPromise ??= import('ansi-to-html').then(({ default: AnsiToHtml }) => {
-    return new AnsiToHtml({ escapeXML: true });
-  });
-  return ansiConverterPromise;
-};
 
 export class WebView implements View<HTMLElement> {
   private currentLayoutClass?: (typeof layoutClassMap)[keyof typeof layoutClassMap] | null;
@@ -188,7 +181,7 @@ export class WebView implements View<HTMLElement> {
     stackEl.textContent = detail;
 
     if (ANSI_ESCAPE_RE.test(header) || ANSI_ESCAPE_RE.test(detail)) {
-      void getAnsiConverter().then((converter) => {
+      void getAnsiToHtmlConverter()?.then((converter) => {
         if (messageEl.textContent === header) {
           messageEl.innerHTML = converter.toHtml(header);
         }

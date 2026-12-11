@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import { Tag } from 'storybook/internal/preview-api';
 
-import { configure } from 'storybook/test';
+import type { configure as configureTestingLibrary } from 'storybook/test';
 
 import {
   createEventWrapper,
@@ -56,7 +56,7 @@ export const beforeAll = async () => {
 
     const act = await getAct();
 
-    configure({
+    const tlConfig: Parameters<typeof configureTestingLibrary>[0] = {
       unstable_advanceTimersWrapper: (cb) => {
         return act(cb);
       },
@@ -87,7 +87,13 @@ export const beforeAll = async () => {
         }
       },
       eventWrapper: createEventWrapper(act),
-    });
+    };
+    const testingLibraryGlobals = globalThis as typeof globalThis & {
+      __STORYBOOK_TL_CONFIG__?: Parameters<typeof configureTestingLibrary>[0];
+      __STORYBOOK_TL_CONFIGURE__?: typeof configureTestingLibrary;
+    };
+    testingLibraryGlobals.__STORYBOOK_TL_CONFIG__ = tlConfig;
+    testingLibraryGlobals.__STORYBOOK_TL_CONFIGURE__?.(tlConfig);
   } catch (e) {
     // no-op
     // storybook/test might not be available

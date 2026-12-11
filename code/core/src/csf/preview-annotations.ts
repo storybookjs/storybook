@@ -27,3 +27,12 @@ export function getPreviewOnlyCoreAnnotations() {
     (storyDocsAnnotations.default ?? storyDocsAnnotations)(),
   ];
 }
+
+let ansiConverterPromise: Promise<{ toHtml: (input: string) => string }> | undefined;
+
+export function getAnsiToHtmlConverter() {
+  ansiConverterPromise ??= import('ansi-to-html').then(({ default: AnsiToHtml }) => {
+    return new AnsiToHtml({ escapeXML: true });
+  });
+  return ansiConverterPromise;
+}

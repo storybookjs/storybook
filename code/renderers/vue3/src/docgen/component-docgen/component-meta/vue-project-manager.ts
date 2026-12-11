@@ -23,12 +23,14 @@ import {
   ComponentMetaManager,
   type ComponentMetaProjectBase,
   type ComponentMetaProjectFactory,
+  type DocgenProgramOptions,
   type FileChange,
+  type ProjectCommandLine,
 } from 'storybook/internal/component-meta';
 
 import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
 import type ts from 'typescript';
-import { type ComponentMetaChecker, createChecker, createCheckerByJson } from 'vue-component-meta';
+import { type ComponentMetaChecker, createCheckerByJson } from 'vue-component-meta';
 import {
   type DocgenTypeScript,
   type RefreshHost,
@@ -53,6 +55,8 @@ const INFERRED_COMPILER_OPTIONS = {
   jsx: 'preserve',
 };
 
+type VueCommandLine = ts.ParsedCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
+
 /** One `vue-component-meta` checker per matched tsconfig. */
 export class VueComponentMetaProject implements ComponentMetaProjectBase {
   // Modification time of the text the checker holds, per file its programs have held. A file is
@@ -67,14 +71,14 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
   constructor(
     private readonly factory: CheckerFactory,
-    private commandLine: ts.ParsedCommandLine,
+    private commandLine: VueCommandLine,
     public readonly configFileName: string | undefined,
-    private getCommandLineFn?: () => ts.ParsedCommandLine
+    private getCommandLineFn?: () => VueCommandLine
   ) {
-    this.checker = factory.createChecker();
+    this.checker = factory.createChecker(commandLine);
   }
 
-  getCommandLine(): ts.ParsedCommandLine {
+  getCommandLine(): VueCommandLine {
     this.replayPendingCreatedFiles();
     return this.commandLine;
   }
@@ -93,7 +97,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
     }
 
     this.commandLine = commandLine;
-    const rootFiles = new Set(commandLine.fileNames);
+    const rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
     for (const fileName of pendingCreatedFiles) {
       if (!rootFiles.has(fileName)) {
         continue;
@@ -181,7 +185,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   }
 
   private recreate(componentPath: string): void {
-    this.checker = this.factory.createChecker();
+    this.checker = this.factory.createChecker(this.commandLine);
     this.mtimes.clear();
     this.lastProgram = undefined;
     this.ensureFiles([componentPath]);
@@ -243,14 +247,14 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 export interface CheckerFactory {
   typescript: typeof ts;
   docgenTypeScript: DocgenTypeScript;
-  createChecker: () => ComponentMetaChecker;
+  createChecker: (commandLine: VueCommandLine) => ComponentMetaChecker;
 }
 
 function createVueProjectFactory(
   typescript: typeof ts
-): ComponentMetaProjectFactory<VueComponentMetaProject, ts.ParsedCommandLine> {
+): ComponentMetaProjectFactory<VueComponentMetaProject, VueCommandLine> {
   const docgenTypeScript = createCompilerDocgenTypeScript(typescript);
-  const factoryOf = (createChecker: () => ComponentMetaChecker) => ({
+  const factoryOf = (createChecker: CheckerFactory['createChecker']) => ({
     typescript,
     docgenTypeScript,
     createChecker,
@@ -301,7 +305,19 @@ function createVueProjectFactory(
     },
     createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
       new VueComponentMetaProject(
-        factoryOf(() => createChecker(tsconfig, CHECKER_OPTIONS)),
+        // The tsconfig's options, with only the files the program is built from.
+        factoryOf(({ rootFileNames, projectReferences }) =>
+          createCheckerByJson(
+            dirname(tsconfig),
+            {
+              extends: tsconfig,
+              files: rootFileNames,
+              include: [],
+              references: projectReferences?.map(({ path }) => ({ path })),
+            },
+            CHECKER_OPTIONS
+          )
+        ),
         commandLine,
         tsconfig,
         getCommandLine
@@ -317,14 +333,13 @@ function createVueProjectFactory(
 
 export class VueComponentMetaManager extends ComponentMetaManager<
   VueComponentMetaProject,
-  ts.ParsedCommandLine
+  VueCommandLine
 > {
   constructor(
     public readonly typeScriptModule: typeof ts,
-    tsconfig?: string
+    options?: DocgenProgramOptions
   ) {
-    const typescript = typeScriptModule;
-    super(typescript, createVueProjectFactory(typescript), { docgenTsconfig: tsconfig });
+    super(typeScriptModule, createVueProjectFactory(typeScriptModule), options);
   }
 
   /**
@@ -336,7 +351,7 @@ export class VueComponentMetaManager extends ComponentMetaManager<
   getCheckerForFile(componentPath: string, storyPath?: string): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh(componentPath, storyPath ? [storyPath] : []);
+    project.ensureFresh(componentPath, this.requestFiles(storyPath));
     return project.checker;
   }
 

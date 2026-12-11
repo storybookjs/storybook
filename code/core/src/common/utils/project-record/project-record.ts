@@ -179,9 +179,35 @@ export async function readProjectRecord(configDir: string): Promise<ProjectRecor
   };
 }
 
-/** Get the Storybook version that a project record says the project is set up for. */
-export function getKnownVersion(record: ProjectRecord): string | undefined {
-  return record.projectVersion ?? record.firstSeen?.version;
+export interface KnownVersion {
+  /** The Storybook version that the project is set up for. */
+  knownVersion?: SemVer;
+  knownVersionSource?: 'projectVersion' | 'firstSeen';
+  checksumMatch?: boolean;
+}
+
+/** Read the Storybook version that `storybook.lock` in a config dir says the project is set up for. */
+export async function readKnownVersion(configDir: string): Promise<KnownVersion> {
+  const result = await readProjectRecord(configDir);
+  if (result.status !== 'ok') {
+    return {};
+  }
+  const { record, checksumMatch } = result;
+  if (record.projectVersion) {
+    return {
+      knownVersion: record.projectVersion,
+      knownVersionSource: 'projectVersion',
+      checksumMatch,
+    };
+  }
+  if (record.firstSeen) {
+    return {
+      knownVersion: record.firstSeen.version,
+      knownVersionSource: 'firstSeen',
+      checksumMatch,
+    };
+  }
+  return { checksumMatch };
 }
 
 /**

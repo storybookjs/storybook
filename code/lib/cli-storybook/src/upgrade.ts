@@ -11,11 +11,11 @@ import {
   JsPackageManagerFactory,
   type SemVer,
   effects,
-  getKnownVersion,
   getProjectRelativePath,
   isCorePackage,
   isNpmPeerResolutionError,
-  readProjectRecord,
+  type KnownVersion,
+  readKnownVersion,
   resolveStorybookVersionSpecifier,
   runStorybookInstallPrecheck,
   updateProjectRecord,
@@ -273,16 +273,6 @@ function logUpgradeResults(
   );
 }
 
-// Read before `upgrade` changes anything.
-const readRecordState = async (
-  configDir: string
-): Promise<{ knownVersion?: string; checksumMatch?: boolean }> => {
-  const result = await readProjectRecord(configDir);
-  return result.status === 'ok'
-    ? { knownVersion: getKnownVersion(result.record), checksumMatch: result.checksumMatch }
-    : {};
-};
-
 const recordProjectVersion = (configDir: string, projectVersion: string) =>
   effects.runStep(
     `record ${projectVersion} as the project version in ${getProjectRelativePath(configDir)}/storybook.lock`,
@@ -316,7 +306,7 @@ const getSkippedProjects = async (
   ];
   const skipped = [];
   for (const { configDir, packageManager, beforeVersion } of candidates) {
-    if ((await readRecordState(configDir)).knownVersion === undefined) {
+    if ((await readKnownVersion(configDir)).knownVersion === undefined) {
       const dependencyFiles = packageManager.getDependencyFilePaths().map((path) => ({
         path,
         content: effects.readFileSync(path),
@@ -408,9 +398,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
-  const recordStates = new Map<string, Awaited<ReturnType<typeof readRecordState>>>();
+  const recordStates = new Map<string, KnownVersion>();
   for (const { configDir } of storybookProjects) {
-    recordStates.set(configDir, await readRecordState(configDir));
+    recordStates.set(configDir, await readKnownVersion(configDir));
   }
   const updatedConfigDirs = new Set<string>();
 
@@ -684,8 +674,6 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
 
     // TELEMETRY
     for (const project of storybookProjects) {
-      const { knownVersion, checksumMatch } = recordStates.get(project.configDir) ?? {};
-
       const resultData = automigrationResults[project.configDir] || {
         automigrationStatuses: {},
         automigrationErrors: {},
@@ -714,8 +702,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
           doctorFailureCount,
           doctorErrorCount,
           skills,
-          knownVersion,
-          checksumMatch,
+          ...recordStates.get(project.configDir),
         },
         { configDir: project.configDir }
       );

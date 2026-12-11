@@ -16,11 +16,11 @@ import { composeConfigs } from './composeConfigs.ts';
  * composition does not add them a second time.
  *
  * Core annotations carry behavior that must be applied exactly once per realm: decorators, loaders,
- * `beforeEach`, and the `beforeAll` hooks that register the built-in open services (`core/docgen`,
- * `core/story-docs`). CSF4 previews (`definePreview`) already fold the core annotations into their
- * `composed` result and mark it; plain CSF1-3 previews do not. Every entrypoint that runs `beforeAll`
- * or builds the story store off the raw project annotations (the browser preview, the store, and
- * portable stories) funnels them through here so the behavior is identical across all of them.
+ * `beforeEach` and `beforeAll` hooks. CSF4 previews (`definePreview`) already fold the core
+ * annotations into their `composed` result and mark it; plain CSF1-3 previews do not. Every
+ * entrypoint that runs `beforeAll` or builds the story store off the raw project annotations (the
+ * browser preview, the store, and portable stories) funnels them through here. The browser preview
+ * and the store add the annotations of the Storybook UI on top, see `composeProjectAnnotationsWithUi`.
  *
  * The caller supplies the core annotations, so that this module does not load every core feature.
  *

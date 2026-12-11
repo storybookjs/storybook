@@ -35,6 +35,7 @@ const declaration = {
     { name: 'active', fieldName: 'active' },
     { name: 'is-open', fieldName: 'isOpen' },
     { name: 'variant' },
+    { name: 'compact', type: { text: 'boolean' } },
     { name: 'heading', fieldName: 'heading' },
   ],
   members: [
@@ -159,7 +160,7 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: '<test-element label="Meta" count="2" disabled></test-element>',
+        snippet: 'html`<test-element label="Meta" count="2" disabled></test-element>`',
       },
     },
     {
@@ -280,7 +281,7 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: '<test-element label="Story"></test-element>',
+        snippet: 'html`<test-element label="Story"></test-element>`',
         warning: 'Incomplete snippet: `ImportedRender` could not be resolved statically.',
       },
       files: { 'shared-render.ts': `export const ImportedRender = () => null;` },
@@ -343,13 +344,8 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: `<test-element></test-element>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('shape-change', (event) => event.preventDefault());
-  }
-</script>`,
+        snippet:
+          'html`<test-element @shape-change=${(event) => event.preventDefault()}></test-element>`',
       },
     },
     {
@@ -358,7 +354,7 @@ describe('buildStoryDocsPayload', () => {
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
           args: {
-            onShapeChange: (e) => {
+            'shape-change-event': (e) => {
               // log the event
               console.log(e);
             },
@@ -368,16 +364,12 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: `<test-element></test-element>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('shape-change', (e) => {
-      // log the event
-      console.log(e);
-    });
-  }
-</script>`,
+        snippet: `html\`<test-element
+  @shape-change=\${(e) => {
+    // log the event
+    console.log(e);
+  }}
+></test-element>\``,
       },
     },
     {
@@ -386,7 +378,7 @@ describe('buildStoryDocsPayload', () => {
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
           args: {
-            onShapeChange: (e) =>
+            'shape-change-event': (e) =>
               console.log(e),
           },
         };
@@ -394,18 +386,14 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: `<test-element></test-element>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('shape-change', (e) =>
-      console.log(e));
-  }
-</script>`,
+        snippet: `html\`<test-element
+  @shape-change=\${(e) =>
+    console.log(e)}
+></test-element>\``,
       },
     },
     {
-      name: 'args on-convention listener',
+      name: "args on-convention key as a property, as Storybook's render sets it",
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
@@ -415,17 +403,26 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: `<test-element></test-element>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('shape-change', () => {});
-  }
-</script>`,
+        snippet: 'html`<test-element .onShapeChange=${() => {}}></test-element>`',
       },
     },
     {
-      name: 'args duplicate event listeners',
+      name: 'args event listener as its code',
+      source: `
+        import { fn } from 'storybook/test';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = {
+          args: { 'shape-change-event': fn() },
+        };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element @shape-change=${fn()}></test-element>`',
+      },
+    },
+    {
+      name: 'args event key listens, an on-convention key sets a property',
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
@@ -435,17 +432,14 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: `<test-element></test-element>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('shape-change', (event) => first(event));
-  }
-</script>`,
+        snippet: `html\`<test-element
+  .onShapeChange=\${(event) => second(event)}
+  @shape-change=\${(event) => first(event)}
+></test-element>\``,
       },
     },
     {
-      name: 'args listener without matching event',
+      name: 'args function without a matching event as a property',
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
@@ -455,12 +449,26 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: '<test-element></test-element>',
-        warning: 'Incomplete snippet: listeners the HTML snippet cannot express: `onUnknown`.',
+        snippet: 'html`<test-element .onUnknown=${() => {}}></test-element>`',
       },
     },
     {
-      name: 'function arg in non-event argTypes row warns as listener',
+      name: 'args function a template cannot bind warns as listener',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = {
+          args: { 'on unknown': () => {} },
+        };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element></test-element>`',
+        warning: 'Incomplete snippet: functions a Lit template cannot bind: `on unknown`.',
+      },
+    },
+    {
+      name: 'function arg in non-event argTypes row as its property',
       source: `
         export default { title: 'Example/TestElement', component: 'test-element' };
         export const Primary = {
@@ -470,8 +478,269 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: '<test-element></test-element>',
-        warning: 'Incomplete snippet: listeners the HTML snippet cannot express: `label`.',
+        snippet: "html`<test-element .label=${() => 'x'}></test-element>`",
+      },
+    },
+    {
+      name: 'undeclared event key with code as a listener',
+      source: `
+        import { fn } from 'storybook/test';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'click-event': fn(), 'blur-event': handler } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element @click=${fn()} @blur=${handler}></test-element>`',
+      },
+    },
+    {
+      name: "event key set to a value binds nothing, as Storybook's render skips it",
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { label: 'Go', 'shape-change-event': null } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element label="Go"></test-element>`',
+      },
+    },
+    {
+      name: 'object for an attribute without a field as its property',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { variant: { a: 1 } } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element .variant=${{ a: 1 }}></test-element>`',
+      },
+    },
+    {
+      name: 'array literal holding code for an attribute without a field as its property',
+      source: `
+        import { extra } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { variant: [{ a: 1 }, extra] } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element .variant=${[{ a: 1 }, extra]}></test-element>`',
+      },
+    },
+    {
+      name: 'object for a field-backed attribute as its property',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { label: { text: 'Go' } } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: "html`<test-element .label=${{ text: 'Go' }}></test-element>`",
+      },
+    },
+    {
+      name: 'code reading a story-file local keeps its warning',
+      source: `
+        const local = ['a'];
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { items: local.map((item) => item) } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element .items=${local.map((item) => item)}></test-element>`',
+        warning: 'Incomplete snippet: `local` could not be resolved statically.',
+      },
+    },
+    {
+      name: "undeclared arg as a property, as Storybook's render sets it",
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { config: { size: 2 } } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element .config=${{ size: 2 }}></test-element>`',
+      },
+    },
+    {
+      name: 'slot the server cannot read, as written',
+      source: `
+        import { html } from 'lit';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'default-slot': html\`<em>Hi</em>\` } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet:
+          "html`<test-element>${unsafeHTML(String(html`<em>Hi</em>` ?? ''))}</test-element>`",
+      },
+    },
+    {
+      name: 'slot code that is not a string, as text',
+      source: `
+        import { count } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'default-slot': count } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: "html`<test-element>${unsafeHTML(String(count ?? ''))}</test-element>`",
+      },
+    },
+    {
+      name: 'slot code `??` cannot follow, in parentheses',
+      source: `
+        import { a, b, c } from './data';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'default-slot': a || b, 'actions-slot': a ? b : c } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: `html\`<test-element>
+  \${unsafeHTML(String((a || b) ?? ''))}
+  <span slot="actions">\${unsafeHTML(String((a ? b : c) ?? ''))}</span>
+</test-element>\``,
+      },
+    },
+    {
+      name: 'slot code with markup characters, as written',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = {
+          args: {
+            'default-slot': count < 3 ? \`<a href=\${a ? b : c}>Docs</a>\` : 'b',
+            'actions-slot': label + '  wide   gap',
+          },
+        };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: `html\`<test-element>
+  \${unsafeHTML(count < 3 ? \`<a href=\${a ? b : c}>Docs</a>\` : 'b')}
+  <span slot="actions">\${unsafeHTML(label + '  wide   gap')}</span>
+</test-element>\``,
+      },
+    },
+    {
+      name: 'multi-line slot code indented in its named slot',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = {
+          args: {
+            'actions-slot': [
+              first,
+              second,
+            ].join(''),
+          },
+        };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: `html\`<test-element>
+  <span slot="actions">
+    \${unsafeHTML(String([
+      first,
+      second,
+    ].join('') ?? ''))}
+  </span>
+</test-element>\``,
+      },
+    },
+    {
+      name: 'attribute-only boolean the server cannot read, as a boolean binding',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { compact: IS_COMPACT, variant: VARIANT } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element ?compact=${IS_COMPACT} variant=${VARIANT}></test-element>`',
+      },
+    },
+    {
+      name: 'multi-line code, with its lines and comments',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = {
+          args: {
+            items: [
+              makeItem(), // first
+              makeItem(),
+            ],
+          },
+        };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: `html\`<test-element
+  .items=\${[
+    makeItem(), // first
+    makeItem(),
+  ]}
+></test-element>\``,
+      },
+    },
+    {
+      name: "null property, which Storybook's render skips",
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { label: 'Go', items: null } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element label="Go"></test-element>`',
+      },
+    },
+    {
+      name: 'undeclared key that is no identifier',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { 'my prop': 1 } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element></test-element>`',
+        warning: 'Incomplete snippet: args not declared by `test-element`: `my prop`.',
+      },
+    },
+    {
+      name: 'property value holding the marker characters of other tools',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { items: ['\uF8FF Pay', '\uE000'] } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: "html`<test-element .items=${['\uF8FF Pay', '\uE000']}></test-element>`",
+      },
+    },
+    {
+      name: 'value with template literal syntax, escaped',
+      source: `
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: { label: 'a \\\`b\\\` \\\${c}' } };
+      `,
+      expected: {
+        id: 'example-testelement--primary',
+        name: 'Primary',
+        snippet: 'html`<test-element label="a \\`b\\` \\${c}"></test-element>`',
       },
     },
     {
@@ -484,7 +753,7 @@ describe('buildStoryDocsPayload', () => {
       expected: {
         id: 'example-testelement--primary',
         name: 'Primary',
-        snippet: '<test-element label="Meta"></test-element>',
+        snippet: 'html`<test-element label="Meta"></test-element>`',
       },
     },
   ])('$name', async ({ source, expected, files }) => {
@@ -519,7 +788,7 @@ describe('buildStoryDocsPayload', () => {
     ).resolves.toEqual({
       id: 'example-testelement--primary',
       name: 'Primary',
-      snippet: '<test-element label="Shared" count="2"></test-element>',
+      snippet: 'html`<test-element label="Shared" count="2"></test-element>`',
     });
   });
 
@@ -536,12 +805,11 @@ describe('buildStoryDocsPayload', () => {
     ).resolves.toEqual({
       id: 'example-testelement--primary',
       name: 'Primary',
-      snippet: '<test-element label="Meta"></test-element>',
-      warning: 'Incomplete snippet: properties without an attribute: `items`.',
+      snippet: 'html`<test-element label="Meta" .items=${itemsFixture}></test-element>`',
     });
   });
 
-  it('warns when an imported attribute identifier is unresolved', async () => {
+  it('binds an imported field-backed attribute identifier as its property', async () => {
     await expect(
       firstStory(
         `
@@ -554,7 +822,7 @@ describe('buildStoryDocsPayload', () => {
     ).resolves.toEqual({
       id: 'example-testelement--primary',
       name: 'Primary',
-      warning: 'No static snippet: `importedLabel` could not be resolved statically.',
+      snippet: 'html`<test-element .label=${importedLabel}></test-element>`',
     });
   });
 
@@ -663,22 +931,22 @@ describe('buildStoryDocsPayload', () => {
     {
       name: 'property true then attribute false',
       args: `{ isOpen: true, 'is-open': false }`,
-      expected: '<test-element></test-element>',
+      expected: 'html`<test-element></test-element>`',
     },
     {
       name: 'attribute false then property true',
       args: `{ 'is-open': false, isOpen: true }`,
-      expected: '<test-element is-open></test-element>',
+      expected: 'html`<test-element is-open></test-element>`',
     },
     {
       name: 'property true then attribute string',
       args: `{ isOpen: true, 'is-open': 'later' }`,
-      expected: '<test-element is-open="later"></test-element>',
+      expected: 'html`<test-element is-open="later"></test-element>`',
     },
     {
       name: 'attribute string then property false',
       args: `{ 'is-open': 'earlier', isOpen: false }`,
-      expected: '<test-element></test-element>',
+      expected: 'html`<test-element></test-element>`',
     },
   ])('uses the last write for duplicate attributes: $name', async ({ args, expected }) => {
     const story = await firstStory(`
@@ -693,12 +961,12 @@ describe('buildStoryDocsPayload', () => {
     {
       name: 'field-backed empty string',
       args: `{ label: '' }`,
-      expected: '<test-element label=""></test-element>',
+      expected: 'html`<test-element label=""></test-element>`',
     },
     {
       name: 'attribute-only empty string',
       args: `{ variant: '' }`,
-      expected: '<test-element></test-element>',
+      expected: 'html`<test-element></test-element>`',
     },
   ])(
     'prints empty strings according to their runtime binding: $name',
@@ -717,20 +985,28 @@ describe('buildStoryDocsPayload', () => {
       name: 'default true',
       args: `{ active: false }`,
       expected: {
-        snippet: '<test-element></test-element>',
-        warning: 'Incomplete snippet: false values that HTML cannot express: `active`.',
+        snippet: 'html`<test-element .active=${false}></test-element>`',
+        warning: undefined,
+      },
+    },
+    {
+      name: 'an unset alias after an object',
+      args: `{ isOpen: ['a'], 'is-open': null }`,
+      expected: {
+        snippet: "html`<test-element .isOpen=${['a']}></test-element>`",
+        warning: undefined,
       },
     },
     {
       name: 'no true default',
       args: `{ disabled: false }`,
       expected: {
-        snippet: '<test-element></test-element>',
+        snippet: 'html`<test-element></test-element>`',
         warning: undefined,
       },
     },
   ])(
-    'warns only for false boolean args whose default is true: $name',
+    'sets false as a property only where a field defaults to true: $name',
     async ({ args, expected }) => {
       const story = await firstStory(`
       export default { title: 'Example/TestElement', component: 'test-element' };
@@ -755,14 +1031,39 @@ describe('the template', () => {
       export default { title: 'Example/TestElement', component: 'test-element', args: { label: 'Meta' } };
       export const Primary = { args: { count: 2, disabled: true, 'default-slot': 'Hi' } };
     `);
-    expect(snippet).toBe('<test-element label="Meta" count="2" disabled>Hi</test-element>');
+    expect(snippet).toBe('html`<test-element label="Meta" count="2" disabled>Hi</test-element>`');
     expect(stripHoles(template!)).toBe(snippet);
     const initialArgs = { label: 'Meta', count: 2, disabled: true, 'default-slot': 'Hi' };
     expect(fill(template, initialArgs, { label: 'Changed', variant: 'primary', theme: 'x' })).toBe(
-      '<test-element label="Changed" count="2" disabled variant="primary">Hi</test-element>'
+      'html`<test-element label="Changed" count="2" disabled variant="primary">Hi</test-element>`'
     );
     expect(fill(template, initialArgs, { '--accent': 'red', 'panel-part': 'color: red' })).toBe(
-      '<style>\n  test-element::part(panel) { color: red }\n</style>\n<test-element label="Meta" count="2" disabled style="--accent: red;">Hi</test-element>'
+      'html`<style>\n  test-element::part(panel) { color: red }\n</style>\n<test-element label="Meta" count="2" disabled style="--accent: red;">Hi</test-element>`'
+    );
+    expect(fill(template, initialArgs, { label: 'a `b` ${c} \\d' })).toBe(
+      'html`<test-element label="a \\`b\\` \\${c} \\\\d" count="2" disabled>Hi</test-element>`'
+    );
+  });
+
+  it('binds an object for an attribute as an attribute once a control sets a string', async () => {
+    const { snippet, template } = await firstTemplate(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { variant: { a: 1 } } };
+    `);
+    expect(snippet).toBe('html`<test-element .variant=${{ a: 1 }}></test-element>`');
+    expect(fill(template, { variant: { a: 1 } }, { variant: 'primary' })).toBe(
+      'html`<test-element variant="primary"></test-element>`'
+    );
+  });
+
+  it('sets false as a property once a control turns off a field that defaults to true', async () => {
+    const { snippet, template } = await firstTemplate(`
+      export default { title: 'Example/TestElement', component: 'test-element' };
+      export const Primary = { args: { active: true } };
+    `);
+    expect(snippet).toBe('html`<test-element active></test-element>`');
+    expect(fill(template, { active: true }, { active: false })).toBe(
+      'html`<test-element .active=${false}></test-element>`'
     );
   });
 
@@ -771,30 +1072,27 @@ describe('the template', () => {
       export default { title: 'Example/TestElement', component: 'test-element' };
       export const Primary = { args: { label: makeLabel(), count: 2 } };
     `);
-    expect(snippet).toBe('<test-element count="2"></test-element>');
+    expect(snippet).toBe('html`<test-element .label=${makeLabel()} count="2"></test-element>`');
     const initialArgs = { label: 'Made', count: 2 };
     expect(fill(template, initialArgs, {})).toBe(snippet);
     expect(fill(template, initialArgs, { label: 'Changed' })).toBe(
-      '<test-element count="2" label="Changed"></test-element>'
+      'html`<test-element label="Changed" count="2"></test-element>`'
     );
   });
 
-  it('sets a property without an attribute a control changes in a script', async () => {
+  it('binds a property without an attribute, as JavaScript', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
       export const Primary = { args: { label: 'Go', items: ['a'] } };
     `);
-    expect(snippet).toBe('<test-element label="Go"></test-element>');
+    expect(snippet).toBe('html`<test-element label="Go" .items=${[\'a\']}></test-element>`');
     expect(fill(template, { label: 'Go', items: ['a'] }, {})).toBe(snippet);
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: ['a', '</script>'] })).toBe(
-      [
-        '<test-element label="Go"></test-element>',
-        '<script>',
-        "  document.querySelector('test-element').items = ['a', '<\\/script>'];",
-        '</script>',
-      ].join('\n')
+    expect(fill(template, { label: 'Go', items: ['a'] }, { items: ['a', '`b`'] })).toBe(
+      "html`<test-element label=\"Go\" .items=${['a', '`b`']}></test-element>`"
     );
-    expect(fill(template, { label: 'Go', items: ['a'] }, { items: undefined })).toBe(snippet);
+    expect(fill(template, { label: 'Go', items: ['a'] }, { items: undefined })).toBe(
+      'html`<test-element label="Go"></test-element>`'
+    );
   });
 
   it("prints the render's lit code with the args it reads filled in", async () => {
@@ -926,7 +1224,7 @@ describe('the template', () => {
   it('is not there where next prints no snippet', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
-      export const Primary = { args: { label: makeLabel() } };
+      export const Primary = { args: { '--accent': makeColor() } };
     `);
     expect(snippet).toBeUndefined();
     expect(template).toBeUndefined();

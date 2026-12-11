@@ -1,7 +1,27 @@
-import { isDynamicPattern } from 'tinyglobby';
-import { describe, expect, it } from 'vitest';
+import type { Options } from 'storybook/internal/types';
 
-import { escapeGlobPath, getMockRedirectIncludeEntries } from './storybook-optimize-deps-plugin.ts';
+import { isDynamicPattern } from 'tinyglobby';
+import type { Plugin } from 'vite';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  escapeGlobPath,
+  getMockRedirectIncludeEntries,
+  storybookOptimizeDepsPlugin,
+  storybookOptimizeStoryDepsPlugin,
+} from './storybook-optimize-deps-plugin.ts';
+
+const optionsWithPresets = (presets: Record<string, unknown>) => {
+  const apply = vi.fn(async (name: string, fallback?: unknown) => presets[name] ?? fallback);
+  const options = { configDir: '/project/.storybook', presets: { apply } } as unknown as Options;
+  return { apply, options };
+};
+
+const getDevServerConfig = async (plugin: Plugin) => {
+  const hook = plugin.config!;
+  const handler = typeof hook === 'function' ? hook : hook.handler;
+  return handler.call({} as never, {}, { command: 'serve', mode: 'development' });
+};
 
 const scopedPreview = '/project/node_modules/@storybook/addon-a11y/dist/preview.js';
 
@@ -90,5 +110,46 @@ describe('getMockRedirectIncludeEntries', () => {
         { redirectPath: '/project/src/lib/__mocks__/db.ts' },
       ])
     ).toEqual(['/project/src/lib/__mocks__/db.ts']);
+  });
+});
+
+describe('storybookOptimizeDepsPlugin', () => {
+  it('adds the preset dependencies and the preview annotations without building the story index', async () => {
+    const { apply, options } = optionsWithPresets({
+      optimizeViteDeps: ['react'],
+      previewAnnotations: ['/project/node_modules/some-addon/dist/preview.js'],
+    });
+
+    const config = await getDevServerConfig(storybookOptimizeDepsPlugin(options));
+
+    expect(config?.optimizeDeps).toEqual({
+      entries: ['/project/node_modules/some-addon/dist/preview.js'],
+      include: ['react'],
+    });
+    expect(apply).not.toHaveBeenCalledWith('storyIndexGenerator');
+  });
+});
+
+describe('storybookOptimizeStoryDepsPlugin', () => {
+  it('adds each indexed story file once as an optimizer entry', async () => {
+    const { options } = optionsWithPresets({
+      storyIndexGenerator: {
+        getIndex: async () => ({
+          v: 5,
+          entries: {
+            'button--primary': { importPath: './src/Button.stories.tsx' },
+            'button--secondary': { importPath: './src/Button.stories.tsx' },
+            'input--default': { importPath: './src/Input.stories.tsx' },
+          },
+        }),
+      },
+    });
+
+    const config = await getDevServerConfig(storybookOptimizeStoryDepsPlugin(options));
+
+    expect(config?.optimizeDeps?.entries).toEqual([
+      './src/Button.stories.tsx',
+      './src/Input.stories.tsx',
+    ]);
   });
 });

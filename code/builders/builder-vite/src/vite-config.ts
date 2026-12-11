@@ -24,6 +24,7 @@ import {
   pluginWebpackStats,
   storybookEntryPlugin,
   storybookExternalGlobalsPlugin,
+  storybookOptimizeStoryDepsPlugin,
 } from './plugins/index.ts';
 import { corePlugins } from './core-plugins.ts';
 import type { BuilderOptions } from './types.ts';
@@ -180,6 +181,7 @@ export async function pluginConfig(options: Options) {
   const plugins = [
     // Shared core plugins (resolve conditions, envPrefix, fs.allow, externals, env vars, etc.)
     ...(await corePlugins(options)),
+    storybookOptimizeStoryDepsPlugin(options),
     await storybookExternalGlobalsPlugin(options),
     // Entry plugin: virtual modules for stories, addon setup, and main app entry
     ...(await storybookEntryPlugin(options)),

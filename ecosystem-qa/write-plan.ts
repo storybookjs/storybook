@@ -2,6 +2,7 @@ import './lib/installed.ts';
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  cpSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -58,6 +59,7 @@ const REPO_DIR = resolve(QA_DIR, '..');
 const PROMPT_FILE = join(QA_DIR, 'prompts/write-plan.md');
 const SANDBOX_REPO = '/home/agent/storybook';
 const SANDBOX_OUT = '/home/agent/qa-plan';
+const VERIFIER_AGENT = '.claude/agents/plan-verifier.md';
 const IDLE_MINUTES = 15;
 
 const { values } = parseArgs({
@@ -150,6 +152,15 @@ const runAgent = async ({ line, version }: PlanRequest) => {
     execFileSync('git', args, { cwd: scratchRepo, stdio: 'ignore' });
   mkdirSync(scratchRepo);
   git('init', '--quiet');
+  // Claude Code finds project subagents only in the .claude/agents/ of its working directory.
+  if (existsSync(join(REPO_DIR, VERIFIER_AGENT))) {
+    cpSync(join(REPO_DIR, VERIFIER_AGENT), join(scratchRepo, VERIFIER_AGENT));
+    git('add', VERIFIER_AGENT);
+  } else {
+    console.warn(
+      `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${VERIFIER_AGENT} is missing, so the agent writes the plan without verifiers.`
+    );
+  }
   git(
     '-c',
     'user.name=Storybook Ecosystem QA',

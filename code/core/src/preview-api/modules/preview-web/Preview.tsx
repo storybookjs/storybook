@@ -20,7 +20,7 @@ import {
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
-import { type CleanupCallback, getCoreAnnotations } from 'storybook/internal/csf';
+import type { CleanupCallback } from 'storybook/internal/csf';
 import {
   CalledPreviewMethodBeforeInitializationError,
   MissingRenderToCanvasError,
@@ -43,7 +43,8 @@ import type {
   StoryRenderOptions,
 } from 'storybook/internal/types';
 
-import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
+import { StoryStore } from '../../store.ts';
+import { composeProjectAnnotationsWithUi } from '../store/composeProjectAnnotationsWithUi.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
@@ -154,14 +155,13 @@ export class Preview<TRenderer extends Renderer> {
 
   async getProjectAnnotationsOrRenderError(): Promise<ProjectAnnotations<TRenderer>> {
     try {
-      // Compose the core annotations in here (the same way the store and portable stories do) so the
-      // `beforeAll` hooks they contribute — e.g. registering the `core/docgen` and `core/story-docs`
-      // services in the preview — run at init. Plain (CSF1-3) previews don't fold core annotations
-      // into `getProjectAnnotations()`, and core annotations would otherwise only be prepended later,
-      // inside the store, which is too late for the `beforeAll` we run below.
-      const projectAnnotations = composeProjectAnnotationsWithCore<TRenderer>(
-        [await this.getProjectAnnotations()],
-        getCoreAnnotations
+      // Compose the core annotations and those of the Storybook UI in here (the same way the store
+      // does) so the `beforeAll` hooks they contribute — e.g. registering the `core/docgen` and
+      // `core/story-docs` services in the preview — run at init. Plain (CSF1-3) previews don't fold
+      // core annotations into `getProjectAnnotations()`, and they would otherwise only be prepended
+      // later, inside the store, which is too late for the `beforeAll` we run below.
+      const projectAnnotations = composeProjectAnnotationsWithUi<TRenderer>(
+        await this.getProjectAnnotations()
       );
 
       this.renderToCanvas = projectAnnotations.renderToCanvas;

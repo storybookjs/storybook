@@ -13,6 +13,7 @@ import {
   type ProjectCommandLine,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
+import { isInNodeModules } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import type ts from 'typescript';
@@ -158,8 +159,10 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
    * builds its TS program only once.
    */
   batchExtract(entries: StoryRef[], batchFiles?: Map<ManagedProject, string[]>): void {
-    const byProject = groupByToMap(entries.filter(isExtractable), (storyRef) =>
-      this.getProjectForFile(storyRef.storyPath)
+    const extractable = entries.filter(isExtractable);
+    this.discoverTsConfigsFor(extractable.map(projectFilesOf));
+    const byProject = groupByToMap(extractable, (storyRef) =>
+      this.getProjectForFiles(projectFilesOf(storyRef))
     );
 
     for (const [project, projectEntries] of byProject) {
@@ -197,3 +200,17 @@ export const isExtractable = (
   storyRef: StoryRef
 ): storyRef is StoryRef & { component: { path: string; importName: string } } =>
   !!storyRef.component?.path && !!storyRef.component.importName;
+
+/**
+ * The files whose tsconfig reads a story's component, in order: the story, whose JSX pins a generic
+ * component's type, then the component, so a story that no tsconfig includes is read with the
+ * tsconfig of the component it documents. A component in `node_modules` is no file of the project:
+ * a tsconfig would match it only because its program imports the package, so it adds nothing.
+ */
+export const projectFilesOf = ({
+  storyPath,
+  component,
+}: StoryRef): readonly [string, ...string[]] =>
+  component?.path && component.path !== storyPath && !isInNodeModules(component.path)
+    ? [storyPath, component.path]
+    : [storyPath];

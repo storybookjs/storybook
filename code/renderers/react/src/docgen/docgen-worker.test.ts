@@ -1,3 +1,4 @@
+import { rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { afterEach, expect, it, vi } from 'vitest';
@@ -61,5 +62,93 @@ it(
 
     cwd.mockRestore();
     expect(Object.keys(docgen?.argTypes ?? {})).toEqual(['label']);
+  }
+);
+
+const size = "export type Size = 'small' | 'large';";
+const sizeEnum = { name: 'enum', value: ['small', 'large'] };
+const sizeUnresolved = { name: 'other', value: 'Size' };
+
+// Starts docgen in a project whose Button takes `size: Size`, where `Size` comes from `import`.
+const docgenOfButton = (files: Record<string, string>, sizeImport: string) => {
+  tempDir = createTempDir('docgen-worker-fresh');
+  const written = writeFiles(tempDir, {
+    'tsconfig.json': tsconfigJSON(),
+    'Button.tsx': dedent`
+      import React from 'react';
+      import type { Size } from '${sizeImport}';
+      export const Button = ({ size }: { size: Size }) => <button>{size}</button>;
+    `,
+    'Button.stories.tsx': dedent`
+      import { Button } from './Button';
+      export default { component: Button, title: 'Forms/Button' };
+      export const Primary = {};
+    `,
+    ...files,
+  });
+  const dir = tempDir;
+  const docgen = createDocgenProvider()(async () => undefined);
+  const entry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'forms-button--primary',
+    name: 'Primary',
+    title: 'Forms/Button',
+    importPath: `./${path.relative(dir, written['Button.stories.tsx'])}`,
+  } as IndexEntry;
+  return {
+    file: (name: string) => path.join(dir, name),
+    sizeType: async () => {
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+      try {
+        return (await docgen({ entry }))?.argTypes?.size?.type;
+      } finally {
+        cwd.mockRestore();
+      }
+    },
+  };
+};
+
+it(
+  'reads a type from a file created, edited, deleted and created again, reached through another file',
+  { timeout: 30_000 },
+  async () => {
+    const { file, sizeType } = docgenOfButton(
+      { 'types.ts': "export type { Size } from './size';" },
+      './types'
+    );
+    expect(await sizeType()).toMatchObject(sizeUnresolved);
+
+    writeFileSync(file('size.ts'), size);
+    expect(await sizeType()).toMatchObject(sizeEnum);
+
+    writeFileSync(file('size.ts'), "export type Size = 'small' | 'medium' | 'large';");
+    expect(await sizeType()).toMatchObject({ name: 'enum', value: ['small', 'medium', 'large'] });
+
+    rmSync(file('size.ts'));
+    expect(await sizeType()).toMatchObject(sizeUnresolved);
+
+    writeFileSync(file('size.ts'), size);
+    expect(await sizeType()).toMatchObject(sizeEnum);
+  }
+);
+
+it(
+  'reads a type through a file that an edit makes reachable, from a file created with that edit',
+  { timeout: 30_000 },
+  async () => {
+    const { file, sizeType } = docgenOfButton(
+      {
+        'types.ts': 'export type Size = number;',
+        'future.ts': "export type { Size } from './size';",
+      },
+      './types'
+    );
+    expect(await sizeType()).toMatchObject({ name: 'number' });
+
+    writeFileSync(file('types.ts'), "export type { Size } from './future';");
+    writeFileSync(file('size.ts'), size);
+
+    expect(await sizeType()).toMatchObject(sizeEnum);
   }
 );

@@ -1,16 +1,15 @@
 import type { LoaderFunction } from 'storybook/internal/csf';
 import { definePreviewAddon } from 'storybook/internal/csf';
 import { instrument } from 'storybook/internal/instrumenter';
-
+import { within } from 'storybook/internal/test/dom';
 import {
   clearAllMocks,
   fn,
   isMockFunction,
   resetAllMocks,
   restoreAllMocks,
-  uninstrumentedUserEvent,
-  within,
-} from 'storybook/test';
+} from 'storybook/internal/test/spy';
+import { uninstrumentedUserEvent } from 'storybook/internal/test/user-event';
 
 const resetAllMocksLoader: LoaderFunction = ({ parameters }) => {
   if (parameters?.test?.mockReset === true) {

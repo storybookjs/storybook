@@ -166,6 +166,23 @@ const config: BuildEntries = {
         exportEntries: ['./test'],
         entryPoint: './src/test/index.ts',
       },
+      // The parts of storybook/test, for code in Storybook itself that needs only one of them.
+      {
+        exportEntries: ['./internal/test/spy'],
+        entryPoint: './src/test/spy.ts',
+      },
+      {
+        exportEntries: ['./internal/test/expect'],
+        entryPoint: './src/test/expect.ts',
+      },
+      {
+        exportEntries: ['./internal/test/dom'],
+        entryPoint: './src/test/dom.ts',
+      },
+      {
+        exportEntries: ['./internal/test/user-event'],
+        entryPoint: './src/test/user-event.ts',
+      },
       {
         exportEntries: ['./preview-api', './internal/preview-api'],
         entryPoint: './src/preview-api/index.ts',

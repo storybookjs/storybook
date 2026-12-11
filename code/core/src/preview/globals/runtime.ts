@@ -32,4 +32,9 @@ export const globalsNameValueMap: Required<Record<keyof typeof globalsNameRefere
   'storybook/internal/types': TYPES,
   'storybook/internal/preview-errors': CORE_EVENTS_PREVIEW_ERRORS,
   'storybook/internal/preview-api': PREVIEW_API,
+
+  'storybook/internal/test/spy': TEST,
+  'storybook/internal/test/expect': TEST,
+  'storybook/internal/test/dom': TEST,
+  'storybook/internal/test/user-event': TEST,
 };

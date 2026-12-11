@@ -114,10 +114,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Typecheck
         run: pnpm --dir ecosystem-qa run typecheck
@@ -221,10 +218,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Call a stand-in provider through the key proxy from a container
         run: node ecosystem-qa/tools/key-proxy-from-container.mjs
@@ -268,10 +262,7 @@ jobs:
 
       - name: Install ecosystem-qa
         if: ${{ inputs.from_runs == '' || inputs.plan != '' }}
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Build the repo x os x engine matrix
         id: matrix
@@ -440,10 +431,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Create the discussion unless the plan has one
         env:
@@ -538,10 +526,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       # Without the image, the project under test gets its pinned Yarn from Corepack on the host.
       - name: Enable Corepack's Yarn on the host
@@ -699,10 +684,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the run results
         if: ${{ needs.plan.outputs.from_runs == '' }}
@@ -797,10 +779,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -854,10 +833,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the run results and proposals
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -958,10 +934,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          pinned="$(node -p "require('./package.json').packageManager.replace(/^pnpm@|\\+.*$/g, '')")"
-          bash .github/actions/setup-node-and-install/package-managers/install.sh "pnpm=$pinned"
-          pnpm --dir ecosystem-qa install --frozen-lockfile
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Say in the tracking discussion that the chain of the plan ended
         if: ${{ needs.plan.outputs.ended != '' }}

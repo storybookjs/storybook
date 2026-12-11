@@ -9,7 +9,7 @@
  *
  * **Path 2 (fallback)**: `resolvePropsFromComponentType()` — for args-only stories with no JSX,
  * inspects the component's type directly via `getCallSignatures()[0].parameters[0]` (similar to
- * Vue's component-meta approach). Does NOT work for polymorphic/generic components (TS #61133).
+ * Vue's component-meta approach). Does NOT work for polymorphic components (TS #61133).
  *
  * The story path returns the selected component target together with its props type, and the
  * fallback path still resolves the props type directly. `serializeComponentDoc()` uses the selected
@@ -17,10 +17,12 @@
  *
  * TypeScript resolves props the same way as autocompletion — by calling
  * `checker.getResolvedSignature()` on the JSX element. For polymorphic components with generic call
- * signatures (e.g. Mantine's polymorphicFactory), TypeScript instantiates the generic with its
- * default type parameter, giving the correct concrete props. This avoids the `ComponentProps<T>` /
- * `infer P` limitation (TS #61133).
+ * signatures (e.g. Mantine's polymorphicFactory), TypeScript instantiates the generic with the
+ * story's element or its default type parameter, giving the correct concrete props. This avoids
+ * the `ComponentProps<T>` / `infer P` limitation (TS #61133). A generic component whose type
+ * parameter only shapes prop types (`Select<T>`) keeps its own signature, so it reads `value: T`.
  */
+import { isEqual } from 'es-toolkit/predicate';
 import type ts from 'typescript';
 
 import type { ComponentRef, ResolvedComponentTarget } from '../types.ts';
@@ -91,6 +93,14 @@ function isLiteralType(type: ts.Type): type is ts.LiteralType {
 
 function isUnionType(type: ts.Type): type is ts.UnionType {
   return type.isUnion();
+}
+
+/** The names of the props a props type accepts, across the members of a union. */
+function propNames(type: ts.Type): Set<string> {
+  const members = isUnionType(type) ? type.types : [type];
+  return new Set(
+    members.flatMap((member) => member.getApparentProperties().map((prop) => prop.getName()))
+  );
 }
 
 function isWrappedExpression(
@@ -407,7 +417,19 @@ export function resolvePropsFromStoryFile(
       // Component with no props
       return typescript.getEmptyObjectType(checker);
     }
-    return checker.getTypeOfSymbolAtLocation(params[0], node);
+    const inferred = checker.getTypeOfSymbolAtLocation(params[0], node);
+
+    // The element picks the signature, and its type arguments are one story's inference. The
+    // component's own signature is documented, unless the type arguments decide which props exist.
+    // Two signatures can share a declaration (`FC<A> & FC<B>`), and then the picked one is unknown.
+    const componentType = checker.getTypeAtLocation(node.tagName);
+    const own = [
+      ...componentType.getCallSignatures(),
+      ...componentType.getConstructSignatures(),
+    ].filter((candidate) => sig.declaration && candidate.declaration === sig.declaration);
+    const [ownParam] = own.length === 1 ? own[0].getParameters() : [];
+    const declared = ownParam && checker.getTypeOfSymbolAtLocation(ownParam, node);
+    return declared && isEqual(propNames(declared), propNames(inferred)) ? declared : inferred;
   }
 
   function visit(node: ts.Node) {
@@ -473,8 +495,8 @@ export function resolvePropsFromStoryFile(
  * signature → return type → `props` property
  *
  * This is the fallback for args-only stories that have no JSX in the story file. Does NOT work for
- * polymorphic/generic components (TS #61133), which is acceptable since args-only stories for
- * polymorphic components don't exist in practice.
+ * polymorphic components (TS #61133), which is acceptable since args-only stories for polymorphic
+ * components don't exist in practice.
  */
 export function resolvePropsFromComponentType(
   typescript: DocgenTypeScript,
@@ -842,7 +864,7 @@ function serializeType(
       nonUndefinedTypes.length === 1 &&
       nonUndefinedTypes.length < type.types.length
     ) {
-      return serializeLeaf(typescript, checker, nonUndefinedTypes[0], depth);
+      return serializeType(typescript, checker, nonUndefinedTypes[0], isRequired, depth);
     }
 
     // A nullable array keeps TypeScript's name, but its array member still supplies the element

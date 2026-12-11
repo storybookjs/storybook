@@ -276,6 +276,12 @@ export class PNPMProxy extends JsPackageManager {
     return upgrades.filter(({ catalog }) => catalog === null).map(({ specifier }) => specifier);
   }
 
+  /** Adds `pnpm-workspace.yaml`, where `upgrade` writes the versions of catalog dependencies. */
+  override getDependencyFilePaths(): string[] {
+    const path = this.#findWorkspaceYamlPath();
+    return path ? [...super.getDependencyFilePaths(), path] : super.getDependencyFilePaths();
+  }
+
   /** Adds the `overrides` of `pnpm-workspace.yaml`, which pnpm 10 reads alongside package.json. */
   override getOverrideSources(): OverrideSource[] {
     const sources = super.getOverrideSources();

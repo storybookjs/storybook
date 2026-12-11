@@ -129,9 +129,11 @@ export class GeneratorExecutionCommand {
       }
 
       return {
+        configDir: frameworkOptions.storybookConfigFolder,
         shouldRunDev: frameworkOptions.shouldRunDev,
         storybookCommand: frameworkOptions.storybookCommand,
         extraAddons: [],
+        skippedBaseGenerator: true,
         postInstall,
       };
     }
@@ -156,6 +158,7 @@ export class GeneratorExecutionCommand {
     return {
       ...generatorResult,
       extraAddons,
+      skippedBaseGenerator: false,
       postInstall,
     };
   };

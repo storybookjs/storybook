@@ -732,8 +732,8 @@ export const getProjects = async (
   | {
       allProjects: CollectProjectsSuccessResult[];
       selectedProjects: CollectProjectsSuccessResult[];
-      /** The Storybooks that were found but could not be read, so they are in neither list. */
-      unreadProjects: number;
+      /** The config dirs of Storybooks that were found but could not be read. */
+      unreadConfigDirs: string[];
     }
   | undefined
 > => {
@@ -783,7 +783,7 @@ export const getProjects = async (
       return {
         allProjects: validProjects,
         selectedProjects: validProjects,
-        unreadProjects: errorProjects.length,
+        unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
       };
     }
 
@@ -809,7 +809,11 @@ export const getProjects = async (
     );
 
     return selectedProjects
-      ? { allProjects: validProjects, selectedProjects, unreadProjects: errorProjects.length }
+      ? {
+          allProjects: validProjects,
+          selectedProjects,
+          unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+        }
       : undefined;
   } catch (error) {
     if (

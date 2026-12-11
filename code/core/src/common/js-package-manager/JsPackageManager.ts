@@ -374,6 +374,11 @@ export abstract class JsPackageManager {
     return specifiers;
   }
 
+  /** List the files that `upgrade` can write dependency versions to. */
+  public getDependencyFilePaths(): string[] {
+    return this.packageJsonPaths;
+  }
+
   /**
    * List the `overrides`, `resolutions` and `pnpm.overrides` fields of the root package.json, the only
    * manifest whose overrides package managers apply.

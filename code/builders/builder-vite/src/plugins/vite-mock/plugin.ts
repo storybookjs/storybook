@@ -22,6 +22,8 @@ export interface MockPluginOptions {
   coreOptions?: CoreConfig;
   /** Configuration directory */
   configDir: string;
+  /** Invoked whenever the extracted sb.mock() list changes. */
+  onMockCallsChange?: (hasMocks: boolean) => void;
 }
 
 /**
@@ -52,10 +54,13 @@ export function viteMockPlugin(options: MockPluginOptions): Plugin[] {
 
       configResolved(config) {
         viteConfig = config;
+        mockCalls = extractMockCalls(options, viteConfig.root, findMockRedirect);
+        options.onMockCallsChange?.(mockCalls.length > 0);
       },
 
       buildStart() {
         mockCalls = extractMockCalls(options, viteConfig.root, findMockRedirect);
+        options.onMockCallsChange?.(mockCalls.length > 0);
       },
 
       configureServer(server) {
@@ -65,6 +70,7 @@ export function viteMockPlugin(options: MockPluginOptions): Plugin[] {
             const oldMockCalls = mockCalls;
             // Re-extract mocks to get the latest list
             mockCalls = extractMockCalls(options, viteConfig.root, findMockRedirect);
+            options.onMockCallsChange?.(mockCalls.length > 0);
 
             // Invalidate the preview file
             const previewMod = server.moduleGraph.getModuleById(options.previewConfigPath);
@@ -100,6 +106,9 @@ export function viteMockPlugin(options: MockPluginOptions): Plugin[] {
       load: {
         order: 'pre',
         handler(id) {
+          if (mockCalls.length === 0) {
+            return null;
+          }
           const preserveSymlinks = viteConfig.resolve.preserveSymlinks;
 
           const idNorm = getRealPath(id, preserveSymlinks);
@@ -123,6 +132,9 @@ export function viteMockPlugin(options: MockPluginOptions): Plugin[] {
       transform: {
         order: 'pre',
         handler(code, id) {
+          if (mockCalls.length === 0) {
+            return null;
+          }
           for (const call of mockCalls) {
             const preserveSymlinks = viteConfig.resolve.preserveSymlinks;
 

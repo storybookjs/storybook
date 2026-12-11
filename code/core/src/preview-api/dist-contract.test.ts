@@ -32,6 +32,7 @@ const BUNDLED_SOURCES = [
   'src/client-logger',
   'src/core-events',
   'src/csf',
+  'src/docs-tools/shared.ts',
   'src/preview-api/modules/addons',
   'src/preview-api/modules/preview-web',
   'src/preview-api/modules/preview-web/render',
@@ -47,6 +48,9 @@ const STATIC_IMPORT_RE = /^(?:import\s*|(?:import|export)\b[^'"`;]*?\bfrom\s*)"(
 const BUNDLED_MODULE_RE = /^\/\/ (?:\.\.[\\/])*((?:src|node_modules)[\\/].+)$/gm;
 
 function toBundledSource(modulePath: string) {
+  if (BUNDLED_SOURCES.includes(modulePath)) {
+    return modulePath;
+  }
   const [packagePath, ...outerPackages] = normalize(modulePath).split('node_modules/').reverse();
   if (outerPackages.length === 0) {
     return dirname(packagePath);

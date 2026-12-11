@@ -3,11 +3,14 @@ import {
   type ESTree as E,
   type ESTreeNode as Node,
   type FunctionNode,
+  type ImportBinding,
   type ImportRef,
   type RenderResolution,
   type StoryArgsResolver,
+  type StoryConstants,
   textOf,
   collectImportBindings,
+  collectStoryConstants,
   createStoryArgsResolver,
   detachedTextOf,
   isCanonicalCsf2BindCall,
@@ -15,6 +18,7 @@ import {
   lineIndent,
   metaObject,
   normalizeStoryDeclaration,
+  parseExpression,
   parseModule,
   reindent,
   resolveRenderFunction,
@@ -29,6 +33,7 @@ import {
   createHoleMarks,
   fitsOnLine,
   layOutWrittenTag,
+  prependToTemplate,
   printOpeningTag,
   stripHoles,
   withHoleSpace,
@@ -72,18 +77,27 @@ export function getCodeSnippet(
   componentName?: string,
   resolver: StoryArgsResolver = createStoryArgsResolver(csf)
 ): CodeSnippet {
-  const { args, imports, unresolved } = resolver.resolve(storyName);
-  const importedBind = importedBoundStory(csf, storyName, args);
+  const { args: resolved, imports, unresolved } = resolver.resolve(storyName);
+  const imported = importedBindOf(csf, storyName);
+  const storyFn = imported ? undefined : printedFunction(csf, storyName, resolver);
+  const constants = collectStoryConstants(resolved, resolver.ctx, {
+    taken: nestedNames(csf, storyFn),
+    jsx: true,
+  });
+  const args = boundToConstants(resolved, constants);
+  const importedBind = imported && importedBoundStory(imported, storyName, args);
   // All code the snippet prints, so none of it is read as a mark.
   const sources = [csf.editor.code, ...Object.values(args).map(detachedTextOf)];
   const marks = createHoleMarks<ReactHolePlace>(sources, (mark) => `/*${mark}*/`);
   const marked = importedBind
     ? importedBind.print(marks.mark)
-    : buildSnippet(csf, storyName, componentName, args, resolver, marks.mark, marks.unmark);
-  const holes = marks.toTemplate(marked);
-  invariant(holes, 'A place an arg prints was printed inside another.');
+    : buildSnippet(csf, storyName, componentName, args, storyFn, marks.mark, marks.unmark);
+  const printed = marks.toTemplate(marked);
+  invariant(printed, 'A place an arg prints was printed inside another.');
+  const read = namesRead(stripHoles(printed));
+  const declared = declaredConstants(constants, read);
   const template = withHoleSpace(
-    holes,
+    prependToTemplate(declarationsOf(constants, declared), printed),
     // An attribute a control clears leaves no gap or empty line.
     (hole) => hole.kind === 'attr'
   );
@@ -91,8 +105,64 @@ export function getCodeSnippet(
     snippet: stripHoles(template),
     template,
     imports: importedBind ? [...imports, importedBind.importRef] : imports,
-    unresolved,
+    // A constant the snippet does not print needs no declaration.
+    unresolved: unresolved.filter(
+      (name) => !declared.has(name) && (read.has(name) || !constants.names.has(name))
+    ),
   };
+}
+
+// `users={[user]}` reads `user`, which the snippet declares.
+function boundToConstants(args: Args, constants: StoryConstants): Args {
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => {
+      const constant = constants.declaredAs(value);
+      return [key, constant === undefined ? value : parseExpression(constant)];
+    })
+  );
+}
+
+// Names declared inside the function the snippet prints as written, which would shadow a constant.
+function nestedNames(csf: CsfFile, fn: FunctionNode | undefined): Set<string> {
+  const { scopes } = csf.editor;
+  const names = new Set<string>();
+  if (!fn) {
+    return names;
+  }
+  walk(fn, (node) => {
+    const binding = node.type === 'Identifier' ? scopes.bindingOf(node) : undefined;
+    if (binding && binding.scope !== scopes.program) {
+      names.add(binding.name);
+    }
+  });
+  return names;
+}
+
+function declaredConstants(constants: StoryConstants, read: ReadonlySet<string>): Set<string> {
+  const declared = new Set<string>();
+  const declare = (name: string): void => {
+    if (!declared.has(name)) {
+      declared.add(name);
+      constants.declarations.get(name)!.uses.forEach(declare);
+    }
+  };
+  for (const name of constants.names) {
+    if (read.has(name)) {
+      declare(name);
+    }
+  }
+  return declared;
+}
+
+function declarationsOf(constants: StoryConstants, declared: ReadonlySet<string>): string {
+  return [...declared]
+    .map((name) => [name, constants.declarations.get(name)!] as const)
+    .sort(([, a], [, b]) => a.start - b.start)
+    .map(
+      ([name, { type, value }]) =>
+        `const ${name}${type ? `: ${detachedTextOf(type)}` : ''} = ${detachedTextOf(value)};\n\n`
+    )
+    .join('');
 }
 
 type Args = Record<string, Node>;
@@ -111,22 +181,12 @@ interface Edit {
 
 // `Story = helper.bind({})` with `helper` imported: the snippet calls the bound helper with the args.
 function importedBoundStory(
-  csf: CsfFile,
+  { init, local, binding }: ImportedBind,
   storyName: string,
   args: Args
-): { print: (mark: Mark) => string; importRef: ImportRef } | undefined {
-  const declaration = csf._storyExports[storyName];
-  if (declaration?.type !== 'VariableDeclarator' || !isCanonicalCsf2BindCall(declaration.init)) {
-    return undefined;
-  }
-  const local = declaration.init.callee.object.name;
-  const binding = collectImportBindings(csf.program).get(local);
-  if (!binding) {
-    return undefined;
-  }
-
+): { print: (mark: Mark) => string; importRef: ImportRef } {
   const print = valuePrinter('    ');
-  const bound = textOf(declaration.init);
+  const bound = textOf(init);
   // Each value the story writes is a hole for its arg.
   const argsObject = (mark: Mark) =>
     printArgsObject(
@@ -146,12 +206,28 @@ function importedBoundStory(
   };
 }
 
+interface ImportedBind {
+  init: Node;
+  local: string;
+  binding: ImportBinding;
+}
+
+function importedBindOf(csf: CsfFile, storyName: string): ImportedBind | undefined {
+  const declaration = csf._storyExports[storyName];
+  if (declaration?.type !== 'VariableDeclarator' || !isCanonicalCsf2BindCall(declaration.init)) {
+    return undefined;
+  }
+  const local = declaration.init.callee.object.name;
+  const binding = collectImportBindings(csf.program).get(local);
+  return binding && { init: declaration.init, local, binding };
+}
+
 function buildSnippet(
   csf: CsfFile,
   storyName: string,
   componentName: string | undefined,
   merged: Args,
-  resolver: StoryArgsResolver,
+  storyFn: FunctionNode | undefined,
   mark: Mark,
   measure: (code: string) => string
 ): string {
@@ -171,27 +247,6 @@ function buildSnippet(
         )
     );
     throw statement ? storyShapeError(message, statement, editor) : message;
-  }
-
-  const normalizedStory = normalizeStoryDeclaration(storyDeclaration, editor);
-
-  // Find a function (explicit story fn or render())
-  let storyFn: FunctionNode | undefined =
-    normalizedStory.type === 'fn' ? normalizedStory.node : undefined;
-
-  const storyConfig = normalizedStory.type === 'config' ? normalizedStory.node : undefined;
-
-  const metaRender = resolveRenderFunction(metaObject(csf), editor, resolver.ctx);
-  const storyRender = resolveRenderFunction(storyConfig, editor, resolver.ctx);
-
-  // Story render takes precedence. Only fall back to meta render when the story
-  // has no render property at all — NOT when it has one that couldn't be resolved.
-  // A render shadowed by a later spread is still the best static guess for this manifest,
-  // which degrades to synthesis rather than suppressing snippets.
-  if (!storyFn) {
-    storyFn =
-      renderFunctionOf(storyRender) ??
-      (storyRender.kind === 'missing' ? renderFunctionOf(metaRender) : undefined);
   }
 
   if (storyFn) {
@@ -251,6 +306,33 @@ function synthesizedSnippet(
     ? `${childrenHole(merged.children, print, mark, { written: line, space: line })}\n${SNIPPET_INDENT}${closing}`
     : '';
   return `${declaration}(\n${SNIPPET_INDENT}${opening}${children}\n);`;
+}
+
+// The story function, or else the render it uses, which the snippet prints as written.
+function printedFunction(
+  csf: CsfFile,
+  storyName: string,
+  resolver: StoryArgsResolver
+): FunctionNode | undefined {
+  const { editor } = csf;
+  const declaration = csf._storyExports[storyName];
+  if (!declaration) {
+    return undefined;
+  }
+  const normalizedStory = normalizeStoryDeclaration(declaration, editor);
+  if (normalizedStory.type === 'fn') {
+    return normalizedStory.node;
+  }
+
+  const storyConfig = normalizedStory.type === 'config' ? normalizedStory.node : undefined;
+  const metaRender = resolveRenderFunction(metaObject(csf), editor, resolver.ctx);
+  const storyRender = resolveRenderFunction(storyConfig, editor, resolver.ctx);
+
+  // The meta render applies only when the story has none; a shadowed one is still the best guess.
+  return (
+    renderFunctionOf(storyRender) ??
+    (storyRender.kind === 'missing' ? renderFunctionOf(metaRender) : undefined)
+  );
 }
 
 const isMethod = (parent: Node | null) =>
@@ -328,10 +410,12 @@ function printRange(code: string, range: { start: number; end: number }, edits: 
 }
 
 // Whether code still reads the `args` parameter, so the snippet has to keep declaring it.
-function readsArgs(source: string): boolean {
-  // A key or a member name spelled `args` names a property, not the parameter.
+const readsArgs = (source: string): boolean => namesRead(source).has('args');
+
+// A key or a member name names a property, not a binding.
+function namesRead(source: string): Set<string> {
   const named = new Set<Node>();
-  let reads = false;
+  const names = new Set<string>();
 
   walk(parseModule(source).program, (current) => {
     if (current.type === 'MemberExpression' && !current.computed) {
@@ -340,12 +424,22 @@ function readsArgs(source: string): boolean {
     if (current.type === 'Property' && !current.computed && !current.shorthand) {
       named.add(current.key);
     }
-    if (current.type === 'Identifier' && current.name === 'args' && !named.has(current)) {
-      reads = true;
+    if (current.type === 'Identifier' && !named.has(current)) {
+      names.add(current.name);
+    }
+    // `<Icon />` and `<ui.Icon />` read `Icon` and `ui`; `<div />` reads nothing.
+    if (current.type === 'JSXOpeningElement') {
+      let tag = current.name;
+      while (tag.type === 'JSXMemberExpression') {
+        tag = tag.object;
+      }
+      if (tag.type === 'JSXIdentifier' && (current.name !== tag || !/^[a-z]|-/.test(tag.name))) {
+        names.add(tag.name);
+      }
     }
   });
 
-  return reads;
+  return names;
 }
 
 type ValuePrinter = (node: Node) => string;

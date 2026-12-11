@@ -15,7 +15,7 @@ import { once } from 'storybook/internal/node-logger';
 
 import { join, normalize } from 'pathe';
 
-import { ComponentMetaManager } from './ComponentMetaManager.ts';
+import { ComponentMetaManager, watchingIsCheap } from './ComponentMetaManager.ts';
 import type { ComponentMetaProjectBase, FileChange } from './types.ts';
 
 const isWindows = process.platform === 'win32';
@@ -61,7 +61,7 @@ describe('ComponentMetaManager file watching', () => {
         createInferredProject: () => createProject(trackedFile),
       }
     );
-    manager.startWatching();
+    manager.startWatching({ always: true });
     manager.getProjectForFile(trackedFile);
 
     rawEvents = [];
@@ -158,7 +158,7 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
 
   it('uses a docgen tsconfig that is created after watching starts', async () => {
     vi.spyOn(once, 'error').mockImplementation(() => undefined);
-    manager.startWatching();
+    manager.startWatching({ always: true });
     expect(() => manager.getProjectForFile(trackedFile)).toThrow(docgenTsconfig);
 
     writeFileSync(docgenTsconfig, '{}');
@@ -169,9 +169,23 @@ describe('ComponentMetaManager docgen tsconfig watching', () => {
     );
   });
 
+  it('survives a file event that fails', async () => {
+    writeFileSync(docgenTsconfig, '{}');
+    manager.startWatching({ always: true });
+    const project = manager.getProjectForFile(trackedFile);
+    const hasSourceFile = vi.spyOn(project, 'hasSourceFile').mockImplementation(() => {
+      throw new Error('the tsconfig is gone');
+    });
+
+    writeFileSync(join(docgenDir, 'created.ts'), '');
+
+    // An error that escapes the watcher would fail the run as an uncaught exception.
+    await vi.waitFor(() => expect(hasSourceFile).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
   it('rebuilds the docgen project after an atomic save of the docgen tsconfig', async () => {
     writeFileSync(docgenTsconfig, '{}');
-    manager.startWatching();
+    manager.startWatching({ always: true });
     const first = manager.getProjectForFile(trackedFile);
     expect(first).toBe(docgenProjects()[0]);
 
@@ -411,6 +425,63 @@ describe('ComponentMetaManager docgen tsconfig', () => {
     expect(createManager(docgenTsconfig).getProjectForFile(page).tsconfig).toBe(docgenTsconfig);
   });
 
+  describe('getProjectForFiles', () => {
+    const story = '/project/stories/Button.stories.ts';
+    const libTsconfig = '/project/lib/tsconfig.json';
+    const libButton = '/project/lib/Button.ts';
+
+    it('uses the tsconfig of the first file that a tsconfig includes', () => {
+      const manager = setup({
+        [appTsconfig]: appCommandLine,
+        [libTsconfig]: { fileNames: [libButton] },
+      })();
+
+      expect(manager.getProjectForFiles([story, button]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([page, libButton]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([story, libButton]).tsconfig).toBe(libTsconfig);
+    });
+
+    it('puts the first file in the inferred project when no tsconfig includes any', () => {
+      const manager = setup({ [appTsconfig]: appCommandLine })();
+
+      const project = manager.getProjectForFiles([story, '/project/stories/Local.ts']);
+
+      expect(project.tsconfig).toBe('inferred');
+      expect(project.ensureFiles).toHaveBeenCalledWith([story]);
+    });
+
+    it.each([{ order: ['docs', 'shared'] }, { order: ['shared', 'docs'] }])(
+      'gives a batch the same projects for the order $order, also when looked up again',
+      ({ order }) => {
+        // The root tsconfig includes everything; the docs app's own tsconfig only its `src`. The
+        // shared component has no tsconfig of its own, so looking it up finds the root tsconfig.
+        const rootTsconfig = '/repo/tsconfig.json';
+        const docsTsconfig = '/repo/apps/docs/tsconfig.json';
+        const docsStory = '/repo/apps/docs/stories/Docs.stories.ts';
+        const docsComponent = '/repo/apps/docs/src/Docs.ts';
+        const sharedStory = '/repo/apps/docs/stories/Shared.stories.ts';
+        const sharedComponent = '/repo/libs/shared/Shared.ts';
+        const manager = setup({
+          [rootTsconfig]: { fileNames: [docsStory, docsComponent, sharedStory, sharedComponent] },
+          [docsTsconfig]: { fileNames: [docsComponent] },
+        })();
+        const groups = {
+          docs: { projectFiles: [docsStory, docsComponent] as const, files: [docsStory] },
+          shared: { projectFiles: [sharedStory, sharedComponent] as const, files: [sharedStory] },
+        };
+
+        const batchFiles = manager.groupFilesByProject(
+          order.map((name) => groups[name as keyof typeof groups])
+        );
+
+        expect([...batchFiles].map(([project, files]) => [project.tsconfig, files])).toEqual([
+          [rootTsconfig, order.map((name) => groups[name as keyof typeof groups].files[0])],
+        ]);
+        expect(manager.getProjectForFiles(groups.docs.projectFiles).tsconfig).toBe(rootTsconfig);
+      }
+    );
+  });
+
   it('reports an error instead of using the closest tsconfig when it cannot read the docgen tsconfig', () => {
     const createManager = setup({ [appTsconfig]: appCommandLine });
 
@@ -424,5 +495,19 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
     expect(() => createManager(docgenTsconfig).getProjectForFile(button)).toThrow(docgenTsconfig);
     expect(once.error).toHaveBeenCalledWith(expect.stringContaining(docgenTsconfig));
+  });
+});
+
+describe('watchingIsCheap', () => {
+  it.each([
+    ['linux', '22.22.3', false],
+    ['linux', '24.13.1', false],
+    ['linux', '24.14.0', true],
+    ['linux', '25.9.0', false],
+    ['linux', '26.0.0', true],
+    ['darwin', '22.22.3', true],
+    ['win32', '22.22.3', true],
+  ])('on %s with Node %s is %s', (platform, nodeVersion, cheap) => {
+    expect(watchingIsCheap(platform, nodeVersion)).toBe(cheap);
   });
 });

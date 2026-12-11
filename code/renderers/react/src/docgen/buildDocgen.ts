@@ -22,6 +22,7 @@ import {
 import {
   type ComponentMetaManager,
   isExtractable,
+  projectFilesOf,
 } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import type {
   ComponentDoc,
@@ -203,9 +204,9 @@ export async function buildDocgenPayloads(
   // The native TypeScript backend can throw when a file joins the inferred project.
   try {
     batchFiles = context.componentMetaManager.groupFilesByProject(
-      refs.filter(isExtractable).map(({ storyPath, component }) => ({
-        projectFile: storyPath,
-        files: [storyPath, component.path],
+      refs.filter(isExtractable).map((ref) => ({
+        projectFiles: projectFilesOf(ref),
+        files: [ref.storyPath, ref.component.path],
       }))
     );
   } catch (err) {

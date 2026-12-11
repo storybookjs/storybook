@@ -23,7 +23,9 @@ import type { StoryRef } from '../getComponentImports.ts';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
-  importClosure,
+  type RefreshHost,
+  createLanguageServiceRefreshHost,
+  refreshImports,
 } from '@storybook/component-meta-typescript';
 import { extractEntries } from './extract-entries.ts';
 
@@ -42,6 +44,7 @@ export class ComponentMetaProject
   private warmupTimer?: ReturnType<typeof setTimeout>;
   /** Entries to extract - set by the generator, replayed during warmup for targeted type resolution. */
   private entries: StoryRef[] = [];
+  private readonly refreshHost: RefreshHost;
 
   constructor(
     private typescript: typeof ts,
@@ -122,8 +125,16 @@ export class ComponentMetaProject
           const hostVersion = getHostScriptVersion(fileName);
           return `${hostVersion}:${this.files.getScriptVersion(fileName)}`;
         },
+        hasInvalidatedResolutions: (fileName: string) =>
+          this.files.hasInvalidatedResolutions(fileName),
       }),
       this.documentRegistry
+    );
+    this.refreshHost = createLanguageServiceRefreshHost(
+      typescript,
+      this.service,
+      this.files,
+      () => this.commandLine.options
     );
   }
 
@@ -179,18 +190,11 @@ export class ComponentMetaProject
     this.files.ensureFiles(allFiles);
     this.files.ensureFresh(allFiles);
 
-    let program = this.service.getProgram();
+    // Prop types can live in any file reachable through imports, not just the component file.
+    refreshImports(this.docgenTypeScript, this.refreshHost, allFiles);
+    const program = this.service.getProgram();
     if (!program) {
       return;
-    }
-    // Prop types can live in any file reachable through imports, not just the component file.
-    const entryFiles = allFiles.flatMap((fileName) => this.getSourceFile(fileName) ?? []);
-    const closure = importClosure(this.docgenTypeScript, program.getTypeChecker(), entryFiles);
-    if (this.files.ensureFresh(closure)) {
-      program = this.service.getProgram();
-      if (!program) {
-        return;
-      }
     }
     extractEntries(
       {

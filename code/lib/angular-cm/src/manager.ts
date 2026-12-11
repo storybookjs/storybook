@@ -107,13 +107,19 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
 
   /**
    * Extract the metadata for one component, or `undefined` when neither the file nor its
-   * re-export target declares a class matching `names`.
+   * re-export target declares a class matching `names`. `storyPath` is the story that asks: the
+   * files it imports are compared with the disk too, since they can declare types the component uses.
    */
   extractComponentMeta(
     componentPath: string,
-    names: ComponentNames
+    names: ComponentNames,
+    storyPath?: string
   ): AngularComponentMetaResult | undefined {
-    return this.getProjectForFile(componentPath).extract(componentPath, names);
+    return this.getProjectForFile(componentPath).extract(
+      componentPath,
+      names,
+      storyPath ? [storyPath] : []
+    );
   }
 
   /** Release cached projects under heap pressure; with no batch surface, call it per payload. */

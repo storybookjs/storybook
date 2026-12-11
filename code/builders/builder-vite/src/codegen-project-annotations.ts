@@ -17,11 +17,9 @@ export async function generateProjectAnnotationsCode(options: Options, projectRo
   const previewConfig = previewOrConfigFile ? await readConfig(previewOrConfigFile) : undefined;
   const isCsf4 = previewConfig ? isCsfFactoryPreview(previewConfig) : false;
 
-  const previewAnnotations = await presets.apply<PreviewAnnotation[]>(
-    'previewAnnotations',
-    [],
-    options
-  );
+  const previewAnnotations = isCsf4
+    ? []
+    : await presets.apply<PreviewAnnotation[]>('previewAnnotations', [], options);
 
   return generateProjectAnnotationsCodeFromPreviews({
     previewAnnotations: [...previewAnnotations, previewOrConfigFile],

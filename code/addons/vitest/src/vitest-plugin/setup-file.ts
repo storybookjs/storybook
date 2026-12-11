@@ -6,11 +6,7 @@ import {
   getChannel,
   installNoopChannel,
   setChannel,
-  setProjectAnnotations,
-} from 'storybook/internal/preview-api';
-import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
-
-export { ProjectAnnotationsAlreadyAppliedError, setProjectAnnotations };
+} from 'storybook/internal/channels/channel-slot';
 
 import { COMPONENT_TESTING_PANEL_ID, STORYBOOK_TEST_FEATURES_PROVIDE_KEY } from '../constants.ts';
 

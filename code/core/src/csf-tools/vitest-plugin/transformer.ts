@@ -105,6 +105,7 @@ export async function vitestTransform({
   stories,
   tagsFilter,
   previewLevelTags = [],
+  isCsf4Project = false,
 }: {
   code: string;
   fileName: string;
@@ -112,6 +113,13 @@ export async function vitestTransform({
   tagsFilter: TagsFilter;
   stories: StoriesEntry[];
   previewLevelTags: Tag[];
+  /**
+   * When true, the project's preview uses CSF4 (`definePreview`), so CSF4 story files already
+   * import preview themselves and the setup file skips importing preview. Any legacy CSF3 story
+   * file in such a project still needs the preview module imported so `globalProjectAnnotations` is
+   * populated.
+   */
+  isCsf4Project?: boolean;
 }): Promise<ReturnType<typeof printWithTail>> {
   const parsed = loadCsf(code, {
     fileName,
@@ -184,12 +192,20 @@ export async function vitestTransform({
   const vitestDescribeId = generateUid(scopes, 'describe');
   const tail = new GeneratedTail();
 
+  const csf4PreviewImport =
+    isCsf4Project && !parsed._metaIsFactory
+      ? [`import "virtual:/@storybook/builder-vite/project-annotations.js";`]
+      : [];
+
   // if no valid stories are found, we just add describe.skip() to the file to avoid empty test files
   if (Object.keys(validStories).length === 0) {
     tail.push(`${vitestDescribeId}.skip(${q('No valid tests found')});`);
     prependStatement(
       editor,
-      `import { test as ${vitestTestId}, describe as ${vitestDescribeId} } from "vitest";`
+      [
+        ...csf4PreviewImport,
+        `import { test as ${vitestTestId}, describe as ${vitestDescribeId} } from "vitest";`,
+      ].join('\n')
     );
     return printWithTail(editor, tail, fileName);
   }
@@ -272,6 +288,7 @@ export async function vitestTransform({
   prependStatement(
     editor,
     [
+      ...csf4PreviewImport,
       `import { test as ${vitestTestId}, expect as ${vitestExpectId}${hasTests ? `, describe as ${vitestDescribeId}` : ''} } from "vitest";`,
       `import { testStory as ${testStoryId}, convertToFilePath } from "@storybook/addon-vitest/internal/test-utils";`,
     ].join('\n')

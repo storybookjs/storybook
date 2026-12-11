@@ -1,4 +1,4 @@
-import { type CleanupCallback, isExportStory } from 'storybook/internal/csf';
+import { type CleanupCallback, hasCoreAnnotations, isExportStory } from 'storybook/internal/csf';
 import {
   MountMustBeDestructuredError,
   ProjectAnnotationsAlreadyAppliedError,
@@ -51,6 +51,7 @@ declare global {
   // Set by @storybook/addon-vitest once its setup file has applied the project annotations.
   var __STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__: boolean | undefined;
   var __STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__: boolean | undefined;
+  var __STORYBOOK_PROJECT_ANNOTATIONS_ALREADY_APPLIED_ERROR__: (new () => Error) | undefined;
 }
 
 export function setDefaultProjectAnnotations<TRenderer extends Renderer = Renderer>(
@@ -72,8 +73,26 @@ export function setProjectAnnotations<TRenderer extends Renderer = Renderer>(
     throw new ProjectAnnotationsAlreadyAppliedError();
   }
   globalThis.__STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__ = true;
+  globalThis.__STORYBOOK_PROJECT_ANNOTATIONS_ALREADY_APPLIED_ERROR__ =
+    ProjectAnnotationsAlreadyAppliedError;
 
   const annotations = Array.isArray(projectAnnotations) ? projectAnnotations : [projectAnnotations];
+  // CSF4 `definePreview().composed` is already composed with core annotations and normalized, so
+  // reuse it directly when no default project annotations need to be merged underneath.
+  const singleAnnotation =
+    annotations.length === 1
+      ? (annotations[0] as ProjectAnnotations<TRenderer> | undefined)
+      : undefined;
+  if (
+    singleAnnotation &&
+    !globalThis.defaultProjectAnnotations &&
+    hasCoreAnnotations(singleAnnotation) &&
+    isNormalizedProjectAnnotations(singleAnnotation)
+  ) {
+    globalThis.globalProjectAnnotations = singleAnnotation;
+    return globalThis.globalProjectAnnotations;
+  }
+
   // Pass the raw annotation modules (which may use `default` and/or named exports, e.g. from
   // `import * as annotations from '.storybook/preview'`) straight through: `composeConfigs` unwraps
   // those, and `composeProjectAnnotationsWithCore` detects the CSF4 marker (set by `definePreview`,

@@ -388,6 +388,15 @@ describe('docs in story tests', () => {
     expect(names).not.toContain('plugin-csf');
     expect(names).not.toContain('unplugin-csf');
     expect(names).toContain('keep-me');
+    expect(experimental_loadStorybook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        build: {
+          test: {
+            disabledAddons: ['@storybook/addon-docs', '@storybook/addon-essentials/docs'],
+          },
+        },
+      })
+    );
   });
 });
 

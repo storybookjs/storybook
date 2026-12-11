@@ -17,7 +17,12 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { Tag, experimental_loadStorybook, mapStaticDir } from 'storybook/internal/core-server';
-import { componentTransform, readConfig, vitestTransform } from 'storybook/internal/csf-tools';
+import {
+  componentTransform,
+  isCsfFactoryPreview,
+  readConfig,
+  vitestTransform,
+} from 'storybook/internal/csf-tools';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
 import {
   detectAgent,
@@ -86,6 +91,7 @@ type LoadedStorybookData = {
   viteConfigFromStorybook: { plugins?: Plugin[]; root: string };
   staticDirs: any[];
   previewLevelTags: string[];
+  isCsf4: boolean;
   core: any;
   features: Record<string, any>;
   optimizeViteDeps: string[];
@@ -108,11 +114,16 @@ const getFileStamp = (filePath: string | undefined) => {
 // invocations reuse the loaded presets instead of booting Storybook three times per run.
 const loadedStorybookCache = new Map<string, Promise<LoadedStorybookData>>();
 
-const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
+const loadStorybookData = (
+  configDir: string,
+  disableAddonDocs: boolean
+): Promise<LoadedStorybookData> => {
   const mainPath = getInterpretedFile(join(configDir, 'main'));
   const previewPath = getInterpretedFile(join(configDir, 'preview'));
   const mainStamp = getFileStamp(mainPath);
-  const cacheKey = mainStamp ? `${configDir}|${mainStamp}|${getFileStamp(previewPath)}` : '';
+  const cacheKey = mainStamp
+    ? `${configDir}|${disableAddonDocs ? '1' : '0'}|${mainStamp}|${getFileStamp(previewPath)}`
+    : '';
 
   if (cacheKey) {
     const cached = loadedStorybookCache.get(cacheKey);
@@ -125,6 +136,15 @@ const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
     const { presets } = await experimental_loadStorybook({
       configDir,
       packageJson: {},
+      ...(disableAddonDocs
+        ? {
+            build: {
+              test: {
+                disabledAddons: ['@storybook/addon-docs', '@storybook/addon-essentials/docs'],
+              },
+            },
+          }
+        : {}),
     });
 
     const commonConfig = { root: resolve(configDir, '..') };
@@ -135,7 +155,7 @@ const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
       framework,
       viteConfigFromStorybook,
       staticDirs,
-      previewLevelTags,
+      previewMetadata,
       core,
       features,
       optimizeViteDeps,
@@ -145,7 +165,7 @@ const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
       presets.apply('framework', undefined),
       presets.apply<{ plugins?: Plugin[]; root: string }>('viteFinal', commonConfig),
       presets.apply<any[]>('staticDirs', []),
-      extractTagsFromPreview(configDir),
+      extractPreviewMetadata(configDir),
       presets.apply('core'),
       presets.apply<Record<string, any>>('features', {}),
       presets.apply<string[]>('optimizeViteDeps', []),
@@ -158,7 +178,8 @@ const loadStorybookData = (configDir: string): Promise<LoadedStorybookData> => {
       framework,
       viteConfigFromStorybook,
       staticDirs,
-      previewLevelTags,
+      previewLevelTags: previewMetadata.tags,
+      isCsf4: previewMetadata.isCsf4,
       core,
       features,
       optimizeViteDeps,
@@ -185,11 +206,11 @@ const defaultOptions = {
   initialGlobals: {},
 } satisfies UserOptions;
 
-const extractTagsFromPreview = async (configDir: string) => {
+const extractPreviewMetadata = async (configDir: string) => {
   const previewConfigPath = getInterpretedFile(join(resolve(configDir), 'preview'));
 
   if (!previewConfigPath) {
-    return [];
+    return { tags: [] as string[], isCsf4: false };
   }
   const previewConfig = await readConfig(previewConfigPath);
   const tags =
@@ -197,7 +218,7 @@ const extractTagsFromPreview = async (configDir: string) => {
   if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === 'string')) {
     throw new HandledError('Preview tags must be a static array of strings');
   }
-  return tags;
+  return { tags, isCsf4: isCsfFactoryPreview(previewConfig) };
 };
 
 const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
@@ -371,10 +392,11 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     viteConfigFromStorybook,
     staticDirs,
     previewLevelTags,
+    isCsf4,
     core,
     features,
     optimizeViteDeps,
-  } = await loadStorybookData(finalOptions.configDir);
+  } = await loadStorybookData(finalOptions.configDir, finalOptions.disableAddonDocs);
   const storiesGlobs = stories;
 
   await setTelemetryEnabled(!core?.disableTelemetry);
@@ -441,6 +463,28 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     async load(id) {
       const cleanId = normalize(id.split('?')[0]);
       if (cleanId === browserSetupFilePath) {
+        if (isCsf4) {
+          // In CSF4 (`definePreview`), every CSF4 story file already imports `.storybook/preview`
+          // directly, which runs `definePreview()` and populates `globalProjectAnnotations`.
+          // Skipping the preview import during setup avoids serializing preview + React DOM before
+          // the story file starts loading, so preview, component, and test helpers load in parallel.
+          // Any legacy CSF3 story file inside a CSF4 project imports the virtual preview module via
+          // `vitestTransform`.
+          return dedent`
+            import '@storybook/addon-vitest/internal/setup-file';
+            import '@storybook/addon-vitest/internal/setup-file.browser.4';
+
+            if (
+              globalThis.__STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__ &&
+              !globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__
+            ) {
+              const Err = globalThis.__STORYBOOK_PROJECT_ANNOTATIONS_ALREADY_APPLIED_ERROR__;
+              throw Err ? new Err() : new Error('Project annotations were already applied via setProjectAnnotations().');
+            }
+
+            globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = true;
+          `;
+        }
         cachedBrowserSetupCode ??= generateProjectAnnotationsCode(
           { presets, configDir: finalOptions.configDir } as Parameters<
             typeof generateProjectAnnotationsCode
@@ -448,8 +492,10 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           resolvedProjectRoot
         ).then(
           (projectAnnotationsCode) => dedent`
-            import { setProjectAnnotations, ProjectAnnotationsAlreadyAppliedError } from '@storybook/addon-vitest/internal/setup-file';
+            import '@storybook/addon-vitest/internal/setup-file';
             import '@storybook/addon-vitest/internal/setup-file.browser.4';
+            import { setProjectAnnotations } from 'storybook/internal/preview-api';
+            import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
 
             ${projectAnnotationsCode}
 
@@ -562,6 +608,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       const instrumenterStub = fileURLToPath(
         import.meta.resolve('@storybook/addon-vitest/internal/stubs/instrumenter')
       );
+      const loadTestingLibraryStub = fileURLToPath(
+        import.meta.resolve('@storybook/addon-vitest/internal/stubs/load-testing-library')
+      );
       const storybookTestStub = fileURLToPath(
         import.meta.resolve('@storybook/addon-vitest/internal/stubs/storybook-test')
       );
@@ -604,6 +653,12 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             {
               find: /^storybook\/test$/,
               replacement: storybookTestStub,
+            },
+            // Load the pre-bundled `storybook/test` chunk when a play function runs in a story
+            // file that did not import `storybook/test` statically, avoiding extra chunk splits.
+            {
+              find: /^storybook\/internal\/test\/load-testing-library$/,
+              replacement: loadTestingLibraryStub,
             },
             // Story tests run via portable stories (`composeStory`), not Storybook's browser UI
             // shell (`PreviewWeb`, `StoryStore`, `DocsContext`, `WebView`).
@@ -722,16 +777,17 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           include: [
             ...filteredOptimizeViteDeps,
             '@storybook/addon-vitest/internal/setup-file',
+            ...(nonMutableInputConfig.test?.browser?.enabled
+              ? ['@storybook/addon-vitest/internal/setup-file.browser.4']
+              : []),
             '@storybook/addon-vitest/internal/test-utils',
-            'storybook/internal/csf',
-            'storybook/internal/preview-api/portable',
+            'storybook/test',
             // Keep jest-dom as its own small pre-bundled chunk (~64 KB) because `@adobe/css-tools`
-            // defines `atimport()`, which matches Vitest's `/import\s*\(/` mocker check. Keeping it
-            // separate stops Vitest from AST-parsing and inlining a multi-MB sourcemap on the full
-            // testing-library bundle.
+            // defines `atimport()`, which matches Vitest's `/import\s*\(/` mocker check. Keeping both
+            // `jest-dom` and `dom` separate stops Rolldown from merging `@testing-library/dom` into
+            // `jest-dom` and triggering Vitest's mocker AST parse on a 380 KB chunk.
             'storybook/internal/test/jest-dom',
             'storybook/internal/test/dom',
-            'storybook/internal/test/user-event',
             ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
               ? ['react-dom/test-utils']
               : []),
@@ -883,6 +939,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           tagsFilter: finalOptions.tags,
           stories: storiesGlobs,
           previewLevelTags,
+          isCsf4Project: isCsf4,
         });
       }
     },

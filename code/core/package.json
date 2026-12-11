@@ -73,6 +73,11 @@
       "code": "./src/channels/index.ts",
       "default": "./dist/channels/index.js"
     },
+    "./internal/channels/channel-slot": {
+      "types": "./dist/channels/channel-slot.d.ts",
+      "code": "./src/channels/channel-slot.ts",
+      "default": "./dist/channels/channel-slot.js"
+    },
     "./internal/cli": {
       "types": "./dist/cli/index.d.ts",
       "code": "./src/cli/index.ts",

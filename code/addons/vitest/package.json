@@ -57,6 +57,7 @@
     "./internal/stubs/core-preview-annotations": "./dist/vitest-plugin/stubs/core-preview-annotations.js",
     "./internal/stubs/empty-module": "./dist/vitest-plugin/stubs/empty-module.js",
     "./internal/stubs/instrumenter": "./dist/vitest-plugin/stubs/instrumenter.js",
+    "./internal/stubs/load-testing-library": "./dist/vitest-plugin/stubs/load-testing-library.js",
     "./internal/stubs/storybook-test": "./dist/vitest-plugin/stubs/storybook-test.js",
     "./internal/test-utils": "./dist/vitest-plugin/test-utils.js",
     "./manager": "./dist/manager.js",

@@ -50,6 +50,11 @@ const config: BuildEntries = {
         dts: false,
       },
       {
+        exportEntries: ['./internal/stubs/load-testing-library'],
+        entryPoint: './src/vitest-plugin/stubs/load-testing-library.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['./internal/stubs/storybook-test'],
         entryPoint: './src/vitest-plugin/stubs/storybook-test.ts',
         dts: false,

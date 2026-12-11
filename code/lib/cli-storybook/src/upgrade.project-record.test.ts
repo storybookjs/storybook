@@ -312,3 +312,82 @@ it('records the version it started from before it changes package.json, so a can
   expect(recordWhileUpdating).toEqual({ schema: 1, projectVersion: '10.3.0' });
   expect(await readRecord()).toEqual({ schema: 1, projectVersion: '11.0.0' });
 });
+
+const exitEvents = () => vi.mocked(telemetry).mock.calls.filter(([type]) => type === 'exit');
+
+it('reports the records it started from when a blocker stops the upgrade', async () => {
+  writeRecord({ schema: 1, projectVersion: '10.3.0' });
+  const blocked = {
+    ...project(),
+    autoblockerCheckResults: [
+      { result: true, blocker: { id: 'someBlocker', check: async () => true, log: () => '' } },
+    ],
+  } as unknown as CollectProjectsSuccessResult;
+  vi.mocked(getProjects).mockResolvedValue({
+    allProjects: [blocked],
+    selectedProjects: [blocked],
+    unreadConfigDirs: [],
+  });
+
+  await expect(runUpgrade()).rejects.toThrow('Blockers detected');
+
+  expect(exitEvents()).toEqual([
+    [
+      'exit',
+      expect.objectContaining({
+        reason: 'blockers',
+        records: [
+          { knownVersion: '10.3.0', knownVersionSource: 'projectVersion', checksumMatch: false },
+        ],
+      }),
+      { stripMetadata: true },
+    ],
+  ]);
+});
+
+it('reports the records it started from when the upgrade fails', async () => {
+  writeRecord({ schema: 1, projectVersion: '10.3.0' });
+  installDependencies = async () => {
+    throw new Error('install failed');
+  };
+
+  await expect(runUpgrade()).rejects.toThrow('install failed');
+
+  expect(exitEvents()).toEqual([
+    [
+      'exit',
+      {
+        eventType: 'upgrade',
+        reason: 'failed',
+        records: [
+          { knownVersion: '10.3.0', knownVersionSource: 'projectVersion', checksumMatch: false },
+        ],
+      },
+    ],
+  ]);
+});
+
+it('reports the records it started from when the user cancels the upgrade', async () => {
+  let interrupt: () => Promise<void> = async () => {};
+  vi.spyOn(process, 'on').mockImplementation(((event: string, listener: () => Promise<void>) => {
+    if (event === 'SIGINT') {
+      interrupt = listener;
+    }
+    return process;
+  }) as typeof process.on);
+  installDependencies = () => interrupt();
+
+  await expect(runUpgrade()).rejects.toThrow('Upgrade cancelled by user');
+
+  expect(exitEvents()).toEqual([
+    ['exit', { eventType: 'upgrade', reason: 'cancelled', records: [{}] }],
+  ]);
+});
+
+it('sends no exit event when automigrations fail, because the upgrade event reports it', async () => {
+  automigrationsEndWith({ 'some-fix': FixStatus.FAILED });
+
+  await expect(runUpgrade()).rejects.toThrow('Some automigrations failed');
+
+  expect(exitEvents()).toEqual([]);
+});

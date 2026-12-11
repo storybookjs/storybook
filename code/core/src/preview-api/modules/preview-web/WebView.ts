@@ -1,7 +1,6 @@
 import { logger } from 'storybook/internal/client-logger';
 import type { PreparedStory } from 'storybook/internal/types';
 
-import AnsiToHtml from 'ansi-to-html';
 import { parse } from 'picoquery';
 import { dedent } from 'ts-dedent';
 
@@ -34,9 +33,15 @@ const layoutClassMap = {
 } as const;
 type Layout = keyof typeof layoutClassMap | 'none';
 
-const ansiConverter = new AnsiToHtml({
-  escapeXML: true,
-});
+const ANSI_ESCAPE_RE = /\x1b\[/;
+let ansiConverterPromise: Promise<{ toHtml: (input: string) => string }> | undefined;
+
+const getAnsiConverter = () => {
+  ansiConverterPromise ??= import('ansi-to-html').then(({ default: AnsiToHtml }) => {
+    return new AnsiToHtml({ escapeXML: true });
+  });
+  return ansiConverterPromise;
+};
 
 export class WebView implements View<HTMLElement> {
   private currentLayoutClass?: (typeof layoutClassMap)[keyof typeof layoutClassMap] | null;
@@ -177,8 +182,21 @@ export class WebView implements View<HTMLElement> {
       detail = parts.slice(1).join('\n').replace(/^\n/, '');
     }
 
-    document.getElementById('error-message')!.innerHTML = ansiConverter.toHtml(header);
-    document.getElementById('error-stack')!.innerHTML = ansiConverter.toHtml(detail);
+    const messageEl = document.getElementById('error-message')!;
+    const stackEl = document.getElementById('error-stack')!;
+    messageEl.textContent = header;
+    stackEl.textContent = detail;
+
+    if (ANSI_ESCAPE_RE.test(header) || ANSI_ESCAPE_RE.test(detail)) {
+      void getAnsiConverter().then((converter) => {
+        if (messageEl.textContent === header) {
+          messageEl.innerHTML = converter.toHtml(header);
+        }
+        if (stackEl.textContent === detail) {
+          stackEl.innerHTML = converter.toHtml(detail);
+        }
+      });
+    }
 
     this.showMode(Mode.ERROR);
   }

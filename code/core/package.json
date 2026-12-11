@@ -124,6 +124,11 @@
       "code": "./src/csf/csf-utils.ts",
       "default": "./dist/csf/csf-utils.js"
     },
+    "./internal/csf/preview-annotations": {
+      "types": "./dist/csf/preview-annotations.d.ts",
+      "code": "./src/csf/preview-annotations.ts",
+      "default": "./dist/csf/preview-annotations.js"
+    },
     "./internal/docgen-worker": "./dist/shared/open-service/services/docgen/worker/docgen-worker.js",
     "./internal/docs-tools": {
       "types": "./dist/docs-tools/index.d.ts",

@@ -36,7 +36,10 @@ import { composeConfigs } from './composeConfigs.ts';
 import { composeProjectAnnotationsWithCore } from './composeProjectAnnotationsWithCore.ts';
 import { getCsfFactoryAnnotations } from './csf-factory-utils.ts';
 import { normalizeComponentAnnotations } from './normalizeComponentAnnotations.ts';
-import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
+import {
+  isNormalizedProjectAnnotations,
+  normalizeProjectAnnotations,
+} from './normalizeProjectAnnotations.ts';
 import { normalizeStory } from './normalizeStory.ts';
 import { hideArgTypes } from './hideArgTypes.ts';
 import { prepareContext, prepareStory } from './prepareStory.ts';
@@ -112,12 +115,29 @@ export function composeStory<TRenderer extends Renderer = Renderer, TArgs extend
     normalizedComponentAnnotations
   );
 
-  const normalizedProjectAnnotations = normalizeProjectAnnotations<TRenderer>(
-    composeConfigs([
-      defaultConfig ?? globalThis.globalProjectAnnotations ?? {},
-      projectAnnotations ?? {},
-    ])
-  );
+  const baseProjectAnnotations = defaultConfig ?? globalThis.globalProjectAnnotations ?? {};
+  const isInitialGlobalsOnly =
+    !projectAnnotations ||
+    Object.keys(projectAnnotations).every(
+      (key) =>
+        key === 'initialGlobals' ||
+        projectAnnotations[key as keyof ProjectAnnotations<TRenderer>] === undefined
+    );
+
+  const normalizedProjectAnnotations =
+    isNormalizedProjectAnnotations(baseProjectAnnotations) && isInitialGlobalsOnly
+      ? projectAnnotations?.initialGlobals
+        ? {
+            ...baseProjectAnnotations,
+            initialGlobals: {
+              ...baseProjectAnnotations.initialGlobals,
+              ...projectAnnotations.initialGlobals,
+            },
+          }
+        : baseProjectAnnotations
+      : normalizeProjectAnnotations<TRenderer>(
+          composeConfigs([baseProjectAnnotations, projectAnnotations ?? {}])
+        );
 
   const story = prepareStory<TRenderer>(
     normalizedStory,
@@ -354,6 +374,16 @@ async function runStory<TRenderer extends Renderer>(
       };
     }
     await playFunction(hookContext);
+  }
+
+  const hasActiveAfterEach = (
+    story.applyAfterEach as unknown as {
+      [k: symbol]: ((ctx: StoryContext<TRenderer>) => boolean) | undefined;
+    }
+  )[Symbol.for('storybook.internal.hasActiveAfterEach')];
+
+  if (hasActiveAfterEach && !hasActiveAfterEach(hookContext)) {
+    return;
   }
 
   let cleanUp: CleanupCallback | undefined;

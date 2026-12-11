@@ -157,13 +157,17 @@ export async function waitForAnimations(signal?: AbortSignal) {
   ]);
 }
 
-function getShadowRoots(doc: Document | ShadowRoot) {
-  return [doc, ...doc.querySelectorAll('*')].reduce<ShadowRoot[]>((acc, el) => {
+function getShadowRoots(doc: Document | ShadowRoot, acc: ShadowRoot[] = []): ShadowRoot[] {
+  const elements =
+    'getElementsByTagName' in doc ? doc.getElementsByTagName('*') : doc.querySelectorAll('*');
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
     if ('shadowRoot' in el && el.shadowRoot) {
-      acc.push(el.shadowRoot, ...getShadowRoots(el.shadowRoot));
+      acc.push(el.shadowRoot);
+      getShadowRoots(el.shadowRoot, acc);
     }
-    return acc;
-  }, []);
+  }
+  return acc;
 }
 
 // Scroll/view timelines must keep running; currentTime can be a CSSNumericValue.

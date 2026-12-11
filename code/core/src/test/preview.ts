@@ -112,35 +112,64 @@ const guardFocusWithoutBrowsingContext = () => {
 
 export const enhanceContext: LoaderFunction = async (context) => {
   if (globalThis.HTMLElement && context.canvasElement instanceof globalThis.HTMLElement) {
-    context.canvas = within(context.canvasElement);
+    let canvas: ReturnType<typeof within> | undefined;
+    Object.defineProperty(context, 'canvas', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return (canvas ??= within(context.canvasElement));
+      },
+      set(value) {
+        canvas = value;
+      },
+    });
   }
 
-  try {
-    // userEvent.setup() needs a DOM, so skip it where there is none, such as React Native.
-    // `navigator.clipboard` does not tell: browsers expose it only in secure contexts.
-    if (globalThis.document && globalThis.HTMLElement) {
-      const { navigator } = globalThis.window;
-      const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-
-      context.userEvent = instrument(
-        { userEvent: uninstrumentedUserEvent.setup() },
-        {
-          intercept: true,
-          getKeys: (obj) => Object.keys(obj).filter((key) => key !== 'eventWrapper'),
+  // userEvent.setup() needs a DOM, so skip it where there is none, such as React Native.
+  // `navigator.clipboard` does not tell: browsers expose it only in secure contexts.
+  if (globalThis.document && globalThis.HTMLElement) {
+    guardFocusWithoutBrowsingContext();
+    let userEventInstance: ReturnType<typeof uninstrumentedUserEvent.setup> | undefined;
+    let hasCustomUserEvent = false;
+    Object.defineProperty(context, 'userEvent', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        if (hasCustomUserEvent) {
+          return userEventInstance;
         }
-      ).userEvent;
+        if (!userEventInstance) {
+          try {
+            const { navigator } = globalThis.window;
+            const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
-      // userEvent.setup() replaces `navigator.clipboard` with a stub. Put back what was there,
-      // so stories keep the browser clipboard, or keep no clipboard in an insecure context.
-      if (clipboardDescriptor) {
-        Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
-      } else {
-        Reflect.deleteProperty(navigator, 'clipboard');
-      }
+            userEventInstance = instrument(
+              { userEvent: uninstrumentedUserEvent.setup() },
+              {
+                intercept: true,
+                getKeys: (obj) => Object.keys(obj).filter((key) => key !== 'eventWrapper'),
+              }
+            ).userEvent;
 
-      guardFocusWithoutBrowsingContext();
-    }
-  } catch {}
+            // userEvent.setup() replaces `navigator.clipboard` with a stub. Put back what was there,
+            // so stories keep the browser clipboard, or keep no clipboard in an insecure context.
+            if (clipboardDescriptor) {
+              Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+            } else {
+              Reflect.deleteProperty(navigator, 'clipboard');
+            }
+
+            guardFocusWithoutBrowsingContext();
+          } catch {}
+        }
+        return userEventInstance;
+      },
+      set(value) {
+        hasCustomUserEvent = true;
+        userEventInstance = value;
+      },
+    });
+  }
 };
 
 interface TestParameters {

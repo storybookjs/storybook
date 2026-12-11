@@ -84,19 +84,33 @@ export function prepareStory<TRenderer extends Renderer>(
     return cleanupCallbacks;
   };
 
-  const applyAfterEach = async (context: StoryContext<TRenderer>): Promise<void> => {
-    const reversedFinalizers = [
-      ...normalizeArrays(projectAnnotations.afterEach),
-      ...normalizeArrays(componentAnnotations.afterEach),
-      ...normalizeArrays(storyAnnotations.afterEach),
-    ].reverse();
-    for (const finalizer of reversedFinalizers) {
-      if (context.abortSignal.aborted) {
-        return;
+  const reversedFinalizers = [
+    ...normalizeArrays(projectAnnotations.afterEach),
+    ...normalizeArrays(componentAnnotations.afterEach),
+    ...normalizeArrays(storyAnnotations.afterEach),
+  ].reverse();
+
+  const applyAfterEach = Object.assign(
+    async (context: StoryContext<TRenderer>): Promise<void> => {
+      for (const finalizer of reversedFinalizers) {
+        if (context.abortSignal.aborted) {
+          return;
+        }
+        await finalizer(context);
       }
-      await finalizer(context);
+    },
+    {
+      [Symbol.for('storybook.internal.hasActiveAfterEach')]: (context: StoryContext<TRenderer>) =>
+        reversedFinalizers.some(
+          (finalizer) =>
+            (
+              finalizer as unknown as {
+                [k: symbol]: ((ctx: StoryContext<TRenderer>) => boolean) | undefined;
+              }
+            )[Symbol.for('storybook.internal.shouldRunAfterEach')]?.(context) ?? true
+        ),
     }
-  };
+  );
 
   const undecoratedStoryFn = (context: StoryContext<TRenderer>) =>
     context.originalStoryFn(context.args, hideArgTypes(context));

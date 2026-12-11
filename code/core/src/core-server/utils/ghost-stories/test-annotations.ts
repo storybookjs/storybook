@@ -15,26 +15,33 @@ const isEmptyRender = (element: Element) => {
   return !rendersContent;
 };
 
-const afterEach: AfterEach = async ({ reporting, canvasElement, globals }) => {
-  try {
-    // Render analysis runs during ghost stories and agent-mode vitest runs
-    if (!globals.renderAnalysis?.enabled) {
-      return;
-    }
+const afterEach: AfterEach = Object.assign(
+  async ({ reporting, canvasElement, globals }: Parameters<AfterEach>[0]) => {
+    try {
+      // Render analysis runs during ghost stories and agent-mode vitest runs
+      if (!globals.renderAnalysis?.enabled) {
+        return;
+      }
 
-    const emptyRender = isEmptyRender(canvasElement.firstElementChild ?? canvasElement);
+      const emptyRender = isEmptyRender(canvasElement.firstElementChild ?? canvasElement);
 
-    if (emptyRender) {
-      reporting.addReport({
-        type: 'render-analysis',
-        version: 1,
-        result: {
-          emptyRender,
-        },
-        status: 'warning',
-      });
-    }
-  } catch {}
-};
+      if (emptyRender) {
+        reporting.addReport({
+          type: 'render-analysis',
+          version: 1,
+          result: {
+            emptyRender,
+          },
+          status: 'warning',
+        });
+      }
+    } catch {}
+  },
+  {
+    [Symbol.for('storybook.internal.shouldRunAfterEach')]: ({
+      globals,
+    }: Parameters<AfterEach>[0]) => !!globals.renderAnalysis?.enabled,
+  }
+);
 
 export default () => definePreviewAddon({ afterEach });

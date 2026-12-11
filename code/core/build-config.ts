@@ -199,6 +199,10 @@ const config: BuildEntries = {
         entryPoint: './src/csf/index.ts',
       },
       {
+        exportEntries: ['./internal/csf/preview-annotations'],
+        entryPoint: './src/csf/preview-annotations.ts',
+      },
+      {
         exportEntries: ['./internal/csf/csf-utils'],
         entryPoint: './src/csf/csf-utils.ts',
       },

@@ -455,8 +455,8 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-         title: 'Button',
-         parameters: { docs: { description: { component: "The most basic button" } } }
+         parameters: { docs: { description: { component: "The most basic button" } } },
+         title: 'Button'
         }
         export const Basic = () => React.createElement(Button)
         Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
@@ -489,8 +489,8 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-         title: 'Button',
          parameters: { docs: { description: { component: "The most basic button\\n\\nIn a block!" } } },
+         title: 'Button',
         }
         export const Basic = () => React.createElement();
         Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
@@ -522,8 +522,8 @@ describe('enrichCsf', () => {
         // compiled code
         import {config} from "/.storybook/preview.ts";
         const meta = config.meta({
-          title: 'Button',
-          parameters: { docs: { description: { component: "The most basic button" } } }
+          parameters: { docs: { description: { component: "The most basic button" } } },
+          title: 'Button'
         });
         export const Basic = meta.story({});
         Basic.input.parameters = { ...Basic.input.parameters, docs: { ...Basic.input.parameters?.docs, source: { originalSource: "meta.story({})", ...Basic.input.parameters?.docs?.source } } };
@@ -556,8 +556,8 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-         title: 'Button',
          parameters: { docs: { description: { component: "- A bullet list\\n  - A sub-bullet\\n- A second bullet" } } },
+         title: 'Button',
         }
         export const Basic = () => React.createElement(Button);
         Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
@@ -596,7 +596,7 @@ describe('enrichCsf', () => {
           title: 'Button',
           parameters: {
             foo: 'bar',
-            docs: { story: { inline: true }, description: { component: "The most basic button" } }
+            docs: { description: { component: "The most basic button" }, story: { inline: true } }
           }
         }
         export const Basic = () => React.createElement(Button);
@@ -654,6 +654,45 @@ describe('enrichCsf', () => {
       `);
     });
 
+    it('keeps parameters that are not an object literal', async () => {
+      const code = dedent`
+        import preview from "#.storybook/preview";
+        import { sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          parameters: sharedParameters
+        });
+        export const Basic = meta.story({});
+      `;
+      expect(await enrich(code, code, { disableSource: true })).toBe(code);
+    });
+
+    it('lets a spread win over the description', async () => {
+      const code = dedent`
+        import preview from "#.storybook/preview";
+        import { sharedMeta, sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          ...sharedMeta,
+          parameters: { layout: 'centered', ...sharedParameters }
+        });
+        export const Basic = meta.story({});
+      `;
+      expect(await enrich(code, code, { disableSource: true })).toMatchInlineSnapshot(`
+        import preview from "#.storybook/preview";
+        import { sharedMeta, sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          ...sharedMeta,
+          parameters: { docs: { description: { component: "The most basic button" } }, layout: 'centered', ...sharedParameters }
+        });
+        export const Basic = meta.story({});
+      `);
+    });
+
     it('respects meta variables', async () => {
       expect(
         await enrich(
@@ -679,8 +718,8 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         const meta = {
-          title: 'Button',
-          parameters: { docs: { description: { component: "The most basic button" } } }
+          parameters: { docs: { description: { component: "The most basic button" } } },
+          title: 'Button'
         }
         export default meta;
         export const Basic = () => React.createElement(Button);

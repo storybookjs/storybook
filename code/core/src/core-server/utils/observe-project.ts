@@ -91,7 +91,7 @@ const observe = async (configDir: string): Promise<ProjectObservation> => {
     return observation;
   }
   logger.info(
-    `Storybook created ${relative(process.cwd(), join(configDir, 'storybook.lock'))}. Commit this file. It records the Storybook version that this project is set up for.`
+    `Storybook created ${relative(process.cwd(), join(configDir, 'storybook.lock'))}. Commit this file. It records the first Storybook version that ran in this project.`
   );
   return { ...observation, created: true, firstSeen };
 };

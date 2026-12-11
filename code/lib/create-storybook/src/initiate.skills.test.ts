@@ -253,6 +253,47 @@ describe('init: the project record', () => {
     );
   });
 
+  it('records AI as not asked when CI skips the skills', async () => {
+    vi.mocked(installSkills).mockResolvedValue({ result: 'skipped', source: 'ci' });
+
+    await initiateWith(Feature.DOCS, Feature.AI);
+
+    expect(updateProjectRecord).toHaveBeenCalledWith(
+      '.storybook',
+      expect.objectContaining({
+        decisions: expect.objectContaining({
+          ai: { answer: 'not-asked', version: versions.storybook },
+        }),
+      })
+    );
+  });
+
+  it('also records the React Native config dir of a React Native and web setup', async () => {
+    vi.mocked(executeProjectDetection).mockResolvedValue({
+      projectType: ProjectType.REACT_NATIVE_AND_RNW,
+      language: SupportedLanguage.TYPESCRIPT,
+    });
+
+    await initiateWith(Feature.DOCS, Feature.A11Y);
+
+    const version = versions.storybook;
+    expect(updateProjectRecord).toHaveBeenCalledWith(
+      '.storybook',
+      expect.objectContaining({
+        decisions: expect.objectContaining({ docs: { answer: 'yes', version } }),
+      })
+    );
+    expect(updateProjectRecord).toHaveBeenCalledWith(
+      '.rnstorybook',
+      expect.objectContaining({
+        decisions: expect.objectContaining({
+          docs: { answer: 'unsupported', version },
+          a11y: { answer: 'unsupported', version },
+        }),
+      })
+    );
+  });
+
   it('records nothing when init fails', async () => {
     vi.mocked(executeDependencyInstallation).mockRejectedValue(new Error('install failed'));
 

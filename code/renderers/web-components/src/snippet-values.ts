@@ -1,4 +1,4 @@
-import { findTagEnd, parseHtml } from './html-parse.ts';
+import { type TopLevelNode, topLevelNodes } from './html-parse.ts';
 
 // How a story-docs snippet prints one arg value in html, for the story-docs build that prints the
 // static snippet and for `printHole`, which prints a value a control changed, so both print a
@@ -75,33 +75,47 @@ export const inlineText = (text: string, first: boolean, last: boolean): string 
   return collapsed;
 };
 
-// How the html of a named slot takes its `slot` attribute: on its one element, or on a `<span>`
-// around it. The default slot, and a slot with no html, takes none.
-export function slotPlacement(name: string, html: string): 'none' | 'element' | 'span' {
+// The html of a named slot as Storybook's render slots it: each element at its top takes the
+// `slot` attribute, text that is not blank goes in a `<span>` that takes it, and blank text and
+// comments are left out. The default slot, and html it cannot read, stays as written.
+export function slottedHtml(name: string, html: string): string {
   if (name === 'default' || html === '') {
-    return 'none';
+    return html;
   }
-  const nodes = parseHtml(html);
-  const [only] = nodes;
-  return nodes.length === 1 &&
-    only?.kind === 'element' &&
-    !only.selfClosing &&
-    !only.attributes.some((attribute) => attribute.name === 'slot')
-    ? 'element'
-    : 'span';
+  const nodes = topLevelNodes(html);
+  if (nodes.some((node) => node.kind === 'malformed')) {
+    return `<span ${quotedAttribute('slot', name)}>${html}</span>`;
+  }
+  const slot = quotedAttribute('slot', name);
+  return nodes
+    .map((node) => {
+      const text = html.slice(node.start, node.end);
+      switch (node.kind) {
+        case 'comment':
+        case 'malformed':
+          return '';
+        case 'text':
+          return text.trim() === '' ? '' : `<span ${slot}>${text}</span>`;
+        case 'element':
+          return slottedStartTag(html, node, slot) + html.slice(node.tagEnd, node.end);
+      }
+    })
+    .join('');
 }
 
-// The html of a slot with its `slot` attribute, which its one element takes after its others.
-export function slottedHtml(name: string, html: string): string {
-  switch (slotPlacement(name, html)) {
-    case 'none':
-      return html;
-    case 'element': {
-      // The one element opens the html, so its start tag ends before the first `>` it reads.
-      const end = findTagEnd(html, 0)! - 1;
-      return `${html.slice(0, end)} ${quotedAttribute('slot', name)}${html.slice(end)}`;
-    }
-    case 'span':
-      return `<span ${quotedAttribute('slot', name)}>${html}</span>`;
+// The start tag of an element with the `slot` attribute after its others, in place of its own.
+const slottedStartTag = (
+  html: string,
+  node: Extract<TopLevelNode, { kind: 'element' }>,
+  slot: string
+): string => {
+  const close = node.selfClosing ? ' />' : '>';
+  if (node.attributes.some((attribute) => attribute.name.toLowerCase() === 'slot')) {
+    const attributes = node.attributes
+      .filter((attribute) => attribute.name.toLowerCase() !== 'slot')
+      .map(({ name, value }) => (value === undefined ? name : quotedAttribute(name, value)));
+    return `<${[node.name, ...attributes, slot].join(' ')}${close}`;
   }
-}
+  const head = html.slice(node.start, node.tagEnd - 1);
+  return `${node.selfClosing ? head.replace(/\s*\/\s*$/, '') : head.trimEnd()} ${slot}${close}`;
+};

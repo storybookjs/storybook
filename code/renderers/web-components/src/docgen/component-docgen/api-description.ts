@@ -15,7 +15,7 @@ import type {
 } from './manifest/types.ts';
 import { deprecationMessage, firstValue, trimmedOrUndefined } from './utils.ts';
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+export const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 export function buildApiDescription(declaration: ManifestDeclaration): string | undefined {
   const api = classifyDeclaration(declaration);

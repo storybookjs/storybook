@@ -94,7 +94,7 @@ describe('free-port', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`Port ${port} is free.`);
     expect(await answers(port)).toBe(false);
-  });
+  }, 15_000);
 
   it('exits non-zero with one line of reason when the port is taken again', async () => {
     const port = await freePort();

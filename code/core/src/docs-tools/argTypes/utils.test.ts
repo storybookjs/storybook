@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createSummaryValue } from './utils.ts';
+import { createSummaryValue, joinEnumMembers } from './utils.ts';
 
 describe('createSummaryValue', () => {
   it('creates an object with just summary if detail is not passed', () => {
@@ -18,5 +18,17 @@ describe('createSummaryValue', () => {
     const summary = 'boolean';
     const detail = 'boolean';
     expect(createSummaryValue(summary, detail)).toEqual({ summary });
+  });
+});
+
+describe('joinEnumMembers', () => {
+  it.each([
+    { input: ['"sm"', '"md"', 'null'], expected: '"sm" | "md" | null' },
+    { input: ['true', 'false', 'null'], expected: 'boolean | null' },
+    { input: ['null', 'false', 'true'], expected: 'boolean | null' },
+    { input: ['true', 'false'], expected: 'boolean' },
+    { input: ['true', 'null'], expected: 'true | null' },
+  ])('joins $input as $expected', ({ input, expected }) => {
+    expect(joinEnumMembers(input)).toBe(expected);
   });
 });

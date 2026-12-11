@@ -25,23 +25,32 @@ export const importClosure = (
       continue;
     }
     closure.add(file.fileName);
-    for (const statement of file.statements) {
-      const specifier =
-        typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
-          ? statement.moduleSpecifier
-          : undefined;
-      if (!specifier) {
-        continue;
-      }
-      for (const declaration of checker.getSymbolAtLocation(specifier)?.declarations ?? []) {
-        if (typescript.isSourceFile(declaration)) {
-          queue.push(declaration);
-        }
-      }
+    for (const specifier of moduleSpecifiers(typescript, file)) {
+      queue.push(...importedFiles(typescript, checker, specifier));
     }
   }
   return [...closure];
 };
+
+// The specifiers of the `import … from` and `export … from` statements of a file.
+const moduleSpecifiers = (typescript: DocgenTypeScript, file: ts.SourceFile): ts.Expression[] =>
+  file.statements.flatMap((statement) =>
+    (typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)) &&
+    statement.moduleSpecifier
+      ? [statement.moduleSpecifier]
+      : []
+  );
+
+// The files an import found. A wildcard such as `declare module '*.vue'` answers an import whose
+// file is missing, so it counts as finding none.
+const importedFiles = (
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  specifier: ts.Expression
+): ts.SourceFile[] =>
+  (checker.getSymbolAtLocation(specifier)?.declarations ?? []).filter((declaration) =>
+    typescript.isSourceFile(declaration)
+  );
 
 /** What {@link refreshImports} needs from a project. */
 export interface RefreshHost {
@@ -53,7 +62,7 @@ export interface RefreshHost {
   resolve(specifier: ts.StringLiteral, file: ts.SourceFile): string | undefined;
   /** Makes the next program resolve the imports of `importers`, which now find `found`. */
   retry(importers: string[], found: string[]): void;
-  /** The imports that still found no file after a retry. They are not retried again. */
+  /** The files on disk that the program did not take after a retry. They are not retried again. */
   refused: Set<string>;
   /** Whether the program holds a file in a way an import can see. Defaults to holding it. */
   inProgram?(fileName: string): boolean;
@@ -128,20 +137,9 @@ const retryFailedImports = (
   closure: string[]
 ): boolean => {
   const failedImports = (file: ts.SourceFile, checker: DocgenTypeChecker) =>
-    file.statements.flatMap((statement) => {
-      const specifier =
-        typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)
-          ? statement.moduleSpecifier
-          : undefined;
-      if (!specifier || !typescript.isStringLiteral(specifier)) {
-        return [];
-      }
-      // A wildcard such as `declare module '*.vue'` answers an import whose file is missing.
-      const declarations = checker.getSymbolAtLocation(specifier)?.declarations ?? [];
-      return declarations.some((declaration) => typescript.isSourceFile(declaration))
-        ? []
-        : [specifier];
-    });
+    moduleSpecifiers(typescript, file)
+      .filter((specifier) => typescript.isStringLiteral(specifier))
+      .filter((specifier) => importedFiles(typescript, checker, specifier).length === 0);
   const inProgram =
     host.inProgram?.bind(host) ?? ((fileName) => !!host.getProgram()?.getSourceFile(fileName));
   const checker = program.getTypeChecker();
@@ -150,13 +148,12 @@ const retryFailedImports = (
     .flatMap((file) =>
       failedImports(file, checker).flatMap((specifier) => {
         const resolved = host.resolve(specifier, file);
-        const key = `${file.fileName}\n${specifier.text}\n${resolved}`;
         // `node_modules` is the boundary, as in `importClosure`: an untyped package stays untyped.
         return resolved &&
           !isInNodeModules(resolved) &&
           !inProgram(resolved) &&
-          !host.refused.has(key)
-          ? [{ importer: file.fileName, specifier: specifier.text, resolved, key }]
+          !host.refused.has(resolved)
+          ? [{ importer: file.fileName, specifier: specifier.text, resolved }]
           : [];
       })
     );
@@ -168,14 +165,15 @@ const retryFailedImports = (
     found.map(({ resolved }) => resolved)
   );
   const retried = host.getProgram();
-  for (const { importer, specifier, key } of found) {
+  for (const { importer, specifier, resolved } of found) {
     const file = retried?.getSourceFile(importer);
     if (
       !retried ||
       !file ||
       failedImports(file, retried.getTypeChecker()).some(({ text }) => text === specifier)
     ) {
-      host.refused.add(key);
+      // Such as a `.js` file without `allowJs`: every file that imports it would retry in vain.
+      host.refused.add(resolved);
     }
   }
   return true;

@@ -166,8 +166,8 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
         return edited;
       },
       resolve: (specifier, file) => {
-        const options = this.program()?.getCompilerOptions();
-        return options && resolveOnDisk(typescript, specifier.text, file.fileName, options);
+        const program = this.program();
+        return program && resolveOnDisk(typescript, program, specifier, file);
       },
       // A module the import cannot see counts as missing: the checker keeps the failed lookup.
       inProgram: (name) => {
@@ -358,9 +358,9 @@ function tryReadFile(fileName: string): string | undefined {
 // `./Button.d.vue.ts`, which the checker maps to the `.vue` file itself.
 function resolveOnDisk(
   typescript: typeof ts,
-  specifier: string,
-  fromFile: string,
-  options: ts.CompilerOptions
+  program: ts.Program,
+  specifier: ts.StringLiteral,
+  file: ts.SourceFile
 ): string | undefined {
   const sourceOf = (fileName: string) => fileName.replace(/\.d\.vue\.ts$/, '.vue');
   const host = {
@@ -370,7 +370,15 @@ function resolveOnDisk(
     // A linked workspace package resolves to its real path, outside `node_modules`.
     realpath: typescript.sys.realpath,
   };
-  const resolved = typescript.resolveModuleName(specifier, fromFile, options, host).resolvedModule;
+  const resolved = typescript.resolveModuleName(
+    specifier.text,
+    file.fileName,
+    program.getCompilerOptions(),
+    host,
+    undefined,
+    undefined,
+    program.getModeForUsageLocation(file, specifier)
+  ).resolvedModule;
   return resolved && sourceOf(resolved.resolvedFileName);
 }
 

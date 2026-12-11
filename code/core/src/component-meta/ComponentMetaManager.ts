@@ -15,7 +15,7 @@
  */
 import { logger, once } from 'storybook/internal/node-logger';
 
-import { type FSWatcher, existsSync, watch } from 'fs';
+import { type FSWatcher, existsSync, statSync, watch } from 'fs';
 import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
@@ -46,6 +46,7 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
+  private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
@@ -195,6 +196,7 @@ export class ComponentMetaManager<
 
   private findMatchTSConfig(filePath: string): string | null {
     const fileName = slash(filePath);
+    this.dropChangedConfigs();
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
@@ -383,9 +385,11 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
+        const mtime = mtimeOf(tsconfig);
         const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
+        this.configMtimes.set(tsconfig, mtime);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -399,6 +403,17 @@ export class ComponentMetaManager<
       }
     }
     return project;
+  }
+
+  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
+  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  private dropChangedConfigs(): void {
+    for (const tsconfig of this.configProjects.keys()) {
+      const mtime = mtimeOf(tsconfig);
+      if (mtime !== this.configMtimes.get(tsconfig)) {
+        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -463,8 +478,9 @@ export class ComponentMetaManager<
 
   /**
    * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. Without it,
-   * every request still compares the files it imports with the disk. The watcher updates the program
-   * before the next request, and notices a changed tsconfig and a file only its `include` reaches.
+   * every request still compares the files it imports and its tsconfig with the disk. The watcher
+   * updates the program before the next request, and notices a created tsconfig and a file only its
+   * `include` reaches.
    * `always` is for a renderer that needs the watcher to see created files, and for the tests of the
    * watcher.
    */
@@ -686,6 +702,8 @@ export class ComponentMetaManager<
     this.referencedTsConfigs.clear();
   }
 }
+
+const mtimeOf = (fileName: string) => statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
 
 // `fs.watch` leaves these folders out since Node 24.14. `@types/node` does not know the option yet.
 const IGNORED = { ignore: ['**/node_modules/**', '**/.git/**'] } as object;

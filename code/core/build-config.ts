@@ -263,6 +263,10 @@ const config: BuildEntries = {
         entryPoint: './src/channels/index.ts',
       },
       {
+        exportEntries: ['./internal/channels/channel'],
+        entryPoint: './src/channels/channel.ts',
+      },
+      {
         exportEntries: ['./internal/types'],
         entryPoint: './src/types/index.ts',
       },

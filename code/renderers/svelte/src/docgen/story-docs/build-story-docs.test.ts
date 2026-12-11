@@ -1,37 +1,19 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as fs from 'node:fs/promises';
 import { resolve } from 'pathe';
 import { compile } from 'svelte/compiler';
-import { fs as memoryFs, vol } from 'memfs';
-import type { IndexEntry } from 'storybook/internal/types';
+import { vol } from 'memfs';
 
 import { resolveCsfComponent } from '../component-docgen/resolve-component/resolve-component.ts';
 import { buildStoryDocsPayload } from './build-story-docs.ts';
 import { printTemplate } from './print-template.ts';
+import { entry, readStoryFilesFromMemory } from './story-docs.test-helpers.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('./print-template.ts', { spy: true });
 vi.mock('../component-docgen/resolve-component/resolve-component.ts', { spy: true });
 
-const entry: IndexEntry = {
-  id: 'example--default',
-  title: 'Example',
-  name: 'Default',
-  type: 'story',
-  subtype: 'story',
-  importPath: resolve('input.stories.ts'),
-};
-
-beforeEach(() => {
-  vol.reset();
-  vi.mocked(fs.readFile).mockImplementation(async (path) => {
-    if (typeof path !== 'string') throw new Error('Expected a story file path');
-    const value = await memoryFs.promises.readFile(path, 'utf8');
-    return typeof value === 'string' ? value : value.toString('utf8');
-  });
-  vi.mocked(resolveCsfComponent).mockReturnValue(undefined);
-});
+beforeEach(readStoryFilesFromMemory);
 
 afterEach(() => vi.restoreAllMocks());
 

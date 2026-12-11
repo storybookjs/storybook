@@ -3,10 +3,32 @@ import { describe, expect, it } from 'vitest';
 
 import { collectImportBindings, parseModule } from 'storybook/internal/csf-tools';
 
-import { buildSnippetImportBlock as build } from './snippet-imports.ts';
+import { buildSnippetImportBlock as build, readStoryScripts } from './snippet-imports.ts';
 
-const buildSnippetImportBlock = (...args: Parameters<typeof build>) => {
-  const { declared: _declared, ...result } = build(...args);
+const buildSnippetImportBlock = (
+  markup: string,
+  {
+    instanceScript,
+    moduleScript,
+    ...options
+  }: Omit<Parameters<typeof build>[1], 'scripts'> & {
+    instanceScript?: string;
+    moduleScript?: string;
+  }
+) => {
+  const scripts = readStoryScripts({
+    instanceScript,
+    moduleScript,
+    typescript: options.typescript,
+  });
+  const {
+    declared: _declared,
+    accounted: _accounted,
+    ...result
+  } = build(markup, {
+    ...options,
+    scripts,
+  });
   return result;
 };
 

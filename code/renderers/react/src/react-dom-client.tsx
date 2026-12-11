@@ -19,7 +19,7 @@ const WithCallback: React.FC<{ callback: () => void; children: ReactElement }> =
   children,
 }) => {
   const once = React.useRef<() => void>();
-  React.useLayoutEffect(() => {
+  React.useEffect(() => {
     if (once.current === callback) {
       return;
     }

@@ -304,6 +304,16 @@ describe('runStoryTests', () => {
     });
   });
 
+  it('starts a run of story files without reading the story index', async () => {
+    const { channel, requested } = respondingChannel();
+    const getIndex = vi.fn(async () => index);
+
+    await runStoryTests({ channel, getIndex, files: ['src/Button.stories.tsx'] });
+
+    expect(requested).toEqual([undefined]);
+    expect(getIndex).not.toHaveBeenCalled();
+  });
+
   it('treats an empty filter list as no filter, as Vitest does', async () => {
     const { channel, requested } = respondingChannel();
 

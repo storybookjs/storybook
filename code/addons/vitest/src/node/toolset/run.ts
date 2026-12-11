@@ -234,7 +234,6 @@ export async function runStoryTests({
     // No default: a caller that forgot to wire it must fail, not read as "nothing changed".
     const since = typeof changed === 'string' ? changed : undefined;
     const changedStories = changed ? await getChangedStories!(since) : undefined;
-    const index = await getIndex();
     let candidates: Set<string> | undefined;
     const narrow = (ids: string[]) => {
       candidates = new Set(candidates ? ids.filter((id) => candidates!.has(id)) : ids);
@@ -265,7 +264,7 @@ export async function runStoryTests({
 
     if (stories) {
       selection.inputStoryCount = stories.length;
-      const resolved = findStoryIds(index, stories);
+      const resolved = findStoryIds(await getIndex(), stories);
       notFoundMessages.push(
         ...resolved
           .filter((story): story is NotFoundStory => !('entry' in story))

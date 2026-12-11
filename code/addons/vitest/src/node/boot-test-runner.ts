@@ -134,14 +134,17 @@ const bootTestRunner = async ({
   const crashAlreadyReported = new Error('The test runner process crashed');
 
   const startChildProcess = async () => {
-    const storyIndexGenerator =
-      await options.presets.apply<Promise<StoryIndexGenerator>>('storyIndexGenerator');
     const previewAnnotations = await getPreviewAnnotations(options);
     if (bootGeneration !== generation) {
       throw crashAlreadyReported;
     }
 
     await new Promise<void>((resolve, reject) => {
+      // Not awaited: the process boots while the story files are indexed.
+      const storyIndexGeneratorPromise =
+        options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
+      storyIndexGeneratorPromise.catch(reject);
+
       child = executeNodeCommand({
         scriptPath: vitestModulePath,
         options: {
@@ -195,7 +198,7 @@ const bootTestRunner = async ({
           return;
         }
         if (event.type === 'ready') {
-          refreshStoryIndex(storyIndexGenerator).then(() => {
+          storyIndexGeneratorPromise.then(refreshStoryIndex).then(() => {
             if (child !== spawnedChild) {
               return;
             }

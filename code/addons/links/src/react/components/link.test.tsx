@@ -8,11 +8,11 @@ import React from 'react';
 
 import { SELECT_STORY } from 'storybook/internal/core-events';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import LinkTo from './link.tsx';
 
-vi.mock('storybook/preview-api');
+vi.mock('storybook/internal/preview-api/portable');
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/iframe.html');

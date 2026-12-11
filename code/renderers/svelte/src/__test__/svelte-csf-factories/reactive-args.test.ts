@@ -1,6 +1,6 @@
 import { Channel } from 'storybook/internal/channels';
 import { UPDATE_STORY_ARGS } from 'storybook/internal/core-events';
-import { addons } from 'storybook/internal/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 import { cleanup } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -9,7 +9,7 @@ import { snapshotArg, syncStoryArgs } from '../../svelte-csf/runtime/sync-story-
 import * as ReactiveArgsStories from './reactive-args.stories.svelte';
 import * as ReactiveListArgsStories from './reactive-list-args.stories.svelte';
 
-vi.mock('storybook/internal/preview-api', { spy: true });
+vi.mock('storybook/internal/preview-api/portable', { spy: true });
 
 const { Reactive, Extended, Overridden } = composeStories(ReactiveArgsStories as never) as Record<
   string,

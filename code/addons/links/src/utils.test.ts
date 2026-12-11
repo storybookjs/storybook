@@ -3,11 +3,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SELECT_STORY } from 'storybook/internal/core-events';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { hrefTo, hrefToSync, linkTo } from './utils.ts';
 
-vi.mock('storybook/preview-api');
+vi.mock('storybook/internal/preview-api/portable');
 
 const mockAddons = vi.mocked(addons);
 

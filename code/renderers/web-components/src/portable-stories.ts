@@ -3,10 +3,8 @@ import type {
   NormalizedProjectAnnotations,
 } from 'storybook/internal/types';
 
-import {
-  setProjectAnnotations as originalSetProjectAnnotations,
-  setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
+import { setDefaultProjectAnnotations } from 'storybook/internal/preview-api/portable';
 
 import * as webComponentsAnnotations from './entry-preview.ts';
 import type { WebComponentsRenderer } from './types.ts';

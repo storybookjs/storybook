@@ -22,6 +22,9 @@ const resolveEntry = (specifier: string) => {
   const target = JSON.parse(readFileSync(manifest, 'utf-8')).exports[
     `.${specifier.slice(name.length)}`
   ];
+  if (!target) {
+    return undefined;
+  }
   return join(dirname(manifest), typeof target === 'string' ? target : target.default);
 };
 
@@ -35,6 +38,41 @@ const ENTRIES_WITHOUT_PREVIEW_SHELL = [
   '@storybook/react/entry-preview',
   '@storybook/react/entry-preview-argtypes',
   '@storybook/react/entry-preview-docs',
+  '@storybook/html',
+  '@storybook/html/entry-preview',
+  '@storybook/html/entry-preview-docs',
+  '@storybook/preact',
+  '@storybook/preact/entry-preview',
+  '@storybook/server/entry-preview',
+  '@storybook/svelte',
+  '@storybook/svelte/entry-preview',
+  '@storybook/svelte/entry-preview-docs',
+  '@storybook/svelte/internal/svelte-csf/component-helpers',
+  '@storybook/svelte/internal/svelte-csf/create-runtime-stories',
+  '@storybook/vue3',
+  '@storybook/vue3/entry-preview',
+  '@storybook/vue3/entry-preview-docs',
+  '@storybook/web-components',
+  '@storybook/web-components/entry-preview',
+  '@storybook/web-components/entry-preview-argtypes',
+  '@storybook/web-components/entry-preview-docs',
+  '@storybook/angular',
+  '@storybook/angular/client/config',
+  '@storybook/angular/client/docs/config',
+  '@storybook/angular-vite',
+  '@storybook/angular-vite/client/config',
+  '@storybook/angular-vite/client/docs/config',
+  '@storybook/nextjs',
+  '@storybook/nextjs/preview',
+  '@storybook/nextjs-vite',
+  '@storybook/nextjs-vite/preview',
+  '@storybook/sveltekit',
+  '@storybook/sveltekit/preview',
+  '@storybook/tanstack-react/react-router',
+  '@storybook/addon-links',
+  '@storybook/addon-links/preview',
+  '@storybook/addon-themes',
+  'storybook-addon-pseudo-states/preview',
   '@storybook/addon-vitest/internal/setup-file',
   '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
   '@storybook/addon-vitest/internal/setup-file.browser.4',

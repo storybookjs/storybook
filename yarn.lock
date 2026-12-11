@@ -7585,6 +7585,7 @@ __metadata:
     "@storybook/component-meta-typescript": "workspace:*"
     "@types/node": "npm:^22.19.1"
     empathic: "npm:^2.0.0"
+    magic-string: "npm:^1.1.0"
     memfs: "npm:^4.11.1"
     telejson: "npm:8.0.0"
     ts-dedent: "npm:^2.2.0"

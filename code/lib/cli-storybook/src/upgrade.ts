@@ -290,7 +290,7 @@ const recordProjectVersion = (configDir: string, projectVersion: string) =>
   );
 
 // A Storybook that this run does not upgrade, because it was not selected or could not be read,
-// can share a package.json with one that it upgrades. When that package.json changes, the skipped
+// can share a package.json or pnpm catalog with one that it upgrades. When that file changes, the skipped
 // project records the version it starts from, as an upgraded project does.
 const getSkippedProjects = async (
   unselectedProjects: {
@@ -317,11 +317,11 @@ const getSkippedProjects = async (
   const skipped = [];
   for (const { configDir, packageManager, beforeVersion } of candidates) {
     if ((await readRecordState(configDir)).knownVersion === undefined) {
-      const packageJsons = packageManager.packageJsonPaths.map((path) => ({
+      const dependencyFiles = packageManager.getDependencyFilePaths().map((path) => ({
         path,
         content: effects.readFileSync(path),
       }));
-      skipped.push({ configDir, beforeVersion, packageJsons });
+      skipped.push({ configDir, beforeVersion, dependencyFiles });
     }
   }
   return skipped;
@@ -534,7 +534,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
 
     for (const project of skippedProjects) {
       if (
-        project.packageJsons.some(({ path, content }) => effects.readFileSync(path) !== content)
+        project.dependencyFiles.some(({ path, content }) => effects.readFileSync(path) !== content)
       ) {
         await recordProjectVersion(project.configDir, project.beforeVersion);
       }

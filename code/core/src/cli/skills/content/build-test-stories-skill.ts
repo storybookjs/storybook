@@ -55,7 +55,8 @@ Only story files match \`files\`: a component file matches nothing, and \`change
   const exitCode = v.cli
     ? ' The command exits with 1 when a story fails, an error occurs outside a story, or a file argument matches no story file; with `--changed`, nothing to run exits with 0.'
     : '';
-  const result = `A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. When nothing is selected, the ${v.output} is one line that says so.${exitCode}`;
+  const showPassing = v.cli ? '`--showPassing`' : '`showPassing: true`';
+  const result = `A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. Passing stories are not listed; ${showPassing} lists them under \`## Passing Stories\`. When nothing is selected, the ${v.output} is one line that says so.${exitCode}`;
   return `# Test the stories
 
 ${v.notes}

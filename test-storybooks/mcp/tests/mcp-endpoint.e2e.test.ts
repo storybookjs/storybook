@@ -582,7 +582,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				  {
 				    "description": "Run story tests.
 				Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-				Results will include passing/failing status, and accessibility violation reports.
+				Results will include the failing stories and accessibility violation reports. Passing stories are listed only with showPassing.
 				For visual/design accessibility violations (for example color contrast), ask the user before changing styles.",
 				    "inputSchema": {
 				      "$schema": "http://json-schema.org/draft-07/schema#",
@@ -613,6 +613,11 @@ describe('MCP Endpoint E2E Tests', () => {
 				            "type": "string",
 				          },
 				          "type": "array",
+				        },
+				        "showPassing": {
+				          "default": false,
+				          "description": "Whether to list the passing stories by id. Defaults to false. Enable if you need to know which stories passed.",
+				          "type": "boolean",
 				        },
 				        "stories": {
 				          "description": "Stories to test for focused feedback. Omit this field, \`files\` and \`changed\` to run tests for all available stories.
@@ -942,7 +947,7 @@ describe('MCP Endpoint E2E Tests', () => {
 		it('should run all tests when stories are omitted', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
-				arguments: {},
+				arguments: { showPassing: true },
 			});
 
 			const text = response.result.content[0].text;
@@ -966,6 +971,7 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
+					showPassing: true,
 				},
 			});
 
@@ -996,6 +1002,7 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
+					showPassing: true,
 				},
 			});
 
@@ -1007,10 +1014,25 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('example-button--primary - color-contrast');
 		});
 
-		it('should run every story of the story files that the files filters match', async () => {
+		it('should count the passing stories without listing them by default', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
 				arguments: { files: ['components/Button.stories'] },
+			});
+
+			const text = response.result.content[0].text;
+			expect(response.result.isError).toBeFalsy();
+			expect(text).not.toContain('## Passing Stories');
+			expect(text).toContain(`## Result
+
+1 story file matches \`components/Button.stories\`: selected 5 stories.
+Passed: 5 component tests passed.`);
+		});
+
+		it('should run every story of the story files that the files filters match', async () => {
+			const response = await mcpRequest('tools/call', {
+				name: 'test-run',
+				arguments: { files: ['components/Button.stories'], showPassing: true },
 			});
 
 			const text = response.result.content[0].text;
@@ -1060,7 +1082,7 @@ describe('MCP Endpoint E2E Tests', () => {
 
 				const changed = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true },
+					arguments: { changed: true, showPassing: true },
 				});
 				expect(changed.result.isError).toBeFalsy();
 				// Other uncommitted changes in the checkout add stories to this run.
@@ -1075,7 +1097,7 @@ describe('MCP Endpoint E2E Tests', () => {
 
 				const changedPage = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true, files: ['components/Page.stories'] },
+					arguments: { changed: true, files: ['components/Page.stories'], showPassing: true },
 				});
 				expect(changedPage.result.isError).toBeFalsy();
 				expect(passingStories(changedPage.result.content[0].text)).toEqual([
@@ -1116,6 +1138,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Primary', absoluteStoryPath: storyPath }],
+					showPassing: true,
 				},
 			});
 
@@ -1123,6 +1146,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Secondary', absoluteStoryPath: storyPath }],
+					showPassing: true,
 				},
 			});
 
@@ -1130,6 +1154,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Large', absoluteStoryPath: storyPath }],
+					showPassing: true,
 				},
 			});
 
@@ -1137,6 +1162,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Small', absoluteStoryPath: storyPath }],
+					showPassing: true,
 				},
 			});
 

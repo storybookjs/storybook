@@ -904,6 +904,55 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
     });
 
+    // The props of the component's own package are its API, however many there are.
+    const names = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+    const members = (prefix: string, count: number) =>
+      names(prefix, count)
+        .map((name) => `${name}?: string;`)
+        .join(' ');
+
+    it.each([
+      [
+        'a library component keeps the props of its package',
+        '@fancy/ui',
+        'Named',
+        names('named', 31),
+      ],
+      ['and the ones in its own signature', '@fancy/ui', 'Inline', names('inline', 31)],
+      ['but not the ones it takes from another package', '@fancy/ui', 'Extended', ['own']],
+      ['and a component of the project does not keep them', './Wrapper', 'Wrapper', ['own']],
+    ])('%s', async (_, from, component, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/base-ui/index.d.ts': `export interface BaseProps { ${members('base', 31)} }`,
+          'node_modules/@fancy/ui/package.json': JSON.stringify({ name: '@fancy/ui' }),
+          'node_modules/@fancy/ui/index.js': '',
+          'node_modules/@fancy/ui/index.d.ts': dedent`
+            import type { BaseProps } from 'base-ui';
+            import type { NamedProps } from './named';
+            export type { NamedProps };
+            export declare const Named: (props: NamedProps) => null;
+            export declare const Inline: (props: { ${members('inline', 31)} }) => null;
+            export declare const Extended: (props: BaseProps & { own?: string }) => null;
+          `,
+          'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${members('named', 31)} }`,
+          'ownPackage/Wrapper.tsx': dedent`
+            import type { NamedProps } from '@fancy/ui';
+            export const Wrapper = (props: NamedProps & { own?: string }) => <div />;
+          `,
+          'ownPackage/Component.stories.tsx': dedent`
+            import { ${component} } from '${from}';
+            export default { component: ${component} };
+            export const Primary = {};
+          `,
+        },
+        'ownPackage/Component.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',

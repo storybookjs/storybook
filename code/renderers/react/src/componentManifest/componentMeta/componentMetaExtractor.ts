@@ -1485,6 +1485,10 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
+/** The directory of the package that a file in `node_modules` belongs to. */
+const packageOf = (fileName: string) =>
+  fileName.match(/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0];
+
 /**
  * Identifies properties from declaration files or node_modules interfaces with more than
  * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
@@ -1494,15 +1498,23 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
  * systems like Panda CSS's `styled-system/` that live outside node_modules but still inject
  * hundreds of CSS properties. Project-local `.d.ts` with fewer than 30 props per file are
  * unaffected.
+ *
+ * The props that the component's own package declares are the component's API, however many there
+ * are: a story for a library's `Button` documents that library's `ButtonProps`.
  */
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
-  properties: ts.Symbol[]
+  properties: ts.Symbol[],
+  ownPackage: string | undefined
 ): Set<string> {
   const bulkCandidates = properties.flatMap((prop) => {
     const source = getPropSourceFile(prop);
-    if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
+    if (
+      !source ||
+      !(source.includes('node_modules') || source.endsWith('.d.ts')) ||
+      (ownPackage && packageOf(source) === ownPackage)
+    ) {
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
@@ -1676,7 +1688,12 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
+  const excluded = getBulkSourceExclusions(
+    typescript,
+    checker,
+    allProperties,
+    packageOf(contextNode.getSourceFile().fileName)
+  );
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);

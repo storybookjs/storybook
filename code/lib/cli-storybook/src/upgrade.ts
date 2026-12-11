@@ -279,9 +279,8 @@ const recordProjectVersion = (configDir: string, projectVersion: string) =>
     () => updateProjectRecord(configDir, { projectVersion: projectVersion as SemVer })
   );
 
-// A Storybook that this run does not upgrade, because it was not selected or could not be read,
-// can share a package.json or pnpm catalog with one that it upgrades. When that file changes, the skipped
-// project records the version it starts from, as an upgraded project does.
+// Lists the Storybooks that this run found but does not upgrade, and that have no known version,
+// with the content of their dependency files. `--config-dir` finds only the named Storybooks.
 const getSkippedProjects = async (
   unselectedProjects: {
     configDir: string;
@@ -398,6 +397,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
+  // Read before `upgrade` changes anything, for telemetry and to find projects with no known version.
   const recordStates = new Map<string, KnownVersion>();
   for (const { configDir } of storybookProjects) {
     recordStates.set(configDir, await readKnownVersion(configDir));
@@ -534,6 +534,8 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       task.error(`Failed to upgrade dependencies: ${String(err)}`);
     }
 
+    // A skipped Storybook that got new versions without its automigrations records the version it
+    // started from, so the next Storybook treats it like an upgrade done by hand.
     for (const project of skippedProjects) {
       if (
         project.dependencyFiles.some(({ path, content }) => effects.readFileSync(path) !== content)
@@ -678,6 +680,8 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     const { failedProjects } = getUpgradeResults(automigrationResults, doctorResults);
     const failedConfigDirs = new Set(failedProjects.map(({ configDir }) => configDir));
 
+    // A failed upgrade keeps the version it started from: like an agent upgrade, it may have left
+    // steps undone.
     for (const project of storybookProjects) {
       if (updatedConfigDirs.has(project.configDir) && !failedConfigDirs.has(project.configDir)) {
         await recordProjectVersion(project.configDir, project.currentCLIVersion);

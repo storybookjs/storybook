@@ -32,6 +32,8 @@ minimumReleaseAgeExclude:
   - react-stately@3.52.0
   - '@internationalized/number@3.6.10'
   - '@react-types/shared@3.37.1'
+  # Published on 8 December 2026; the age gate lets it through by itself from 15 December 2026 on.
+  - telejson@9.0.0
 
 # Only packages whose install script builds or fetches a native binary the repo uses.
 onlyBuiltDependencies:

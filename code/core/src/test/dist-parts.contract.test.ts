@@ -26,9 +26,10 @@ describe('storybook/test in the code of Storybook itself', () => {
   });
 
   it.runIf(CORE_BUILT)('is imported by its parts, storybook/internal/test/*, never whole', () => {
-    const builtFiles = globSync(['core/dist/**/*.js', '{addons,renderers}/*/dist/**/*.js'], {
-      cwd: CODE,
-    }).map((file) => join(CODE, file));
+    const builtFiles = globSync(
+      ['core/dist/**/*.js', '{addons,renderers,frameworks,lib}/*/{dist,static}/**/*.js'],
+      { cwd: CODE }
+    ).map((file) => join(CODE, file));
 
     const importersOfTheWholeEntry = builtFiles.filter((file) => {
       const source = readFileSync(file, 'utf-8');

@@ -89,15 +89,17 @@ export async function probeConfigGit(configDir: string): Promise<ConfigGit> {
     // A commit that removed a whole dir with the same name elsewhere moved the config dir here, so
     // the first commit is the move and not the setup.
     const changes = await git(
-      ['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', '--no-renames', hash],
+      ['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', '--no-renames', '-z', hash],
       topLevel,
       signal
     );
     const name = basename(configPath);
+    // `-z` gives NUL-separated status and path pairs, with paths unquoted.
+    const fields = changes.split('\0');
     const deletedDirs = new Set(
-      changes.split('\n').flatMap((line) => {
-        const [status, path] = line.split('\t');
-        if (status !== 'D' || path.startsWith(`${configPath}/`)) {
+      fields.flatMap((status, position) => {
+        const path = fields[position + 1];
+        if (position % 2 === 1 || status !== 'D' || path.startsWith(`${configPath}/`)) {
           return [];
         }
         const segments = path.split('/');

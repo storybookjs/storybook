@@ -377,8 +377,8 @@ function libraryTypesWithOmittedProps(
         : checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation),
     ];
   }
-  // In a union, such as bits-ui's single and multiple calendar, each variant can extend its own library
-  // type. Joined with `&`, they would ask for the props of both variants at once.
+  // Keep the alternatives together so the formatter preserves the choice between, for example,
+  // the single and multiple variants of the bits-ui calendar.
   if (type.isUnion()) {
     const variants = [
       ...new Set(

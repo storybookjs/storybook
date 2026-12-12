@@ -160,6 +160,16 @@ function commentLine(line: string): string {
   return line.trim() ? ` * ${line}` : ' *';
 }
 
+// Interfaces can extend Omit<A, 'x' | 'y'>, but a union of parents needs a type alias.
+function isTypeReference(text: string): boolean {
+  const [statement] = ts.createSourceFile(
+    'parent.ts',
+    `type Parent = ${text}`,
+    ts.ScriptTarget.Latest
+  ).statements;
+  return ts.isTypeAliasDeclaration(statement) && ts.isTypeReferenceNode(statement.type);
+}
+
 function section(
   kind: 'Props' | 'Events' | 'Slots',
   typePrefix: string,
@@ -168,16 +178,11 @@ function section(
   { intro, extendsTypes = [] }: { intro?: string; extendsTypes?: string[] } = {}
 ): string[] {
   const params = typeParams ? `<${typeParams}>` : '';
+  const name = `${typePrefix}${kind}${params}`;
+  const body = lines.length ? ['{', ...lines.map((line) => `  ${line}`), '}'].join('\n') : '{}';
   const parents = extendsTypes.length ? ` extends ${extendsTypes.join(', ')}` : '';
-  return [
-    `## ${kind}`,
-    '',
-    ...(intro ? [intro, ''] : []),
-    '```',
-    `export interface ${typePrefix}${kind}${params}${parents} {`,
-    ...lines.map((line) => `  ${line}`),
-    '}',
-    '```',
-    '',
-  ];
+  const declaration = extendsTypes.every(isTypeReference)
+    ? `export interface ${name}${parents} ${body}`
+    : `export type ${name} = ${body} & ${extendsTypes.join(' & ')};`;
+  return [`## ${kind}`, '', ...(intro ? [intro, ''] : []), '```', declaration, '```', ''];
 }

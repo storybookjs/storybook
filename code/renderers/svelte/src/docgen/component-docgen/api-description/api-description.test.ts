@@ -165,8 +165,36 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export interface ButtonProps extends HTMLButtonAttributes {
-      }
+      export interface ButtonProps extends HTMLButtonAttributes {}
+      \`\`\`"
+    `);
+  });
+
+  it('uses an interface for a union inside a type argument', () => {
+    const result = buildApiDescription(
+      'Button',
+      docgen({ omittedTypes: ["Omit<HTMLButtonAttributes, 'id' | 'type'>"] })
+    );
+    expect(result).toContain(
+      "export interface ButtonProps extends Omit<HTMLButtonAttributes, 'id' | 'type'> {}"
+    );
+  });
+
+  it('intersects local props with a union of library types', () => {
+    const result = buildApiDescription(
+      'Calendar',
+      docgen({
+        props: [prop({ name: 'label', typeText: 'string' })],
+        omittedTypes: ['(Single | Multiple)'],
+      })
+    );
+    expect(result).toMatchInlineSnapshot(`
+      "## Props
+
+      \`\`\`
+      export type CalendarProps = {
+        label: string;
+      } & (Single | Multiple);
       \`\`\`"
     `);
   });

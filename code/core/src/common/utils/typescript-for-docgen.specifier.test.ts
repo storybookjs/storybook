@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
+import { resolve as resolveNative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -60,11 +61,12 @@ describe('getDocgenTypeScriptOptions', () => {
 
   it('passes the preview file of the config directory', async () => {
     const dir = mkdtempSync(resolve(tmpdir(), 'sb-docgen-preview-'));
-    writeFileSync(resolve(dir, 'preview.ts'), 'export default {};\n');
+    const previewFile = resolveNative(dir, 'preview.ts');
+    writeFileSync(previewFile, 'export default {};\n');
     try {
       await expect(
         getDocgenTypeScriptOptions({ configDir: dir, presets: presetsWith({}) })
-      ).resolves.toMatchObject({ previewFile: resolve(dir, 'preview.ts') });
+      ).resolves.toMatchObject({ previewFile });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

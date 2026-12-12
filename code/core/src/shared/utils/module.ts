@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveModulePath } from 'exsolve';
 import { dirname, join } from 'pathe';
 
-import { isPreservingSymlinks } from '../../common/utils/symlinks.ts';
+import { isPreservingSymlinks } from './symlinks.ts';
 import { jsModuleExtensions } from '../constants/extensions.ts';
 
 /**

@@ -6,9 +6,8 @@
     "webcomponentsfixtures-vanilla-multi-definition--args-default-render": {
       "id": "webcomponentsfixtures-vanilla-multi-definition--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<multi-beta></multi-beta>",
-      "template": "<multi-beta⟦attr beta-label mode="render" ~" "⟫⟧></multi-beta>⟦props * properties=[{"arg":"betaLabel","name":"betaLabel","tag":"multi-beta"}] ~"\n"⟫⟧",
-      "warning": "Incomplete snippet: properties without an attribute: `betaLabel`.",
+      "snippet": "html`<multi-beta .betaLabel=${'Default beta'}></multi-beta>`",
+      "template": "html`<multi-beta⟦prop betaLabel ~" "⟫ .betaLabel=${'Default beta'}⟧⟦attr beta-label mode="render" ~" "⟫⟧></multi-beta>`",
     },
     "webcomponentsfixtures-vanilla-multi-definition--dom-node": {
       "id": "webcomponentsfixtures-vanilla-multi-definition--dom-node",

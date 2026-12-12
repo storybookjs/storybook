@@ -8,6 +8,7 @@
  *
  * The renderer preset contributes the descriptor that points here.
  */
+import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
 import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
@@ -15,9 +16,7 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
 
-export interface VueDocgenOptions {
-  tsconfig?: string;
-}
+export type VueDocgenOptions = DocgenProgramOptions;
 
 /**
  * Builds the Vue docgen middleware. Owns one {@link VueComponentMetaManager} for the worker's
@@ -26,13 +25,13 @@ export interface VueDocgenOptions {
  * manager is created lazily on the first eligible request and memoized; when it cannot be created
  * the middleware passes through to the rest of the chain.
  */
-export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): DocgenMiddleware =>
+export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(
           await loadTypeScriptCompilerApi(() => import('typescript')),
-          tsconfig
+          options
         );
         manager.startWatching();
         return manager;
@@ -48,7 +47,8 @@ export const createDocgenProvider = ({ tsconfig }: VueDocgenOptions = {}): Docge
     extractBasic: (input) => buildBasicDocgen(input),
     extract: async (manager, input) => {
       const ours = await buildDocgenPayload(input, {
-        getChecker: (componentPath) => manager.getCheckerForFile(componentPath),
+        getChecker: (componentPath, storyPath) =>
+          manager.getCheckerForFile(componentPath, storyPath),
         typescript: manager.typeScriptModule,
       });
       // Volar programs hold large type caches; check heap pressure after each extraction since Vue

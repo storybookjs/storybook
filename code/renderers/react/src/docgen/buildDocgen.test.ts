@@ -661,6 +661,51 @@ describe('buildDocgenPayloads', () => {
     }
   );
 
+  it(
+    'reads a story that no tsconfig includes with the tsconfig of the component its title names',
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-outside');
+      const dir = tempDir;
+      // The tsconfig includes `src` only, and the component imports its props through a `paths`
+      // alias that only it defines. The story has no `meta.component`, so the title picks it.
+      writeFiles(dir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            target: 'ES2020',
+            jsx: 'react-jsx',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            strict: true,
+            paths: { '@/*': ['./src/*'] },
+          },
+          include: ['src'],
+        }),
+        'src/types.ts': 'export interface ChartProps { width: number; max?: number }',
+        'src/Chart.tsx': dedent`
+          import React from 'react';
+          import type { ChartProps } from '@/types';
+          export const Chart = (_props: ChartProps) => <div />;
+        `,
+        'stories/Chart.stories.tsx': dedent`
+          import { Chart } from '../src/Chart';
+          export default { title: 'Charts/Chart' };
+          export const Primary = () => <Chart width={1} />;
+        `,
+      });
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const [result] = await buildDocgenPayloads(
+        [{ entry: makeStoryIndexEntry('./stories/Chart.stories.tsx', 'Charts/Chart') }],
+        { componentMetaManager, resolvePath: (p) => path.join(dir, p) }
+      );
+
+      expect(
+        result.status === 'fulfilled' ? Object.keys(result.value?.argTypes ?? {}).sort() : result
+      ).toEqual(['max', 'width']);
+    }
+  );
+
   it('extracts every input when grouping the batch files fails', { timeout: 30_000 }, async () => {
     const { manager, inputs, context } = setup(['Button', 'Card']);
     vi.spyOn(manager, 'groupFilesByProject').mockImplementation(() => {

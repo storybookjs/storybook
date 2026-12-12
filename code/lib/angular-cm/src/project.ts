@@ -11,13 +11,20 @@ import type * as ts from 'typescript';
 import {
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
-  importClosure,
+  type RefreshHost,
+  createLanguageServiceRefreshHost,
+  refreshImports,
 } from '@storybook/component-meta-typescript';
 
 import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
 
 export type FsFileSnapshots = FileSnapshotCache<ts.IScriptSnapshot>;
+
+// TypeScript reads `hasInvalidatedResolutions` from the host, but its public type leaves it out.
+type LanguageServiceHost = ts.LanguageServiceHost & {
+  hasInvalidatedResolutions(fileName: string): boolean;
+};
 
 // The host is hand-written instead of Volar's because Angular components are plain TS files,
 // needing no language plugins or script-id mapping.
@@ -28,6 +35,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
   protected readonly service: ts.LanguageService;
   protected readonly files: ProjectFileTracker<ts.IScriptSnapshot>;
   private readonly docgenTypeScript: DocgenTypeScript;
+  private readonly refreshHost: RefreshHost;
 
   constructor(
     private typescript: typeof ts,
@@ -48,7 +56,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     );
     const { sys } = typescript;
     // No `getProjectReferences`: honoring it drops a referenced project's files from this program.
-    const host: ts.LanguageServiceHost = {
+    const host: LanguageServiceHost = {
       getCompilationSettings: () => this.commandLine.options,
       // TS only re-reads script names, versions and snapshots when this string moves.
       getProjectVersion: () => this.files.getProjectVersion(),
@@ -69,47 +77,43 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       getDirectories: (directoryName) => sys.getDirectories(directoryName),
       readDirectory: (dirName, extensions, exclude, include, depth) =>
         sys.readDirectory(dirName, extensions, exclude, include, depth),
+      hasInvalidatedResolutions: (fileName) => this.files.hasInvalidatedResolutions(fileName),
     };
     this.service = typescript.createLanguageService(host, this.documentRegistry);
+    this.refreshHost = createLanguageServiceRefreshHost(
+      typescript,
+      this.service,
+      this.files,
+      () => this.commandLine.options
+    );
   }
 
   getCommandLine(): ts.ParsedCommandLine {
     return this.commandLine;
   }
 
-  extract(componentPath: string, names: ComponentNames): AngularComponentMetaResult | undefined {
+  /** `requestFiles` are the other files the request reads: the story that asks and the preview. */
+  extract(
+    componentPath: string,
+    names: ComponentNames,
+    requestFiles: string[] = []
+  ): AngularComponentMetaResult | undefined {
     const fileName = slash(componentPath);
 
     // Extractions can land inside the watcher's debounce window, or with no watcher at all.
     this.files.ensureFresh([fileName]);
-
-    let program = this.service.getProgram();
-    let sourceFile = program?.getSourceFile(fileName);
-    if (!sourceFile) {
+    if (!this.service.getProgram()?.getSourceFile(fileName)) {
       // Not in the root set: an inferred project, or a component outside the tsconfig's include.
       this.ensureFiles([fileName]);
-      program = this.service.getProgram();
-      sourceFile = program?.getSourceFile(fileName);
     }
+    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles]);
+
+    const program = this.service.getProgram();
+    const sourceFile = program?.getSourceFile(fileName);
     if (!program || !sourceFile) {
       this.debug(`${fileName} is in no TypeScript program, so nothing was extracted from it`);
       return undefined;
     }
-
-    // Sweeping every cached snapshot instead costs one stat per project file per component.
-    if (
-      this.files.ensureFresh(
-        importClosure(this.docgenTypeScript, program.getTypeChecker(), [sourceFile])
-      )
-    ) {
-      program = this.service.getProgram();
-      sourceFile = program?.getSourceFile(fileName);
-      if (!program || !sourceFile) {
-        this.debug(`${fileName} left the program while being refreshed`);
-        return undefined;
-      }
-    }
-
     return extractComponent(
       this.docgenTypeScript,
       program.getTypeChecker(),

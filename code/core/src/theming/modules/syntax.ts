@@ -121,6 +121,7 @@ export const create = ({ colors, mono }: { colors: ColorsHash; mono: string }) =
       '&.cdata': { ...colorsObjs.green1, fontStyle: 'italic' },
 
       '&.string': colorsObjs.red1,
+      '&.char': colorsObjs.red1,
 
       '&.url': colorsObjs.cyan1,
       '&.symbol': colorsObjs.cyan1,
@@ -152,6 +153,7 @@ export const create = ({ colors, mono }: { colors: ColorsHash; mono: string }) =
       },
 
       '&.class-name': colorsObjs.cyan2,
+      '&.builtin': colorsObjs.cyan2,
 
       '&.selector': colorsObjs.red3,
 

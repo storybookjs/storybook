@@ -58,6 +58,12 @@
       window.global = window;
     </script>
     <!-- [HEAD HTML SNIPPET HERE] -->
+    <script>
+      // In development the index can change before the preview listens for changes.
+      if (window.CONFIG_TYPE === 'PRODUCTION') {
+        window.__STORYBOOK_STORY_INDEX_RESPONSE__ = fetch('./index.json').catch(function () {});
+      }
+    </script>
   </head>
 
   <body>

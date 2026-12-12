@@ -1387,6 +1387,67 @@ describe('stories API', () => {
   describe('selectStory', () => {
     it.each([
       {
+        name: 'keeps args when selecting the current story',
+        storyId: 'components-button--primary',
+        target: 'components-button--primary',
+        expected: '/story/components-button--primary&args=label:Edited&foo=bar&globals=theme:dark',
+      },
+      {
+        name: 'scopes args to the current story when selecting another story',
+        storyId: 'components-button-icon--primary',
+        target: 'components-button--primary',
+        expected: '/story/components-button--primary&foo=bar&globals=theme:dark',
+      },
+      {
+        name: 'scopes args to the current story when selecting its docs',
+        storyId: 'components-button--primary',
+        target: 'components-button--docs',
+        expected: '/docs/components-button--docs&foo=bar&globals=theme:dark',
+      },
+      {
+        name: 'scopes args to the current Storybook when selecting a local story with the same ID',
+        storyId: 'components-button--primary',
+        refId: 'composed',
+        target: 'components-button--primary',
+        expected: '/story/components-button--primary&foo=bar&globals=theme:dark',
+      },
+    ])('$name', async ({ storyId, refId, target, expected }) => {
+      const moduleArgs = createMockModuleArgs({
+        initialState: {
+          storyId,
+          viewMode: 'story',
+          refId,
+          customQueryParams: { args: 'label:Edited', globals: 'theme:dark', foo: 'bar' },
+        },
+      });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+
+      await api.setIndex({ v: 5, entries: nestedEntries });
+      api.selectStory(target);
+
+      expect(moduleArgs.navigate.mock.lastCall?.[0]).toBe(expected);
+    });
+
+    it('keeps query params when scrolling to a heading on the current docs page', async () => {
+      const moduleArgs = createMockModuleArgs({
+        initialState: {
+          storyId: 'components-button--docs',
+          viewMode: 'docs',
+          customQueryParams: { args: 'label:Edited', globals: 'theme:dark' },
+        },
+      });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+
+      await api.setIndex({ v: 5, entries: nestedEntries });
+      api.selectStory('components-button--docs', undefined, { scrollTo: 'examples' });
+
+      expect(moduleArgs.navigate.mock.lastCall?.[0]).toBe(
+        '/docs/components-button--docs&args=label:Edited&globals=theme:dark#examples'
+      );
+    });
+
+    it.each([
+      {
         name: 'its docs before a nested component',
         filter: () => true,
         path: '/docs/components-button--docs',

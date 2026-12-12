@@ -111,11 +111,13 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
         }
         const src = new MagicString(code);
         let didRewrite = false;
-        imports.forEach(({ n: path, ss: startPosition, se: endPosition }) => {
+        imports.forEach(({ n: path, ss: startPosition, se: endPosition, d: dynamicIndex }) => {
           const packageName = path;
           if (packageName && globalsList.includes(packageName)) {
-            const importStatement = src.slice(startPosition, endPosition);
-            const transformedImport = rewriteImport(importStatement, externals, packageName);
+            const isDynamicImport = dynamicIndex > -1;
+            const transformedImport = isDynamicImport
+              ? `Promise.resolve(${externals[packageName]})`
+              : rewriteImport(src.slice(startPosition, endPosition), externals, packageName);
             src.update(startPosition, endPosition, transformedImport);
             didRewrite = true;
           }
@@ -162,8 +164,7 @@ function getEmptyImportReplacement(importStatement: string, globalReference: str
 function getSearchRegExp(packageName: string) {
   const staticKeys = [...replacementMap.keys()].map(escapeKeys);
   const packageNameLiteral = `.${packageName}.`;
-  const dynamicImportExpression = `await import\\(.${packageName}.\\)`;
-  const lookup = [defaultImportRegExp, ...staticKeys, packageNameLiteral, dynamicImportExpression];
+  const lookup = [defaultImportRegExp, ...staticKeys, packageNameLiteral];
   return new RegExp(`(${lookup.join('|')})`, 'g');
 }
 

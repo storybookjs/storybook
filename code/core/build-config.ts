@@ -171,6 +171,10 @@ const config: BuildEntries = {
         entryPoint: './src/preview-api/index.ts',
       },
       {
+        exportEntries: ['./internal/preview-api/portable'],
+        entryPoint: './src/preview-api/portable.ts',
+      },
+      {
         exportEntries: ['./highlight'],
         entryPoint: './src/highlight/index.ts',
       },

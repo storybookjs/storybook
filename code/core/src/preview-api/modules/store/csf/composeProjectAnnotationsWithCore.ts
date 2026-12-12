@@ -1,14 +1,13 @@
-import {
-  getCoreAnnotations,
-  hasCoreAnnotations,
-  markAsComposedWithCoreAnnotations,
-} from 'storybook/internal/csf';
 import type {
   ModuleExports,
   NormalizedProjectAnnotations,
   Renderer,
 } from 'storybook/internal/types';
 
+import {
+  hasCoreAnnotations,
+  markAsComposedWithCoreAnnotations,
+} from '../../../../csf/core-annotations-marker.ts';
 import { composeConfigs } from './composeConfigs.ts';
 
 /**
@@ -23,12 +22,15 @@ import { composeConfigs } from './composeConfigs.ts';
  * or builds the story store off the raw project annotations (the browser preview, the store, and
  * portable stories) funnels them through here so the behavior is identical across all of them.
  *
+ * The caller supplies the core annotations, so that this module does not load every core feature.
+ *
  * Pass the *raw* annotation modules (not pre-composed) so the CSF4 marker survives the
  * `hasCoreAnnotations` check. The result is composed but NOT normalized — callers that need a
  * {@link NormalizedProjectAnnotations} should run `normalizeProjectAnnotations` on top.
  */
 export function composeProjectAnnotationsWithCore<TRenderer extends Renderer = Renderer>(
-  annotations: ModuleExports[]
+  annotations: ModuleExports[],
+  getCoreAnnotations: () => ModuleExports[]
 ): NormalizedProjectAnnotations<TRenderer> {
   // Drop falsy entries (e.g. `setProjectAnnotations(undefined)` or a sparse array): `composeConfigs`
   // reads `.default` off each entry and would throw on `null`/`undefined`.

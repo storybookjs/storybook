@@ -43,9 +43,6 @@
     "*.d.ts",
     "!src/**/*"
   ],
-  "dependencies": {
-    "ts-dedent": "^2.2.0"
-  },
   "devDependencies": {
     "preact": "^11.0.0",
     "typescript": "^6.0.3"

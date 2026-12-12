@@ -233,6 +233,16 @@ describe('rewriteStyleSheet', () => {
     expect(selectors).toContain('a#id');
   });
 
+  it('does not rewrite pseudo-classes that start with a pseudo-state name', () => {
+    const sheet = new Sheet(
+      'html:active-view-transition-type(slide) .box, html:active-view-transition .box, .marker:target-current { color: red }'
+    );
+    expect(rewriteStyleSheet(sheet as any)).toEqual(false);
+    expect(sheet.cssRules[0].cssText).toEqual(
+      'html:active-view-transition-type(slide) .box, html:active-view-transition .box, .marker:target-current { color: red }'
+    );
+  });
+
   it('does not duplicate selectors on subsequent rewrites', () => {
     const sheet = new Sheet('a:hover { color: red }');
     rewriteStyleSheet(sheet as any);

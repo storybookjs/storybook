@@ -80,11 +80,6 @@ export type Template = {
    */
   inDevelopment?: boolean;
   /**
-   * Some sandboxes have partial or total incompatibilities when running with linked dependencies.
-   * Set this flag to use --no-link by default (but still support --link for local testing).
-   */
-  preferNoLink?: boolean;
-  /**
    * Some sandboxes might need extra modifications in the initialized Storybook, such as extend
    * main.js, for setting specific feature flags.
    */
@@ -113,7 +108,7 @@ export type Template = {
     ensureMinNodeVersion?: boolean;
   };
   /**
-   * Package names or glob patterns exempted from the sandbox `npmMinimalAgeGate`,
+   * Package names or glob patterns exempted from the sandbox `minimumReleaseAge`,
    * for templates that deliberately track a prerelease line. The gate still
    * applies to every other dependency, so only the packages named here can be
    * installed fresh.
@@ -458,8 +453,6 @@ export const baseTemplates = {
       renderer: '@storybook-astro/renderer',
       builder: '@storybook/builder-vite',
     },
-    // TODO: remove `inDevelopment` once the nightly sandbox generation has published this template.
-    inDevelopment: true,
     // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
     // and its releases are often younger than the age gate.
     minAgeGateExemptions: ['@storybook-astro/*'],
@@ -639,8 +632,7 @@ export const baseTemplates = {
   'angular-cli/default-ts': {
     name: 'Angular CLI Latest (Webpack | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
-    preferNoLink: true,
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms and @angular/animations. Match
       // the `^22` major `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -662,7 +654,7 @@ export const baseTemplates = {
   'angular-vite/21-ts': {
     name: 'Angular CLI v21 (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // Match the `^21.2.0` range `ng new` uses for the other @angular packages so every
       // @angular/* resolves to the same patch. An exact pin would leave forms a patch behind core.
@@ -685,7 +677,7 @@ export const baseTemplates = {
   'angular-vite/default-ts': {
     name: 'Angular CLI Latest (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms. Match the `^22` major
       // `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -773,7 +765,6 @@ export const baseTemplates = {
   'preact-vite/default-ts': {
     name: 'Preact Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -791,7 +782,6 @@ export const baseTemplates = {
   'preact-vite/10-ts': {
     name: 'Preact v10 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -917,7 +907,8 @@ const internalTemplates = {
   },
   'internal/server-webpack5': {
     name: 'Server Webpack5',
-    script: 'yarn init -y && echo "module.exports = {}" > webpack.config.js',
+    script:
+      'echo \'{ "name": "before-storybook" }\' > package.json && echo "module.exports = {}" > webpack.config.js',
     expected: {
       framework: '@storybook/server-webpack5',
       renderer: '@storybook/server',

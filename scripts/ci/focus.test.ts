@@ -170,7 +170,7 @@ describe('getFocusJobs', () => {
     ]);
   });
 
-  it.each(['yarn.lock', 'code/addons/a11y/src/__snapshots__/a11yRunner.test.ts.snap'])(
+  it.each(['pnpm-lock.yaml', 'code/addons/a11y/src/__snapshots__/a11yRunner.test.ts.snap'])(
     'runs the full unit suite instead of the affected tests when %s changed',
     (file) => {
       const ids = jobIds(['code/core/src/manager/App.tsx', file]);
@@ -183,7 +183,7 @@ describe('getFocusJobs', () => {
   );
 
   it('runs the full Windows suite for a global input alone', () => {
-    const ids = jobIds(['yarn.lock']);
+    const ids = jobIds(['pnpm-lock.yaml']);
 
     expect(ids).toContain('tests-unit--windows');
     expect(ids).not.toContain('build--windows');
@@ -328,7 +328,7 @@ describe('selectPathTriggeredJobs', () => {
   });
 
   it('adds every path-triggered job when a global input changed', () => {
-    expect(triggeredIds('yarn.lock')).toHaveLength(PATH_TRIGGERED_JOBS.length);
+    expect(triggeredIds('pnpm-lock.yaml')).toHaveLength(PATH_TRIGGERED_JOBS.length);
   });
 
   it('adds both init jobs for a CLI change and only init-features for a docs addon change', () => {
@@ -425,7 +425,7 @@ describe('defineAffectedLintAndFormat', () => {
         working_directory: 'scripts',
         environment: { FILES: 'ci/focus.ts' },
       }),
-      { name: 'Docs check', command: 'yarn docs:check' },
+      { name: 'Docs check', command: 'pnpm docs:check' },
     ]);
   });
 
@@ -436,7 +436,7 @@ describe('defineAffectedLintAndFormat', () => {
       ['scripts', scriptsPackage],
     ] as const) {
       const step = steps.find((step) => step.name === `Lint changed ${directory} files`)!;
-      const expanded = step.command.replace('yarn lint:js:cmd', manifest.scripts['lint:js:cmd']);
+      const expanded = step.command.replace('pnpm lint:js:cmd', manifest.scripts['lint:js:cmd']);
       expect(expanded.match(/--no-error-on-unmatched-pattern/g)).toHaveLength(1);
     }
   });
@@ -451,7 +451,7 @@ describe('defineAffectedLintAndFormat', () => {
   it('runs the docs check for a docs checker change but not for a code change', () => {
     expect(runSteps('scripts/docs/utils.ts')).toContainEqual({
       name: 'Docs check',
-      command: 'yarn docs:check',
+      command: 'pnpm docs:check',
     });
     expect(runSteps('code/core/src/manager/App.tsx').map(({ name }) => name)).not.toContain(
       'Docs check'
@@ -461,7 +461,7 @@ describe('defineAffectedLintAndFormat', () => {
   it.each([
     ['.oxfmtrc.json', ['Format check', 'Lint changed code files']],
     ['code/.oxlintrc.json', ['Format check changed files', 'Lint code JS', 'Lint scripts']],
-    ['yarn.lock', ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check']],
+    ['pnpm-lock.yaml', ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check']],
   ])('checks everything it covers when %s changed', (configFile, stepNames) => {
     expect(runSteps('code/core/src/manager/App.tsx', configFile).map(({ name }) => name)).toEqual(
       stepNames
@@ -490,7 +490,7 @@ describe('ci:normal coverage', () => {
 
   const selectableByFocus = new Set(
     [
-      ['yarn.lock'],
+      ['pnpm-lock.yaml'],
       ...FOCUS_TEMPLATES.flatMap((key) =>
         Object.values(templateDirs(key)).flatMap((dirs) =>
           dirs.map((dir) => [`${dir}src/index.ts`])

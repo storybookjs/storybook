@@ -1,0 +1,17 @@
+# Without its own workspace root here, pnpm would install the monorepo's workspace.
+packages:
+  - .
+
+minimumReleaseAge: 10080
+
+# Only packages whose install script builds or fetches a native binary the project uses.
+onlyBuiltDependencies:
+  - esbuild
+
+# Fails the install when a dependency's install script is in neither list.
+strictDepBuilds: true
+
+# See RESOLUTIONS.md.
+overrides:
+  '@babel/runtime': ^7.28.4
+  esbuild: ^0.28.0

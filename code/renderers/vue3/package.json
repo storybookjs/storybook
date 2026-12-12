@@ -51,6 +51,7 @@
     "template/cli/**/*",
     "README.md",
     "*.js",
+    "template/**/*.js",
     "*.d.ts",
     "!src/**/*"
   ],
@@ -67,7 +68,11 @@
     "@storybook/component-meta-typescript": "workspace:*",
     "@testing-library/vue": "^8.0.0",
     "@vitejs/plugin-vue": "^4.6.2",
+    "expect-type": "^0.15.0",
+    "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
     "typescript": "^6.0.3",
+    "vite": "^7.3.8",
     "vue": "^3.2.47",
     "vue-tsc": "latest"
   },

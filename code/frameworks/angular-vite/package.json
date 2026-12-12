@@ -60,6 +60,7 @@
     "template/cli/**/*",
     "README.md",
     "*.js",
+    "template/**/*.js",
     "*.mjs",
     "*.d.ts",
     "!src/**/*"
@@ -88,6 +89,8 @@
     "@types/node": "^22.19.1",
     "empathic": "^2.0.0",
     "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
+    "type-fest": "^5.6.0",
     "typescript": "^6.0.3",
     "zone.js": "^0.16.2"
   },

@@ -16,7 +16,7 @@ Each step names the skill that does the work. Read that skill when you reach the
 
 1. **Pin the spec.** The problem to solve: an issue the user named (Linear, GitHub), a prompt, or a problem from earlier in this conversation. Write it to a spec file outside the checkout, with the decisions made so far, and give that file as the spec to the reviews in steps 4, 5 and 8: a subagent cannot read this conversation. When the spec comes from a Linear issue, set that issue to In Progress now, before any other work. Branch from `origin/next` and record the base SHA: `origin/next` moves during a session.
 
-2. **Implement.** Follow `AGENTS.md` and the guidelines it points to. Run the focused tests and `cd code && yarn fmt:write`, then commit. The reviews compare commits, so they do not see uncommitted work; commit each later fix too, and step 7 shapes the history. Done when the focused tests pass and the working tree is clean.
+2. **Implement.** Follow `AGENTS.md` and the guidelines it points to. Run the focused tests and `pnpm fmt:write` from the repository root, then commit. The reviews compare commits, so they do not see uncommitted work; commit each later fix too, and step 7 shapes the history. Done when the focused tests pass and the working tree is clean.
 
 3. **Strip the comments.** Run [`no-comments`](../no-comments/SKILL.md) on the diff since the base SHA. Its encodings are pre-approved; the unenforced constraints it reports go to step 10. Commit the result.
 

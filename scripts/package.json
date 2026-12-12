@@ -17,8 +17,8 @@
     "eval:sync-storybook-version": "node ./eval/sync-storybook-version.ts",
     "generate-sandboxes": "jiti ./sandbox/generate.ts",
     "get-sandbox-dir": "jiti ./get-sandbox-dir.ts",
-    "lint": "yarn lint:js",
-    "lint:js": "yarn lint:js:cmd .  --quiet",
+    "lint": "pnpm run lint:js",
+    "lint:js": "pnpm run lint:js:cmd . --quiet",
     "lint:js:cmd": "oxlint --report-unused-disable-directives-severity=error --no-error-on-unmatched-pattern",
     "lint:package": "sort-package-json",
     "local-registry": "jiti ./run-registry.ts",
@@ -91,7 +91,7 @@
     "eslint-plugin-compat": "^6.0.2",
     "eslint-plugin-depend": "^1.4.0",
     "eslint-plugin-eslint-comments": "^3.2.0",
-    "eslint-plugin-local-rules": "portal:./eslint-plugin-local-rules",
+    "eslint-plugin-local-rules": "link:./eslint-plugin-local-rules",
     "eslint-plugin-playwright": "^1.8.3",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-storybook": "workspace:*",
@@ -146,6 +146,9 @@
     "typescript": "^6.0.3",
     "typescript-native": "npm:typescript@^7.0.2",
     "uuid": "^9.0.1",
+    "verdaccio": "7.1.3",
+    "verdaccio-auth-memory": "14.0.0-next-9.47",
+    "vite": "^7.3.8",
     "vitest": "5.0.5",
     "wait-on": "^8.0.3",
     "watchpack": "^2.5.0",
@@ -153,11 +156,6 @@
     "yaml": "^2.8.1",
     "zod": "^3.25.76"
   },
-  "optionalDependencies": {
-    "verdaccio": "7.1.3",
-    "verdaccio-auth-memory": "14.0.0-next-9.47"
-  },
-  "packageManager": "yarn@4.18.0",
   "nx": {
     "includedScripts": []
   }

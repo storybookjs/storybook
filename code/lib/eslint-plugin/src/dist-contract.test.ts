@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -30,7 +31,7 @@ describe('ESLint plugin declaration contract', () => {
     ['TypeScript 5.9.3', TYPESCRIPT_5],
   ])(
     'compiles ESLint 9 flat config consumers in TypeScript and checked JavaScript with %s',
-    (_, tsc) => {
+    async (_, tsc) => {
       const { status, stdout } = spawnSync(
         process.execPath,
         [tsc, '--project', CONSUMER_PROJECT, '--listFiles', '--pretty', 'false'],
@@ -43,11 +44,16 @@ describe('ESLint plugin declaration contract', () => {
       const files = stdout.split(/\r?\n/);
       for (const file of [
         'eslint-plugin/dist/index.d.ts',
-        'eslint-v9/lib/types/config-api.d.ts',
         ...CONSUMER_FIXTURES.map((fixture) => `dist-contract/${fixture}`),
       ]) {
         expect(files.filter((listed) => listed.endsWith(file))).toHaveLength(1);
       }
+      const configApi = files.filter((listed) => listed.endsWith('/lib/types/config-api.d.ts'));
+      expect(configApi).toHaveLength(1);
+      const { name, version } = JSON.parse(
+        await readFile(join(configApi[0], '../../../package.json'), 'utf-8')
+      );
+      expect(`${name}@${version}`).toMatch(/^eslint@9\./);
     },
     compileTimeoutMs
   );

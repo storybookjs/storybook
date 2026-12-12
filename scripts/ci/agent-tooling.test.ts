@@ -1,10 +1,9 @@
-import rootPackage from '../../package.json' with { type: 'json' };
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 
 import { dirname, join } from 'pathe';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import { AGENT_TOOLING, agentTooling } from './common-jobs.ts';
 import { selectPathTriggeredJobs } from './focus.ts';
@@ -29,6 +28,9 @@ const loadedFromOutside = execFileSync(
       ? [target]
       : [];
   });
+
+const overridesOf = (dir: string): Record<string, string> =>
+  parse(readFileSync(join(ROOT, dir, 'pnpm-workspace.yaml'), 'utf8'))?.overrides ?? {};
 
 /** The packages a file needs, through the files it imports by a relative path. */
 const packagesOf = (file: string, seen = new Set<string>()): string[] => {
@@ -60,16 +62,12 @@ describe('agent tooling projects', () => {
   });
 
   it.each(AGENT_TOOLING)('$dir resolves the packages it shares with the root alike', ({ dir }) => {
-    const { resolutions = {} } = JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
-    const shared = Object.keys(resolutions).filter((name) => name in rootPackage.resolutions);
+    const rootOverrides = overridesOf('.');
+    const overrides = overridesOf(dir);
+    const shared = Object.keys(overrides).filter((name) => name in rootOverrides);
 
-    expect(Object.fromEntries(shared.map((name) => [name, resolutions[name]]))).toEqual(
-      Object.fromEntries(
-        shared.map((name) => [
-          name,
-          rootPackage.resolutions[name as keyof typeof rootPackage.resolutions],
-        ])
-      )
+    expect(Object.fromEntries(shared.map((name) => [name, overrides[name]]))).toEqual(
+      Object.fromEntries(shared.map((name) => [name, rootOverrides[name]]))
     );
   });
 });

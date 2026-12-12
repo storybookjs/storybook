@@ -75,6 +75,19 @@ const outputsOf = (entry: AngularClassMeta) =>
 
 const describedBy = (text: string | undefined): string | undefined => text?.trim() || undefined;
 
+// An example that already has a fence (possibly after a caption such as "Basic usage:") is Markdown
+// already; wrapping it again would nest the fences.
+const asCodeBlock = (example: string) =>
+  example.includes('```') ? example : ['```', example, '```'].join('\n');
+
+// Compodoc keeps `@example` in the description, so Angular docs pages show it. The examples go in
+// `docsDescription` rather than `description`, because the manifest already renders `@example`
+// tags on its own and would list them twice.
+const withExamples = (description: string | undefined, examples: string[] = []) => {
+  const blocks = examples.filter(Boolean).map(asCodeBlock);
+  return blocks.length > 0 ? [description, ...blocks].filter(Boolean).join('\n\n') : undefined;
+};
+
 export const metaToSnippetMeta = (
   meta: AngularComponentMetaResult
 ): AngularComponentSnippetMeta => {
@@ -169,10 +182,12 @@ const displayNameOf = (component: ResolvedMetaComponent) =>
 // description is the docblock up to its first tag, or else its `@description`.
 const readClassDocs = (component: ResolvedMetaComponent) => {
   const docs = readDeclarationDocs(component);
+  const description = describedBy(docs?.description) ?? describedBy(docs?.tags.description?.[0]);
   return {
     // The declaration has the class name even when the story file imported it as a default export.
     name: docs?.name ?? displayNameOf(component),
-    description: describedBy(docs?.description) ?? describedBy(docs?.tags.description?.[0]),
+    description,
+    docsDescription: withExamples(description, docs?.tags.example),
     summary: docs?.tags.summary?.[0],
     jsDocTags: docs?.tags ?? {},
   };
@@ -305,7 +320,7 @@ type DescribedStoryComponent = {
   // The fields of the payload that the source gives.
   docs: Pick<
     AngularDocgenPayload,
-    'id' | 'name' | 'path' | 'jsDocTags' | 'description' | 'summary'
+    'id' | 'name' | 'path' | 'jsDocTags' | 'description' | 'docsDescription' | 'summary'
   >;
   story: StoryFile;
 } & (

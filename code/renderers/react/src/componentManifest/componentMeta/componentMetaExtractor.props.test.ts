@@ -904,45 +904,42 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
     });
 
-    // The props of the component's own package are its API, however many there are.
-    const names = (prefix: string, count: number) =>
-      Array.from({ length: count }, (_, index) => `${prefix}${index}`);
-    const members = (prefix: string, count: number) =>
-      names(prefix, count)
-        .map((name) => `${name}?: string;`)
-        .join(' ');
+    const names = Array.from({ length: 31 }, (_, i) => `prop${i}`);
+    const members = names.map((name) => `${name}?: string;`).join(' ');
 
     it.each([
-      [
-        'a library component keeps the props of its package',
-        '@fancy/ui',
-        'Named',
-        names('named', 31),
-      ],
-      ['and the ones in its own signature', '@fancy/ui', 'Inline', names('inline', 31)],
-      ['but not the ones it takes from another package', '@fancy/ui', 'Extended', ['own']],
-      ['and a component of the project does not keep them', './Wrapper', 'Wrapper', ['own']],
-    ])('%s', async (_, from, component, expected) => {
+      ['keeps props declared in another file of the same package', 'Named', names],
+      ['keeps inline library props', 'Inline', names],
+      ['filters props inherited from another package', 'Extended', ['own']],
+      ['keeps props redeclared after an intersection', 'Mixed', ['shared']],
+      ['keeps props declared by a later union variant', 'Variant', ['shared']],
+      ['uses the package of a compound component typed as React.FC', 'Group.Root', names],
+      ['filters library props inherited by a local wrapper', 'Wrapper', ['own']],
+    ])('%s', async (_, component, expected) => {
       const entry = await extractFromStory(
         {
-          'node_modules/base-ui/index.d.ts': `export interface BaseProps { ${members('base', 31)} }`,
+          'node_modules/@fancy/base/index.d.ts': `export interface BaseProps { ${members} shared?: string; }`,
           'node_modules/@fancy/ui/package.json': JSON.stringify({ name: '@fancy/ui' }),
           'node_modules/@fancy/ui/index.js': '',
           'node_modules/@fancy/ui/index.d.ts': dedent`
-            import type { BaseProps } from 'base-ui';
+            import type { BaseProps } from '@fancy/base';
             import type { NamedProps } from './named';
             export type { NamedProps };
             export declare const Named: (props: NamedProps) => null;
-            export declare const Inline: (props: { ${members('inline', 31)} }) => null;
+            export declare const Inline: (props: { ${members} }) => null;
             export declare const Extended: (props: BaseProps & { own?: string }) => null;
+            export declare const Mixed: (props: BaseProps & { shared?: 'primary' }) => null;
+            export declare const Variant: (props: BaseProps | { shared?: 'primary' }) => null;
+            export declare const Group: { Root: React.FC<NamedProps & React.HTMLAttributes<HTMLDivElement>> };
           `,
-          'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${members('named', 31)} }`,
+          'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${members} }`,
           'ownPackage/Wrapper.tsx': dedent`
             import type { NamedProps } from '@fancy/ui';
             export const Wrapper = (props: NamedProps & { own?: string }) => <div />;
           `,
           'ownPackage/Component.stories.tsx': dedent`
-            import { ${component} } from '${from}';
+            import { Named, Inline, Extended, Mixed, Variant, Group } from '@fancy/ui';
+            import { Wrapper } from './Wrapper';
             export default { component: ${component} };
             export const Primary = {};
           `,

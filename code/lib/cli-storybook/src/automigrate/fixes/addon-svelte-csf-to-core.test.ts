@@ -37,6 +37,8 @@ const STORY = resolve('/project/src/Button.stories.svelte');
 const LEGACY_STORY = resolve('/project/src/Legacy.stories.svelte');
 const HELPER = resolve('/project/src/lib/args.ts');
 const DOCS = resolve('/project/src/Button.mdx');
+const OUTSIDE_STORY = resolve('/project/legacy/Old.stories.svelte');
+const SCRIPT = resolve('/project/scripts/build.ts');
 
 const mainConfigFile = (addon: string) => dedent`
   import type { StorybookConfig } from '@storybook/sveltekit';
@@ -77,10 +79,12 @@ const LEGACY_STORY_FILE = dedent`
 `;
 
 describe('addon-svelte-csf-to-core', () => {
-  const packageManager = {
+  const packageManagerMock = {
     getAllDependencies: vi.fn(),
     replaceDependency: vi.fn(),
-  } as unknown as JsPackageManager;
+    primaryPackageJson: { operationDir: resolve('/project') },
+  };
+  const packageManager = packageManagerMock as unknown as JsPackageManager;
 
   const storyFiles = () =>
     [...written].filter((path) => path.includes('.stories.') || path.endsWith('.mdx'));
@@ -93,6 +97,21 @@ describe('addon-svelte-csf-to-core', () => {
       mainConfig: config,
       storybookVersion,
       storiesPaths: storyFiles(),
+      configDir: resolve('/project/.storybook'),
+      mainConfigPath: MAIN,
+      files: createFixFiles().files,
+    } as unknown as CheckOptions);
+
+  // The same check with an explicit `stories` glob result, to leave a written story file out of it.
+  const checkWithStories = (
+    storiesPaths: string[],
+    config: Partial<StorybookConfigRaw> = mainConfig
+  ) =>
+    checkFix(addonSvelteCsfToCore, {
+      packageManager,
+      mainConfig: config,
+      storybookVersion: '11.0.0',
+      storiesPaths,
       configDir: resolve('/project/.storybook'),
       mainConfigPath: MAIN,
       files: createFixFiles().files,
@@ -123,6 +142,7 @@ describe('addon-svelte-csf-to-core', () => {
     vi.mocked(writeFile).mockImplementation(fs.promises.writeFile as typeof writeFile);
     vi.mocked(removeAddon).mockResolvedValue(undefined);
     vi.mocked(getProjectRoot).mockReturnValue(resolve('/project'));
+    packageManagerMock.primaryPackageJson.operationDir = resolve('/project');
     vi.mocked(packageManager.getAllDependencies).mockReturnValue({
       '@storybook/addon-svelte-csf': '^5.1.5',
     });
@@ -138,6 +158,7 @@ describe('addon-svelte-csf-to-core', () => {
         importFiles: [STORY],
         legacyStoryFiles: [],
         legacySyntax: {},
+        unconfiguredStoryFiles: [],
       });
     });
 
@@ -166,6 +187,95 @@ describe('addon-svelte-csf-to-core', () => {
       expect(result?.importFiles).toEqual([STORY]);
     });
 
+    it('names stories that import the addon but sit outside the stories config', async () => {
+      write(OUTSIDE_STORY, STORY_FILE);
+      write(SCRIPT, "import { csf } from '@storybook/addon-svelte-csf';");
+
+      const result = await checkWithStories([STORY]);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([OUTSIDE_STORY]);
+      expect(result?.importFiles).toEqual([STORY]);
+    });
+
+    it('does not name configured stories or story files without the addon', async () => {
+      write(resolve('/project/src/Other.stories.svelte'), '<script>let x = 1;</script>');
+
+      const result = await checkWithStories([STORY]);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([]);
+    });
+
+    it('does not report the stories of sibling packages in a monorepo', async () => {
+      const projectDir = resolve('/monorepo/packages/ui');
+      const mainConfigPath = resolve(projectDir, '.storybook/main.ts');
+      const inPackage = resolve(projectDir, 'legacy/Old.stories.svelte');
+      write(mainConfigPath, mainConfigFile("'@storybook/addon-svelte-csf'"));
+      write(inPackage, STORY_FILE);
+      write(resolve('/monorepo/packages/other/Sibling.stories.svelte'), STORY_FILE);
+      vi.mocked(getProjectRoot).mockReturnValue(resolve('/monorepo'));
+      packageManagerMock.primaryPackageJson.operationDir = projectDir;
+
+      const result = await checkFix(addonSvelteCsfToCore, {
+        packageManager,
+        mainConfig,
+        storybookVersion: '11.0.0',
+        storiesPaths: [],
+        configDir: resolve(projectDir, '.storybook'),
+        mainConfigPath,
+        files: createFixFiles().files,
+      } as unknown as CheckOptions);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([inPackage]);
+    });
+
+    it('scans the package of the config directory and leaves out nested projects', async () => {
+      const rootMainConfigPath = resolve('/monorepo/.storybook/main.ts');
+      const nestedProjectDir = resolve('/monorepo/packages/ui');
+      const inRoot = resolve('/monorepo/legacy/Old.stories.svelte');
+      const inNestedPackage = resolve(nestedProjectDir, 'src/Button.stories.svelte');
+      write(rootMainConfigPath, mainConfigFile("'@storybook/addon-svelte-csf'"));
+      write(
+        resolve(nestedProjectDir, '.storybook/main.ts'),
+        mainConfigFile("'@storybook/addon-svelte-csf'")
+      );
+      write(inRoot, STORY_FILE);
+      write(inNestedPackage, STORY_FILE);
+      vi.mocked(getProjectRoot).mockReturnValue(resolve('/monorepo'));
+      packageManagerMock.primaryPackageJson.operationDir = resolve('/monorepo');
+
+      const result = await checkFix(addonSvelteCsfToCore, {
+        packageManager,
+        mainConfig,
+        storybookVersion: '11.0.0',
+        storiesPaths: [],
+        configDir: resolve('/monorepo/.storybook'),
+        mainConfigPath: rootMainConfigPath,
+        files: createFixFiles().files,
+      } as unknown as CheckOptions);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([inRoot]);
+    });
+
+    it('scans the package when the config directory is not at its root', async () => {
+      const configDir = resolve('/project/config/storybook');
+      const mainConfigPath = resolve(configDir, 'main.ts');
+      const inSource = resolve('/project/src/Off.glob.stories.svelte');
+      write(mainConfigPath, mainConfigFile("'@storybook/addon-svelte-csf'"));
+      write(inSource, STORY_FILE);
+
+      const result = await checkFix(addonSvelteCsfToCore, {
+        packageManager,
+        mainConfig,
+        storybookVersion: '11.0.0',
+        storiesPaths: [STORY],
+        configDir,
+        mainConfigPath,
+        files: createFixFiles().files,
+      } as unknown as CheckOptions);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([inSource]);
+    });
+
     it('returns null when the project does not use the addon', async () => {
       vi.mocked(packageManager.getAllDependencies).mockReturnValue({});
 
@@ -191,6 +301,14 @@ describe('addon-svelte-csf-to-core', () => {
 
       expect(prompt).toContain(`besides package.json:\n${listed(MAIN)}\n${listed(STORY)}`);
       expect(prompt).toContain(`by hand:\n${listed(LEGACY_STORY)} (no defineMeta)`);
+    });
+
+    it('names the stories outside the stories config to migrate by hand', async () => {
+      write(OUTSIDE_STORY, STORY_FILE);
+
+      const prompt = addonSvelteCsfToCore.prompt((await checkWithStories([STORY]))!);
+
+      expect(prompt).toContain(`migrate them by hand:\n${listed(OUTSIDE_STORY)}`);
     });
 
     it('lists the main config once when it also imports the addon', async () => {

@@ -63,6 +63,7 @@ export interface ComponentDoc {
   filePath: string;
   props: Record<string, PropItem>;
   typeParams?: string;
+  /** Declaring types of omitted props. Direct bases include their instantiated type arguments. */
   hiddenProps?: { fileName: string; types: { name: string; count: number }[] }[];
 }
 
@@ -70,14 +71,8 @@ export interface ComponentDoc {
 // Constants
 // ---------------------------------------------------------------------------
 
-/**
- * Props from a single `.d.ts` or `node_modules` declaration file exceeding this count are
- * bulk-excluded from the manifest. This filters out HTML attribute interfaces (100+ props) and
- * generated CSS-in-JS types (e.g. Panda CSS styled-system) while keeping user-defined props.
- *
- * The threshold is per source file — a user's own interface with 31 props in a `.tsx` file is NOT
- * affected (only `.d.ts` and `node_modules` paths are checked).
- */
+// Count inherited props per external file and per declaring type. Direct and inline props
+// stay visible even when the component and its base types share a declaration file.
 const LARGE_SOURCE_THRESHOLD = 30;
 
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
@@ -636,39 +631,14 @@ export function resolvePropsFromComponentExport(
 // Parent / source info per property
 // ---------------------------------------------------------------------------
 
-const getPackageRoot = (fileName: string) =>
-  fileName.match(/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0];
-
-function isOwnProp(prop: ts.Symbol, ownPackage: string) {
-  return prop
-    .getDeclarations()
-    ?.some((decl) => getPackageRoot(decl.getSourceFile().fileName) === ownPackage);
-}
-
-function getBulkSourceFile(prop: ts.Symbol, ownPackage: string | undefined): string | undefined {
-  const declarations = prop.getDeclarations();
-  if (!declarations?.length || (ownPackage && isOwnProp(prop, ownPackage))) {
-    return undefined;
-  }
-
-  // A local redeclaration of an inherited prop takes precedence over its external declarations.
-  for (const decl of declarations) {
-    const fileName = decl.getSourceFile().fileName;
-    if (!fileName.includes('node_modules') && !fileName.endsWith('.d.ts')) {
-      return undefined;
-    }
-  }
-  return declarations[0].getSourceFile().fileName;
-}
-
 function getParentDeclaration(
   typescript: DocgenTypeScript,
-  prop: ts.Symbol
+  declaration: ts.Declaration | undefined
 ): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
   // Walk up the AST from the property's parent to find the enclosing named type.
   // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
   // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = prop.getDeclarations()?.[0]?.parent;
+  let node: ts.Node | undefined = declaration?.parent;
   while (node) {
     if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
       return node;
@@ -680,7 +650,7 @@ function getParentDeclaration(
 }
 
 function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
-  const parent = getParentDeclaration(typescript, prop);
+  const parent = getParentDeclaration(typescript, prop.getDeclarations()?.[0]);
   return parent && { name: parent.name.getText(), fileName: parent.getSourceFile().fileName };
 }
 
@@ -1534,43 +1504,41 @@ function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   properties: ts.Symbol[],
-  ownPackage: string | undefined,
   propsType: ts.Type
 ) {
   const direct = propsType.getSymbol();
   const alias = propsType.aliasSymbol;
-  const bulkCandidates = properties.flatMap((prop) => {
-    const source = getBulkSourceFile(prop, ownPackage);
-    if (!source) {
-      return [];
+  const candidates = properties.flatMap((prop) => {
+    const origins = [];
+    for (const declaration of prop.getDeclarations() ?? []) {
+      const source = declaration.getSourceFile().fileName;
+      if (!source.includes('node_modules') && !source.endsWith('.d.ts')) {
+        return [];
+      }
+      const parent = getParentDeclaration(typescript, declaration);
+      const symbol = parent && checker.getSymbolAtLocation(parent.name);
+      if (!symbol || symbol === direct || symbol === alias) {
+        return [];
+      }
+      origins.push({ source, parent: symbol });
     }
-    // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
-    // prop in its own file, so the interface it augments is counted alongside the file. The symbol
-    // identifies that interface: two packages can each declare one with the same name.
-    const parent = getParentDeclaration(typescript, prop);
-    const symbol = parent && checker.getSymbolAtLocation(parent.name);
-    if (!symbol || symbol === direct || symbol === alias) {
-      return [];
-    }
-    return [{ prop, source, parent: symbol }];
+    return origins.length ? [{ prop, origins }] : [];
   });
 
-  const countBy = <Key>(keys: (Key | undefined)[]) => {
-    const counts = new Map<Key, number>();
-    for (const key of keys) {
-      if (key) {
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
+  // Count each prop once per file and once per interface, including module augmentations.
+  const counts = new Map<string | ts.Symbol, number>();
+  for (const { origins } of candidates) {
+    for (const key of new Set(origins.flatMap(({ source, parent }) => [source, parent]))) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    return counts;
-  };
-  const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
-  const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
-    !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
+  }
 
-  return bulkCandidates.filter(
-    ({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent)
+  // A small interface may redeclare a prop from a large one in either order of an intersection.
+  const isBulk = (key: string | ts.Symbol) => (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
+  return candidates.flatMap(({ prop, origins }) =>
+    origins.every(({ source, parent }) => isBulk(source) || isBulk(parent))
+      ? [{ prop, ...origins[0] }]
+      : []
   );
 }
 
@@ -1651,11 +1619,6 @@ export function serializeComponentDoc(
         .find((candidate) => candidate.getName() === exportName)
     : undefined;
 
-  // A member typed as React.FC can resolve to the interface in @types/react, which has no value declaration.
-  const ownPackage = getPackageRoot(
-    (resolved.valueDeclaration?.getSourceFile() ?? sourceFile).fileName
-  );
-
   // getApparentProperties() on a union type only returns common members.
   // For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
   // variant-specific props like `value`, `defaultValue` would be lost.
@@ -1698,9 +1661,10 @@ export function serializeComponentDoc(
           const existingIsDegraded =
             !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
             !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
-          const preferOwnDeclaration =
-            ownPackage && isOwnProp(prop, ownPackage) && !isOwnProp(existing, ownPackage);
-          if (existingIsDegraded || preferOwnDeclaration) {
+          const preferInline =
+            !getParentDeclaration(typescript, prop.getDeclarations()?.[0]) &&
+            getParentDeclaration(typescript, existing.getDeclarations()?.[0]);
+          if (existingIsDegraded || preferInline) {
             seen.set(name, prop);
           }
         }
@@ -1723,7 +1687,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const hidden = getBulkSourceExclusions(typescript, checker, allProperties, ownPackage, propsType);
+  const hidden = getBulkSourceExclusions(typescript, checker, allProperties, propsType);
   const excluded = new Set(hidden.map(({ prop }) => prop.getName()));
   const bases =
     hidden.length && propsType.isClassOrInterface() ? checker.getBaseTypes(propsType) : [];

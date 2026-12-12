@@ -964,9 +964,11 @@ describe('prop extraction', () => {
       ['keeps props declared in another file of the same package', 'Named', names],
       ['keeps inline library props', 'Inline', names],
       ['filters props inherited from another package', 'Extended', ['own']],
-      ['keeps props redeclared after an intersection', 'Mixed', ['shared']],
+      ['keeps inline props redeclared in an intersection', 'Mixed', ['shared']],
+      ['keeps props redeclared by a small interface', 'Narrowed', ['shared']],
+      ['keeps props redeclared before a large interface', 'Reversed', ['shared']],
       ['keeps props declared by a later union variant', 'Variant', ['shared']],
-      ['uses the package of a compound component typed as React.FC', 'Group.Root', names],
+      ['keeps direct props of a compound component typed as React.FC', 'Group.Root', names],
       ['filters library props inherited by a local wrapper', 'Wrapper', ['own']],
       ['keeps the complete external props interface used directly', 'Direct', names],
       ['keeps a directly used external type alias', 'Aliased', names],
@@ -984,9 +986,13 @@ describe('prop extraction', () => {
             export declare const Named: (props: NamedProps) => null;
             export declare const Inline: (props: { ${fields} }) => null;
             export declare const Extended: (props: BaseProps & { own?: string }) => null;
+            interface Own { shared?: 'primary' }
+            export declare const Narrowed: (props: BaseProps & Own) => null;
+            export declare const Reversed: (props: Own & BaseProps) => null;
             export declare const Mixed: (props: BaseProps & { shared?: 'primary' }) => null;
             export declare const Variant: (props: BaseProps | { shared?: 'primary' }) => null;
-            export declare const Group: { Root: React.FC<NamedProps & React.HTMLAttributes<HTMLDivElement>> };
+            interface RootProps extends React.HTMLAttributes<HTMLDivElement> { ${fields} }
+            export declare const Group: { Root: React.FC<RootProps> };
           `,
           'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${fields} }`,
           'ownPackage/Wrapper.tsx': dedent`
@@ -996,7 +1002,7 @@ describe('prop extraction', () => {
             export const Wrapper = (props: NamedProps & { own?: string }) => <div />;
           `,
           'ownPackage/Component.stories.tsx': dedent`
-            import { Named, Inline, Extended, Mixed, Variant, Group } from '@fancy/ui';
+            import { Named, Inline, Extended, Mixed, Narrowed, Reversed, Variant, Group } from '@fancy/ui';
             import { Wrapper, Direct, Aliased } from './Wrapper';
             export default { component: ${component} };
             export const Primary = {};
@@ -1006,6 +1012,47 @@ describe('prop extraction', () => {
       );
 
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
+    });
+
+    it('summarizes a large base from the same package as the component', async () => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/design-system/package.json': JSON.stringify({ name: 'design-system' }),
+          'node_modules/design-system/index.js': '',
+          'node_modules/design-system/index.d.ts': dedent`
+          interface SystemProperties { ${members('style', 700)} }
+          interface BoxProps extends SystemProperties { variant: string }
+          export declare function Box(props: BoxProps): null;
+        `,
+          'box/Box.stories.tsx': dedent`
+          import { Box } from 'design-system';
+          export default {component: Box};
+          export const Basic = {};
+        `,
+        },
+        'box/Box.stories.tsx'
+      );
+      const meta = entry.component?.reactComponentMeta;
+      expect(Object.keys(meta?.props ?? {})).toEqual(['variant']);
+      expect(meta?.hiddenProps).toMatchObject([
+        { types: [{ name: 'SystemProperties', count: 700 }] },
+      ]);
+    });
+
+    it('lists direct button attributes and summarizes inherited HTML attributes', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+        import React from 'react';
+        export const Button = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button />;
+      `
+      );
+      const meta = entry.component?.reactComponentMeta;
+      expect(meta?.props).toHaveProperty('disabled');
+      expect(meta?.props).not.toHaveProperty('onClick');
+      expect(meta?.hiddenProps?.flatMap((group) => group.types.map((type) => type.name))).toContain(
+        'DOMAttributes'
+      );
     });
 
     it('keeps HTML attributes when Pick narrows below threshold', async () => {

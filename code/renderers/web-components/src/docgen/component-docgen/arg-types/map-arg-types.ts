@@ -20,6 +20,7 @@ import type {
 import { formatParameters } from '../manifest/members.ts';
 import { readCssPropertySyntax, readTypeText } from '../manifest/type-text.ts';
 import { DEFAULT_SLOT_NAME, toArgKey } from '../../../arg-keys.ts';
+import { cssCustomPropertyControl } from './css-custom-property-control.ts';
 import { parseTypeText, type ServiceControl } from './parse-type-text.ts';
 
 type ArgTypeCategory = 'attributes' | 'properties';
@@ -215,18 +216,4 @@ function methodSignature(method: ManifestClassMethod): string {
   const params = formatParameters(method);
   const returnType = method.return?.type?.text;
   return returnType ? `(${params}) => ${returnType}` : `(${params})`;
-}
-
-function cssCustomPropertyControl(
-  syntax: string | undefined
-): Pick<ArgTypeFields, 'control' | 'type'> {
-  const lowerSyntax = syntax?.toLowerCase();
-
-  if (lowerSyntax === '<color>') {
-    return { type: { name: 'string' }, control: { type: 'color' } };
-  }
-  if (lowerSyntax === '<number>' || lowerSyntax === '<integer>') {
-    return { type: { name: 'number' } };
-  }
-  return { type: { name: 'string' } };
 }

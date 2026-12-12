@@ -15,5 +15,7 @@ export function readTypeText({ type, parsedType }: TypedManifestItem): string | 
 }
 
 export function readCssPropertySyntax(property: CssCustomPropertyWithType): string | undefined {
-  return property.syntax ?? readTypeText(property);
+  return (
+    (typeof property.syntax === 'string' ? property.syntax : undefined) ?? readTypeText(property)
+  );
 }

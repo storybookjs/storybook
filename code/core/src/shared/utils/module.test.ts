@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { join } from 'pathe';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { safeResolveModule } from './module.ts';
 
 // vitest-setup.ts globally mocks shared/utils/module.ts; these tests need the real implementation.
 vi.unmock('./module.ts');
@@ -102,12 +104,22 @@ describe('usesRegisterHooks', () => {
 });
 
 describe('safeResolveModule', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-symlink-')));
-  const configDir = join(root, 'project', '.storybook');
-  mkdirSync(join(root, 'source'), { recursive: true });
-  mkdirSync(configDir, { recursive: true });
-  writeFileSync(join(root, 'source', 'main.ts'), 'export default {};');
-  symlinkSync(join(root, 'source', 'main.ts'), join(configDir, 'main.ts'));
+  let root: string;
+  let configDir: string;
+  let linkedDir: string;
+
+  beforeAll(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-symlink-')));
+    configDir = join(root, 'project', '.storybook');
+    linkedDir = join(root, 'linked');
+    mkdirSync(join(root, 'source'), { recursive: true });
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(root, 'source', 'main.ts'), 'export default {};');
+    // A symlinked file, as Bazel or Nix create for main.ts
+    symlinkSync(join(root, 'source', 'main.ts'), join(configDir, 'main.ts'));
+    // A symlinked directory that holds a real file
+    symlinkSync(join(root, 'source'), linkedDir, 'dir');
+  });
 
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -115,33 +127,35 @@ describe('safeResolveModule', () => {
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it('returns the real path of a symlinked file by default', async () => {
-    vi.stubEnv('NODE_PRESERVE_SYMLINKS', '');
+  const stubPreserveSymlinks = (value: string) => {
     vi.stubEnv('NODE_OPTIONS', '');
-    const { safeResolveModule } = await importFreshModule();
-    expect(
-      safeResolveModule({
-        specifier: join(configDir, 'main.ts'),
-        parent: configDir,
-      })
-    ).toBe(join(root, 'source', 'main.ts'));
+    vi.stubEnv('NODE_PRESERVE_SYMLINKS', value);
+  };
+
+  it('returns the real path of a symlinked file by default', () => {
+    stubPreserveSymlinks('');
+    expect(safeResolveModule({ specifier: join(configDir, 'main.ts'), parent: configDir })).toBe(
+      join(root, 'source', 'main.ts')
+    );
   });
 
-  it('keeps the symlink path when Node preserves symlinks', async () => {
-    vi.stubEnv('NODE_PRESERVE_SYMLINKS', '1');
-    const { safeResolveModule } = await importFreshModule();
-    expect(
-      safeResolveModule({
-        specifier: join(configDir, 'main.ts'),
-        parent: configDir,
-      })
-    ).toBe(join(configDir, 'main.ts'));
-    expect(
-      safeResolveModule({
-        specifier: './main',
-        parent: configDir,
-        extensions: ['.ts'],
-      })
-    ).toBe(join(configDir, 'main.ts'));
+  it('returns the real path of a file in a symlinked directory by default', () => {
+    stubPreserveSymlinks('');
+    expect(safeResolveModule({ specifier: join(linkedDir, 'main.ts'), parent: linkedDir })).toBe(
+      join(root, 'source', 'main.ts')
+    );
+  });
+
+  it('keeps the symlink path when Node preserves symlinks', () => {
+    stubPreserveSymlinks('1');
+    expect(safeResolveModule({ specifier: join(configDir, 'main.ts'), parent: configDir })).toBe(
+      join(configDir, 'main.ts')
+    );
+    expect(safeResolveModule({ specifier: './main', parent: configDir, extensions: ['.ts'] })).toBe(
+      join(configDir, 'main.ts')
+    );
+    expect(safeResolveModule({ specifier: join(linkedDir, 'main.ts'), parent: linkedDir })).toBe(
+      join(linkedDir, 'main.ts')
+    );
   });
 });

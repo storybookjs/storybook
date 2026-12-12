@@ -436,8 +436,11 @@ describe('extractArgTypesFromDocgenTypescript', () => {
             "name": "decals",
             "required": true,
             "sbType": {
-              "name": "other",
-              "value": "{ id: "vector/troop/atreides.svg" | "vector/troop/smuggler.svg" | "vector/generic/x.svg" | "vector/generic/zap.svg" | "vector/logo/moritani.svg" | "vector/logo/richese.svg" | ... 7 more ... | "vector/icon/wreath.svg"; scale: number; offset: [...]; outline: boolean; muted: boolean; }[]",
+              "name": "array",
+              "value": {
+                "name": "other",
+                "value": "{ id: "vector/troop/atreides.svg" | "vector/troop/smuggler.svg" | "vector/generic/x.svg" | "vector/generic/zap.svg" | "vector/logo/moritani.svg" | "vector/logo/richese.svg" | ... 7 more ... | "vector/icon/wreath.svg"; scale: number; offset: [...]; outline: boolean; muted: boolean; }",
+              },
             },
             "type": {
               "detail": undefined,

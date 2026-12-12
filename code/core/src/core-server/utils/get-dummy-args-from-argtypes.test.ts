@@ -111,6 +111,12 @@ describe('new-story-docgen', () => {
           value: [{ name: 'number' }] as unknown as SBType,
         })
       ).toEqual([0]);
+      expect(generateDummyValueFromSBType({ name: 'array', value: { name: 'number' } })).toEqual([
+        0,
+      ]);
+      expect(
+        generateDummyValueFromSBType({ name: 'array', value: { name: 'other', value: 'X' } })
+      ).toEqual([]);
     });
 
     it('generates tuple values', () => {

@@ -89,4 +89,16 @@ describe('loadStorybook', () => {
       expect.stringContaining('common-override-preset'),
     ]);
   });
+
+  it('loads the presets of both passes with the build config of the caller', async () => {
+    vi.mocked(safeResolveModule).mockReturnValue(undefined);
+    const build = { test: { disabledAddons: ['@storybook/addon-docs'] } };
+
+    await loadStorybook({ configDir: '/config', channel: new Channel({}), build });
+
+    expect(vi.mocked(loadAllPresets).mock.calls.map(([options]) => options.build)).toEqual([
+      build,
+      build,
+    ]);
+  });
 });

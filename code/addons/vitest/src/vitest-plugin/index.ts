@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'vitest/config';
@@ -377,6 +378,12 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         cacheDir: resolvePathInStorybookCache('sb-vitest', projectId),
         test: {
           expect: { requireAssertions: false },
+
+          // Storybook has to start Vitest in watch mode, where Vitest halves the number of test
+          // files it runs in parallel. This is how many `vitest run` runs at once in one browser.
+          ...(isVitestStorybook && testConfig?.maxWorkers === undefined
+            ? { maxWorkers: Math.max(Math.min(12, availableParallelism() - 1), 1) }
+            : {}),
 
           onStackTrace: (error, frame) => {
             if (isStorybookInternalFrame(frame.file)) {

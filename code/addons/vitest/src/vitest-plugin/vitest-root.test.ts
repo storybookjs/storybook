@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeConfig } from 'vitest/config';
@@ -16,6 +17,7 @@ const CONFIG_DIR = '/repo/apps/storybook/.storybook';
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/core-server', { spy: true });
 vi.mock('storybook/internal/telemetry', { spy: true });
+vi.mock('node:os', { spy: true });
 
 const presetApply = vi.fn();
 
@@ -175,6 +177,40 @@ describe('internal setup files', () => {
       '@storybook/addon-vitest/internal/setup-file',
       '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
     ]);
+  });
+});
+
+describe('parallelism', () => {
+  it.each([
+    [1, 1],
+    [4, 3],
+    [32, 12],
+  ])(
+    'on %i cores, runs %i story files in parallel when Storybook starts Vitest, like `vitest run`',
+    async (cores, maxWorkers) => {
+      vi.stubEnv('VITEST_STORYBOOK', 'true');
+      vi.mocked(availableParallelism).mockReturnValue(cores);
+
+      const { test } = await getPluginConfig(PACKAGE_ROOT);
+
+      expect(test.maxWorkers).toBe(maxWorkers);
+    }
+  );
+
+  it('keeps the `maxWorkers` of the Vitest config when Storybook starts Vitest', async () => {
+    vi.stubEnv('VITEST_STORYBOOK', 'true');
+    vi.mocked(availableParallelism).mockReturnValue(8);
+    const inputTestConfig = { maxWorkers: 2 };
+
+    const { test } = await getPluginConfig(PACKAGE_ROOT, inputTestConfig);
+
+    expect(mergeConfig({ test: inputTestConfig }, { test }).test.maxWorkers).toBe(2);
+  });
+
+  it('leaves the parallelism to Vitest when the Vitest CLI runs the tests', async () => {
+    const { test } = await getPluginConfig(PACKAGE_ROOT);
+
+    expect(test).not.toHaveProperty('maxWorkers');
   });
 });
 

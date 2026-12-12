@@ -671,14 +671,20 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     },
     selectStory: (titleOrId = undefined, name = undefined, options = {}) => {
       const { ref, scrollTo } = options;
-      const { storyId, index, filteredIndex, refs, settings } = store.getState();
+      const { storyId, index, filteredIndex, refs, settings, refId, viewMode, customQueryParams } =
+        store.getState();
 
       const gotoStory = (entry?: API_HashEntry) => {
         if (entry?.type === 'docs' || entry?.type === 'story') {
           store.setState({ settings: { ...settings, lastTrackedStoryId: entry.id } });
-          navigateWithQueryParams(
-            `/${entry.type}/${entry.refId ? `${entry.refId}_${entry.id}` : entry.id}${scrollTo ? `#${scrollTo}` : ''}`
-          );
+          const entryPath = `/${entry.type}/${entry.refId ? `${entry.refId}_${entry.id}` : entry.id}`;
+          const isCurrentEntry =
+            storyId === entry.id && refId === entry.refId && viewMode === entry.type;
+          const queryParams = isCurrentEntry
+            ? customQueryParams
+            : { ...customQueryParams, args: undefined };
+          const url = buildNavigationUrl(entryPath, queryParams);
+          navigate(scrollTo ? `${url}#${scrollTo}` : url, undefined);
           return true;
         }
         return false;

@@ -61,11 +61,8 @@ export interface ComponentDoc {
   exportName: string;
   filePath: string;
   props: Record<string, PropItem>;
-  /**
-   * The props the bulk filter left out of `props`: per file, the types that declare them and how
-   * many each declares. A type without a name has none.
-   */
-  hiddenProps?: { fileName: string; types: { name?: string; count: number }[] }[];
+  typeParams?: string;
+  hiddenProps?: { fileName: string; types: { name: string; count: number }[] }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -620,31 +617,28 @@ export function resolvePropsFromComponentExport(
 // Parent / source info per property
 // ---------------------------------------------------------------------------
 
-/**
- * Returns the source file for a property symbol, used by getBulkSourceExclusions to decide whether
- * a prop comes from a "bulk" source (node_modules/.d.ts).
- *
- * When a prop has multiple declarations (e.g. user re-declares `aria-label` in their own interface
- * AND it exists in React's HTMLAttributes), we check ALL declarations. If ANY declaration is in
- * user code (not node_modules, not .d.ts), we return that user-code path so the prop is NOT
- * bulk-excluded.
- */
-function getPropSourceFile(prop: ts.Symbol): string | undefined {
+const getPackageRoot = (fileName: string) =>
+  fileName.match(/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0];
+
+function isOwnProp(prop: ts.Symbol, ownPackage: string) {
+  return prop
+    .getDeclarations()
+    ?.some((decl) => getPackageRoot(decl.getSourceFile().fileName) === ownPackage);
+}
+
+function getBulkSourceFile(prop: ts.Symbol, ownPackage: string | undefined): string | undefined {
   const declarations = prop.getDeclarations();
-  if (!declarations?.length) {
+  if (!declarations?.length || (ownPackage && isOwnProp(prop, ownPackage))) {
     return undefined;
   }
 
-  // If any declaration lives in user code (not node_modules, not .d.ts),
-  // return that source — the prop should not be bulk-excluded.
+  // A local redeclaration of an inherited prop takes precedence over its external declarations.
   for (const decl of declarations) {
     const fileName = decl.getSourceFile().fileName;
     if (!fileName.includes('node_modules') && !fileName.endsWith('.d.ts')) {
-      return fileName;
+      return undefined;
     }
   }
-
-  // All declarations are in node_modules or .d.ts — return the first one.
   return declarations[0].getSourceFile().fileName;
 }
 
@@ -1512,31 +1506,29 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
-/**
- * Identifies properties from declaration files or node_modules interfaces with more than
- * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
- * filtered to keep the manifest focused on user-defined props.
- *
- * Checks both `node_modules` paths AND `.d.ts` files. The `.d.ts` check catches generated type
- * systems like Panda CSS's `styled-system/` that live outside node_modules but still inject
- * hundreds of CSS properties. Project-local `.d.ts` with fewer than 30 props per file are
- * unaffected.
- */
+// Generated declaration files such as Panda's styled-system can add hundreds of props even
+// outside node_modules.
 function getBulkSourceExclusions(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
-  properties: ts.Symbol[]
+  properties: ts.Symbol[],
+  ownPackage: string | undefined,
+  propsType: ts.Type
 ) {
   const bulkCandidates = properties.flatMap((prop) => {
-    const source = getPropSourceFile(prop);
-    if (!source || !(source.includes('node_modules') || source.endsWith('.d.ts'))) {
+    const source = getBulkSourceFile(prop, ownPackage);
+    if (!source) {
       return [];
     }
     // A module augmentation (e.g. Next.js adding `tw` to React's HTMLAttributes) declares a single
     // prop in its own file, so the interface it augments is counted alongside the file. The symbol
     // identifies that interface: two packages can each declare one with the same name.
     const parent = getParentDeclaration(typescript, prop);
-    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
+    const symbol = parent && checker.getSymbolAtLocation(parent.name);
+    if (!symbol || symbol === propsType.getSymbol() || symbol === propsType.aliasSymbol) {
+      return [];
+    }
+    return [{ prop, source, parent: symbol }];
   });
 
   const countBy = <Key>(keys: (Key | undefined)[]) => {
@@ -1635,6 +1627,11 @@ export function serializeComponentDoc(
         .find((candidate) => candidate.getName() === exportName)
     : undefined;
 
+  // A member typed as React.FC can resolve to the interface in @types/react, which has no value declaration.
+  const ownPackage = getPackageRoot(
+    (resolved.valueDeclaration?.getSourceFile() ?? sourceFile).fileName
+  );
+
   // getApparentProperties() on a union type only returns common members.
   // For discriminated unions (e.g. Reshaped Slider: ControlledProps | UncontrolledProps),
   // variant-specific props like `value`, `defaultValue` would be lost.
@@ -1673,12 +1670,13 @@ export function serializeComponentDoc(
         if (!existing) {
           seen.set(name, prop);
         } else if (!isDegraded) {
-          // Replace if existing is degraded but this one isn't
           const existingType = checker.getTypeOfSymbolAtLocation(existing, contextNode);
           const existingIsDegraded =
             !!(existingType.getFlags() & typescript.TypeFlags.Never) ||
             !!(existingType.getFlags() & typescript.TypeFlags.Undefined);
-          if (existingIsDegraded) {
+          const preferOwnDeclaration =
+            ownPackage && isOwnProp(prop, ownPackage) && !isOwnProp(existing, ownPackage);
+          if (existingIsDegraded || preferOwnDeclaration) {
             seen.set(name, prop);
           }
         }
@@ -1701,7 +1699,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const hidden = getBulkSourceExclusions(typescript, checker, allProperties);
+  const hidden = getBulkSourceExclusions(typescript, checker, allProperties, ownPackage, propsType);
   const excluded = new Set(hidden.map(({ prop }) => prop.getName()));
   // Sorted, because the two TypeScript APIs meet the props in a different order.
   const hiddenProps = Array.from(
@@ -1709,9 +1707,9 @@ export function serializeComponentDoc(
     ([fileName, inFile]) => ({
       fileName,
       types: Array.from(
-        groupByToMap(inFile, ({ parent }) => parent?.getName()),
+        groupByToMap(inFile, ({ parent }) => parent.getName()),
         ([name, { length: count }]) => ({ name, count })
-      ).toSorted((a, b) => b.count - a.count || (a.name ?? '').localeCompare(b.name ?? '')),
+      ).toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     })
   ).toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 

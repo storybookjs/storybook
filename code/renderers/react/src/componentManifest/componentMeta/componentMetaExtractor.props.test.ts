@@ -917,7 +917,6 @@ describe('prop extraction', () => {
         ['index: Large 32, Small 2, Tiny 2'],
       ],
       ['every file, by name', 'Other & Large', ['index: Large 32', 'other: Other 31']],
-      ['an inline type without a name', 'Parameters<typeof inline>[0]', ['index: undefined 31']],
     ])('records of hidden props %s', async (_, propsType, expected) => {
       const entry = await extractFromStory(
         {
@@ -925,12 +924,11 @@ describe('prop extraction', () => {
             export interface Tiny { ${members('tiny', 2)} }
             export interface Small { ${members('small', 2)} }
             export interface Large { ${members('large', 32)} }
-            export declare const inline: (props: { ${members('inline', 31)} }) => null;
             export type { Other } from './other';
           `,
           'node_modules/hidden-library/other.d.ts': `export interface Other { ${members('other', 31)} }`,
           'hidden/Component.tsx': dedent`
-            import type { Large, Other, Small, Tiny, inline } from 'hidden-library';
+            import type { Large, Other, Small, Tiny } from 'hidden-library';
             export const Component = (props: ${propsType} & { own?: string }) => <div />;
           `,
           'hidden/Component.stories.tsx': dedent`
@@ -952,6 +950,57 @@ describe('prop extraction', () => {
       expect(Object.keys(meta?.props ?? {})).toEqual(
         expected.length > 0 ? ['own'] : ['small0', 'small1', 'own']
       );
+    });
+
+    const names = Array.from({ length: 31 }, (_, i) => `prop${i}`);
+    const fields = names.map((name) => `${name}?: string;`).join(' ');
+
+    it.each([
+      ['keeps props declared in another file of the same package', 'Named', names],
+      ['keeps inline library props', 'Inline', names],
+      ['filters props inherited from another package', 'Extended', ['own']],
+      ['keeps props redeclared after an intersection', 'Mixed', ['shared']],
+      ['keeps props declared by a later union variant', 'Variant', ['shared']],
+      ['uses the package of a compound component typed as React.FC', 'Group.Root', names],
+      ['filters library props inherited by a local wrapper', 'Wrapper', ['own']],
+      ['keeps the complete external props interface used directly', 'Direct', names],
+      ['keeps a directly used external type alias', 'Aliased', names],
+    ])('%s', async (_, component, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/@fancy/base/index.d.ts': `export interface BaseProps { ${fields} shared?: string; }`,
+          'node_modules/@fancy/ui/package.json': JSON.stringify({ name: '@fancy/ui' }),
+          'node_modules/@fancy/ui/index.js': '',
+          'node_modules/@fancy/ui/index.d.ts': dedent`
+            import type { BaseProps } from '@fancy/base';
+            import type { NamedProps } from './named';
+            export type { NamedProps };
+            export type Alias = { ${fields} };
+            export declare const Named: (props: NamedProps) => null;
+            export declare const Inline: (props: { ${fields} }) => null;
+            export declare const Extended: (props: BaseProps & { own?: string }) => null;
+            export declare const Mixed: (props: BaseProps & { shared?: 'primary' }) => null;
+            export declare const Variant: (props: BaseProps | { shared?: 'primary' }) => null;
+            export declare const Group: { Root: React.FC<NamedProps & React.HTMLAttributes<HTMLDivElement>> };
+          `,
+          'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${fields} }`,
+          'ownPackage/Wrapper.tsx': dedent`
+            import type { NamedProps, Alias } from '@fancy/ui';
+            export const Direct = (props: NamedProps) => <div />;
+            export const Aliased = (props: Alias) => <div />;
+            export const Wrapper = (props: NamedProps & { own?: string }) => <div />;
+          `,
+          'ownPackage/Component.stories.tsx': dedent`
+            import { Named, Inline, Extended, Mixed, Variant, Group } from '@fancy/ui';
+            import { Wrapper, Direct, Aliased } from './Wrapper';
+            export default { component: ${component} };
+            export const Primary = {};
+          `,
+        },
+        'ownPackage/Component.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
     });
 
     it('keeps HTML attributes when Pick narrows below threshold', async () => {

@@ -1,3 +1,7 @@
+## 11.1.0-alpha.2
+
+- Builder Vite: Import story files and the preview file through `internal_moduleImporter` - [#37153](https://github.com/storybookjs/storybook/pull/37153), thanks @kasperpeulen!
+
 ## 11.1.0-alpha.1
 
 - Addon A11y: Always pre-bundle axe-core on Vite - [#37950](https://github.com/storybookjs/storybook/pull/37950), thanks @ndelangen!

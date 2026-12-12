@@ -183,6 +183,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
     });
@@ -222,6 +232,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json?version=2.1.3-rc.2",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
     });
@@ -238,6 +258,12 @@ describe('Refs API', () => {
           },
         },
         storiesPrivate: {
+          ok: false,
+          response: async () => {
+            throw new Error('Failed to fetch');
+          },
+        },
+        metadata: {
           ok: false,
           response: async () => {
             throw new Error('Failed to fetch');
@@ -265,6 +291,16 @@ describe('Refs API', () => {
           [
             "https://example.com/stories.json",
             {
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
               "credentials": "include",
               "headers": {
                 "Accept": "application/json",
@@ -313,6 +349,9 @@ describe('Refs API', () => {
         storiesPrivate: {
           err: new Error('TypeError: Failed to fetch'),
         },
+        metadata: {
+          err: new Error('TypeError: Failed to fetch'),
+        },
       });
 
       await api.checkRef({
@@ -335,6 +374,16 @@ describe('Refs API', () => {
           [
             "https://example.com/stories.json",
             {
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
               "credentials": "include",
               "headers": {
                 "Accept": "application/json",
@@ -602,11 +651,11 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
     });
 
     describe('when the index is served from another URL after a redirect', () => {
@@ -996,14 +1045,14 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
-              "versions": {
-                "1.0.0": "https://example.com/v1",
-                "2.0.0": "https://example.com",
-              },
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({
+        '1.0.0': 'https://example.com/v1',
+        '2.0.0': 'https://example.com',
+      });
     });
 
     it('checks refs (serverside-success)', async () => {
@@ -1081,11 +1130,11 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
     });
 
     it('checks refs (serverside-fail)', async () => {
@@ -1163,11 +1212,140 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
-              "versions": {},
             },
           },
         }
       `);
+      expect(store.setState.mock.calls[1][0].refs.fake.versions).toEqual({});
+    });
+
+    describe('loading order', () => {
+      const fake = { id: 'fake', url: 'https://example.com', title: 'Fake' };
+      const index: StoryIndex = {
+        v: 5,
+        entries: {
+          'a--1': { id: 'a--1', title: 'A', name: '1', importPath: './a.ts', type: 'story' },
+        },
+      } as any;
+      const jsonResponse = (json: object) =>
+        ({ ok: true, status: 200, json: async () => json }) as Response;
+
+      // Answers each file when the test says so.
+      const setupPendingResponses = () => {
+        const pending: Record<string, PromiseWithResolvers<Response>> = {};
+        fetchMock.mockClear();
+        fetchMock.mockImplementation((url) => {
+          const file = new URL(url as string).pathname.slice(1);
+          pending[file] = Promise.withResolvers<Response>();
+          return pending[file].promise;
+        });
+        return pending;
+      };
+
+      it('shows the entries once index.json is back, and adds the versions after', async () => {
+        const store = createMockStore({ filters: {}, refs: { fake } } as any);
+        const { api } = initRefs({ provider, store } as any, { runCheck: false });
+        const pending = setupPendingResponses();
+
+        const checked = api.checkRef(fake);
+        expect(Object.keys(pending)).toEqual(['index.json', 'stories.json', 'metadata.json']);
+
+        pending['index.json'].resolve(jsonResponse(index));
+        await vi.waitFor(() => expect(api.getRefs().fake.type).toBe('lazy'));
+        expect(api.getRefs().fake.index).toEqual(
+          expect.objectContaining({ 'a--1': expect.objectContaining({ refId: 'fake' }) })
+        );
+        expect(api.getRefs().fake.versions).toBeUndefined();
+
+        pending['metadata.json'].resolve(jsonResponse({ versions: { '1.0.0': fake.url } }));
+        await checked;
+        expect(api.getRefs().fake).toEqual(
+          expect.objectContaining({
+            type: 'lazy',
+            versions: { '1.0.0': fake.url },
+            index: expect.objectContaining({ 'a--1': expect.anything() }),
+          })
+        );
+      });
+
+      it('waits for stories.json when index.json fails', async () => {
+        const store = createMockStore({ filters: {}, refs: { fake } } as any);
+        const { api } = initRefs({ provider, store } as any, { runCheck: false });
+        const pending = setupPendingResponses();
+
+        const checked = api.checkRef(fake);
+        pending['metadata.json'].resolve(jsonResponse({ versions: { '1.0.0': fake.url } }));
+        pending['index.json'].resolve({ ok: false, status: 404 } as Response);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(store.setState).not.toHaveBeenCalled();
+
+        pending['stories.json'].resolve(
+          jsonResponse({
+            v: 3,
+            stories: { 'a--1': { id: 'a--1', title: 'A', name: '1', importPath: './a.ts' } },
+          })
+        );
+        await checked;
+        expect(api.getRefs().fake).toEqual(
+          expect.objectContaining({
+            type: 'lazy',
+            versions: { '1.0.0': fake.url },
+            index: expect.objectContaining({ 'a--1': expect.objectContaining({ refId: 'fake' }) }),
+          })
+        );
+      });
+
+      it('keeps the versions set on the ref when metadata.json has other versions', async () => {
+        const configured = { ...fake, versions: { '2.0.0': fake.url } };
+        const store = createMockStore({ filters: {}, refs: { fake: configured } } as any);
+        const { api } = initRefs({ provider, store } as any, { runCheck: false });
+        const pending = setupPendingResponses();
+
+        const checked = api.checkRef(configured);
+        pending['index.json'].resolve(jsonResponse(index));
+        pending['metadata.json'].resolve(jsonResponse({ versions: { '1.0.0': fake.url } }));
+        await checked;
+
+        expect(api.getRefs().fake.versions).toEqual({ '2.0.0': fake.url });
+      });
+
+      it('does not add the metadata of a ref that failed to load', async () => {
+        const store = createMockStore({ filters: {}, refs: { fake } } as any);
+        const { api } = initRefs({ provider, store } as any, { runCheck: false });
+        const pending = setupPendingResponses();
+
+        const checked = api.checkRef(fake);
+        pending['metadata.json'].resolve(jsonResponse({ versions: { '1.0.0': fake.url } }));
+        pending['index.json'].resolve({ ok: false, status: 404 } as Response);
+        pending['stories.json'].resolve({ ok: false, status: 404 } as Response);
+        await checked;
+
+        expect(store.setState).toHaveBeenCalledTimes(1);
+        expect(api.getRefs().fake.indexError).toBeDefined();
+        expect(api.getRefs().fake.versions).toBeUndefined();
+      });
+
+      it('checks all refs at once on initialization', () => {
+        const refs: API_Refs = {
+          a: { id: 'a', url: 'https://a.example.com', title: 'A' } as API_Refs[string],
+          b: { id: 'b', url: 'https://b.example.com', title: 'B' } as API_Refs[string],
+        };
+        vi.stubGlobal('REFS', refs);
+        fetchMock.mockClear();
+        // No ref answers.
+        fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+
+        initRefs({ provider, store: createMockStore({ filters: {}, refs } as any) } as any);
+
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+          'https://a.example.com/index.json',
+          'https://a.example.com/stories.json',
+          'https://a.example.com/metadata.json',
+          'https://b.example.com/index.json',
+          'https://b.example.com/stories.json',
+          'https://b.example.com/metadata.json',
+        ]);
+      });
     });
 
     describe('v3 compatibility', () => {

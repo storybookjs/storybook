@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { ESLint } from 'eslint';
 
 it('inherits the built legacy csf rules and adds the strict rules', async () => {
+  // ESLint loads the built plugin from dist/index.js, so compile eslint-plugin before running this test.
   const options = {
     cwd: resolve(import.meta.dirname, '..'),
     useEslintrc: false,

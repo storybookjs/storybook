@@ -38,6 +38,8 @@ const SCRIPT_BLOCK = /(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/scrip
 const REWRITTEN_KINDS: FileKind[] = ['main', 'preview', 'manager', 'config', 'story'];
 // Story files in any extension, found from the project directory rather than the `stories` globs.
 const STORY_FILES = '**/*.stories.{svelte,mdx,js,jsx,ts,tsx,mjs,cjs,mts,cts}';
+// A directory that holds one of these belongs to a Storybook project of its own.
+const PROJECT_CONFIG_DIRS = ['**/.storybook', '**/.rnstorybook'];
 const NOT_SOURCE = ['**/node_modules/**', '**/dist/**', '**/storybook-static/**', '**/.git/**'];
 
 export interface AddonSvelteCsfToCoreResult {
@@ -281,20 +283,36 @@ const fileList = (paths: string[], notes: Record<string, string> = {}) =>
 // A project can keep story files outside the `stories` globs: excluded by a negated pattern, or left
 // behind after a folder moved. Storybook never loads them, so the fix never sees them either, but
 // they import the addon, which the upgrade removes. The prompt has to name them, or the user is told
-// to fix files by hand without being told which ones. The scan stays in the project that holds the
-// config directory, so a monorepo does not report the stories of its sibling packages.
+// to fix files by hand without being told which ones. The scan covers the package that holds the
+// config directory and leaves out nested projects that keep their own config directory, because
+// each project's own run of the fix migrates the stories of that project.
 const findUnconfiguredStoryFiles = async (
   files: { read: (path: string) => Promise<string> },
   configured: Set<string>,
   framework: string,
-  projectDir: string
+  projectDir: string,
+  configDir: string | undefined
 ) => {
   // eslint-disable-next-line depend/ban-dependencies
   const { globby } = await import('globby');
+  // The project directories of other Storybook projects below the scanned one. Their own run of
+  // this fix sees their stories, so naming them here would tell the user to migrate files twice.
+  const otherProjectDirs = (
+    await globby(PROJECT_CONFIG_DIRS, {
+      cwd: projectDir,
+      absolute: true,
+      onlyFiles: false,
+      onlyDirectories: true,
+      ignore: NOT_SOURCE,
+    })
+  )
+    .filter((dir) => !configDir || resolve(dir) !== resolve(configDir))
+    .map((dir) => resolve(dir, '..'))
+    .filter((dir) => resolve(dir) !== resolve(projectDir));
   const paths = await globby(STORY_FILES, {
     cwd: projectDir,
     absolute: true,
-    ignore: NOT_SOURCE,
+    ignore: [...NOT_SOURCE, ...otherProjectDirs.map((dir) => `${relative(projectDir, dir)}/**`)],
   });
   const unconfigured: string[] = [];
   for (const path of paths) {
@@ -386,7 +404,8 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
         files,
         new Set([...importFiles, ...legacyStoryFiles].map((path) => resolve(path))),
         framework,
-        configDir ? resolve(configDir, '..') : getProjectRoot()
+        packageManager.primaryPackageJson.operationDir,
+        configDir
       ),
     };
   },

@@ -248,7 +248,10 @@ function startBrowserProcess(browser: string | undefined, url: string, args: str
     wait: false,
     url: true,
   };
-  openSafely(url, options).catch(() => {}); // Prevent `unhandledRejection` error.
+  openSafely(url, options).catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.warn(`Could not open ${url} in a browser: ${message}`);
+  });
   return true;
 }
 

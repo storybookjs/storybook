@@ -215,8 +215,9 @@ function formatPropsSection(
   options: { title?: string; typeName?: string } = {}
 ): string[] {
   const propEntries = parsedDocgen ? Object.entries(parsedDocgen.props) : [];
+  const hiddenProps = parsedDocgen?.hiddenProps ?? [];
 
-  if (propEntries.length === 0) {
+  if (propEntries.length === 0 && hiddenProps.length === 0) {
     return [];
   }
 
@@ -260,6 +261,12 @@ function formatPropsSection(
   }
 
   parts.push('}');
+  // The props that are not listed, as the types that declare them and where to read those.
+  for (const { fileName, types } of hiddenProps) {
+    for (const { name = '{ ... }', count } of types) {
+      parts.push(`& ${name} // ${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`);
+    }
+  }
   parts.push('```');
   parts.push('');
 

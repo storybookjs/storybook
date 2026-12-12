@@ -904,6 +904,56 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
     });
 
+    const members = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+
+    it.each([
+      ['nothing when no props are hidden', 'Small', []],
+      ['the type that declares them', 'Large', ['index: Large 32']],
+      ['only the props the component takes', "Omit<Large, 'large0'>", ['index: Large 31']],
+      [
+        'every type of a file, the largest first and then by name',
+        'Tiny & Small & Large',
+        ['index: Large 32, Small 2, Tiny 2'],
+      ],
+      ['every file, by name', 'Other & Large', ['index: Large 32', 'other: Other 31']],
+      ['an inline type without a name', 'Parameters<typeof inline>[0]', ['index: undefined 31']],
+    ])('records of hidden props %s', async (_, propsType, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/hidden-library/index.d.ts': dedent`
+            export interface Tiny { ${members('tiny', 2)} }
+            export interface Small { ${members('small', 2)} }
+            export interface Large { ${members('large', 32)} }
+            export declare const inline: (props: { ${members('inline', 31)} }) => null;
+            export type { Other } from './other';
+          `,
+          'node_modules/hidden-library/other.d.ts': `export interface Other { ${members('other', 31)} }`,
+          'hidden/Component.tsx': dedent`
+            import type { Large, Other, Small, Tiny, inline } from 'hidden-library';
+            export const Component = (props: ${propsType} & { own?: string }) => <div />;
+          `,
+          'hidden/Component.stories.tsx': dedent`
+            import { Component } from './Component';
+            export default { component: Component };
+            export const Primary = {};
+          `,
+        },
+        'hidden/Component.stories.tsx'
+      );
+      const meta = entry.component?.reactComponentMeta;
+      const hidden = (meta?.hiddenProps ?? []).map(
+        ({ fileName, types }) =>
+          `${fileName.split('/').at(-1)?.replace('.d.ts', '')}: ` +
+          types.map(({ name, count }) => `${name} ${count}`).join(', ')
+      );
+
+      expect(hidden).toEqual(expected);
+      expect(Object.keys(meta?.props ?? {})).toEqual(
+        expected.length > 0 ? ['own'] : ['small0', 'small1', 'own']
+      );
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',

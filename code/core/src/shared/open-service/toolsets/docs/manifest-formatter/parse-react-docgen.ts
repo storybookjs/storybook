@@ -18,6 +18,8 @@ export type ParsedDocgen = {
       required?: boolean;
     }
   >;
+  /** Props the docgen engine left out of `props`: the file that declares them, and the types in it. */
+  hiddenProps?: { fileName: string; types: { name?: string; count: number }[] }[];
 };
 
 /** Structural subset of react-docgen's `tsType` / `type` prop descriptor field. */
@@ -82,7 +84,7 @@ const docgenTypeString = (propType?: {
 
 // Storybook's `reactComponentMeta` payload is not the same full schema as
 // `react-docgen-typescript`'s `ComponentDoc`, but `props` has the same type shape.
-type ComponentDocLike = Pick<ComponentDoc, 'props' | 'tags'>;
+type ComponentDocLike = Pick<ComponentDoc, 'props' | 'tags'> & Pick<ParsedDocgen, 'hiddenProps'>;
 
 // Serialize a react-docgen tsType into a TypeScript-like string when raw is not available
 function serializeTsType(tsType: PropDescriptor['tsType']): string | undefined {
@@ -198,6 +200,10 @@ const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => 
 
   if (Object.keys(tags).length > 0) {
     parsedDocgen.tags = tags;
+  }
+  const { hiddenProps } = componentDoc;
+  if (Array.isArray(hiddenProps) && hiddenProps.every((hidden) => Array.isArray(hidden?.types))) {
+    parsedDocgen.hiddenProps = hiddenProps;
   }
 
   return parsedDocgen;

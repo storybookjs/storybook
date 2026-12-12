@@ -115,7 +115,7 @@ describe('buildDocgenPayload', () => {
       name: 'ButtonComponent',
       path: entry.importPath,
       renderer: 'angular',
-      apiDescription: expect.stringContaining('export type ButtonComponentInputs = {'),
+      apiDescription: expect.stringContaining('export interface ButtonComponentInputs {'),
     });
     expect(payload?.argTypes?.label).toMatchObject({
       name: 'label',
@@ -297,7 +297,7 @@ describe('buildDocgenPayload', () => {
         '## Inputs',
         '',
         '```',
-        'export type ColorPickerComponentInputs = {',
+        'export interface ColorPickerComponentInputs {',
         '  /**',
         '   * The currently selected colour',
         '   *',
@@ -311,7 +311,7 @@ describe('buildDocgenPayload', () => {
         '## Outputs',
         '',
         '```',
-        'export type ColorPickerComponentOutputs = {',
+        'export interface ColorPickerComponentOutputs {',
         '  colorChange: (e: string) => void;',
         '}',
         '```',

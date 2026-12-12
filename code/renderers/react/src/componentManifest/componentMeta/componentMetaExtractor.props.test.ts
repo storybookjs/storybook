@@ -840,6 +840,11 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta).toMatchObject({
         props: { variant: { required: true }, label: { required: true } },
       });
+      expect(
+        entry.component?.reactComponentMeta?.hiddenProps?.flatMap((group) =>
+          group.types.map((type) => type.name)
+        )
+      ).toContain('ButtonHTMLAttributes<HTMLButtonElement>');
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('onClick');
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });

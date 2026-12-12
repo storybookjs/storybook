@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type CardHeaderProps = {
+export interface CardHeaderProps {
   /** Heading text rendered above the card body. */
   heading: string;
   /**
@@ -16,7 +16,7 @@ export type CardHeaderProps = {
 ## Events
 
 ```
-export type CardHeaderEvents = {
+export interface CardHeaderEvents {
   /** Fired when the header is dismissed. */
   dismiss: [];
 }

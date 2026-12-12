@@ -34,6 +34,7 @@ import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-m
 // ---------------------------------------------------------------------------
 
 export interface PropItemType {
+  typeParameter?: string;
   name: string;
   raw?: string;
   value?: { value: string }[];
@@ -372,6 +373,22 @@ export function metaComponentMatchesRef(
   return false;
 }
 
+type ComponentProps = Pick<ResolvedComponentTarget, 'propsType' | 'typeParams'>;
+
+function componentProps(propsType: ts.Type, signature: ts.Signature): ComponentProps {
+  const typeParams = signature
+    .getTypeParameters()
+    ?.map((param) =>
+      param
+        .getSymbol()
+        ?.getDeclarations()?.[0]
+        ?.getText()
+        .replace(/^const\s+/, '')
+    )
+    .join(', ');
+  return { propsType, typeParams };
+}
+
 /**
  * Resolves the selected component symbol and props type by finding JSX usage of the target
  * component in a story file.
@@ -409,7 +426,7 @@ export function resolvePropsFromStoryFile(
 
   function extractPropsFromJsx(
     node: ts.JsxSelfClosingElement | ts.JsxOpeningElement
-  ): ts.Type | undefined {
+  ): ComponentProps | undefined {
     const sig = checker.getResolvedSignature(node);
     if (!sig) {
       return undefined;
@@ -417,7 +434,7 @@ export function resolvePropsFromStoryFile(
     const params = sig.getParameters();
     if (params.length === 0) {
       // Component with no props
-      return typescript.getEmptyObjectType(checker);
+      return { propsType: typescript.getEmptyObjectType(checker) };
     }
     const inferred = checker.getTypeOfSymbolAtLocation(params[0], node);
 
@@ -431,7 +448,9 @@ export function resolvePropsFromStoryFile(
     ].filter((candidate) => sig.declaration && candidate.declaration === sig.declaration);
     const [ownParam] = own.length === 1 ? own[0].getParameters() : [];
     const declared = ownParam && checker.getTypeOfSymbolAtLocation(ownParam, node);
-    return declared && isEqual(propNames(declared), propNames(inferred)) ? declared : inferred;
+    return declared && isEqual(propNames(declared), propNames(inferred))
+      ? componentProps(declared, own[0])
+      : { propsType: inferred };
   }
 
   function visit(node: ts.Node) {
@@ -447,15 +466,15 @@ export function resolvePropsFromStoryFile(
         if (typescript.isPropertyAccessExpression(tagName) && tagName.name.text === memberAccess) {
           const leftSym = checker.getSymbolAtLocation(tagName.expression);
           if (leftSym && importSymbol && leftSym === importSymbol) {
-            const propsType = extractPropsFromJsx(node);
-            if (propsType) {
+            const props = extractPropsFromJsx(node);
+            if (props) {
               const memberSymbol =
                 checker.getSymbolAtLocation(tagName.name) ??
                 checker.getTypeAtLocation(tagName.expression).getProperty(tagName.name.text) ??
                 resolveComponentSymbolFromNode(typescript, checker, tagName);
               result = {
                 componentRef,
-                propsType,
+                ...props,
                 symbol: memberSymbol
                   ? resolveComponentSymbol(typescript, checker, memberSymbol, tagName.name)
                   : resolveAliasedSymbol(typescript, checker, importSymbol),
@@ -469,11 +488,11 @@ export function resolvePropsFromStoryFile(
         if (typescript.isIdentifier(tagName)) {
           const sym = checker.getSymbolAtLocation(tagName);
           if (sym && importSymbol && sym === importSymbol) {
-            const propsType = extractPropsFromJsx(node);
-            if (propsType) {
+            const props = extractPropsFromJsx(node);
+            if (props) {
               result = {
                 componentRef,
-                propsType,
+                ...props,
                 symbol: resolveAliasedSymbol(typescript, checker, sym),
               };
               return;
@@ -504,7 +523,7 @@ export function resolvePropsFromComponentType(
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
   componentType: ts.Type
-): ts.Type | undefined {
+): ComponentProps | undefined {
   // Try call signatures first (functional components — the common case)
   const callSigs = componentType.getCallSignatures();
   if (callSigs.length > 0) {
@@ -512,11 +531,11 @@ export function resolvePropsFromComponentType(
     if (sig.parameters.length === 0) {
       // No-props component (e.g., () => <div />)
       // Return void as a sentinel — serializeComponentDocs will serialize as empty props {}
-      return checker.getVoidType();
+      return { propsType: checker.getVoidType() };
     }
     const propsType = checker.getTypeOfSymbol(sig.parameters[0]);
     if (!(propsType.flags & typescript.TypeFlags.Any)) {
-      return propsType;
+      return componentProps(propsType, sig);
     }
   }
 
@@ -530,7 +549,7 @@ export function resolvePropsFromComponentType(
     if (propsSym) {
       const propsType = checker.getTypeOfSymbol(propsSym);
       if (!(propsType.flags & typescript.TypeFlags.Any)) {
-        return propsType;
+        return componentProps(propsType, sig);
       }
     }
   }
@@ -600,15 +619,15 @@ export function resolvePropsFromComponentExport(
     }
   }
 
-  const propsType = resolvePropsFromComponentType(typescript, checker, componentType);
+  const props = resolvePropsFromComponentType(typescript, checker, componentType);
   const contextNode = exportSymbol ? getSymbolContextNode(exportSymbol) : undefined;
-  if (!propsType || !exportSymbol || !contextNode) {
+  if (!props || !exportSymbol || !contextNode) {
     return undefined;
   }
 
   return {
     componentRef,
-    propsType,
+    ...props,
     symbol: resolveComponentSymbol(typescript, checker, exportSymbol, contextNode),
   };
 }
@@ -878,7 +897,7 @@ function serializeType(
 
   const constraint = type.getConstraint?.();
   if (constraint && constraint !== type) {
-    return serializeType(
+    const constrained = serializeType(
       typescript,
       checker,
       constraint,
@@ -887,6 +906,9 @@ function serializeType(
       undefined,
       offerNull
     );
+    return type.flags & typescript.TypeFlags.TypeParameter
+      ? { ...constrained, typeParameter: checker.typeToString(type) }
+      : constrained;
   }
 
   return serializeLeaf(typescript, checker, type, depth);
@@ -1515,6 +1537,8 @@ function getBulkSourceExclusions(
   ownPackage: string | undefined,
   propsType: ts.Type
 ) {
+  const direct = propsType.getSymbol();
+  const alias = propsType.aliasSymbol;
   const bulkCandidates = properties.flatMap((prop) => {
     const source = getBulkSourceFile(prop, ownPackage);
     if (!source) {
@@ -1525,7 +1549,7 @@ function getBulkSourceExclusions(
     // identifies that interface: two packages can each declare one with the same name.
     const parent = getParentDeclaration(typescript, prop);
     const symbol = parent && checker.getSymbolAtLocation(parent.name);
-    if (!symbol || symbol === propsType.getSymbol() || symbol === propsType.aliasSymbol) {
+    if (!symbol || symbol === direct || symbol === alias) {
       return [];
     }
     return [{ prop, source, parent: symbol }];
@@ -1701,14 +1725,20 @@ export function serializeComponentDoc(
   allProperties = orderByDeclaration(allProperties);
   const hidden = getBulkSourceExclusions(typescript, checker, allProperties, ownPackage, propsType);
   const excluded = new Set(hidden.map(({ prop }) => prop.getName()));
+  const bases =
+    hidden.length && propsType.isClassOrInterface() ? checker.getBaseTypes(propsType) : [];
+  const parentName = (parent: ts.Symbol) => {
+    const base = bases.find((type) => type.getSymbol() === parent);
+    return base ? checker.typeToString(base) : parent.getName();
+  };
   // Sorted, because the two TypeScript APIs meet the props in a different order.
   const hiddenProps = Array.from(
     groupByToMap(hidden, ({ source }) => source),
     ([fileName, inFile]) => ({
       fileName,
       types: Array.from(
-        groupByToMap(inFile, ({ parent }) => parent.getName()),
-        ([name, { length: count }]) => ({ name, count })
+        groupByToMap(inFile, ({ parent }) => parent),
+        ([parent, { length: count }]) => ({ name: parentName(parent), count })
       ).toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     })
   ).toSorted((a, b) => a.fileName.localeCompare(b.fileName));
@@ -1782,6 +1812,7 @@ export function serializeComponentDoc(
     exportName,
     filePath,
     props,
+    ...(resolvedComponent.typeParams && { typeParams: resolvedComponent.typeParams }),
     ...(hiddenProps.length > 0 && { hiddenProps }),
   };
 }

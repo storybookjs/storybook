@@ -370,7 +370,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       expect(result).toContain('## Subcomponents');
       expect(result).toContain('### ComboBoxItem');
       expect(result).toContain('#### Props');
-      expect(result).toContain('export type ComboBoxItemProps = {');
+      expect(result).toContain('export interface ComboBoxItemProps {');
       expect(result.indexOf('## Subcomponents')).toBeLessThan(result.indexOf('## Stories'));
     });
 
@@ -609,7 +609,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           variant: string;
         }
         \`\`\`
@@ -838,7 +838,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           size: string;
         }
         \`\`\`
@@ -920,7 +920,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: union = primary;
           /** Whether the button is disabled */
@@ -979,7 +979,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: "primary" | "secondary" = primary;
           /** Whether the button is disabled */
@@ -1030,7 +1030,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: "primary" | "secondary" = "primary";
           /** Click handler */
@@ -1041,10 +1041,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
     });
 
     it.each([
-      [
-        'after the props it lists',
-        { label: { name: 'label', type: { name: 'string' }, required: true } },
-      ],
+      ['with own props', { label: { name: 'label', type: { name: 'string' }, required: true } }],
       ['when it lists no props', {}],
     ])('should say where hidden props are declared, %s', (_, props) => {
       const result = formatComponentManifest({
@@ -1060,19 +1057,40 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
                 { name: 'ModalCommonProps', count: 1 },
               ],
             },
-            { fileName: 'node_modules/library/index.d.ts', types: [{ count: 31 }] },
           ],
         },
       });
 
       expect(result).toContain(
         [
-          'export type Props = {',
+          'export interface Props extends',
+          '  ModalProps, // node_modules/antd/es/modal/interface.d.ts (41 props)',
+          '  ModalCommonProps // node_modules/antd/es/modal/interface.d.ts (1 prop)',
+          '{',
           ...Object.keys(props).map((name) => `  ${name}: string;`),
           '}',
-          '& ModalProps // node_modules/antd/es/modal/interface.d.ts (41 props)',
-          '& ModalCommonProps // node_modules/antd/es/modal/interface.d.ts (1 prop)',
-          '& { ... } // node_modules/library/index.d.ts (31 props)',
+        ].join('\n')
+      );
+    });
+
+    it('prints the type parameter while Controls use its constraint', () => {
+      const result = formatComponentManifest({
+        id: 'select',
+        name: 'Select',
+        reactComponentMeta: {
+          typeParams: 'T extends string = string',
+          props: {
+            value: { type: { name: 'string', typeParameter: 'T' }, required: true },
+            options: { type: { name: 'T[]' }, required: true },
+          },
+        },
+      });
+      expect(result).toContain(
+        [
+          'export interface Props<T extends string = string> {',
+          '  value: T;',
+          '  options: T[];',
+          '}',
         ].join('\n')
       );
     });
@@ -1283,7 +1301,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
 				## Props
 
 				\`\`\`
-				export type Props = {
+				export interface Props {
 				  variant: union;
 				  size: union;
 				}
@@ -1320,7 +1338,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant: union;
           /** The size of the button */
@@ -1394,7 +1412,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       ## Props
 
       \`\`\`
-      export type Props = {
+      export interface Props {
         /** The button variant */
         variant?: string = primary;
         disabled: bool;
@@ -1409,7 +1427,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       '## Inputs',
       '',
       '```',
-      'export type ColorPickerComponentInputs = {',
+      'export interface ColorPickerComponentInputs {',
       '  /**',
       '   * The currently selected colour',
       '   *',
@@ -1422,7 +1440,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       '## Outputs',
       '',
       '```',
-      'export type ColorPickerComponentOutputs = {',
+      'export interface ColorPickerComponentOutputs {',
       '  colorChange: (e: string) => void;',
       '}',
       '```',
@@ -1444,7 +1462,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Inputs
 
         \`\`\`
-        export type ColorPickerComponentInputs = {
+        export interface ColorPickerComponentInputs {
           /**
            * The currently selected colour
            *
@@ -1457,7 +1475,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Outputs
 
         \`\`\`
-        export type ColorPickerComponentOutputs = {
+        export interface ColorPickerComponentOutputs {
           colorChange: (e: string) => void;
         }
         \`\`\`"
@@ -1541,7 +1559,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         #### Inputs
 
         \`\`\`
-        export type ColorPickerComponentInputs = {
+        export interface ColorPickerComponentInputs {
           /**
            * The currently selected colour
            *
@@ -1554,7 +1572,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         #### Outputs
 
         \`\`\`
-        export type ColorPickerComponentOutputs = {
+        export interface ColorPickerComponentOutputs {
           colorChange: (e: string) => void;
         }
         \`\`\`"

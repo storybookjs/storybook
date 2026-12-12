@@ -129,6 +129,27 @@ describe('prop extraction via story JSX', () => {
     expect(Object.fromEntries(documented)).toEqual(props);
   });
 
+  it.each(['<Select value="a" options={[]} />', 'null'])(
+    'documents constrained parameters with %s',
+    async (jsx) => {
+      const entry = await extractFromStory(
+        {
+          'params/Select.tsx':
+            'export function Select<T extends string = string>(props: {value:T; options:T[]}) {return null;}',
+          'params/Select.stories.tsx': `import {Select} from './Select'; export default {component: Select}; export const Basic = () => ${jsx};`,
+        },
+        'params/Select.stories.tsx'
+      );
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        typeParams: 'T extends string = string',
+        props: {
+          value: { type: { name: 'string', typeParameter: 'T' } },
+          options: { type: { name: 'T[]' } },
+        },
+      });
+    }
+  );
+
   it('generic component whose story infers its type arguments keeps its docs', async () => {
     const entry = await extractFromStory(
       {

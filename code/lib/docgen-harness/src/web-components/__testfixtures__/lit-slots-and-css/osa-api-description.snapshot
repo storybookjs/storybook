@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type LitSlotsAndCssAttributes = {
+export interface LitSlotsAndCssAttributes {
   /** Heading above the projected content. */
   heading?: string = 'Details';
 }

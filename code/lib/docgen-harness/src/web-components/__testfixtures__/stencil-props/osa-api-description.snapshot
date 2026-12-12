@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type StencilPropsAttributes = {
+export interface StencilPropsAttributes {
   /** Current rating. */
   value?: number = 0;
   /** Maximum number of stars. */
@@ -18,7 +18,7 @@ export type StencilPropsAttributes = {
 ## Properties
 
 ```
-export type StencilPropsProperties = {
+export interface StencilPropsProperties {
   /** Internal hover state. */
   hovered?: number = -1;
 }
@@ -27,7 +27,7 @@ export type StencilPropsProperties = {
 ## Events
 
 ```
-export type StencilPropsEvents = {
+export interface StencilPropsEvents {
   /** Emitted when the rating changes. */
   ratingChange: EventEmitter<number>;
   /** Emitted under a custom event name. */
@@ -38,7 +38,7 @@ export type StencilPropsEvents = {
 ## Methods
 
 ```
-export type StencilPropsMethods = {
+export interface StencilPropsMethods {
   /** Resets the rating to zero. */
   clear(): Promise<void>;
   render(): void;

@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type LitEventsAttributes = {
+export interface LitEventsAttributes {
   /** Current text value. */
   value?: string = 'ready';
 }
@@ -10,7 +10,7 @@ export type LitEventsAttributes = {
 ## Events
 
 ```
-export type LitEventsEvents = {
+export interface LitEventsEvents {
   /** Fired when the value changes. */
   'my-change': CustomEvent<{ value: string }>;
   /** Fired when the panel closes. */
@@ -21,7 +21,7 @@ export type LitEventsEvents = {
 ## Methods
 
 ```
-export type LitEventsMethods = {
+export interface LitEventsMethods {
   emitChange(): void;
   close(): void;
 }

@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type FastAttributesAttributes = {
+export interface FastAttributesAttributes {
   /** Visible label. */
   label?: string = 'Go';
   /** Button size. */
@@ -16,7 +16,7 @@ export type FastAttributesAttributes = {
 ## Properties
 
 ```
-export type FastAttributesProperties = {
+export interface FastAttributesProperties {
   /** Property only, never reflected. */
   items?: string[] = [];
   /** Current click count. */
@@ -27,7 +27,7 @@ export type FastAttributesProperties = {
 ## Events
 
 ```
-export type FastAttributesEvents = {
+export interface FastAttributesEvents {
   /** Emitted after every click with the new count. */
   'fast-count-change': CustomEvent<number>;
 }
@@ -36,7 +36,7 @@ export type FastAttributesEvents = {
 ## Methods
 
 ```
-export type FastAttributesMethods = {
+export interface FastAttributesMethods {
   /** Increments the counter and fires `fast-count-change`. */
   increment(): void;
 }

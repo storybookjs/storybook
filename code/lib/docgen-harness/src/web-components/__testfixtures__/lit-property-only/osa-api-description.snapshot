@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type LitPropertyOnlyAttributes = {
+export interface LitPropertyOnlyAttributes {
   /** Visible label for the list. */
   label?: string = 'Items';
 }
@@ -10,7 +10,7 @@ export type LitPropertyOnlyAttributes = {
 ## Properties
 
 ```
-export type LitPropertyOnlyProperties = {
+export interface LitPropertyOnlyProperties {
   /** Items rendered by the list. */
   items?: Item[] = [];
   /** Rendering options for the list. */

@@ -1,11 +1,11 @@
 ## Props
 
 ```
-export type FileOrTextInputProps = {
+export interface FileOrTextInputProps extends Omit<HTMLInputAttributes, "type"> {
   value?: any; // bind:value={...}
   /** Selected files. */
   files?: FileList; // bind:files={...}
   /** Input type. */
   type?: "email" | "file" | "text";
-} & Omit<HTMLInputAttributes, "type">
+}
 ```

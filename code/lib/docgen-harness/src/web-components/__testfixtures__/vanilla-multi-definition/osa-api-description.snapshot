@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type MultiBetaAttributes = {
+export interface MultiBetaAttributes {
   'beta-label'?: string;
 }
 ```
@@ -9,7 +9,7 @@ export type MultiBetaAttributes = {
 ## Properties
 
 ```
-export type MultiBetaProperties = {
+export interface MultiBetaProperties {
   /** Beta label. */
   betaLabel?: unknown;
 }

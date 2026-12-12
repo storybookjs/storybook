@@ -5,7 +5,7 @@ ID: example-card
 ## Props
 
 ```
-export type CardProps = {
+export interface CardProps {
   /** Body text rendered inside the card. */
   content: string;
   /**
@@ -22,7 +22,7 @@ export type CardProps = {
 Each slot is typed with the props it passes to its content.
 
 ```
-export type CardSlots = {
+export interface CardSlots {
   header: {};
 }
 ```
@@ -34,7 +34,7 @@ export type CardSlots = {
 #### Props
 
 ```
-export type CardHeaderProps = {
+export interface CardHeaderProps {
   /** Heading text rendered above the card body. */
   heading: string;
   /**
@@ -49,7 +49,7 @@ export type CardHeaderProps = {
 #### Events
 
 ```
-export type CardHeaderEvents = {
+export interface CardHeaderEvents {
   /** Fired when the header is dismissed. */
   dismiss: [];
 }

@@ -33,7 +33,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type ButtonProps = {
+      export interface ButtonProps {
         value: string | undefined;
         render?: (() => void) | (() => string);
       }
@@ -61,7 +61,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type ButtonProps = {
+      export interface ButtonProps {
         /**
          * Text on the button.
          * Keep it short.
@@ -95,7 +95,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type AccordionProps = {
+      export interface AccordionProps {
         /** Unique ID of the accordion. */
         id?: string;
       }
@@ -165,7 +165,8 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type ButtonProps = HTMLButtonAttributes
+      export interface ButtonProps extends HTMLButtonAttributes {
+      }
       \`\`\`"
     `);
   });
@@ -186,7 +187,7 @@ describe('buildApiDescription', () => {
       Each slot is typed with the props it passes to its content.
 
       \`\`\`
-      export type ListSlots = {
+      export interface ListSlots {
         default: { item: string; index: number; };
         /** Shown when the list is empty. */
         "empty-state": {};
@@ -200,6 +201,6 @@ describe('buildApiDescription', () => {
       '3d-viewer',
       docgen({ props: [prop({ name: 'model', typeText: 'string' })] })
     );
-    expect(result).toContain('export type Component3dviewerProps = {');
+    expect(result).toContain('export interface Component3dviewerProps {');
   });
 });

@@ -227,7 +227,23 @@ function formatPropsSection(
   parts.push(title);
   parts.push('');
   parts.push('```');
-  parts.push(`export type ${typeName} = {`);
+  const typeParams = parsedDocgen?.typeParams ? `<${parsedDocgen.typeParams}>` : '';
+  const declaration = `export interface ${typeName}${typeParams}`;
+  const parents = hiddenProps.flatMap(({ fileName, types }) =>
+    types.map(({ name, count }) => ({
+      name,
+      source: `${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`,
+    }))
+  );
+  if (parents.length) {
+    parts.push(`${declaration} extends`);
+    for (const [index, { name, source }] of parents.entries()) {
+      parts.push(`  ${name}${index < parents.length - 1 ? ',' : ''} // ${source}`);
+    }
+    parts.push('{');
+  } else {
+    parts.push(`${declaration} {`);
+  }
 
   for (const [propName, propInfo] of propEntries) {
     const type = propInfo.type ?? 'any';
@@ -261,12 +277,6 @@ function formatPropsSection(
   }
 
   parts.push('}');
-  // The props that are not listed, as the types that declare them and where to read those.
-  for (const { fileName, types } of hiddenProps) {
-    for (const { name = '{ ... }', count } of types) {
-      parts.push(`& ${name} // ${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`);
-    }
-  }
   parts.push('```');
   parts.push('');
 

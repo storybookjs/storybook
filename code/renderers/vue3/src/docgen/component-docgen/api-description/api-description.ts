@@ -175,7 +175,7 @@ function section(
     '',
     ...(intro ? [intro, ''] : []),
     '```',
-    `export type ${typeName}${aliasTypeParams} = {`,
+    `export interface ${typeName}${aliasTypeParams} {`,
     ...indent(lines.join('\n')).split('\n'),
     '}',
     '```',

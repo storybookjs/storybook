@@ -150,7 +150,7 @@ function methodsSection(typePrefix: string, methods: ManifestClassMethod[]): str
 }
 
 function typeSection(heading: string, typeName: string, lines: string[]): string {
-  return [`## ${heading}`, '', '```', `export type ${typeName} = {`, ...lines, '}', '```'].join(
+  return [`## ${heading}`, '', '```', `export interface ${typeName} {`, ...lines, '}', '```'].join(
     '\n'
   );
 }

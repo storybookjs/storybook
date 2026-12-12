@@ -103,7 +103,7 @@ it('documents a real `model()` as one two-way input and one Change output', asyn
     "## Inputs
 
     \`\`\`
-    export type ColorPickerComponentInputs = {
+    export interface ColorPickerComponentInputs {
       /**
        * The currently selected colour
        *
@@ -116,7 +116,7 @@ it('documents a real `model()` as one two-way input and one Change output', asyn
     ## Outputs
 
     \`\`\`
-    export type ColorPickerComponentOutputs = {
+    export interface ColorPickerComponentOutputs {
       /** The currently selected colour */
       colorChange: (e: string) => void;
     }

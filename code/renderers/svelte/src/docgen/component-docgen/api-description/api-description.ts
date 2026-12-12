@@ -167,20 +167,16 @@ function section(
   lines: string[],
   { intro, extendsTypes = [] }: { intro?: string; extendsTypes?: string[] } = {}
 ): string[] {
-  const alias = `export type ${typePrefix}${kind}${typeParams ? `<${typeParams}>` : ''} =`;
-  const extendsText = extendsTypes.join(' & ');
+  const params = typeParams ? `<${typeParams}>` : '';
+  const parents = extendsTypes.length ? ` extends ${extendsTypes.join(', ')}` : '';
   return [
     `## ${kind}`,
     '',
     ...(intro ? [intro, ''] : []),
     '```',
-    ...(lines.length
-      ? [
-          `${alias} {`,
-          ...lines.map((line) => `  ${line}`),
-          extendsText ? `} & ${extendsText}` : '}',
-        ]
-      : [`${alias} ${extendsText}`]),
+    `export interface ${typePrefix}${kind}${params}${parents} {`,
+    ...lines.map((line) => `  ${line}`),
+    '}',
     '```',
     '',
   ];

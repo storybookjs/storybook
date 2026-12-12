@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type LitToolkitShapesAttributes = {
+export interface LitToolkitShapesAttributes {
   /** Named alias union. */
   size?: 'small' | 'medium' | 'large' = 'medium';
   /** Inline literal union with a numeric member. */
@@ -26,7 +26,7 @@ export type LitToolkitShapesAttributes = {
 ## Properties
 
 ```
-export type LitToolkitShapesProperties = {
+export interface LitToolkitShapesProperties {
   /** Read-only computed value. */
   readonly computed: string;
   /** Readonly field. */
@@ -41,7 +41,7 @@ export type LitToolkitShapesProperties = {
 ## Events
 
 ```
-export type LitToolkitShapesEvents = {
+export interface LitToolkitShapesEvents {
   /** Fired when the size changes. */
   'toolkit-resize': CustomEvent<{ size: 'small' | 'medium' | 'large' }>;
   /** Native click passthrough. */
@@ -52,7 +52,7 @@ export type LitToolkitShapesEvents = {
 ## Methods
 
 ```
-export type LitToolkitShapesMethods = {
+export interface LitToolkitShapesMethods {
   /** Public method with params. */
   focusItem(index: number, options?: { smooth: boolean }): boolean;
 }

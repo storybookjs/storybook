@@ -30,7 +30,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type PropsBasicTypesProps = {
+      export interface PropsBasicTypesProps {
         /** The main label text. */
         label: string;
         /**
@@ -69,7 +69,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type PropsGenericProps<T> = {
+      export interface PropsGenericProps<T> {
         /** Items rendered in order. */
         items: T[];
         /** Currently selected item. */
@@ -86,7 +86,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       Two-way bindings. Bind each one with the \`v-model\` syntax shown next to it — do not pass the prop and listen to its \`update:\` event separately.
 
       \`\`\`
-      export type VModelInputModels = {
+      export interface VModelInputModels {
         /** The text value controlled via the default v-model. */
         modelValue: string; // v-model="..."
         /** Whether the box is checked, controlled via the named v-model. */
@@ -97,7 +97,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       ## Events
 
       \`\`\`
-      export type VModelInputEvents = {
+      export interface VModelInputEvents {
         "update:checked": [value: boolean | undefined];
         /** Emitted when the text value changes. */
         "update:modelValue": [value: string];
@@ -111,7 +111,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type DefineExposeProps = {
+      export interface DefineExposeProps {
         /** Visible label of the counter button. */
         label: string;
       }
@@ -122,7 +122,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       Available on the component instance through a template ref.
 
       \`\`\`
-      export type DefineExposeExposed = {
+      export interface DefineExposeExposed {
         /** How many times the button has been pressed. */
         count: number;
         reset: () => void;
@@ -136,7 +136,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type DefineSlotsWithPropsProps = {
+      export interface DefineSlotsWithPropsProps {
         /**
          * Visible label of the button.
          *
@@ -157,7 +157,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       Each slot is typed with the props it passes to its content.
 
       \`\`\`
-      export type DefineSlotsWithPropsSlots = {
+      export interface DefineSlotsWithPropsSlots {
         /** Main content, rendered instead of the label. */
         default: any;
         /** Icon rendered before the content. */
@@ -172,7 +172,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type EventsJsdocProps = {
+      export interface EventsJsdocProps {
         /** Visible label. */
         label: string;
       }
@@ -181,7 +181,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       ## Events
 
       \`\`\`
-      export type EventsJsdocEvents = {
+      export interface EventsJsdocEvents {
         /** Emitted when the user cancels editing. */
         cancel: [];
         /** Emitted when the user saves the current value. */
@@ -196,7 +196,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type JsdocTagsProps = {
+      export interface JsdocTagsProps {
         /**
          * Visible label.
          *
@@ -219,7 +219,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       "## Props
 
       \`\`\`
-      export type ExposeEventCollisionProps = {
+      export interface ExposeEventCollisionProps {
         label?: string;
       }
       \`\`\`
@@ -227,7 +227,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       ## Events
 
       \`\`\`
-      export type ExposeEventCollisionEvents = {
+      export interface ExposeEventCollisionEvents {
         focus: [];
         blur: [];
         boarding: [];
@@ -239,7 +239,7 @@ describe('vue3 api description from real vue-component-meta output', () => {
       Available on the component instance through a template ref.
 
       \`\`\`
-      export type ExposeEventCollisionExposed = {
+      export interface ExposeEventCollisionExposed {
         focus: () => void;
         blur: () => void;
         onboarding: () => void;

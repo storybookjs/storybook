@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export type LitBasicAttributesAttributes = {
+export interface LitBasicAttributesAttributes {
   /** Text shown in the component. */
   label?: string = 'Basic label';
   /** Number of items to display. */

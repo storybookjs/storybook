@@ -1,7 +1,7 @@
 ---
 name: qa-plan
 description: Write the QA plan of a Storybook release line for the ecosystem QA sweep, from the PRs merged into next since the last minor, and open it as a PR against qa/plans for a person to review. Use when asked to write or redo a QA plan, or for /qa-plan.
-allowed-tools: Bash, Read, Write, Edit
+allowed-tools: Bash, Read, Write, Edit, Agent
 metadata:
   internal: true
 ---
@@ -11,6 +11,7 @@ metadata:
 A QA plan decides, for every PR of a release window, what the ecosystem QA sweep tests on real projects, what a person has to test by hand, and what needs no QA, and why.
 The scripts collect the window, write the plan file, and check it.
 You decide every row, write the entries, and open the plan PR.
+You write the whole draft yourself, in this one context, and start subagents only in step 6, where verifiers that did not write the draft try to break it.
 A person reviews the plan in one sitting and merges it, and that merge starts the sweep.
 To change a plan that exists, follow `.agents/skills/qa-plan-iterate/SKILL.md` instead.
 
@@ -51,7 +52,7 @@ To know what a run does before and around your steps, read `ecosystem-qa/prompts
   - A probe has no baseline: the run does nothing of it before the upgrade, and the issue says so in its baseline line. Its title starts with `[SB 11 QA probe]:`, so a list of findings shows the mark, unless the grouping model puts the finding into a group led by another finding, which then takes the title of that lead.
   - A probe replays a change's own test in a real toolchain. It finds problems of packaging, of resolution, and of integration with a real project's config, and it does not show how real projects use the changed code. A manual check that reads "in a project on Storybook 11, add a story that ..." becomes a probe.
 - **Fixed checks.** A plan run reports the five gate checks, `upgrade.command`, `upgrade.automigrations`, `upgrade.installed-version`, `upgrade.doctor`, and `core.dev-server`, and its own plan checks, on the repos of its batch. Every other fixed check of `ecosystem-qa/checks.ts` runs only in a static sweep, which a plan cannot start. A decision may give a PR `none` because a fixed check shows it only when that check is one of the five gate checks and a batch of this plan runs a repo that has what the PR changes, or when a static sweep on this version has covered such a repo. The reason names the check and the repo, for example `none: upgrade.automigrations shows it on mealdrop in batch 1`. Without one of the two, the PR needs an entry or another reason.
-- **Step rule.** Steps run in the project after Step 2 and Step 3 of `ecosystem-qa/prompts/upgrade.md`: the upgrade to the plan's version, and then the manual steps of the migration guide that apply to the project, which the agent applies and commits as `qa: apply migration notes`. So a step starts from a project that has those changes already. An entry about a manual step of the guide reads that commit and tests the result, and does not apply the step again. Write them for the repos the entry lists, never as commands of this monorepo (no `yarn task`, no `nx`, no sandbox, no path under `code/`). Use the project's own package manager and `npx storybook`. The dev server runs at `http://localhost:6006`. `check` accepts any URL on `localhost`, so a step that starts a second server on another port may name that port, and it refuses a URL with a scheme and any other host in a title, a repo reason, a step, or an expected outcome. It does not look for a host without a scheme, so never write one: the reviewer has to find it. The expected outcome is something a log, a file, a screenshot, or a snapshot of the page shows.
+- **Step rule.** Steps run in the project after Step 2 and Step 3 of `ecosystem-qa/prompts/upgrade.md`: the upgrade to the plan's version, and then the manual steps of the migration guide that apply to the project, which the agent applies and commits as `qa: apply migration notes`. So a step starts from a project that has those changes already. An entry about a manual step of the guide reads that commit and tests the result, and does not apply the step again. Write them for the repos the entry lists, never as commands of this monorepo (no `yarn task`, no `nx`, no sandbox, no path under `code/`). Use the project's own package manager and `npx storybook`. The dev server runs at `http://localhost:6006`. `check` accepts any URL on `localhost`, so a step that starts a second server on another port may name that port, and it refuses a URL with a scheme and any other host in a title, a repo reason, a step, or an expected outcome. It does not look for a host without a scheme, so never write one: the reviewer has to find it. It also refuses a full version of the plan's line other than the plan's version in `storybook@`, `create-storybook@`, or `@storybook/<name>@`, unless a project starts from it and is upgraded later in the same text, and an absolute path under a folder such as `/tmp`, `/var`, `/Users`, or `~/` in a probe line, a step, or an expected outcome, so write the plan's version and a path relative to the project or a file of the evidence directory. The expected outcome is something a log, a file, a screenshot, or a snapshot of the page shows.
 - **Baseline.** Before the upgrade the agent records the installed version, the number of entries in `index.json` with the first story id and the first docs id, a screenshot of the first story, and any other check it can run cheaply on the old version (step 1 of `ecosystem-qa/prompts/upgrade.md`). An outcome may compare with those, and with nothing else from before the upgrade.
 - **Repo rule.** Give each entry two or three repos of the catalog when that many fit, chosen by their `tags`, each with a reason of one line that says what this repo shows that the other ones do not. When only one repo fits, one is fine, and its reason says what it has. When one change comes as several PRs, one for each framework or builder, give the entry one repo for each of them, even when that makes more than three, and let each reason name the framework it tests. Never pick a repo whose Storybook major is more than one below the plan's line. Search GitHub only when no catalog entry fits, and list a repo found there only after `pin.ts` probed it.
 - **Community packages.** An entry whose repo runs on a community framework, builder, or addon tests nothing when that package has no release for the plan's version. The upgrade then names the package under `Incompatible Packages`, and the run reports every check that needs it as `blocked`, not as a finding. Before you list such a repo, check on npm that the package has a release whose Storybook range includes the plan's version.
@@ -214,6 +215,19 @@ A step in the browser follows these limits, which a real run in the sandbox prov
 - Say "with your Playwright browser tool", so the agent does not write a script of its own.
 - When the entry wants a GIF, ask for frames named `frames/<n>-<name>.png`.
 
+### What the release does
+
+A run tests the code at the end tag on a real project, after the upgrade steps, and never what a PR says.
+So every expected outcome, step, and reason comes from the code at the end tag and from the files of the repo:
+
+- the files a PR changed: `gh pr view <number> --repo storybookjs/storybook --json files --jq '.files[].path'`
+- what else the window did to such a file: `git log --oneline <start tag>..<end tag> -- <path>`, and `git show <commit>` for a commit of that list
+- what the release holds: `git show <end tag>:<path>`, and `git show <end tag>:MIGRATION.md` for the guide, searched for your feature and not read in full
+- what a repo has: its files at the commit the sweep tests, as step 2 says
+
+Do this for every PR you decide and for every PR of the window that touches the same feature, in whatever order they merged.
+The title, the body, and the manual testing section of a PR say where to look and what its author saw on that day.
+
 ## Step 5: Fill a gap with a discovered repo
 
 Only when no catalog entry has the framework, builder, or feature an entry needs, search GitHub for a public repo that has it, for example:
@@ -235,6 +249,44 @@ The repo name is the one `pin.ts` printed, which differs from what you typed aft
 Give it an `id` of lower case letters, digits, and hyphens that is not a catalog id, and a `reason` that names the gap.
 
 ## Step 6: Render and check
+
+When the draft decides every PR and every group, and before the render that you hand over, give the whole draft to verifiers that did not write it.
+Start the agent `plan-verifier` with the Agent tool, one for each fragment of the draft.
+Several calls in one turn run in parallel.
+A verifier knows only its prompt and the files it reads, and cannot ask you, so give each prompt in the form below and add nothing to it.
+
+**1. Cut.** Cut the draft into fragments with a script, each a file `/tmp/qa-plan-<line>/fragments/<id>.json` with the keys of the draft:
+
+- A fragment holds the entries of one feature, or of one area where no feature ties them, with the decision of each PR they list, up to about eight entries. The manual checks and the decisions of no QA that go with no entry make fragments of their own by area, up to about fifteen decisions.
+- A group goes with its row of `groups` into the fragment of its feature, with a line of `groupOf` for each of its PRs, also for the PRs of a group `issue-<number>`, so that the verifier knows which PRs the group holds.
+- A row of `discovered` goes into each fragment whose entries list it.
+- Every entry, every decision, and every group of the draft is in exactly one fragment, and the script stops when one is in none or in two.
+- A fragment holds nothing else: no note of yours, no fact you gathered, and no name of a file you read.
+
+A window of several hundred PRs makes some dozens of fragments, and their number grows with the entries and not with the PRs.
+
+**2. Verify.** Start one `plan-verifier` for each fragment, at most eight in one turn and the next ones when those have returned, with this prompt:
+
+```
+Verify the fragment /tmp/qa-plan-<line>/fragments/<id>.json.
+Plan: Storybook <version>, line <line>, window <start tag> to <end tag>.
+Checkout, read-only, where every command runs: <path of the repository root>
+Skill folder: <path of the folder of this skill>
+
+<what your own instructions say about where you are, what you can reach, and what to trust, word for word>
+```
+
+Never add a fact you gathered, why you decided as you did, or what you think of the fragment: a verifier is worth its run because it starts from the fragment alone.
+It answers with findings, each with the text at fault, the evidence, and a correction, and it changes no file.
+
+**3. Apply.** Read the lines a finding cites, not the whole file, then do one of two things and note it in one line in `/tmp/qa-plan-<line>/findings.md`:
+
+- Correct the draft, through the script that builds it: the clause, the step, the repo, or the decision that the finding names.
+- Reject it, and only with a reason from the code: the file and the line, at the end tag or in a repo, that show the draft is right.
+
+This is one round: no verifier reads the corrected draft.
+A finding that is still open after it is one of the things you were unsure about.
+Then render and check:
 
 ```bash
 node ecosystem-qa/qa-plan.ts render --window /tmp/qa-plan-11.0/window.json --draft /tmp/qa-plan-11.0/draft.json --out /tmp/qa-plan-11.0/11.0.md

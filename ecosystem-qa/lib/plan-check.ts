@@ -361,20 +361,89 @@ const decisionTexts = ({ plan, at }: RuleInput) => [
   ),
 ];
 
+const planTexts = (input: RuleInput) => [
+  ...input.plan.entries.flatMap((entry, index) => {
+    const layout = input.at.entries[index]!;
+    return [
+      { text: entry.title, line: layout.heading },
+      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
+      ...entry.repos.map((repo, n) => ({ text: repo.reason, line: layout.repos[n]! })),
+      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
+      { text: entry.expected, line: layout.expected },
+    ];
+  }),
+  ...decisionTexts(input),
+];
+
 const textStaysOnLocalhost: Rule = (input) =>
-  [
-    ...input.plan.entries.flatMap((entry, index) => {
-      const layout = input.at.entries[index]!;
-      return [
-        { text: entry.title, line: layout.heading },
-        ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
-        ...entry.repos.map((repo, n) => ({ text: repo.reason, line: layout.repos[n]! })),
-        ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
-        { text: entry.expected, line: layout.expected },
-      ];
-    }),
-    ...decisionTexts(input),
-  ].flatMap(({ text, line }) => offLocalhost(text).map((message) => ({ line, message })));
+  planTexts(input).flatMap(({ text, line }) =>
+    offLocalhost(text).map((message) => ({ line, message }))
+  );
+
+// The upgrade commit of the run reads `qa: upgrade storybook to <version>`.
+const VERSION_MENTION =
+  /(?<![\w-])((?:@storybook\/[\w.-]+@|(?:create-)?storybook@)[\^~]?|upgrade storybook to )(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)/gi;
+const UPGRADE = /(?<![\w-])storybook(?:@\S+)?\s+upgrade\b|\bupgrade storybook to\b/i;
+
+const isStartOfUpgrade = (prefix: string, rest: string) =>
+  (prefix.toLowerCase().startsWith('create-storybook@') || /^\s+init\b/.test(rest)) &&
+  UPGRADE.test(rest);
+
+// A version of another line, such as the 10.x a project starts from, is a choice of the step, and so
+// is the version a project is made with before the step upgrades it.
+const versionsAreThePlans: Rule = (input) => {
+  const { version, line: planLine } = input.plan;
+  return planTexts(input).flatMap(({ text, line }) =>
+    [...text.matchAll(VERSION_MENTION)].flatMap(({ 0: mention, 1: prefix, 2: named, index }) => {
+      const [major, minor] = named!.split('.');
+      return `${major}.${minor}` === planLine &&
+        named !== version &&
+        !isStartOfUpgrade(prefix!, text.slice(index + mention.length))
+        ? [
+            {
+              line,
+              message: `\`${mention}\` names ${named}, but the plan tests ${version}: write \`${prefix}${version}\``,
+            },
+          ]
+        : [];
+    })
+  );
+};
+
+// A path such as `/index.json`, `/run/42`, or `/home` is also how a step names a route of an app, so
+// only a path under a folder that a scratch or machine file lands in counts as one of the
+// filesystem, and `/home` only with a user and a file below it.
+const SYSTEM_PATH =
+  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:tmp|var|private|Users|root|etc|usr|dev|proc|sys|Volumes)(?![\w.-])|\/home(?=(?:\/[^\s/`'"),;]+){2}))(?:\/[^\s`'"),;]*)?/gi;
+const URL_WITH_AUTHORITY = /(?<![a-z])[a-z][a-z\d+.-]*:\/\/\S*/gi;
+const NO_CONTENT = new Set(['/dev/null', '/dev/stdout', '/dev/stderr']);
+
+const withoutWebUrls = (text: string) =>
+  text.replace(URL_WITH_AUTHORITY, (url) =>
+    url.toLowerCase().startsWith('file://') ? ` ${url.slice('file://'.length)}` : ' '
+  );
+
+const outsidePaths = (text: string): string[] =>
+  [...withoutWebUrls(text).matchAll(SYSTEM_PATH)]
+    .map(([path]) => path.replace(TRAILING_PUNCTUATION, ''))
+    .filter((path) => !NO_CONTENT.has(path));
+
+// A run reads and writes only in the project and the evidence directory, and the plans name the
+// evidence directory in words, so an absolute path never lies in it.
+const stepsStayInProject: Rule = ({ plan, at }) =>
+  plan.entries.flatMap((entry, index) => {
+    const layout = at.entries[index]!;
+    return [
+      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
+      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
+      { text: entry.expected, line: layout.expected },
+    ].flatMap(({ text, line }) =>
+      outsidePaths(text).map((path) => ({
+        line,
+        message: `\`${path}\` is an absolute path outside the project and the evidence directory: check cannot tell a read from a write, so it refuses the path whatever the step does with it; write a path relative to the project, or a file name in the evidence directory`,
+      }))
+    );
+  });
 
 type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
 
@@ -500,6 +569,7 @@ const RULES: Rule[] = [
   namesAreUnique,
   prsHaveOnePlace,
   versionIsOnLine,
+  versionsAreThePlans,
   reposAreKnown,
   discoveredReposAreListed,
   reposAreCurrent,
@@ -511,6 +581,7 @@ const RULES: Rule[] = [
   groupsAreDecided,
   noPrivateLinks,
   textStaysOnLocalhost,
+  stepsStayInProject,
   manualChecksStayInert,
   matchesWindow,
 ];

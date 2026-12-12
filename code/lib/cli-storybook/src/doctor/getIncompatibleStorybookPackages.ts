@@ -7,6 +7,7 @@ import picocolors from 'picocolors';
 import semver from 'semver';
 
 import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
+import { getRemovedEntries } from './deprecatedPackages.ts';
 
 export type AnalysedPackage = {
   packageName: string;
@@ -108,8 +109,13 @@ export const getIncompatibleStorybookPackages = async (
   if (storybookLikeDeps.length === 0 && !context.skipErrors) {
     throw new Error('No Storybook dependencies found in the package.json');
   }
+  // Removed packages get their own diagnostic; their published peer ranges are not trustworthy.
+  const removedPackages = getRemovedEntries(context.currentStorybookVersion).flatMap(
+    (entry) => entry.deprecations
+  );
   return Promise.all(
     storybookLikeDeps
+      .filter((dep) => !removedPackages.includes(dep))
       .filter((dep) => !storybookCorePackages[dep as keyof typeof storybookCorePackages])
       .map((dep) => checkPackageCompatibility(dep, context))
   );

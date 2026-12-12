@@ -1,16 +1,17 @@
-/* oxlint-disable react-classic/destructuring-assignment */
-import React, { useCallback, useContext } from 'react';
-import type { FC } from 'react';
+import React, { useCallback, useContext, useMemo } from 'react';
+import type { ComponentProps, FC } from 'react';
 
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
-import type { ModuleExport, ModuleExports } from 'storybook/internal/types';
+import type { ModuleExport, ModuleExports, PreparedStory } from 'storybook/internal/types';
 
 import type { Layout, PreviewProps as PurePreviewProps } from '../components';
 import { Preview as PurePreview } from '../components';
+import type { DocsContextProps } from './DocsContext.ts';
 import { DocsContext } from './DocsContext';
 import type { SourceProps } from './Source';
-import { useSourceProps } from './Source';
+import { useServiceSourceProps, useSourceProps } from './Source';
+import type { SourceContextProps } from './SourceContainer.tsx';
 import { SourceContext } from './SourceContainer';
 import type { StoryProps } from './Story';
 import { Story } from './Story';
@@ -63,30 +64,31 @@ type CanvasProps = Pick<PurePreviewProps, 'withToolbar' | 'additionalActions' | 
   story?: Pick<StoryProps, 'inline' | 'height' | 'autoplay' | '__forceInitialArgs' | '__primary'>;
 };
 
-const CanvasImpl: FC<CanvasProps> = (props) => {
-  const docsContext = useContext(DocsContext);
-  const sourceContext = useContext(SourceContext);
-  const { of, source } = props;
-  if ('of' in props && of === undefined) {
-    throw new InvalidBlockOfPropError();
+const CanvasPreview: FC<
+  CanvasProps & {
+    docsContext: DocsContextProps;
+    resolvedStory: PreparedStory;
+    sourceProps: ComponentProps<typeof PurePreview>['withSource'];
   }
-
-  const { story } = useOf(of || 'story', ['story']);
-  const sourceProps = useSourceProps({ ...source, ...(of && { of }) }, docsContext, sourceContext);
-
+> = ({ resolvedStory, docsContext, sourceProps, ...props }) => {
   const layout =
-    props.layout ?? story.parameters.layout ?? story.parameters.docs?.canvas?.layout ?? 'padded';
-  const withToolbar = props.withToolbar ?? story.parameters.docs?.canvas?.withToolbar ?? false;
+    props.layout ??
+    resolvedStory.parameters.layout ??
+    resolvedStory.parameters.docs?.canvas?.layout ??
+    'padded';
+  const withToolbar =
+    props.withToolbar ?? resolvedStory.parameters.docs?.canvas?.withToolbar ?? false;
   const additionalActions =
-    props.additionalActions ?? story.parameters.docs?.canvas?.additionalActions;
-  const sourceState = props.sourceState ?? story.parameters.docs?.canvas?.sourceState ?? 'hidden';
-  const className = props.className ?? story.parameters.docs?.canvas?.className;
+    props.additionalActions ?? resolvedStory.parameters.docs?.canvas?.additionalActions;
+  const sourceState =
+    props.sourceState ?? resolvedStory.parameters.docs?.canvas?.sourceState ?? 'hidden';
+  const className = props.className ?? resolvedStory.parameters.docs?.canvas?.className;
   // By default, stories will be iframed, but most frameworks support inline rendering and override that in a docs entry file
-  const inline = props.story?.inline ?? story.parameters?.docs?.story?.inline ?? false;
+  const inline = props.story?.inline ?? resolvedStory.parameters?.docs?.story?.inline ?? false;
 
   const handleReloadStory = useCallback(() => {
-    docsContext.channel.emit(FORCE_REMOUNT, { storyId: story.id });
-  }, [docsContext.channel, story.id]);
+    docsContext.channel.emit(FORCE_REMOUNT, { storyId: resolvedStory.id });
+  }, [docsContext.channel, resolvedStory.id]);
 
   return (
     <PurePreview
@@ -99,8 +101,73 @@ const CanvasImpl: FC<CanvasProps> = (props) => {
       inline={inline}
       onReloadStory={inline ? handleReloadStory : undefined}
     >
-      <Story of={of || story.moduleExport} meta={props.meta} {...props.story} />
+      <Story of={props.of || resolvedStory.moduleExport} meta={props.meta} {...props.story} />
     </PurePreview>
+  );
+};
+
+const CanvasWithStoryDocsSnippet: FC<
+  CanvasProps & {
+    docsContext: DocsContextProps;
+    sourceContext: SourceContextProps;
+    resolvedStory: PreparedStory;
+  }
+> = ({ resolvedStory, docsContext, sourceContext, ...props }) => {
+  const sourceStory = useMemo(() => {
+    if (props.of) {
+      return resolvedStory;
+    }
+    if (props.source?.of) {
+      return docsContext.resolveOf(props.source.of, ['story']).story;
+    }
+    return resolvedStory;
+  }, [docsContext, props.of, props.source?.of, resolvedStory]);
+  const sourceProps = useServiceSourceProps(
+    { ...props.source, ...(props.of && { of: props.of }) },
+    docsContext,
+    sourceContext,
+    sourceStory
+  );
+  return (
+    <CanvasPreview
+      {...props}
+      docsContext={docsContext}
+      resolvedStory={resolvedStory}
+      sourceProps={sourceProps}
+    />
+  );
+};
+
+const CanvasImpl: FC<CanvasProps> = (props) => {
+  const docsContext = useContext(DocsContext);
+  const sourceContext = useContext(SourceContext);
+  const { of, source } = props;
+  if ('of' in props && of === undefined) {
+    throw new InvalidBlockOfPropError();
+  }
+
+  const { story } = useOf(of || 'story', ['story']);
+
+  if (globalThis.FEATURES?.docgenServer) {
+    return (
+      <CanvasWithStoryDocsSnippet
+        {...props}
+        docsContext={docsContext}
+        sourceContext={sourceContext}
+        resolvedStory={story}
+      />
+    );
+  }
+
+  const sourceProps = useSourceProps({ ...source, ...(of && { of }) }, docsContext, sourceContext);
+
+  return (
+    <CanvasPreview
+      {...props}
+      docsContext={docsContext}
+      resolvedStory={story}
+      sourceProps={sourceProps}
+    />
   );
 };
 

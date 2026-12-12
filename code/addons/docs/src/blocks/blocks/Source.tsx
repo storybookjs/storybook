@@ -205,13 +205,12 @@ export const useSourceProps = (
   };
 };
 
-const SourceWithStoryDocsSnippet: FC<
-  SourceProps & {
-    docsContext: DocsContextProps;
-    sourceContext: SourceContextProps;
-    story: PreparedStory;
-  }
-> = ({ story, docsContext, sourceContext, ...props }) => {
+export const useServiceSourceProps = (
+  props: SourceProps,
+  docsContext: DocsContextProps,
+  sourceContext: SourceContextProps,
+  story: PreparedStory
+): PureSourceProps => {
   // The story context holds the args before and after mapping; the snippet fills those before, as
   // the static snippet reads them. `argsUpdate` only signals when to read it again.
   const [argsUpdate] = useArgs(story, docsContext);
@@ -226,13 +225,17 @@ const SourceWithStoryDocsSnippet: FC<
   const { data } = useServiceStoryLiveSnippet(story, args);
   const serviceSnippet = data?.snippet ?? '';
   const serviceWarning = data?.warning;
-  const sourceProps = useSourceProps(
-    props,
-    docsContext,
-    sourceContext,
-    serviceSnippet,
-    serviceWarning
-  );
+  return useSourceProps(props, docsContext, sourceContext, serviceSnippet, serviceWarning);
+};
+
+const SourceWithStoryDocsSnippet: FC<
+  SourceProps & {
+    docsContext: DocsContextProps;
+    sourceContext: SourceContextProps;
+    story: PreparedStory;
+  }
+> = ({ story, docsContext, sourceContext, ...props }) => {
+  const sourceProps = useServiceSourceProps(props, docsContext, sourceContext, story);
   return <PureSource {...sourceProps} />;
 };
 

@@ -94,7 +94,13 @@ export function extractArgTypesFromComponentMeta(
   const argTypes = extractArgTypes({ __docgenInfo: { ...componentMeta, props } }) ?? undefined;
 
   for (const [name, prop] of Object.entries(componentMeta.props)) {
-    const table = argTypes?.[name]?.table;
+    const argType = argTypes?.[name];
+    // A `className` is written as a string, whatever else its type lets it be (clsx's
+    // `ClassValue`), but for a set of class names to choose from.
+    if (name === 'className' && argType && argType.type?.name !== 'enum') {
+      argType.type = { name: 'string', required: prop.required };
+    }
+    const table = argType?.table;
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
     }

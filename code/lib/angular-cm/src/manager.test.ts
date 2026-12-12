@@ -1,11 +1,11 @@
-import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import ts from 'typescript';
+import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 import { AngularComponentMetaManager } from './manager.ts';
 import type { AngularComponentMetaResult } from './types.ts';
@@ -15,7 +15,7 @@ const normalize = (fileName: string) => fileName.replace(/\\/g, '/');
 const togglePath = normalize(join(fixturesDir, 'toggle.component.ts'));
 
 // One manager for the whole suite: building programs is expensive, and it matches production.
-const manager = new AngularComponentMetaManager(ts);
+const manager = new AngularComponentMetaManager(await loadTestTypeScript());
 
 const scratchDirs: string[] = [];
 afterAll(async () => {
@@ -113,38 +113,6 @@ describe('AngularComponentMetaManager', () => {
 
     expect(result?.entry.name).toBe('AliasedCardComponent');
     expect(inputsOf(result).map((input) => input.name)).toContain('note');
-  });
-
-  it('attaches TypeScript JSDoc info for default-exported components', () => {
-    const namedDefault = manager.extractComponentMeta(
-      normalize(join(fixturesDir, 'default-export.component.ts')),
-      { exportName: 'default' }
-    );
-    const aliasedDefault = manager.extractComponentMeta(
-      normalize(join(fixturesDir, 'aliased-default.component.ts')),
-      { exportName: 'default' }
-    );
-
-    expect(namedDefault?.jsDocInfo).toMatchInlineSnapshot(`
-      {
-        "description": "Default export docs.",
-        "jsDocTags": {
-          "summary": [
-            "Named default summary.",
-          ],
-        },
-      }
-    `);
-    expect(aliasedDefault?.jsDocInfo).toMatchInlineSnapshot(`
-      {
-        "description": "Aliased default docs.",
-        "jsDocTags": {
-          "summary": [
-            "Aliased default summary.",
-          ],
-        },
-      }
-    `);
   });
 
   it('resolves a component behind a star barrel to its defining file', () => {
@@ -278,12 +246,15 @@ describe('AngularComponentMetaManager', () => {
     expect(names).not.toContain('disabled');
   });
 
-  it('picks up a created file through the root-set reparse', async () => {
+  it("picks up a created file through the root-set reparse with 'full'", async () => {
+    const full = new AngularComponentMetaManager(await loadTestTypeScript(), {
+      programRoots: 'full',
+    });
     const componentPath = await makeScratchCopy('sb-acm-created-');
     // Build the project first so the created file is genuinely new to its program.
-    manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
+    full.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
 
-    const project = manager.getProjectForFile(componentPath);
+    const project = full.getProjectForFile(componentPath);
     const extraPath = normalize(join(dirname(componentPath), 'extra.component.ts'));
     expect(project.getSourceFilePaths()).not.toContain(extraPath);
 
@@ -299,11 +270,153 @@ describe('AngularComponentMetaManager', () => {
         '',
       ].join('\n')
     );
-    manager.onFilesChanged([{ filePath: extraPath, type: 'created' }]);
+    full.onFilesChanged([{ filePath: extraPath, type: 'created' }]);
 
     expect(project.getSourceFilePaths()).toContain(extraPath);
-    const result = manager.extractComponentMeta(extraPath, { exportName: 'ExtraComponent' });
+    const result = full.extractComponentMeta(extraPath, { exportName: 'ExtraComponent' });
     expect(inputsOf(result).map((input) => input.name)).toContain('extra');
+    full.dispose();
+  });
+
+  it('picks up an edit made before the file was first extracted, without a change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-first-read-');
+    manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' });
+    const defaultPath = normalize(join(dirname(componentPath), 'default-export.component.ts'));
+
+    await editFile(defaultPath, "heading = ''", "heading = 'Edited'");
+
+    const result = manager.extractComponentMeta(defaultPath, { exportName: 'default' });
+    expect(inputsOf(result).find((input) => input.name === 'heading')?.initializer?.text).toContain(
+      'Edited'
+    );
+  });
+
+  it('resolves an import whose file is created after the first extraction, without a change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-late-import-');
+    const dir = dirname(componentPath);
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
+        files: ['host.component.ts'],
+      })
+    );
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      [
+        "import { Component, Input } from '@angular/core';",
+        "import { LATER } from './later';",
+        '',
+        "@Component({ selector: 'sb-host', template: '' })",
+        'export class HostComponent {',
+        '  @Input() value = LATER;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    const typeOfValue = () =>
+      inputsOf(manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' })).find(
+        (input) => input.name === 'value'
+      )?.type;
+    expect(typeOfValue()).toBe('any');
+
+    const laterPath = normalize(join(dir, 'later.ts'));
+    await writeFile(laterPath, "export const LATER: string = 'later';\n");
+
+    expect(typeOfValue()).toBe('string');
+  });
+
+  it('sees an edit to a type file that only the story imports, without a change event', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-story-import-');
+    const dir = dirname(componentPath);
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: { experimentalDecorators: true, moduleResolution: 'bundler', types: [] },
+        files: ['host.component.ts', 'host.stories.ts'],
+      })
+    );
+    const globals = (type: string) => `export {};\ndeclare global { const TONE: ${type}; }\n`;
+    const globalsPath = normalize(join(dir, 'globals.ts'));
+    await writeFile(globalsPath, globals('string'));
+    const storyPath = normalize(join(dir, 'host.stories.ts'));
+    await writeFile(storyPath, "import './globals';\nexport default {};\n");
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      [
+        "import { Component, Input } from '@angular/core';",
+        '',
+        "@Component({ selector: 'sb-host', template: '' })",
+        'export class HostComponent {',
+        '  @Input() value = TONE;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    const typeOfValue = () =>
+      inputsOf(
+        manager.extractComponentMeta(hostPath, { exportName: 'HostComponent' }, storyPath)
+      ).find((input) => input.name === 'value')?.type;
+    expect(typeOfValue()).toBe('string');
+
+    await writeFile(globalsPath, globals('number'));
+
+    expect(typeOfValue()).toBe('number');
+  });
+
+  it('sees a base class outside the tsconfig deleted, then created again, without change events', async () => {
+    const componentPath = await makeScratchCopy('sb-acm-recreated-');
+    const sharedPath = normalize(join(dirname(componentPath), '..', 'shared', 'base.ts'));
+    await mkdir(dirname(sharedPath));
+    const base = await readFile(join(dirname(componentPath), 'base-toggle.ts'), 'utf8');
+    await writeFile(sharedPath, base);
+    await editFile(componentPath, "'./base-toggle.ts'", "'../shared/base.ts'");
+    const inputNames = () =>
+      inputsOf(manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' })).map(
+        (input) => input.name
+      );
+    expect(inputNames()).toContain('disabled');
+
+    await rm(sharedPath);
+    expect(inputNames()).not.toContain('disabled');
+    await writeFile(sharedPath, base.replace('@Input() disabled', '@Input() muted'));
+
+    expect(inputNames()).toContain('muted');
+  });
+
+  it('sees a base class edit that the project of another tsconfig read first, without change events', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'sb-acm-two-projects-'));
+    scratchDirs.push(scratch);
+    const tsconfig = await readFile(join(fixturesDir, 'tsconfig.json'), 'utf8');
+    const base = await readFile(join(fixturesDir, 'base-toggle.ts'), 'utf8');
+    const toggle = (await readFile(togglePath, 'utf8')).replace(
+      "'./base-toggle.ts'",
+      "'../shared/base.ts'"
+    );
+    await mkdir(join(scratch, 'shared'));
+    await writeFile(join(scratch, 'shared', 'base.ts'), base);
+    const components = [];
+    for (const name of ['a', 'b']) {
+      await mkdir(join(scratch, name));
+      await writeFile(join(scratch, name, 'tsconfig.json'), tsconfig);
+      await writeFile(join(scratch, name, 'toggle.component.ts'), toggle);
+      components.push(normalize(join(scratch, name, 'toggle.component.ts')));
+    }
+    const inputNames = (componentPath: string) =>
+      inputsOf(manager.extractComponentMeta(componentPath, { exportName: 'ToggleComponent' })).map(
+        (input) => input.name
+      );
+    for (const componentPath of components) {
+      expect(inputNames(componentPath)).toContain('disabled');
+    }
+
+    await editFile(join(scratch, 'shared', 'base.ts'), '@Input() disabled', '@Input() muted');
+
+    for (const componentPath of components) {
+      expect(inputNames(componentPath)).toContain('muted');
+    }
   });
 
   it('picks up an on-disk change through ensureFresh without a change event', async () => {
@@ -335,5 +448,57 @@ describe('AngularComponentMetaManager', () => {
     const names = inputsOf(after).map((input) => input.name);
     expect(names).toContain('muted');
     expect(names).not.toContain('disabled');
+  });
+});
+
+describe('AngularComponentMetaManager program', () => {
+  it.each([
+    [undefined, false],
+    ['full' as const, true],
+  ])(
+    'with programRoots %s, holds a component no story imports: %s',
+    async (programRoots, expected) => {
+      const target = new AngularComponentMetaManager(await loadTestTypeScript(), {
+        programRoots,
+      });
+      try {
+        target.extractComponentMeta(togglePath, { exportName: 'ToggleComponent' });
+        const unrelated = normalize(join(fixturesDir, 'default-export.component.ts'));
+
+        expect(target.getProjectForFile(togglePath).hasSourceFile(unrelated)).toBe(expected);
+      } finally {
+        target.dispose();
+      }
+    }
+  );
+});
+
+describe('AngularComponentMetaManager and the preview file', () => {
+  it('sees a global type that only the preview file reaches', async () => {
+    const dir = dirname(await makeScratchCopy('sb-acm-preview-'));
+    const hostPath = normalize(join(dir, 'host.component.ts'));
+    await writeFile(
+      hostPath,
+      "import { Component, Input } from '@angular/core';\n@Component({ selector: 'sb-host', template: '' })\nexport class HostComponent {\n  @Input() tone = defaultTone();\n}\n"
+    );
+    await writeFile(
+      join(dir, 'theme.ts'),
+      'export {};\ndeclare global { function defaultTone(): Date; }\n'
+    );
+    await mkdir(join(dir, '.storybook'));
+    const previewFile = join(dir, '.storybook', 'preview.ts');
+    await writeFile(previewFile, "import '../theme';\nexport default {};\n");
+    const withPreview = new AngularComponentMetaManager(await loadTestTypeScript(), {
+      previewFile,
+    });
+
+    try {
+      const inputs = inputsOf(
+        withPreview.extractComponentMeta(hostPath, { exportName: 'HostComponent' })
+      );
+      expect(inputs.find((input) => input.name === 'tone')?.type).toBe('Date');
+    } finally {
+      withPreview.dispose();
+    }
   });
 });

@@ -18,7 +18,6 @@ import type {
   StoryAnnotations,
   StoryContext,
   StoryContextForEnhancers,
-  StoryContextForRender,
   StoryId,
   StoryIdentifier,
   StoryName,
@@ -33,6 +32,19 @@ export interface WebRenderer extends Renderer {
 export type ModuleExport = any;
 export type ModuleExports = Record<string, ModuleExport>;
 export type ModuleImportFn = (path: Path) => Promise<ModuleExports>;
+/**
+ * Return the module the preview uses for `importPath`, a path as in the story index. `importFn`
+ * imports it from the build. For a story file it rejects for a path the build doesn't have. For the
+ * preview file it gives that file, whatever the path.
+ *
+ * Return the same object for the same module: the store caches by it, and a new object remounts
+ * the story. Cache a fetched module by its path, and a module derived from what `importFn` returns
+ * in a `WeakMap` keyed by that result, which changes after an HMR update.
+ */
+export type ImportModule = (
+  importPath: Path,
+  importFn: ModuleImportFn
+) => ModuleExports | Promise<ModuleExports>;
 
 type MaybePromise<T> = Promise<T> | T;
 export type TeardownRenderToCanvas = () => MaybePromise<void>;
@@ -126,13 +138,20 @@ export type BoundStory<TRenderer extends Renderer = Renderer> = PreparedStory<TR
   storyFn: PartialStoryFn<TRenderer>;
 };
 
+/**
+ * The story context before Storybook hides `argTypes` from render functions, decorators, loaders,
+ * `beforeEach`, `play` and `afterEach`. Framework code such as `renderToCanvas` receives this one.
+ */
+export type StoryContextWithArgTypes<TRenderer extends Renderer = Renderer> =
+  StoryContext<TRenderer> & { argTypes: StrictArgTypes };
+
 // TODO Consolidate this with context for 9.0
 export declare type RenderContext<TRenderer extends Renderer = Renderer> = StoryIdentifier & {
   showMain: () => void;
   showError: (error: { title: string; description: string }) => void;
   showException: (err: Error) => void;
   forceRemount: boolean;
-  storyContext: StoryContextForRender<TRenderer>;
+  storyContext: StoryContextWithArgTypes<TRenderer>;
   storyFn: PartialStoryFn<TRenderer>;
   unboundStoryFn: LegacyStoryFn<TRenderer>;
 };

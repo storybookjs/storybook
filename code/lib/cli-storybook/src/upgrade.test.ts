@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type * as sbcc from 'storybook/internal/common';
 import {
@@ -12,12 +12,27 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
+import {
+  UpgradeStorybookUnknownCurrentVersionError,
+  YarnPnpNotSupportedError,
+} from 'storybook/internal/server-errors';
 
 import { getStorybookData as sourceGetStorybookData } from '../../../core/src/cli/getStorybookData.ts';
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
+import { type Fix, FixStatus } from './automigrate/types.ts';
 import type { UpgradeOptions } from './upgrade.ts';
-import { checkVersionConsistency, getStorybookVersion, withNpmForceFallback } from './upgrade.ts';
-import { collectProjects, generateUpgradeSpecs, isSuccessResult } from './util.ts';
+import {
+  checkVersionConsistency,
+  getStorybookVersion,
+  logUpgradeResults,
+  withNpmForceFallback,
+} from './upgrade.ts';
+import {
+  type CollectProjectsErrorResult,
+  collectProjects,
+  generateUpgradeSpecs,
+  isSuccessResult,
+} from './util.ts';
 
 const findInstallationsMock =
   vi.fn<(arg: string[]) => Promise<sbcc.InstallationMetadata | undefined>>();
@@ -98,9 +113,7 @@ describe.each([
 });
 
 describe('checkVersionConsistency', () => {
-  it('warns about the deprecated @storybook/nextjs package without throwing', () => {
-    // `checkVersionConsistency` stringifies the spawnSync output array and splits on newlines,
-    // so the fake `npm ls` stdout must be a single multi-line string.
+  it("no longer prints deprecation warnings: the doctor's deprecatedPackages table owns them", () => {
     spawnSyncMock.mockReturnValueOnce({
       output: [null, 'my-project@1.0.0 /path/to/project\n├── @storybook/nextjs@11.0.0\n', null],
     });
@@ -108,10 +121,44 @@ describe('checkVersionConsistency', () => {
 
     expect(() => checkVersionConsistency()).not.toThrow();
 
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('@storybook/nextjs'));
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('MIGRATION.md#nextjs-storybooknextjs-is-deprecated')
+    // Deprecations are surfaced once, by the doctor, from its single table; the upgrade path
+    // must not repeat them.
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('deprecated'));
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('MIGRATION.md'));
+  });
+});
+
+describe('logUpgradeResults', () => {
+  it('links only the executed automigrations that have a link', () => {
+    const log = vi.spyOn(logger, 'log').mockImplementation(() => {});
+    const step = vi.spyOn(logger, 'step').mockImplementation(() => {});
+    onTestFinished(() => {
+      log.mockRestore();
+      step.mockRestore();
+    });
+    const fixes = [
+      { id: 'without-link' },
+      { id: 'with-link', link: 'https://storybook.js.org/docs/with-link' },
+    ] as Fix[];
+
+    logUpgradeResults(
+      {
+        '.storybook': {
+          automigrationStatuses: Object.fromEntries(
+            fixes.map((fix) => [fix.id, FixStatus.SUCCEEDED])
+          ),
+          automigrationErrors: {},
+          fileFailures: [],
+        },
+      },
+      fixes.map((fix) => ({ fix, reports: [] })),
+      {}
     );
+
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).toContain('with-link: https://storybook.js.org/docs/with-link');
+    expect(output).not.toContain('without-link');
+    expect(output).not.toContain('undefined');
   });
 });
 
@@ -456,6 +503,69 @@ describe('collectProjects', () => {
     vi.restoreAllMocks();
   });
 
+  const collectProjectWithFiles = async (
+    files: string[],
+    configDir: string,
+    versionInstalled?: string
+  ) => {
+    const projectDir = await mkdtemp(join(tmpdir(), 'sb-upgrade-pnp-'));
+    onTestFinished(() => rm(projectDir, { recursive: true, force: true }));
+    for (const file of files) {
+      await mkdir(dirname(join(projectDir, file)), { recursive: true });
+      await writeFile(join(projectDir, file), '');
+    }
+    vi.mocked(getStorybookData).mockResolvedValue({
+      configDir: join(projectDir, configDir),
+      packageManager: { latestVersion: vi.fn().mockResolvedValue(null) },
+      versionInstalled,
+    } as unknown as Awaited<ReturnType<typeof getStorybookData>>);
+
+    const [result] = await collectProjects(
+      { force: true } as UpgradeOptions,
+      [join(projectDir, configDir)],
+      () => {}
+    );
+    return result;
+  };
+
+  it.each(['.pnp.cjs', '.pnp.js'])(
+    "names Yarn Plug'n'Play and the migration guide when a %s install leaves no installed version",
+    async (loader) => {
+      const result = await collectProjectWithFiles(['yarn.lock', loader], '.storybook');
+
+      const { error } = result as CollectProjectsErrorResult;
+      expect(error).toBeInstanceOf(YarnPnpNotSupportedError);
+      expect(error.message).toContain('`nodeLinker: node-modules`');
+      expect(error.message).toContain('`yarn install`');
+      expect(error.message).toContain('MIGRATION.md#yarn-pnp-support-removed');
+    }
+  );
+
+  it("keeps the unknown version error for pnpm's Plug'n'Play loader", async () => {
+    const result = await collectProjectWithFiles(['pnpm-lock.yaml', '.pnp.cjs'], '.storybook');
+
+    expect((result as CollectProjectsErrorResult).error).toBeInstanceOf(
+      UpgradeStorybookUnknownCurrentVersionError
+    );
+  });
+
+  it('keeps the unknown version error for a project with its own lockfile under a PnP root', async () => {
+    const result = await collectProjectWithFiles(
+      ['yarn.lock', '.pnp.cjs', 'examples/standalone/pnpm-lock.yaml'],
+      'examples/standalone/.storybook'
+    );
+
+    expect((result as CollectProjectsErrorResult).error).toBeInstanceOf(
+      UpgradeStorybookUnknownCurrentVersionError
+    );
+  });
+
+  it('collects a project whose Storybook is installed despite a leftover .pnp.cjs', async () => {
+    const result = await collectProjectWithFiles(['yarn.lock', '.pnp.cjs'], '.storybook', '8.0.0');
+
+    expect(isSuccessResult(result)).toBe(true);
+  });
+
   it('still collects the project (does not throw) when the latest version cannot be fetched', async () => {
     const packageManager = {
       latestVersion: vi.fn().mockResolvedValue(null),
@@ -594,16 +704,19 @@ describe('withNpmForceFallback', () => {
     expect(installDependencies.mock.calls[0]).toEqual([]);
   });
 
-  it('retries npm with --legacy-peer-deps on a peer dependency conflict without --force', async () => {
+  it('installs once more without flags after the --legacy-peer-deps retry, which leaves peer dependencies out', async () => {
     const installDependencies = vi
       .fn()
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockResolvedValue(undefined);
-    const manager = { type: PackageManagerName.NPM } as unknown as JsPackageManager;
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
 
     await withNpmForceFallback(manager, installDependencies);
 
-    expect(installDependencies.mock.calls).toEqual([[], [{ legacyPeerDeps: true }]]);
+    expect(installDependencies.mock.calls).toEqual([[], [{ legacyPeerDeps: true }], []]);
   });
 
   it('retries npm with --force only after the --legacy-peer-deps retry fails', async () => {
@@ -612,7 +725,10 @@ describe('withNpmForceFallback', () => {
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
       .mockResolvedValue(undefined);
-    const manager = { type: PackageManagerName.NPM } as unknown as JsPackageManager;
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
 
     await withNpmForceFallback(manager, installDependencies);
 
@@ -622,6 +738,63 @@ describe('withNpmForceFallback', () => {
       [{ force: true }],
     ]);
   });
+
+  it('retries npm with --force when the install after the --legacy-peer-deps retry fails', async () => {
+    const installDependencies = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('npm error code ERESOLVE'))
+      .mockResolvedValue(undefined);
+    const manager = {
+      type: PackageManagerName.NPM,
+      installDependencies,
+    } as unknown as JsPackageManager;
+
+    await withNpmForceFallback(manager, installDependencies);
+
+    expect(installDependencies.mock.calls).toEqual([
+      [],
+      [{ legacyPeerDeps: true }],
+      [],
+      [{ force: true }],
+    ]);
+  });
+
+  it.each([
+    { install: 'succeeds', forced: 'is not', dedupeCalls: [[], [{ legacyPeerDeps: true }]] },
+    {
+      install: 'fails',
+      forced: 'is',
+      dedupeCalls: [[], [{ legacyPeerDeps: true }], [{ force: true }]],
+    },
+  ])(
+    'installs after a dedupe retried with --legacy-peer-deps; the dedupe $forced forced when that install $install',
+    async ({ install, dedupeCalls }) => {
+      const calls: string[] = [];
+      const dedupeDependencies = vi.fn(async (options?: object) => {
+        calls.push(`dedupe ${JSON.stringify(options ?? {})}`);
+        if (calls.length === 1) {
+          throw new Error('npm error code ERESOLVE');
+        }
+      });
+      const installDependencies = vi.fn(async () => {
+        calls.push('install');
+        if (install === 'fails') {
+          throw new Error('npm error code ERESOLVE');
+        }
+      });
+      const manager = {
+        type: PackageManagerName.NPM,
+        installDependencies,
+      } as unknown as JsPackageManager;
+
+      await withNpmForceFallback(manager, dedupeDependencies);
+
+      expect(dedupeDependencies.mock.calls).toEqual(dedupeCalls);
+      expect(calls.slice(0, 3)).toEqual(['dedupe {}', 'dedupe {"legacyPeerDeps":true}', 'install']);
+    }
+  );
 
   it('rethrows npm failures other than peer dependency conflicts without a second install', async () => {
     const installDependencies = vi.fn().mockRejectedValue(new Error('npm error code EACCES'));

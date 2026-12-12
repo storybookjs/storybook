@@ -14,6 +14,7 @@ import type {
 import type { BuilderOptions } from '@storybook/builder-vite';
 
 import { throttle } from 'es-toolkit/function';
+import { omit } from 'es-toolkit/object';
 import type { Report } from 'storybook/preview-api';
 
 import { STATUS_TYPE_ID_A11Y, STATUS_TYPE_ID_COMPONENT_TEST, storeOptions } from '../constants.ts';
@@ -27,7 +28,19 @@ import type {
   VitestError,
 } from '../types.ts';
 import { errorToErrorLike } from '../utils.ts';
-import { VitestManager } from './vitest-manager.ts';
+import { VitestManager, toModuleId } from './vitest-manager.ts';
+
+// The axe rules that passed or did not apply make up nearly all of a run's a11y results, and the
+// run-end event carries every story's results to each browser on the server channel.
+const trimA11yReport = (report: Report): Report => {
+  if (report.type !== 'a11y' || !report.result) {
+    return report;
+  }
+  return {
+    ...report,
+    result: omit(report.result as Record<string, unknown>, ['passes', 'inapplicable']),
+  };
+};
 
 export type TestManagerOptions = {
   storybookOptions: Options;
@@ -87,7 +100,26 @@ export class TestManager {
 
   public readonly configLoader?: TestManagerOptions['configLoader'];
 
-  public storyIndex: StoryIndex = { v: 5, entries: {} };
+  private _storyIndex: StoryIndex = { v: 5, entries: {} };
+
+  public get storyIndex(): StoryIndex {
+    return this._storyIndex;
+  }
+
+  public set storyIndex(index: StoryIndex) {
+    const previousImportPaths = new Set(
+      Object.values(this._storyIndex.entries).map((entry) => entry.importPath)
+    );
+    this._storyIndex = index;
+    const newImportPaths = new Set(
+      Object.values(index.entries)
+        .map((entry) => entry.importPath)
+        .filter((importPath) => !previousImportPaths.has(importPath))
+    );
+    // Files added to the index may never be reported by Vitest's own watcher (e.g. when they
+    // live outside the Vite root), so make sure Vitest picks them up before the next run
+    this.vitestManager.registerTestFiles([...newImportPaths].map(toModuleId));
+  }
 
   public readonly previewAnnotations: PreviewAnnotation[];
 
@@ -134,7 +166,8 @@ export class TestManager {
 
   async handleTriggerRunEvent(event: TriggerRunEvent) {
     await this.runTestsWithState({
-      storyIds: event.payload.storyIds,
+      // The stories of a run of files are known once Vitest has matched the files
+      storyIds: event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
       triggeredBy: event.payload.triggeredBy,
       configOverride: event.payload.configOverride,
       callback: async () => {
@@ -215,6 +248,15 @@ export class TestManager {
     });
   }
 
+  setRunStories(storyIds: string[], matchedFileCount: number | undefined) {
+    this.componentTestStatusStore.unset(storyIds);
+    this.a11yStatusStore.unset(storyIds);
+    this.store.setState((s) => ({
+      ...s,
+      currentRun: { ...s.currentRun, storyIds, matchedFileCount },
+    }));
+  }
+
   onTestModuleCollected(collectedTestCount: number) {
     this.store.setState((s) => ({
       ...s,
@@ -238,7 +280,11 @@ export class TestManager {
       return;
     }
 
-    this.batchedTestCaseResults.push({ storyId, testResult, reports });
+    this.batchedTestCaseResults.push({
+      storyId,
+      testResult,
+      reports: reports?.map(trimA11yReport),
+    });
     this.throttledFlushTestCaseResults();
   }
 

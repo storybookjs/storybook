@@ -1,11 +1,13 @@
-import storybookPlugin from '../../index.ts';
-
 /*
  * IMPORTANT!
  * This file has been automatically generated,
  * in order to update its content, execute "yarn update-rules" or rebuild this package.
  */
-export default [
+import type { CompatibleFlatConfig } from '../../types/index.ts';
+
+import storybookPlugin from '../../index.ts';
+
+const config: CompatibleFlatConfig[] = [
   {
     name: 'storybook:recommended:setup',
     plugins: {
@@ -28,6 +30,7 @@ export default [
       'storybook/no-redundant-story-name': 'warn',
       'storybook/no-renderer-packages': 'error',
       'storybook/prefer-pascal-case': 'warn',
+      'storybook/static-csf-properties': 'error',
       'storybook/story-exports': 'error',
       'storybook/use-storybook-expect': 'error',
       'storybook/use-storybook-testing-library': 'error',
@@ -41,3 +44,5 @@ export default [
     } as const,
   },
 ];
+
+export default config;

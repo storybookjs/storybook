@@ -1,20 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
-import React, { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  FORCE_REMOUNT,
-  PLAY_FUNCTION_THREW_EXCEPTION,
-  STORY_RENDER_PHASE_CHANGED,
-  STORY_THREW_EXCEPTION,
-  UNHANDLED_ERRORS_WHILE_PLAYING,
-} from 'storybook/internal/core-events';
+import { FORCE_REMOUNT, STORY_THREW_EXCEPTION } from 'storybook/internal/core-events';
 import type { StatusValue } from 'storybook/internal/types';
-
-import { global } from '@storybook/global';
 
 import {
   experimental_useStatusStore,
-  useAddonState,
   useChannel,
   useParameter,
   useStorybookApi,
@@ -26,50 +17,24 @@ import {
   STORYBOOK_ADDON_TEST_CHANNEL,
 } from '../../../../addons/vitest/src/constants.ts';
 import { EVENTS } from '../../instrumenter/EVENTS.ts';
+import { type Call, CallStates, type LogItem, type SyncPayload } from '../../instrumenter/types.ts';
+import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
+import { InteractionsPanel } from './InteractionsPanel.tsx';
 import {
-  type Call,
-  CallStates,
-  type ControlStates,
-  type LogItem,
-  type RenderPhase,
-  type SyncPayload,
-} from '../../instrumenter/types.ts';
-import { ADDON_ID, INTERNAL_RENDER_CALL_ID } from '../constants.ts';
-import { InteractionsPanel, type SerializedError } from './InteractionsPanel.tsx';
-import type { PlayStatus } from './StatusBadge.tsx';
-
-export interface PanelState {
-  status: PlayStatus;
-  controlStates: ControlStates;
-  interactions: ReturnType<typeof getInteractions>;
-  interactionsCount: number;
-  hasException: boolean;
-  pausedAt?: Call['id'];
-  caughtException?: Error;
-  unhandledErrors?: SerializedError[];
-}
-
-const INITIAL_CONTROL_STATES = {
-  detached: false,
-  start: false,
-  back: false,
-  goto: false,
-  next: false,
-  end: false,
-};
-
-const playStatusMap: Record<
-  Extract<RenderPhase, 'rendering' | 'playing' | 'completed' | 'errored' | 'aborted'>,
-  PlayStatus
-> = {
-  rendering: 'rendering',
-  playing: 'playing',
-  completed: 'completed',
-  errored: 'errored',
-  aborted: 'aborted',
-};
-
-const terminalStatuses: PlayStatus[] = ['completed', 'errored', 'aborted'];
+  INITIAL_CONTROL_STATES,
+  type Interaction,
+  type PanelState,
+  panelStore,
+  usePanelState,
+} from './panelStore.ts';
+import {
+  getCalls,
+  getInternalRenderCall,
+  getInternalRenderLogItem,
+  getLog,
+  recordCall,
+  setLog,
+} from './renderLifecycle.ts';
 
 const storyStatusMap: Record<CallStates, StatusValue> = {
   [CallStates.DONE]: 'status-value:success',
@@ -83,14 +48,33 @@ export const getInteractions = ({
   calls,
   collapsed,
   setCollapsed,
+  toggles,
 }: {
   log: LogItem[];
   calls: Map<Call['id'], Call>;
   collapsed: Set<Call['id']>;
   setCollapsed: Dispatch<SetStateAction<Set<string>>>;
-}) => {
+  toggles?: Map<Call['id'], () => void>;
+}): Interaction[] => {
   const callsById = new Map<Call['id'], Call>();
   const childCallMap = new Map<Call['id'], Call['id'][]>();
+  const getToggleCollapsed = (id: Call['id']) => {
+    const cached = toggles?.get(id);
+    if (cached) {
+      return cached;
+    }
+    const toggle = () =>
+      setCollapsed((ids) => {
+        if (ids.has(id)) {
+          ids.delete(id);
+        } else {
+          ids.add(id);
+        }
+        return new Set(ids);
+      });
+    toggles?.set(id, toggle);
+    return toggle;
+  };
 
   const interactions = log
     .map(({ callId, ancestors, status }) => {
@@ -116,36 +100,28 @@ export const getInteractions = ({
         status,
         childCallIds: childCallMap.get(call.id),
         isCollapsed: collapsed.has(call.id),
-        toggleCollapsed: () =>
-          setCollapsed((ids) => {
-            if (ids.has(call.id)) {
-              ids.delete(call.id);
-            } else {
-              ids.add(call.id);
-            }
-            return new Set(ids);
-          }),
+        toggleCollapsed: getToggleCollapsed(call.id),
       };
     });
 
   return interactions;
 };
 
+/** Drops the cached collapse toggles of the calls that are no longer in the log. */
+export const pruneToggles = (toggles: Map<Call['id'], () => void>, log: LogItem[]) => {
+  const live = new Set(log.map((item) => item.callId));
+  toggles.forEach((_, id) => {
+    if (!live.has(id)) {
+      toggles.delete(id);
+    }
+  });
+};
+
 export const getPanelState = (
   state: PanelState,
-  {
-    log,
-    calls,
-    collapsed,
-    setCollapsed,
-  }: {
-    log: LogItem[];
-    calls: Map<Call['id'], Call>;
-    collapsed: Set<Call['id']>;
-    setCollapsed: Dispatch<SetStateAction<Set<string>>>;
-  }
+  options: Parameters<typeof getInteractions>[0]
 ): PanelState =>
-  getInteractions({ log, calls, collapsed, setCollapsed }).reduce(
+  getInteractions(options).reduce(
     (acc, interaction) => {
       if (interaction.id === INTERNAL_RENDER_CALL_ID) {
         acc.interactions.push(interaction);
@@ -161,63 +137,10 @@ export const getPanelState = (
     {
       ...state,
       controlStates: INITIAL_CONTROL_STATES,
-      interactions: [] as ReturnType<typeof getInteractions>,
+      interactions: [] as Interaction[],
       interactionsCount: 0,
     }
   );
-
-export interface RenderTracker {
-  storyId?: string;
-  renderId: number;
-}
-
-export const trackRenderPhase = (
-  tracker: RenderTracker,
-  event: { storyId: string; newPhase: RenderPhase; renderId?: number },
-  currentStoryId: string | undefined
-): { tracker: RenderTracker; isCurrentRender: boolean } => {
-  // A render torn down by a story switch can still report phases after the new story started.
-  if (event.storyId !== currentStoryId) {
-    return { tracker, isCurrentRender: false };
-  }
-
-  // A rerender cycle may not actually make it to the rendering phase.
-  // We don't want to update any state until it does.
-  if (tracker.storyId === event.storyId && ['preparing', 'loading'].includes(event.newPhase)) {
-    return { tracker, isCurrentRender: false };
-  }
-
-  // When we switch stories, the render id might decrease if our users have mocked Date.now()
-  // via addons or manually in their code, so we must reset it.
-  const renderId =
-    tracker.storyId === event.storyId
-      ? Math.max(tracker.renderId, event.renderId || 0)
-      : event.renderId || 0;
-
-  return {
-    tracker: { storyId: event.storyId, renderId },
-    isCurrentRender: renderId === event.renderId,
-  };
-};
-
-const getInternalRenderCall = (storyId: string, exception?: Call['exception']): Call => ({
-  id: INTERNAL_RENDER_CALL_ID,
-  method: 'render',
-  args: [],
-  cursor: 0,
-  storyId,
-  ancestors: [],
-  path: [],
-  interceptable: true,
-  retain: false,
-  exception,
-});
-
-const getInternalRenderLogItem = (status: CallStates): LogItem => ({
-  callId: INTERNAL_RENDER_CALL_ID,
-  status,
-  ancestors: [],
-});
 
 export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>(
   function PanelMemoized({ refId, storyId, storyUrl }) {
@@ -234,18 +157,10 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
     const api = useStorybookApi();
     const data = api.getData(state.storyId, state.refId);
     const importPath = data?.importPath as string | undefined;
-    const canOpenInEditor = global.CONFIG_TYPE === 'DEVELOPMENT' && !state.refId;
+    const canOpenInEditor = globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !state.refId;
 
-    const [panelState, set] = useAddonState<PanelState>(ADDON_ID, {
-      status: 'rendering' as PlayStatus,
-      controlStates: INITIAL_CONTROL_STATES,
-      interactions: [] as ReturnType<typeof getInteractions>,
-      interactionsCount: 0,
-      hasException: false,
-      pausedAt: undefined,
-      caughtException: undefined,
-      unhandledErrors: undefined,
-    });
+    const panelState = usePanelState();
+    const set = panelStore.setState;
 
     // local state
     const [scrollTarget, setScrollTarget] = useState<HTMLElement | undefined>(undefined);
@@ -261,20 +176,15 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       unhandledErrors = undefined,
     } = panelState;
 
-    // Log and calls are tracked in a ref so we don't needlessly rerender.
-    const log = useRef<LogItem[]>([getInternalRenderLogItem(CallStates.ACTIVE)]);
-    const calls = useRef<Map<Call['id'], Omit<Call, 'status'>>>(
-      new Map([[INTERNAL_RENDER_CALL_ID, getInternalRenderCall(storyId)]])
-    );
-    const setCall = ({ status, ...call }: Call) => calls.current.set(call.id, call);
+    const toggles = useRef(new Map<Call['id'], () => void>()).current;
 
     const endRef = useRef<HTMLDivElement>();
     useEffect(() => {
       let observer: IntersectionObserver;
-      if (global.IntersectionObserver) {
-        observer = new global.IntersectionObserver(
+      if (globalThis.IntersectionObserver) {
+        observer = new globalThis.IntersectionObserver(
           ([end]: any) => setScrollTarget(end.isIntersecting ? undefined : end.target),
-          { root: global.document.querySelector('#storybook-panel-root [role="tabpanel"]') }
+          { root: globalThis.document.querySelector('#storybook-panel-root [role="tabpanel"]') }
         );
 
         if (endRef.current) {
@@ -284,94 +194,62 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       return () => observer?.disconnect();
     }, []);
 
-    const renderTracker = useRef<RenderTracker>({ renderId: 0 });
     const emit = useChannel(
       {
-        [EVENTS.CALL]: setCall,
+        [EVENTS.CALL]: recordCall,
         [EVENTS.SYNC]: (payload: SyncPayload) => {
           if (payload.storyId && payload.storyId !== api.getUrlState().storyId) {
             return;
           }
-          log.current = [getInternalRenderLogItem(CallStates.DONE), ...payload.logItems];
+          const log = [getInternalRenderLogItem(CallStates.DONE), ...payload.logItems];
+          setLog(log);
+          pruneToggles(toggles, log);
           set((state) =>
             getPanelState(
-              { ...state, controlStates: payload.controlStates, pausedAt: payload.pausedAt },
-              { log: log.current, calls: calls.current, collapsed, setCollapsed }
+              {
+                ...state,
+                controlStates: payload.controlStates,
+                pausedAt: payload.pausedAt,
+                revision: state.revision + 1,
+              },
+              { log, calls: getCalls(), collapsed, setCollapsed, toggles }
             )
           );
         },
-        [STORY_RENDER_PHASE_CHANGED]: (event) => {
-          // Read the store rather than the `storyId` prop, which lags until this handler is resubscribed.
-          const { tracker, isCurrentRender } = trackRenderPhase(
-            renderTracker.current,
-            event,
-            api.getUrlState().storyId
-          );
-          renderTracker.current = tracker;
-          if (!isCurrentRender) {
-            return;
-          }
-
-          if (event.newPhase === 'rendering') {
-            log.current = [getInternalRenderLogItem(CallStates.ACTIVE)];
-            calls.current.set(INTERNAL_RENDER_CALL_ID, getInternalRenderCall(storyId));
-            set({
-              status: 'rendering',
-              controlStates: INITIAL_CONTROL_STATES,
-              pausedAt: undefined,
-              interactions: [],
-              interactionsCount: 0,
-              hasException: false,
-              caughtException: undefined,
-              unhandledErrors: undefined,
-            });
-          } else {
-            set((state) => {
-              const status =
-                event.newPhase in playStatusMap && !terminalStatuses.includes(state.status)
-                  ? playStatusMap[event.newPhase as keyof typeof playStatusMap]
-                  : state.status;
-              return getPanelState(
-                { ...state, status, pausedAt: undefined },
-                { log: log.current, calls: calls.current, collapsed, setCollapsed }
-              );
-            });
-          }
-        },
         [STORY_THREW_EXCEPTION]: (e: { name: string; message: string; stack: string }) => {
-          log.current = [getInternalRenderLogItem(CallStates.ERROR)];
-          calls.current.set(
-            INTERNAL_RENDER_CALL_ID,
-            getInternalRenderCall(storyId, { ...e, callId: INTERNAL_RENDER_CALL_ID })
-          );
+          const log = [getInternalRenderLogItem(CallStates.ERROR)];
+          setLog(log);
+          recordCall(getInternalRenderCall(storyId, { ...e, callId: INTERNAL_RENDER_CALL_ID }));
           set((state) =>
             getPanelState(
               {
                 ...state,
                 hasException: true,
                 caughtException: undefined,
+                unhandledErrors: undefined,
                 controlStates: INITIAL_CONTROL_STATES,
                 pausedAt: undefined,
               },
-              { log: log.current, calls: calls.current, collapsed, setCollapsed }
+              { log, calls: getCalls(), collapsed, setCollapsed, toggles }
             )
           );
-        },
-        [PLAY_FUNCTION_THREW_EXCEPTION]: (caughtException) => {
-          set((state) => ({ ...state, caughtException, hasException: true }));
-        },
-        [UNHANDLED_ERRORS_WHILE_PLAYING]: (unhandledErrors) => {
-          set((state) => ({ ...state, unhandledErrors, hasException: true }));
         },
       },
       [collapsed, storyId]
     );
 
+    // listenForRenderLifecycle sets the status of each render phase; list the steps for it.
     useEffect(() => {
       set((state) =>
-        getPanelState(state, { log: log.current, calls: calls.current, collapsed, setCollapsed })
+        getPanelState(state, {
+          log: getLog(),
+          calls: getCalls(),
+          collapsed,
+          setCollapsed,
+          toggles,
+        })
       );
-    }, [set, collapsed]);
+    }, [set, collapsed, toggles, status]);
 
     const controls = useMemo(
       () => ({
@@ -389,7 +267,16 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
 
     const storyFilePath = useParameter('fileName', '');
     const [fileName] = storyFilePath.toString().split('/').slice(-1);
-    const scrollToTarget = () => scrollTarget?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const scrollToTarget = useCallback(
+      () => scrollTarget?.scrollIntoView({ behavior: 'smooth', block: 'end' }),
+      [scrollTarget]
+    );
+    // Stable props keep the memoized panel from re-rendering its whole list on every commit.
+    const { detached, start, back, goto, next, end } = controlStates;
+    const panelControlStates = useMemo(
+      () => ({ detached: !!refId || detached, start, back, goto, next, end }),
+      [refId, detached, start, back, goto, next, end]
+    );
 
     const hasException =
       !!caughtException ||
@@ -442,9 +329,9 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
           status={status}
           hasResultMismatch={hasResultMismatch}
           browserTestStatus={browserTestStatus}
-          calls={calls.current}
+          calls={getCalls()}
           controls={controls}
-          controlStates={{ ...controlStates, detached: !!refId || controlStates.detached }}
+          controlStates={panelControlStates}
           interactions={interactions}
           fileName={fileName}
           hasException={hasException}
@@ -453,7 +340,7 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
           pausedAt={pausedAt}
           // @ts-expect-error TODO
           endRef={endRef}
-          onScrollToEnd={scrollTarget && scrollToTarget}
+          onScrollToEnd={scrollTarget ? scrollToTarget : undefined}
           importPath={importPath}
           canOpenInEditor={canOpenInEditor}
           api={api}

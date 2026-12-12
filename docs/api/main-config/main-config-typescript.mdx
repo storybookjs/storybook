@@ -14,6 +14,8 @@ Type:
 {
   check?: boolean;
   checkOptions?: CheckOptions;
+  docgenSpecifier?: string;
+  docgenTsconfig?: 'auto' | 'full' | string;
   reactDocgen?: 'react-docgen' | 'react-docgen-typescript' | false;
   reactDocgenTypescriptOptions?: ReactDocgenTypescriptOptions;
   skipCompiler?: boolean;
@@ -22,7 +24,34 @@ Type:
 
 </If>
 
-<If renderer={['angular', 'vue', 'web-components', 'ember', 'html', 'svelte', 'preact', 'qwik','solid' ]}>
+<If renderer="angular">
+
+```ts
+{
+  check?: boolean;
+  checkOptions?: CheckOptions;
+  docgenSpecifier?: string;
+  docgenTsconfig?: 'auto' | 'full' | string;
+  skipCompiler?: boolean;
+}
+```
+
+</If>
+
+<If renderer={['vue', 'web-components', 'svelte']}>
+
+```ts
+{
+  check?: boolean;
+  checkOptions?: CheckOptions;
+  docgenTsconfig?: 'auto' | 'full' | string;
+  skipCompiler?: boolean;
+}
+```
+
+</If>
+
+<If renderer={['ember', 'html', 'preact', 'qwik','solid' ]}>
 
 ```ts
 {
@@ -51,6 +80,75 @@ Type: `CheckOptions`
 Options to pass to `fork-ts-checker-webpack-plugin`, if [enabled](#check). See [docs for available options](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin/blob/v4.1.6/README.md#options).
 
 <CodeSnippets path="main-config-typescript-check-options.md" />
+
+<If renderer={['react', 'angular']}>
+
+## `docgenSpecifier`
+
+Type: `string`
+
+Default: `'typescript'`
+
+The TypeScript package that Storybook loads to read your component types for Controls and the Docs args table. Storybook resolves it as if your main config imported it, so the value is a package name, a `file:` URL, or a path to the package's folder, absolute or relative to the config directory. Do not include a subpath such as `/sync`. For Angular, `@storybook/angular-vite` reads this option. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it.
+
+Storybook reads the package's version and uses the API that version has: the compiler API of TypeScript 5.9 and 6, or the API of TypeScript 7.1 and newer, which is faster. TypeScript 7.0 has neither.
+
+Set this option when the `typescript` package must stay on TypeScript 6, for example because Angular's compiler or `typescript-eslint` requires it, and you install TypeScript 7.1 or newer under another name. The [TypeScript 7 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) recommends this side-by-side setup in `package.json`:
+
+```json
+{
+  "devDependencies": {
+    "@typescript/native": "npm:typescript@^7.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}
+```
+
+<CodeSnippets path="main-config-typescript-docgen-specifier.md" />
+
+</If>
+
+<If renderer={['react', 'angular', 'vue', 'web-components', 'svelte']}>
+
+## `docgenTsconfig`
+
+Type: `'auto' | 'full' | string`
+
+Default: `'auto'`
+
+Storybook reads your component types for Controls and the Docs args table with a TypeScript program. This option chooses the files that program is built from. Only server-side docgen (`features.docgenServer`, on by default) reads it. Builder docgen ignores it. For Angular, `@storybook/angular-vite` reads this option.
+
+The program is always built from your preview file (`.storybook/preview.ts`) as well, so whatever it imports is seen, with the program's compiler options. Next to it:
+
+- `'auto'`: Storybook uses the closest `tsconfig.json` that includes each file, with all its compiler options, but builds the program from that tsconfig's story files (the files your [`stories`](./main-config-stories.mdx) entries match) and its `.d.ts` files outside `node_modules`. Your components and the files they use come in through the imports of the stories and the preview file. In a monorepo, where the root tsconfig includes the whole repository, this uses much less memory and time than `'full'`.
+- `'full'`: Storybook uses the closest `tsconfig.json` that includes each file, and builds the program from every file that tsconfig includes, as your editor does.
+- A path, absolute or relative to the config directory: Storybook uses that tsconfig in place of the closest one for every file, and builds the program from every file it includes. A file that the tsconfig and its project references do not list joins its program, so it still gets docs, read with this tsconfig's compiler options. If Storybook cannot read the file, docgen reports an error instead of falling back to the closest `tsconfig.json`. For Vue, `@storybook/vue3-vite` sets this option from `framework.options.docgen.tsconfig` when you do not set it.
+
+Set a path to give docgen a smaller program than `'full'` that still sees every file you choose, for example a tsconfig that includes only your components and their stories, or one that maps app modules to stub declarations with `paths`.
+
+With `'auto'`, a prop can be missing from Controls and the docs, or its type can fall back, when a `.ts` file that neither a story nor the preview file reaches adds types to other modules or to the global scope: a `declare module` or `declare global`, a script that declares globals, or an import of an augmentation package such as `import '@mui/lab/themeAugmentation'`. Docgen does not fail. To fix it:
+
+- Import the file in your preview file (a `.js` preview file needs `allowJs` in the tsconfig). When the file must not run in Storybook, such as an app's entry file that declares TanStack Router's `Register` in `src/main.tsx`, a type-only import is enough: `import type {} from '../src/main';`.
+- Move the declaration to a `.d.ts` file that the tsconfig includes. A `.d.ts` file inside `node_modules` does not count, even when the tsconfig lists it in `files` or `include`.
+- Set `'full'`.
+
+Docgen reads each component with the tsconfig that includes it, so keep your components in a tsconfig's `include`.
+
+With `'auto'`, a tsconfig without a `jsx` option also loses a `.tsx` file that a component imports, as `tsc` does; set `jsx` in the tsconfig.
+
+In a monorepo, the program of an outer tsconfig is also built from the stories of a nested tsconfig when the outer one includes them. Each story still gets the closest tsconfig, so this costs memory but does not change the docs.
+
+Web Components build the program from the files that each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'` with a warning: their manifest generator analyses every file it is given, for every tag. A tsconfig path changes which tsconfig they read, not this rule. A declaration they miss belongs in a `.d.ts` file.
+
+<If renderer="react">
+
+Without this option, Storybook reads a component with the tsconfig that includes its story. When no tsconfig includes the story, it uses the tsconfig that includes the component, and when none includes that either, default compiler options.
+
+</If>
+
+<CodeSnippets path="main-config-typescript-docgen-tsconfig.md" />
+
+</If>
 
 <If renderer="react">
 

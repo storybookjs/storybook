@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 
 import { dirname, join, relative } from 'pathe';
@@ -62,6 +62,34 @@ describe('main.ts under plain Node, as the CircleCI setup job runs it', () => {
     expect(result.status, result.stderr).toBe(0);
     const config = readFileSync(join(repoRoot, '.circleci/config.generated.yml'), 'utf8');
     expect(config).toContain('project/code/core/node_modules');
+  });
+
+  it('installs each agent tooling project in the one job that checks it', () => {
+    const result = generate('--workflow=normal', '--base-ref=HEAD');
+
+    expect(result.status, result.stderr).toBe(0);
+    const config = JSON.parse(
+      readFileSync(join(repoRoot, '.circleci/config.generated.yml'), 'utf8')
+    );
+    const steps = (config.jobs['agent-tooling'].steps as { run?: { name: string } }[]).flatMap(
+      ({ run }) => (run ? [run.name] : [])
+    );
+
+    expect(steps).toEqual(
+      expect.arrayContaining([
+        'Install agent-eval',
+        'TypeCheck agent-eval',
+        'Test agent-eval',
+        'Install ecosystem-qa',
+        'TypeCheck ecosystem-qa',
+        'Test ecosystem-qa',
+        'Install scripts/eval',
+        'TypeCheck scripts/eval',
+      ])
+    );
+    for (const dir of ['agent-eval', 'ecosystem-qa', 'scripts/eval']) {
+      expect(existsSync(join(repoRoot, dir, 'yarn.lock')), dir).toBe(true);
+    }
   });
 
   it.each([{ args: [] }, { args: ['--workflow=unknown'] }])('rejects $args', ({ args }) => {

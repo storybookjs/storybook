@@ -43,7 +43,9 @@ const MockedWebsocket = vi.hoisted(() => {
   return { MyMockedWebsocket, ref };
 });
 
-vi.stubGlobal('WebSocket', MockedWebsocket.MyMockedWebsocket);
+beforeEach(() => {
+  vi.stubGlobal('WebSocket', MockedWebsocket.MyMockedWebsocket);
+});
 
 describe('Channel', () => {
   let transport: ChannelTransport;
@@ -308,6 +310,7 @@ describe('WebsocketTransport', () => {
           {
             "code": 1000,
             "reason": "test",
+            "wasOpen": false,
           },
         ],
         "from": "preview",
@@ -363,7 +366,6 @@ describe('createBrowserChannel', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

@@ -83,6 +83,11 @@ describe('prop extraction', () => {
             items: string[];
             matrix: number[][];
             nodes: Array<React.ReactNode>;
+            tags?: readonly string[];
+            kinds: ('a' | 'b')[];
+            flags: boolean[];
+            selected: string[] | null;
+            pair: [string, number];
           }
           export const List = (props: Props) => <ul />;
         `
@@ -90,10 +95,31 @@ describe('prop extraction', () => {
 
       expect(entry.component?.reactComponentMeta).toMatchObject({
         props: {
-          items: { type: { name: 'string[]' } },
-          matrix: { type: { name: 'number[][]' } },
-          nodes: { type: { name: 'ReactNode[]' } },
+          items: { type: { name: 'string[]', element: { name: 'string' } } },
+          matrix: {
+            type: {
+              name: 'number[][]',
+              element: { name: 'number[]', element: { name: 'number' } },
+            },
+          },
+          nodes: { type: { name: 'ReactNode[]', element: { name: 'ReactNode' } } },
+          tags: { type: { name: 'readonly string[]', element: { name: 'string' } } },
+          kinds: {
+            type: {
+              name: '("a" | "b")[]',
+              element: {
+                name: 'enum',
+                raw: '"a" | "b"',
+                value: [{ value: '"a"' }, { value: '"b"' }],
+              },
+            },
+          },
+          flags: { type: { name: 'boolean[]', element: { name: 'boolean' } } },
+          selected: { type: { name: 'string[] | null', element: { name: 'string' } } },
         },
+      });
+      expect(entry.component?.reactComponentMeta?.props.pair.type).toEqual({
+        name: '[string, number]',
       });
     });
 
@@ -183,11 +209,121 @@ describe('prop extraction', () => {
           size: {
             type: {
               name: 'enum',
-              value: [{ value: '"small"' }, { value: '"medium"' }, { value: '"large"' }],
+              value: expect.arrayContaining([
+                { value: '"small"' },
+                { value: '"medium"' },
+                { value: '"large"' },
+              ]),
             },
           },
         },
       });
+    });
+
+    it('lists enum members in declared order whatever the checker met first', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type Tone = 'neutral' | 'info' | 'error';
+          interface Props {
+            first: 'large' | 'error' | 'small';
+            size: 'small' | 'medium' | 'large';
+            tone: Tone | 'custom';
+            columns: 3 | 1 | 2;
+            offset: 2 | -1 | 0;
+          }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props?.size.type.raw).toBe('"small" | "medium" | "large"');
+      expect(props?.size.type.value).toEqual([
+        { value: '"small"' },
+        { value: '"medium"' },
+        { value: '"large"' },
+      ]);
+      expect(props?.tone.type.raw).toBe('"neutral" | "info" | "error" | "custom"');
+      expect(props?.columns.type.raw).toBe('3 | 1 | 2');
+      expect(props?.offset.type.raw).toBe('2 | -1 | 0');
+    });
+
+    it('keeps the members of a TypeScript enum', async () => {
+      const entry = await extract(
+        'Row',
+        dedent`
+          import React from 'react';
+          export enum CallStates { DONE = 'done', ERROR = 'error', ACTIVE = 'active' }
+          interface Props { status: CallStates }
+          export const Row = (props: Props) => <div />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta?.props.status.type).toMatchObject({
+        name: 'enum',
+        raw: 'CallStates.DONE | CallStates.ERROR | CallStates.ACTIVE',
+      });
+    });
+
+    it.each([{ earlier: '' }, { earlier: 'pre: E2.C;' }])(
+      'lists the members of two enums in one order, with the earlier prop "$earlier"',
+      async ({ earlier }) => {
+        const entry = await extract(
+          'Row',
+          dedent`
+            import React from 'react';
+            enum E1 { A = 3, B = 1 }
+            enum E2 { C = 2, D = 0 }
+            interface Props { ${earlier} kind: E1 | E2 }
+            export const Row = (props: Props) => <div />;
+          `
+        );
+
+        expect(
+          entry.component?.reactComponentMeta?.props.kind.type.value?.map(({ value }) => value)
+        ).toEqual(['3', '1', '2', '0']);
+      }
+    );
+
+    it('lists computed enum members by value', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type Side = 'top' | 'bottom';
+          interface Props {
+            first: 'top-start' | 'bottom-end';
+            placement: Side | \`\${Side}-\${'start' | 'end'}\`;
+          }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(entry.component?.reactComponentMeta?.props.placement.type.raw).toBe(
+        '"top" | "bottom" | "bottom-end" | "bottom-start" | "top-end" | "top-start"'
+      );
+    });
+
+    it('lists props picked through a mapped type in source order', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type Early = 'gamma' extends string ? { early: string } : never;
+          interface Base { alpha: string; beta: string; gamma: string; delta: string }
+          type Props = Early & Omit<Base, 'delta'> & { own: string };
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual([
+        'early',
+        'alpha',
+        'beta',
+        'gamma',
+        'own',
+      ]);
     });
 
     it('extracts optional string literal union as enum', async () => {
@@ -206,11 +342,94 @@ describe('prop extraction', () => {
             required: false,
             type: {
               name: 'enum',
-              value: [{ value: '"small"' }, { value: '"medium"' }, { value: '"large"' }],
+              value: expect.arrayContaining([
+                { value: '"small"' },
+                { value: '"medium"' },
+                { value: '"large"' },
+              ]),
             },
           },
         },
       });
+    });
+
+    it.each([
+      {
+        name: 'optional string literals',
+        input: `size?: 'sm' | 'md' | 'lg' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | "lg" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'required string literals',
+        input: `size: 'sm' | 'md' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'number literals',
+        input: `columns?: 1 | 2 | null`,
+        expected: {
+          name: 'enum',
+          raw: '1 | 2 | null',
+          value: [{ value: '1' }, { value: '2' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'optional booleans',
+        input: `active?: boolean | null`,
+        expected: {
+          name: 'enum',
+          raw: 'boolean | null',
+          value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'a single boolean literal',
+        input: `active?: true | null`,
+        expected: { name: 'true | null | undefined' },
+      },
+      {
+        name: 'an array of string literals',
+        input: `sizes?: ('a' | 'b' | null)[]`,
+        expected: {
+          name: '("a" | "b" | null)[]',
+          element: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+      {
+        name: 'an array of booleans',
+        input: `flags?: (boolean | null)[]`,
+        expected: { name: '(boolean | null)[]', element: { name: 'boolean' } },
+      },
+      {
+        name: 'a lone null with a string',
+        input: `value?: string | null`,
+        expected: { name: 'string | null | undefined' },
+      },
+    ])('extracts a union of $name and null', async ({ input, expected }) => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          interface Props { ${input} }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(Object.values(entry.component?.reactComponentMeta?.props ?? {})[0]?.type).toEqual(
+        expected
+      );
     });
 
     it('extracts number literal union as enum', async () => {
@@ -274,7 +493,7 @@ describe('prop extraction', () => {
           token: {
             type: {
               name: 'enum',
-              value: [{ value: '"color-red"' }, { value: '"color-blue"' }],
+              value: expect.arrayContaining([{ value: '"color-red"' }, { value: '"color-blue"' }]),
             },
           },
         },
@@ -658,6 +877,33 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
+    it('counts two interfaces with the same name in different packages separately', async () => {
+      // Ant Design's `TableProps` extends the `TableProps` of the `@rc-component/table` it wraps.
+      const props = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+      const entry = await extractFromStory(
+        {
+          'node_modules/wrapped-table/index.d.ts': `export interface TableProps { ${props('wrapped', 20)} }`,
+          'node_modules/ui-library/index.d.ts': dedent`
+            import type { TableProps as WrappedTableProps } from 'wrapped-table';
+            export interface TableProps extends WrappedTableProps { ${props('own', 20)} }
+          `,
+          'sameName/Table.tsx': dedent`
+            import type { TableProps } from 'ui-library';
+            export const Table = (props: TableProps) => <table />;
+          `,
+          'sameName/Table.stories.tsx': dedent`
+            import { Table } from './Table';
+            export default { component: Table };
+            export const Primary = {};
+          `,
+        },
+        'sameName/Table.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',
@@ -795,7 +1041,12 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta).toMatchObject({
         props: {
           label: { required: true },
-          size: { type: { name: 'enum', value: [{ value: '"sm"' }, { value: '"md"' }] } },
+          size: {
+            type: {
+              name: 'enum',
+              value: expect.arrayContaining([{ value: '"sm"' }, { value: '"md"' }]),
+            },
+          },
         },
       });
     });
@@ -822,22 +1073,6 @@ describe('prop extraction', () => {
           label: { description: 'The button label text' },
           primary: { description: 'Whether the button is in primary style' },
         },
-      });
-    });
-
-    it('extracts component-level description', async () => {
-      const entry = await extract(
-        'Button',
-        dedent`
-          import React from 'react';
-          interface Props { label: string }
-          /** Primary UI component for user interaction */
-          export const Button = (props: Props) => <button />;
-        `
-      );
-
-      expect(entry.component?.reactComponentMeta).toMatchObject({
-        description: 'Primary UI component for user interaction',
       });
     });
   });

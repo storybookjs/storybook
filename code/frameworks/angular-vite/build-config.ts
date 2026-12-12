@@ -4,6 +4,11 @@ const config: BuildEntries = {
   entries: {
     browser: [
       {
+        exportEntries: ['./internal/register-print-hole'],
+        entryPoint: './src/client/docs/register-print-hole.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['.'],
         entryPoint: './src/index.ts',
       },
@@ -25,6 +30,11 @@ const config: BuildEntries = {
       {
         exportEntries: ['./client/docs/config'],
         entryPoint: './src/client/docs/config.ts',
+        dts: false,
+      },
+      {
+        exportEntries: ['./internal/vitest-compiler-setup'],
+        entryPoint: './src/client/vitest-compiler-setup.ts',
         dts: false,
       },
     ],

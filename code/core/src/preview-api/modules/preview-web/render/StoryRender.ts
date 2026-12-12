@@ -80,6 +80,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   public torndown = false;
 
+  private teardownPromise?: Promise<void>;
+
+  private renderedDomKept = false;
+
+  private torndownForGood = false;
+
   constructor(
     public channel: Channel,
     public store: StoryStore<TRenderer>,
@@ -139,7 +145,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     });
 
     if (this.abortController.signal.aborted) {
-      await this.store.cleanupStory(this.story as PreparedStory<TRenderer>);
       throw PREPARE_ABORTED;
     }
   }
@@ -455,7 +460,16 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    await this.teardown();
+    try {
+      await this.joinTeardown();
+    } finally {
+      if (!this.torndownForGood) {
+        this.teardownPromise = undefined;
+      }
+    }
+    if (this.torndownForGood) {
+      return;
+    }
     return this.render({ forceRemount: true });
   }
 
@@ -475,12 +489,27 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
-  async teardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
+  teardown(options: { keepRenderedDom?: boolean } = {}) {
+    this.torndownForGood = true;
+    return this.joinTeardown(options);
+  }
+
+  private joinTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
+    if (!this.teardownPromise) {
+      this.renderedDomKept = keepRenderedDom;
+      this.teardownPromise = this.runTeardown({ keepRenderedDom });
+    } else if (this.renderedDomKept && !keepRenderedDom) {
+      this.renderedDomKept = false;
+      this.teardownPromise = this.teardownPromise.then(() => this.teardownRender());
+    }
+    return this.teardownPromise;
+  }
+
+  private async runTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
     this.torndown = true;
     this.cancelRender();
 
-    // If the story has loaded, we need to clean up
-    if (this.story) {
+    if (this.story && this.canvasElement) {
       await this.store.cleanupStory(this.story);
     }
 

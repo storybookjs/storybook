@@ -6,7 +6,6 @@ import { createCheckerByJson, TypeMeta } from 'vue-component-meta';
 
 vi.mock('vue-component-meta', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
-vi.mock('vue-docgen-api', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
 
 const mockChecker = {
@@ -83,7 +82,7 @@ describe('vue-component-meta plugin', () => {
     rejectedExportName = undefined;
 
     // Only mock what's actually called: createCheckerByJson, getProjectRoot, stat
-    // createChecker, readFile, parseMulti are never reached in these tests
+    // createChecker and readFile are never reached in these tests
     vi.mocked(createCheckerByJson).mockReturnValue(
       mockChecker as unknown as ReturnType<typeof createCheckerByJson>
     );

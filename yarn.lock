@@ -8794,8 +8794,9 @@ __metadata:
     "@testing-library/vue": "npm:^8.0.0"
     "@types/pug": "npm:2.0.10"
     "@vitejs/plugin-vue": "npm:^4.6.2"
-    "@vue/compiler-dom": "npm:^3.2.47"
+    "@vue/compiler-dom": "npm:^3.4.0"
     "@vue/language-core": "npm:^3.2.7"
+    pug: "npm:^3.0.2"
     type-fest: "npm:^5.6.0"
     typescript: "npm:^6.0.3"
     vue: "npm:^3.2.47"
@@ -11400,7 +11401,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vue/compiler-dom@npm:^3.2.0, @vue/compiler-dom@npm:^3.2.47, @vue/compiler-dom@npm:^3.5.0":
+"@vue/compiler-dom@npm:^3.2.0, @vue/compiler-dom@npm:^3.4.0, @vue/compiler-dom@npm:^3.5.0":
   version: 3.5.41
   resolution: "@vue/compiler-dom@npm:3.5.41"
   dependencies:

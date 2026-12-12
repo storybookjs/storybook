@@ -371,16 +371,27 @@ export function metaComponentMatchesRef(
 
 type ComponentProps = Pick<ResolvedComponentTarget, 'propsType' | 'typeParams'>;
 
-function componentProps(propsType: ts.Type, signature: ts.Signature): ComponentProps {
+function componentProps(
+  typescript: DocgenTypeScript,
+  propsType: ts.Type,
+  signature: ts.Signature
+): ComponentProps {
   const typeParams = signature
     .getTypeParameters()
-    ?.map((param) =>
-      param
-        .getSymbol()
-        ?.getDeclarations()?.[0]
-        ?.getText()
-        .replace(/^const\s+/, '')
-    )
+    ?.flatMap((param) => {
+      const node = param.getSymbol()?.getDeclarations()?.[0];
+      if (!node || !typescript.isTypeParameterDeclaration(node)) {
+        return [];
+      }
+      // A function's `const` modifier is invalid on an interface type parameter.
+      const constraint = node.constraint;
+      const defaultType = typescript.getTypeParameterDefault(node);
+      return [
+        node.name.getText() +
+          (constraint ? ` extends ${constraint.getText()}` : '') +
+          (defaultType ? ` = ${defaultType.getText()}` : ''),
+      ];
+    })
     .join(', ');
   return { propsType, typeParams };
 }
@@ -445,7 +456,7 @@ export function resolvePropsFromStoryFile(
     const [ownParam] = own.length === 1 ? own[0].getParameters() : [];
     const declared = ownParam && checker.getTypeOfSymbolAtLocation(ownParam, node);
     return declared && isEqual(propNames(declared), propNames(inferred))
-      ? componentProps(declared, own[0])
+      ? componentProps(typescript, declared, own[0])
       : { propsType: inferred };
   }
 
@@ -531,7 +542,7 @@ export function resolvePropsFromComponentType(
     }
     const propsType = checker.getTypeOfSymbol(sig.parameters[0]);
     if (!(propsType.flags & typescript.TypeFlags.Any)) {
-      return componentProps(propsType, sig);
+      return componentProps(typescript, propsType, sig);
     }
   }
 
@@ -545,7 +556,7 @@ export function resolvePropsFromComponentType(
     if (propsSym) {
       const propsType = checker.getTypeOfSymbol(propsSym);
       if (!(propsType.flags & typescript.TypeFlags.Any)) {
-        return componentProps(propsType, sig);
+        return componentProps(typescript, propsType, sig);
       }
     }
   }

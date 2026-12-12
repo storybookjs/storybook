@@ -129,26 +129,30 @@ describe('prop extraction via story JSX', () => {
     expect(Object.fromEntries(documented)).toEqual(props);
   });
 
-  it.each(['<Select value="a" options={[]} />', 'null'])(
-    'documents constrained parameters with %s',
-    async (jsx) => {
-      const entry = await extractFromStory(
-        {
-          'params/Select.tsx':
-            'export function Select<T extends string = string>(props: {value:T; options:T[]}) {return null;}',
-          'params/Select.stories.tsx': `import {Select} from './Select'; export default {component: Select}; export const Basic = () => ${jsx};`,
-        },
-        'params/Select.stories.tsx'
-      );
-      expect(entry.component?.reactComponentMeta).toMatchObject({
-        typeParams: 'T extends string = string',
-        props: {
-          value: { type: { name: 'string', declared: 'T' } },
-          options: { type: { name: 'T[]' } },
-        },
-      });
-    }
-  );
+  it.each([
+    ['T extends string = string', '<Select value="a" options={[]} />', 'T extends string = string'],
+    ['T extends string = string', 'null', 'T extends string = string'],
+    [
+      'const T extends string = string, U extends T = T',
+      'null',
+      'T extends string = string, U extends T = T',
+    ],
+  ])('documents parameters <%s> with %s', async (params, jsx, expected) => {
+    const entry = await extractFromStory(
+      {
+        'params/Select.tsx': `export function Select<${params}>(props: {value:T; options:T[]}) {return null;}`,
+        'params/Select.stories.tsx': `import {Select} from './Select'; export default {component: Select}; export const Basic = () => ${jsx};`,
+      },
+      'params/Select.stories.tsx'
+    );
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      typeParams: expected,
+      props: {
+        value: { type: { name: 'string', declared: 'T' } },
+        options: { type: { name: 'T[]' } },
+      },
+    });
+  });
 
   it.each(['<Select nullable={null} key2="id" />', 'null'])(
     'keeps references to a constrained parameter in compound types with %s',

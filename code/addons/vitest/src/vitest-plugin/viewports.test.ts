@@ -1,16 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { page } from 'vitest/browser';
 import { INITIAL_VIEWPORTS } from 'storybook/viewport';
 
-import {
-  DEFAULT_VIEWPORT_DIMENSIONS,
-  type ViewportsGlobal,
-  type ViewportsParam,
-  setViewport,
-} from './viewports.ts';
+import { type ViewportsGlobal, type ViewportsParam, setViewport } from './viewports.ts';
 
 vi.mock('vitest/browser', () => ({
+  server: { config: { browser: { viewport: { width: 1920, height: 1080 } } } },
   page: {
     viewport: vi.fn(),
   },
@@ -19,34 +15,70 @@ vi.mock('vitest/browser', () => ({
 describe('setViewport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    globalThis.__vitest_browser__ = true;
-  });
-
-  afterEach(() => {
-    globalThis.__vitest_browser__ = false;
+    vi.stubGlobal('__vitest_browser__', true);
   });
 
   it('should no op outside when not in Vitest browser mode', async () => {
-    globalThis.__vitest_browser__ = false;
+    vi.stubGlobal('__vitest_browser__', false);
 
     await setViewport();
     expect(page.viewport).not.toHaveBeenCalled();
   });
 
+  it('keeps the Vitest viewport when no story viewport is selected', async () => {
+    vi.stubGlobal('innerWidth', 1920);
+    vi.stubGlobal('innerHeight', 1080);
+
+    await setViewport();
+    expect(page.viewport).not.toHaveBeenCalled();
+  });
+
+  it('should not resize a frame that already has the requested size', async () => {
+    vi.stubGlobal('innerWidth', 768);
+    vi.stubGlobal('innerHeight', 1024);
+
+    await setViewport(
+      { viewport: { options: INITIAL_VIEWPORTS } },
+      { viewport: { value: 'ipad' } }
+    );
+    expect(page.viewport).not.toHaveBeenCalled();
+  });
+
+  it('skips the resize when the rounded relative dimensions match the frame', async () => {
+    vi.stubGlobal('innerWidth', 634);
+    vi.stubGlobal('innerHeight', 356);
+    const options = {
+      relative: { name: 'Relative', styles: { width: '33%', height: '33vh' } },
+    };
+
+    await setViewport({ viewport: { options } }, { viewport: { value: 'relative' } });
+
+    expect(page.viewport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [320, 568],
+    [768, 1080],
+    [1920, 1024],
+  ])('should resize a %i x %i frame to the Vitest viewport', async (width, height) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+
+    await setViewport();
+    expect(page.viewport).toHaveBeenCalledWith(1920, 1080);
+  });
+
   describe('globals API', () => {
-    it('should fall back to DEFAULT_VIEWPORT_DIMENSIONS if selected viewport does not exist', async () => {
+    it('should fall back to the Vitest viewport if selected viewport does not exist', async () => {
       const viewportsGlobal: ViewportsGlobal = {
         value: 'nonExistentViewport',
       };
 
       await setViewport({}, { viewport: viewportsGlobal });
-      expect(page.viewport).toHaveBeenCalledWith(
-        DEFAULT_VIEWPORT_DIMENSIONS.width,
-        DEFAULT_VIEWPORT_DIMENSIONS.height
-      );
+      expect(page.viewport).toHaveBeenCalledWith(1920, 1080);
     });
 
-    it('should fall back to DEFAULT_VIEWPORT_DIMENSIONS if viewport is disabled, even if a viewport is set', async () => {
+    it('should fall back to the Vitest viewport if viewport is disabled, even if a viewport is set', async () => {
       const viewportsParam: ViewportsParam = {
         options: INITIAL_VIEWPORTS,
         disable: true,
@@ -56,10 +88,7 @@ describe('setViewport', () => {
       };
 
       await setViewport({ viewport: viewportsParam }, { viewport: viewportsGlobal });
-      expect(page.viewport).toHaveBeenCalledWith(
-        DEFAULT_VIEWPORT_DIMENSIONS.width,
-        DEFAULT_VIEWPORT_DIMENSIONS.height
-      );
+      expect(page.viewport).toHaveBeenCalledWith(1920, 1080);
     });
 
     it('should set the dimensions of viewport from INITIAL_VIEWPORTS', async () => {
@@ -114,7 +143,7 @@ describe('setViewport', () => {
       };
 
       await setViewport({ viewport: viewportsParam }, { viewport: viewportsGlobal });
-      expect(page.viewport).toHaveBeenCalledWith(600, 450); // 50% of 1920 and 1080
+      expect(page.viewport).toHaveBeenCalledWith(960, 540);
     });
 
     it('should correctly handle vw and vh based dimensions', async () => {
@@ -135,7 +164,7 @@ describe('setViewport', () => {
       };
 
       await setViewport({ viewport: viewportsParam }, { viewport: viewportsGlobal });
-      expect(page.viewport).toHaveBeenCalledWith(600, 450); // 50% of 1920 and 1080
+      expect(page.viewport).toHaveBeenCalledWith(960, 540);
     });
 
     it('should correctly handle em based dimensions', async () => {

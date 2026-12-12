@@ -434,6 +434,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           ],
 
           browser: {
+            // TODO(Storybook 12): Remove this fallback and use Vitest's default viewport.
+            viewport: testConfig?.browser?.viewport ?? { width: 1200, height: 900 },
+
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
             ...(nonMutableInputConfig.test?.browser &&
             nonMutableInputConfig.test.browser.screenshotFailures === undefined

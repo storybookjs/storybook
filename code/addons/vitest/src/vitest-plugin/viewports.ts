@@ -20,29 +20,28 @@ export interface ViewportsGlobal {
   disable?: boolean;
 }
 
-export const DEFAULT_VIEWPORT_DIMENSIONS = {
-  width: 1200,
-  height: 900,
-};
-
 const validPixelOrNumber = /^\d+(px)?$/;
 const percentagePattern = /^(\d+(\.\d+)?%)$/;
 const vwPattern = /^(\d+(\.\d+)?vw)$/;
 const vhPattern = /^(\d+(\.\d+)?vh)$/;
 const emRemPattern = /^(\d+)(em|rem)$/;
 
-const parseDimension = (value: string, dimension: 'width' | 'height') => {
+const parseDimension = (
+  value: string,
+  dimension: 'width' | 'height',
+  viewport: { width: number; height: number }
+) => {
   if (validPixelOrNumber.test(value)) {
     return Number.parseInt(value, 10);
   } else if (percentagePattern.test(value)) {
     const percentageValue = parseFloat(value) / 100;
-    return Math.round(DEFAULT_VIEWPORT_DIMENSIONS[dimension] * percentageValue);
+    return Math.round(viewport[dimension] * percentageValue);
   } else if (vwPattern.test(value)) {
     const vwValue = parseFloat(value) / 100;
-    return Math.round(DEFAULT_VIEWPORT_DIMENSIONS.width * vwValue);
+    return Math.round(viewport.width * vwValue);
   } else if (vhPattern.test(value)) {
     const vhValue = parseFloat(value) / 100;
-    return Math.round(DEFAULT_VIEWPORT_DIMENSIONS.height * vhValue);
+    return Math.round(viewport.height * vhValue);
   } else if (emRemPattern.test(value)) {
     const emRemValue = Number.parseInt(value, 10);
     return emRemValue * 16;
@@ -59,11 +58,9 @@ export const setViewport = async (parameters: Parameters = {}, globals: Globals 
   // Support new setting from globals
   const selectedViewport = !isDisabled ? viewportsGlobal.value : undefined;
 
-  const { page } = await import('vitest/browser').catch(() => ({
-    page: null,
-  }));
+  const vitestBrowser = await import('vitest/browser').catch(() => undefined);
 
-  if (!page || !globalThis.__vitest_browser__) {
+  if (!vitestBrowser || !globalThis.__vitest_browser__) {
     return;
   }
 
@@ -73,16 +70,22 @@ export const setViewport = async (parameters: Parameters = {}, globals: Globals 
     ...viewportsParam.options,
   };
 
-  let viewportWidth = DEFAULT_VIEWPORT_DIMENSIONS.width;
-  let viewportHeight = DEFAULT_VIEWPORT_DIMENSIONS.height;
+  const { page, server } = vitestBrowser;
+  const viewport = server.config.browser.viewport;
+  let { width: viewportWidth, height: viewportHeight } = viewport;
 
   if (selectedViewport && selectedViewport in options) {
     const { styles } = options[selectedViewport];
     if (styles?.width && styles?.height) {
       const { width, height } = styles;
-      viewportWidth = parseDimension(width, 'width');
-      viewportHeight = parseDimension(height, 'height');
+      viewportWidth = parseDimension(width, 'width', viewport);
+      viewportHeight = parseDimension(height, 'height', viewport);
     }
+  }
+
+  // `page.viewport` is a round trip to the Vitest orchestrator, even when it has nothing to resize.
+  if (globalThis.innerWidth === viewportWidth && globalThis.innerHeight === viewportHeight) {
+    return;
   }
 
   await page.viewport(viewportWidth, viewportHeight);

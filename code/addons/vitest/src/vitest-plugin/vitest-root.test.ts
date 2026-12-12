@@ -178,6 +178,25 @@ describe('internal setup files', () => {
   });
 });
 
+describe('browser viewport', () => {
+  it('starts the frame at the Storybook 11 default when no viewport is configured', async () => {
+    const { test } = await getPluginConfig(PACKAGE_ROOT, { browser: { enabled: true } });
+
+    expect(test.browser?.viewport).toEqual({ width: 1200, height: 900 });
+  });
+
+  it.each([
+    { width: 1366, height: 768 },
+    { width: 414, height: 896 },
+  ])('respects a configured $width × $height viewport', async (viewport) => {
+    const browser = { enabled: true, viewport };
+    const { test } = await getPluginConfig(PACKAGE_ROOT, { browser });
+
+    const merged = mergeConfig({ test: { browser } }, { test });
+    expect(merged.test.browser.viewport).toEqual(viewport);
+  });
+});
+
 describe('browser API permissions', () => {
   interface ApiPermissions {
     allowWrite?: boolean;

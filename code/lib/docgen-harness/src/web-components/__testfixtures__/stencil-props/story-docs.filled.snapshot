@@ -1,10 +1,10 @@
 {
-  "ArgsDefaultRender": "<stencil-props
+  "ArgsDefaultRender": "html`<stencil-props
   value="2"
   max="6"
   variant="full &amp; &lt;changed>"
   aria-label-text="Default rating &amp; &lt;changed>"
-></stencil-props>",
+></stencil-props>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('stencil-props');
   el.setAttribute('value', String(4));

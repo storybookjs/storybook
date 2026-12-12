@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fs as memfs, vol } from 'memfs';
 
 import { findFilesUp } from 'storybook/internal/common';
+import { once } from 'storybook/internal/node-logger';
 
 import * as rootPreset from '../preset.ts';
 import * as docgenPreset from './preset.ts';
@@ -109,6 +110,19 @@ describe('experimental_docgenProvider', () => {
         },
       },
     ]);
+  });
+
+  it("warns that 'full' acts as the default", async () => {
+    const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+    const options = optionsWith({});
+    const { apply } = options.presets;
+    options.presets.apply = (async (key: string) =>
+      key === 'typescript' ? { docgenTsconfig: 'full' } : apply(key)) as typeof apply;
+
+    await experimental_docgenProvider([], options);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'full'"));
+    warn.mockRestore();
   });
 });
 

@@ -420,11 +420,11 @@ describe('MDX docs page attached next to the autodocs entry', () => {
         {
           "autodocsTags": "test, manifest, autodocs",
           "mdxInManifest": true,
-          "mdxInSidebar": false,
+          "mdxInSidebar": true,
           "mdxName": "Guide",
-          "mdxTags": "test, manifest, autodocs, attached-mdx",
+          "mdxTags": "test, manifest, autodocs, dev, attached-mdx",
           "sidebarComponentTags": "test, manifest, autodocs",
-          "sidebarEntries": "Docs",
+          "sidebarEntries": "Docs, Guide",
         }
       `);
   });

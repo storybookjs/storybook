@@ -24,7 +24,6 @@
   "author": "Storybook Core Team",
   "type": "module",
   "exports": {
-    "./internal/preview-stories-app-script": "./dist/tools/preview-stories/preview-stories-app-script.js",
     "./package.json": "./package.json",
     "./preset": "./dist/preset.js"
   },

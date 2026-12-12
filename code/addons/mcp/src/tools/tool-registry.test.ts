@@ -71,7 +71,6 @@ function makeServer() {
     tool: (metadata: { name: string }, handler: (input: unknown) => Promise<any>) => {
       tools.set(metadata.name, handler);
     },
-    resource: () => {},
   } as any;
 
   return { server, tools };
@@ -114,20 +113,6 @@ describe('a broken tool definition', () => {
     registerTestToolsetThrowing(new Error('broken description'));
 
     expect(() => getAddonToolMetadata(context)).toThrow('broken description');
-  });
-});
-
-describe('the preview app resource', () => {
-  beforeEach(() => {
-    registerCoreToolsetsForTest();
-  });
-
-  it('is registered with the MCP tools', async () => {
-    const { server } = makeServer();
-    const resource = vi.fn();
-    server.resource = resource;
-    await registerAddonMcpTools(server, { availability: availabilityWith() });
-    expect(resource).toHaveBeenCalledTimes(1);
   });
 });
 

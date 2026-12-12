@@ -60,7 +60,7 @@ type ComponentDoc = {
     {
       description?: string;
       required?: boolean;
-      type?: { name?: string; typeParameter?: string; raw?: string; value?: { value: string }[] };
+      type?: { name?: string; declared?: string; raw?: string; value?: { value: string }[] };
       defaultValue?: { value?: string } | null;
     }
   >;
@@ -191,8 +191,7 @@ const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => 
           // RDT uses prop.type.name as a flat string (e.g. "() => void", "{ id: string }")
           // For enums, prefer prop.type.raw which has the full union; for a named-alias enum
           // raw only holds the alias name, so use the expanded members instead (issue #35778)
-          type:
-            (componentDoc.typeParams && prop.type?.typeParameter) || docgenTypeString(prop.type),
+          type: (componentDoc.typeParams && prop.type?.declared) || docgenTypeString(prop.type),
           defaultValue: prop.defaultValue?.value,
           required: prop.required,
         },

@@ -143,8 +143,39 @@ describe('prop extraction via story JSX', () => {
       expect(entry.component?.reactComponentMeta).toMatchObject({
         typeParams: 'T extends string = string',
         props: {
-          value: { type: { name: 'string', typeParameter: 'T' } },
+          value: { type: { name: 'string', declared: 'T' } },
           options: { type: { name: 'T[]' } },
+        },
+      });
+    }
+  );
+
+  it.each(['<Select nullable={null} key2="id" />', 'null'])(
+    'keeps references to a constrained parameter in compound types with %s',
+    async (jsx) => {
+      const entry = await extractFromStory(
+        {
+          'compound/Select.tsx': dedent`
+            export function Select<T extends { id: string }>(props: {
+              nullable: T | null;
+              key2: keyof T;
+              plain?: T;
+            }) { return null; }
+          `,
+          'compound/Select.stories.tsx': dedent`
+            import { Select } from './Select';
+            export default { component: Select };
+            export const Basic = () => ${jsx};
+          `,
+        },
+        'compound/Select.stories.tsx'
+      );
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        typeParams: 'T extends { id: string }',
+        props: {
+          nullable: { type: { declared: 'T | null' } },
+          key2: { type: { declared: 'keyof T' } },
+          plain: { type: { declared: 'T' } },
         },
       });
     }

@@ -34,7 +34,8 @@ import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-m
 // ---------------------------------------------------------------------------
 
 export interface PropItemType {
-  typeParameter?: string;
+  /** Generic type as declared, before resolving its constraint for Controls. */
+  declared?: string;
   name: string;
   raw?: string;
   value?: { value: string }[];
@@ -876,9 +877,7 @@ function serializeType(
       undefined,
       offerNull
     );
-    return type.flags & typescript.TypeFlags.TypeParameter
-      ? { ...constrained, typeParameter: checker.typeToString(type) }
-      : constrained;
+    return { ...constrained, declared: checker.typeToString(type) };
   }
 
   return serializeLeaf(typescript, checker, type, depth);

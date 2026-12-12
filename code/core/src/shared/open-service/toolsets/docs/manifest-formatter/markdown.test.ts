@@ -1080,7 +1080,12 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         reactComponentMeta: {
           typeParams: 'T extends string = string',
           props: {
-            value: { type: { name: 'string', typeParameter: 'T' }, required: true },
+            value: { type: { name: 'string', declared: 'T' }, required: true },
+            nullable: { type: { name: 'string | null', declared: 'T | null' }, required: true },
+            key: {
+              type: { name: 'string | number | symbol', declared: 'keyof T' },
+              required: true,
+            },
             options: { type: { name: 'T[]' }, required: true },
           },
         },
@@ -1089,6 +1094,8 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         [
           'export interface Props<T extends string = string> {',
           '  value: T;',
+          '  nullable: T | null;',
+          '  key: keyof T;',
           '  options: T[];',
           '}',
         ].join('\n')

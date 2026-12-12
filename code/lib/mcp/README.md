@@ -288,7 +288,7 @@ type RequiresOwnMcpNotice = {
 };
 ```
 
-Indicates that a composed Storybook source cannot be read through the local MCP proxy and should be accessed through its own MCP endpoint instead.
+Indicates that a composed Storybook source is private and should be accessed through its own MCP endpoint instead.
 
 #### Tool registration exports
 

@@ -7511,6 +7511,7 @@ __metadata:
     "@types/color-convert": "npm:^2.0.0"
     "@types/react": "npm:^18.0.0 || ^19.0.0"
     color-convert: "npm:^2.0.1"
+    es-module-lexer: "npm:^1.5.0"
     es-toolkit: "npm:^1.43.0"
     github-slugger: "npm:^2.0.0"
     markdown-to-jsx: "npm:^7.7.2"

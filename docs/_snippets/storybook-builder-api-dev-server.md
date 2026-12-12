@@ -2,7 +2,6 @@
 import { createServer } from 'vite';
 
 export async function createViteServer(options: ExtendedOptions, devServer: Server) {
-  const { port } = options;
   // Remainder server configuration
 
   // Creates the server.
@@ -11,7 +10,6 @@ export async function createViteServer(options: ExtendedOptions, devServer: Serv
     server: {
       middlewareMode: true,
       hmr: {
-        port,
         server: devServer,
       },
     },

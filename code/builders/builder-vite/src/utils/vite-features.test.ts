@@ -72,7 +72,7 @@ describe('applyChunkedPreviewRuntime', () => {
 });
 
 describe('devServerWsOptions', () => {
-  const options = { port: 6006, server: createServer() };
+  const options = { server: createServer() };
 
   it.each(['6.3.0', '7.3.8', '8.0.16'])('keeps server.hmr on Vite %s', (viteVersion) => {
     expect(devServerWsOptions(options, viteVersion)).toEqual({ hmr: options });

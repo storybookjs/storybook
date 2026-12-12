@@ -1,3 +1,9 @@
+## 11.0.6
+
+- CSF: Read a component's description from the JSDoc above a CSF factory meta - [#36332](https://github.com/storybookjs/storybook/pull/36332), thanks @kanza-shahid-dev!
+- Docgen: Build the TypeScript program from the stories and the preview by default, dev server 4.4 to 1.5 GB in a monorepo - [#38011](https://github.com/storybookjs/storybook/pull/38011), thanks @kasperpeulen!
+- WC: Set Lit as default code snippet format - [#38210](https://github.com/storybookjs/storybook/pull/38210), thanks @huang-julien!
+
 ## 11.0.5
 
 - CLI: Add automigration for the removed `viewport.defaultViewport` parameter - [#37851](https://github.com/storybookjs/storybook/pull/37851), thanks @dannediesel!

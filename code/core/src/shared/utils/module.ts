@@ -1,11 +1,12 @@
-import { statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import nodeModule, { createRequire } from 'node:module';
 import { win32 } from 'node:path/win32';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { resolveModulePath } from 'exsolve';
-import { dirname, join } from 'pathe';
+import { dirname, isAbsolute, join, resolve } from 'pathe';
 
+import { isPreservingSymlinks } from '../../common/utils/symlinks.ts';
 import { jsModuleExtensions } from '../constants/extensions.ts';
 
 /**
@@ -197,8 +198,22 @@ export const safeResolveModule = ({
       from: parent,
       extensions: [''].concat(extensions),
     });
-    if (statSync(resolvedPath).isFile()) {
-      return resolvedPath;
+    if (!statSync(resolvedPath).isFile()) {
+      return;
     }
+    // exsolve always returns the real path. With --preserve-symlinks, Node keeps a symlinked file
+    // at the link's own path, so bare imports in it (e.g. in main.ts) resolve from the project.
+    if (isPreservingSymlinks() && (isAbsolute(specifier) || specifier.startsWith('.'))) {
+      const base = parent?.startsWith('file:') ? fileURLToPath(parent) : (parent ?? process.cwd());
+      const baseDir = statSync(base, { throwIfNoEntry: false })?.isFile() ? dirname(base) : base;
+      const real = realpathSync(resolvedPath);
+      const link = ['', ...extensions]
+        .map((extension) => resolve(baseDir, specifier + extension))
+        .find((candidate) => existsSync(candidate) && realpathSync(candidate) === real);
+      if (link) {
+        return link;
+      }
+    }
+    return resolvedPath;
   } catch (e: any) {}
 };

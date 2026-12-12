@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import nodeModule from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 // vitest-setup.ts globally mocks shared/utils/module.ts; these tests need the real implementation.
 vi.unmock('./module.ts');
@@ -95,5 +98,50 @@ describe('usesRegisterHooks', () => {
     const { usesRegisterHooks } = await importFreshModule();
 
     expect(usesRegisterHooks(nodeVersion)).toBe(expected);
+  });
+});
+
+describe('safeResolveModule', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-symlink-')));
+  const configDir = join(root, 'project', '.storybook');
+  mkdirSync(join(root, 'source'), { recursive: true });
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(join(root, 'source', 'main.ts'), 'export default {};');
+  symlinkSync(join(root, 'source', 'main.ts'), join(configDir, 'main.ts'));
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('returns the real path of a symlinked file by default', async () => {
+    vi.stubEnv('NODE_PRESERVE_SYMLINKS', '');
+    vi.stubEnv('NODE_OPTIONS', '');
+    const { safeResolveModule } = await importFreshModule();
+    expect(
+      safeResolveModule({
+        specifier: join(configDir, 'main.ts'),
+        parent: configDir,
+      })
+    ).toBe(join(root, 'source', 'main.ts'));
+  });
+
+  it('keeps the symlink path when Node preserves symlinks', async () => {
+    vi.stubEnv('NODE_PRESERVE_SYMLINKS', '1');
+    const { safeResolveModule } = await importFreshModule();
+    expect(
+      safeResolveModule({
+        specifier: join(configDir, 'main.ts'),
+        parent: configDir,
+      })
+    ).toBe(join(configDir, 'main.ts'));
+    expect(
+      safeResolveModule({
+        specifier: './main',
+        parent: configDir,
+        extensions: ['.ts'],
+      })
+    ).toBe(join(configDir, 'main.ts'));
   });
 });

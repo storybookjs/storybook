@@ -38,7 +38,8 @@ const logActionsWhenMockCalled: LoaderFunction = (context) => {
           'next/headers::headers().delete',
         ].some((prefix) => name.startsWith(prefix))
       ) {
-        action(name)(args);
+        // Spread so each argument gets the same serialization as a direct `action()` call.
+        action(name)(...args);
       }
     });
     subscribed = true;

@@ -16,6 +16,8 @@ import { createViteServer } from './vite-server.ts';
 export { withoutVitePlugins } from './utils/without-vite-plugins.ts';
 export { hasVitePlugins } from './utils/has-vite-plugins.ts';
 
+export { VIRTUAL_STORIES_MODULE_ID } from './virtual-file-names.ts';
+
 export * from './types.ts';
 
 function iframeHandler(options: Options, server: ViteDevServer): Middleware {

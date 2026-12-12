@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { StoryIndex } from 'storybook/internal/types';
+import type { ImportModule, StoryIndex } from 'storybook/internal/types';
 
 import { generateImportFnScriptCode } from './codegen-importfn-script.ts';
+import { importGeneratedCode } from './test-utils.ts';
 
 describe('generateImportFnScriptCode', () => {
   it('should correctly map story paths to import functions for POSIX paths', async () => {
@@ -93,5 +94,65 @@ describe('generateImportFnScriptCode', () => {
         return await importers[path]();
       }"
     `);
+  });
+});
+
+describe('generateImportFnScriptCode with a module importer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('importFn returns what importModule makes of the file of the build', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/virtual/wraps');
+    vi.doMock('/virtual/wraps/Button.stories.js', () => ({ Primary: {} }));
+    vi.doMock('/virtual/wraps/importer.js', () => ({
+      importModule: (async (importPath, importFn) => ({
+        ...(await importFn(importPath)),
+        importPath,
+      })) satisfies ImportModule,
+    }));
+    const index: StoryIndex = {
+      v: 5,
+      entries: {
+        'button--primary': {
+          id: 'button--primary',
+          title: 'Button',
+          name: 'Primary',
+          importPath: './Button.stories.js',
+          type: 'story',
+          subtype: 'story',
+        },
+      },
+    };
+
+    const code = generateImportFnScriptCode(index, '/virtual/wraps/importer.js');
+    cwd.mockRestore();
+    const { importFn } = await importGeneratedCode(code);
+
+    expect(await importFn('./Button.stories.js')).toEqual({
+      Primary: {},
+      importPath: './Button.stories.js',
+    });
+  });
+
+  it('importModule can return a module for a path the build never saw', async () => {
+    vi.doMock('/virtual/replaces/importer.js', () => ({
+      importModule: ((importPath, importFn) =>
+        importPath.endsWith('.stories.json')
+          ? { default: { title: 'Runtime' }, Story: {} }
+          : importFn(importPath)) satisfies ImportModule,
+    }));
+
+    const { importFn } = await importGeneratedCode(
+      generateImportFnScriptCode({ v: 5, entries: {} }, '/virtual/replaces/importer.js')
+    );
+
+    expect(await importFn('./archives/Login.stories.json')).toEqual({
+      default: { title: 'Runtime' },
+      Story: {},
+    });
+    await expect(importFn('./Unknown.stories.js')).rejects.toThrow(
+      'The Storybook build has no file ./Unknown.stories.js'
+    );
   });
 });

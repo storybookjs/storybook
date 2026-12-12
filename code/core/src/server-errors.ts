@@ -1339,6 +1339,20 @@ export class ViteModuleGraphSubscriptionError extends StorybookError {
   }
 }
 
+export class ViteModuleImporterPathError extends StorybookError {
+  constructor(public data: { moduleImporter: string }) {
+    super({
+      name: 'ViteModuleImporterPathError',
+      category: Category.BUILDER_VITE,
+      code: 3,
+      message: dedent`
+        \`internal_moduleImporter\` must be an absolute path, received: ${data.moduleImporter}
+
+        The generated preview modules import it, so a relative path would not resolve against your config. Use, for example, \`fileURLToPath(import.meta.resolve('./importer.ts'))\`.`,
+    });
+  }
+}
+
 export class FindPackageVersionsError extends StorybookError {
   constructor(
     public data: { error: Error | unknown; packageName: string; packageManager: string }

@@ -1,9 +1,15 @@
 import path from 'node:path';
 
 import { groupBy } from 'storybook/internal/common';
-import { joinEnumMembers } from '../../../docs-tools/argTypes/utils.ts';
+import {
+  formatPropJsDocTags,
+  type ParsedDocgen,
+  parseReactComponentMeta,
+  parseReactDocgen,
+  parseReactDocgenTypescript,
+} from '../../../shared/open-service/toolsets/docs/manifest-formatter/parse-react-docgen.ts';
 
-import type { ComponentDoc, PropItem } from 'react-docgen-typescript';
+import type { ComponentDoc } from 'react-docgen-typescript';
 
 // Type-only import to reuse the source-of-truth react-component-meta manifest shape
 // without creating a runtime dependency from core to the React renderer package.
@@ -1219,15 +1225,11 @@ function renderComponentCard(
 </article>`;
 }
 
-type ParsedProp = {
-  description?: string;
-  type?: string;
-  defaultValue?: string;
-  required?: boolean;
-};
+type ParsedProp = ParsedDocgen['props'][string];
 
-type ParsedDocgen = {
-  props: Record<string, ParsedProp>;
+type DocgenDoc = Parameters<typeof parseReactDocgen>[0] & {
+  definedInFile?: string;
+  exportName?: string;
 };
 
 type RdtComponentDoc = ComponentDoc & { exportName?: string };
@@ -1299,14 +1301,19 @@ function renderPropsCode(entries: [string, ParsedProp][]) {
   return entries
     .map(([propName, info]) => {
       const description = (info?.description ?? '').trim();
+      const tagLines = formatPropJsDocTags(info?.jsDocTags);
+      const commentLines = [...(description ? description.split('\n') : []), ...tagLines];
       const type = (info?.type ?? 'any').trim();
       const optional = info?.required ? '' : '?';
       const defaultValue = (info?.defaultValue ?? '').trim();
       const fallback = defaultValue ? ` = ${defaultValue}` : '';
       const doc =
-        ['/**', ...description.split('\n').map((line) => ` * ${line}`), ' */'].join('\n') + '\n';
+        commentLines.length > 0
+          ? ['/**', ...commentLines.map((line) => (line ? ` * ${line}` : ' *')), ' */'].join('\n') +
+            '\n'
+          : '';
 
-      return `${description ? doc : ''}${propName}${optional}: ${type}${fallback}`;
+      return `${doc}${propName}${optional}: ${type}${fallback}`;
     })
     .join('\n\n');
 }
@@ -1362,177 +1369,4 @@ function renderSubcomponentNote(
   `;
 }
 
-// RDT's enum payload carries both `raw` and a `value` array of literal members. For a
-// named-alias enum (`type Size = 'small' | 'medium' | 'large'`), `raw` holds only the alias
-// name ('Size'), so prefer the expanded members — for an inline union they join back to the
-// exact string `raw` already holds (issue #35778).
-const docgenTypeString = (propType?: {
-  name?: string;
-  raw?: string;
-  value?: { value: string }[];
-}): string | undefined => {
-  const members = (propType?.value ?? []).map((member) => member.value);
-  if (members.length > 0) {
-    return joinEnumMembers(members);
-  }
-  return propType?.raw ?? propType?.name;
-};
-
-export const parseReactDocgenTypescript = (
-  reactDocgenTypescript: RdtComponentDoc
-): ParsedDocgen => {
-  const props: Record<string, PropItem> = reactDocgenTypescript.props ?? {};
-  return {
-    props: Object.fromEntries(
-      Object.entries(props).map(([propName, prop]) => [
-        propName,
-        {
-          description: prop.description,
-          // RDT uses prop.type.name as a flat string (e.g. "() => void", "{ id: string }")
-          // For enums, prefer prop.type.raw which has the full union; for a named-alias enum
-          // raw only holds the alias name, so use the expanded members instead (issue #35778)
-          type: docgenTypeString(prop.type),
-          defaultValue: prop.defaultValue?.value,
-          required: prop.required,
-        },
-      ])
-    ),
-  };
-};
-
-export const parseReactComponentMeta = (
-  reactComponentMeta: ReactComponentMetaDoc
-): ParsedDocgen => {
-  const props = reactComponentMeta.props ?? {};
-  return {
-    props: Object.fromEntries(
-      Object.entries(props).map(([propName, prop]) => [
-        propName,
-        {
-          description: prop.description,
-          type: docgenTypeString(prop.type),
-          defaultValue: prop.defaultValue?.value,
-          required: prop.required,
-        },
-      ])
-    ),
-  };
-};
-
-/** Shape of a react-docgen tsType node (recursive) */
-interface DocgenTsType {
-  name?: string;
-  raw?: string;
-  value?: string;
-  elements?: DocgenTsType[];
-  type?: string;
-  signature?: {
-    arguments?: { name: string; type?: DocgenTsType }[];
-    return?: DocgenTsType;
-    properties?: {
-      key: string;
-      value?: DocgenTsType & { required?: boolean };
-    }[];
-  };
-}
-
-/** Shape of a single prop from react-docgen's Documentation.props */
-interface DocgenPropItem {
-  description?: string;
-  tsType?: DocgenTsType;
-  type?: DocgenTsType;
-  defaultValue?: { value?: string } | null;
-  required?: boolean;
-}
-
-/** Shape of react-docgen's Documentation (only fields we read) */
-interface DocgenDoc {
-  props?: Record<string, DocgenPropItem>;
-  definedInFile?: string;
-  exportName?: string;
-}
-
-const parseReactDocgen = (reactDocgen: DocgenDoc): ParsedDocgen => {
-  const props = reactDocgen.props ?? {};
-  return {
-    props: Object.fromEntries(
-      Object.entries(props).map(([propName, prop]) => [
-        propName,
-        {
-          description: prop.description,
-          type: serializeTsType(prop.tsType ?? prop.type),
-          defaultValue: prop.defaultValue?.value,
-          required: prop.required,
-        },
-      ])
-    ),
-  };
-};
-
-// Serialize a react-docgen tsType into a TypeScript-like string when raw is not available
-function serializeTsType(tsType: DocgenTsType | undefined): string | undefined {
-  if (!tsType) {
-    return undefined;
-  }
-  // Prefer raw if provided
-  if (tsType.raw && tsType.raw.trim().length > 0) {
-    return tsType.raw;
-  }
-
-  if (!tsType.name) {
-    return undefined;
-  }
-
-  if (tsType.elements) {
-    if (tsType.name === 'union') {
-      const parts = tsType.elements.map((el) => serializeTsType(el) ?? 'unknown');
-      return parts.join(' | ');
-    }
-    if (tsType.name === 'intersection') {
-      const parts = tsType.elements.map((el) => serializeTsType(el) ?? 'unknown');
-      return parts.join(' & ');
-    }
-    if (tsType.name === 'Array') {
-      // Prefer raw earlier; here build fallback
-      const el = tsType.elements[0];
-      const inner = serializeTsType(el) ?? 'unknown';
-      return `${inner}[]`;
-    }
-    if (tsType.name === 'tuple') {
-      const parts = tsType.elements.map((el) => serializeTsType(el) ?? 'unknown');
-      return `[${parts.join(', ')}]`;
-    }
-  }
-  if (tsType.value && tsType.name === 'literal') {
-    return tsType.value;
-  }
-  if (tsType.signature && tsType.name === 'signature') {
-    if (tsType.type === 'function') {
-      const args = (tsType.signature.arguments ?? []).map((a) => {
-        const argType = serializeTsType(a.type) ?? 'any';
-        return `${a.name}: ${argType}`;
-      });
-      const ret = serializeTsType(tsType.signature.return) ?? 'void';
-      return `(${args.join(', ')}) => ${ret}`;
-    }
-    if (tsType.type === 'object') {
-      const props = (tsType.signature.properties ?? []).map((p) => {
-        const req: boolean = Boolean(p.value?.required);
-        const propType = serializeTsType(p.value) ?? 'any';
-        return `${p.key}${req ? '' : '?'}: ${propType}`;
-      });
-      return `{ ${props.join('; ')} }`;
-    }
-    return 'unknown';
-  }
-  // Default case (Generic like Item<TMeta>)
-  if (tsType.elements) {
-    const inner = tsType.elements.map((el) => serializeTsType(el) ?? 'unknown');
-
-    if (inner.length > 0) {
-      return `${tsType.name}<${inner.join(', ')}>`;
-    }
-  }
-
-  return tsType.name;
-}
+export { parseReactComponentMeta, parseReactDocgenTypescript };

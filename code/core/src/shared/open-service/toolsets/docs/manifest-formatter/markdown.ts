@@ -16,6 +16,7 @@ import type {
   SubcomponentManifest,
 } from './manifest-types.ts';
 import {
+  formatPropJsDocTags,
   parseReactComponentMeta,
   parseReactDocgen,
   parseReactDocgenTypescript,
@@ -232,16 +233,18 @@ function formatPropsSection(
     const type = propInfo.type ?? 'any';
     const isRequired = propInfo.required ?? true;
     const hasDefault = propInfo.defaultValue !== undefined;
-    const { description } = propInfo;
+    const description = propInfo.description?.trim();
+    const tagLines = formatPropJsDocTags(propInfo.jsDocTags);
+    const commentLines = [...(description ? description.split('\n') : []), ...tagLines];
 
-    if (description !== undefined) {
-      if (description.includes('\n')) {
-        parts.push('  /**');
-        parts.push(`    ${description}`);
-        parts.push('  */');
-      } else {
-        parts.push(`  /** ${description} */`);
+    if (commentLines.length === 1) {
+      parts.push(`  /** ${commentLines[0]} */`);
+    } else if (commentLines.length > 1) {
+      parts.push('  /**');
+      for (const line of commentLines) {
+        parts.push(line ? `   * ${line}` : '   *');
       }
+      parts.push('   */');
     }
 
     let propLine = `  ${propName}`;

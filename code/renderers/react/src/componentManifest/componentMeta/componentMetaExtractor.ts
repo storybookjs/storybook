@@ -49,6 +49,7 @@ export interface PropItem {
   required: boolean;
   type: PropItemType;
   description: string;
+  jsDocTags?: Record<string, string[]>;
   defaultValue: { value: string } | null;
   parent?: ParentType;
   declarations?: ParentType[];
@@ -1408,19 +1409,36 @@ function extractStaticDefaultProps(
   return defaults;
 }
 
-/** Extracts a default value from JSDoc @default / @defaultValue tags on a prop's declaration. */
-function getJSDocDefault(
+/** Extracts a default value from JSDoc `@default` / `@defaultValue` tags on a prop. */
+function getJSDocDefaultFromTags(
   typescript: DocgenTypeScript,
-  prop: ts.Symbol,
-  checker: DocgenTypeChecker
+  tags: ts.JSDocTagInfo[]
 ): string | undefined {
-  const tags = prop.getJsDocTags(checker as ts.TypeChecker);
   for (const tag of tags) {
     if (tag.name === 'default' || tag.name === 'defaultValue') {
       return typescript.displayPartsToString(tag.text) || undefined;
     }
   }
   return undefined;
+}
+
+/** Collects all per-prop JSDoc tags into a tag-name map matching `ComponentDoc.jsDocTags`. */
+function extractPropJsDocTags(
+  typescript: DocgenTypeScript,
+  tags: ts.JSDocTagInfo[]
+): Record<string, string[]> | undefined {
+  // Use Map so tag names like `constructor` or `__proto__` cannot collide with Object.prototype.
+  const collected = new Map<string, string[]>();
+  for (const tag of tags) {
+    const value = typescript.displayPartsToString(tag.text).replace(/\r\n/g, '\n').trim();
+    const existing = collected.get(tag.name);
+    if (existing) {
+      existing.push(value);
+    } else {
+      collected.set(tag.name, [value]);
+    }
+  }
+  return collected.size > 0 ? Object.fromEntries(collected) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -1451,6 +1469,8 @@ function extractPropItem(
   const description = typescript.displayPartsToString(
     prop.getDocumentationComment(checker as ts.TypeChecker)
   );
+  const rawTags = prop.getJsDocTags(checker as ts.TypeChecker);
+  const jsDocTags = extractPropJsDocTags(typescript, rawTags);
 
   const parent = getParentType(typescript, prop);
   const declarations = getAllDeclarationParents(typescript, prop);
@@ -1458,7 +1478,7 @@ function extractPropItem(
   // Default value: prefer destructuring default, then JSDoc @default
   const propName = prop.getName();
   const destructuringDefault = defaultsMap?.get(propName);
-  const jsDocDefault = getJSDocDefault(typescript, prop, checker);
+  const jsDocDefault = getJSDocDefaultFromTags(typescript, rawTags);
   const defaultStr = destructuringDefault ?? jsDocDefault;
 
   return {
@@ -1466,6 +1486,7 @@ function extractPropItem(
     required: isRequired,
     type,
     description,
+    ...(jsDocTags ? { jsDocTags } : {}),
     defaultValue: defaultStr !== undefined ? { value: defaultStr } : null,
     parent,
     declarations,

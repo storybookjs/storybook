@@ -13,6 +13,7 @@ export type ParsedDocgen = {
     string,
     {
       description?: string;
+      jsDocTags?: Record<string, string[]>;
       type?: string;
       defaultValue?: string;
       required?: boolean;
@@ -43,7 +44,7 @@ type Documentation = {
       required?: boolean;
       tsType?: TsType;
       type?: TsType;
-      defaultValue?: { value?: string };
+      defaultValue?: { value?: string } | null;
     }
   >;
 };
@@ -57,6 +58,7 @@ type ComponentDoc = {
     string,
     {
       description?: string;
+      jsDocTags?: Record<string, unknown>;
       required?: boolean;
       type?: { name?: string; raw?: string; value?: { value: string }[] };
       defaultValue?: { value?: string } | null;
@@ -174,25 +176,32 @@ const tagValues = (value: unknown): string[] => {
   return [typeof value === 'object' ? JSON.stringify(value) : String(value)];
 };
 
+const normalizeTagMap = (tags: Record<string, unknown> | undefined): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(tags ?? {}).map(([tagName, value]) => [tagName, tagValues(value)])
+  );
+
 const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => {
   const props = componentDoc.props ?? {};
-  const tags = Object.fromEntries(
-    Object.entries(componentDoc.tags ?? {}).map(([tagName, value]) => [tagName, tagValues(value)])
-  );
+  const tags = normalizeTagMap(componentDoc.tags);
   const parsedDocgen: ParsedDocgen = {
     props: Object.fromEntries(
-      Object.entries(props).map(([propName, prop]) => [
-        propName,
-        {
-          description: prop.description || undefined,
-          // RDT uses prop.type.name as a flat string (e.g. "() => void", "{ id: string }")
-          // For enums, prefer prop.type.raw which has the full union; for a named-alias enum
-          // raw only holds the alias name, so use the expanded members instead (issue #35778)
-          type: docgenTypeString(prop.type),
-          defaultValue: prop.defaultValue?.value,
-          required: prop.required,
-        },
-      ])
+      Object.entries(props).map(([propName, prop]) => {
+        const jsDocTags = normalizeTagMap(prop.jsDocTags);
+        return [
+          propName,
+          {
+            description: prop.description || undefined,
+            ...(Object.keys(jsDocTags).length > 0 ? { jsDocTags } : {}),
+            // RDT uses prop.type.name as a flat string (e.g. "() => void", "{ id: string }")
+            // For enums, prefer prop.type.raw which has the full union; for a named-alias enum
+            // raw only holds the alias name, so use the expanded members instead (issue #35778)
+            type: docgenTypeString(prop.type),
+            defaultValue: prop.defaultValue?.value,
+            required: prop.required,
+          },
+        ];
+      })
     ),
   };
 
@@ -208,3 +217,30 @@ export const parseReactDocgenTypescript = (reactDocgenTypescript: ComponentDoc):
 
 export const parseReactComponentMeta = (reactComponentMeta: ComponentDocLike): ParsedDocgen =>
   parseComponentDocLike(reactComponentMeta);
+
+const SKIPPED_PROP_JSDOC_TAG_NAMES = new Set(['default', 'defaultValue', 'type', 'ignore']);
+
+/** Formats non-default per-prop JSDoc tags as `@tag value` lines for prop docblocks. */
+export function formatPropJsDocTags(jsDocTags: Record<string, string[]> | undefined): string[] {
+  if (!jsDocTags) {
+    return [];
+  }
+
+  const lines: string[] = [];
+  for (const [tagName, values] of Object.entries(jsDocTags)) {
+    if (SKIPPED_PROP_JSDOC_TAG_NAMES.has(tagName)) {
+      continue;
+    }
+    for (const value of values) {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        lines.push(`@${tagName}`);
+      } else if (trimmed.includes('\n')) {
+        lines.push(`@${tagName}`, ...trimmed.split('\n'));
+      } else {
+        lines.push(`@${tagName} ${trimmed}`);
+      }
+    }
+  }
+  return lines;
+}

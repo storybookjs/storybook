@@ -2,6 +2,8 @@ import type { StoryContext as StoryContextBase, WebRenderer } from 'storybook/in
 
 import type { SVGTemplateResult, TemplateResult } from 'lit';
 
+export type CodeSnippetFormat = 'lit' | 'html';
+
 export type WebComponentsFrameworkOptions = {
   /**
    * Paths to Custom Elements Manifest files, relative to the Storybook config directory.
@@ -12,6 +14,13 @@ export type WebComponentsFrameworkOptions = {
    * Please note that the runtime `setCustomElementsManifest` path is deprecated and will be removed in Storybook 12.
    */
   customElementsManifest?: string | string[];
+  /**
+   * The language of story snippets in the Code panel: Lit `html` templates, or plain HTML with a
+   * `<script>` for properties and listeners.
+   *
+   * @default 'lit'
+   */
+  codeSnippetFormat?: CodeSnippetFormat;
 };
 
 export type StoryFnHtmlReturnType =

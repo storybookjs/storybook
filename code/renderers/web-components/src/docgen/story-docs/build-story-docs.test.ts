@@ -21,6 +21,7 @@ import {
 
 import { printHole } from '../../docs/print-hole.ts';
 import type { HtmlSnippetTemplate } from '../../snippet-holes.ts';
+import type { CodeSnippetFormat } from '../../types.ts';
 import { buildStoryDocsPayload, type BuildStoryDocsContext } from './build-story-docs.ts';
 
 const declaration = {
@@ -122,6 +123,7 @@ const firstStory = async (
   options: {
     files?: Record<string, string>;
     docgen?: WebComponentsDocgenPayload | undefined;
+    codeSnippetFormat?: BuildStoryDocsContext['codeSnippetFormat'];
   } = {}
 ) => {
   const { storyPath } = writeFixture(source, options.files);
@@ -130,6 +132,7 @@ const firstStory = async (
     {
       getDocgenPayload: getDocgenPayload(options.docgen),
       resolvePath: (path) => path,
+      codeSnippetFormat: options.codeSnippetFormat ?? 'lit',
     }
   );
   expect(result).toBeDefined();
@@ -139,11 +142,21 @@ const firstStory = async (
 };
 
 // The template of the first story, and its snippet.
-const firstTemplate = async (source: string) => {
+const firstTemplate = async (
+  source: string,
+  options: {
+    docgen?: WebComponentsDocgenPayload;
+    codeSnippetFormat?: BuildStoryDocsContext['codeSnippetFormat'];
+  } = {}
+) => {
   const { storyPath } = writeFixture(source);
   const result = await buildStoryDocsPayload(
     { entry: { ...entry, importPath: storyPath } },
-    { getDocgenPayload: getDocgenPayload(), resolvePath: (path) => path }
+    {
+      getDocgenPayload: getDocgenPayload(options.docgen),
+      resolvePath: (path) => path,
+      codeSnippetFormat: options.codeSnippetFormat ?? 'lit',
+    }
   );
   const { snippet, template, warning } = Object.values(result!.stories)[0];
   return { snippet, template, warning };
@@ -876,6 +889,7 @@ describe('buildStoryDocsPayload', () => {
       {
         getDocgenPayload: getDocgenPayload(docgen),
         resolvePath: (path) => path,
+        codeSnippetFormat: 'lit',
       }
     );
 
@@ -922,6 +936,7 @@ describe('buildStoryDocsPayload', () => {
         {
           getDocgenPayload: getDocgenPayload(undefined),
           resolvePath: (path) => path,
+          codeSnippetFormat: 'lit',
         }
       )
     ).resolves.toMatchObject({ name: 'TestElement' });
@@ -1080,6 +1095,44 @@ describe('the template', () => {
     );
   });
 
+  it.each([
+    {
+      format: 'lit',
+      snippet: 'html`<test-element label="Go"></test-element>`',
+      expected: 'html`<test-element label="Go" mode="dark"></test-element>`',
+    },
+    {
+      format: 'html',
+      snippet: '<test-element label="Go"></test-element>',
+      expected: '<test-element label="Go" mode="dark"></test-element>',
+    },
+  ] satisfies { format: CodeSnippetFormat; snippet: string; expected: string }[])(
+    '$format: follows an `-attr` key the render drops an object for once a control sets a string, and keeps it out of the `<script>`',
+    async ({ format, snippet: expectedSnippet, expected }) => {
+      const initialArgs = { 'mode-attr': { a: 1 }, label: 'Go' };
+      const { snippet, template } = await firstTemplate(
+        `
+          export default { title: 'Example/TestElement', component: 'test-element' };
+          export const Primary = { args: { 'mode-attr': { a: 1 }, label: 'Go' } };
+        `,
+        {
+          codeSnippetFormat: format,
+          docgen: payload({
+            argTypes: mapArgTypes(shadowed),
+            customElementsManifest: { manifestPath: 'custom-elements.json', declaration: shadowed },
+          }),
+        }
+      );
+      expect(snippet).toBe(expectedSnippet);
+      expect(fill(template, initialArgs, { 'mode-attr': 'dark' })).toBe(expected);
+      expect(fill(template, initialArgs, { 'mode-attr': { b: 2 } })).toBe(snippet);
+      const scriptArgs = template!.flatMap((segment) =>
+        typeof segment !== 'string' && segment.kind === 'script' ? (segment.args ?? []) : []
+      );
+      expect(scriptArgs).not.toContain('mode-attr');
+    }
+  );
+
   it('binds a property without an attribute, as JavaScript', async () => {
     const { snippet, template } = await firstTemplate(`
       export default { title: 'Example/TestElement', component: 'test-element' };
@@ -1229,4 +1282,511 @@ describe('the template', () => {
     expect(snippet).toBeUndefined();
     expect(template).toBeUndefined();
   });
+});
+
+// `mode-attr` is the attribute `mode`, which the property `mode` shadows; `open-attr` likewise,
+// with a property that defaults to `true`.
+const shadowed = {
+  ...declaration,
+  attributes: [
+    ...declaration.attributes,
+    { name: 'mode', fieldName: 'defaultMode' },
+    { name: 'open', fieldName: 'defaultOpen' },
+  ],
+  members: [
+    ...declaration.members,
+    { kind: 'field', name: 'mode' },
+    { kind: 'field', name: 'defaultMode' },
+    { kind: 'field', name: 'open', default: 'true' },
+    { kind: 'field', name: 'defaultOpen' },
+  ],
+} satisfies ManifestDeclaration;
+
+describe('a snippet in each format', () => {
+  it.each([
+    {
+      name: 'attributes, and properties and listeners in a script',
+      format: 'html',
+      story:
+        "args: { label: 'Go', items: ['a'], variant: { a: 1 }, 'shape-change-event': () => {} }",
+      expected: {
+        snippet: [
+          '<test-element label="Go"></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.items = ['a'];",
+          '    host.variant = { a: 1 };',
+          "    host.addEventListener('shape-change', () => {});",
+          '  }',
+          '</script>',
+        ].join('\n'),
+      },
+    },
+    {
+      name: "an imported value on a field's attribute, set as its property",
+      format: 'lit',
+      story: 'args: { label: importedLabel, count: 2 }',
+      expected: {
+        snippet: 'html`<test-element .label=${importedLabel} count="2"></test-element>`',
+      },
+    },
+    {
+      name: "an imported value on a field's attribute, set as its property",
+      format: 'html',
+      story: 'args: { label: importedLabel, count: 2 }',
+      expected: {
+        snippet: [
+          '<test-element count="2"></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.label = importedLabel;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedLabel`.',
+      },
+    },
+    {
+      name: 'an imported value on a plain attribute, which html cannot print',
+      format: 'lit',
+      story: 'args: { variant: importedLabel, count: 2 }',
+      expected: {
+        snippet: 'html`<test-element variant=${importedLabel} count="2"></test-element>`',
+      },
+    },
+    {
+      name: 'an imported value on a plain attribute, which html cannot print',
+      format: 'html',
+      story: 'args: { variant: importedLabel, count: 2 }',
+      expected: {
+        snippet: '<test-element count="2"></test-element>',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `variant`.',
+      },
+    },
+    {
+      name: 'false on a field that defaults to true',
+      format: 'lit',
+      story: 'args: { active: false }',
+      expected: { snippet: 'html`<test-element .active=${false}></test-element>`' },
+    },
+    {
+      name: 'false on a field that defaults to true',
+      format: 'html',
+      story: 'args: { active: false }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.active = false;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'a null arg on an attribute another arg sets',
+      format: 'lit',
+      story: "args: { isOpen: ['a'], 'is-open': null }",
+      expected: { snippet: "html`<test-element .isOpen=${['a']}></test-element>`" },
+    },
+    {
+      name: 'a null arg on an attribute another arg sets',
+      format: 'html',
+      story: "args: { isOpen: ['a'], 'is-open': null }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.isOpen = ['a'];",
+          '  }',
+          '</script>',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'an imported value in a slot',
+      format: 'lit',
+      story: "args: { 'default-slot': importedLabel, count: 2 }",
+      expected: {
+        snippet: [
+          'html`<test-element count="2">',
+          "  ${unsafeHTML(String(importedLabel ?? ''))}",
+          '</test-element>`',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'an imported value in a slot',
+      format: 'html',
+      story: "args: { 'default-slot': importedLabel, count: 2 }",
+      expected: {
+        snippet: '<test-element count="2"></test-element>',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `default-slot`.',
+      },
+    },
+    {
+      name: 'an imported value on a property, printed as its code',
+      format: 'html',
+      story: 'args: { items: importedItems }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.items = importedItems;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
+      },
+    },
+    {
+      name: '`false` on an `-attr` key whose property defaults to `true`, which sets no attribute',
+      format: 'lit',
+      story: "args: { 'open-attr': false, label: 'Go' }",
+      expected: { snippet: 'html`<test-element label="Go"></test-element>`' },
+    },
+    {
+      name: '`false` on an `-attr` key whose property defaults to `true`, which sets no attribute',
+      format: 'html',
+      story: "args: { 'open-attr': false, label: 'Go' }",
+      expected: { snippet: '<test-element label="Go"></test-element>' },
+    },
+    {
+      name: 'a closing style tag in a part rule',
+      format: 'lit',
+      story: `args: { 'panel-part': 'content: "</Style><script>x</script>"' }`,
+      expected: {
+        snippet: [
+          'html`<style>',
+          '  test-element::part(panel) { content: "<\\\\/Style><script>x</script>" }',
+          '</style>',
+          '<test-element></test-element>`',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'a closing style tag in a part rule',
+      format: 'html',
+      story: `args: { 'panel-part': 'content: "</Style><script>x</script>"' }`,
+      expected: {
+        snippet: [
+          '<style>',
+          '  test-element::part(panel) { content: "<\\/Style><script>x</script>" }',
+          '</style>',
+          '<test-element></test-element>',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'TypeScript code, printed as written',
+      format: 'lit',
+      story:
+        "args: { 'shape-change-event': (event: Event) => {}, items: [importedItems as string] }",
+      expected: {
+        snippet: [
+          'html`<test-element',
+          '  .items=${[importedItems as string]}',
+          '  @shape-change=${(event: Event) => {}}',
+          '></test-element>`',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'TypeScript code, which a `<script>` cannot run, after an outer `as` is stripped',
+      format: 'html',
+      story:
+        "args: { 'shape-change-event': (event: Event) => {}, items: [importedItems as string], tags: importedItems as string[], onSelect: (value?) => {}, onPick: ({ a }?) => a, model: class { private x = 1 }, onOpen: () => a?.b?.(), label: 'Go' }",
+      expected: {
+        snippet: [
+          '<test-element label="Go"></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.tags = importedItems;',
+          '    host.onOpen = () => a?.b?.();',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: [
+          'Incomplete snippet: TypeScript a `<script>` cannot run: `shape-change-event`, `items`, `onSelect`, `onPick`, `model`.',
+          'Snippet reads names from the story file: `importedItems`.',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'TypeScript code on an arg that never reaches the `<script>`, which warns as JavaScript does',
+      format: 'html',
+      story: "args: { 'refresh-method': (value: string) => value, label: 'Go' }",
+      expected: {
+        snippet: '<test-element label="Go"></test-element>',
+        warning: 'Incomplete snippet: functions HTML cannot bind: `refresh-method`.',
+      },
+    },
+    {
+      name: 'handlers that read a story-file name and a global, which only the first warns about',
+      format: 'html',
+      story:
+        "args: { 'shape-change-event': () => importedItems, onOpen: () => window.alert('hi') }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.onOpen = () => window.alert('hi');",
+          "    host.addEventListener('shape-change', () => importedItems);",
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
+      },
+    },
+    {
+      name: 'code html cannot print as the only arg, which leaves the element',
+      format: 'html',
+      story: "args: { 'default-slot': importedLabel }",
+      expected: {
+        snippet: '<test-element></test-element>',
+        warning: 'Incomplete snippet: code an HTML attribute or slot cannot hold: `default-slot`.',
+      },
+    },
+    {
+      name: 'an undeclared key the render sets as a property',
+      format: 'lit',
+      story: "args: { 'shape-change': () => {}, 'data-x': 1 }",
+      expected: {
+        snippet: 'html`<test-element></test-element>`',
+        warning: [
+          'Incomplete snippet: functions a Lit template cannot bind: `shape-change`.',
+          'Incomplete snippet: args not declared by `test-element`: `data-x`.',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'an undeclared key the render sets as a property',
+      format: 'html',
+      story: "args: { 'shape-change': () => {}, 'data-x': 1 }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host['shape-change'] = () => {};",
+          "    host['data-x'] = 1;",
+          '  }',
+          '</script>',
+        ].join('\n'),
+      },
+    },
+    {
+      name: 'a value that reads `host`, which names the element otherwise',
+      format: 'html',
+      story: 'args: { items: host }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host2 = document.currentScript.previousElementSibling;',
+          '    host2.items = host;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `host`.',
+      },
+    },
+    {
+      name: 'a slot',
+      format: 'html',
+      story: "args: { 'default-slot': '<b>Body</b>' }",
+      expected: { snippet: '<test-element>\n  <b>Body</b>\n</test-element>' },
+    },
+    {
+      name: 'an unreadable render, as the element in the format',
+      format: 'html',
+      story: "args: { label: 'Go' }, render: importedRender",
+      expected: {
+        snippet: '<test-element label="Go"></test-element>',
+        warning: 'Incomplete snippet: `importedRender` could not be resolved statically.',
+      },
+    },
+    {
+      name: 'an array literal with imported code on an attribute',
+      format: 'lit',
+      story: 'args: { variant: [{ a: 1 }, importedItems] }',
+      expected: {
+        snippet: 'html`<test-element .variant=${[{ a: 1 }, importedItems]}></test-element>`',
+      },
+    },
+    {
+      name: 'an array literal with imported code on an attribute',
+      format: 'html',
+      story: 'args: { variant: [{ a: 1 }, importedItems] }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.variant = [{ a: 1 }, importedItems];',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Snippet reads names from the story file: `importedItems`.',
+      },
+    },
+    {
+      name: 'module code, which a classic `<script>` cannot run',
+      format: 'html',
+      story:
+        "args: { items: import.meta.url, tags: await Promise.resolve(['a']), onOpen: async () => await 1 }",
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          '    host.onOpen = async () => await 1;',
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning:
+          'Incomplete snippet: module code a classic `<script>` cannot run: `items`, `tags`.',
+      },
+    },
+    {
+      name: 'a tagged template whose raw text holds `</script`, which escaping would change',
+      format: 'html',
+      story: 'args: { items: String.raw`</script>${1}`, tags: String.raw`</script>` }',
+      expected: {
+        snippet: [
+          '<test-element></test-element>',
+          '<script>',
+          '  {',
+          '    const host = document.currentScript.previousElementSibling;',
+          "    host.tags = '\\x3C/script>';",
+          '  }',
+          '</script>',
+        ].join('\n'),
+        warning: 'Incomplete snippet: raw template text a `<script>` cannot hold: `items`.',
+      },
+    },
+    {
+      name: 'an object on an `-attr` key, which the render drops',
+      format: 'lit',
+      story: "args: { 'mode-attr': { a: 1 }, label: 'Go' }",
+      expected: {
+        snippet: 'html`<test-element label="Go"></test-element>`',
+        warning: 'Incomplete snippet: objects an attribute cannot hold: `mode-attr`.',
+      },
+    },
+    {
+      name: 'an object on an `-attr` key, which the render drops',
+      format: 'html',
+      story: "args: { 'mode-attr': { a: 1 }, label: 'Go' }",
+      expected: {
+        snippet: '<test-element label="Go"></test-element>',
+        warning: 'Incomplete snippet: objects an attribute cannot hold: `mode-attr`.',
+      },
+    },
+  ] satisfies {
+    name: string;
+    format: CodeSnippetFormat;
+    story: string;
+    expected: { snippet?: string; warning?: string };
+  }[])('$format: $name', async ({ format, story, expected }) => {
+    const { snippet, warning } = await firstStory(
+      `
+        import { host, importedItems, importedLabel, importedRender } from './values';
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { ${story} };
+      `,
+      {
+        codeSnippetFormat: format,
+        docgen: payload({
+          argTypes: mapArgTypes(shadowed),
+          customElementsManifest: { manifestPath: 'custom-elements.json', declaration: shadowed },
+        }),
+      }
+    );
+    expect({ snippet, warning }).toEqual({ warning: undefined, ...expected });
+  });
+
+  it.each([
+    { format: 'lit', snippet: 'html`<test-element .data-attr=${{ a: 1 }}></test-element>`' },
+    {
+      format: 'html',
+      snippet: [
+        '<test-element></test-element>',
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        "    host['data-attr'] = { a: 1 };",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+  ] satisfies { format: CodeSnippetFormat; snippet: string }[])(
+    '$format: an object on an `-attr` key that names a property, which the render sets',
+    async ({ format, snippet }) => {
+      const withField = {
+        ...declaration,
+        attributes: [...declaration.attributes, { name: 'data-attr', fieldName: 'data-attr' }],
+        members: [...declaration.members, { kind: 'field', name: 'data-attr' }],
+      } satisfies ManifestDeclaration;
+      const story = await firstStory(
+        `
+          export default { title: 'Example/TestElement', component: 'test-element' };
+          export const Primary = { args: { 'data-attr': { a: 1 } } };
+        `,
+        {
+          codeSnippetFormat: format,
+          docgen: payload({
+            argTypes: mapArgTypes(withField),
+            customElementsManifest: {
+              manifestPath: 'custom-elements.json',
+              declaration: withField,
+            },
+          }),
+        }
+      );
+      expect({ snippet: story.snippet, warning: story.warning }).toEqual({
+        snippet,
+        warning: undefined,
+      });
+    }
+  );
+
+  it.each([
+    { args: "{ 'shape-change-event': (event: Event) => local(event) }", key: 'shape-change-event' },
+    { args: '{ items: [local!] }', key: 'items' },
+  ])(
+    'html: prints the element where TypeScript code is the only arg: $args',
+    async ({ args, key }) => {
+      const story = await firstStory(
+        `
+        const local = window.local;
+        export default { title: 'Example/TestElement', component: 'test-element' };
+        export const Primary = { args: ${args} };
+      `,
+        { codeSnippetFormat: 'html' }
+      );
+      expect(story.snippet).toBe('<test-element></test-element>');
+      expect(story.warning).toBe(
+        [
+          `Incomplete snippet: TypeScript a \`<script>\` cannot run: \`${key}\`.`,
+          'Incomplete snippet: `local` could not be resolved statically.',
+        ].join('\n')
+      );
+    }
+  );
 });

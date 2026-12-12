@@ -1,0 +1,47 @@
+{
+  "ArgsDefaultRender": {
+    "filled": "<multi-beta></multi-beta>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.betaLabel = 'Default beta & <changed>';
+  }
+</script>",
+    "snippet": "<multi-beta></multi-beta>
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.betaLabel = 'Default beta';
+  }
+</script>",
+    "template": "<multi-beta⟦attr beta-label mode="render" language="html" ~" "⟫⟧></multi-beta>⟦script betaLabel,beta-label properties=[{"name":"betaLabel","arg":"betaLabel","code":"'Default beta'"},{"name":"beta-label","arg":"beta-label","attribute":"object"}] listeners=[] language="html" ~"\n"⟫
+<script>
+  {
+    const host = document.currentScript.previousElementSibling;
+    host.betaLabel = 'Default beta';
+  }
+</script>⟧",
+  },
+  "DomNode": {
+    "filled": "const DomNode = () => {
+  const el = document.createElement('multi-beta');
+  el.setAttribute('beta-label', String('Beta & <changed>'));
+  return el;
+};",
+    "snippet": "const DomNode = () => {
+  const el = document.createElement('multi-beta');
+  el.setAttribute('beta-label', String('Beta'));
+  return el;
+};",
+    "template": "const DomNode = () => {
+  const el = document.createElement('multi-beta');
+  el.setAttribute('beta-label', String(⟦code betaLabel⟫'Beta'⟧));
+  return el;
+};",
+  },
+  "LitTemplate": {
+    "filled": "html`<multi-beta beta-label=${'Beta & <changed>'}></multi-beta>`",
+    "snippet": "html`<multi-beta beta-label=${'Beta'}></multi-beta>`",
+    "template": "html`<multi-beta beta-label=${⟦code betaLabel⟫'Beta'⟧}></multi-beta>`",
+  },
+}

@@ -1,0 +1,22 @@
+{
+  "Csf2Function": {
+    "filled": "html`<meta-render label=${'csf2 & <changed>'}></meta-render>`",
+    "snippet": "html`<meta-render label=${'csf2'}></meta-render>`",
+    "template": "html`<meta-render label=${⟦code label⟫'csf2'⟧}></meta-render>`",
+  },
+  "DomOverride": {
+    "filled": "document.createElement('meta-render')",
+    "snippet": "document.createElement('meta-render')",
+    "template": "document.createElement('meta-render')",
+  },
+  "FromMeta": {
+    "filled": "html`<meta-render label=${'from-meta & <changed>'}></meta-render>`",
+    "snippet": "html`<meta-render label=${'from-meta'}></meta-render>`",
+    "template": "html`<meta-render label=${⟦code label⟫'from-meta'⟧}></meta-render>`",
+  },
+  "Override": {
+    "filled": "html`<meta-render label=${'override & <changed>'} class="override"></meta-render>`",
+    "snippet": "html`<meta-render label=${'override'} class="override"></meta-render>`",
+    "template": "html`<meta-render label=${⟦code label⟫'override'⟧} class="override"></meta-render>`",
+  },
+}

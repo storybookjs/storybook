@@ -1,4 +1,5 @@
 export const DEFAULT_SLOT_NAME = 'default';
+export const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 export type ArgKeyCategory =
   | 'attributes'

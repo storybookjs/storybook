@@ -9,6 +9,7 @@ import { logger } from 'storybook/internal/node-logger';
 import { buildStoryDocsPayload } from './story-docs/build-story-docs.ts';
 import { experimental_storyDocsProvider } from './story-docs-preset.ts';
 import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
+import type { WebComponentsFrameworkOptions } from '../types.ts';
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('./story-docs/build-story-docs.ts', { spy: true });
@@ -27,7 +28,7 @@ const entry: IndexEntry = {
   importPath: './input.stories.ts',
 };
 
-const options = (): Options =>
+const options = (frameworkOptions?: WebComponentsFrameworkOptions): Options =>
   ({
     presets: {
       apply: async <T>(key: string, fallback: T): Promise<T> =>
@@ -37,7 +38,9 @@ const options = (): Options =>
                 moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
               },
             ] as T)
-          : fallback,
+          : key === 'frameworkOptions'
+            ? (frameworkOptions as T)
+            : fallback,
     },
   }) as Options;
 
@@ -55,5 +58,62 @@ describe('experimental_storyDocsProvider', () => {
       )
     );
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('parse failed'));
+  });
+
+  it.each([
+    { frameworkOptions: undefined, expected: 'lit', warning: undefined },
+    { frameworkOptions: { codeSnippetFormat: 'lit' }, expected: 'lit', warning: undefined },
+    { frameworkOptions: { codeSnippetFormat: 'html' }, expected: 'html', warning: undefined },
+    {
+      frameworkOptions: { codeSnippetFormat: 'HTML' },
+      expected: 'lit',
+      warning:
+        "Unknown `framework.options.codeSnippetFormat` \"HTML\": use 'lit' or 'html'. Code snippets print as 'lit'.",
+    },
+  ] satisfies {
+    frameworkOptions?: Record<string, unknown>;
+    expected: string;
+    warning: string | undefined;
+  }[])(
+    'builds snippets in the format of $frameworkOptions',
+    async ({ frameworkOptions, expected, warning }) => {
+      vi.mocked(logger.warn).mockImplementation(() => {});
+      vi.mocked(buildStoryDocsPayload).mockResolvedValue({
+        id: 'example-card',
+        name: 'Card',
+        path: './input.stories.ts',
+        stories: {},
+      });
+      const nextStoryDocs = { extract: vi.fn(async () => undefined) };
+      const provider = await experimental_storyDocsProvider(
+        nextStoryDocs as never,
+        options(frameworkOptions as WebComponentsFrameworkOptions | undefined)
+      );
+
+      await provider.extract({ entry });
+
+      expect(vi.mocked(buildStoryDocsPayload).mock.calls[0]?.[1].codeSnippetFormat).toBe(expected);
+      expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toBe(warning);
+    }
+  );
+
+  it('warns about an unknown format once, and only where it builds snippets', async () => {
+    vi.mocked(logger.warn).mockImplementation(() => {});
+    vi.mocked(buildStoryDocsPayload).mockResolvedValue({
+      id: 'example-card',
+      name: 'Card',
+      path: './input.stories.ts',
+      stories: {},
+    });
+    const nextStoryDocs = { extract: vi.fn(async () => undefined) };
+    const unknown = options({ codeSnippetFormat: 'HTML' } as never);
+    // Core reads the hole printer from one provider and builds snippets with another.
+    await experimental_storyDocsProvider(nextStoryDocs as never, unknown);
+    const provider = await experimental_storyDocsProvider(nextStoryDocs as never, unknown);
+
+    await provider.extract({ entry });
+    await provider.extract({ entry });
+
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,13 @@
+import { printValue } from 'storybook/internal/docs-tools/snippets';
+
+import { IDENTIFIER } from './arg-keys.ts';
 import { type TopLevelNode, topLevelNodes } from './html-parse.ts';
+import type { ScriptListener, ScriptProperty } from './snippet-holes.ts';
+import { stringLiteral } from './string-literal.ts';
+
+// The `<` of `</script` or `<!--`, which would end or break a `<script>`.
+export const SCRIPT_BREAK = /<(?=\/script|!--)/i;
+const SCRIPT_BREAKS = new RegExp(SCRIPT_BREAK.source, 'gi');
 
 // How a story-docs snippet prints one arg value in html, for the story-docs build that prints the
 // static snippet and for `printHole`, which prints a value a control changed, so both print a
@@ -49,9 +58,10 @@ export const cssDeclarations = (
   return declarations.length === 0 ? undefined : declarations.join(' ');
 };
 
-// A part or state rule, as a line of the `<style>`.
+// A part or state rule, as a line of the `<style>`. CSS reads `<\/style` as `</style`, which would
+// end the `<style>`.
 export const styleRule = (selector: string, declarations: string): string =>
-  `  ${selector} { ${declarations} }`;
+  `  ${selector} { ${declarations.replace(/<\/(?=style)/gi, '<\\/')} }`;
 
 // The `<style>` of part and state rules.
 export const styleElement = (rules: { selector: string; declarations: string }[]): string => {
@@ -102,6 +112,84 @@ export function slottedHtml(name: string, html: string): string {
     })
     .join('');
 }
+
+export const isObjectValue = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
+// Lit's own `isTemplateResult` and `isDirectiveResult` tests, so the manager, which bundles the hole
+// printer, does not bundle `lit`.
+export const isLitValue = (value: unknown): boolean =>
+  isObjectValue(value) &&
+  (('_$litType$' in value && value._$litType$ !== undefined) ||
+    ('_$litDirective$' in value && value._$litDirective$ !== undefined));
+
+// How Storybook's render binds a value of an attribute's arg: an object, or a `true`-default
+// field's `false`, as the property of the arg's name, except that an `attrOnly` arg drops an object.
+export const attributeBinding = (
+  value: unknown,
+  trueDefault?: boolean,
+  attrOnly?: boolean
+): 'attribute' | 'property' | 'none' => {
+  if (isObjectValue(value)) {
+    return attrOnly ? 'none' : 'property';
+  }
+  return value === false && trueDefault ? 'property' : 'attribute';
+};
+
+// The `<script>` after an html snippet, or '' while it has no statement. A property prints the value
+// of its arg in `changed`, where a control changed it, else its code.
+export function printScript(
+  { properties, listeners }: { properties: ScriptProperty[]; listeners: ScriptListener[] },
+  changed: Record<string, unknown> = {}
+): string {
+  const assignments = properties.flatMap(({ name, arg, code, attribute }) => {
+    if (arg === undefined || !Object.hasOwn(changed, arg)) {
+      return code === undefined ? [] : [{ name, code }];
+    }
+    const value = changed[arg];
+    return value === undefined ||
+      value === null ||
+      (attribute && attributeBinding(value, attribute === 'object-or-false') !== 'property')
+      ? []
+      : [{ name, code: printValue(value, arg, { quote: "'", opaque: isLitValue }) }];
+  });
+  if (assignments.length === 0 && listeners.length === 0) {
+    return '';
+  }
+  const host = freeName('host', [
+    ...assignments.map(({ code }) => code),
+    ...listeners.map(({ handler }) => handler),
+  ]);
+  const statements = [
+    ...assignments.map(({ name, code }) => `${host}${memberAccess(name)} = ${scriptCode(code)};`),
+    ...listeners.map(
+      ({ event, handler }) =>
+        `${host}.addEventListener(${scriptString(event)}, ${scriptCode(handler)});`
+    ),
+  ];
+  return `<script>\n  {\n    const ${host} = document.currentScript.previousElementSibling;${statements
+    .map((statement) => `\n    ${statement}`)
+    .join('')}\n  }\n</script>`;
+}
+
+// A string in a `<script>`, which `<` cannot end.
+const scriptString = (value: string): string => stringLiteral(value).replace(/</g, '\\x3C');
+
+const scriptCode = (code: string): string => code.replace(SCRIPT_BREAKS, '\\x3C');
+
+const memberAccess = (name: string): string =>
+  IDENTIFIER.test(name) ? `.${name}` : `[${scriptString(name)}]`;
+
+// `name`, or `name` with a number, so that it is no name `code` reads.
+const freeName = (name: string, code: string[]): string => {
+  const reads = (candidate: string): boolean =>
+    code.some((text) => new RegExp(`(?<![\\w$])${candidate}(?![\\w$])`).test(text));
+  let candidate = name;
+  for (let index = 2; reads(candidate); index++) {
+    candidate = `${name}${index}`;
+  }
+  return candidate;
+};
 
 // The start tag of an element with the `slot` attribute after its others, in place of its own.
 const slottedStartTag = (

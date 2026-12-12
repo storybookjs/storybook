@@ -209,6 +209,26 @@
       "default": "./dist/telemetry/index.js"
     },
     "./internal/telemetry/sender": "./dist/telemetry/sender.js",
+    "./internal/test/dom": {
+      "types": "./dist/test/dom.d.ts",
+      "code": "./src/test/dom.ts",
+      "default": "./dist/test/dom.js"
+    },
+    "./internal/test/expect": {
+      "types": "./dist/test/expect.d.ts",
+      "code": "./src/test/expect.ts",
+      "default": "./dist/test/expect.js"
+    },
+    "./internal/test/spy": {
+      "types": "./dist/test/spy.d.ts",
+      "code": "./src/test/spy.ts",
+      "default": "./dist/test/spy.js"
+    },
+    "./internal/test/user-event": {
+      "types": "./dist/test/user-event.d.ts",
+      "code": "./src/test/user-event.ts",
+      "default": "./dist/test/user-event.js"
+    },
     "./internal/tools": {
       "types": "./dist/cli/tools/sdk/index.d.ts",
       "code": "./src/cli/tools/sdk/index.ts",

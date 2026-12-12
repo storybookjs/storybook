@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 
 import {
   type CsfFile,
@@ -32,7 +32,7 @@ import {
   parseWithReactDocgenTypescript,
 } from './reactDocgenTypescript.ts';
 import type { ReactDocgenConfig } from './reactDocgen/utils.ts';
-import { getImportTag, matchPath } from './resolveComponentPath.ts';
+import { getImportTag, matchPath, matchesTsconfigPathKey } from './resolveComponentPath.ts';
 import type { ComponentRef } from './types.ts';
 import { cachedResolveImport } from './utils.ts';
 
@@ -115,6 +115,35 @@ export function isDeclaredInStoryFile(
   }
   const binding = csf.editor.scopes.program.bindings.get(base);
   return !!binding && binding.kind !== 'import';
+}
+
+/**
+ * Classifies whether an import specifier refers to an external package rather than a local path
+ * (`.`, `~`, `#`, absolute) or tsconfig `paths` alias. Unmatched bare specifiers are treated as
+ * packages.
+ */
+export function isPackageImport(importId: string | undefined, importerPath?: string): boolean {
+  if (
+    !importId ||
+    importId.startsWith('.') ||
+    importId.startsWith('~') ||
+    importId.startsWith('#') ||
+    isAbsolute(importId)
+  ) {
+    return false;
+  }
+  if (matchesTsconfigPathKey(importId, importerPath)) {
+    if (!importerPath) {
+      return false;
+    }
+    try {
+      cachedResolveImport(importId, { basedir: dirname(importerPath) });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return matchPath(importId, importerPath) === importId;
 }
 
 /**

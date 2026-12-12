@@ -37,6 +37,8 @@ const STORY = resolve('/project/src/Button.stories.svelte');
 const LEGACY_STORY = resolve('/project/src/Legacy.stories.svelte');
 const HELPER = resolve('/project/src/lib/args.ts');
 const DOCS = resolve('/project/src/Button.mdx');
+const OUTSIDE_STORY = resolve('/project/legacy/Old.stories.svelte');
+const SCRIPT = resolve('/project/scripts/build.ts');
 
 const mainConfigFile = (addon: string) => dedent`
   import type { StorybookConfig } from '@storybook/sveltekit';
@@ -98,6 +100,21 @@ describe('addon-svelte-csf-to-core', () => {
       files: createFixFiles().files,
     } as unknown as CheckOptions);
 
+  // The same check with an explicit `stories` glob result, to leave a written story file out of it.
+  const checkWithStories = (
+    storiesPaths: string[],
+    config: Partial<StorybookConfigRaw> = mainConfig
+  ) =>
+    checkFix(addonSvelteCsfToCore, {
+      packageManager,
+      mainConfig: config,
+      storybookVersion: '11.0.0',
+      storiesPaths,
+      configDir: resolve('/project/.storybook'),
+      mainConfigPath: MAIN,
+      files: createFixFiles().files,
+    } as unknown as CheckOptions);
+
   // The prompt that `storybook automigrate` and `upgrade` show for the last migration.
   let shownPrompt = '';
 
@@ -138,6 +155,7 @@ describe('addon-svelte-csf-to-core', () => {
         importFiles: [STORY],
         legacyStoryFiles: [],
         legacySyntax: {},
+        unconfiguredStoryFiles: [],
       });
     });
 
@@ -166,6 +184,46 @@ describe('addon-svelte-csf-to-core', () => {
       expect(result?.importFiles).toEqual([STORY]);
     });
 
+    it('names stories that import the addon but sit outside the stories config', async () => {
+      write(OUTSIDE_STORY, STORY_FILE);
+      write(SCRIPT, "import { csf } from '@storybook/addon-svelte-csf';");
+
+      const result = await checkWithStories([STORY]);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([OUTSIDE_STORY]);
+      expect(result?.importFiles).toEqual([STORY]);
+    });
+
+    it('does not name configured stories or story files without the addon', async () => {
+      write(resolve('/project/src/Other.stories.svelte'), '<script>let x = 1;</script>');
+
+      const result = await checkWithStories([STORY]);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([]);
+    });
+
+    it('does not report the stories of sibling packages in a monorepo', async () => {
+      const projectDir = resolve('/monorepo/packages/ui');
+      const mainConfigPath = resolve(projectDir, '.storybook/main.ts');
+      const inPackage = resolve(projectDir, 'legacy/Old.stories.svelte');
+      write(mainConfigPath, mainConfigFile("'@storybook/addon-svelte-csf'"));
+      write(inPackage, STORY_FILE);
+      write(resolve('/monorepo/packages/other/Sibling.stories.svelte'), STORY_FILE);
+      vi.mocked(getProjectRoot).mockReturnValue(resolve('/monorepo'));
+
+      const result = await checkFix(addonSvelteCsfToCore, {
+        packageManager,
+        mainConfig,
+        storybookVersion: '11.0.0',
+        storiesPaths: [],
+        configDir: resolve(projectDir, '.storybook'),
+        mainConfigPath,
+        files: createFixFiles().files,
+      } as unknown as CheckOptions);
+
+      expect(result?.unconfiguredStoryFiles).toEqual([inPackage]);
+    });
+
     it('returns null when the project does not use the addon', async () => {
       vi.mocked(packageManager.getAllDependencies).mockReturnValue({});
 
@@ -191,6 +249,14 @@ describe('addon-svelte-csf-to-core', () => {
 
       expect(prompt).toContain(`besides package.json:\n${listed(MAIN)}\n${listed(STORY)}`);
       expect(prompt).toContain(`by hand:\n${listed(LEGACY_STORY)} (no defineMeta)`);
+    });
+
+    it('names the stories outside the stories config to migrate by hand', async () => {
+      write(OUTSIDE_STORY, STORY_FILE);
+
+      const prompt = addonSvelteCsfToCore.prompt((await checkWithStories([STORY]))!);
+
+      expect(prompt).toContain(`migrate them by hand:\n${listed(OUTSIDE_STORY)}`);
     });
 
     it('lists the main config once when it also imports the addon', async () => {

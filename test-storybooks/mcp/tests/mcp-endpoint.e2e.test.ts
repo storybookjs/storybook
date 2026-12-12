@@ -907,7 +907,7 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('### Primary');
 			expect(text).toContain('### Secondary');
 			expect(text).toContain('## Props');
-			expect(text).toContain('export type Props =');
+			expect(text).toContain('export interface Props {');
 			expect(text).toContain('## Docs');
 			expect(text).toContain('### Additional Information');
 			expect(text).toContain(

@@ -25,24 +25,28 @@ export const useArgsIfDefined = (
 ): [Args, (args: Args) => void, (argNames?: string[]) => void] | void => {
   const storyContext = story ? context.getStoryContext(story) : { args: {} };
   const { id: storyId } = story || { id: 'none' };
+  const channel = story ? context.channel : undefined;
 
   const [args, setArgs] = useState(storyContext.args);
   useEffect(() => {
+    if (!channel) {
+      return;
+    }
     const onArgsUpdated = (changed: { storyId: string; args: Args }) => {
       if (changed.storyId === storyId) {
         setArgs(changed.args);
       }
     };
-    context.channel.on(STORY_ARGS_UPDATED, onArgsUpdated);
-    return () => context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
-  }, [storyId, context.channel]);
+    channel.on(STORY_ARGS_UPDATED, onArgsUpdated);
+    return () => channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
+  }, [storyId, channel]);
   const updateArgs = useCallback(
-    (updatedArgs: any) => context.channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs }),
-    [storyId, context.channel]
+    (updatedArgs: any) => channel?.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs }),
+    [storyId, channel]
   );
   const resetArgs = useCallback(
-    (argNames?: string[]) => context.channel.emit(RESET_STORY_ARGS, { storyId, argNames }),
-    [storyId, context.channel]
+    (argNames?: string[]) => channel?.emit(RESET_STORY_ARGS, { storyId, argNames }),
+    [storyId, channel]
   );
   return story && [args, updateArgs, resetArgs];
 };

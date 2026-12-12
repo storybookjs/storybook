@@ -1,9 +1,17 @@
 import type { ProfilerOnRenderCallback } from 'react';
-import React, { Profiler, memo, useCallback, useRef, useState } from 'react';
+import React, { Profiler, memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import { Button } from 'storybook/internal/components';
-import { SourceType } from 'storybook/internal/docs-tools';
-import type { ModuleExport, StoryContext, StoryDocsPayload } from 'storybook/internal/types';
+import { Channel } from 'storybook/internal/channels';
+import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
+import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
+import type {
+  Args,
+  ModuleExport,
+  PreparedStory,
+  StoryContext,
+  StoryDocsPayload,
+} from 'storybook/internal/types';
 import { registerService } from 'storybook/preview-api';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -15,6 +23,7 @@ import invariant from 'tiny-invariant';
 import * as ParametersStories from '../examples/SourceParameters.stories';
 import { Source } from './Source';
 import { SourceContext, argsHash } from './SourceContainer';
+import { DocsContext } from './DocsContext.ts';
 import type { DocsContextProps } from './DocsContext.ts';
 import { storyDocsServiceDef } from '../../../../../core/src/shared/open-service/services/story-docs/definition.ts';
 import { unregisterService } from '../../../../../core/src/shared/open-service/service-registry.ts';
@@ -364,6 +373,152 @@ export const OfTransformPropReadingArgTypes: Story = {
 export const OfTransformParameter: Story = {
   args: {
     of: ParametersStories.Transform,
+  },
+};
+
+const ArgsUpdateHarness = () => {
+  const args = useRef<Args>({ variant: 'primary' });
+  const channel = useMemo(() => new Channel({ async: false }), []);
+  const story = useMemo(
+    () =>
+      ({
+        id: 'source-args-update',
+        parameters: {
+          docs: {
+            source: {
+              type: SourceType.CODE,
+              originalSource: '<Button />',
+              transform: (_code: string, context: StoryContext) =>
+                `<Button variant="${context.args.variant}" />`,
+            },
+          },
+        },
+      }) as unknown as PreparedStory,
+    []
+  );
+  const docsContext = useMemo(
+    () =>
+      ({
+        channel: {
+          on: channel.on.bind(channel),
+          off: channel.off.bind(channel),
+          emit: channel.emit.bind(channel),
+        },
+        storyById: () => story,
+        getStoryContext: () => ({
+          id: story.id,
+          parameters: story.parameters,
+          args: args.current,
+          unmappedArgs: args.current,
+          initialArgs: { variant: 'primary' },
+        }),
+      }) as unknown as DocsContextProps,
+    [story]
+  );
+
+  const updateArgs = () => {
+    const updatedArgs = { variant: 'secondary' };
+    args.current = updatedArgs;
+    channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: updatedArgs });
+  };
+
+  return (
+    <DocsContext.Provider value={docsContext}>
+      <SourceContext.Provider value={{ sources: {} }}>
+        <button onClick={updateArgs}>Update args</button>
+        <Source />
+      </SourceContext.Provider>
+    </DocsContext.Provider>
+  );
+};
+
+export const TransformUpdatesOnArgsChange: Story = {
+  render: () => <ArgsUpdateHarness />,
+  beforeEach: () => {
+    const previousFeatures = globalThis.FEATURES;
+    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
+    return () => {
+      globalThis.FEATURES = previousFeatures;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Update args' }));
+    await waitFor(() =>
+      expect(canvasElement).toHaveTextContent('<Button variant="secondary" />')
+    );
+  },
+};
+
+const LatestSnippetHarness = () => {
+  const args = useRef<Args>({ variant: 'primary' });
+  const channel = useMemo(() => new Channel({ async: false }), []);
+  const story = useMemo(
+    () =>
+      ({
+        id: 'source-latest-snippet',
+        parameters: {
+          docs: { source: { type: SourceType.DYNAMIC, originalSource: '<Button />' } },
+        },
+      }) as unknown as PreparedStory,
+    []
+  );
+  const docsContext = useMemo(
+    () =>
+      ({
+        channel,
+        storyById: () => story,
+        getStoryContext: () => ({
+          id: story.id,
+          parameters: story.parameters,
+          args: args.current,
+          unmappedArgs: args.current,
+          initialArgs: { variant: 'primary' },
+        }),
+      }) as unknown as DocsContextProps,
+    [channel, story]
+  );
+
+  const emitSnippet = () =>
+    channel.emit(SNIPPET_RENDERED, {
+      id: story.id,
+      args: args.current,
+      source: '<Button variant="primary" />',
+    });
+  const updateArgs = () => {
+    args.current = { variant: 'secondary' };
+    channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: args.current });
+  };
+
+  return (
+    <DocsContext.Provider value={docsContext}>
+      <SourceContext.Provider value={{ sources: {} }}>
+        <SourceContainer channel={channel}>
+          <button onClick={emitSnippet}>Emit snippet</button>
+          <button onClick={updateArgs}>Update args</button>
+          <Source />
+        </SourceContainer>
+      </SourceContext.Provider>
+    </DocsContext.Provider>
+  );
+};
+
+export const LatestSnippetAfterArgsUpdate: Story = {
+  render: () => <LatestSnippetHarness />,
+  beforeEach: () => {
+    const previousFeatures = globalThis.FEATURES;
+    globalThis.FEATURES = { ...previousFeatures, docgenServer: false };
+    return () => {
+      globalThis.FEATURES = previousFeatures;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit snippet' }));
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
+    await userEvent.click(canvas.getByRole('button', { name: 'Update args' }));
+    await waitFor(() => expect(canvasElement).toHaveTextContent('<Button variant="primary" />'));
   },
 };
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type API_PreparedIndexEntry,
   type API_PreparedStoryIndex,
+  type StatusValue,
   type StatusesByStoryIdAndTypeId,
   type StoryIndexV3,
 } from 'storybook/internal/types';
@@ -261,7 +262,7 @@ describe('transformStoryIndexToStoriesHash', () => {
           tags: [],
           ...extra,
         }) as API_PreparedIndexEntry;
-      const status = (storyId: string, statusValue: string) => ({
+      const status = (storyId: string, statusValue: StatusValue) => ({
         test: { typeId: 'test', storyId, value: statusValue, title: '', description: '' },
       });
 
@@ -287,11 +288,11 @@ describe('transformStoryIndexToStoriesHash', () => {
       };
 
       // The story itself passes; one of its tests has the filtered status
-      const allStatuses = {
+      const allStatuses: StatusesByStoryIdAndTypeId = {
         'button--primary': status('button--primary', 'status-value:success'),
         'button--primary:fails': status('button--primary:fails', value),
         'button--primary:passes': status('button--primary:passes', 'status-value:success'),
-      } as StatusesByStoryIdAndTypeId;
+      };
 
       const result = transformStoryIndexToStoriesHash(indexV5, {
         provider: { getConfig: () => ({ sidebar: {} }) } as any,

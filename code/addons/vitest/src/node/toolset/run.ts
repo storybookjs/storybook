@@ -14,6 +14,8 @@ import {
 import { OpenServiceTestRunTimeoutError } from 'storybook/internal/server-errors';
 import type { StoryIndex } from 'storybook/internal/types';
 
+import { isEqual } from 'es-toolkit/predicate';
+
 import { TRIGGER_TEST_RUN_REQUEST, TRIGGER_TEST_RUN_RESPONSE } from '../../constants.ts';
 import type { GlobalsByStoryId, RunConfig } from '../../types.ts';
 import type { TestRunOutput, TestRunResult, TestRunSelection } from './definition.ts';
@@ -171,40 +173,12 @@ function blockedBeforeAnyTest(result: TestRunResult) {
     : undefined;
 }
 
-/** Whether two requested-globals values are the same, for plain JSON-shaped globals. */
-function globalsEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) {
-    return true;
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => globalsEqual(item, b[index]))
-    );
-  }
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
-    return false;
-  }
-  const aRecord = a as Record<string, unknown>;
-  const bRecord = b as Record<string, unknown>;
-  const aKeys = Object.keys(aRecord);
-  return (
-    aKeys.length === Object.keys(bRecord).length &&
-    aKeys.every((key) => key in bRecord && globalsEqual(aRecord[key], bRecord[key]))
-  );
-}
-
-/**
- * Collects the globals each selected story was asked to run under, keyed by story id.
- *
- * Selecting a story also runs its `.test()` children under their own ids, so the children inherit
- * the selector's globals. A story runs once per run, so asking for the same story (or a story and
- * one of its tests) under different globals is a conflict rather than a second run — and omitting
- * `globals` asks for the project defaults, so it conflicts with a custom set just the same.
- * Returns the conflict to report, or the map to send (undefined when nobody asked for globals).
- */
+// Collects the globals each selected story was asked to run under, keyed by story id. Selecting a
+// story also runs its `.test()` children under their own ids, so the children inherit the
+// selector's globals. A story runs once per run, so asking for the same story (or a story and one
+// of its tests) under different globals is a conflict rather than a second run — and omitting
+// `globals` asks for the project defaults, so it conflicts with a custom set just the same.
+// Returns the conflict to report, or the map to send (undefined when nobody asked for globals).
 function collectGlobalsByStoryId(
   index: StoryIndex,
   found: FoundStory[],
@@ -227,7 +201,7 @@ function collectGlobalsByStoryId(
     const globals = input.globals ?? {};
     for (const storyId of [entry.id, ...(childIdsByParent.get(entry.id) ?? [])]) {
       const previous = requested.get(storyId);
-      if (previous !== undefined && !globalsEqual(previous, globals)) {
+      if (previous !== undefined && !isEqual(previous, globals)) {
         return {
           conflict:
             `Story "${storyId}" was requested with conflicting globals: ` +

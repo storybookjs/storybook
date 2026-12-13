@@ -1,4 +1,6 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- `storybook init` copies its templates with these, and has no dry run
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -16,9 +18,8 @@ import {
 import { Feature } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
-import { coerce, satisfies } from 'semver';
+import { coerce } from 'semver';
 import stripJsonComments from 'strip-json-comments';
-import invariant from 'tiny-invariant';
 
 import { getRendererDir } from './dirs.ts';
 
@@ -49,60 +50,6 @@ export const writeFileAsJson = (jsonPath: string, content: unknown) => {
   return true;
 };
 
-/**
- * Detect if any babel dependencies need to be added to the project This is currently used by
- * react-native generator
- *
- * @example
- *
- * ```ts
- * const babelDependencies = await getBabelDependencies(
- *   packageManager,
- *   npmOptions,
- *   packageJson
- * ); // you can then spread the result when using installDependencies
- * installDependencies(npmOptions, [
- *   `@storybook/react@${storybookVersion}`,
- *   ...babelDependencies,
- * ]);
- * ```
- *
- * @param packageJson The current package.json so we can inspect its contents
- * @returns Contains the packages and versions that need to be installed
- */
-export async function getBabelDependencies(packageManager: JsPackageManager) {
-  const dependenciesToAdd = [];
-  let babelLoaderVersion = '^8.0.0-0';
-
-  const babelCoreVersion = packageManager.getDependencyVersion('babel-core');
-
-  if (!babelCoreVersion) {
-    if (!packageManager.getDependencyVersion('@babel/core')) {
-      const babelCoreInstallVersion = await packageManager.getVersion('@babel/core');
-      dependenciesToAdd.push(`@babel/core@${babelCoreInstallVersion}`);
-    }
-  } else {
-    const latestCompatibleBabelVersion = await packageManager.latestVersion(
-      'babel-core',
-      babelCoreVersion
-    );
-    // Babel 6
-    if (latestCompatibleBabelVersion && satisfies(latestCompatibleBabelVersion, '^6.0.0')) {
-      babelLoaderVersion = '^7.0.0';
-    }
-  }
-
-  if (!packageManager.getDependencyVersion('babel-loader')) {
-    const babelLoaderInstallVersion = await packageManager.getVersion(
-      'babel-loader',
-      babelLoaderVersion
-    );
-    dependenciesToAdd.push(`babel-loader@${babelLoaderInstallVersion}`);
-  }
-
-  return dependenciesToAdd;
-}
-
 export function addToDevDependenciesIfNotPresent(
   packageJson: PackageJson,
   name: string,
@@ -132,6 +79,7 @@ export function copyTemplate(templateRoot: string, destination = '.') {
 type CopyTemplateFilesOptions = {
   packageManager: JsPackageManager;
   templateLocation: SupportedFramework | SupportedRenderer;
+  templateVersion?: string;
   language: SupportedLanguage;
   commonAssetsDir?: string;
   destination?: string;
@@ -168,6 +116,7 @@ export const cliStoriesTargetPath = async () => {
 export async function copyTemplateFiles({
   packageManager,
   templateLocation,
+  templateVersion,
   language,
   destination,
   commonAssetsDir,
@@ -178,7 +127,7 @@ export async function copyTemplateFiles({
     [SupportedLanguage.TYPESCRIPT]: 'ts',
   };
   const templatePath = async () => {
-    const baseDir = await getRendererDir(packageManager, templateLocation);
+    const baseDir = await getRendererDir(packageManager, templateLocation, templateVersion);
 
     if (!baseDir) {
       return null;
@@ -237,12 +186,6 @@ export async function adjustTemplate(templatePath: string, templateData: Record<
   });
 
   await writeFile(templatePath, template);
-}
-
-export function coerceSemver(version: string) {
-  const coercedSemver = coerce(version);
-  invariant(coercedSemver != null, `Could not coerce ${version} into a semver.`);
-  return coercedSemver;
 }
 
 export function hasStorybookDependencies(packageManager: JsPackageManager) {

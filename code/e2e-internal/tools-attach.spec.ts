@@ -1,5 +1,5 @@
 import { execFile } from 'child_process';
-import { mkdir } from 'fs/promises';
+import { mkdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
@@ -59,17 +59,13 @@ const REVIEW_INPUT = JSON.stringify({
 });
 
 test.describe('storybook tools attach', () => {
-  // Declaration order matters (the full-extraction test must stay last — see its comment), which
-  // the config's fullyParallel would not preserve outside CI's single worker. Not 'serial': these
-  // tests are independent, so one failure must not skip the rest.
-  test.describe.configure({ mode: 'default' });
   test.setTimeout(90_000);
 
   test('fails with start-Storybook guidance when --attach finds no instance', async () => {
     const result = await runTools(['--attach', '--cwd', '/tmp/storybook-tools-attach-no-instance']);
 
     expect(result.exitCode).not.toBe(0);
-    expect(result.output).toContain('npm run storybook');
+    expect(result.output).toContain('Start it first with the Storybook script');
     expect(result.output).toContain('--attach');
     expect(result.output).not.toContain('Falling back');
   });
@@ -79,6 +75,8 @@ test.describe('storybook tools attach', () => {
       !runsAgainstDevServer,
       'Live attach requires the running Storybook channel, which the static E2E job does not serve.'
     );
+    // Five CLI runs.
+    test.slow();
     const list = await runTools(['docs', 'list']);
     expect(list.exitCode, list.output).toBe(0);
     expect(list.output).toContain('example-button');
@@ -105,6 +103,32 @@ test.describe('storybook tools attach', () => {
     expect(changed.output).not.toContain('Falling back');
   });
 
+  test('attached stories changed lists the stories of a modified story file', async () => {
+    test.skip(
+      !runsAgainstDevServer,
+      'Live attach requires the running Storybook channel, which the static E2E job does not serve.'
+    );
+    // Covers the polling budget plus one CLI run that started just inside it, so a timeout cannot
+    // skip the restore below.
+    test.setTimeout(150_000);
+    const storyFile = join(process.cwd(), 'core/template/stories/names.stories.ts');
+    const original = await readFile(storyFile, 'utf8');
+    try {
+      await writeFile(storyFile, `${original}\n// tools-attach e2e\n`);
+
+      // Change detection picks the edit up asynchronously, after the file watcher and a git diff.
+      await expect(async () => {
+        const changed = await runTools(['--attach', 'stories', 'changed', '--json']);
+        expect(changed.exitCode, changed.output).toBe(0);
+        expect(changed.output).toMatch(
+          /"storyId": "core-names--prefix",\s+"statusValue": "status-value:modified"/
+        );
+      }).toPass({ timeout: 60_000 });
+    } finally {
+      await writeFile(storyFile, original);
+    }
+  });
+
   test('--attach still joins the running internal UI', async () => {
     test.skip(
       !runsAgainstDevServer,
@@ -112,7 +136,9 @@ test.describe('storybook tools attach', () => {
     );
     const list = await runTools(['--attach', 'docs', 'list']);
     expect(list.exitCode, list.output).toBe(0);
-    expect(list.output).toContain('example-button');
+    expect(list.output).toContain(
+      '- Button (example-button): Primary UI component for user interaction'
+    );
   });
 
   test('--no-attach forces local and intercepts requiresDevServer tools', async () => {
@@ -142,7 +168,7 @@ test.describe('storybook tools attach', () => {
     expect(result.exitCode, result.output).toBe(0);
     expect(result.output).toContain('example-button');
     expect(result.output).not.toContain('Falling back');
-    expect(result.output).not.toContain('npm run storybook');
+    expect(result.output).not.toContain('Start it first');
   });
 
   test('--no-attach from a different cwd loads via a project-local child host', async () => {
@@ -163,38 +189,6 @@ test.describe('storybook tools attach', () => {
       ['--cwd', process.cwd(), 'docs', 'list'],
       join(process.cwd(), '..')
     );
-    expect(list.exitCode, list.output).toBe(0);
-    expect(list.output).toContain('example-button');
-  });
-
-  // Deliberately last: the first-ever full extraction leaves the instance holding (and syncing to
-  // later clients) an all-components state large enough to grind a small CI box, which failed the
-  // unrelated attach test that used to follow it. Tracked in #36105.
-  test('attached docs list succeeds through the instance docgen services', async ({ page }) => {
-    test.skip(
-      !runsAgainstDevServer,
-      'Live attach requires the running Storybook channel, which the static E2E job does not serve.'
-    );
-    await page.goto(process.env.STORYBOOK_URL || 'http://localhost:6006');
-    const docgenServerEnabled = await page.evaluate(() =>
-      Boolean(
-        (globalThis as { FEATURES?: { experimentalDocgenServer?: boolean } }).FEATURES
-          ?.experimentalDocgenServer
-      )
-    );
-    test.skip(
-      !docgenServerEnabled,
-      'Requires the internal Storybook started with STORYBOOK_EXPERIMENTAL_DOCGEN_SERVER=true, as CI does.'
-    );
-    // Every per-component extraction broadcasts the full accumulated docgen state to each channel
-    // client, so leave the manager page before fanning out to spare the CI dev server that load.
-    await page.goto('about:blank');
-
-    // The env var makes the CLI's own config evaluation register the docgen services, so listing
-    // delegates the all-components extraction to the instance instead of reading local manifests.
-    const list = await runTools(['--attach', 'docs', 'list'], process.cwd(), {
-      STORYBOOK_EXPERIMENTAL_DOCGEN_SERVER: 'true',
-    });
     expect(list.exitCode, list.output).toBe(0);
     expect(list.output).toContain('example-button');
   });

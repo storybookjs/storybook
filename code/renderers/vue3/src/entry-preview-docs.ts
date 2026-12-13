@@ -1,5 +1,8 @@
-import { sourceDecorator } from './docs/sourceDecorator.ts';
+import { getSourceSnippetRuntime } from 'storybook/internal/docs-tools';
 
-const isDocgenServerEnabled = (globalThis as any).FEATURES?.experimentalDocgenServer;
+import './docs/register-print-hole.ts';
+import { sourceDecorator } from './docgen/story-docs/source-decorator/sourceDecorator.ts';
 
-export const decorators = isDocgenServerEnabled ? [] : [sourceDecorator];
+const snippetRuntime = getSourceSnippetRuntime();
+
+export const decorators = snippetRuntime === 'preview' ? [sourceDecorator] : [];

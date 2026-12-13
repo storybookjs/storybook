@@ -1,7 +1,4 @@
-import type {
-  AnyToolsetOutcome,
-  ToolsetTelemetry,
-} from '../../../shared/open-service/toolset-definition.ts';
+import type { InvokedToolsetOutcome } from '../../../shared/open-service/toolset-definition.ts';
 import type { ToolsetMethodId } from '../../../shared/open-service/toolset-names.ts';
 import type { ToolsAttachGateReason } from './errors.ts';
 import type { ToolsetJsonSchema } from './json-schema.ts';
@@ -75,6 +72,8 @@ export type ToolsetCatalogMethod = {
   title: string;
   description: string;
   requiresDevServer: boolean;
+  /** The input key the CLI also takes as bare arguments. */
+  positional?: string;
   /** `undefined` when the method's schema has no JSON Schema representation. */
   input: ToolsetJsonSchema | undefined;
   output?: ToolsetJsonSchema;
@@ -101,7 +100,6 @@ export type ToolsCallOptions = {
   signal?: AbortSignal;
   /** Overrides the host's Storybook origin for this call. */
   origin?: string;
-  telemetry?: ToolsetTelemetry;
 };
 
 type ToolsBase = {
@@ -111,8 +109,16 @@ type ToolsBase = {
   requestedMode: ToolsMode;
   /** `in-process` unless this host is a project-local child. */
   host: ToolsHostKind;
-  /** Set when `auto` mode could not attach for an unexpected reason and loaded locally instead. */
+  /**
+   * Set when `auto` mode loaded locally for a reason the caller should hear with any result. Unset
+   * for a missing instance, and for a connection that failed unless `port` named the instance.
+   */
   fallbackNotice?: string;
+  /**
+   * Why `auto` mode could not attach to the instance it found, for a tool that cannot run
+   * locally. Unset when no instance was found.
+   */
+  attachFailure?: string;
   /** Why `auto` loaded locally instead of attaching. */
   fallbackReason?: ToolsAttachGateReason;
   /** Toolset registry and service accessor for an in-process host. Empty when this host is a child. */
@@ -133,7 +139,7 @@ type ToolsBase = {
     ref: string,
     input?: Record<string, unknown>,
     options?: ToolsCallOptions
-  ): Promise<AnyToolsetOutcome>;
+  ): Promise<InvokedToolsetOutcome>;
   close(): Promise<void>;
 };
 

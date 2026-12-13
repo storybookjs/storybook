@@ -783,6 +783,38 @@ describe('ConfigFile', () => {
       expect(printConfig(config).code).toBe("export const addons = ['x', 'c'];");
     });
 
+    it('edits a named export next to a helper export the file itself references', () => {
+      const source = dedent`
+        export const parameters = { actions: {}, options: { storySort: { order: ['Intro'] } } };
+        export function resolvePattern(id: string) {
+          return id;
+        }
+        export const decorators = [() => resolvePattern('a')];
+      `;
+      const config = loadConfig(source).parse();
+
+      expect(config.remove(['parameters', 'options', 'storySort'])).toEqual({
+        ok: true,
+        changed: true,
+      });
+      expect(printConfig(config).code).toContain(
+        'export const parameters = { actions: {} };'
+      );
+      expect(printConfig(config).code).toContain('export function resolvePattern');
+    });
+
+    it('still refuses to edit a named export that the file itself references', () => {
+      const source =
+        'export const parameters = { options: {} };\nconst copy = parameters;\nexport const decorators = [copy];';
+      const config = loadConfig(source).parse();
+
+      expect(config.remove(['parameters', 'options'])).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(config).code).toBe(source);
+    });
+
     it('edits the elements of a constant that only the config refers to', () => {
       const single = loadConfig("const addons = ['a'];\nexport default { addons };").parse();
 

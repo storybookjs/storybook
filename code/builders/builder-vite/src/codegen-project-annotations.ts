@@ -6,6 +6,8 @@ import { genArrayFromRaw, genImport, genSafeVariableName } from 'knitwork';
 import { filename } from 'pathe/utils';
 import { dedent } from 'ts-dedent';
 
+import { toImportPath } from './utils/import-path.ts';
+import { genModuleImporter, getModuleImporter } from './utils/module-importer.ts';
 import { processPreviewAnnotation } from './utils/process-preview-annotation.ts';
 
 /** Generates the code for the `PROJECT_ANNOTATIONS_FILE` virtual module. */
@@ -22,54 +24,67 @@ export async function generateProjectAnnotationsCode(options: Options, projectRo
     [],
     options
   );
+  const moduleImporter = await getModuleImporter(options);
 
   return generateProjectAnnotationsCodeFromPreviews({
-    previewAnnotations: [...previewAnnotations, previewOrConfigFile],
+    previewAnnotations,
+    previewFile: previewOrConfigFile,
     projectRoot,
     frameworkName,
     isCsf4,
+    moduleImporter,
   });
 }
 
 export function generateProjectAnnotationsCodeFromPreviews(options: {
   previewAnnotations: (PreviewAnnotation | undefined)[];
+  previewFile?: PreviewAnnotation;
   projectRoot: string;
   frameworkName: string;
   isCsf4: boolean;
+  // Only the project's preview file is imported through it
+  moduleImporter?: string;
 }) {
   const { projectRoot } = options;
-  // The project's preview file comes last, and is undefined when the project has none
-  const hasPreviewFile = options.previewAnnotations.at(-1) !== undefined;
-  const previewAnnotationURLs = options.previewAnnotations
-    .filter((path) => path !== undefined)
-    .map((path) => processPreviewAnnotation(path, projectRoot));
 
-  const variables: string[] = [];
-  const imports: string[] = [];
-  for (const previewAnnotation of previewAnnotationURLs) {
+  const toModule = (previewAnnotation: PreviewAnnotation) => {
+    const url = processPreviewAnnotation(previewAnnotation, projectRoot);
     const variable =
-      genSafeVariableName(filename(previewAnnotation)).replace(/_(45|46|47)/g, '_') +
-      '_' +
-      hash(previewAnnotation);
-    variables.push(variable);
-    imports.push(genImport(previewAnnotation, { name: '*', as: variable }));
-  }
+      genSafeVariableName(filename(url)).replace(/_(45|46|47)/g, '_') + '_' + hash(url);
+    return { url, variable, import: genImport(url, { name: '*', as: variable }) };
+  };
+  // A preset may leave an undefined entry
+  const annotations = options.previewAnnotations.filter((path) => path !== undefined).map(toModule);
+  const previewFile = options.previewFile ? toModule(options.previewFile) : undefined;
+  const importer =
+    options.moduleImporter !== undefined && previewFile !== undefined
+      ? genModuleImporter(options.moduleImporter)
+      : undefined;
 
-  const previewFileURL = previewAnnotationURLs[previewAnnotationURLs.length - 1];
-  const previewFileVariable = variables[variables.length - 1];
-  const previewFileImport = imports[imports.length - 1];
+  const moduleAt = (index: number, variable: string) =>
+    `hmrPreviewAnnotationModules[${index}] ?? ${variable}`;
+  const loadPreviewFile = ({ url, variable }: ReturnType<typeof toModule>, index: number) => {
+    if (!importer) {
+      return moduleAt(index, variable);
+    }
+    const importPath = JSON.stringify(toImportPath(url));
+    return `await importModule(${importPath}, async () => ${moduleAt(index, variable)})`;
+  };
+  // First, so the importer's module evaluates before the preview file and the preview annotations
+  const importerPrelude = importer ? `${importer}\n\n` : '';
+  const maybeAsync = importer ? 'async ' : '';
 
-  if (options.isCsf4) {
+  if (options.isCsf4 && previewFile) {
     return dedent`
-      ${previewFileImport}
+      ${importerPrelude}${previewFile.import}
 
-      export function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
-        const preview = hmrPreviewAnnotationModules[0] ?? ${previewFileVariable};
+      export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
+        const preview = ${loadPreviewFile(previewFile, 0)};
         return preview.default.composed;
       }
 
       if (import.meta.hot) {
-        import.meta.hot.accept([${JSON.stringify(previewFileURL)}], (previewAnnotationModules) => {
+        import.meta.hot.accept([${JSON.stringify(previewFile.url)}], (previewAnnotationModules) => {
           // getProjectAnnotations has changed so we need to patch the new one in
           window?.__STORYBOOK_PREVIEW__?.onGetProjectAnnotationsChanged({
             getProjectAnnotations: () => getProjectAnnotations(previewAnnotationModules),
@@ -79,33 +94,32 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
     `.trim();
   }
 
+  const modules = previewFile ? [...annotations, previewFile] : annotations;
+  const configs = annotations.map(({ variable }, index) => moduleAt(index, variable));
+  if (previewFile) {
+    configs.push(loadPreviewFile(previewFile, annotations.length));
+  }
+
   // A definePreview re-exported from another module is only recognizable once it is loaded
-  const returnProjectAnnotations = hasPreviewFile
+  const returnProjectAnnotations = previewFile
     ? dedent`
-        const preview = configs[${variables.length - 1}].default;
+        const preview = configs[${annotations.length}].default;
         return preview?._tag === 'Preview' ? preview.composed : composeConfigs(configs);
       `
     : 'return composeConfigs(configs);';
 
   return dedent`
-    import { composeConfigs } from 'storybook/preview-api';
+    ${importerPrelude}import { composeConfigs } from 'storybook/preview-api';
 
-    ${imports.join('\n')}
+    ${modules.map((module) => module.import).join('\n')}
 
-    export function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
-      const configs = ${genArrayFromRaw(
-        variables.map(
-          (previewAnnotation, index) =>
-            // Prefer the updated module from an HMR update, otherwise the original module
-            `hmrPreviewAnnotationModules[${index}] ?? ${previewAnnotation}`
-        ),
-        '  '
-      )};
+    export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
+      const configs = ${genArrayFromRaw(configs, '  ')};
       ${returnProjectAnnotations}
     }
 
     if (import.meta.hot) {
-      import.meta.hot.accept(${JSON.stringify(previewAnnotationURLs)}, (previewAnnotationModules) => {
+      import.meta.hot.accept(${JSON.stringify(modules.map((module) => module.url))}, (previewAnnotationModules) => {
         // getProjectAnnotations has changed so we need to patch the new one in
         window?.__STORYBOOK_PREVIEW__?.onGetProjectAnnotationsChanged({
           getProjectAnnotations: () => getProjectAnnotations(previewAnnotationModules),

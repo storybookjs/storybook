@@ -9,10 +9,12 @@
  */
 import {
   ComponentMetaManager as BaseComponentMetaManager,
+  type DocgenProgramOptions,
   type FileSnapshotCache,
   type ProjectCommandLine,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
+import { isInNodeModules } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import type ts from 'typescript';
@@ -131,8 +133,8 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     recycleHeapPressureRatio?: number,
     {
       keepParsedFilesOnRecycle = false,
-      tsconfig,
-    }: { keepParsedFilesOnRecycle?: boolean; tsconfig?: string } = {}
+      ...programOptions
+    }: DocgenProgramOptions & { keepParsedFilesOnRecycle?: boolean } = {}
   ) {
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
@@ -148,7 +150,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
+    super(fileSystem, factory, { recycleHeapPressureRatio, ...programOptions });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }
@@ -158,14 +160,16 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
    * builds its TS program only once.
    */
   batchExtract(entries: StoryRef[], batchFiles?: Map<ManagedProject, string[]>): void {
-    const byProject = groupByToMap(entries.filter(isExtractable), (storyRef) =>
-      this.getProjectForFile(storyRef.storyPath)
+    const extractable = entries.filter(isExtractable);
+    this.discoverTsConfigsFor(extractable.map(projectFilesOf));
+    const byProject = groupByToMap(extractable, (storyRef) =>
+      this.getProjectForFiles(projectFilesOf(storyRef))
     );
 
     for (const [project, projectEntries] of byProject) {
       this.addBatchFiles(project, batchFiles);
       try {
-        project.extractPropsFromStories(projectEntries);
+        project.extractPropsFromStories(projectEntries, this.requestFiles());
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }
@@ -197,3 +201,17 @@ export const isExtractable = (
   storyRef: StoryRef
 ): storyRef is StoryRef & { component: { path: string; importName: string } } =>
   !!storyRef.component?.path && !!storyRef.component.importName;
+
+/**
+ * The files whose tsconfig reads a story's component, in order: the story, whose JSX pins a generic
+ * component's type, then the component, so a story that no tsconfig includes is read with the
+ * tsconfig of the component it documents. A component in `node_modules` is no file of the project:
+ * a tsconfig would match it only because its program imports the package, so it adds nothing.
+ */
+export const projectFilesOf = ({
+  storyPath,
+  component,
+}: StoryRef): readonly [string, ...string[]] =>
+  component?.path && component.path !== storyPath && !isInNodeModules(component.path)
+    ? [storyPath, component.path]
+    : [storyPath];

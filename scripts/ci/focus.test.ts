@@ -158,6 +158,7 @@ describe('getFocusJobs', () => {
       'build--linux',
       'typescript-validation--affected',
       'tests--linux--affected',
+      'tests--windows--affected',
       'lint-and-format--affected',
       'local-storybook---chromatic',
       'sandboxes',
@@ -176,8 +177,39 @@ describe('getFocusJobs', () => {
 
       expect(ids).toContain('tests--linux');
       expect(ids).not.toContain('tests--linux--affected');
+      expect(ids).toContain('tests-unit--windows');
+      expect(ids).not.toContain('tests--windows--affected');
     }
   );
+
+  it('runs the full Windows suite for a global input alone', () => {
+    const ids = jobIds(['yarn.lock']);
+
+    expect(ids).toContain('tests-unit--windows');
+    expect(ids).not.toContain('build--windows');
+  });
+
+  it('runs no Windows job for a diff without unit tests', () => {
+    const ids = jobIds(['docs/index.mdx', '.github/workflows/stale.yml']);
+
+    expect(ids.filter((id) => id.includes('windows'))).toEqual([]);
+  });
+
+  it('runs the ecosystem-qa tests on Windows only when ecosystem-qa changed', () => {
+    const stepNames = (changedFiles: string[]) =>
+      JSON.stringify(
+        getFocusJobs(changedFiles)
+          .find(({ id }) => id === 'tests--windows--affected')!
+          .implementation('focus')
+      );
+
+    expect(stepNames(['ecosystem-qa/lib/evidence-file.ts'])).toContain(
+      'Run ecosystem-qa unit tests'
+    );
+    expect(stepNames(['code/core/src/manager/App.tsx'])).not.toContain(
+      'Run ecosystem-qa unit tests'
+    );
+  });
 
   it('adds only the create and Chromatic jobs of each sibling', () => {
     const ids = jobIds(['code/renderers/react/src/render.ts']);
@@ -210,10 +242,14 @@ describe('getFocusJobs', () => {
   it('bakes the changed files into the affected typecheck and unit tests', () => {
     const changedFiles = ['code/core/src/manager/App.tsx', 'docs/index.mdx'];
     const affectedJobs = getFocusJobs(changedFiles).filter(({ id }) =>
-      ['typescript-validation--affected', 'tests--linux--affected'].includes(id)
+      [
+        'typescript-validation--affected',
+        'tests--linux--affected',
+        'tests--windows--affected',
+      ].includes(id)
     );
 
-    expect(affectedJobs).toHaveLength(2);
+    expect(affectedJobs).toHaveLength(3);
     for (const job of affectedJobs) {
       expect(job.implementation('focus')).toMatchObject({
         steps: expect.arrayContaining([
@@ -336,6 +372,7 @@ describe('selectPathTriggeredJobs', () => {
       'scripts/check/check-package.ts',
       'scripts/utils/gh.ts',
       'scripts/utils/esmain.ts',
+      '.github/workflows/ecosystem-qa.yml',
       'code/core/src/core-server/utils/ghost-stories/get-candidates.ts',
       'code/core/src/shared/utils/ai-prompts.ts',
     ]) {

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { definePreview } from 'storybook/internal/csf';
 import type {
   DecoratorFunction,
+  ImportModule,
   ModuleExports,
   NormalizedProjectAnnotations,
   Options,
@@ -14,12 +15,26 @@ import { withSharedAddon } from './__testfixtures__/csf4-preview/shared/addon.ts
 import { withLegacyPreview } from './__testfixtures__/csf4-preview/legacy/preview.ts';
 import { withPresetAddon } from './__testfixtures__/csf4-preview/preset-addon/preview.ts';
 import { withPresetTheme } from './__testfixtures__/csf4-preview/preset-theme/preview.ts';
-import { generateProjectAnnotationsCode } from './codegen-project-annotations.ts';
+import {
+  generateProjectAnnotationsCode,
+  generateProjectAnnotationsCodeFromPreviews,
+} from './codegen-project-annotations.ts';
 import { importGeneratedCode } from './test-utils.ts';
+
+const options = {
+  previewAnnotations: ['/project/addon/preview.js'],
+  previewFile: '/project/.storybook/preview.ts',
+  projectRoot: '/project',
+  frameworkName: 'frameworkName',
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 type GetProjectAnnotations = (
   hmrPreviewAnnotationModules?: (ModuleExports | undefined)[]
-) => NormalizedProjectAnnotations;
+) => NormalizedProjectAnnotations | Promise<NormalizedProjectAnnotations>;
 
 const fixtures = join(import.meta.dirname, '__testfixtures__', 'csf4-preview');
 const presetAddon = join(fixtures, 'preset-addon', 'preview.ts');
@@ -88,29 +103,47 @@ beforeEach(() => {
   vi.stubGlobal('globalProjectAnnotations', undefined);
 });
 
+let moduleImporterCount = 0;
+
+// Each importer gets its own path, because a generated module with the same code is imported once
+function mockModuleImporter(importModule: ImportModule): string {
+  const moduleImporter = `/virtual/module-importer-${++moduleImporterCount}.js`;
+  vi.doMock(moduleImporter, () => ({ importModule }));
+  return moduleImporter;
+}
+
 async function loadGetProjectAnnotations(
   configDir: string,
-  previewAnnotations: string[]
+  previewAnnotations: string[],
+  moduleImporter?: string
 ): Promise<GetProjectAnnotations> {
   const presetValues: Record<string, unknown> = {
     framework: 'test-framework',
     previewAnnotations,
+    internal_moduleImporter: moduleImporter,
   };
-  const options = {
+  const storybookOptions = {
     configDir: join(fixtures, configDir),
     presets: { apply: async (name: string) => presetValues[name] },
   } as unknown as Options;
 
-  const code = await generateProjectAnnotationsCode(options, fixtures);
+  vi.spyOn(process, 'cwd').mockReturnValue(fixtures);
+  const code = await generateProjectAnnotationsCode(storybookOptions, fixtures);
+  vi.mocked(process.cwd).mockRestore();
   const { getProjectAnnotations } = await importGeneratedCode(code);
   return getProjectAnnotations;
 }
 
 async function loadProjectAnnotations(
   configDir: string,
-  previewAnnotations: string[]
+  previewAnnotations: string[],
+  moduleImporter?: string
 ): Promise<NormalizedProjectAnnotations> {
-  const getProjectAnnotations = await loadGetProjectAnnotations(configDir, previewAnnotations);
+  const getProjectAnnotations = await loadGetProjectAnnotations(
+    configDir,
+    previewAnnotations,
+    moduleImporter
+  );
   return getProjectAnnotations();
 }
 
@@ -129,6 +162,106 @@ function expectUpdatedPreview(annotations: NormalizedProjectAnnotations) {
   expect(annotations.decorators).not.toContain(withSharedAddon);
   expectNoPresetAnnotations(annotations);
 }
+
+describe('generateProjectAnnotationsCodeFromPreviews', () => {
+  it('imports a CSF Next preview file as it is without a module importer', () => {
+    expect(generateProjectAnnotationsCodeFromPreviews({ ...options, isCsf4: true }))
+      .toMatchInlineSnapshot(`
+      "import * as preview_2178760794 from "/project/.storybook/preview.ts";
+
+      export function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
+        const preview = hmrPreviewAnnotationModules[0] ?? preview_2178760794;
+        return preview.default.composed;
+      }
+
+      if (import.meta.hot) {
+        import.meta.hot.accept(["/project/.storybook/preview.ts"], (previewAnnotationModules) => {
+          // getProjectAnnotations has changed so we need to patch the new one in
+          window?.__STORYBOOK_PREVIEW__?.onGetProjectAnnotationsChanged({
+            getProjectAnnotations: () => getProjectAnnotations(previewAnnotationModules),
+          });
+        });
+      }"
+    `);
+  });
+
+  it('imports a CSF 3 preview file as it is without a module importer', () => {
+    expect(generateProjectAnnotationsCodeFromPreviews({ ...options, isCsf4: false }))
+      .toMatchInlineSnapshot(`
+        "import { composeConfigs } from 'storybook/preview-api';
+
+        import * as preview_3900539004 from "/project/addon/preview.js";
+        import * as preview_2178760794 from "/project/.storybook/preview.ts";
+
+        export function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
+          const configs = [
+            hmrPreviewAnnotationModules[0] ?? preview_3900539004,
+            hmrPreviewAnnotationModules[1] ?? preview_2178760794
+          ];
+          const preview = configs[1].default;
+          return preview?._tag === 'Preview' ? preview.composed : composeConfigs(configs);
+        }
+
+        if (import.meta.hot) {
+          import.meta.hot.accept(["/project/addon/preview.js","/project/.storybook/preview.ts"], (previewAnnotationModules) => {
+            // getProjectAnnotations has changed so we need to patch the new one in
+            window?.__STORYBOOK_PREVIEW__?.onGetProjectAnnotationsChanged({
+              getProjectAnnotations: () => getProjectAnnotations(previewAnnotationModules),
+            });
+          });
+        }"
+      `);
+  });
+});
+
+describe('generateProjectAnnotationsCodeFromPreviews with a module importer', () => {
+  it.each([
+    { isCsf4: true, preview: (parameters: object) => ({ default: { composed: { parameters } } }) },
+    { isCsf4: false, preview: (parameters: object) => ({ parameters }) },
+  ])(
+    'evaluates the importer before the preview file, and reads the module importModule returns, also after HMR (isCsf4: $isCsf4)',
+    async ({ isCsf4, preview }) => {
+      const projectRoot = `/virtual/through-importer-${isCsf4}`;
+      const evaluated: string[] = [];
+      vi.doMock(`${projectRoot}/preview.js`, () => {
+        evaluated.push('preview');
+        return preview({ from: 'file' });
+      });
+      vi.doMock(`${projectRoot}/importer.js`, () => {
+        evaluated.push('importer');
+        return {
+          importModule: (async (importPath, importFn) => {
+            const module = await importFn(importPath);
+            const { parameters } = isCsf4 ? module.default.composed : module;
+            return preview({ ...parameters, importPath });
+          }) satisfies ImportModule,
+        };
+      });
+
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+      const code = generateProjectAnnotationsCodeFromPreviews({
+        previewAnnotations: [],
+        previewFile: `${projectRoot}/preview.js`,
+        projectRoot,
+        frameworkName: 'frameworkName',
+        isCsf4,
+        moduleImporter: `${projectRoot}/importer.js`,
+      });
+      cwd.mockRestore();
+      const { getProjectAnnotations } = await importGeneratedCode(code);
+
+      expect(evaluated).toEqual(['importer', 'preview']);
+      expect((await getProjectAnnotations()).parameters).toEqual({
+        from: 'file',
+        importPath: './preview.js',
+      });
+      expect((await getProjectAnnotations([preview({ from: 'hmr' })])).parameters).toEqual({
+        from: 'hmr',
+        importPath: './preview.js',
+      });
+    }
+  );
+});
 
 describe('generateProjectAnnotationsCode', () => {
   describe.each(presetCases)('with $name', ({ previewAnnotations, parameters, decorators }) => {
@@ -204,7 +337,7 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
       const getProjectAnnotations = await loadGetProjectAnnotations('shared', previewAnnotations);
 
       // A preview that calls definePreview directly is the only accepted path
-      expectUpdatedPreview(getProjectAnnotations([updatedPreview()]));
+      expectUpdatedPreview(await getProjectAnnotations([updatedPreview()]));
     });
 
     it.each([
@@ -218,13 +351,13 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
           previewAnnotations
         );
 
-        expectUpdatedPreview(getProjectAnnotations([...presetsNotUpdated, updatedPreview()]));
+        expectUpdatedPreview(await getProjectAnnotations([...presetsNotUpdated, updatedPreview()]));
       }
     );
 
     it('composes an updated CSF 3 preview with the preset preview annotations', async () => {
       const getProjectAnnotations = await loadGetProjectAnnotations('legacy', previewAnnotations);
-      const annotations = getProjectAnnotations([
+      const annotations = await getProjectAnnotations([
         ...presetsNotUpdated,
         {
           decorators: [withUpdatedPreview],
@@ -257,8 +390,8 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
             configDir,
             previewAnnotations
           );
-          const initial = getProjectAnnotations();
-          const annotations = getProjectAnnotations([...updatedFirstPreset, undefined]);
+          const initial = await getProjectAnnotations();
+          const annotations = await getProjectAnnotations([...updatedFirstPreset, undefined]);
 
           expect(annotations).toBe(initial);
           expect(annotations.decorators).toContain(withSharedAddon);
@@ -268,7 +401,7 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
 
       it('composes an updated preset with a CSF 3 preview', async () => {
         const getProjectAnnotations = await loadGetProjectAnnotations('legacy', previewAnnotations);
-        const annotations = getProjectAnnotations([...updatedFirstPreset, undefined]);
+        const annotations = await getProjectAnnotations([...updatedFirstPreset, undefined]);
 
         expect(annotations.initialGlobals).toEqual({ backgrounds: { value: 'light' } });
         expect(annotations.parameters).toEqual({
@@ -280,11 +413,96 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
 
       it('composes an updated preset when there is no preview file', async () => {
         const getProjectAnnotations = await loadGetProjectAnnotations('.', previewAnnotations);
-        const annotations = getProjectAnnotations(updatedFirstPreset);
+        const annotations = await getProjectAnnotations(updatedFirstPreset);
 
         expect(annotations.parameters).toEqual(parameters);
         expect(annotations.decorators).toEqual(decorators);
       });
     }
   );
+});
+
+describe('getProjectAnnotations with a module importer', () => {
+  describe.each(presetCases)('with $name', ({ previewAnnotations, parameters, decorators }) => {
+    const presetsNotUpdated = previewAnnotations.map(() => undefined);
+
+    it.each([
+      ['re-exports', 'reexport'],
+      ['imports and exports', 'reimport'],
+    ])(
+      'returns the composed annotations of the definePreview the importer returns for a preview that %s a definePreview',
+      async (_, configDir) => {
+        const moduleImporter = mockModuleImporter(() => updatedPreview());
+
+        expectUpdatedPreview(
+          await loadProjectAnnotations(configDir, previewAnnotations, moduleImporter)
+        );
+      }
+    );
+
+    it('composes the CSF 3 preview the importer returns for a preview that re-exports a definePreview with the preset preview annotations', async () => {
+      const moduleImporter = mockModuleImporter(() => ({
+        decorators: [withUpdatedPreview],
+        parameters: { updatedPreview: true },
+        initialGlobals: { backgrounds: { value: 'dark' } },
+      }));
+      const annotations = await loadProjectAnnotations(
+        'reexport',
+        previewAnnotations,
+        moduleImporter
+      );
+
+      expect(annotations.initialGlobals).toEqual({ backgrounds: { value: 'dark' } });
+      expect(annotations.parameters).toEqual({ ...parameters, updatedPreview: true });
+      expect(annotations.decorators).toEqual([withUpdatedPreview, ...decorators]);
+    });
+
+    it('returns the composed annotations of the definePreview the importer returns for a CSF 3 preview', async () => {
+      const moduleImporter = mockModuleImporter(() => updatedPreview());
+
+      expectUpdatedPreview(
+        await loadProjectAnnotations('legacy', previewAnnotations, moduleImporter)
+      );
+    });
+
+    it.each([
+      ['re-exports', 'reexport'],
+      ['imports and exports', 'reimport'],
+    ])(
+      'passes the HMR-updated module of a preview that %s a definePreview through the importer',
+      async (_, configDir) => {
+        const importPaths: string[] = [];
+        const moduleImporter = mockModuleImporter((importPath, importFn) => {
+          importPaths.push(importPath);
+          return importFn(importPath);
+        });
+        const getProjectAnnotations = await loadGetProjectAnnotations(
+          configDir,
+          previewAnnotations,
+          moduleImporter
+        );
+
+        const initial = await getProjectAnnotations();
+        expect(initial.parameters).toMatchObject({ sharedAddon: true });
+        expect(initial.decorators).toContain(withSharedAddon);
+        expectNoPresetAnnotations(initial);
+
+        expectUpdatedPreview(await getProjectAnnotations([...presetsNotUpdated, updatedPreview()]));
+        expect(importPaths).toEqual([`./${configDir}/preview.ts`, `./${configDir}/preview.ts`]);
+      }
+    );
+  });
+
+  it('composes the preset preview annotations without calling the importer when there is no preview file and a preset default-exports a definePreview', async () => {
+    const importModule = vi.fn<ImportModule>(() => updatedPreview());
+    const annotations = await loadProjectAnnotations(
+      '.',
+      [presetAddon, presetPreview],
+      mockModuleImporter(importModule)
+    );
+
+    expect(annotations.parameters).toEqual({ presetAddon: true });
+    expect(annotations.decorators).toEqual([withPresetAddon]);
+    expect(importModule).not.toHaveBeenCalled();
+  });
 });

@@ -6,7 +6,8 @@ import type { Plugin } from 'vite';
 
 const GENERATED_CODE_PREFIX = 'virtual:generated-code/';
 
-// Serves generated code as a virtual module, so tests import it without writing it to disk
+// Vite loads the generated code, so `vi.doMock` serves the modules it imports and nothing is written
+// to disk
 export function generatedCodePlugin(): Plugin {
   return {
     name: 'storybook:generated-code',

@@ -18,7 +18,10 @@ import {
 import { registerDocgenService } from '../../../shared/open-service/services/docgen/server.ts';
 import { registerStoryDocsService } from '../../../shared/open-service/services/story-docs/server.ts';
 import type { DocgenProvider } from '../../../shared/open-service/services/docgen/types.ts';
-import type { StoryDocsProvider } from '../../../shared/open-service/services/story-docs/types.ts';
+import type {
+  StoryDocsPayload,
+  StoryDocsProvider,
+} from '../../../shared/open-service/services/story-docs/types.ts';
 import { Tag } from '../../../shared/constants/tags.ts';
 import { createProviderDocsAccess } from '../../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerManifests, writeManifests } from './manifests.ts';
@@ -1399,6 +1402,142 @@ describe('manifests', () => {
       expect(html).not.toContain('&lt;Button hidden /&gt;');
       expect(html).not.toContain(IMPORT);
       expect(html).toContain('Specify an @import jsdoc tag');
+    });
+  });
+
+  describe('a component with both a manifest CSF file and a later !manifest CSF file', () => {
+    let presets: Presets;
+    let hiddenFileThrows: boolean;
+
+    beforeEach(() => {
+      hiddenFileThrows = false;
+      presets = setupMockPresets({ docgenServer: true });
+      mockManifests = {
+        components: {
+          v: 0,
+          components: {},
+          meta: { docgen: 'react-component-meta', durationMs: 0 },
+        },
+      };
+      mockGetIndex.mockResolvedValue({
+        v: 5,
+        entries: {
+          'button--primary': {
+            type: 'story',
+            subtype: 'story',
+            id: 'button--primary',
+            name: 'Primary',
+            title: 'Button',
+            importPath: './Button.stories.tsx',
+            tags: ['dev', 'test', Tag.MANIFEST],
+          },
+          'button--dark': {
+            type: 'story',
+            subtype: 'story',
+            id: 'button--dark',
+            name: 'Dark',
+            title: 'Button',
+            importPath: './Button.visual.stories.tsx',
+            tags: ['dev', 'test'],
+          },
+        },
+      });
+      registerDocgenService({
+        getIndex: () => mockGenerator.getIndex(),
+        docgenProvider: async ({ entry }) =>
+          entry.importPath === './Button.stories.tsx'
+            ? {
+                id: 'button',
+                name: 'Button',
+                path: './Button.tsx',
+                description: 'The public Button.',
+                jsDocTags: {},
+              }
+            : {
+                id: 'button',
+                name: 'VisualHarness',
+                path: './VisualHarness.tsx',
+                description: 'Test harness, not for consumers.',
+                jsDocTags: {},
+              },
+      });
+      registerStoryDocsService({
+        getIndex: () => mockGenerator.getIndex(),
+        storyDocsProvider: async ({ entry }): Promise<StoryDocsPayload> => {
+          if (entry.importPath === './Button.visual.stories.tsx') {
+            if (hiddenFileThrows) {
+              throw new Error('cannot parse Button.visual.stories.tsx');
+            }
+            return {
+              id: 'button',
+              name: 'VisualHarness',
+              path: './Button.visual.stories.tsx',
+              stories: {
+                'button--dark': { id: 'button--dark', name: 'Dark', snippet: '<Harness dark />' },
+              },
+            };
+          }
+          return {
+            id: 'button',
+            name: 'Button',
+            path: './Button.stories.tsx',
+            stories: {
+              'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+            },
+          };
+        },
+      });
+    });
+
+    it('resolves built components.json refs and components.html to the manifest file while keeping hidden stories in nonManifestStories', async () => {
+      await writeOpenServiceStaticFiles('/output');
+      await writeManifests('/output', presets);
+
+      const access = createProviderDocsAccess({
+        manifestProvider: async (_request, path) => readFile(`/output/${path}`, 'utf8'),
+      });
+      expect(await access.resolve('button')).toMatchObject({
+        kind: 'component',
+        component: {
+          id: 'button',
+          name: 'Button',
+          description: 'The public Button.',
+          stories: [{ id: 'button--primary', name: 'Primary', snippet: '<Button />' }],
+        },
+      });
+
+      const storyDocsSnapshot = JSON.parse(
+        await readFile('/output/services/core/story-docs/button.json', 'utf8')
+      );
+      expect(storyDocsSnapshot.nonManifestStories.button).toEqual({
+        'button--dark': { id: 'button--dark', name: 'Dark', snippet: '<Harness dark />' },
+      });
+
+      const html = await readFile('/output/manifests/components.html', 'utf8');
+      expect(html).toContain('The public Button.');
+      expect(html).toContain('Primary');
+      expect(html).not.toContain('VisualHarness');
+      expect(html).not.toContain('&lt;Harness dark /&gt;');
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('renders dev components.html from the manifest file even when the !manifest file fails', async () => {
+      hiddenFileThrows = true;
+      const routes = new Map<string, RouteHandler>();
+      registerManifests({
+        app: {
+          get: (path: string, handler: RouteHandler) => routes.set(path, handler),
+        } as unknown as Polka,
+        presets,
+      });
+      const response = createResponse();
+
+      await routes.get('/manifests/components.html')!({}, response);
+
+      const html = response.end.mock.calls[0][0] as string;
+      expect(html).toContain('The public Button.');
+      expect(html).toContain('Primary');
+      expect(html).not.toContain('VisualHarness');
     });
   });
 });

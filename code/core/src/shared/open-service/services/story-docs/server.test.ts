@@ -424,6 +424,131 @@ describe('story-docs open service', () => {
         'Unexpected token'
       );
     });
+
+    it('keeps a manifest file intact when a later !manifest file throws, recording the error only on non-manifest stories', async () => {
+      const publicFile = './button.stories.tsx';
+      const hiddenFile = './button.visual.stories.tsx';
+      const mixedEntries = [
+        { ...makeStoryEntry('button--primary', 'Button'), importPath: publicFile },
+        {
+          ...makeStoryEntry('button--dark', 'Button'),
+          importPath: hiddenFile,
+          tags: ['dev', 'test'],
+        },
+      ];
+
+      const service = registerStoryDocsService({
+        getIndex: makeGetIndex(mixedEntries),
+        storyDocsProvider: async ({ entry }) => {
+          if (entry.importPath === hiddenFile) {
+            throw new Error('cannot parse visual file');
+          }
+          return makeStoryDocsPayload({
+            path: publicFile,
+            stories: {
+              'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+            },
+          });
+        },
+      });
+      await service.commands.extractStoryDocs({ id: 'button' });
+
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'manifest' })).toMatchObject({
+        path: publicFile,
+        stories: {
+          'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+        },
+      });
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })?.stories).toEqual({
+        'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+        'button--dark': {
+          id: 'button--dark',
+          name: 'dark',
+          error: { name: 'Error', message: 'cannot parse visual file' },
+        },
+      });
+    });
+
+    it('keeps a manifest file intact when a later !manifest file yields nothing', async () => {
+      const publicFile = './button.stories.tsx';
+      const hiddenFile = './button.visual.stories.tsx';
+      const service = registerStoryDocsService({
+        getIndex: makeGetIndex([
+          { ...makeStoryEntry('button--primary', 'Button'), importPath: publicFile },
+          {
+            ...makeStoryEntry('button--dark', 'Button'),
+            importPath: hiddenFile,
+            tags: ['dev', 'test'],
+          },
+        ]),
+        storyDocsProvider: async ({ entry }) =>
+          entry.importPath === hiddenFile
+            ? undefined
+            : makeStoryDocsPayload({
+                path: publicFile,
+                stories: {
+                  'button--primary': {
+                    id: 'button--primary',
+                    name: 'Primary',
+                    snippet: '<Button />',
+                  },
+                },
+              }),
+      });
+      await service.commands.extractStoryDocs({ id: 'button' });
+
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'manifest' })?.stories).toEqual({
+        'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+      });
+    });
+
+    it('extracts !manifest story files for scope all without failing when a component enters the manifest only via attached MDX', async () => {
+      const docsEntry = {
+        id: 'button--docs',
+        name: 'Docs',
+        title: 'Button',
+        type: 'docs' as const,
+        importPath: './button.mdx',
+        storiesImports: ['./button.stories.tsx'],
+        tags: ['attached-mdx', 'manifest'],
+      };
+      const visualOk = {
+        ...makeStoryEntry('button--ok', 'Button'),
+        importPath: './button.visual-ok.stories.tsx',
+        tags: ['dev'],
+      };
+      const visualBroken = {
+        ...makeStoryEntry('button--broken', 'Button'),
+        importPath: './button.visual-broken.stories.tsx',
+        tags: ['dev'],
+      };
+
+      const service = registerStoryDocsService({
+        getIndex: makeGetIndex([docsEntry, visualOk, visualBroken]),
+        storyDocsProvider: async ({ entry }) => {
+          if (entry.importPath === visualBroken.importPath) {
+            throw new Error('cannot parse visual file');
+          }
+          return makeStoryDocsPayload({
+            path: entry.importPath,
+            stories: {
+              [entry.id]: { id: entry.id, name: entry.name, snippet: `<${entry.name} />` },
+            },
+          });
+        },
+      });
+      await service.commands.extractStoryDocs({ id: 'button' });
+
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'manifest' })).toBeUndefined();
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })?.stories).toEqual({
+        'button--ok': { id: 'button--ok', name: 'ok', snippet: '<ok />' },
+        'button--broken': {
+          id: 'button--broken',
+          name: 'broken',
+          error: { name: 'Error', message: 'cannot parse visual file' },
+        },
+      });
+    });
   });
 
   it('extracts a component with one story file in a single provider call', async () => {

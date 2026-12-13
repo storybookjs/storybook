@@ -1,6 +1,8 @@
 import type { ChannelLike } from 'storybook/internal/channels';
+import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import {
   getStoryImportPathFromEntry,
+  isEligibleStoryEntry,
   isManifestEntry,
 } from '../../../../common/utils/select-component-entry.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
@@ -82,7 +84,7 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
     const fileEntries = [
       ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
     ];
-    if (fileEntries.length < 2) {
+    if (fileEntries.length < 2 && (isEligibleStoryEntry(entry) || fileEntries.length === 0)) {
       return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
     }
 
@@ -95,16 +97,38 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
       fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
     );
 
-    const selected = resultByFile[entry.importPath];
-    if (selected.status === 'rejected') {
-      throw selected.reason;
-    }
-    if (!selected.value) {
-      return undefined;
+    let component: Omit<StoryDocsPayload, 'import' | 'stories'>;
+    if (isEligibleStoryEntry(entry)) {
+      const selected = resultByFile[entry.importPath];
+      if (selected.status === 'rejected') {
+        throw selected.reason;
+      }
+      if (!selected.value) {
+        return undefined;
+      }
+      // `import` describes one file, so each snippet carries the import block of its own file instead.
+      const { import: _import, stories: _stories, ...rest } = selected.value;
+      component = rest;
+    } else {
+      // `entry` is not an eligible story (e.g. a manifest attached-MDX entry when only !manifest
+      // stories exist). Never fail extraction because of a !manifest story file, while still
+      // collecting each file's stories or per-story error for full-index consumers.
+      const fulfilled = results.find(
+        (result): result is PromiseFulfilledResult<StoryDocsPayload> =>
+          result.status === 'fulfilled' && result.value !== undefined
+      );
+      if (fulfilled) {
+        const { import: _import, stories: _stories, ...rest } = fulfilled.value;
+        component = rest;
+      } else {
+        component = {
+          id: getComponentIdFromEntry(entry),
+          name: entry.title,
+          path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
+        };
+      }
     }
 
-    // `import` describes one file, so each snippet carries the import block of its own file instead.
-    const { import: _import, ...component } = selected.value;
     return {
       ...component,
       stories: Object.fromEntries(

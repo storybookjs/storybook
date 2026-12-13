@@ -127,6 +127,80 @@ describe('docgen open service', () => {
         'provider blew up'
       );
     });
+
+    it('prefers a manifest-tagged story file over a later !manifest story file sharing the component id', async () => {
+      const publicEntry = {
+        ...makeStoryEntry('button--primary', 'Button'),
+        importPath: './button.stories.tsx',
+        tags: [Tag.MANIFEST],
+      };
+      const hiddenEntry = {
+        ...makeStoryEntry('button--dark', 'Button'),
+        importPath: './button.visual.stories.tsx',
+        tags: ['dev', 'test'],
+      };
+      const provider = vi.fn<DocgenProvider>(async ({ entry }) =>
+        makeDocgenPayload({ path: entry.importPath })
+      );
+
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([publicEntry, hiddenEntry]),
+        docgenProvider: provider,
+      });
+
+      await service.commands.extractDocgen({ id: 'button' });
+
+      expect(provider.mock.calls[0][0]).toEqual({ entry: publicEntry, detail: 'full' });
+    });
+
+    it('prefers a manifest-tagged attached MDX entry over a !manifest story file sharing the component id', async () => {
+      const docsEntry = {
+        id: 'button--docs',
+        name: 'Docs',
+        title: 'Button',
+        type: 'docs',
+        importPath: './button.mdx',
+        storiesImports: ['./button.stories.tsx'],
+        tags: [Tag.ATTACHED_MDX, Tag.MANIFEST],
+      } satisfies DocsIndexEntry;
+      const hiddenStory = {
+        ...makeStoryEntry('button--dark', 'Button'),
+        importPath: './button.visual.stories.tsx',
+        tags: ['dev'],
+      };
+      const provider = vi.fn<DocgenProvider>(async ({ entry }) =>
+        makeDocgenPayload({ path: entry.importPath })
+      );
+
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([docsEntry, hiddenStory]),
+        docgenProvider: provider,
+      });
+
+      await service.commands.extractDocgen({ id: 'button' });
+
+      expect(provider.mock.calls[0][0]).toEqual({ entry: docsEntry, detail: 'full' });
+    });
+
+    it('falls back to !manifest entries when a component has no manifest entries', async () => {
+      const hiddenEntry = {
+        ...makeStoryEntry('harness--dark', 'Harness'),
+        importPath: './harness.visual.stories.tsx',
+        tags: ['dev'],
+      };
+      const provider = vi.fn<DocgenProvider>(async ({ entry }) =>
+        makeDocgenPayload({ id: 'harness', name: 'Harness', path: entry.importPath })
+      );
+
+      const service = registerDocgenService({
+        getIndex: makeGetIndex([hiddenEntry]),
+        docgenProvider: provider,
+      });
+
+      await service.commands.extractDocgen({ id: 'harness' });
+
+      expect(provider.mock.calls[0][0]).toEqual({ entry: hiddenEntry, detail: 'full' });
+    });
   });
 
   describe('docgenForAllComponents query', () => {
@@ -866,6 +940,38 @@ describe('docgen open service', () => {
       await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(service.queries.docgen.get({ id: 'button' })?.path).toBe('./more.stories.tsx');
+      channel.emitExternal(STORY_INDEX_INVALIDATED);
+
+      await vi.waitFor(() =>
+        expect(service.queries.docgen.get({ id: 'button' })?.path).toBe('./button.stories.tsx')
+      );
+    });
+
+    it('re-extracts from the manifest file when a later sibling file loses its manifest tag', async () => {
+      let entries: IndexEntry[] = [
+        {
+          ...makeStoryEntry('button--primary', 'Button'),
+          importPath: './button.stories.tsx',
+          tags: [Tag.MANIFEST],
+        },
+        {
+          ...makeStoryEntry('button--dark', 'Button'),
+          importPath: './button.visual.stories.tsx',
+          tags: [Tag.MANIFEST],
+        },
+      ];
+      const getIndex = () => makeGetIndex(entries)();
+      const service = registerDocgenService({
+        getIndex,
+        docgenProvider: async ({ entry }) => makeDocgenPayload({ path: entry.importPath }),
+      });
+      subscribeDocgenToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.commands.extractDocgen({ id: 'button' });
+      expect(service.queries.docgen.get({ id: 'button' })?.path).toBe(
+        './button.visual.stories.tsx'
+      );
+
+      entries = [entries[0], { ...entries[1], tags: ['dev'] }];
       channel.emitExternal(STORY_INDEX_INVALIDATED);
 
       await vi.waitFor(() =>

@@ -1,8 +1,6 @@
 import type { ChannelLike } from 'storybook/internal/channels';
-import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import {
   getStoryImportPathFromEntry,
-  isEligibleStoryEntry,
   isManifestEntry,
 } from '../../../../common/utils/select-component-entry.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
@@ -81,10 +79,14 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
 // CSF files that share a title share a component id, but `entry` stands for only one of them.
 function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSnippets: boolean) {
   return async ({ entry, storyEntries }: ExtractionInput) => {
+    const primaryPath = getStoryImportPathFromEntry(entry) ?? entry.importPath;
     const fileEntries = [
       ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
     ];
-    if (fileEntries.length < 2 && (isEligibleStoryEntry(entry) || fileEntries.length === 0)) {
+    if (
+      fileEntries.length === 0 ||
+      (fileEntries.length === 1 && fileEntries[0].importPath === primaryPath)
+    ) {
       return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
     }
 
@@ -93,47 +95,33 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
         withoutUnfillableTemplates(await provider({ entry: fileEntry }), liveSnippets)
       )
     );
-    const resultByFile = Object.fromEntries(
-      fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
+    const resultByFile = new Map(
+      fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]] as const)
     );
 
-    let component: Omit<StoryDocsPayload, 'import' | 'stories'>;
-    if (isEligibleStoryEntry(entry)) {
-      const selected = resultByFile[entry.importPath];
+    const selected = resultByFile.get(primaryPath);
+    let primaryPayload: StoryDocsPayload | undefined;
+    if (selected) {
       if (selected.status === 'rejected') {
         throw selected.reason;
       }
-      if (!selected.value) {
-        return undefined;
-      }
-      // `import` describes one file, so each snippet carries the import block of its own file instead.
-      const { import: _import, stories: _stories, ...rest } = selected.value;
-      component = rest;
+      primaryPayload = selected.value;
     } else {
-      // `entry` is not an eligible story (e.g. a manifest attached-MDX entry when only !manifest
-      // stories exist). Never fail extraction because of a !manifest story file, while still
-      // collecting each file's stories or per-story error for full-index consumers.
-      const fulfilled = results.find(
-        (result): result is PromiseFulfilledResult<StoryDocsPayload> =>
-          result.status === 'fulfilled' && result.value !== undefined
-      );
-      if (fulfilled) {
-        const { import: _import, stories: _stories, ...rest } = fulfilled.value;
-        component = rest;
-      } else {
-        component = {
-          id: getComponentIdFromEntry(entry),
-          name: entry.title,
-          path: getStoryImportPathFromEntry(entry) ?? entry.importPath,
-        };
-      }
+      // Attached MDX whose `storiesImports[0]` has no eligible story for this component id:
+      // extract the representative entry directly under the same error rule.
+      primaryPayload = withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
+    }
+    if (!primaryPayload) {
+      return undefined;
     }
 
+    // `import` describes one file, so each snippet carries the import block of its own file instead.
+    const { import: _import, stories: _stories, ...component } = primaryPayload;
     return {
       ...component,
       stories: Object.fromEntries(
         storyEntries.flatMap((storyEntry) => {
-          const story = storyDocFromFile(storyEntry, resultByFile[storyEntry.importPath]);
+          const story = storyDocFromFile(storyEntry, resultByFile.get(storyEntry.importPath)!);
           return story ? [[storyEntry.id, story]] : [];
         })
       ),

@@ -54,8 +54,8 @@ const registeredExtractions = new WeakMap<object, RegisteredExtraction>();
 
 export type ExtractionInput = {
   /**
-   * The representative entry for the component: {@link selectComponentEntriesByComponentId} over
-   * manifest-tagged entries first, falling back to non-manifest entries when a component has none.
+   * The representative entry for the component, selected by
+   * {@link selectComponentEntriesByComponentId} preferring {@link isManifestEntry}.
    */
   entry: IndexEntry;
   /** Every story of the component, which spans several CSF files when they share a title. */
@@ -259,18 +259,6 @@ export function subscribeExtractionServiceToModuleGraphChanges<
 // Every extraction of that index shares them, so each component's story list is frozen.
 const inputsByIndex = new WeakMap<StoryIndex, ReadonlyMap<string, ExtractionInput>>();
 
-// Picks each component's representative entry from manifest-tagged entries first so manifest
-// consumers match `selectComponentEntriesByComponentId` over the manifest-filtered index, while
-// components with no manifest entries still resolve from the remaining entries for UI consumers.
-const selectExtractionEntries = (entries: IndexEntry[]): Map<string, IndexEntry> => {
-  const selected = selectComponentEntriesByComponentId(entries.filter(isManifestEntry));
-  const nonManifestOnly = entries.filter((entry) => !selected.has(getComponentIdFromEntry(entry)));
-  for (const [id, entry] of selectComponentEntriesByComponentId(nonManifestOnly)) {
-    selected.set(id, entry);
-  }
-  return selected;
-};
-
 const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionInput> => {
   let inputs = inputsByIndex.get(index);
   if (inputs) {
@@ -279,10 +267,10 @@ const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionI
   const entries = Object.values(index.entries);
   const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
   inputs = new Map(
-    Array.from(selectExtractionEntries(entries), ([id, entry]) => [
-      id,
-      { entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) },
-    ])
+    Array.from(
+      selectComponentEntriesByComponentId(entries, { prefer: isManifestEntry }),
+      ([id, entry]) => [id, { entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) }]
+    )
   );
   inputsByIndex.set(index, inputs);
   return inputs;
@@ -305,8 +293,8 @@ const getStorySignatureByComponent = (
  * Both services share the same wiring: a `staticInputs` enumeration over the eligible component
  * entries, an `extract` command that runs the provider chain and stores the payload,
  * and an `extractAll` command that fans out over the index. The per-component pick and the
- * `staticInputs` enumeration both use {@link selectComponentEntriesByComponentId} so a component id
- * always resolves to the same index entry.
+ * `staticInputs` enumeration both use {@link selectComponentEntriesByComponentId} preferring
+ * {@link isManifestEntry} so a component id always resolves to the same index entry.
  */
 export function registerExtractionService<
   TState extends ExtractionServiceState,

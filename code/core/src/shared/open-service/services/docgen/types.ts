@@ -8,10 +8,10 @@ import type { ExtractionDetail } from '../extraction-detail.ts';
 /**
  * Caller-facing input to a docgen provider middleware.
  *
- * `entry` is the authoritative story-index entry for the requested component, selected with the
- * same rules as the React component manifest generator (`selectComponentEntriesByComponentId` in
- * `storybook/internal/common`): eligible story entries and attached docs, with story entries
- * preferred over attached docs for the same component id.
+ * `entry` is the authoritative story-index entry for the requested component, selected by
+ * `selectComponentEntriesByComponentId` (in `storybook/internal/common`) preferring
+ * `isManifestEntry`: `manifest` stories > `manifest` attached docs > other stories > other
+ * attached docs.
  */
 export interface DocgenProviderInput {
   entry: IndexEntry;

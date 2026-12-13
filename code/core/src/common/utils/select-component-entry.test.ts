@@ -7,6 +7,7 @@ import type { DocsIndexEntry, IndexEntry } from '../../types/modules/indexer.ts'
 
 import {
   getStoryImportPathFromEntry,
+  isManifestEntry,
   selectComponentEntriesByComponentId,
 } from './select-component-entry.ts';
 
@@ -67,6 +68,90 @@ describe('selectComponentEntriesByComponentId', () => {
 
     const map = selectComponentEntriesByComponentId([first, second]);
     expect(map.get('comp')).toEqual(second);
+  });
+
+  it('ranks preferred entries ahead of non-preferred ones (preferred story > preferred attached docs > other story > other attached docs)', () => {
+    const manifestStory = {
+      ...makeStoryEntry('comp--public', 'Comp'),
+      importPath: './comp.stories.tsx',
+      tags: [Tag.MANIFEST],
+    };
+    const hiddenStory = {
+      ...makeStoryEntry('comp--visual', 'Comp'),
+      importPath: './comp.visual.stories.tsx',
+      tags: ['dev'],
+    };
+    const manifestDocs = {
+      id: 'comp--docs',
+      name: 'Docs',
+      title: 'Comp',
+      type: 'docs',
+      importPath: './comp.mdx',
+      storiesImports: ['./comp.stories.tsx'],
+      tags: [Tag.ATTACHED_MDX, Tag.MANIFEST],
+    } satisfies DocsIndexEntry;
+    const hiddenDocs = {
+      id: 'comp--hidden-docs',
+      name: 'HiddenDocs',
+      title: 'Comp',
+      type: 'docs',
+      importPath: './comp-hidden.mdx',
+      storiesImports: ['./comp.visual.stories.tsx'],
+      tags: [Tag.ATTACHED_MDX, 'dev'],
+    } satisfies DocsIndexEntry;
+
+    expect(
+      selectComponentEntriesByComponentId([manifestDocs, manifestStory, hiddenStory], {
+        prefer: isManifestEntry,
+      }).get('comp')
+    ).toEqual(manifestStory);
+
+    expect(
+      selectComponentEntriesByComponentId([hiddenStory, manifestDocs, hiddenDocs], {
+        prefer: isManifestEntry,
+      }).get('comp')
+    ).toEqual(manifestDocs);
+
+    expect(
+      selectComponentEntriesByComponentId([hiddenDocs, hiddenStory], {
+        prefer: isManifestEntry,
+      }).get('comp')
+    ).toEqual(hiddenStory);
+
+    expect(
+      selectComponentEntriesByComponentId([hiddenDocs], { prefer: isManifestEntry }).get('comp')
+    ).toEqual(hiddenDocs);
+  });
+
+  it('preserves stories-before-docs insertion order when docs entries precede stories', () => {
+    const docsOnly = {
+      id: 'alpha--docs',
+      name: 'Docs',
+      title: 'Alpha',
+      type: 'docs',
+      importPath: './alpha.mdx',
+      storiesImports: ['./alpha.stories.tsx'],
+      tags: [Tag.ATTACHED_MDX, 'docs'],
+    } satisfies DocsIndexEntry;
+    const docsWithStory = {
+      id: 'gamma--docs',
+      name: 'Docs',
+      title: 'Gamma',
+      type: 'docs',
+      importPath: './gamma.mdx',
+      storiesImports: ['./gamma.stories.tsx'],
+      tags: [Tag.ATTACHED_MDX, 'docs'],
+    } satisfies DocsIndexEntry;
+    const betaStory = makeStoryEntry('beta--default', 'Beta');
+    const gammaStory = makeStoryEntry('gamma--default', 'Gamma');
+
+    const map = selectComponentEntriesByComponentId([
+      docsOnly,
+      docsWithStory,
+      betaStory,
+      gammaStory,
+    ]);
+    expect(Array.from(map.keys())).toEqual(['beta', 'gamma', 'alpha']);
   });
 });
 
@@ -173,5 +258,63 @@ describe('componentId collision warning', () => {
     const [secondMessage] = vi.mocked(once.warn).mock.calls[1];
     expect(firstMessage).toMatch(/'\.\/two\.stories\.tsx' only/);
     expect(secondMessage).toMatch(/'\.\/one\.stories\.tsx' only/);
+  });
+
+  it('warns for a mixed manifest/!manifest collision and names the manifest winner', () => {
+    const manifestStory = {
+      ...makeStoryEntry('button--primary', 'Button'),
+      importPath: './Button.stories.tsx',
+      tags: ['dev', 'test', Tag.MANIFEST],
+    };
+    const hiddenStory = {
+      ...makeStoryEntry('button--dark', 'Button'),
+      importPath: './Button.visual.stories.tsx',
+      tags: ['dev', 'test'],
+    };
+
+    const selected = selectComponentEntriesByComponentId([manifestStory, hiddenStory], {
+      prefer: isManifestEntry,
+    });
+
+    expect(selected.get('button')).toEqual(manifestStory);
+    expect(once.warn).toHaveBeenCalledTimes(1);
+    const [message] = vi.mocked(once.warn).mock.calls[0];
+    expect(message).toContain('button');
+    expect(message).toContain('./Button.stories.tsx');
+    expect(message).toContain('./Button.visual.stories.tsx');
+    expect(message).toMatch(/'\.\/Button\.stories\.tsx' only/);
+  });
+
+  it('names the attached docs story file when a manifest attached-docs entry wins over colliding !manifest stories', () => {
+    const docsEntry = {
+      id: 'button--docs',
+      name: 'Docs',
+      title: 'Button',
+      type: 'docs',
+      importPath: './Button.mdx',
+      storiesImports: ['./Button.stories.tsx'],
+      tags: [Tag.ATTACHED_MDX, Tag.MANIFEST],
+    } satisfies DocsIndexEntry;
+    const buttonStory = {
+      ...makeStoryEntry('button--primary', 'Button'),
+      importPath: './Button.stories.tsx',
+      tags: ['dev'],
+    };
+    const visualStory = {
+      ...makeStoryEntry('button--dark', 'Button'),
+      importPath: './Button.visual.stories.tsx',
+      tags: ['dev'],
+    };
+
+    const selected = selectComponentEntriesByComponentId([visualStory, docsEntry, buttonStory], {
+      prefer: isManifestEntry,
+    });
+
+    expect(selected.get('button')).toEqual(docsEntry);
+    expect(once.warn).toHaveBeenCalledTimes(1);
+    const [message] = vi.mocked(once.warn).mock.calls[0];
+    expect(message).toContain('./Button.stories.tsx');
+    expect(message).toContain('./Button.visual.stories.tsx');
+    expect(message).toMatch(/'\.\/Button\.stories\.tsx' only/);
   });
 });

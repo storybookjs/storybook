@@ -6,8 +6,9 @@ import type { IndexEntry } from '../../../../types/modules/indexer.ts';
  * Caller-facing input to a story-docs provider middleware.
  *
  * `entry` is a story-index entry of the CSF file to extract. A component whose stories are spread
- * over several files is extracted once per file, so a provider must not assume `entry` is the one
- * `selectComponentEntriesByComponentId` (in `storybook/internal/common`) selects for the component.
+ * over several files is extracted once per file, so a provider must not assume `entry` is the
+ * representative entry `selectComponentEntriesByComponentId` (in `storybook/internal/common`,
+ * preferring `isManifestEntry`) selects for the component.
  */
 export interface StoryDocsProviderInput {
   entry: IndexEntry;

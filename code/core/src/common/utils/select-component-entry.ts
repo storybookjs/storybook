@@ -55,10 +55,11 @@ function buildCollisionWarning(
   winner: IndexEntry
 ): string {
   const sortedPaths = Array.from(importPaths).sort();
+  const winnerPath = getStoryImportPathFromEntry(winner) ?? winner.importPath;
   return dedent`
     Multiple story files share the component id '${componentId}':
     ${sortedPaths.map((path) => `  - ${path}`).join('\n')}
-    The props table and description for this id are generated from '${winner.importPath}' only. If these files document different components, give each file a unique title so every component keeps its docs.
+    The props table and description for this id are generated from '${winnerPath}' only. If these files document different components, give each file a unique title so every component keeps its docs.
   `;
 }
 
@@ -77,35 +78,56 @@ export function selectManifestStoriesByComponentId(
   );
 }
 
+export interface SelectComponentEntriesOptions {
+  /**
+   * Entries matching this predicate outrank entries that do not, while keeping story-over-attached-docs
+   * precedence within each tier (preferred story > preferred attached docs > other story > other
+   * attached docs).
+   */
+  prefer?: (entry: IndexEntry) => boolean;
+}
+
+function getSelectionRank(entry: IndexEntry, prefer?: (entry: IndexEntry) => boolean): number {
+  const base = isEligibleStoryEntry(entry) ? 1 : isAttachedDocsEntry(entry) ? 0 : -1;
+  if (base < 0) {
+    return -1;
+  }
+  return prefer?.(entry) ? base + 2 : base;
+}
+
 /**
  * Picks one index entry per componentId: story entries win; attached docs fill gaps only where no
- * story exists for that componentId.
+ * story exists for that componentId. When `options.prefer` is given, matching entries outrank
+ * non-matching ones (preferred story > preferred attached docs > other story > other attached docs).
  *
  * Several story files can collapse onto one componentId by sharing a title. The selection cannot
  * represent that, so it warns (deduplicated per distinct collision) that the component's own docs
  * cover only the winning file.
  */
 export function selectComponentEntriesByComponentId(
-  indexEntries: IndexEntry[]
+  indexEntries: IndexEntry[],
+  options?: SelectComponentEntriesOptions
 ): Map<string, IndexEntry> {
   const entriesByComponentId = new Map<string, IndexEntry>();
+  const rankByComponentId = new Map<string, number>();
   const storyImportPathsByComponentId = new Map<string, Set<string>>();
 
+  // Story entries first, attached docs second, preserving stories-before-docs insertion order while
+  // letting a preferred attached docs entry outrank a non-preferred story for the same id.
   for (const entry of indexEntries) {
     if (!isEligibleStoryEntry(entry)) {
       continue;
     }
     const componentId = getComponentIdFromEntry(entry);
-    entriesByComponentId.set(componentId, entry);
     const importPaths = storyImportPathsByComponentId.get(componentId) ?? new Set();
     importPaths.add(entry.importPath);
     storyImportPathsByComponentId.set(componentId, importPaths);
-  }
 
-  for (const [componentId, importPaths] of storyImportPathsByComponentId) {
-    const winner = entriesByComponentId.get(componentId);
-    if (importPaths.size > 1 && winner) {
-      once.warn(buildCollisionWarning(componentId, importPaths, winner));
+    const rank = getSelectionRank(entry, options?.prefer);
+    const currentRank = rankByComponentId.get(componentId);
+    if (currentRank === undefined || rank >= currentRank) {
+      entriesByComponentId.set(componentId, entry);
+      rankByComponentId.set(componentId, rank);
     }
   }
 
@@ -114,8 +136,18 @@ export function selectComponentEntriesByComponentId(
       continue;
     }
     const componentId = getComponentIdFromEntry(entry);
-    if (!entriesByComponentId.has(componentId)) {
+    const rank = getSelectionRank(entry, options?.prefer);
+    const currentRank = rankByComponentId.get(componentId);
+    if (currentRank === undefined || rank > currentRank) {
       entriesByComponentId.set(componentId, entry);
+      rankByComponentId.set(componentId, rank);
+    }
+  }
+
+  for (const [componentId, importPaths] of storyImportPathsByComponentId) {
+    const winner = entriesByComponentId.get(componentId);
+    if (importPaths.size > 1 && winner) {
+      once.warn(buildCollisionWarning(componentId, importPaths, winner));
     }
   }
 

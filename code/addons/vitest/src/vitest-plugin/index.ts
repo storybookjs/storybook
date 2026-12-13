@@ -53,6 +53,7 @@ import {
 import type { InternalOptions, UserOptions } from './types.ts';
 import { AgentTelemetryReporter } from './agent-telemetry-reporter.ts';
 import { isStorybookInternalFrame } from './stack-frames.ts';
+import { filterOptimizeDepsForFramework } from './optimize-deps.ts';
 import { getIncompatibleStorybookMessage } from './version-check.ts';
 
 const WORKING_DIR = process.cwd();
@@ -484,6 +485,16 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       };
 
       const config = mergeConfig(baseConfig, viteConfigFromStorybook);
+
+      // Presets such as addon-docs register React packages in
+      // `optimizeDeps.include`. In a Preact project without React installed
+      // the optimizer cannot resolve them, so drop those entries there.
+      if (config.optimizeDeps?.include) {
+        config.optimizeDeps.include = filterOptimizeDepsForFramework(
+          frameworkName,
+          config.optimizeDeps.include as string[]
+        );
+      }
 
       // alert the user of problems
       if ((nonMutableInputConfig.test?.include?.length ?? 0) > 0) {

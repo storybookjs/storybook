@@ -104,17 +104,19 @@ function respondingChannel(result: TestRunResult = sampleResult) {
   const requested: unknown[] = [];
   const requestedFiles: unknown[] = [];
   const requestedStoryFiles: unknown[] = [];
+  const requestedConfigs: unknown[] = [];
   channel.emit = (event, payload) => {
     if (event === TRIGGER_TEST_RUN_REQUEST) {
-      const { requestId, storyIds, fileFilters, storyFiles } =
+      const { requestId, storyIds, fileFilters, storyFiles, config } =
         payload as TriggerTestRunRequestPayload;
       requested.push(storyIds);
       requestedFiles.push(fileFilters);
       requestedStoryFiles.push(storyFiles);
+      requestedConfigs.push(config);
       queueMicrotask(() => respond(channel, { requestId, status: 'completed', result }));
     }
   };
-  return { channel, requested, requestedFiles, requestedStoryFiles };
+  return { channel, requested, requestedFiles, requestedStoryFiles, requestedConfigs };
 }
 
 function channelResponding(response: Omit<TriggerTestRunResponse, 'requestId'>) {
@@ -265,6 +267,115 @@ describe('runStoryTests', () => {
 
     expect(requested).toEqual([undefined]);
     expect(result).toEqual({ status: 'completed', result: sampleResult });
+  });
+
+
+  describe('per-story globals', () => {
+    const indexWithTestChild: StoryIndex = {
+      v: 5,
+      entries: {
+        ...index.entries,
+        'button--primary:clicks': {
+          type: 'story',
+          subtype: 'test',
+          id: 'button--primary:clicks',
+          name: 'clicks',
+          title: 'Button',
+          importPath: './src/Button.stories.tsx',
+          tags: ['test'],
+          parent: 'button--primary',
+        },
+      },
+    };
+
+    it('sends the requested globals keyed by story id, inherited by .test() children', async () => {
+      const { channel, requestedConfigs } = respondingChannel();
+
+      const result = await runStoryTests({
+        channel,
+        getIndex: async () => indexWithTestChild,
+        stories: [{ storyId: 'button--primary', globals: { theme: 'dark' } }],
+      });
+
+      expect(result).toMatchObject({ status: 'completed' });
+      expect(requestedConfigs).toEqual([
+        {
+          a11y: true,
+          globalsByStoryId: {
+            'button--primary': { theme: 'dark' },
+            'button--primary:clicks': { theme: 'dark' },
+          },
+        },
+      ]);
+    });
+
+    it('sends no globals map when nobody asked for globals', async () => {
+      const { channel, requestedConfigs } = respondingChannel();
+
+      await runStoryTests({
+        channel,
+        getIndex: async () => indexWithTestChild,
+        stories: [{ storyId: 'button--primary' }, { storyId: 'button--primary', globals: {} }],
+      });
+
+      expect(requestedConfigs).toEqual([{ a11y: true }]);
+    });
+
+    it('runs a story asked for twice under the same globals', async () => {
+      const { channel, requestedConfigs } = respondingChannel();
+
+      const result = await runStoryTests({
+        channel,
+        getIndex: async () => indexWithTestChild,
+        stories: [
+          { storyId: 'button--primary', globals: { theme: 'dark', locale: 'fr' } },
+          { storyId: 'button--primary', globals: { locale: 'fr', theme: 'dark' } },
+        ],
+      });
+
+      expect(result).toMatchObject({ status: 'completed' });
+      expect(requestedConfigs).toHaveLength(1);
+    });
+
+    it.each([
+      [
+        { storyId: 'button--primary', globals: { theme: 'dark' } },
+        { storyId: 'button--primary' },
+      ],
+      [
+        { storyId: 'button--primary' },
+        { storyId: 'button--primary', globals: { theme: 'dark' } },
+      ],
+      [
+        { storyId: 'button--primary', globals: { theme: 'dark' } },
+        { storyId: 'button--primary:clicks' },
+      ],
+      [
+        { storyId: 'button--primary:clicks', globals: { theme: 'dark' } },
+        { storyId: 'button--primary' },
+      ],
+      [
+        { storyId: 'button--primary', globals: { theme: 'dark' } },
+        { storyId: 'button--primary', globals: { theme: 'light' } },
+      ],
+    ])(
+      'refuses conflicting globals for one story instead of running only one set: %o',
+      async (...stories) => {
+        const { channel, requested } = respondingChannel();
+
+        const result = await runStoryTests({
+          channel,
+          getIndex: async () => indexWithTestChild,
+          stories,
+        });
+
+        expect(result).toMatchObject({
+          status: 'error',
+          error: { message: expect.stringContaining('conflicting globals') },
+        });
+        expect(requested).toEqual([]);
+      }
+    );
   });
 
   it('passes file filters on as they are, and takes what they matched from the run', async () => {

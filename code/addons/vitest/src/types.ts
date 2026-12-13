@@ -21,7 +21,18 @@ export type ErrorLike = {
   cause?: ErrorLike;
 };
 
-export type RunConfig = Record<string, unknown>;
+/** Globals a caller asked specific stories to run under, keyed by story id. */
+export type GlobalsByStoryId = Record<StoryId, Record<string, unknown>>;
+
+/**
+ * What a test run is configured with, shared by the Node side that sends it and the Vitest
+ * worker that reads it, so a renamed field fails typechecking instead of silently doing nothing.
+ */
+export type RunConfig = {
+  a11y?: unknown;
+  globalsByStoryId?: GlobalsByStoryId;
+  [key: string]: unknown;
+};
 
 export type RunTrigger =
   | 'run-all'

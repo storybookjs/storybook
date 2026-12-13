@@ -11,6 +11,7 @@ import {
   STORYBOOK_TEST_INITIAL_GLOBALS_PROVIDE_KEY,
   STORYBOOK_TEST_PROVIDE_KEY,
 } from '../constants.ts';
+import type { RunConfig } from '../types.ts';
 import { composeInitialGlobals } from './compose-initial-globals.ts';
 import { setViewport } from './viewports.ts';
 
@@ -61,7 +62,7 @@ export const testStory = ({
 
     const storyAnnotations = test ? test.input : annotations.story;
 
-    let runConfig: Record<string, unknown> = { a11y: true };
+    let runConfig: RunConfig = { a11y: true };
     try {
       runConfig = inject(STORYBOOK_TEST_PROVIDE_KEY) ?? { a11y: true };
     } catch {
@@ -96,6 +97,9 @@ export const testStory = ({
     const initialGlobals = composeInitialGlobals({
       userInitialGlobals,
       runConfig,
+      // The id the CSF transformer assigned this story (or `.test()` child), which is the id the
+      // Node side keys requested globals by.
+      storyId,
       ghostStoriesEnabled,
       renderAnalysisEnabled,
       shouldRunA11yTests,

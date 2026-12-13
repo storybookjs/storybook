@@ -15,6 +15,7 @@ import { OpenServiceTestRunTimeoutError } from 'storybook/internal/server-errors
 import type { StoryIndex } from 'storybook/internal/types';
 
 import { TRIGGER_TEST_RUN_REQUEST, TRIGGER_TEST_RUN_RESPONSE } from '../../constants.ts';
+import type { GlobalsByStoryId, RunConfig } from '../../types.ts';
 import type { TestRunOutput, TestRunResult, TestRunSelection } from './definition.ts';
 import { displayPath } from './format.ts';
 
@@ -67,7 +68,7 @@ export type TriggerTestRunParams = {
   storyIds?: string[];
   fileFilters?: string[];
   storyFiles?: string[];
-  config?: Record<string, unknown>;
+  config?: RunConfig;
   actor: string;
   /** Max wait for a matching response. Defaults to {@link DEFAULT_TEST_RUN_TIMEOUT_MS}. */
   timeoutMs?: number;
@@ -170,6 +171,83 @@ function blockedBeforeAnyTest(result: TestRunResult) {
     : undefined;
 }
 
+/** Whether two requested-globals values are the same, for plain JSON-shaped globals. */
+function globalsEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => globalsEqual(item, b[index]))
+    );
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false;
+  }
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRecord);
+  return (
+    aKeys.length === Object.keys(bRecord).length &&
+    aKeys.every((key) => key in bRecord && globalsEqual(aRecord[key], bRecord[key]))
+  );
+}
+
+/**
+ * Collects the globals each selected story was asked to run under, keyed by story id.
+ *
+ * Selecting a story also runs its `.test()` children under their own ids, so the children inherit
+ * the selector's globals. A story runs once per run, so asking for the same story (or a story and
+ * one of its tests) under different globals is a conflict rather than a second run — and omitting
+ * `globals` asks for the project defaults, so it conflicts with a custom set just the same.
+ * Returns the conflict to report, or the map to send (undefined when nobody asked for globals).
+ */
+function collectGlobalsByStoryId(
+  index: StoryIndex,
+  found: FoundStory[],
+  selectedIds: Set<string>
+): { globalsByStoryId?: GlobalsByStoryId; conflict?: string } {
+  const childIdsByParent = new Map<string, string[]>();
+  for (const entry of Object.values(index.entries)) {
+    if (entry.type === 'story' && entry.parent) {
+      const siblings = childIdsByParent.get(entry.parent) ?? [];
+      siblings.push(entry.id);
+      childIdsByParent.set(entry.parent, siblings);
+    }
+  }
+
+  const requested = new Map<string, Record<string, unknown>>();
+  for (const { entry, input } of found) {
+    if (!selectedIds.has(entry.id)) {
+      continue;
+    }
+    const globals = input.globals ?? {};
+    for (const storyId of [entry.id, ...(childIdsByParent.get(entry.id) ?? [])]) {
+      const previous = requested.get(storyId);
+      if (previous !== undefined && !globalsEqual(previous, globals)) {
+        return {
+          conflict:
+            `Story "${storyId}" was requested with conflicting globals: ` +
+            `${JSON.stringify(previous)} and ${JSON.stringify(globals)}. ` +
+            'A story and its tests run once per run under one set of globals, and omitting ' +
+            'globals means the project defaults. Run them separately to test both.',
+        };
+      }
+      requested.set(storyId, globals);
+    }
+  }
+
+  const globalsByStoryId = Object.fromEntries(
+    [...requested].filter(([, globals]) => Object.keys(globals).length > 0)
+  );
+  return {
+    globalsByStoryId: Object.keys(globalsByStoryId).length > 0 ? globalsByStoryId : undefined,
+  };
+}
+
 /** What `stories changed` reports, as far as a test run needs it. */
 export type ChangedStories = {
   storyIds: string[];
@@ -221,6 +299,7 @@ export async function runStoryTests({
 }: RunStoryTestsParams): Promise<TestRunOutput> {
   let storyIds: string[] | undefined;
   let storyFiles: string[] | undefined;
+  let globalsByStoryId: GlobalsByStoryId | undefined;
   let selection: TestRunSelection | undefined;
   const notFoundMessages: string[] = [];
 
@@ -271,11 +350,14 @@ export async function runStoryTests({
           .filter((story): story is NotFoundStory => !('entry' in story))
           .map((story) => story.errorMessage)
       );
-      narrow(
-        resolved
-          .filter((story): story is FoundStory => 'entry' in story)
-          .map((story) => story.entry.id)
-      );
+      const found = resolved.filter((story): story is FoundStory => 'entry' in story);
+      narrow(found.map((story) => story.entry.id));
+
+      const collected = collectGlobalsByStoryId(index, found, candidates ?? new Set());
+      if (collected.conflict) {
+        return { status: 'error', error: { message: collected.conflict } };
+      }
+      globalsByStoryId = collected.globalsByStoryId;
     }
 
     // Nothing to run. An unknown story id fails the call; `--changed` that finds nothing passes, as
@@ -297,7 +379,7 @@ export async function runStoryTests({
       storyIds,
       fileFilters: filters,
       storyFiles,
-      config: { a11y },
+      config: { a11y, ...(globalsByStoryId ? { globalsByStoryId } : {}) },
       actor,
       timeoutMs,
     });

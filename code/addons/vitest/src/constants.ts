@@ -1,6 +1,6 @@
 import type { StoreOptions } from 'storybook/internal/types';
 
-import type { CurrentRun, RunTrigger, StoreState } from './types.ts';
+import type { CurrentRun, RunConfig, RunTrigger, StoreState } from './types.ts';
 
 export { PANEL_ID as COMPONENT_TESTING_PANEL_ID } from '../../../core/src/component-testing/constants.ts';
 export {
@@ -83,7 +83,7 @@ export type TriggerTestRunRequestPayload = {
   storyIds?: string[];
   fileFilters?: string[];
   storyFiles?: string[];
-  config?: Record<string, unknown>;
+  config?: RunConfig;
 };
 
 export type TestRunResult = CurrentRun;

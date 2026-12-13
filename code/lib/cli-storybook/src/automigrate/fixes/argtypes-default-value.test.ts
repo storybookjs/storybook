@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatExistingFile, JsPackageManager } from 'storybook/internal/common';
 
 import { fs, vol } from 'memfs';
+import { dedent } from 'ts-dedent';
 
 import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
 import { argtypesDefaultValue } from './argtypes-default-value.ts';
@@ -15,6 +16,7 @@ vi.mock('storybook/internal/common', { spy: true });
 
 const previewConfigPath = resolve('.storybook/preview.ts');
 const storyPath = resolve('src/Button.stories.ts');
+const svelteStoryPath = resolve('src/Button.stories.svelte');
 const options = {
   packageManager: vi.mocked(JsPackageManager.prototype),
   mainConfig: { stories: [] },
@@ -25,20 +27,20 @@ const options = {
   storiesPaths: [storyPath],
 };
 
-const migrate = async (files: { preview?: string; story?: string }, storiesPaths = [storyPath]) => {
+const migrate = async (files: { preview?: string; story?: string }, path = storyPath) => {
   vol.fromJSON({
     [previewConfigPath]: files.preview ?? 'export default {};',
-    [storyPath]: files.story ?? 'export default {};',
+    [path]: files.story ?? 'export default {};',
   });
   const failures = await runFix(argtypesDefaultValue, {
     ...options,
-    storiesPaths,
+    storiesPaths: [path],
     result: {},
   });
   return {
     failures,
     preview: fs.readFileSync(previewConfigPath, 'utf8') as string,
-    story: fs.readFileSync(storyPath, 'utf8') as string,
+    story: fs.readFileSync(path, 'utf8') as string,
   };
 };
 
@@ -97,6 +99,45 @@ describe('argtypes-default-value', () => {
     expect(story).toContain("summary: 'Shown'");
     expect(story).not.toContain("'defaultValue': 0");
     expect(story).toContain("control: 'number'");
+  });
+
+  it.each([
+    {
+      factory: 'defineMeta',
+      script: 'context="module" lang="ts"',
+      setup: "import { defineMeta } from '@storybook/addon-svelte-csf';",
+    },
+    {
+      factory: 'preview.meta',
+      script: 'module lang="ts"',
+      setup: "import preview from '../.storybook/preview';",
+    },
+  ])('strips defaults from Svelte CSF using $factory', async ({ factory, script, setup }) => {
+    const story = dedent`
+      <script ${script}>
+        ${setup}
+        const { Story: Example } = ${factory}({
+          title: 'Button',
+          args: { label: 'Keep' },
+          argTypes: { label: { defaultValue: 'Meta', table: { defaultValue: { summary: 'Shown' } } } },
+        });
+      </script>
+
+      <Example name="Primary" args={{ count: 2 }} argTypes={{ count: { ['defaultValue']: 0, control: 'number' } }} />
+      <Example name="Secondary" extend="Primary" />
+    `;
+    const svelteOptions = { ...options, storiesPaths: [svelteStoryPath] };
+    vol.fromJSON({ [previewConfigPath]: 'export default {};', [svelteStoryPath]: story });
+
+    expect(await checkFix(argtypesDefaultValue, svelteOptions)).not.toBeNull();
+
+    const result = await migrate({ story }, svelteStoryPath);
+
+    expect(result.failures).toEqual([]);
+    expect(result.story).toBe(
+      story.replace("defaultValue: 'Meta', ", '').replace("['defaultValue']: 0, ", '')
+    );
+    expect(await checkFix(argtypesDefaultValue, svelteOptions)).toBeNull();
   });
 
   it('leaves a preview with default and named exports and no argTypes', async () => {

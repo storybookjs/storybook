@@ -1,3 +1,87 @@
+```ts filename="src/Widget.demo.ts" renderer="react" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```js filename="src/Widget.demo.js" renderer="react" language="js" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```ts filename="src/Widget.demo.ts" renderer="vue" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```js filename="src/Widget.demo.js" renderer="vue" language="js" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```ts filename="src/Widget.demo.ts" renderer="angular" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```ts filename="src/Widget.demo.ts" renderer="web-components" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
+```js filename="src/Widget.demo.js" renderer="web-components" language="js" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+const meta = preview.meta({
+  title: 'Example/Widget',
+});
+
+export const Default = meta.story({
+  args: { label: 'Custom filename' },
+});
+```
+
 ```js filename="src/Widget.demo.js" renderer="common" language="js" tabTitle="CSF 3"
 export default {
   title: 'Example/Widget',
@@ -22,88 +106,4 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: { label: 'Custom filename' },
 };
-```
-
-```ts filename="src/Widget.demo.ts" renderer="react" language="ts" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```js filename="src/Widget.demo.js" renderer="react" language="js" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```ts filename="src/Widget.demo.ts" renderer="vue" language="ts" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```js filename="src/Widget.demo.js" renderer="vue" language="js" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```ts filename="src/Widget.demo.ts" renderer="angular" language="ts" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```ts filename="src/Widget.demo.ts" renderer="web-components" language="ts" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
-```
-
-```js filename="src/Widget.demo.js" renderer="web-components" language="js" tabTitle="CSF Next 🧪"
-import preview from '../.storybook/preview';
-
-const meta = preview.meta({
-  title: 'Example/Widget',
-});
-
-export const Default = meta.story({
-  args: { label: 'Custom filename' },
-});
 ```

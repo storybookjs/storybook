@@ -6,6 +6,7 @@ import { composeInitialGlobals } from './compose-initial-globals.ts';
 describe('composeInitialGlobals', () => {
   const base = {
     runConfig: { a11y: true },
+    storyId: 'button--primary',
     ghostStoriesEnabled: false,
     renderAnalysisEnabled: false,
     shouldRunA11yTests: true,

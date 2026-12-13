@@ -269,12 +269,20 @@ describe('runStoryTests', () => {
     expect(result).toEqual({ status: 'completed', result: sampleResult });
   });
 
-
   describe('per-story globals', () => {
     const indexWithTestChild: StoryIndex = {
       v: 5,
       entries: {
         ...index.entries,
+        'button--secondary': {
+          type: 'story',
+          subtype: 'story',
+          id: 'button--secondary',
+          name: 'Secondary',
+          title: 'Button',
+          importPath: './src/Button.stories.tsx',
+          tags: ['story'],
+        },
         'button--primary:clicks': {
           type: 'story',
           subtype: 'test',
@@ -338,14 +346,8 @@ describe('runStoryTests', () => {
     });
 
     it.each([
-      [
-        { storyId: 'button--primary', globals: { theme: 'dark' } },
-        { storyId: 'button--primary' },
-      ],
-      [
-        { storyId: 'button--primary' },
-        { storyId: 'button--primary', globals: { theme: 'dark' } },
-      ],
+      [{ storyId: 'button--primary', globals: { theme: 'dark' } }, { storyId: 'button--primary' }],
+      [{ storyId: 'button--primary' }, { storyId: 'button--primary', globals: { theme: 'dark' } }],
       [
         { storyId: 'button--primary', globals: { theme: 'dark' } },
         { storyId: 'button--primary:clicks' },
@@ -376,6 +378,33 @@ describe('runStoryTests', () => {
         expect(requested).toEqual([]);
       }
     );
+    it('ignores globals for stories the changed filter leaves out', async () => {
+      const { channel, requestedConfigs } = respondingChannel();
+
+      const result = await runStoryTests({
+        channel,
+        getIndex: async () => indexWithTestChild,
+        changed: true,
+        getChangedStories: async () => ({
+          storyIds: ['button--secondary'],
+          storyFiles: ['./src/Button.stories.tsx'],
+          changedConfigFiles: [],
+          pendingFiles: [],
+        }),
+        stories: [
+          { storyId: 'button--primary', globals: { theme: 'dark' } },
+          { storyId: 'button--primary' },
+          { storyId: 'button--secondary', globals: { theme: 'dark' } },
+        ],
+      });
+
+      // The conflicting primary selectors do not run, so they cannot conflict; only the
+      // changed story's globals are sent.
+      expect(result).toMatchObject({ status: 'completed' });
+      expect(requestedConfigs).toEqual([
+        { a11y: true, globalsByStoryId: { 'button--secondary': { theme: 'dark' } } },
+      ]);
+    });
   });
 
   it('passes file filters on as they are, and takes what they matched from the run', async () => {

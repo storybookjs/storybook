@@ -26,10 +26,11 @@ export type GlobalsByStoryId = Record<StoryId, Record<string, unknown>>;
 
 /**
  * What a test run is configured with, shared by the Node side that sends it and the Vitest
- * worker that reads it, so a renamed field fails typechecking instead of silently doing nothing.
+ * worker that reads it. Readers of the known fields are typechecked against this shape; the index
+ * signature keeps existing `Record<string, unknown>` callers working, so extra keys still pass.
  */
 export type RunConfig = {
-  a11y?: unknown;
+  a11y?: boolean;
   globalsByStoryId?: GlobalsByStoryId;
   [key: string]: unknown;
 };

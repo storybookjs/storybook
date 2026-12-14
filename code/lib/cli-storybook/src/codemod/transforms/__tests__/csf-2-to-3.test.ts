@@ -60,6 +60,48 @@ describe('csf-2-to-3', () => {
     expect(await jsTransform(source)).not.toContain('export const Primary = {');
   });
 
+  it('keeps a story whose parameters read its own args', async () => {
+    const source = dedent`
+      export default { component: Button };
+      export const Primary = (args) => <Button {...args} />;
+      Primary.args = { label: 'Save' };
+      Primary.parameters = { copy: { ...Primary.args } };
+    `;
+
+    const output = await jsTransform(source);
+    expect(output).toContain('export const Primary = (args) => ');
+    expect(output).toContain('Primary.parameters = { copy: { ...Primary.args } };');
+  });
+
+  it('keeps a story whose args call a local helper that reads a later binding', async () => {
+    const source = dedent`
+      export default { component: Button };
+      function makeArgs() {
+        return { label };
+      }
+      export const Primary = (args) => <Button {...args} />;
+      const label = 'Save';
+      Primary.args = makeArgs();
+    `;
+
+    const output = await jsTransform(source);
+    expect(output).toContain('export const Primary = (args) => ');
+    expect(output).toContain('Primary.args = makeArgs();');
+  });
+
+  it('lifts a story whose args call a local helper with no later reads', async () => {
+    const source = dedent`
+      export default { component: Button };
+      function makeArgs() {
+        return { label: 'Save' };
+      }
+      export const Primary = (args) => <Button {...args} />;
+      Primary.args = makeArgs();
+    `;
+
+    expect(await jsTransform(source)).toContain('args: makeArgs()');
+  });
+
   it('lifts a story whose keys only share a name with a later binding', async () => {
     const output = await jsTransform(dedent`
       export default { component: Button };

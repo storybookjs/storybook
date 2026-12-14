@@ -1,7 +1,7 @@
 import codePackage from '../../code/package.json' with { type: 'json' };
 import scriptsPackage from '../package.json' with { type: 'json' };
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,6 @@ import { getCheckedWorkspaces } from '../tasks/check.ts';
 import {
   FOCUS_TEMPLATES,
   PATH_TRIGGERED_JOBS,
-  changesOnlyWorkspaceEntries,
   getFocusJobs,
   selectChromaticSiblings,
   selectDocgenBaselineSandboxes,
@@ -266,12 +265,8 @@ describe('getFocusJobs', () => {
 });
 
 describe('workspace manifest changes', () => {
-  const changedFiles = [
-    'code/frameworks/angular-vite/package.json',
-    'code/frameworks/angular-vite/src/preset.ts',
-  ];
   const jobIdsOf = (files: string[]) => getFocusJobs(files).map(({ id }) => id);
-  const relatedFiles = (id: string) => {
+  const relatedFiles = (changedFiles: string[], id: string) => {
     const { steps } = getFocusJobs(changedFiles)
       .find((job) => job.id === id)!
       .implementation('focus') as {
@@ -281,43 +276,60 @@ describe('workspace manifest changes', () => {
       .find((step) => step.run?.environment?.CHANGED_FILES)!
       .run!.environment!.CHANGED_FILES!.split('\n');
   };
+  const changedFiles = [
+    'code/frameworks/angular-vite/package.json',
+    'code/frameworks/angular-vite/src/preset.ts',
+  ];
 
-  it.each(['tests--linux--affected', 'tests--windows--affected'])(
-    'runs the tests of the changed package in %s, not the full suite',
-    (id) => {
-      const files = relatedFiles(id);
+  it.each([
+    ['tests--linux--affected', 'tests--linux'],
+    ['tests--windows--affected', 'tests-unit--windows'],
+  ])('runs %s with the tests of the package instead of %s', (affected, full) => {
+    const files = relatedFiles(changedFiles, affected);
 
-      expect(jobIdsOf(changedFiles)).not.toContain('tests--linux');
-      expect(files).toContain('code/frameworks/angular-vite/src/preset.ts');
-      expect(files).toContain('code/frameworks/angular-vite/src/preset.test.ts');
-      expect(files).not.toContain('code/frameworks/angular-vite/package.json');
-      expect(files.every((file) => file.startsWith('code/frameworks/angular-vite/'))).toBe(true);
-    }
-  );
+    expect(jobIdsOf(changedFiles)).not.toContain(full);
+    expect(files).toContain('code/frameworks/angular-vite/src/preset.ts');
+    expect(files).toContain('code/frameworks/angular-vite/src/preset.test.ts');
+    expect(files).not.toContain('code/frameworks/angular-vite/package.json');
+    expect(files.every((file) => file.startsWith('code/frameworks/angular-vite/'))).toBe(true);
+  });
+
+  it('relates the sources that other packages import, so their tests run too', () => {
+    expect(relatedFiles(changedFiles, 'tests--linux--affected')).toContain(
+      'code/frameworks/angular-vite/src/index.ts'
+    );
+  });
+
+  it('relates the entry points of a package without tests', () => {
+    expect(
+      relatedFiles(['code/frameworks/html-vite/package.json'], 'tests--linux--affected')
+    ).not.toEqual([]);
+  });
+
+  it('keeps every path-triggered job, as for any global input', () => {
+    expect(selectPathTriggeredJobs(['code/addons/docs/package.json'])).toHaveLength(
+      PATH_TRIGGERED_JOBS.length
+    );
+  });
+
+  it('relates the tests of a deleted package without reading its manifest', () => {
+    expect(() => getFocusJobs(['code/lib/deleted-package/package.json'])).not.toThrow();
+  });
 
   it('still runs the full suite for the core manifest', () => {
     expect(jobIdsOf(['code/core/package.json'])).toContain('tests--linux');
   });
-});
 
-describe('changesOnlyWorkspaceEntries', () => {
-  const lockfile = (workspaceDeps: string, magicString: string) =>
-    [
-      '__metadata:\n  version: 10\n  cacheKey: 10c0',
-      `"@storybook/angular-vite@workspace:code/frameworks/angular-vite":\n  version: 0.0.0-use.local\n  resolution: "@storybook/angular-vite@workspace:code/frameworks/angular-vite"\n  dependencies:\n${workspaceDeps}`,
-      `"magic-string@npm:^1.1.0":\n  version: ${magicString}\n  resolution: "magic-string@npm:${magicString}"`,
-    ].join('\n\n');
-  const base = lockfile('    telejson: "npm:9.0.0"', '1.1.0');
-
-  it('holds when only a workspace entry lists a new dependency', () => {
-    const head = lockfile('    magic-string: "npm:^1.1.0"\n    telejson: "npm:9.0.0"', '1.1.0');
-    expect(changesOnlyWorkspaceEntries(base, head)).toBe(true);
-  });
-
-  it('fails when a package resolves to another version', () => {
-    expect(changesOnlyWorkspaceEntries(base, lockfile('    telejson: "npm:9.0.0"', '1.2.0'))).toBe(
-      false
+  it('runs the full suite when the related files would not fit on a Windows command line', () => {
+    const manifests = ['addons', 'frameworks', 'lib', 'renderers'].flatMap((group) =>
+      readdirSync(join(import.meta.dirname, '../../code', group))
+        .map((dir) => `code/${group}/${dir}/package.json`)
+        .filter((manifest) => existsSync(join(import.meta.dirname, '../..', manifest)))
     );
+    const ids = jobIdsOf(manifests);
+
+    expect(ids).toContain('tests--linux');
+    expect(ids).toContain('tests-unit--windows');
   });
 });
 
@@ -519,6 +531,10 @@ describe('defineAffectedLintAndFormat', () => {
     ['.oxfmtrc.json', ['Format check', 'Lint changed code files']],
     ['code/.oxlintrc.json', ['Format check changed files', 'Lint code JS', 'Lint scripts']],
     ['yarn.lock', ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check']],
+    [
+      'code/addons/docs/package.json',
+      ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check'],
+    ],
   ])('checks everything it covers when %s changed', (configFile, stepNames) => {
     expect(runSteps('code/core/src/manager/App.tsx', configFile).map(({ name }) => name)).toEqual(
       stepNames

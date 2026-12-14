@@ -1,20 +1,47 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 import { dirname, join, normalize } from 'pathe';
 import { describe, expect, it } from 'vitest';
 
 const PACKAGE_ROOT = join(import.meta.dirname, '../..');
-const { exports: packageExports } = JSON.parse(
-  readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf-8')
-);
+const require = createRequire(import.meta.url);
 
+// Resolves an entry of a package of this monorepo to its built file. Other packages are not followed.
 const resolveEntry = (specifier: string) => {
-  const target = packageExports[specifier.replace('storybook', '.')];
-  return join(PACKAGE_ROOT, typeof target === 'string' ? target : target.default);
+  const name = specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/');
+  let manifest: string;
+  try {
+    manifest = normalize(require.resolve(`${name}/package.json`));
+  } catch {
+    return undefined;
+  }
+  if (manifest.includes('/node_modules/')) {
+    return undefined;
+  }
+  const target = JSON.parse(readFileSync(manifest, 'utf-8')).exports[
+    `.${specifier.slice(name.length)}`
+  ];
+  return join(dirname(manifest), typeof target === 'string' ? target : target.default);
 };
 
 const PORTABLE_ENTRY = 'storybook/internal/preview-api/portable';
-const BUILT = existsSync(resolveEntry(PORTABLE_ENTRY));
+const ENTRIES_WITHOUT_PREVIEW_SHELL = [
+  'storybook/internal/csf',
+  'storybook/actions',
+  'storybook/actions/decorator',
+  '@storybook/react',
+  '@storybook/react/preview',
+  '@storybook/react/entry-preview',
+  '@storybook/react/entry-preview-argtypes',
+  '@storybook/react/entry-preview-docs',
+  '@storybook/addon-vitest/internal/setup-file',
+  '@storybook/addon-vitest/internal/setup-file-with-project-annotations',
+  '@storybook/addon-vitest/internal/setup-file.browser.4',
+  '@storybook/addon-vitest/internal/test-utils',
+];
+const isBuilt = (entry: string) => existsSync(resolveEntry(entry)!);
+const BUILT = isBuilt(PORTABLE_ENTRY);
 
 const IMPORTED_PACKAGES = [
   'storybook/internal/client-logger',
@@ -65,7 +92,8 @@ function readStaticImportClosure(entry: string) {
   const bundledModules = new Set<string>();
   let bytes = 0;
 
-  const queue = [resolveEntry(entry)];
+  const coreDist = join(PACKAGE_ROOT, 'dist');
+  const queue = [resolveEntry(entry)!];
   for (let file = queue.pop(); file; file = queue.pop()) {
     if (files.has(file)) {
       continue;
@@ -74,16 +102,19 @@ function readStaticImportClosure(entry: string) {
     const code = readFileSync(file, 'utf-8');
     bytes += Buffer.byteLength(code);
 
-    for (const [, modulePath] of code.matchAll(BUNDLED_MODULE_RE)) {
-      bundledModules.add(normalize(modulePath));
+    if (file.startsWith(coreDist)) {
+      for (const [, modulePath] of code.matchAll(BUNDLED_MODULE_RE)) {
+        bundledModules.add(normalize(modulePath));
+      }
     }
     for (const [, specifier] of code.matchAll(STATIC_IMPORT_RE)) {
       if (specifier.startsWith('.')) {
         queue.push(join(dirname(file), specifier));
       } else {
         importedPackages.add(specifier);
-        if (specifier.startsWith('storybook/')) {
-          queue.push(resolveEntry(specifier));
+        const entryOfKnownPackage = resolveEntry(specifier);
+        if (entryOfKnownPackage) {
+          queue.push(entryOfKnownPackage);
         }
       }
     }
@@ -97,11 +128,13 @@ function readStaticImportClosure(entry: string) {
   };
 }
 
-describe('the static import closure of storybook/internal/preview-api/portable', () => {
-  it.runIf(process.env.CI)('is built before this suite runs', () => {
-    expect(BUILT).toBe(true);
-  });
+it.runIf(process.env.CI)('every entry of this suite is built before it runs', () => {
+  expect(
+    [PORTABLE_ENTRY, ...ENTRIES_WITHOUT_PREVIEW_SHELL].filter((entry) => !isBuilt(entry))
+  ).toEqual([]);
+});
 
+describe('the static import closure of storybook/internal/preview-api/portable', () => {
   it.runIf(BUILT)('imports only the leaf entries of storybook', () => {
     expect(readStaticImportClosure(PORTABLE_ENTRY).importedPackages).toEqual(IMPORTED_PACKAGES);
   });
@@ -132,11 +165,8 @@ describe('the preview shell', () => {
     );
   });
 
-  it
-    .runIf(BUILT)
-    .each(['storybook/internal/csf', 'storybook/actions', 'storybook/actions/decorator'])(
-    'is not loaded by %s',
-    (entry) => {
+  for (const entry of ENTRIES_WITHOUT_PREVIEW_SHELL) {
+    it.runIf(BUILT && isBuilt(entry))(`is not loaded by ${entry}`, () => {
       const previewShell = readPreviewShell();
 
       expect(
@@ -144,6 +174,6 @@ describe('the preview shell', () => {
           previewShell.includes(module)
         )
       ).toEqual([]);
-    }
-  );
+    });
+  }
 });

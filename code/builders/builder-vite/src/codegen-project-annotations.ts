@@ -101,7 +101,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
   }
 
   return dedent`
-    ${importerPrelude}import { composeConfigs } from 'storybook/preview-api';
+    ${importerPrelude}import { composeConfigs } from 'storybook/internal/preview-api/portable';
 
     ${modules.map((module) => module.import).join('\n')}
 

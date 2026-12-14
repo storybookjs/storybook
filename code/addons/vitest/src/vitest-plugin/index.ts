@@ -468,6 +468,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             '@storybook/addon-vitest/internal/global-setup',
             '@storybook/addon-vitest/internal/test-utils',
             'storybook/preview-api',
+            // imported by the setup file with project annotations, which is not pre-bundled; pinned
+            // so that it shares the instance that the pre-bundled test-utils imports
+            'storybook/internal/csf',
             // storybook/test, and the parts of it that Storybook itself imports, are reached from
             // the setup files. Without pinning, Vite discovers them mid-run and reloads the tests,
             // and their CJS-only deps (via @testing-library/dom) reach the browser raw on hoisted

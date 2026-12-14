@@ -1,4 +1,4 @@
-import { getCoreAnnotations } from 'storybook/internal/csf';
+import { composeProjectAnnotationsWithCore } from 'storybook/internal/preview-api/portable';
 import { ProjectAnnotationsAlreadyAppliedError } from 'storybook/internal/preview-errors';
 import type {
   NamedOrDefaultProjectAnnotations,
@@ -6,7 +6,7 @@ import type {
   Renderer,
 } from 'storybook/internal/types';
 
-import { composeProjectAnnotationsWithCore } from './csf/composeProjectAnnotationsWithCore.ts';
+import { getCoreAnnotations } from './core-annotations.ts';
 
 declare global {
   // Set by @storybook/addon-vitest once its setup file has applied the project annotations.

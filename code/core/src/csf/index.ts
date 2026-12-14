@@ -8,3 +8,4 @@ export { includeConditionalArg } from './includeConditionalArg.ts';
 export * from './story.ts';
 export * from './csf-factories.ts';
 export * from './core-annotations.ts';
+export { setProjectAnnotations } from './setProjectAnnotations.ts';

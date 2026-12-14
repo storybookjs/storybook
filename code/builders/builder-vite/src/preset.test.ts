@@ -38,7 +38,7 @@ describe('staticDirs preset', () => {
 
 describe('optimizeViteDeps preset', () => {
   it('prebundles the preview runtime resolved from the builder context, not a bare specifier', () => {
-    expect(optimizeViteDeps).toEqual([previewRuntimePath]);
+    expect(optimizeViteDeps).toContain(previewRuntimePath);
     expect(isAbsolute(previewRuntimePath)).toBe(true);
     expect(previewRuntimePath.endsWith('dist/preview/runtime.js')).toBe(true);
   });

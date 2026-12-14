@@ -21032,6 +21032,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"exsolve@npm:^1.2.0":
+  version: 1.2.0
+  resolution: "exsolve@npm:1.2.0"
+  checksum: 10c0/55da27c4a8300bca8588c3242b1a5bb7c834f083d542b6302709b3ceb41f747866b84fa8a86a6735763f01a20e11223615b8204122fad6782181b54e34031a63
+  languageName: node
+  linkType: hard
+
 "extend-to-be-announced@npm:^2.0.0":
   version: 2.0.0
   resolution: "extend-to-be-announced@npm:2.0.0"
@@ -33618,7 +33625,7 @@ __metadata:
     es-toolkit: "npm:^1.43.0"
     esbuild: "npm:^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0"
     execa: "npm:^9.6.1"
-    exsolve: "npm:^1.0.7"
+    exsolve: "npm:^1.2.0"
     extend-to-be-announced: "npm:^2.0.0"
     fast-wrap-ansi: "npm:^0.2.2"
     fetch-retry: "npm:^6.0.0"

@@ -1,13 +1,11 @@
 import { z } from 'zod';
 
 import { PLANS_BRANCH } from './plan-push.ts';
+import { PLAN_SWEEP_WORKFLOW, STATIC_SWEEP_WORKFLOW } from './workflows.ts';
 
-// The Actions API names a run by the workflow that a person or a push started, not by the shared
-// workflow that it calls.
-const WORKFLOW_PATHS = [
-  '.github/workflows/ecosystem-qa.yml',
-  '.github/workflows/ecosystem-qa-static.yml',
-];
+const WORKFLOW_PATHS = [PLAN_SWEEP_WORKFLOW, STATIC_SWEEP_WORKFLOW].map(
+  (file) => `.github/workflows/${file}`
+);
 
 // What the Actions API says about where a workflow run comes from.
 export const RunOrigin = z.object({

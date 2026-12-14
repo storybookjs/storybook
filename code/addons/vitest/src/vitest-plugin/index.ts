@@ -8,6 +8,7 @@ import type {} from '@vitest/browser-playwright';
 import {
   DEFAULT_FILES_PATTERN,
   HandledError,
+  extractRenderer,
   getInterpretedFile,
   normalizeStories,
   optionalEnvToBoolean,
@@ -369,6 +370,10 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
       finalOptions.includeStories = includeStories;
 
+      // The renderer, not a substring of the framework name: '@storybook/preact-vite' contains
+      // 'react', which used to add react-dom/test-utils to Preact projects (#36685/#36686).
+      const renderer = frameworkName ? await extractRenderer(frameworkName) : null;
+
       const projectId = oneWayHash(finalOptions.configDir);
 
       userApiPermissions = getUserApiPermissions(testConfig);
@@ -466,9 +471,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             // imported by the setup files; without pinning, its CJS-only deps (via
             // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
             'storybook/test',
-            ...(frameworkName?.includes('react') || frameworkName?.includes('nextjs')
-              ? ['react-dom/test-utils']
-              : []),
+            ...(renderer === 'react' ? ['react-dom/test-utils'] : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable
           // coverage later, and without this Vite would optimize them mid-run and reload the tests.

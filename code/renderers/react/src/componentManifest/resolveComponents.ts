@@ -15,10 +15,13 @@ import {
   type StoryReferences,
   collectImportBindings,
   createStoryArgsResolver,
+  createStoryReferenceResolver,
   extractStoryJSDocInfo,
   loadCsf,
   parseReferenceModule,
+  resolveArgsRecord,
   resolveComponentImport,
+  resolveObjectMembers,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 
@@ -216,6 +219,8 @@ function openStoryFile({
 
 type OpenedStoryFile = ReturnType<typeof openStoryFile>;
 
+const openArgTypeReferences = createStoryReferenceResolver({ externalize: (node) => node });
+
 async function resolveComponents(
   file: OpenedStoryFile,
   typescriptOptions?: Partial<TypescriptOptions>
@@ -247,6 +252,17 @@ async function resolveComponents(
   }));
 
   if (docgenEngine === 'react-component-meta') {
+    if (component && csf._metaNode && !csf._metaNodeIsSynthetic) {
+      const context = { editor: csf.editor, filePath: storyPath, ...openArgTypeReferences() };
+      const meta = resolveObjectMembers(csf._metaNode, context);
+      if (!meta.shadowed.includes('argTypes')) {
+        const { properties, shadowed } = resolveArgsRecord(meta.properties.argTypes, context);
+        component.explicitArgTypeNames = Object.keys(properties).filter(
+          (name) => !shadowed.includes(name)
+        );
+      }
+    }
+
     for (const ref of new Set([component, ...subcomponents.map((sub) => sub.component)])) {
       if (!ref) {
         continue;

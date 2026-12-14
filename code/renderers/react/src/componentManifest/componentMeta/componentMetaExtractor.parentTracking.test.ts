@@ -157,7 +157,7 @@ describe('parent and declaration tracking', () => {
     });
   });
 
-  it('filters shared HTML attributes while retaining button attributes from the same file', async () => {
+  it('filters out HTML attributes when declaration file contributes >30 props', async () => {
     const entry = await extract(
       'Button',
       dedent`
@@ -177,9 +177,11 @@ describe('parent and declaration tracking', () => {
         },
       },
     });
+    // HTML attributes from ButtonHTMLAttributes are filtered out (>30 props)
     const propNames = Object.keys(entry.component?.reactComponentMeta?.props ?? {});
-    expect(propNames).toContain('disabled');
+    expect(propNames).toContain('variant');
     expect(propNames).not.toContain('onClick');
     expect(propNames).not.toContain('className');
+    expect(propNames).not.toContain('disabled');
   });
 });

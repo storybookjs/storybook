@@ -844,69 +844,6 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });
 
-    it.each([
-      ['input', 'InputHTMLAttributes', 'HTMLInputElement'],
-      ['textarea', 'TextareaHTMLAttributes', 'HTMLTextAreaElement'],
-    ])(
-      'documents %s attributes while filtering generic HTML attributes',
-      async (tag, attributes, element) => {
-        const entry = await extract(
-          'Input',
-          dedent`
-          import type { ${attributes} } from 'react';
-
-          type InputProps = ${attributes}<${element}> & { invalid?: boolean };
-          export const Input = ({ invalid, ...props }: InputProps) => (
-            <${tag} {...props} aria-invalid={invalid} />
-          );
-        `
-        );
-
-        const props = entry.component?.reactComponentMeta?.props;
-        expect(props).toMatchObject({
-          value: { required: false, type: { name: expect.stringContaining('string') } },
-          onChange: { required: false, type: { name: expect.stringContaining(element) } },
-          disabled: { required: false, type: { name: 'boolean' } },
-        });
-        expect(props).not.toHaveProperty('onClick');
-        expect(props).not.toHaveProperty('className');
-      }
-    );
-
-    it('filters the shared attribute bag used by HTMLProps', async () => {
-      const entry = await extract(
-        'Input',
-        dedent`
-          import type { HTMLProps } from 'react';
-
-          type InputProps = HTMLProps<HTMLInputElement> & { label: string };
-          export const Input = ({ label, ...props }: InputProps) => <input {...props} aria-label={label} />;
-        `
-      );
-
-      const props = entry.component?.reactComponentMeta?.props;
-      expect(props).toHaveProperty('label');
-      expect(props).not.toHaveProperty('accept');
-      expect(props).not.toHaveProperty('className');
-    });
-
-    it('documents video attributes declared by the element and its media base', async () => {
-      const entry = await extract(
-        'Video',
-        dedent`
-          import type { ComponentPropsWithoutRef } from 'react';
-          export const Video = (props: ComponentPropsWithoutRef<'video'>) => <video {...props} />;
-        `
-      );
-
-      const props = entry.component?.reactComponentMeta?.props;
-      expect(props).toMatchObject({
-        poster: { type: { name: 'string' } },
-        controls: { type: { name: 'boolean' } },
-      });
-      expect(props).not.toHaveProperty('className');
-    });
-
     it('filters a prop another declaration file adds to React HTML attributes', async () => {
       // Next.js ships `@vercel/og` types that augment HTMLAttributes with a Tailwind `tw` prop.
       const entry = await extractFromStory(
@@ -937,9 +874,7 @@ describe('prop extraction', () => {
         'augmented/Button.stories.tsx'
       );
 
-      const props = entry.component?.reactComponentMeta?.props;
-      expect(props).toHaveProperty('label');
-      expect(props).not.toHaveProperty('tw');
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
     it('counts two interfaces with the same name in different packages separately', async () => {

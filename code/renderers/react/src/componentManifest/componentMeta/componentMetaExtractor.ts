@@ -1507,82 +1507,6 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
-const elementAttributeTypesByChecker = new WeakMap<DocgenTypeChecker, Set<ts.Symbol>>();
-
-function collectAttributeTypes(
-  checker: DocgenTypeChecker,
-  type: ts.Type,
-  symbols: Set<ts.Symbol>
-): void {
-  if (type.isIntersection()) {
-    for (const member of type.types) {
-      collectAttributeTypes(checker, member, symbols);
-    }
-    return;
-  }
-
-  const symbol = type.getSymbol();
-  if (!symbol || symbols.has(symbol)) {
-    return;
-  }
-  const declaration = checker.getDeclaredTypeOfSymbol(symbol);
-  if (declaration.isClassOrInterface()) {
-    symbols.add(symbol);
-    for (const base of checker.getBaseTypes(declaration)) {
-      collectAttributeTypes(checker, base, symbols);
-    }
-  }
-}
-
-function getReactElementAttributeTypes(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker
-): Set<ts.Symbol> {
-  const react = checker.resolveName('React', undefined, typescript.SymbolFlags.Alias, false);
-  const htmlTags = checker.resolveName(
-    'HTMLElementTagNameMap',
-    undefined,
-    typescript.SymbolFlags.All,
-    false
-  );
-  if (!react || !htmlTags) {
-    return new Set();
-  }
-  const reactExports = new Set(checker.getExportsOfModule(checker.getAliasedSymbol(react)));
-  const jsx = [...reactExports].find((symbol) => symbol.getName() === 'JSX');
-  const elements =
-    jsx &&
-    checker.getExportsOfModule(jsx).find((symbol) => symbol.getName() === 'IntrinsicElements');
-  if (!elements) {
-    return new Set();
-  }
-
-  const intrinsicElements = checker.getDeclaredTypeOfSymbol(elements);
-  const counts = new Map<ts.Symbol, number>();
-  let tagCount = 0;
-  for (const htmlTag of checker.getDeclaredTypeOfSymbol(htmlTags).getProperties()) {
-    const tag = intrinsicElements.getProperty(htmlTag.getName());
-    if (!tag) {
-      continue;
-    }
-    const types = new Set<ts.Symbol>();
-    collectAttributeTypes(checker, checker.getTypeOfSymbol(tag), types);
-    if (types.size === 0) {
-      continue;
-    }
-    tagCount += 1;
-    for (const type of types) {
-      counts.set(type, (counts.get(type) ?? 0) + 1);
-    }
-  }
-
-  return new Set(
-    [...counts]
-      .filter(([type, count]) => count < tagCount && reactExports.has(type))
-      .map(([type]) => type)
-  );
-}
-
 /**
  * Identifies properties from declaration files or node_modules interfaces with more than
  * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
@@ -1621,21 +1545,12 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  let elementAttributeTypes = elementAttributeTypesByChecker.get(checker);
-  if (!elementAttributeTypes && parentCount.size > 0) {
-    elementAttributeTypes = getReactElementAttributeTypes(typescript, checker);
-    elementAttributeTypesByChecker.set(checker, elementAttributeTypes);
-  }
   const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
   return new Set(
     bulkCandidates
-      .filter(
-        ({ source, parent }) =>
-          !(parent && elementAttributeTypes?.has(parent)) &&
-          (isBulk(sourceCount, source) || isBulk(parentCount, parent))
-      )
+      .filter(({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent))
       .map(({ prop }) => prop.getName())
   );
 }
@@ -1784,6 +1699,9 @@ export function serializeComponentDoc(
   }
   allProperties = orderByDeclaration(allProperties);
   const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
+  for (const name of componentRef.explicitArgTypeNames ?? []) {
+    excluded.delete(name);
+  }
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);

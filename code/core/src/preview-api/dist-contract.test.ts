@@ -211,3 +211,29 @@ describe('the channel transports', () => {
     });
   }
 });
+
+describe('the annotations of the Storybook UI', () => {
+  const UI_ANNOTATIONS = [
+    'src/highlight/preview.ts',
+    'src/measure/preview.ts',
+    'src/outline/preview.ts',
+    'src/shared/open-service/services/docgen/preview.ts',
+    'src/shared/open-service/services/story-docs/preview.ts',
+  ];
+
+  it.runIf(BUILT)('are loaded by storybook/preview-api', () => {
+    expect(readStaticImportClosure('storybook/preview-api').bundledModules).toEqual(
+      expect.arrayContaining(UI_ANNOTATIONS)
+    );
+  });
+
+  for (const entry of GUARDED_ENTRIES) {
+    it.runIf(BUILT && isBuilt(entry))(`are not loaded by ${entry}`, () => {
+      expect(
+        readStaticImportClosure(entry).bundledModules.filter((module) =>
+          UI_ANNOTATIONS.includes(module)
+        )
+      ).toEqual([]);
+    });
+  }
+});

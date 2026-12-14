@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import {
   allTemplates,
@@ -275,7 +275,7 @@ const toRelatedFiles = (changedFiles: readonly string[]) => {
     const manifest = join(ROOT, dir, 'package.json');
     return existsSync(manifest)
       ? codeExports(JSON.parse(readFileSync(manifest, 'utf8')).exports).map((target) =>
-          join(dir, target)
+          posix.join(dir, target)
         )
       : [];
   });

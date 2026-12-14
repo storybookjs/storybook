@@ -105,6 +105,26 @@ describe('commonConfig', () => {
     expect(config.plugins).toBeDefined();
   });
 
+  it('should default build.chunkSizeWarningLimit above the preview runtime chunk size', async () => {
+    loadConfigFromFileMock.mockResolvedValueOnce({ config: {}, path: '', dependencies: [] });
+
+    const config = await commonConfig(dummyOptions, 'build');
+
+    expect(config.build?.chunkSizeWarningLimit).toBe(1500);
+  });
+
+  it('should carry over build.chunkSizeWarningLimit from the user Vite config', async () => {
+    loadConfigFromFileMock.mockResolvedValueOnce({
+      config: { build: { chunkSizeWarningLimit: 800 } },
+      path: '',
+      dependencies: [],
+    });
+
+    const config = await commonConfig(dummyOptions, 'build');
+
+    expect(config.build?.chunkSizeWarningLimit).toBe(800);
+  });
+
   it('should pass configLoader option to loadConfigFromFile', async () => {
     const optionsWithConfigLoader: Options = {
       ...dummyOptions,

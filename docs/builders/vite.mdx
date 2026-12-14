@@ -27,7 +27,7 @@ Out of the box, Storybook's Vite builder includes a set of configuration default
 
 <Callout variant="info" icon="💡">
 
-Storybook does not inherit most of Vite's [`build`](https://vite.dev/config/build-options) options from `vite.config.js|ts`. It only carries over `build.target`. To customize Storybook's production build with options such as `build.chunkSizeWarningLimit` or `build.commonjsOptions`, set them in the [`viteFinal`](../api/main-config/main-config-vite-final.mdx) function in `.storybook/main.js|ts`.
+Storybook does not inherit most of Vite's [`build`](https://vite.dev/config/build-options) options from `vite.config.js|ts`. It only carries over `build.target` and `build.chunkSizeWarningLimit`, which defaults to `1500` so Storybook's own preview chunks do not trigger Vite's chunk size warning. To customize Storybook's production build with other options such as `build.commonjsOptions`, set them in the [`viteFinal`](../api/main-config/main-config-vite-final.mdx) function in `.storybook/main.js|ts`.
 
 </Callout>
 

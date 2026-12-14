@@ -168,6 +168,8 @@ export async function commonConfig(
     // Pass build.target option from user's vite config
     build: {
       target: buildProperty?.target,
+      // Storybook's own preview chunks exceed Vite's 500 kB default, so warn only above them.
+      chunkSizeWarningLimit: buildProperty?.chunkSizeWarningLimit ?? 1500,
     },
   };
 

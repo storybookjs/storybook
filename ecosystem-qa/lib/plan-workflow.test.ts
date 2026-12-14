@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -272,3 +274,104 @@ describe.skipIf(process.platform === 'win32')('the step that checks the inputs',
   });
 });
 
+// The commands that hold the write token are stubs, which log what they were asked to do.
+describe.skipIf(process.platform === 'win32')('the step that opens the plan PR', () => {
+  const script = stepOf('push-pr', 'Commit the plan and open the PR').run!;
+  let temp: string;
+  let stubs: string;
+  let checkout: string;
+  beforeEach(() => {
+    temp = mkdtempSync(join(tmpdir(), 'plan-workflow-'));
+    stubs = join(temp, 'bin');
+    checkout = join(temp, 'qa-plans');
+    mkdirSync(stubs);
+    mkdirSync(join(checkout, 'ecosystem-qa/plans'), { recursive: true });
+    mkdirSync(join(temp, 'qa-plan-pr'));
+    writeFileSync(join(temp, 'qa-plan-pr/12.9.md'), '# QA plan\n');
+    writeFileSync(join(temp, 'qa-plan-pr/12.9.window.json'), '{}\n');
+    writeFileSync(join(temp, 'qa-plan-pr/check.txt'), '1 entry.\n');
+    const stub = (name: string, body: string) => {
+      writeFileSync(
+        join(stubs, name),
+        `#!/usr/bin/env bash\necho "${name} $*" >>"$STUB_LOG"\n${body}\n`
+      );
+      chmodSync(join(stubs, name), 0o755);
+    };
+    stub(
+      'gh',
+      [
+        'if [[ "$1 $2" == "pr list" ]]; then printf "%s" "$STUB_EXISTING"; fi',
+        'if [[ "$1 $2" == "pr create" ]]; then',
+        '  while (( $# )); do [[ "$1" == --body-file ]] && cp "$2" "$STUB_BODY"; shift; done',
+        'fi',
+      ].join('\n')
+    );
+    stub('git', '');
+    stub('base64', 'echo encoded');
+  });
+  afterEach(() => {
+    rmSync(temp, { recursive: true, force: true });
+  });
+
+  const run = (existing = '') => {
+    const ran = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      cwd: checkout,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${stubs}:${process.env.PATH}`,
+        GH_TOKEN: 'a-token',
+        GITHUB_REPOSITORY: 'storybookjs/storybook',
+        GITHUB_RUN_ID: '42',
+        GITHUB_SERVER_URL: 'https://github.com',
+        QA_LINE: '12.9',
+        RUNNER_TEMP: temp,
+        STUB_BODY: join(temp, 'body-sent.md'),
+        STUB_EXISTING: existing,
+        STUB_LOG: join(temp, 'log'),
+      },
+    });
+    const log = existsSync(join(temp, 'log')) ? readFileSync(join(temp, 'log'), 'utf8') : '';
+    return { ...ran, log };
+  };
+
+  it('pushes the branch of the run and opens the PR against qa/plans', () => {
+    const ran = run();
+
+    expect(ran.status).toBe(0);
+    expect(ran.log).toContain('git push --quiet --force origin HEAD:refs/heads/qa-plan/12.9-42');
+    expect(ran.log).toContain(
+      'gh pr create --repo storybookjs/storybook --base qa/plans --head qa-plan/12.9-42'
+    );
+    expect(ran.log).not.toContain('a-token');
+  });
+
+  it('ends a re-run whose PR is open already before it commits or pushes', () => {
+    const ran = run('https://github.com/storybookjs/storybook/pull/1');
+
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(
+      '::notice::This run opened https://github.com/storybookjs/storybook/pull/1 already.'
+    );
+    expect(ran.log).not.toMatch(/^git /m);
+    expect(ran.log).not.toContain('gh pr create');
+  });
+
+  it('refuses a line that qa/plans has a plan for', () => {
+    writeFileSync(join(checkout, 'ecosystem-qa/plans/12.9.md'), '# QA plan\n');
+
+    const ran = run();
+
+    expect(ran.status).toBe(1);
+    expect(ran.stdout).toContain('::error::qa/plans has a plan for 12.9 already');
+    expect(ran.log).not.toMatch(/^git push/m);
+  });
+
+  it('fences the check output with one backtick more than its longest run', () => {
+    writeFileSync(join(temp, 'qa-plan-pr/check.txt'), 'a ````` b\n```\n');
+
+    expect(run().status).toBe(0);
+    const body = readFileSync(join(temp, 'body-sent.md'), 'utf8');
+    expect(body).toContain('``````text\na ````` b\n```\n``````\n');
+  });
+});

@@ -707,6 +707,30 @@ describe('rewriteStyleSheet', () => {
     expect(finalRule.cssRules[0].getSelectors()).not.toContain('c.pseudo-hover');
   });
 
+  it('does not rewrite pseudo-classes that start with a pseudo-state name', () => {
+    const sheet = new Sheet(
+      'html:active-view-transition-type(slide) .box, html:active-view-transition .box, .marker:target-current { color: red }'
+    );
+    expect(rewriteStyleSheet(sheet as any)).toEqual(false);
+    expect(sheet.cssRules[0].cssText).toEqual(
+      'html:active-view-transition-type(slide) .box, html:active-view-transition .box, .marker:target-current { color: red }'
+    );
+  });
+
+  it('does not rewrite ::target-text pseudo-elements', () => {
+    const sheet = new Sheet('p::target-text { color: red }');
+    expect(rewriteStyleSheet(sheet as any)).toEqual(false);
+    expect(sheet.cssRules[0].cssText).toEqual('p::target-text { color: red }');
+
+    const mixedSheet = new Sheet('p:hover::target-text { color: red }');
+    expect(rewriteStyleSheet(mixedSheet as any)).toEqual(true);
+    expect(mixedSheet.cssRules[0].getSelectors()).toEqual([
+      'p:hover::target-text',
+      'p.pseudo-hover::target-text',
+      '.pseudo-hover-all p::target-text',
+    ]);
+  });
+
   it('does not match pseudo-classes that share a prefix with pseudo-state names', () => {
     const selectors = [
       'html:active-view-transition-type(slide) .box',

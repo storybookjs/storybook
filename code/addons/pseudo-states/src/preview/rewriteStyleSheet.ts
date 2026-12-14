@@ -49,7 +49,11 @@ const findPseudoStates = (selector: string) => {
   while (match) {
     const index = match.index;
     const endIndex = index + match[0].length;
-    if (!isEscaped(selector, index) && endsPseudoClassName(selector, endIndex)) {
+    if (
+      selector[index - 1] !== ':' &&
+      !isEscaped(selector, index) &&
+      endsPseudoClassName(selector, endIndex)
+    ) {
       matches.push({ index, state: match[1], text: match[0] });
     }
     match = pseudoStatePattern.exec(selector);

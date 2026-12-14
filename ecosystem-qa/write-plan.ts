@@ -27,7 +27,7 @@ import { forJobLog, liveLine } from './lib/live-log.ts';
 import { CHECK_FILE, planFileNames, readHandedOver } from './lib/plan-artifact.ts';
 import { checkPlanText } from './lib/plan-check.ts';
 import { draftOfPlan } from './lib/plan-draft.ts';
-import { planRequest, type PlanRequest } from './lib/plan-request.ts';
+import { planMismatch, planRequest, type PlanRequest } from './lib/plan-request.ts';
 import { fence } from './lib/proposals.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
@@ -285,12 +285,7 @@ const check = spawnSync(
   { encoding: 'utf8' }
 );
 const plan = checkPlanText(readFileSync(join(checked, names.plan), 'utf8'), { catalog: [] }).plan;
-const mismatch =
-  plan && plan.line !== request.line
-    ? `The plan is for the line ${plan.line}, not for ${request.line}.`
-    : plan && request.version && plan.version !== request.version
-      ? `The plan is for the version ${plan.version}, not for ${request.version}.`
-      : undefined;
+const mismatch = plan && planMismatch(plan, request);
 const checkOutput = forJobLog(`${check.stdout}${check.stderr}`.trim());
 summarize([checkOutput, ...(mismatch ? [mismatch] : [])].join('\n'));
 if (check.status !== 0 || mismatch) {

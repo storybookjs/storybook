@@ -9,7 +9,7 @@ harness=(
   '.nvmrc' '.yarnrc.yml' '.yarn/releases/**'
 )
 # What no sweep executes, so a change on the default branch there leaves a running chain alone.
-unused=('ecosystem-qa/plans/**' 'ecosystem-qa/README.md' 'ecosystem-qa/**/*.test.ts')
+unused=('ecosystem-qa/plans/**' 'ecosystem-qa/README.md' 'ecosystem-qa/RUNBOOK.md' 'ecosystem-qa/**/*.test.ts')
 
 if [[ "${1:-}" == --paths ]]; then
   printf '%s\n' "${harness[@]}"

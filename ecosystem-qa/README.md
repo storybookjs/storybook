@@ -3,6 +3,7 @@
 An agent upgrades a real project to a Storybook prerelease, runs a fixed set of checks, and reports findings.
 The harness prepares the run, times it, captures evidence and parses the agent's answer.
 It never decides whether something is a bug; the agent does, following `prompts/upgrade.md`.
+To run a QA cycle of a release line, follow the [runbook](RUNBOOK.md).
 
 ```
 catalog.json ──> run.ts ──> results/<repo>/<os>/<engine>/result.json ──> collect.ts ──> proposals.json ──> file.ts
@@ -473,8 +474,8 @@ The same push creates the plan's manual QA discussion.
 A plan sweep runs only with the harness and the workflows of `next`.
 Every job checks out the commit of its run, so the plan job of every run with a plan, and of every static sweep on a branch or tag other than `next`, compares the harness with the tip of the default branch.
 The harness is every path of `on.pull_request.paths` in `ecosystem-qa.yml`: `ecosystem-qa/`, the three workflow files of the sweeps, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
-The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
-So a change to a test or to this README on `next` stops no chain.
+The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, the [runbook](RUNBOOK.md), and the test files `*.test.ts` under `ecosystem-qa/`.
+So a change to a test, to this README or to the runbook on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
 On `qa/plans`, as on any branch or tag other than `next`, it also covers a static sweep, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.
 A push that adds or changes no plan runs nothing and is not checked.

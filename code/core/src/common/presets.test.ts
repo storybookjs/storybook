@@ -795,6 +795,29 @@ describe('loadPreset', () => {
       ]
     `);
   });
+
+  it('should filter out disabledAddons when a preset failure is critical', async () => {
+    const loaded = await loadPreset(
+      {
+        name: '',
+        // @ts-expect-error (invalid use)
+        type: 'virtual',
+        addons: ['@storybook/addon-docs', 'addon-bar'],
+      },
+      0,
+      {
+        isCritical: true,
+        build: {
+          test: {
+            disabledAddons: ['@storybook/addon-docs'],
+          },
+        },
+      }
+    );
+
+    const addonNames = loaded.map(({ name }) => name).filter((name) => typeof name === 'string');
+    expect(addonNames).toEqual(['@storybook/addon-cool', 'addon-bar']);
+  });
 });
 
 describe('getPresets sequential module loading', () => {

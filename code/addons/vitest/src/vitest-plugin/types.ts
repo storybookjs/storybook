@@ -29,10 +29,10 @@ export type UserOptions = {
   };
 
   /**
-   * Whether to disable addon docs features while running tests.
+   * Whether to leave the docs addon out while running tests.
    *
-   * Most users don't need addon docs for tests, the only scenario where you might need it is if you
-   * need to read and parse MDX files as part of rendering your components.
+   * Tests do not render docs. You only need the addon if your stories read and parse MDX files, or
+   * read the `docs` parameters of the addon, as part of rendering your components.
    *
    * @default true
    */

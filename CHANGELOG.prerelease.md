@@ -1,3 +1,22 @@
+## 11.1.0-alpha.2
+
+- Addon MCP: Remove MCP Apps support - [#38137](https://github.com/storybookjs/storybook/pull/38137), thanks @JReinhold!
+- Addon Vitest: Drop React optimizeDeps entries for Preact projects - [#38303](https://github.com/storybookjs/storybook/pull/38303), thanks @mia03ther!
+- Angular-Vite: Return a source map for injected preview imports - [#38100](https://github.com/storybookjs/storybook/pull/38100), thanks @huang-julien!
+- Builder Vite: Import story files and the preview file through `internal_moduleImporter` - [#37153](https://github.com/storybookjs/storybook/pull/37153), thanks @kasperpeulen!
+- Builder-Vite: Allow the --host hostname in Vite's allowedHosts - [#38310](https://github.com/storybookjs/storybook/pull/38310), thanks @AdityaxDeore!
+- Builder-Vite: Ignore failed stories module updates in the HMR handler - [#38234](https://github.com/storybookjs/storybook/pull/38234), thanks @gentil93!
+- Core: Fix Windows docgen previewFile path separators - [#38302](https://github.com/storybookjs/storybook/pull/38302), thanks @obvious-autobuild!
+- Core: Keep symlinked main config path under --preserve-symlinks - [#38300](https://github.com/storybookjs/storybook/pull/38300), thanks @wesgro!
+- Core: Leave Storybook's preview placeholders out of Testing Library DOM dumps - [#38311](https://github.com/storybookjs/storybook/pull/38311), thanks @thejamesgore!
+- Core: Node custom conditions in manager builds - [#34228](https://github.com/storybookjs/storybook/pull/34228), thanks @jackw!
+- Core: Warn about incompatible addons in storybook dev the way doctor does - [#37928](https://github.com/storybookjs/storybook/pull/37928), thanks @ndelangen!
+- Manager: Keep story tests that match the testing widget filters - [#38308](https://github.com/storybookjs/storybook/pull/38308), thanks @TheSeydiCharyyev!
+- Preact: Pre-bundle preact so hooks share the renderer's instance - [#37179](https://github.com/storybookjs/storybook/pull/37179), thanks @kasperpeulen!
+- React: Keep generic component type parameters in server docgen - [#38045](https://github.com/storybookjs/storybook/pull/38045), thanks @Manoj7ar!
+- Vite: Generate missing SourceMaps in plugin - [#38099](https://github.com/storybookjs/storybook/pull/38099), thanks @huang-julien!
+- Vitest: Keep the source map of component test transforms - [#38101](https://github.com/storybookjs/storybook/pull/38101), thanks @huang-julien!
+
 ## 11.1.0-alpha.1
 
 - Addon A11y: Always pre-bundle axe-core on Vite - [#37950](https://github.com/storybookjs/storybook/pull/37950), thanks @ndelangen!

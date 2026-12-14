@@ -71,7 +71,6 @@ describe('MCP Endpoint E2E Tests', () => {
 					protocolVersion: '2025-06-18',
 					capabilities: {
 						tools: { listChanged: false },
-						resources: { listChanged: false },
 					},
 					serverInfo: {
 						name: '@storybook/addon-mcp',
@@ -113,11 +112,6 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(response.result.tools).toMatchInlineSnapshot(`
 				[
 				  {
-				    "_meta": {
-				      "ui": {
-				        "resourceUri": "ui://stories-preview/preview.html",
-				      },
-				    },
 				    "description": "Use this tool to get Storybook preview URLs while iterating on a specific story, or when the user asks for a direct link to one.
 				Do not end browse requests or a review that was asked for with these links — create a curated review with review-create instead (passing changedFiles: [] when no code changed) and link that.",
 				    "inputSchema": {

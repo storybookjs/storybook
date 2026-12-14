@@ -501,8 +501,10 @@ export function formatTestRun(
         notFound: data.notFoundMessages,
         ctx,
       });
-    case 'error':
-      return `Error: ${data.error.message}`;
+    case 'error': {
+      const cause = data.error.error?.message;
+      return `Error: ${data.error.message}${cause ? `: ${cause}` : ''}`;
+    }
     case 'cancelled':
       return 'Error: Test run was cancelled';
     default: {

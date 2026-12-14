@@ -13,6 +13,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { fs as memfs, vol } from 'memfs';
+import { normalize } from 'pathe';
 import { mergeConfig, normalizePath } from 'vite';
 
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
@@ -544,7 +545,7 @@ describe('angularOptionsPlugin global styles', () => {
 
       expect(code.split('\n')[previewLine - 1]).toBe('// preview');
       expect(new SourceMap(JSON.parse(map)).findOrigin(previewLine, 1)).toEqual({
-        fileName: normalizePath(previewPath),
+        fileName: normalize(previewPath),
         lineNumber: 1,
         columnNumber: 1,
       });

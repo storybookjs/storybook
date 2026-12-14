@@ -4,14 +4,20 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 import { expect, it, vi } from 'vitest';
 
 import { buildDocgenPayload } from './build-docgen.ts';
 import { SvelteComponentMetaManager } from './component-meta/svelte-project-manager.ts';
 
+const typescript = await loadTestTypeScript('compiler');
+
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
 
-const payloadFor = (importPath: string, componentMetaManager = new SvelteComponentMetaManager()) =>
+const payloadFor = (
+  importPath: string,
+  componentMetaManager = new SvelteComponentMetaManager(typescript)
+) =>
   buildDocgenPayload(
     {
       entry: {
@@ -28,7 +34,7 @@ const payloadFor = (importPath: string, componentMetaManager = new SvelteCompone
   );
 
 it('asks for the props with the story file, whose imports docgen checks too', async () => {
-  const componentMetaManager = new SvelteComponentMetaManager();
+  const componentMetaManager = new SvelteComponentMetaManager(typescript);
   const generateDocgen = vi.spyOn(componentMetaManager, 'generateDocgen');
   const story = join(fixtures, 'subcomponents/svelte-csf.stories.svelte');
 

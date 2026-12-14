@@ -628,23 +628,17 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   // When running tests via the Storybook UI, we need
   // to find the right project to run, thus we override
-  // with a unique identifier using the path to the config dir
-  if (isVitestStorybook) {
-    const projectName = `storybook:${normalize(finalOptions.configDir)}`;
-    plugins.push({
-      name: 'storybook:workspace-name-override',
-      config: {
-        order: 'pre',
-        handler: () => {
-          return {
-            test: {
-              name: projectName,
-            },
-          };
-        },
-      },
-    });
-  }
+  // with a unique identifier using the path to the config dir.
+  // Registered for every run, so runs by Storybook and by the Vitest CLI have the same plugin
+  // names: Vite's dependency cache key includes them, and on Vitest 4 the two share that cache.
+  const projectName = `storybook:${normalize(finalOptions.configDir)}`;
+  plugins.push({
+    name: 'storybook:workspace-name-override',
+    config: {
+      order: 'pre',
+      handler: () => (isVitestStorybook ? { test: { name: projectName } } : undefined),
+    },
+  });
   return plugins;
 };
 

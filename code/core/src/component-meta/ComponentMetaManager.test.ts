@@ -378,7 +378,11 @@ describe('ComponentMetaManager docgen tsconfig', () => {
 
   const setup = (
     commandLines: Record<string, CommandLine>,
-    options?: { programFiles?: string[]; parseMissingAsEmpty?: boolean }
+    options?: {
+      programFiles?: string[];
+      parseMissingAsEmpty?: boolean;
+      reachedFiles?: Record<string, string[]>;
+    }
   ) => {
     const createConfiguredProject = vi.fn((commandLine: CommandLine, tsconfig: string) => ({
       tsconfig,
@@ -386,7 +390,8 @@ describe('ComponentMetaManager docgen tsconfig', () => {
       getCommandLine: () => commandLine,
       hasSourceFile: (fileName: string) =>
         commandLine.fileNames.includes(fileName) ||
-        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)),
+        (tsconfig === docgenTsconfig && !!options?.programFiles?.includes(fileName)) ||
+        !!options?.reachedFiles?.[tsconfig]?.includes(fileName),
       ensureFiles: vi.fn(),
       onFilesChanged: vi.fn(),
       getSourceFilePaths: vi.fn(() => []),
@@ -491,6 +496,23 @@ describe('ComponentMetaManager docgen tsconfig', () => {
       expect(manager.getProjectForFiles([story, button]).tsconfig).toBe(appTsconfig);
       expect(manager.getProjectForFiles([page, libButton]).tsconfig).toBe(appTsconfig);
       expect(manager.getProjectForFiles([story, libButton]).tsconfig).toBe(libTsconfig);
+    });
+
+    it('prefers the tsconfig that includes a later file to one whose program only reaches the first', () => {
+      const otherTsconfig = '/other/tsconfig.json';
+      const otherStory = '/other/stories/Button.stories.ts';
+      const linkedButton = '/linked/Button.ts';
+      const manager = setup(
+        {
+          [appTsconfig]: { fileNames: [story] },
+          [otherTsconfig]: { fileNames: [otherStory] },
+        },
+        { reachedFiles: { [appTsconfig]: [linkedButton] } }
+      )();
+
+      expect(manager.getProjectForFiles([linkedButton, story]).tsconfig).toBe(appTsconfig);
+      expect(manager.getProjectForFiles([linkedButton, otherStory]).tsconfig).toBe(otherTsconfig);
+      expect(manager.getProjectForFiles([linkedButton]).tsconfig).toBe(appTsconfig);
     });
 
     it('puts the first file in the inferred project when no tsconfig includes any', () => {

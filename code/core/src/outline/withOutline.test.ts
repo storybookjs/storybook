@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Renderer, StoryContext } from 'storybook/internal/types';
 
-import { HooksContext, applyHooks, defaultDecorateStory } from 'storybook/preview-api';
+import {
+  HooksContext,
+  applyHooks,
+  defaultDecorateStory,
+} from 'storybook/internal/preview-api/portable';
 
 import outlineCSS from './outlineCSS.ts';
 import { withOutline } from './withOutline.ts';

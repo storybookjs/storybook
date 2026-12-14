@@ -21,6 +21,7 @@ export {
   addons,
 } from './addons.ts';
 
+export { emitTransformCode } from './modules/preview-web/emitTransformCode.ts';
 export {
   simulatePageLoad,
   simulateDOMContentLoaded,

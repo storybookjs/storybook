@@ -80,6 +80,7 @@
     "options": [
       "info",
       "warn",
+      null,
     ],
     "table": {
       "category": "properties",
@@ -87,7 +88,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": ""info" | "warn"",
+        "summary": ""info" | "warn" | null",
       },
     },
     "type": {
@@ -96,6 +97,7 @@
       "value": [
         "info",
         "warn",
+        null,
       ],
     },
   },

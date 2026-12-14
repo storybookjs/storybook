@@ -228,7 +228,7 @@ When either a non-patch release or a patch release branch is merged into `latest
 5. Create a new GitHub Release, including a version tag in the release branch (`latest-release` or `next-release`).
 6. Merge the release branch into the core branch (`main` or `next`).
 7. (If this is a patch release, copy the `CHANGELOG.md` changes from `main` to `next`.)
-8. Copy the skills to [`storybookjs/skills`](https://github.com/storybookjs/skills) and tag them `v<version>` (see below).
+8. Copy the skills and the plugins to [`storybookjs/skills`](https://github.com/storybookjs/skills) and tag them `v<version>` (see below).
 
 The publish workflow runs in the "release" GitHub environment, which has the npm token required to publish packages to the `@storybook` npm organization. For security reasons, this environment can only be accessed from the four "core" branches: `main`, `next`, `latest-release` and `next-release`.
 
@@ -236,16 +236,19 @@ The git pushes in the publish and prepare workflows use a token of the Storybook
 
 #### Syncing the skills
 
-The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/). [`storybookjs/skills`](https://github.com/storybookjs/skills) makes them installable without the Claude Code plugin, with Vercel's `skills` CLI, and [skills.sh](https://skills.sh) counts those installs. `storybook init` and `storybook upgrade` install them from there, at the tag of the project's Storybook version. That repository is release output: nobody edits its files directly, and a skill change ships with the next Storybook release. The publish workflow writes to it, and after a failed sync a maintainer runs the same script by hand (see below).
+The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/). [`storybookjs/skills`](https://github.com/storybookjs/skills) makes them installable without the Claude Code plugin, with Vercel's `skills` CLI, and [skills.sh](https://skills.sh) counts those installs. `storybook init` and `storybook upgrade` install them from there, at the tag of the project's Storybook version. The repository also holds the Claude plugin in `plugins/claude/` and the Codex plugin in `plugins/codex/`. A plugin is submitted to the plugin directory of its harness from there, because this repository is too large to submit: for Claude, link `storybookjs/skills` with `plugins/claude` as the plugin path. By default, the `skills` CLI installs from `skills/` only; `--full-depth` or `--skill <name>` can also reach `plugins/`.
+
+That repository is release output: nobody edits its files directly, and a skill or plugin change ships with the next Storybook release. The publish workflow writes to it, and after a failed sync a maintainer runs the same script by hand (see below).
 
 Step 8 runs [`scripts/release/sync-skills.ts`](../scripts/release/sync-skills.ts), which:
 
 1. Clones `storybookjs/skills`: `next` for a prerelease, `main` for a release.
-2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill of the repository.
-3. Commits only when something changed.
-4. Tags the branch head `v<version>` and pushes branch and tag together.
+2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill in `skills/`.
+3. Replaces `plugins/claude/` with the `.claude-plugin/`, `assets/` and `skills/` directories and the `README.md` of [`code/lib/claude-plugin/`](../code/lib/claude-plugin/), and `plugins/codex/` with [`code/lib/codex-plugin/plugins/storybook/`](../code/lib/codex-plugin/plugins/storybook/), both at the same tag. A test fails when the Claude plugin gets a new top-level file or directory that the script does not copy.
+4. Commits only when something changed.
+5. Tags the branch head `v<version>` and pushes branch and tag together.
 
-The tag is the version; there is no version file. A release without a skill change adds a tag and no commit.
+The tag is the version; there is no version file. A release without a skill or plugin change adds a tag and no commit.
 
 The token step and the sync step are the last two release steps, so a failure turns the publish workflow red without skipping any other release task. Neither step has a condition, so they also run when you start the publish workflow by hand with `skip_publish` ticked (Actions → Publish → Run workflow, on `next-release` or `latest-release`), called the "skip publish" dispatch below. Syncing a version twice is harmless: an unchanged tree adds no commit, a tag that already points at the same commit is accepted, and a tag that points elsewhere makes the atomic push reject branch and tag together, so nothing moves.
 
@@ -269,7 +272,7 @@ VERSION=<version> STORYBOOK_REF=v<version> SKILLS_REPO_URL=https://github.com/st
 
 Use the SSH URL instead if that is how you push. The script ends with a line like `next is at 4db2487, tagged v11.0.0-alpha.1`. To check later, `git ls-remote --tags https://github.com/storybookjs/skills refs/tags/v<version>` shows the same commit.
 
-Sync a missed version before the next publish to the same branch of the skills repo (`next` for prereleases, `main` for releases). Once a newer version has synced, syncing an untagged older one commits its older skills on top of the newer ones. If that moment has passed, leave the gap: that version stays untagged. For the same reason, releases of older minor versions, which are published by hand, are not synced.
+Sync a missed version before the next publish to the same branch of the skills repo (`next` for prereleases, `main` for releases). Once a newer version has synced, syncing an untagged older one commits its older skills and plugins on top of the newer ones. If that moment has passed, leave the gap: that version stays untagged. For the same reason, releases of older minor versions, which are published by hand, are not synced.
 
 ## 👉 How to Release
 

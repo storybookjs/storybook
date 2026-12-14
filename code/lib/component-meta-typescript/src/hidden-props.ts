@@ -21,7 +21,11 @@ type TypeScript = NodeGuards &
   >;
 type Checker = Pick<
   DocgenTypeChecker,
-  'getBaseTypes' | 'getSymbolAtLocation' | 'getTypeAtLocation' | 'typeToString'
+  | 'getBaseTypes'
+  | 'getDeclaredTypeOfSymbol'
+  | 'getSymbolAtLocation'
+  | 'getTypeAtLocation'
+  | 'typeToString'
 >;
 
 // Count inherited props per external file and per declaring type. Direct and inline props
@@ -64,7 +68,8 @@ const isMapped = (typescript: TypeScript, type: ts.Type) =>
   !!((type as ts.ObjectType).objectFlags & typescript.ObjectFlags.Mapped);
 
 // The few props the component's own type selects with `Pick<HTMLButtonAttributes, 'disabled' | 'type'>`
-// are its own choice, also next to a type that brings the rest of the same file. A `Pick` inside a
+// are its own choice, also next to a type that brings the rest of the same file. That holds for a
+// small `Pick` a library names too, when the component writes that name. A `Pick` further inside a
 // library type is the library's choice.
 function pickedProps(typescript: TypeScript, checker: Checker, type: ts.Type): string[] {
   if (isMapped(typescript, type)) {
@@ -78,8 +83,13 @@ function pickedProps(typescript: TypeScript, checker: Checker, type: ts.Type): s
   if (type.isUnion() || type.isIntersection()) {
     return type.types.flatMap((member) => pickedProps(typescript, checker, member));
   }
-  return type.isClassOrInterface()
-    ? checker.getBaseTypes(type).flatMap((base) => pickedProps(typescript, checker, base))
+  // `Props<T>` refers to the interface that declares the base types.
+  const symbol = type.getSymbol();
+  const declared = type.isClassOrInterface()
+    ? type
+    : symbol && checker.getDeclaredTypeOfSymbol(symbol);
+  return declared?.isClassOrInterface()
+    ? checker.getBaseTypes(declared).flatMap((base) => pickedProps(typescript, checker, base))
     : [];
 }
 

@@ -1146,6 +1146,27 @@ describe('prop extraction', () => {
         'React.HTMLAttributes<HTMLDivElement>',
       ]);
     });
+
+    it('keeps the HTML attributes a generic props interface selects with a Pick', async () => {
+      const entry = await extract(
+        'Select',
+        dedent`
+          import React from 'react';
+          interface SelectProps<T>
+            extends Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'type'>,
+              React.HTMLAttributes<HTMLDivElement> {
+            value: T;
+          }
+          export const Select = <T,>(props: SelectProps<T>) => <button />;
+        `
+      );
+      const meta = entry.component?.reactComponentMeta;
+
+      expect(Object.keys(meta?.props ?? {}).toSorted()).toEqual(['disabled', 'type', 'value']);
+      expect(meta?.hiddenProps?.map(({ name }) => name)).toEqual([
+        'React.HTMLAttributes<HTMLDivElement>',
+      ]);
+    });
   });
 
   describe('without meta.component (JSX path)', () => {

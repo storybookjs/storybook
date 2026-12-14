@@ -323,6 +323,20 @@ describe('library props in the server docgen', () => {
     expect(docgen.hiddenProps).toBeUndefined();
   });
 
+  it('keeps the native props a generic props interface selects with a Pick', () => {
+    const docgen = docgenOf(
+      {
+        'src/Select.svelte': `<script lang="ts" generics="T">\n  import type { HTMLAttributes, HTMLButtonAttributes } from 'svelte/elements';\n  interface Props<T> extends Pick<HTMLButtonAttributes, 'disabled'>, HTMLAttributes<HTMLDivElement> { value: T }\n  let { ...rest }: Props<T> = $props();\n</script>\n`,
+      },
+      'src/Select.svelte'
+    );
+
+    expect(docgen.props.map((prop) => prop.name).toSorted()).toEqual(['disabled', 'value']);
+    expect(hiddenTypes(docgen)?.map(({ name }) => name)).toEqual([
+      'HTMLAttributes<HTMLDivElement>',
+    ]);
+  });
+
   it('reads the type params of a Svelte 4 `$$Generic`', () => {
     const root = project({
       'tsconfig.json': TSCONFIG,

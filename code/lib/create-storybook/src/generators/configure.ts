@@ -116,7 +116,9 @@ export async function configureMain({
     .replace('<<type>>', isTypescript ? ': StorybookConfig' : '')
     .replace('<<mainContents>>', mainContents);
 
-  const mainPath = `./${storybookConfigFolder}/main.${isTypescript ? 'ts' : 'js'}`;
+  // The config is ESM. A `.js` file would load as CommonJS in packages with `"type": "commonjs"`,
+  // which `npm init` writes since npm 11.
+  const mainPath = `./${storybookConfigFolder}/main.${isTypescript ? 'ts' : 'mjs'}`;
 
   await writeFile(mainPath, mainJsContents, { encoding: 'utf8' });
 

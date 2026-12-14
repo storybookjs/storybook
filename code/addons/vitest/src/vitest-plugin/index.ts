@@ -35,7 +35,7 @@ import {
 } from 'storybook/internal/telemetry';
 import type { Presets } from 'storybook/internal/types';
 
-import { match } from 'micromatch';
+import { matcher } from 'micromatch';
 import { join, normalize, relative, resolve, sep } from 'pathe';
 import path from 'pathe';
 import picocolors from 'picocolors';
@@ -285,6 +285,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   let withinAgenticSetupSession = false;
 
   let userApiPermissions: ApiPermissions = {};
+  let storyGlobMatchers: ReturnType<typeof matcher>[] = [];
 
   const storybookTestPlugin: Plugin = {
     name: 'vite-plugin-storybook-test',
@@ -356,7 +357,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         return relative(finalOptions.vitestRoot, story);
       });
 
-      finalOptions.includeStories = includeStories;
+      storyGlobMatchers = includeStories.map((glob) => matcher(glob));
 
       // The renderer, not a substring of the framework name: '@storybook/preact-vite' contains
       // 'react', which used to add react-dom/test-utils to Preact projects (#36685/#36686).
@@ -606,7 +607,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     async transform(code, id) {
       const relativeId = relative(finalOptions.vitestRoot, id);
 
-      if (match([relativeId], finalOptions.includeStories).length > 0) {
+      if (storyGlobMatchers.some((isStoryFile) => isStoryFile(relativeId))) {
         return vitestTransform({
           code,
           fileName: id,

@@ -88,18 +88,41 @@ describe('removeUnusedTypes', () => {
     `);
   });
 
-  it('distinguishes a decorator parameter from a story type with the same name', () => {
+  it('removes an unused story type that shares a name with a decorator parameter', () => {
     const source = dedent`
       import type { StoryObj } from '@storybook/react-native';
       type Story = StoryObj;
       export default { decorators: [(Story) => <Story />] };
     `;
-    const transformed = getTransformed(source);
-    expect(transformed).not.toContain('StoryObj');
-    expect(transformed).toContain('(Story) => <Story />');
 
-    const withTypeUse = source + '\nexport type Preserved = Story;';
-    expect(getTransformed(withTypeUse)).toBe(withTypeUse);
+    expect(getTransformed(source)).toMatchInlineSnapshot(
+      `export default { decorators: [(Story) => <Story />] };`
+    );
+  });
+
+  it.each(['(Story = Fallback) => null', '(...Story) => null'])(
+    'ignores the parameter declaration in %s',
+    (decorator) => {
+      const source = dedent`
+        import type { StoryObj } from '@storybook/react-native';
+        type Story = StoryObj;
+        export default { decorators: [${decorator}] };
+      `;
+
+      expect(getTransformed(source)).toBe(`export default { decorators: [${decorator}] };`);
+    }
+  );
+
+  it('keeps a referenced type even when a value has the same name', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react-native';
+      const Story = 1;
+      type Story = StoryObj;
+      export type Preserved = Story;
+      export default {};
+    `;
+
+    expect(getTransformed(source)).toBe(source);
   });
 
   it('should not remove used Storybook types', async () => {

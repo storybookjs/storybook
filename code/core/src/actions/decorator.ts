@@ -1,6 +1,6 @@
 import type { PartialStoryFn, Renderer } from 'storybook/internal/types';
 
-import { makeDecorator, useEffect } from 'storybook/preview-api';
+import { makeDecorator, useEffect } from 'storybook/internal/preview-api/portable';
 
 import { PARAM_KEY } from './constants.ts';
 import { actions } from './runtime/actions.ts';

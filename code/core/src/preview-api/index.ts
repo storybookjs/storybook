@@ -73,16 +73,15 @@ export type { PropDescriptor } from './portable.ts';
 export { Tag } from './portable.ts';
 
 /** STORIES API */
-export { type Report, ReporterAPI, pauseAnimations, waitForAnimations } from './portable.ts';
-export { StoryStore } from './store.ts';
 export {
-  Preview,
-  PreviewWeb,
-  PreviewWithSelection,
-  UrlStore,
-  WebView,
+  type Report,
+  ReporterAPI,
   emitTransformCode,
-} from './preview-web.ts';
+  pauseAnimations,
+  waitForAnimations,
+} from './portable.ts';
+export { StoryStore } from './store.ts';
+export { Preview, PreviewWeb, PreviewWithSelection, UrlStore, WebView } from './preview-web.ts';
 export type { SelectionStore, View } from './preview-web.ts';
 
 /** OPEN SERVICE API (preview leaf — register only; types on `storybook/open-service`) */

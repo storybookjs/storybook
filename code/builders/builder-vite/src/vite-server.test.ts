@@ -56,6 +56,9 @@ describe('createViteServer allowedHosts', () => {
   it('allows all hosts when bound to 0.0.0.0 with no allowed hosts', async () => {
     expect(await getAllowedHosts('0.0.0.0')).toBe(true);
     expect(await getAllowedHosts('0.0.0.0', [])).toBe(true);
+  });
+
+  it('keeps the allowed hosts as they are when bound to 0.0.0.0 with a list', async () => {
     expect(await getAllowedHosts('0.0.0.0', ['example.com'])).toEqual(['example.com']);
   });
 });

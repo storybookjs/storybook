@@ -1,4 +1,3 @@
-import { type Meta, type Story, isMeta, isStory } from 'storybook/internal/csf';
 import type {
   Args,
   ComponentAnnotations,
@@ -6,6 +5,9 @@ import type {
   ProjectAnnotations,
   Renderer,
 } from 'storybook/internal/types';
+
+import type { Meta, Story } from '../../../../csf/csf-factories.ts';
+import { isMeta, isStory } from '../../../../csf/csf-factory-guards.ts';
 
 export function getCsfFactoryAnnotations<
   TRenderer extends Renderer = Renderer,

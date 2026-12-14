@@ -14,7 +14,8 @@ import { definePreview } from '../../../../csf/csf-factories.ts';
 import { Tag } from '../../../../shared/constants/tags.ts';
 import * as defaultExportAnnotations from './__mocks__/defaultExportAnnotations.mockfile.ts';
 import * as namedExportAnnotations from './__mocks__/namedExportAnnotations.mockfile.ts';
-import { composeStories, composeStory, setProjectAnnotations } from './portable-stories.ts';
+import { setProjectAnnotations } from '../setProjectAnnotations.ts';
+import { composeStories, composeStory } from './portable-stories.ts';
 
 type StoriesModule = Store_CSFExports & Record<string, any>;
 

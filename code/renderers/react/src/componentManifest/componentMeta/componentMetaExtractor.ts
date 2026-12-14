@@ -23,6 +23,7 @@
  * parameter only shapes prop types (`Select<T>`) keeps its own signature, so it reads `value: T`.
  */
 import { isEqual } from 'es-toolkit/predicate';
+import { normalize } from 'pathe';
 import type ts from 'typescript';
 
 import type { ComponentRef, ResolvedComponentTarget } from '../types.ts';
@@ -1531,7 +1532,17 @@ function getBulkSourceExclusions(
     // prop in its own file, so the interface it augments is counted alongside the file. The symbol
     // identifies that interface: two packages can each declare one with the same name.
     const parent = getParentDeclaration(typescript, prop);
-    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
+    const isReactInputAttribute =
+      parent?.name.getText() === 'InputHTMLAttributes' &&
+      normalize(source).includes('/node_modules/@types/react/');
+    return [
+      {
+        prop,
+        source,
+        parent: parent && checker.getSymbolAtLocation(parent.name),
+        isReactInputAttribute,
+      },
+    ];
   });
 
   const countBy = <Key>(keys: (Key | undefined)[]) => {
@@ -1550,7 +1561,10 @@ function getBulkSourceExclusions(
 
   return new Set(
     bulkCandidates
-      .filter(({ source, parent }) => isBulk(sourceCount, source) || isBulk(parentCount, parent))
+      .filter(
+        ({ source, parent, isReactInputAttribute }) =>
+          !isReactInputAttribute && (isBulk(sourceCount, source) || isBulk(parentCount, parent))
+      )
       .map(({ prop }) => prop.getName())
   );
 }

@@ -844,6 +844,29 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });
 
+    it('documents React input attributes while filtering generic HTML attributes', async () => {
+      const entry = await extract(
+        'Input',
+        dedent`
+          import type { InputHTMLAttributes } from 'react';
+
+          type InputProps = InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean };
+          export const Input = ({ invalid, ...props }: InputProps) => (
+            <input {...props} aria-invalid={invalid} />
+          );
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props).toMatchObject({
+        value: { required: false, type: { name: expect.stringContaining('string') } },
+        onChange: { required: false, type: { name: expect.stringContaining('HTMLInputElement') } },
+        disabled: { required: false, type: { name: 'boolean' } },
+      });
+      expect(props).not.toHaveProperty('onClick');
+      expect(props).not.toHaveProperty('className');
+    });
+
     it('filters a prop another declaration file adds to React HTML attributes', async () => {
       // Next.js ships `@vercel/og` types that augment HTMLAttributes with a Tailwind `tw` prop.
       const entry = await extractFromStory(

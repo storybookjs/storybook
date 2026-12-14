@@ -35,6 +35,7 @@ import picocolors from 'picocolors';
 import semver, { clean, lt } from 'semver';
 import { dedent } from 'ts-dedent';
 
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
 import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
@@ -193,7 +194,7 @@ function getUpgradeResults(
 }
 
 /** Logs the results of the upgrade process, including project categorization and diagnostic messages */
-function logUpgradeResults(
+export function logUpgradeResults(
   projectResults: Record<string, AutomigrationResult>,
   detectedAutomigrations: AutomigrationCheckResult[],
   doctorResults: Record<string, ProjectDoctorResults>
@@ -252,7 +253,8 @@ function logUpgradeResults(
           resultData.automigrationStatuses[am.fix.id] === FixStatus.CHECK_FAILED
       )
     )
-    .map((am) => `• ${createHyperlink(am.fix.id, am.fix.link!)}`);
+    // A fix without a link has nothing to learn more about, so it gets no entry.
+    .flatMap((am) => (am.fix.link ? [`• ${createHyperlink(am.fix.id, am.fix.link)}`] : []));
 
   if (automigrationLinks.length > 0) {
     const automigrationLinksMessage = [
@@ -374,12 +376,27 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
-      const blockers = new Set(
-        getFiredBlockers(storybookProjects).map(({ blocker }) => blocker.id)
+      const fired = getFiredBlockers(storybookProjects);
+      const blockers = new Set(fired.map(({ blocker }) => blocker.id));
+      const outdatedDependencies = new Set(
+        fired
+          .filter(({ blocker }) => blocker === dependenciesBlocker)
+          .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
+          .map(
+            ({ packageName, installedVersion }) =>
+              `${packageName}@${semver.major(installedVersion)}.${semver.minor(installedVersion)}`
+          )
       );
       await telemetry(
         'exit',
-        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        {
+          eventType: 'upgrade',
+          reason: 'blockers',
+          blockers: [...blockers],
+          ...(outdatedDependencies.size > 0 && {
+            outdatedDependencies: [...outdatedDependencies],
+          }),
+        },
         { stripMetadata: true }
       );
       throw new HandledError('Blockers detected');

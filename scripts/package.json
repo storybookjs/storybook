@@ -154,9 +154,8 @@
     "zod": "^3.25.76"
   },
   "optionalDependencies": {
-    "@verdaccio/types": "^10.8.0",
-    "verdaccio": "^5.33.0",
-    "verdaccio-auth-memory": "^10.3.1"
+    "verdaccio": "7.1.3",
+    "verdaccio-auth-memory": "14.0.0-next-9.47"
   },
   "packageManager": "yarn@4.18.0",
   "nx": {

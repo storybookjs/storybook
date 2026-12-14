@@ -62,6 +62,7 @@ describe('a changed arg', () => {
     { kind: 'slot', name: 'actions' },
     { kind: 'rule', selector: 'x-el::part(p)' },
     { kind: 'style', selector: 'x-el::part(p)' },
+    { kind: 'prop', name: 'items' },
     { kind: 'guard' },
   ];
 
@@ -222,27 +223,94 @@ describe('a changed arg', () => {
     expect(printHole(hole, { other: 2 })).toBe('');
   });
 
-  it('sets each property a control set in a script, as JavaScript', () => {
-    const hole: HtmlHole = {
-      kind: 'props',
-      spread: true,
-      properties: [
-        { arg: 'v', name: 'items', tag: 'x-el' },
-        { arg: 'w', name: 'aria-x', tag: 'y-el' },
-      ],
-    };
-    expect(printHole(hole, { v: ["it's", 1, null, '<!--<script></script>'], w: { b: true } })).toBe(
-      [
-        '<script>',
-        "  document.querySelector('x-el').items = ['it\\'s', 1, null, '<\\!--<script><\\/script>'];",
-        "  document.querySelector('y-el')['aria-x'] = { b: true };",
-        '</script>',
-      ].join('\n')
-    );
-    expect(printHole(hole, { other: 1 })).toBe('');
-    for (const value of unprintable) {
-      expect(() => printHole(hole, { v: value })).toThrow(new UnprintableArgError('v'));
+  it.each([
+    {
+      name: 'array',
+      hole: { kind: 'prop', arg: 'items' },
+      value: ["it's", 1],
+      expected: ".items=${['it\\'s', 1]}",
+    },
+    {
+      name: 'object, renamed',
+      hole: { kind: 'prop', arg: 'v', name: 'config' },
+      value: { b: true },
+      expected: '.config=${{ b: true }}',
+    },
+    {
+      name: 'backticks stay code',
+      hole: { kind: 'prop', arg: 'v', name: 'label' },
+      value: '`a`',
+      expected: ".label=${'`a`'}",
+    },
+    { name: 'unset', hole: { kind: 'prop', arg: 'v' }, value: undefined, expected: '' },
+    { name: 'null', hole: { kind: 'prop', arg: 'v' }, value: null, expected: '' },
+    {
+      name: 'object for a field-backed attribute',
+      hole: { kind: 'attr', arg: 'isOpen', name: 'is-open', mode: 'field' },
+      value: { a: 1 },
+      expected: '.isOpen=${{ a: 1 }}',
+    },
+    {
+      name: 'object for an attribute without a field',
+      hole: { kind: 'attr', arg: 'variant', mode: 'render' },
+      value: { a: 1 },
+      expected: '.variant=${{ a: 1 }}',
+    },
+  ] satisfies { name: string; hole: HtmlHole; value: unknown; expected: string }[])(
+    'binds a property a control set as JavaScript: $name',
+    ({ hole, value, expected }) => {
+      expect(printHole(hole, value)).toBe(expected);
     }
+  );
+
+  it.each([
+    {
+      hole: { kind: 'attr', arg: 'v', name: 'label', mode: 'render' },
+      value: 'a `b` ${c} \\d',
+      expected: 'label="a \\`b\\` \\${c} \\\\d"',
+    },
+    {
+      hole: { kind: 'slot', arg: 'v', name: 'default' },
+      value: '<b>`x`</b>',
+      expected: '<b>\\`x\\`</b>',
+    },
+  ] satisfies { hole: HtmlHole; value: unknown; expected: string }[])(
+    'escapes template literal syntax in the markup of a $hole.kind hole',
+    ({ hole, value, expected }) => {
+      expect(printHole(hole, value)).toBe(expected);
+    }
+  );
+
+  it.each([
+    { name: 'one element', value: '<b>A</b>', expected: '<b slot="actions">A</b>' },
+    {
+      name: 'sibling elements',
+      value: '<b>A</b> <i>B</i>',
+      expected: '<b slot="actions">A</b><i slot="actions">B</i>',
+    },
+    {
+      name: 'text around an element',
+      value: 'Hi <b>A</b>',
+      expected: '<span slot="actions">Hi </span><b slot="actions">A</b>',
+    },
+    {
+      name: 'an element with its own slot',
+      value: '<b class="x" slot="menu">A</b>',
+      expected: '<b class="x" slot="actions">A</b>',
+    },
+    {
+      name: 'a void and a self-closing element',
+      value: '<input value="a"><x-icon />',
+      expected: '<input value="a" slot="actions"><x-icon slot="actions" />',
+    },
+    { name: 'a comment', value: '<!-- note --><b>A</b>', expected: '<b slot="actions">A</b>' },
+    {
+      name: 'nested elements',
+      value: '<ul><li>A</li></ul>',
+      expected: '<ul slot="actions"><li>A</li></ul>',
+    },
+  ])('slots each top-level node as Storybook does: $name', ({ value, expected }) => {
+    expect(printHole({ kind: 'slot', arg: 'v', name: 'actions' }, value)).toBe(expected);
   });
 });
 

@@ -1,7 +1,7 @@
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import type { IndexEntry } from 'storybook/internal/types';
 
@@ -41,6 +41,24 @@ const docgenFor = (importPath: string, title: string) =>
 // How a payload names a file outside the story index: never as a path on this machine.
 const fromWorkingDirectory = (fixture: string) =>
   relative(process.cwd(), join(fixturesDir, fixture)).replaceAll('\\', '/');
+
+describe('buildDocgenPayload checker', () => {
+  it('asks for the checker with the story file, whose imports docgen checks too', async () => {
+    const getChecker = vi.fn((componentPath: string, storyPath?: string) =>
+      manager.getCheckerForFile(componentPath, storyPath)
+    );
+
+    await buildDocgenPayload(
+      { entry: entryFor('./Button.stories.ts', 'Example/Button') },
+      { getChecker, resolvePath: (path) => join(fixturesDir, path), typescript: ts }
+    );
+
+    expect(getChecker).toHaveBeenCalledWith(
+      join(fixturesDir, 'Button.vue'),
+      join(fixturesDir, 'Button.stories.ts')
+    );
+  });
+});
 
 describe('buildDocgenPayload file paths', () => {
   it('names the component file relative to the working directory', async () => {

@@ -394,14 +394,23 @@ export interface TypescriptOptions {
   docgenSpecifier?: string;
 
   /**
-   * The tsconfig that docgen uses for every file, in place of the closest `tsconfig.json`. A path,
-   * absolute or relative to the config directory. A file that the tsconfig and its project
-   * references do not list joins its program. Use it to give docgen a smaller program than the
-   * app's, for example one that includes only the components and their stories. Only server-side
-   * docgen (`features.docgenServer`) reads it. `@storybook/vue3-vite` sets it from
-   * `framework.options.docgen.tsconfig`.
+   * Which files server-side docgen (`features.docgenServer`) builds its TypeScript program from.
+   * Other files join through imports. The preview file is always one of them.
+   *
+   * - `'auto'`: the story files (what the `stories` entries match) and the `.d.ts` files outside
+   *   `node_modules` of the closest `tsconfig.json`. A `declare module` or `declare global` in a `.ts`
+   *   file that neither a story nor the preview file reaches is then not seen.
+   * - `'full'`: every file the closest `tsconfig.json` includes, as the editor does.
+   * - A path, absolute or relative to the config directory: every file that tsconfig includes, for
+   *   every file. A file that it and its project references do not list joins its program.
+   *   `@storybook/vue3-vite` sets it from `framework.options.docgen.tsconfig`.
+   *
+   * Web Components build theirs from the files a story reaches and the `.d.ts` files: they treat
+   * `'full'` as `'auto'` and do not start from the preview file.
+   *
+   * @default 'auto'
    */
-  docgenTsconfig?: string;
+  docgenTsconfig?: 'auto' | 'full' | (string & {});
 }
 
 export type Preset =

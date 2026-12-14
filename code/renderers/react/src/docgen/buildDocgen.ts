@@ -1,4 +1,5 @@
 import type { DocgenPropType } from 'storybook/internal/docs-tools';
+import { joinEnumMembers } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -21,6 +22,7 @@ import {
 import {
   type ComponentMetaManager,
   isExtractable,
+  projectFilesOf,
 } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import type {
   ComponentDoc,
@@ -95,6 +97,11 @@ export function extractArgTypesFromComponentMeta(
     const table = argTypes?.[name]?.table;
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
+    }
+    const members = prop.type.value?.map((member) => member.value) ?? [];
+    // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
+    if (members.includes('true') && members.includes('false') && table) {
+      table.type = { ...table.type, summary: joinEnumMembers(members) };
     }
   }
   return argTypes;
@@ -197,9 +204,9 @@ export async function buildDocgenPayloads(
   // The native TypeScript backend can throw when a file joins the inferred project.
   try {
     batchFiles = context.componentMetaManager.groupFilesByProject(
-      refs.filter(isExtractable).map(({ storyPath, component }) => ({
-        projectFile: storyPath,
-        files: [storyPath, component.path],
+      refs.filter(isExtractable).map((ref) => ({
+        projectFiles: projectFilesOf(ref),
+        files: [ref.storyPath, ref.component.path],
       }))
     );
   } catch (err) {

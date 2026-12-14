@@ -124,12 +124,33 @@ const isCalledRightAway = (editor: SourceEditor, fn: Node) => {
 
 // `A.args = { x }` can follow `const x`, and `const x` can follow `export const A`. Moving those
 // args into the story would read `x` before it is initialized.
-const readsLaterBinding = (editor: SourceEditor, story: Node, annotations: Node[]) => {
+const readsLaterBinding = (
+  editor: SourceEditor,
+  story: E.VariableDeclarator,
+  annotations: Node[]
+) => {
   const later = new Set<string>();
+  if (story.id.type === 'Identifier') {
+    later.add(story.id.name);
+  }
+  const localFunctions = new Map<string, Node>();
   for (const statement of editor.program.body) {
     const declaration =
       statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id) {
+      localFunctions.set(declaration.id.name, declaration);
+    }
     if (statement.start < story.end) {
+      if (declaration?.type === 'VariableDeclaration' && declaration.kind === 'const') {
+        for (const { id, init } of declaration.declarations) {
+          if (
+            id.type === 'Identifier' &&
+            (init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression')
+          ) {
+            localFunctions.set(id.name, init);
+          }
+        }
+      }
       continue;
     }
     if (declaration?.type === 'VariableDeclaration') {
@@ -145,18 +166,33 @@ const readsLaterBinding = (editor: SourceEditor, story: Node, annotations: Node[
     }
   }
 
+  const checkedFunctions = new Set<Node>();
   let reads = false;
-  for (const annotation of annotations) {
-    walk(annotation, (node, parent) => {
+  const scan = (root: Node) => {
+    walk(root, (node, parent) => {
+      if (reads) {
+        return false;
+      }
       // A function, such as a `play`, only reads its bindings when the story runs, unless it is
       // called right away.
       if (
         (node.type === 'ArrowFunctionExpression' ||
           node.type === 'FunctionExpression' ||
           node.type === 'FunctionDeclaration') &&
+        !checkedFunctions.has(node) &&
         !isCalledRightAway(editor, node)
       ) {
         return false;
+      }
+      if (
+        (node.type === 'CallExpression' || node.type === 'NewExpression') &&
+        node.callee.type === 'Identifier'
+      ) {
+        const fn = localFunctions.get(node.callee.name);
+        if (fn && !checkedFunctions.has(fn)) {
+          checkedFunctions.add(fn);
+          scan(fn);
+        }
       }
       if (node.type !== 'Identifier' || !later.has(node.name)) {
         return;
@@ -170,7 +206,8 @@ const readsLaterBinding = (editor: SourceEditor, story: Node, annotations: Node[
         (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed);
       reads ||= !isName;
     });
-  }
+  };
+  annotations.forEach(scan);
   return reads;
 };
 

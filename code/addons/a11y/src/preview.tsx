@@ -1,6 +1,6 @@
 import type { AfterEach } from 'storybook/internal/types';
 
-import { expect } from 'storybook/test';
+import { expect } from 'storybook/internal/test/expect';
 
 import { run } from './a11yRunner.ts';
 import type { A11yParameters } from './params.ts';

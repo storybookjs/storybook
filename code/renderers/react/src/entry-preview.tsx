@@ -2,7 +2,7 @@ import * as React from 'react';
 
 import { Tag } from 'storybook/internal/preview-api';
 
-import { configure } from 'storybook/test';
+import { configure } from 'storybook/internal/test/dom';
 
 import {
   createEventWrapper,

@@ -14,8 +14,10 @@ on:
 
 permissions: {}
 
+# Not ecosystem-qa-plan-, which the batches of the plan sweep use: GitHub reads the group from the
+# raw input, before "Check the inputs" refuses it.
 concurrency:
-  group: ecosystem-qa-plan-${{ inputs.line }}
+  group: ecosystem-qa-write-plan-${{ inputs.line }}
   cancel-in-progress: false
 
 jobs:

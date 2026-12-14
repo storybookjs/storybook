@@ -910,6 +910,22 @@ No story found for story ID "gone--story"`);
       expect(outcome.markdown).toBe('Error: Vitest failed to start');
     });
 
+    it('names the cause of a failed run', async () => {
+      vi.mocked(runStoryTests).mockResolvedValue({
+        status: 'error',
+        error: {
+          message: 'Failed to start Vitest',
+          error: { message: 'Unable to index ./src/Broken.stories.tsx' },
+        },
+      });
+
+      const outcome = await runForMcp();
+
+      expect(outcome.markdown).toBe(
+        'Error: Failed to start Vitest: Unable to index ./src/Broken.stories.tsx'
+      );
+    });
+
     it('flags a cancelled run as a failure while still rendering the error line', async () => {
       vi.mocked(runStoryTests).mockResolvedValue({ status: 'cancelled' });
 

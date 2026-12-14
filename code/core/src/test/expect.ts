@@ -20,6 +20,9 @@ import {
   setState,
 } from '@vitest/expect';
 import type { MockInstance } from '@vitest/spy';
+
+import { instrument } from 'storybook/internal/instrumenter';
+
 import * as chai from 'chai';
 
 // The public types below avoid `ExpectStatic`, which extends Chai's global `Chai.ExpectStatic`: the
@@ -97,7 +100,7 @@ const JestAliases: Chai.ChaiPlugin = (chai, utils) => {
   }
 };
 
-export function createExpect() {
+function createExpect() {
   chai.use(JestExtend);
   chai.use(JestChaiExpect);
   chai.use(JestAsymmetricMatchers);
@@ -186,13 +189,41 @@ export function createExpect() {
   return expect as unknown as Expect;
 }
 
-const expect: Expect = createExpect();
+const rawExpect: Expect = createExpect();
 
 // @vitest/expect expects this to be set
 Object.defineProperty(globalThis, GLOBAL_EXPECT, {
-  value: expect,
+  value: rawExpect,
   writable: true,
   configurable: true,
 });
 
-export { expect };
+const chaiAssertionPrivateApi = ['assert', '__methods', '__flags', '_obj'];
+
+function getChaiAssertionKeys(obj: object, depth: number) {
+  const keys = Object.keys(Object.getPrototypeOf(obj)).filter(
+    (key) => !chaiAssertionPrivateApi.includes(key)
+  );
+  return [...keys, ...['not'].slice(depth / 3)];
+}
+
+function getObjectKeys(obj: object) {
+  const keys = Object.keys(obj);
+  return keys.filter((key) => key !== 'any');
+}
+
+function getKeys(obj: object, depth: number) {
+  if ('constructor' in obj && obj.constructor === chai.Assertion) {
+    return getChaiAssertionKeys(obj, depth);
+  }
+  return getObjectKeys(obj);
+}
+
+export const { expect } = instrument(
+  { expect: rawExpect },
+  {
+    getKeys,
+    mutate: true,
+    intercept: (method) => method !== 'expect',
+  }
+);

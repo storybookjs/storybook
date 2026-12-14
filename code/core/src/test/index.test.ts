@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, test } from 'vitest';
 
+import packageJson from '../../package.json' with { type: 'json' };
 import { action } from '../actions/index.ts';
+import { globalsNameReferenceMap } from '../preview/globals/globals.ts';
+import * as root from './index.ts';
 import { expect, fn, isMockFunction } from './index.ts';
 import { traverseArgs } from './preview.ts';
 
@@ -10,6 +13,25 @@ it('storybook expect and fn can be used in vitest test', () => {
   spy(1);
   expect(spy).toHaveBeenCalledWith(1);
 });
+
+const parts = Object.entries(packageJson.exports).filter(([name]) =>
+  name.startsWith('./internal/test/')
+) as [string, { code: string }][];
+
+it.each(parts)(
+  'exports everything of %s, which the preview reads from the global of storybook/test',
+  async (name, { code }) => {
+    expect(globalsNameReferenceMap).toHaveProperty(
+      [name.replace('.', 'storybook')],
+      globalsNameReferenceMap['storybook/test']
+    );
+
+    const part = await import(/* @vite-ignore */ code.replace('./src/test/', './'));
+    for (const [exportName, value] of Object.entries(part)) {
+      expect((root as Record<string, unknown>)[exportName], exportName).toBe(value);
+    }
+  }
+);
 
 describe('traverseArgs', () => {
   const args = {

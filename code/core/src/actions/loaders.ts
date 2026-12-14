@@ -1,6 +1,6 @@
 import type { LoaderFunction } from 'storybook/internal/types';
 
-import { onMockCall } from 'storybook/test';
+import { onMockCall } from 'storybook/internal/test/spy';
 
 import { action } from './runtime/index.ts';
 

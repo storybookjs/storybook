@@ -458,9 +458,15 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             '@storybook/addon-vitest/internal/global-setup',
             '@storybook/addon-vitest/internal/test-utils',
             'storybook/preview-api',
-            // imported by the setup files; without pinning, its CJS-only deps (via
-            // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
+            // storybook/test, and the parts of it that Storybook itself imports, are reached from
+            // the setup files. Without pinning, Vite discovers them mid-run and reloads the tests,
+            // and their CJS-only deps (via @testing-library/dom) reach the browser raw on hoisted
+            // node_modules layouts.
             'storybook/test',
+            'storybook/internal/test/spy',
+            'storybook/internal/test/expect',
+            'storybook/internal/test/dom',
+            'storybook/internal/test/user-event',
             ...(renderer === 'react' ? ['react-dom/test-utils'] : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable

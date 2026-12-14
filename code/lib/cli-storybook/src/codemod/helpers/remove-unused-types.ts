@@ -66,6 +66,15 @@ export function removeUnusedTypes(editor: SourceEditor): void {
           referencedTypes.add(node.id.name);
         }
       } else if (node.type === 'Identifier') {
+        // A parameter binds a value, even when a type alias has the same name.
+        if (
+          (parent?.type === 'ArrowFunctionExpression' ||
+            parent?.type === 'FunctionExpression' ||
+            parent?.type === 'FunctionDeclaration') &&
+          parent.params.some((param) => param === node)
+        ) {
+          return;
+        }
         if (isTypeDeclaration(parent) && parent.id === node) {
           return;
         }

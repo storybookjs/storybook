@@ -88,6 +88,20 @@ describe('removeUnusedTypes', () => {
     `);
   });
 
+  it('distinguishes a decorator parameter from a story type with the same name', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react-native';
+      type Story = StoryObj;
+      export default { decorators: [(Story) => <Story />] };
+    `;
+    const transformed = getTransformed(source);
+    expect(transformed).not.toContain('StoryObj');
+    expect(transformed).toContain('(Story) => <Story />');
+
+    const withTypeUse = source + '\nexport type Preserved = Story;';
+    expect(getTransformed(withTypeUse)).toBe(withTypeUse);
+  });
+
   it('should not remove used Storybook types', async () => {
     const source = dedent`
       // Nothing in this file should be removed or modified

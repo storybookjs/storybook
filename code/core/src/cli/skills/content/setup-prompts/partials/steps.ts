@@ -28,7 +28,7 @@ export function discoveryStepStrict(
     - ${isReact ? `entry file (\`main.${tsx}\` / \`index.${tsx}\`) — providers wrapping \`<App />\`, root CSS imports` : 'application entry file — framework initialization, shared services or providers, root CSS imports'}
     - ${isReact ? `\`App.${tsx}\` — top-level layout, router usage, providers it consumes` : 'root component — top-level layout, router usage, shared state and services it consumes'}
     - ${isReact ? 'providers / context files — what they expose' : 'shared state / service configuration — what it exposes'}
-    - root CSS — global styles, CSS variables, theme tokens (both JS-imported CSS **and** anything linked from \`index.html\`)
+    - root CSS — global styles, CSS variables, theme tokens (both JS-imported CSS **and** anything linked from \`index.html\`), and how the theme is switched (class or \`data-*\` on \`<html>\`${isReact ? ', provider' : ''})
     - ${isReact ? 'data hooks — `fetch(...)`, `useQuery`, `axios`, etc.' : 'data fetching — network clients, services, and query utilities'} (capture base URL + endpoints actually called during render)
     - browser state actually read at render — \`localStorage\`/\`sessionStorage\`/cookie keys
     - portal targets — ${isReact ? '`createPortal(...)` and the DOM ids it mounts to' : 'content rendered outside the component root and the DOM ids it targets'} (e.g. \`#modal-root\`)
@@ -260,6 +260,66 @@ ${csfNextNote}
 
     If neither condition applies, skip this step. Do not create an empty MSW handler file or install unused dependencies.
 `,
+  };
+}
+
+export function themesStep(
+  projectInfo: ProjectInfo,
+  { configDir, packageManager, ts, tsx }: InstructionsContext
+): { title: string; body: string } {
+  const isReact = isReactProject(projectInfo);
+  const themesAddonAdd = packageManager.getPackageCommand([
+    'storybook',
+    'add',
+    '@storybook/addon-themes',
+    '--skip-postinstall',
+    '--yes',
+  ]);
+  const previewPath = `${configDir}/preview.${tsx}`;
+  const registerAddon = projectInfo.addons.includes('@storybook/addon-themes')
+    ? `the Themes addon is already registered, so check that the decorator in \`${previewPath}\` matches the switch and add it to \`decorators\` if it is missing:`
+    : `run \`${themesAddonAdd}\` (\`--skip-postinstall\` avoids a wizard), then add the one decorator that matches the switch to \`decorators\` in \`${previewPath}\`:`;
+  // Apps that theme only through a framework plugin (Vuetify, Angular Material, ...) get no
+  // decorator: the JSX provider decorator is React-only, and the step skips them.
+  const decorators = [
+    `withThemeByClassName({ themes: { light: '', dark: 'dark' }, defaultTheme: 'light' }) // <html class="dark">`,
+    `withThemeByDataAttribute({ themes: { light: 'light', dark: 'dark' }, defaultTheme: 'light', attributeName: 'data-theme' }) // <html data-theme="dark">`,
+    ...(isReact
+      ? [
+          `withThemeFromJSXProvider({ themes: { light: lightTheme, dark: darkTheme }, defaultTheme: 'light', Provider: ThemeProvider }) // the app's own theme objects and provider`,
+        ]
+      : []),
+  ].join('\n');
+
+  return {
+    title: 'Wire themes and backgrounds',
+    body: dedent`
+    Skip this step when discovery found neither a theme switch nor CSS variables for background colors.
+
+    **Themes.** If the root CSS switches themes with a class or a data attribute on \`<html>\`${isReact ? ', or the app passes a theme object to a provider' : ''}, ${registerAddon}
+
+    \`\`\`${ts}
+    import { withThemeByClassName, withThemeByDataAttribute${isReact ? ', withThemeFromJSXProvider' : ''} } from '@storybook/addon-themes';
+
+    ${decorators}
+    \`\`\`
+
+    **Backgrounds.** Expose the theme's background variables as backgrounds, so the canvas follows the selected theme. Pick the 2–5 variables the CSS uses for page and surface backgrounds (page, card, sunken, inverse; not accent colors), name each option after its variable, and default to the page background:
+
+    \`\`\`${ts}
+    parameters: {
+      backgrounds: {
+        options: {
+          page: { name: 'bg-page', value: 'var(--bg-page)' },
+          card: { name: 'bg-card', value: 'var(--bg-card)' },
+        },
+      },
+    },
+    initialGlobals: { backgrounds: { value: 'page' } },
+    \`\`\`
+
+    If the themes set background colors literally instead of through variables, declare the background variables yourself through \`previewHead\` in \`${configDir}/main.${ts}\`, giving each one a value under every theme selector, and reference those.
+    `,
   };
 }
 

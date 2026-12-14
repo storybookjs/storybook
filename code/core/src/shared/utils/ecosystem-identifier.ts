@@ -161,7 +161,9 @@ export function matchesPackagePattern(
   dependencyName: string,
   patterns: readonly string[]
 ): boolean {
-  return patterns.some((pattern) => globToRegex(pattern).test(dependencyName));
+  return patterns.some((pattern) =>
+    pattern.includes('*') ? globToRegex(pattern).test(dependencyName) : pattern === dependencyName
+  );
 }
 
 export function isStateManagementPackage(dependencyName: string): boolean {

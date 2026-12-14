@@ -96,14 +96,7 @@ const startVerdaccio = async () => {
           resolve(servers);
         }
       });
-      const cache = join(__dirname, '..', '.verdaccio-cache');
-      const config = {
-        ...parseConfigFile(join(__dirname, 'verdaccio.yaml')),
-        self_path: cache,
-      };
-
-      // @ts-expect-error (verdaccio's interface is wrong)
-      runServer(config).then((app: Server) => {
+      runServer(parseConfigFile(join(__dirname, 'verdaccio.yaml'))).then((app: Server) => {
         verdaccioApp = app;
 
         app.listen(6002, () => {

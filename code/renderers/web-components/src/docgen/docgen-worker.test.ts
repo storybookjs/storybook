@@ -128,6 +128,7 @@ describe('createDocgenProvider', () => {
     const provider = createDocgenProvider({
       manifestPaths: [],
       previewFilePath: '/workspace/.storybook/preview.ts',
+      tsconfig: '/workspace/tsconfig.docgen.json',
     })(next as never);
 
     await expect(provider({ entry })).resolves.toMatchObject({
@@ -142,7 +143,8 @@ describe('createDocgenProvider', () => {
     expect(SourceManager).toHaveBeenCalledWith(
       typescript,
       generator,
-      '/workspace/.storybook/preview.ts'
+      '/workspace/.storybook/preview.ts',
+      '/workspace/tsconfig.docgen.json'
     );
     expect(sourceFind).toHaveBeenCalledWith('x-card', {
       storyFilePath: '/workspace/input.stories.ts',

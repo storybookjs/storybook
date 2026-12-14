@@ -45,7 +45,7 @@ type Event =
     }
   | {
       type: 'test-run-completed';
-      payload: StoreState['currentRun'];
+      payload: Omit<StoreState['currentRun'], 'reports' | 'a11yReports'>;
     };
 
 /**

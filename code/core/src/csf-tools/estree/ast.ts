@@ -65,7 +65,7 @@ export const rawTransferAvailable = process.platform !== 'win32' && rawTransferS
 
 let rawTransferEnabled = rawTransferAvailable;
 
-// The option is missing from the `ParserOptions` type of oxc-parser 0.154.
+// The option is missing from the `ParserOptions` type of oxc-parser 0.159.
 type ParseOptions = E.ParserOptions & { experimentalRawTransfer: boolean };
 
 /**

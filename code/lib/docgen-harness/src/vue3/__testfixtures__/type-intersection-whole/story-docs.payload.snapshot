@@ -20,7 +20,7 @@ import TypeIntersectionWhole from './TypeIntersectionWhole.vue';
 </script>
 
 <template>
-  <TypeIntersectionWhole⟦attr id ~" "⟫ id="save-button"⟧⟦attr size ~" "⟫ size="medium"⟧⟦props * except=["id","size","default"] ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="TypeIntersectionWhole"⟫ />⟧
+  <TypeIntersectionWhole⟦attr id ~" "⟫ id="save-button"⟧⟦attr size ~" "⟫ size="medium"⟧⟦props * except=["id","size","default"] separator=" " ~" "⟫⟧⟦slots * slots=["default"] indent="    " tag="TypeIntersectionWhole" closing=" />"⟫ />⟧
 </template>",
     },
   },

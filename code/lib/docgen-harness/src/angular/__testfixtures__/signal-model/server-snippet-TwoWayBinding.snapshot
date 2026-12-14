@@ -6,10 +6,10 @@ import { SignalModelComponent } from './signal-model.component.ts';
   imports: [SignalModelComponent],
   template: `
     <sb-signal-model
-        [value]="'hello'"
-        [checked]="true"
-        (checkedChange)="checkedChange($event)"
-        (valueChange)="valueChange($event)"
+      [value]="'hello'"
+      [checked]="true"
+      (checkedChange)="checkedChange($event)"
+      (valueChange)="valueChange($event)"
     />`,
 })
 export class DemoComponent {

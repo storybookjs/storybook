@@ -6,6 +6,7 @@ import { webComponentsRuntimeManifest } from './web-components-runtime-manifest.
 import { csfNextMockedArgs } from './csf-next-mocked-args.ts';
 import { addonSvelteCsfToCore } from './addon-svelte-csf-to-core.ts';
 import { argtypesDefaultValue } from './argtypes-default-value.ts';
+import { globaltypesDefaultValue } from './globaltypes-default-value.ts';
 import { componentSubtitle } from './component-subtitle.ts';
 import { eslintPlugin } from './eslint-plugin.ts';
 import { docgenServer } from './docgen-server.ts';
@@ -15,6 +16,7 @@ import { removeChangeDetectionFlag } from './remove-change-detection-flag.ts';
 import { removeLegacyFeatureFlags } from './remove-legacy-feature-flags.ts';
 import { removeExperimentalReview } from './remove-experimental-review.ts';
 import { rnOndeviceAddonsToDeviceAddons } from './rn-ondevice-addons-to-device-addons.ts';
+import { rnRemoveBuiltInOndeviceAddons } from './rn-remove-built-in-ondevice-addons.ts';
 import { storybookPackageNameConflict } from './storybook-package-name-conflict.ts';
 import { storySortToMain } from './story-sort-to-main.ts';
 import { setConfigLayout } from './set-config-layout.ts';
@@ -29,6 +31,7 @@ import {
 } from './typescript-dependency.ts';
 import { typescript7ReactDocgen } from './typescript-7-react-docgen.ts';
 import { upgradeStorybookRelatedDependencies } from './upgrade-storybook-related-dependencies.ts';
+import { viewportDefaultViewport } from './viewport-default-viewport.ts';
 import { vitestSetupFile } from './vitest-setup-file.ts';
 import { wrapGetAbsolutePath } from './wrap-getAbsolutePath.ts';
 
@@ -40,7 +43,11 @@ export const allFixes: Fix[] = [
   vitestSetupFile,
   componentSubtitle,
   argtypesDefaultValue,
+  globaltypesDefaultValue,
+  // After `globaltypesDefaultValue`: a viewport default it moves to `initialGlobals` keeps winning.
+  viewportDefaultViewport,
   rnOndeviceAddonsToDeviceAddons,
+  rnRemoveBuiltInOndeviceAddons,
   nextjsToNextjsVite,
   angularToAngularVite,
   angularViteRemoveCompodoc,

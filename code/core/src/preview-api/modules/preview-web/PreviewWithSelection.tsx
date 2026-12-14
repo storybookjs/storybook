@@ -63,7 +63,9 @@ function isEmbedded() {
 
 function focusInInput(event: Event) {
   const target = ((event.composedPath && event.composedPath()[0]) || event.target) as Element;
-  return /input|textarea/i.test(target.tagName) || target.getAttribute('contenteditable') !== null;
+  return (
+    /input|textarea|select/i.test(target.tagName) || target.getAttribute('contenteditable') !== null
+  );
 }
 
 type PossibleRender<TRenderer extends Renderer> =

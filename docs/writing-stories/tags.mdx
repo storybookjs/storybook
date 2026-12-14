@@ -62,6 +62,14 @@ To remove a tag from a story, prefix it with `!`. For example:
 
 Tags can be removed for all stories in your project (in `.storybook/preview.*`), all stories for a component (in the CSF file meta), or a single story (as above).
 
+## Tags on docs pages
+
+The [autodocs](../writing-docs/autodocs.mdx) page of a component and the [MDX](../writing-docs/mdx.mdx) pages attached to it with `<Meta of={...} />` get their tags like one more story in the CSF file: they inherit the tags of the project and of the meta. They don't inherit tags from the other stories in the file, in the same way that one story doesn't inherit the tags of another story.
+
+For example, if a story removes `manifest`, the docs pages keep it. If the meta removes `manifest`, the stories and the attached MDX pages aren't in the manifest. To add an attached MDX page again, set the tag in its own `<Meta tags={['manifest']} />`, as you would in a story.
+
+The autodocs page always has the `autodocs` tag.
+
 ## Filtering the sidebar by tags
 
 Both built-in and custom tags are available as filters in Storybook's sidebar. Selecting a tag in the filter causes the sidebar to only show stories with that tag. Selecting multiple tags shows stories that contain any of those tags.

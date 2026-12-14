@@ -41,9 +41,9 @@ import { MetaActionsComponent } from './meta-actions.component.ts';
   imports: [MetaActionsComponent],
   template: `
     <sb-meta-actions
-        [primary]="true"
-        [label]="'Button'"
-        (onClick)="onClick($event)"
+      [primary]="true"
+      [label]="'Button'"
+      (onClick)="onClick($event)"
     />`,
 })
 export class DemoComponent {
@@ -57,9 +57,9 @@ import { MetaActionsComponent } from './meta-actions.component.ts';
   imports: [MetaActionsComponent],
   template: `
     <sb-meta-actions
-        [primary]="⟦bind primary⟫true⟧"
-        [label]="⟦bind label⟫'Button'⟧"
-        (onClick)="onClick($event)"
+      [primary]="⟦bind primary⟫true⟧"
+      [label]="⟦bind label⟫'Button'⟧"
+      (onClick)="onClick($event)"
     />`,
 })
 export class DemoComponent {

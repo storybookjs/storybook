@@ -1,12 +1,18 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { slash } from 'storybook/internal/common';
+import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
 import type { IndexEntry } from 'storybook/internal/types';
 
 import ts from 'typescript';
 import type { ComponentMetaChecker } from 'vue-component-meta';
+import { createCompilerDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { buildDocgenPayload } from '../build-docgen.ts';
 import { VueComponentMetaManager, VueComponentMetaProject } from './vue-project-manager.ts';
@@ -126,7 +132,7 @@ describe('VueComponentMetaManager', () => {
     expect({ description: payload?.description, jsDocTags: payload?.jsDocTags })
       .toMatchInlineSnapshot(`
         {
-          "description": "Renders with {@link IconButton } in prose.
+          "description": "Renders with {@link IconButton} in prose.
         Use together with",
           "jsDocTags": {
             "deprecated": [
@@ -187,7 +193,7 @@ describe('VueComponentMetaManager', () => {
     expect({ description: payload?.description, jsDocTags: payload?.jsDocTags })
       .toMatchInlineSnapshot(`
         {
-          "description": "Renders with {@link IconButton } in prose.
+          "description": "Renders with {@link IconButton} in prose.
         Use together with",
           "jsDocTags": {
             "deprecated": [
@@ -214,12 +220,10 @@ describe('VueComponentMetaManager', () => {
 
     expect(payload?.error).toBeUndefined();
     expect({
-      componentJsDocTags: payload?.vueComponentMeta?.jsDocTags,
       description: payload?.description,
       jsDocTags: payload?.jsDocTags,
     }).toMatchInlineSnapshot(`
       {
-        "componentJsDocTags": {},
         "description": "Story-level description.",
         "jsDocTags": {
           "deprecated": [
@@ -291,7 +295,11 @@ describe('VueComponentMetaManager', () => {
     } satisfies ts.ParsedCommandLine;
     const getCommandLine = vi.fn(() => refreshedCommandLine);
     const project = new VueComponentMetaProject(
-      checker,
+      {
+        typescript: ts,
+        docgenTypeScript: createCompilerDocgenTypeScript(ts),
+        createChecker: () => checker,
+      },
       { options: {}, fileNames: [], errors: [] },
       join(fixturesDir, 'tsconfig.json'),
       getCommandLine
@@ -316,5 +324,211 @@ describe('VueComponentMetaManager', () => {
     project.getCommandLine();
     expect(getCommandLine).toHaveBeenCalledOnce();
     expect(checker.updateFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('VueComponentMetaManager checks the files a component imports on each request', () => {
+  let dir: string;
+  let manager: VueComponentMetaManager;
+  let tick = 0;
+  // Distinct mtimes in the past, as a file read before the program was built has.
+  const write = (name: string, content: string) => {
+    const path = join(dir, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    const time = new Date(Date.now() - 1_000_000 + ++tick * 1000);
+    utimesSync(path, time, time);
+    return slash(path);
+  };
+  const remove = (name: string) => rmSync(join(dir, name));
+  const propNames = (path: string, story?: string) =>
+    manager
+      .getCheckerForFile(path, story)
+      .getComponentMeta(path)
+      .props.filter((prop) => !prop.global)
+      .map((prop) => prop.name)
+      .sort();
+  const buttonFrom = (specifier: string) =>
+    `<script setup lang="ts">\nimport type { Props } from '${specifier}';\ndefineProps<Props>();\n</script>\n<template><button /></template>\n`;
+  const edited = 'export interface Props { label: string; size: string }\n';
+
+  beforeEach(() => {
+    // `shared` is outside the tsconfig's `include`, so its files are in the program only because the
+    // component imports them.
+    dir = mkdtempSync(join(tmpdir(), 'vue-component-meta-'));
+    mkdirSync(join(dir, 'node_modules'));
+    symlinkSync(
+      dirname(createRequire(import.meta.url).resolve('vue/package.json')),
+      join(dir, 'node_modules', 'vue'),
+      'junction'
+    );
+    write(
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: { strict: true, moduleResolution: 'bundler' },
+        include: ['src'],
+      })
+    );
+    write('shared/types.ts', 'export interface Props { label: string }\n');
+    manager = new VueComponentMetaManager(ts);
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('sees an edit to a type file that only the story imports', () => {
+    const globals = (props: string) =>
+      `export {};\ndeclare global { interface ButtonProps { ${props} } }\n`;
+    write('shared/globals.ts', globals('label: string'));
+    const story = write(
+      'src/Button.stories.ts',
+      "import '../shared/globals';\nexport default {};\n"
+    );
+    const button = write(
+      'src/Button.vue',
+      '<script setup lang="ts">\ndefineProps<ButtonProps>();\n</script>\n<template><button /></template>\n'
+    );
+    expect(propNames(button, story)).toEqual(['label']);
+
+    write('shared/globals.ts', globals('label: string; size: string'));
+
+    expect(propNames(button, story)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file created, edited, deleted and created again', () => {
+    const button = write('src/Button.vue', buttonFrom('../shared/props'));
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/props.ts', 'export interface Props { label: string }\n');
+    expect(propNames(button)).toEqual(['label']);
+
+    write('shared/props.ts', edited);
+    expect(propNames(button)).toEqual(['label', 'size']);
+
+    remove('shared/props.ts');
+    expect(propNames(button)).toEqual([]);
+
+    write('shared/props.ts', edited);
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
+  it('sees a type file created in the program after its import failed', () => {
+    const button = write('src/Button.vue', buttonFrom('./props'));
+    expect(propNames(button)).toEqual([]);
+
+    // The file event makes the new file part of the program, but not the import that failed.
+    const props = write('src/props.ts', edited);
+    manager.onFilesChanged([{ filePath: props, type: 'created' }]);
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+});
+
+describe('VueComponentMetaManager program rooted on the stories', () => {
+  let dir: string;
+  let manager: VueComponentMetaManager | undefined;
+  const write = (name: string, content: string) => {
+    const path = join(dir, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    return slash(path);
+  };
+  const start = (options?: DocgenProgramOptions) =>
+    (manager = new VueComponentMetaManager(ts, options));
+  const propNames = (path: string) =>
+    manager!
+      .getCheckerForFile(path)
+      .getComponentMeta(path)
+      .props.filter((prop) => !prop.global)
+      .map((prop) => prop.name)
+      .sort();
+  const buttonFrom = (specifier: string) =>
+    `<script setup lang="ts">\nimport type { Props } from '${specifier}';\ndefineProps<Props>();\n</script>\n<template><button /></template>\n`;
+  const story = `import Button from './Button.vue';\nexport default { component: Button };\n`;
+
+  beforeEach(() => {
+    // Inside the package, so that `vue` resolves from the component.
+    dir = mkdtempSync(join(fixturesDir, '.roots-'));
+    write(
+      'tsconfig.json',
+      JSON.stringify({
+        compilerOptions: { strict: true, moduleResolution: 'bundler' },
+        include: ['src'],
+      })
+    );
+    write('src/types.ts', 'export interface Props { label: string }\n');
+    write('src/Button.stories.ts', story);
+  });
+
+  afterEach(() => {
+    manager?.dispose();
+    manager = undefined;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    [undefined, false],
+    ['full' as const, true],
+  ])('with programRoots %s, holds a file nothing imports: %s', (programRoots, expected) => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    const server = write('src/server.ts', 'export const x = 1;\n');
+
+    start({ programRoots });
+
+    expect(propNames(button)).toEqual(['label']);
+    expect(manager!.getProjectForFile(button).hasSourceFile(server)).toBe(expected);
+  });
+
+  // The request-time check also compares the files the preview imports with the disk.
+  it('sees an augmentation that the preview file reaches through a theme module, and an edit to it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    const augment = (props: string) =>
+      `export {};\ndeclare module '../types' { interface Props { ${props} } }\n`;
+    write('src/theme/props.ts', augment('tone?: string'));
+    write('src/theme/index.ts', "import './props';\nexport const theme = {};\n");
+    write(
+      '.storybook/preview.ts',
+      "import { theme } from '../src/theme';\nexport default { theme };\n"
+    );
+    start({ previewFile: join(dir, '.storybook/preview.ts') });
+    expect(propNames(button)).toEqual(['label', 'tone']);
+
+    const props = write('src/theme/props.ts', augment('size?: string; tone?: string'));
+    const later = new Date(Date.now() + 10_000);
+    utimesSync(props, later, later);
+
+    expect(propNames(button)).toEqual(['label', 'size', 'tone']);
+  });
+
+  it('still documents a component after the only story that imported it stops importing it', () => {
+    const button = write('src/Button.vue', buttonFrom('./types'));
+    start();
+    expect(propNames(button)).toEqual(['label']);
+
+    const stories = write('src/Button.stories.ts', `export default { title: 'Button' };\n`);
+    manager!.onFilesChanged([{ filePath: stories, type: 'changed' }]);
+
+    expect(manager!.getProjectForFile(button).hasSourceFile(button)).toBe(false);
+    expect(propNames(button)).toEqual(['label']);
+  });
+
+  it('keeps the tsconfig setting `extends` from another folder', () => {
+    write(
+      'config/base.json',
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          moduleResolution: 'bundler',
+          paths: { '#types': ['../src/types.ts'] },
+        },
+      })
+    );
+    write('tsconfig.json', JSON.stringify({ extends: './config/base.json', include: ['src'] }));
+    const button = write('src/Button.vue', buttonFrom('#types'));
+    start();
+
+    expect(propNames(button)).toEqual(['label']);
   });
 });

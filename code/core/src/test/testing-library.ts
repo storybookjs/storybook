@@ -12,6 +12,15 @@ import type { Promisify, PromisifyObject } from './utils.ts';
 
 type TestingLibraryDom = typeof domTestingLibrary;
 
+// Storybook's preparing, no-preview and error placeholders sit at the top of <body> in every
+// preview iframe and Vitest browser page. Ignoring them keeps the story's DOM within
+// Testing Library's print limit when a query or waitFor fails. Only direct children of <body>
+// match, so components that use an `sb-wrapper` class themselves are not affected. A user's own
+// configure() runs later and still takes precedence.
+domTestingLibrary.configure(({ defaultIgnore }) => ({
+  defaultIgnore: `${defaultIgnore}, body > .sb-wrapper`,
+}));
+
 const testingLibrary = instrument(
   { ...domTestingLibrary },
   {

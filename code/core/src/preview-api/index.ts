@@ -62,7 +62,7 @@ export {
   inferControls,
   normalizeProjectAnnotations,
 } from './portable.ts';
-export { setProjectAnnotations } from './modules/store/setProjectAnnotations.ts';
+export { setProjectAnnotations } from 'storybook/internal/csf';
 export { userOrAutoTitleFromSpecifier, userOrAutoTitle, sortStoriesV7 } from './store.ts';
 
 /** CSF API */

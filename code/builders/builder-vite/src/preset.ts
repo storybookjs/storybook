@@ -7,7 +7,11 @@ import { previewRuntimePath } from './utils/preview-runtime-path.ts';
 // Every command that loads the config imports this preset, so it imports the plugins and the Vite
 // config only inside the properties that use them.
 
-export const optimizeViteDeps: string[] = [previewRuntimePath];
+export const optimizeViteDeps: string[] = [
+  previewRuntimePath,
+  // Imported by the project annotations virtual module, which the dependency scanner cannot read.
+  'storybook/internal/preview-api/portable',
+];
 
 /**
  * Preset that provides the core Storybook Vite plugins shared between `@storybook/builder-vite` and

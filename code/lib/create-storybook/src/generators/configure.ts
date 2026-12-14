@@ -46,6 +46,13 @@ const pathExists = async (path: string) => {
     .catch(() => false);
 };
 
+/**
+ * The main config is ESM. A `.js` file would load as CommonJS in packages with `"type":
+ * "commonjs"`, which `npm init` writes since npm 11, so JavaScript projects get `.mjs`.
+ */
+export const getMainConfigFileName = (language: SupportedLanguage) =>
+  `main.${language === SupportedLanguage.TYPESCRIPT ? 'ts' : 'mjs'}`;
+
 export async function configureMain({
   addons,
   extensions = ['js', 'jsx', 'mjs', 'ts', 'tsx'],
@@ -116,9 +123,7 @@ export async function configureMain({
     .replace('<<type>>', isTypescript ? ': StorybookConfig' : '')
     .replace('<<mainContents>>', mainContents);
 
-  // The config is ESM. A `.js` file would load as CommonJS in packages with `"type": "commonjs"`,
-  // which `npm init` writes since npm 11.
-  const mainPath = `./${storybookConfigFolder}/main.${isTypescript ? 'ts' : 'mjs'}`;
+  const mainPath = `./${storybookConfigFolder}/${getMainConfigFileName(language)}`;
 
   await writeFile(mainPath, mainJsContents, { encoding: 'utf8' });
 

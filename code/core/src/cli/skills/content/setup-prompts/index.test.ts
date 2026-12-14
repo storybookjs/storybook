@@ -16,6 +16,7 @@ const projectInfo: ProjectInfo = {
   builderPackage: '@storybook/builder-vite',
   addons: [],
   configDir: '.storybook',
+  mainConfigFile: 'main.ts',
   storiesPaths: [],
   language: 'ts',
   packageManager: JsPackageManagerFactory.getPackageManager({ force: PackageManagerName.NPM }),
@@ -24,6 +25,8 @@ const projectInfo: ProjectInfo = {
   needsUserOnboarding: false,
   monorepoType: undefined,
 };
+
+const mainConfigFileFor = { ts: 'main.ts', js: 'main.mjs' } as const;
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -45,9 +48,12 @@ describe.each(['ts', 'js'] as const)('setup instructions in %s projects', (langu
           rendererPackage: frameworkToRendererMap[framework],
           renderer,
           language,
+          mainConfigFile: mainConfigFileFor[language],
         });
 
         expect(markdown).toContain(framework);
+        expect(markdown).toContain(`.storybook/${mainConfigFileFor[language]}`);
+        expect(markdown).not.toMatch(/\.storybook\/main\.js\b/);
         expect(markdown).toContain(`preview.${language}`);
         expect(markdown).toContain(`*.stories.${language}`);
         expect(markdown).toContain(`renderer=${docsRenderer}&`);

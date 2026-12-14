@@ -23,7 +23,6 @@
  * parameter only shapes prop types (`Select<T>`) keeps its own signature, so it reads `value: T`.
  */
 import { isEqual } from 'es-toolkit/predicate';
-import { normalize } from 'pathe';
 import type ts from 'typescript';
 
 import type { ComponentRef, ResolvedComponentTarget } from '../types.ts';
@@ -1508,6 +1507,38 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
+function getReactElementAttributeTypes(
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  parents: Iterable<ts.Symbol>
+): Set<ts.Symbol> {
+  const react = checker.resolveName('React', undefined, typescript.SymbolFlags.Alias, false);
+  if (!react) {
+    return new Set();
+  }
+
+  const reactExports = new Set(checker.getExportsOfModule(checker.getAliasedSymbol(react)));
+  const isElementAttributes = (parent: ts.Symbol): boolean => {
+    if (!reactExports.has(parent) || parent.getName() === 'AllHTMLAttributes') {
+      return false;
+    }
+    const type = checker.getDeclaredTypeOfSymbol(parent);
+    return (
+      type.isClassOrInterface() &&
+      checker.getBaseTypes(type).some((base) => {
+        const symbol = base.getSymbol();
+        return (
+          symbol &&
+          reactExports.has(symbol) &&
+          (symbol.getName() === 'HTMLAttributes' || isElementAttributes(symbol))
+        );
+      })
+    );
+  };
+
+  return new Set([...parents].filter(isElementAttributes));
+}
+
 /**
  * Identifies properties from declaration files or node_modules interfaces with more than
  * LARGE_SOURCE_THRESHOLD properties (e.g. HTMLAttributes, Panda CSS styled-system types). These are
@@ -1532,17 +1563,7 @@ function getBulkSourceExclusions(
     // prop in its own file, so the interface it augments is counted alongside the file. The symbol
     // identifies that interface: two packages can each declare one with the same name.
     const parent = getParentDeclaration(typescript, prop);
-    const isReactInputAttribute =
-      parent?.name.getText() === 'InputHTMLAttributes' &&
-      normalize(source).includes('/node_modules/@types/react/');
-    return [
-      {
-        prop,
-        source,
-        parent: parent && checker.getSymbolAtLocation(parent.name),
-        isReactInputAttribute,
-      },
-    ];
+    return [{ prop, source, parent: parent && checker.getSymbolAtLocation(parent.name) }];
   });
 
   const countBy = <Key>(keys: (Key | undefined)[]) => {
@@ -1556,14 +1577,20 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
+  const elementAttributeTypes = getReactElementAttributeTypes(
+    typescript,
+    checker,
+    parentCount.keys()
+  );
   const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
   return new Set(
     bulkCandidates
       .filter(
-        ({ source, parent, isReactInputAttribute }) =>
-          !isReactInputAttribute && (isBulk(sourceCount, source) || isBulk(parentCount, parent))
+        ({ source, parent }) =>
+          !(parent && elementAttributeTypes.has(parent)) &&
+          (isBulk(sourceCount, source) || isBulk(parentCount, parent))
       )
       .map(({ prop }) => prop.getName())
   );

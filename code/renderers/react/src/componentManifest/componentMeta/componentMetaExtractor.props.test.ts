@@ -844,26 +844,49 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });
 
-    it('documents React input attributes while filtering generic HTML attributes', async () => {
+    it.each([
+      ['input', 'InputHTMLAttributes', 'HTMLInputElement'],
+      ['textarea', 'TextareaHTMLAttributes', 'HTMLTextAreaElement'],
+    ])(
+      'documents %s attributes while filtering generic HTML attributes',
+      async (tag, attributes, element) => {
+        const entry = await extract(
+          'Input',
+          dedent`
+          import type { ${attributes} } from 'react';
+
+          type InputProps = ${attributes}<${element}> & { invalid?: boolean };
+          export const Input = ({ invalid, ...props }: InputProps) => (
+            <${tag} {...props} aria-invalid={invalid} />
+          );
+        `
+        );
+
+        const props = entry.component?.reactComponentMeta?.props;
+        expect(props).toMatchObject({
+          value: { required: false, type: { name: expect.stringContaining('string') } },
+          onChange: { required: false, type: { name: expect.stringContaining(element) } },
+          disabled: { required: false, type: { name: 'boolean' } },
+        });
+        expect(props).not.toHaveProperty('onClick');
+        expect(props).not.toHaveProperty('className');
+      }
+    );
+
+    it('filters the shared attribute bag used by HTMLProps', async () => {
       const entry = await extract(
         'Input',
         dedent`
-          import type { InputHTMLAttributes } from 'react';
+          import type { HTMLProps } from 'react';
 
-          type InputProps = InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean };
-          export const Input = ({ invalid, ...props }: InputProps) => (
-            <input {...props} aria-invalid={invalid} />
-          );
+          type InputProps = HTMLProps<HTMLInputElement> & { label: string };
+          export const Input = ({ label, ...props }: InputProps) => <input {...props} aria-label={label} />;
         `
       );
 
       const props = entry.component?.reactComponentMeta?.props;
-      expect(props).toMatchObject({
-        value: { required: false, type: { name: expect.stringContaining('string') } },
-        onChange: { required: false, type: { name: expect.stringContaining('HTMLInputElement') } },
-        disabled: { required: false, type: { name: 'boolean' } },
-      });
-      expect(props).not.toHaveProperty('onClick');
+      expect(props).toHaveProperty('label');
+      expect(props).not.toHaveProperty('accept');
       expect(props).not.toHaveProperty('className');
     });
 
@@ -897,7 +920,9 @@ describe('prop extraction', () => {
         'augmented/Button.stories.tsx'
       );
 
-      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props).toHaveProperty('label');
+      expect(props).not.toHaveProperty('tw');
     });
 
     it('counts two interfaces with the same name in different packages separately', async () => {

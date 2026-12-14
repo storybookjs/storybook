@@ -9,3 +9,7 @@ export function parseConditionsFromArgs(args: string[] = getNodeExecArgs()): str
   }
   return Array.from(new Set(conditions));
 }
+
+export function getManagerConditions(args: string[] = getNodeExecArgs()): string[] {
+  return [...parseConditionsFromArgs(args), 'browser', 'module', 'default'];
+}

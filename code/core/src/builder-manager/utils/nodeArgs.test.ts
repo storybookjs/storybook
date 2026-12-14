@@ -30,3 +30,20 @@ it('leaves flags without "=" untouched', () => {
 it('returns an empty array when both sources are empty', () => {
   expect(getNodeExecArgs([], '')).toEqual([]);
 });
+
+it('strips double quotes around a NODE_OPTIONS value', () => {
+  expect(getNodeExecArgs([], '--conditions="@app/src"')).toEqual(['--conditions', '@app/src']);
+});
+
+it('keeps whitespace inside a double-quoted NODE_OPTIONS value', () => {
+  expect(getNodeExecArgs([], '--require "/path with spaces/x.js" -C a')).toEqual([
+    '--require',
+    '/path with spaces/x.js',
+    '-C',
+    'a',
+  ]);
+});
+
+it('unescapes backslashes inside double quotes', () => {
+  expect(getNodeExecArgs([], '--require "C:\\\\dir\\"q\\""')).toEqual(['--require', 'C:\\dir"q"']);
+});

@@ -77,12 +77,6 @@ const cases = [
     input: `import{Rain,Jour as Day,Nuit as Night,Sun}from'${packageName}'`,
     output: `const {Rain,Jour: Day,Nuit: Night,Sun} =${globals[packageName]}`,
   },
-  {
-    globals,
-    packageName,
-    input: `const { Afternoon } = await import('${packageName}')`,
-    output: `const { Afternoon } = ${globals[packageName]}`,
-  },
 ];
 
 const optimizedChunk = `
@@ -152,6 +146,28 @@ it('maps rewritten code back to the original source', async () => {
   expect(
     new SourceMap(JSON.parse(result.map)).findOrigin(line + 1, lines[line].indexOf('value') + 1)
   ).toEqual({ fileName: '/src/Button.stories.js', lineNumber: 2, columnNumber: 14 });
+});
+
+it('resolves a dynamic import of a global package with that global', async () => {
+  const result = await transform(
+    'build',
+    [
+      "import { fn } from 'storybook/test';",
+      "export const lazy = async () => (await import('storybook/test')).expect;",
+      "export const chained = () => import('storybook/actions').then(({ action }) => action);",
+      "export const other = () => import('./other.js');",
+    ].join('\n'),
+    '/proj/src/file.js'
+  );
+
+  expect(typeof result === 'string' ? result : result?.code).toContain(
+    [
+      'const { fn } = __STORYBOOK_MODULE_TEST__;',
+      'export const lazy = async () => (await Promise.resolve(__STORYBOOK_MODULE_TEST__)).expect;',
+      'export const chained = () => Promise.resolve(__STORYBOOK_MODULE_ACTIONS__).then(({ action }) => action);',
+      "export const other = () => import('./other.js');",
+    ].join('\n')
+  );
 });
 
 it('leaves code it cannot parse to the plugins that report syntax errors', async () => {

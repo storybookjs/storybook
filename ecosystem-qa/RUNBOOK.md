@@ -35,6 +35,7 @@ A filing whose milestone or label is missing stops before it files anything and 
 3. Wait for the run to end. Each repo job ends at the latest 90 minutes after its time budget, which is 90 minutes by default.
 4. Open the Step Summary of the job **Propose issues (dry run)**. It lists every issue that a filing would create or comment on, and above the list the `gh workflow run` command that files them.
 5. Run that command to file. It works until the result artifacts expire, 90 days after the run, and the summary names that day.
+   A command printed before the static sweep had a workflow of its own names `ecosystem-qa.yml`. Run it with `ecosystem-qa-static.yml` and the same flags.
 
 ## Run the plan sweep
 
@@ -44,8 +45,9 @@ A filing whose milestone or label is missing stops before it files anything and 
    The merge starts batch 1 as a dry run, creates the manual QA discussion, and the first batch creates the tracking discussion in the category `QA sweeps`.
 3. Each batch adds a comment to the tracking discussion with its numbers and the `gh workflow run` command that files it, and starts the next batch.
    Run the command of each batch to file its findings.
-4. When the chain stops, the last comment says why and prints the command that starts the next batch.
-   If the reason is a change to the harness on `next`, merge `next` into `qa/plans` first, then run that command.
+4. When the chain stops for another reason, such as the spend cap or a batch that left no result, the last comment says why and prints the command that starts the next batch.
+5. When the harness changed on `next` between two batches, the next batch shows up as a red run in the list of workflow runs, and no new comment explains it: the last comment still says that the batch is started.
+   Merge `next` into `qa/plans`, then dispatch that batch by hand as [Sweep a plan from `qa/plans`](README.md#sweep-a-plan-from-qaplans) shows, with the plan, hash, version and engines of the last comment.
 
 The spend cap of one plan is 250 dollars, or the repository variable `ECOSYSTEM_QA_CYCLE_CAP_USD`.
 The tracking discussion shows what the plan has spent so far.

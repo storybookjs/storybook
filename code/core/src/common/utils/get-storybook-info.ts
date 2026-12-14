@@ -63,25 +63,28 @@ export const findConfigFile = (prefix: string, configDir: string) => {
   return extension ? `${filePrefix}${extension}` : null;
 };
 
-export const getConfigInfo = (configDir?: string) => {
-  let storybookConfigDir = configDir ?? '.storybook';
+const getDefaultConfigDir = () => {
+  if (findConfigFile('main', '.storybook')) {
+    return '.storybook';
+  }
 
-  if (!existsSync(storybookConfigDir)) {
-    const packageJsonPaths = JsPackageManager.listAllPackageJsonPaths(storybookConfigDir);
-
-    for (const packageJsonPath of packageJsonPaths) {
-      const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
-      const storybookScript = packageJson.scripts?.storybook;
-      if (storybookScript && !configDir) {
-        const configParam = getStorybookConfiguration(storybookScript, '-c', '--config-dir');
-
-        if (configParam) {
-          storybookConfigDir = configParam;
-          break;
-        }
+  const packageJsonPaths = JsPackageManager.listAllPackageJsonPaths('.storybook');
+  for (const packageJsonPath of packageJsonPaths) {
+    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
+    const storybookScript = packageJson.scripts?.storybook;
+    if (storybookScript) {
+      const configParam = getStorybookConfiguration(storybookScript, '-c', '--config-dir');
+      if (configParam) {
+        return configParam;
       }
     }
   }
+
+  return findConfigFile('main', RN_STORYBOOK_DIR) ? RN_STORYBOOK_DIR : '.storybook';
+};
+
+export const getConfigInfo = (configDir?: string) => {
+  const storybookConfigDir = configDir ?? getDefaultConfigDir();
 
   return {
     configDir: storybookConfigDir,
@@ -91,15 +94,8 @@ export const getConfigInfo = (configDir?: string) => {
   };
 };
 
-const getDefaultConfigDir = () => {
-  if (!findConfigFile('main', '.storybook') && findConfigFile('main', RN_STORYBOOK_DIR)) {
-    return RN_STORYBOOK_DIR;
-  }
-  return '.storybook';
-};
-
 export const getStorybookInfo = async (
-  configDir = getDefaultConfigDir(),
+  configDir?: string,
   cwd?: string,
   { skipCache }: { skipCache?: boolean } = {}
 ): Promise<CoreCommon_StorybookInfo> => {
@@ -117,7 +113,7 @@ export const getStorybookInfo = async (
 
   const frameworkPackage = getFrameworkPackageName(mainConfig, configInfo.configDir);
   const addons = getAddonNames(mainConfig);
-  const versionSpecifier = getStorybookVersionSpecifier(configDir);
+  const versionSpecifier = getStorybookVersionSpecifier(configInfo.configDir);
 
   const base = {
     ...configInfo,

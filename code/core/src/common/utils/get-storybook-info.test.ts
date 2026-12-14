@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { fs, vol } from 'memfs';
 import { SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
 import { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
-import { findConfigFile, getStorybookInfo } from './get-storybook-info.ts';
+import { findConfigFile, getConfigInfo, getStorybookInfo } from './get-storybook-info.ts';
 import { loadMainConfig } from './load-main-config.ts';
 
 vi.mock('node:fs', { spy: true });
@@ -18,7 +18,7 @@ const configDir = join('/project', '.storybook');
 
 beforeEach(() => {
   vol.reset();
-  vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
+  vi.mocked(existsSync).mockImplementation((path) => fs.existsSync(resolve(String(path))));
 });
 
 describe('findConfigFile', () => {
@@ -39,7 +39,7 @@ describe('getStorybookInfo config directory', () => {
   beforeEach(() => {
     vi.spyOn(JsPackageManager, 'listAllPackageJsonPaths').mockReturnValue([]);
     vi.mocked(loadMainConfig).mockResolvedValue({ stories: [] });
-    vol.fromJSON({ '.rnstorybook/main.ts': '' });
+    vol.fromJSON({ '.rnstorybook/main.ts': '' }, process.cwd());
   });
 
   it('finds the on-device config in a React Native project', async () => {
@@ -49,14 +49,32 @@ describe('getStorybookInfo config directory', () => {
     expect(info.renderer).toBe(SupportedRenderer.REACT_NATIVE);
   });
 
+  it('finds the on-device config for direct callers of getConfigInfo', () => {
+    expect(getConfigInfo().configDir).toBe('.rnstorybook');
+  });
+
+  it('defaults to .storybook when neither directory has a main file', () => {
+    vol.reset();
+
+    expect(getConfigInfo().configDir).toBe('.storybook');
+  });
+
+  it('prefers the config directory in the storybook script over the on-device config', async () => {
+    const packageJson = JSON.stringify({ scripts: { storybook: 'storybook dev -c ./custom' } });
+    vi.mocked(JsPackageManager.listAllPackageJsonPaths).mockReturnValueOnce(['package.json']);
+    vi.mocked(readFileSync).mockReturnValueOnce(packageJson);
+
+    expect((await getStorybookInfo()).configDir).toBe('./custom');
+  });
+
   it('ignores a web directory with only settings', async () => {
-    vol.fromJSON({ '.storybook/settings.json': '{}' });
+    vol.fromJSON({ '.storybook/settings.json': '{}' }, process.cwd());
 
     expect((await getStorybookInfo()).configDir).toBe('.rnstorybook');
   });
 
   it('prefers the web config when both are present', async () => {
-    vol.fromJSON({ '.storybook/main.js': '' });
+    vol.fromJSON({ '.storybook/main.js': '' }, process.cwd());
 
     expect((await getStorybookInfo()).configDir).toBe('.storybook');
   });

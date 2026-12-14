@@ -65,7 +65,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   if (frameworkName) {
     corePresets.push(join(frameworkName, 'preset'));
   } else {
-    logger.warn(`you have not specified a framework in your ${options.configDir}/main.js`);
+    logger.warn(`you have not specified a framework in your main config in ${options.configDir}`);
   }
 
   const commonPreset = join(

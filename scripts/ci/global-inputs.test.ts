@@ -1,6 +1,8 @@
+import rootPackage from '../../package.json' with { type: 'json' };
+
 import { describe, expect, it } from 'vitest';
 
-import { isGlobalInput, isTestFixture } from './global-inputs.ts';
+import { getWorkspaceManifestDir, isGlobalInput, isTestFixture } from './global-inputs.ts';
 
 describe('isGlobalInput', () => {
   it.each([
@@ -31,8 +33,29 @@ describe('isGlobalInput', () => {
     'code/builders/builder-vite/src/vite-config.ts',
     'code/core/src/cli/vitest-config.ts',
     'code/lib/cli-storybook/src/automigrate/fixes/vitest-setup-file.ts',
+    'code/frameworks/angular-vite/package.json',
   ])('does not treat %s as a global input', (file) => {
     expect(isGlobalInput(file)).toBe(false);
+  });
+});
+
+describe('getWorkspaceManifestDir', () => {
+  it.each(rootPackage.workspaces.packages.filter((glob) => glob.endsWith('/*')))(
+    'scopes the manifest of a %s package to its directory',
+    (glob) => {
+      const dir = glob.replace('*', 'some-package');
+      expect(getWorkspaceManifestDir(`${dir}/package.json`)).toBe(dir);
+    }
+  );
+
+  it.each([
+    'package.json',
+    'code/package.json',
+    'code/core/package.json',
+    'scripts/package.json',
+    'code/core/src/common/js-package-manager/fixtures/pnpm-workspace/package.json',
+  ])('does not scope %s', (file) => {
+    expect(getWorkspaceManifestDir(file)).toBeUndefined();
   });
 });
 

@@ -8,7 +8,7 @@ import {
   docgenServerTemplates,
   type TemplateKey,
 } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
-import { isGlobalInput, isTestFixture } from './global-inputs.ts';
+import { getWorkspaceManifestDir, isGlobalInput, isTestFixture } from './global-inputs.ts';
 import {
   agentTooling,
   build_linux,
@@ -252,16 +252,55 @@ const selectWindowsJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
     ? [
         runsFullUnitSuite(changedFiles)
           ? testUnit_windows
-          : defineAffectedUnitTests_windows(changedFiles),
+          : defineAffectedUnitTests_windows(toRelatedFiles(changedFiles)),
       ]
     : [];
 
+const git = (args: string[]) =>
+  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+const lines = (output: string) => output.split('\n').filter(Boolean);
+
+const TEST_FILE = /\.(test|spec)(-d)?\.[cm]?[jt]sx?$/;
+
+// Vitest's default `forceRerunTriggers` reruns every test when a `package.json` is among the
+// related files, so a workspace manifest stands for the tests of its package instead.
+const toRelatedFiles = (changedFiles: readonly string[]) => [
+  ...new Set(
+    changedFiles.flatMap((file) => {
+      const dir = getWorkspaceManifestDir(file);
+      return dir
+        ? lines(git(['ls-files', '--', dir])).filter((path) => TEST_FILE.test(path))
+        : file;
+    })
+  ),
+];
+
+const externalLockfileEntries = (lockfile: string) =>
+  new Set(
+    lockfile.split('\n\n').filter((entry) => !/^ {2}resolution: ".+@workspace:/m.test(entry))
+  );
+
+/** Whether two `yarn.lock` versions differ only in the entries Yarn writes for workspaces. */
+export const changesOnlyWorkspaceEntries = (before: string, after: string) => {
+  const [base, head] = [externalLockfileEntries(before), externalLockfileEntries(after)];
+  return base.size === head.size && [...base].every((entry) => head.has(entry));
+};
+
+/**
+ * List the files changed since the merge base with `baseRef`. A `yarn.lock` change is left out when
+ * it only restates workspace manifests, which the list holds on their own.
+ */
 export function getChangedFiles(baseRef: string): string[] {
-  return execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--'], {
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter(Boolean);
+  const changedFiles = lines(git(['diff', '--name-only', `${baseRef}...HEAD`, '--']));
+  if (!changedFiles.includes('yarn.lock')) {
+    return changedFiles;
+  }
+  const mergeBase = git(['merge-base', baseRef, 'HEAD']).trim();
+  const lockfileAt = (ref: string) => git(['show', `${ref}:yarn.lock`]);
+  return changesOnlyWorkspaceEntries(lockfileAt(mergeBase), lockfileAt('HEAD'))
+    ? changedFiles.filter((file) => file !== 'yarn.lock')
+    : changedFiles;
 }
 
 /** Select the jobs a diff can affect. */
@@ -277,7 +316,9 @@ export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
   return [
     build_linux,
     defineAffectedCheck(changedFiles),
-    runsFullUnitSuite(changedFiles) ? testsUnit_linux : defineAffectedUnitTests(changedFiles),
+    runsFullUnitSuite(changedFiles)
+      ? testsUnit_linux
+      : defineAffectedUnitTests(toRelatedFiles(changedFiles)),
     ...selectWindowsJobs(changedFiles),
     defineAffectedLintAndFormat(changedFiles),
     // The internal Storybook loads stories from across `code`, and TurboSnap snapshots only those the diff affects.

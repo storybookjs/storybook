@@ -17,6 +17,7 @@ import { getCheckedWorkspaces } from '../tasks/check.ts';
 import {
   FOCUS_TEMPLATES,
   PATH_TRIGGERED_JOBS,
+  changesOnlyWorkspaceEntries,
   getFocusJobs,
   selectChromaticSiblings,
   selectDocgenBaselineSandboxes,
@@ -261,6 +262,62 @@ describe('getFocusJobs', () => {
         ]),
       });
     }
+  });
+});
+
+describe('workspace manifest changes', () => {
+  const changedFiles = [
+    'code/frameworks/angular-vite/package.json',
+    'code/frameworks/angular-vite/src/preset.ts',
+  ];
+  const jobIdsOf = (files: string[]) => getFocusJobs(files).map(({ id }) => id);
+  const relatedFiles = (id: string) => {
+    const { steps } = getFocusJobs(changedFiles)
+      .find((job) => job.id === id)!
+      .implementation('focus') as {
+      steps: { run?: { environment?: { CHANGED_FILES?: string } } }[];
+    };
+    return steps
+      .find((step) => step.run?.environment?.CHANGED_FILES)!
+      .run!.environment!.CHANGED_FILES!.split('\n');
+  };
+
+  it.each(['tests--linux--affected', 'tests--windows--affected'])(
+    'runs the tests of the changed package in %s, not the full suite',
+    (id) => {
+      const files = relatedFiles(id);
+
+      expect(jobIdsOf(changedFiles)).not.toContain('tests--linux');
+      expect(files).toContain('code/frameworks/angular-vite/src/preset.ts');
+      expect(files).toContain('code/frameworks/angular-vite/src/preset.test.ts');
+      expect(files).not.toContain('code/frameworks/angular-vite/package.json');
+      expect(files.every((file) => file.startsWith('code/frameworks/angular-vite/'))).toBe(true);
+    }
+  );
+
+  it('still runs the full suite for the core manifest', () => {
+    expect(jobIdsOf(['code/core/package.json'])).toContain('tests--linux');
+  });
+});
+
+describe('changesOnlyWorkspaceEntries', () => {
+  const lockfile = (workspaceDeps: string, magicString: string) =>
+    [
+      '__metadata:\n  version: 10\n  cacheKey: 10c0',
+      `"@storybook/angular-vite@workspace:code/frameworks/angular-vite":\n  version: 0.0.0-use.local\n  resolution: "@storybook/angular-vite@workspace:code/frameworks/angular-vite"\n  dependencies:\n${workspaceDeps}`,
+      `"magic-string@npm:^1.1.0":\n  version: ${magicString}\n  resolution: "magic-string@npm:${magicString}"`,
+    ].join('\n\n');
+  const base = lockfile('    telejson: "npm:9.0.0"', '1.1.0');
+
+  it('holds when only a workspace entry lists a new dependency', () => {
+    const head = lockfile('    magic-string: "npm:^1.1.0"\n    telejson: "npm:9.0.0"', '1.1.0');
+    expect(changesOnlyWorkspaceEntries(base, head)).toBe(true);
+  });
+
+  it('fails when a package resolves to another version', () => {
+    expect(changesOnlyWorkspaceEntries(base, lockfile('    telejson: "npm:9.0.0"', '1.2.0'))).toBe(
+      false
+    );
   });
 });
 

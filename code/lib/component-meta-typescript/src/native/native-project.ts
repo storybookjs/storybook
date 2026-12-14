@@ -13,18 +13,18 @@ import { dirname } from 'pathe';
 import type ts from 'typescript';
 import type {
   API,
-  CreateProgramOptions,
+  CreateSnapshotParams,
   ModuleResolver,
   Project,
   RawCompilerOptions,
   Snapshot,
-  SyntheticProjectId,
 } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
 import { type ComparedFiles, refreshImports } from '../import-closure.ts';
 import { NativeFacades } from './native-facades.ts';
 import type { NativeDocgenTypeScript } from './native-typescript.ts';
+import { type ProgramSource, SyntheticProgramSource } from './program-source.ts';
 
 export interface NativeCommandLine extends ProjectCommandLine {
   options: RawCompilerOptions;
@@ -32,7 +32,7 @@ export interface NativeCommandLine extends ProjectCommandLine {
 
 export abstract class NativeProject implements ComponentMetaProjectBase {
   private snapshot: Snapshot;
-  private project: Project<SyntheticProjectId>;
+  private project: Project;
   private rootFiles: Set<string>;
   private moduleResolver?: ModuleResolver;
   private facades?: NativeFacades;
@@ -46,18 +46,17 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     protected readonly typescript: NativeDocgenTypeScript,
     private commandLine: NativeCommandLine,
     readonly configFileName: string | undefined,
-    private readonly getCommandLineFn?: () => NativeCommandLine
+    private readonly getCommandLineFn?: () => NativeCommandLine,
+    private readonly programSource: ProgramSource = new SyntheticProgramSource()
   ) {
     this.rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
-    this.snapshot = api.createSnapshot({
-      createPrograms: [this.programParams(this.rootFiles, commandLine)],
-    });
-    const program = this.snapshot.operation.createdPrograms?.[0];
-    if (!program) {
+    this.snapshot = programSource.open(api, this.rootFiles, commandLine);
+    const project = programSource.find(this.snapshot);
+    if (!project) {
       this.snapshot.dispose();
       throw new Error(`TypeScript created no program for ${configFileName ?? 'inferred files'}`);
     }
-    this.project = program.getProject();
+    this.project = project;
   }
 
   getCommandLine(): NativeCommandLine {
@@ -76,6 +75,15 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     return this.project.program.getSourceFile(fileName) as ts.SourceFile | undefined;
   }
 
+  /** The content mapper that turned `fileName` into TypeScript, if one did. */
+  getContentMapper(fileName: string): string | undefined {
+    return this.project.program.getSourceFile(fileName)?.contentMapper;
+  }
+
+  getSyntacticDiagnostics(fileName: string): string[] {
+    return this.project.program.getSyntacticDiagnostics(fileName).map(({ text }) => text);
+  }
+
   ensureFiles(fileNames: string[]): void {
     const missing = fileNames.filter(
       (fileName) => !this.rootFiles.has(fileName) && !this.hasSourceFile(fileName)
@@ -85,9 +93,9 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     }
     const rootFiles = new Set([...this.rootFiles, ...missing]);
     this.replaceSnapshot(
-      this.snapshot.update({
-        reconfigurePrograms: [this.reconfigureParams(rootFiles, this.commandLine)],
-      })
+      this.snapshot.update(
+        this.programSource.retarget(rootFiles, this.commandLine, { ensurePrograms: true })
+      )
     );
     this.rootFiles = rootFiles;
   }
@@ -204,14 +212,14 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
 
     const reachesProgram = known || rootsChanged || created.length > 0;
     if (reachesProgram) {
+      const changes: CreateSnapshotParams = {
+        fileNotifications: { changed, created, deleted },
+        ensurePrograms: true,
+      };
       this.replaceSnapshot(
-        this.snapshot.update({
-          fileNotifications: { changed, created, deleted },
-          reconfigurePrograms: rootsChanged
-            ? [this.reconfigureParams(rootFiles, commandLine)]
-            : undefined,
-          ensurePrograms: true,
-        })
+        this.snapshot.update(
+          rootsChanged ? this.programSource.retarget(rootFiles, commandLine, changes) : changes
+        )
       );
       for (const fileName of [...changed, ...created]) {
         this.fileMtimes.set(fileName, modifiedTime(fileName));
@@ -229,24 +237,13 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     return reachesProgram;
   }
 
-  private programParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {
-    const options: CreateProgramOptions = {
-      projectReferences: commandLine.projectReferences?.map(({ path }) => ({ path })),
-    };
-    return { rootFiles: [...rootFiles], compilerOptions: commandLine.options, options };
-  }
-
-  private reconfigureParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {
-    return { id: this.project.id, ...this.programParams(rootFiles, commandLine) };
-  }
-
   private getModuleResolver(): ModuleResolver {
     this.moduleResolver ??= this.api.createModuleResolver(this.commandLine.options);
     return this.moduleResolver;
   }
 
   private replaceSnapshot(next: Snapshot): void {
-    const project = next.getProgram(this.project.id)?.getProject();
+    const project = this.programSource.find(next);
     if (!project) {
       next.dispose();
       throw new Error(

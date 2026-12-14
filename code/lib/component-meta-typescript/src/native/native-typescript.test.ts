@@ -23,6 +23,7 @@ const MEMBERS = [
   'getJSDocStart',
   'getJSDocTagCommentStart',
   'getJSDocTags',
+  'getJSDocTypeTag',
   'getLineAndCharacterOfPosition',
   'getModifiers',
   'getSeeTagReference',
@@ -32,10 +33,11 @@ const MEMBERS = [
 ] as const;
 
 const ENUMS = {
+  IndexKind: ['Number'],
   JsxEmit: ['ReactJSX'],
   ModuleKind: ['ESNext'],
   ModuleResolutionKind: ['Bundler'],
-  ObjectFlags: ['Reference'],
+  ObjectFlags: ['Mapped', 'Reference'],
   ScriptTarget: ['Latest'],
   SymbolFlags: ['Alias', 'All', 'EnumMember', 'Optional', 'Property'],
   SyntaxKind: [
@@ -65,16 +67,21 @@ const ENUMS = {
   ],
   TypeFlags: [
     'Any',
+    'Boolean',
     'BooleanLiteral',
+    'ESSymbol',
     'EnumLiteral',
     'Never',
     'Null',
+    'Number',
     'NumberLiteral',
     'Object',
+    'String',
     'StringLiteral',
     'TypeParameter',
     'Undefined',
     'Unknown',
+    'Void',
   ],
   TypeFormatFlags: ['InTypeAlias', 'NoTruncation'],
 } as const;

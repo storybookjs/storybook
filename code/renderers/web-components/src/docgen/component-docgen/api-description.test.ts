@@ -94,7 +94,7 @@ describe('buildApiDescription', () => {
       "## Attributes
 
       \`\`\`
-      export interface ToolkitShapeAttributes {
+      export type ToolkitShapeAttributes = {
         /** The current size. */
         size?: 'small' | 'medium' | 'large' = 'medium';
         /**
@@ -110,7 +110,7 @@ describe('buildApiDescription', () => {
       ## Properties
 
       \`\`\`
-      export interface ToolkitShapeProperties {
+      export type ToolkitShapeProperties = {
         /** The current version. */
         readonly version: string = '1.0.0';
         /** Whether the control is pressed. */
@@ -121,7 +121,7 @@ describe('buildApiDescription', () => {
       ## Events
 
       \`\`\`
-      export interface ToolkitShapeEvents {
+      export type ToolkitShapeEvents = {
         /** Fired when the size changes. */
         'toolkit-resize': CustomEvent<{ size: 'small' | 'medium' | 'large' }>;
         /** Fired on click. */
@@ -132,7 +132,7 @@ describe('buildApiDescription', () => {
       ## Methods
 
       \`\`\`
-      export interface ToolkitShapeMethods {
+      export type ToolkitShapeMethods = {
         /** Focuses an item. */
         focusItem(index: number, options?: { smooth: boolean }): boolean;
       }
@@ -183,7 +183,7 @@ describe('buildApiDescription', () => {
       "## Properties
 
       \`\`\`
-      export interface XOptionsProperties {
+      export type XOptionsProperties = {
         options?: Options = { a: 1, };
         label?: string = 'A  B';
       }
@@ -206,7 +206,7 @@ describe('buildApiDescription', () => {
       "## Attributes
 
       \`\`\`
-      export interface XToggleAttributes {
+      export type XToggleAttributes = {
         disabled?: boolean;
         label?: string;
       }
@@ -245,7 +245,7 @@ describe('buildApiDescription', () => {
       "## Attributes
 
       \`\`\`
-      export interface XHiddenAttributes {
+      export type XHiddenAttributes = {
         visible?: string;
       }
       \`\`\`
@@ -253,7 +253,7 @@ describe('buildApiDescription', () => {
       ## Properties
 
       \`\`\`
-      export interface XHiddenProperties {
+      export type XHiddenProperties = {
         publicValue?: number;
       }
       \`\`\`
@@ -261,7 +261,7 @@ describe('buildApiDescription', () => {
       ## Methods
 
       \`\`\`
-      export interface XHiddenMethods {
+      export type XHiddenMethods = {
         run(): void;
       }
       \`\`\`"
@@ -284,7 +284,7 @@ describe('buildApiDescription', () => {
       "## Attributes
 
       \`\`\`
-      export interface WNamesAttributes {
+      export type WNamesAttributes = {
         value?: string; // property: defaultValue
       }
       \`\`\`
@@ -292,7 +292,7 @@ describe('buildApiDescription', () => {
       ## Properties
 
       \`\`\`
-      export interface WNamesProperties {
+      export type WNamesProperties = {
         value?: string;
       }
       \`\`\`"

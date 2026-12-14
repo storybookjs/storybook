@@ -38,7 +38,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ButtonComponentInputs {
+      export type ButtonComponentInputs = {
         /**
          * Text on the button.
          *
@@ -52,7 +52,7 @@ describe('buildApiDescription', () => {
       ## Outputs
 
       \`\`\`
-      export interface ButtonComponentOutputs {
+      export type ButtonComponentOutputs = {
         /** Fires on every click. */
         clicked: EventEmitter<Event>;
       }
@@ -84,7 +84,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ColorPickerComponentInputs {
+      export type ColorPickerComponentInputs = {
         /**
          * The currently selected colour
          *
@@ -97,7 +97,7 @@ describe('buildApiDescription', () => {
       ## Outputs
 
       \`\`\`
-      export interface ColorPickerComponentOutputs {
+      export type ColorPickerComponentOutputs = {
         colorChange: (e: string) => void;
       }
       \`\`\`"
@@ -174,7 +174,7 @@ describe('buildApiDescription', () => {
       'My Button.Component'
     );
 
-    expect(result).toContain('export interface MyButtonComponentInputs {');
+    expect(result).toContain('export type MyButtonComponentInputs = {');
   });
 
   it('indents a multi-line description inside the doc comment', () => {
@@ -194,7 +194,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ButtonComponentInputs {
+      export type ButtonComponentInputs = {
         /**
          * Text on the button.
          *
@@ -225,7 +225,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ButtonComponentInputs {
+      export type ButtonComponentInputs = {
         /** @default 42 */
         size?: number;
       }
@@ -252,7 +252,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ButtonComponentInputs {
+      export type ButtonComponentInputs = {
         /** @default '' */
         label?: string;
       }
@@ -299,7 +299,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface TreeComponentInputs {
+      export type TreeComponentInputs = {
         /**
          * @default {
          *   depth: 1,
@@ -332,7 +332,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ClrProgressBarInputs {
+      export type ClrProgressBarInputs = {
         /**
          * Displays the danger flash.
          *
@@ -365,7 +365,7 @@ describe('buildApiDescription', () => {
       "## Inputs
 
       \`\`\`
-      export interface ButtonComponentInputs {
+      export type ButtonComponentInputs = {
         /** @deprecated */
         legacy: boolean;
       }

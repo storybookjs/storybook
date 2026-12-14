@@ -324,7 +324,7 @@ test.describe('addon-mcp', () => {
       const text: string = response.result.content[0].text;
 
       expect(text).toContain('## Inputs');
-      expect(text).toContain('export interface ColorPickerComponentInputs {');
+      expect(text).toContain('export type ColorPickerComponentInputs = {');
       expect(text).toContain('// two-way: [(color)]');
       expect(text).toContain('## Outputs');
       const outputs = text.slice(text.indexOf('## Outputs')).split('\n## ')[0];
@@ -394,7 +394,7 @@ test.describe('addon-mcp', () => {
       expect(listing).toContain(COLOR_PICKER_ID);
 
       expect(documentation).toContain('## Inputs');
-      expect(documentation).toContain('export interface ColorPickerComponentInputs {');
+      expect(documentation).toContain('export type ColorPickerComponentInputs = {');
       expect(documentation).toContain('// two-way: [(color)]');
       expect(documentation).toContain('## Outputs');
       expect(documentation).toContain('colorChange');

@@ -79,7 +79,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export interface ButtonProps {
+      export type ButtonProps = {
         /**
          * Text on the button.
          *
@@ -93,7 +93,7 @@ describe('buildApiDescription', () => {
       ## Events
 
       \`\`\`
-      export interface ButtonEvents {
+      export type ButtonEvents = {
         /** Fires on submit. */
         submit: [payload: SubmitPayload];
       }
@@ -104,7 +104,7 @@ describe('buildApiDescription', () => {
       Each slot is typed with the props it passes to its content.
 
       \`\`\`
-      export interface ButtonSlots {
+      export type ButtonSlots = {
         default: { label: string; };
       }
       \`\`\`
@@ -114,7 +114,7 @@ describe('buildApiDescription', () => {
       Available on the component instance through a template ref.
 
       \`\`\`
-      export interface ButtonExposed {
+      export type ButtonExposed = {
         /** Focuses the input. */
         focus: () => void;
       }
@@ -154,7 +154,7 @@ describe('buildApiDescription', () => {
       Two-way bindings. Bind each one with the \`v-model\` syntax shown next to it — do not pass the prop and listen to its \`update:\` event separately.
 
       \`\`\`
-      export interface ColorPickerModels {
+      export type ColorPickerModels = {
         /** New color value. */
         modelValue?: string; // v-model="..."
         /** Opacity of the color. */
@@ -165,7 +165,7 @@ describe('buildApiDescription', () => {
       ## Props
 
       \`\`\`
-      export interface ColorPickerProps {
+      export type ColorPickerProps = {
         palette: string[];
       }
       \`\`\`
@@ -173,7 +173,7 @@ describe('buildApiDescription', () => {
       ## Events
 
       \`\`\`
-      export interface ColorPickerEvents {
+      export type ColorPickerEvents = {
         /** New color value. */
         "update:modelValue": [value: string];
         "update:alpha": [value: number];
@@ -194,7 +194,7 @@ describe('buildApiDescription', () => {
       "## Events
 
       \`\`\`
-      export interface ButtonEvents {
+      export type ButtonEvents = {
         "update:query": [value: string];
       }
       \`\`\`"
@@ -219,7 +219,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export interface ButtonProps {
+      export type ButtonProps = {
         /**
          * Size of the button.
          *
@@ -253,7 +253,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export interface ButtonProps {
+      export type ButtonProps = {
         /**
          * Placeholder shown while empty.
          *
@@ -282,7 +282,7 @@ describe('buildApiDescription', () => {
       "## Events
 
       \`\`\`
-      export interface ButtonEvents {
+      export type ButtonEvents = {
         /**
          * Validates the form.
          * Submits it when valid.
@@ -306,7 +306,7 @@ describe('buildApiDescription', () => {
       Each slot is typed with the props it passes to its content.
 
       \`\`\`
-      export interface ButtonSlots {
+      export type ButtonSlots = {
         "icon-left": {};
       }
       \`\`\`"

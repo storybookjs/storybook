@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export interface LitUnionJsdocAttributes {
+export type LitUnionJsdocAttributes = {
   /** Visual variant. */
   variant?: 'primary' | 'secondary' | 'ghost' = 'primary';
   /**

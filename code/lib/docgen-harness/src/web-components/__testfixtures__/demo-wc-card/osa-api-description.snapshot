@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export interface DemoWcCardAttributes {
+export type DemoWcCardAttributes = {
   /** Indicates that the back of the card is shown */
   'back-side'?: boolean = false; // property: backSide
   /** Header message */
@@ -14,7 +14,7 @@ export interface DemoWcCardAttributes {
 ## Events
 
 ```
-export interface DemoWcCardEvents {
+export type DemoWcCardEvents = {
   /** Fires whenever it switches between front/back */
   'side-changed': CustomEvent;
 }
@@ -23,7 +23,7 @@ export interface DemoWcCardEvents {
 ## Methods
 
 ```
-export interface DemoWcCardMethods {
+export type DemoWcCardMethods = {
   toggle(): void;
 }
 ```

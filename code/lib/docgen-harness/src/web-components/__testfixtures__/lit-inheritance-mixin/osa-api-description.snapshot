@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export interface LitInheritanceMixinAttributes {
+export type LitInheritanceMixinAttributes = {
   /** Count declared by the final class. */
   count?: number = 1;
   /** Label inherited from the base class. */

@@ -1,7 +1,7 @@
 ## Attributes
 
 ```
-export interface VanillaBasicAttributes {
+export type VanillaBasicAttributes = {
   label?: string;
   count?: string;
   disabled?: string;

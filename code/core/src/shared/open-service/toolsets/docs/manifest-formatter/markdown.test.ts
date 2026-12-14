@@ -1434,7 +1434,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       '## Inputs',
       '',
       '```',
-      'export interface ColorPickerComponentInputs {',
+      'export type ColorPickerComponentInputs = {',
       '  /**',
       '   * The currently selected colour',
       '   *',
@@ -1447,7 +1447,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       '## Outputs',
       '',
       '```',
-      'export interface ColorPickerComponentOutputs {',
+      'export type ColorPickerComponentOutputs = {',
       '  colorChange: (e: string) => void;',
       '}',
       '```',
@@ -1469,7 +1469,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Inputs
 
         \`\`\`
-        export interface ColorPickerComponentInputs {
+        export type ColorPickerComponentInputs = {
           /**
            * The currently selected colour
            *
@@ -1482,7 +1482,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Outputs
 
         \`\`\`
-        export interface ColorPickerComponentOutputs {
+        export type ColorPickerComponentOutputs = {
           colorChange: (e: string) => void;
         }
         \`\`\`"
@@ -1566,7 +1566,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         #### Inputs
 
         \`\`\`
-        export interface ColorPickerComponentInputs {
+        export type ColorPickerComponentInputs = {
           /**
            * The currently selected colour
            *
@@ -1579,7 +1579,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         #### Outputs
 
         \`\`\`
-        export interface ColorPickerComponentOutputs {
+        export type ColorPickerComponentOutputs = {
           colorChange: (e: string) => void;
         }
         \`\`\`"

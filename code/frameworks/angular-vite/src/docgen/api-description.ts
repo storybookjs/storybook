@@ -95,7 +95,7 @@ const section = (heading: string, typeName: string, lines: string[]): string[] =
   `## ${heading}`,
   '',
   '```',
-  `export interface ${typeName} {`,
+  `export type ${typeName} = {`,
   ...lines,
   '}',
   '```',

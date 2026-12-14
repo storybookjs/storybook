@@ -89,7 +89,7 @@ describe('buildDocgenPayload', () => {
         "apiDescription": "## Attributes
 
       \`\`\`
-      export interface XCardAttributes {
+      export type XCardAttributes = {
         /** Label. */
         label?: string;
       }

@@ -1,9 +1,14 @@
+import { totalmem } from 'node:os';
+import { type HeapInfo, getHeapStatistics } from 'node:v8';
+import type { WorkerOptions } from 'node:worker_threads';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocgenProviderDescriptor } from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 interface FakeWorker {
+  options: WorkerOptions | undefined;
   posted: DocgenWorkerRequest[];
   postMessage: ReturnType<typeof vi.fn>;
   terminate: ReturnType<typeof vi.fn>;
@@ -21,7 +26,10 @@ vi.mock('node:worker_threads', async () => {
 
   class FakeWorkerImpl extends NodeEventEmitter {
     posted: DocgenWorkerRequest[] = [];
-    constructor(_scriptPath: string) {
+    constructor(
+      _scriptPath: string,
+      public options?: WorkerOptions
+    ) {
       super();
       fakeWorkers.push(this as unknown as FakeWorker);
     }
@@ -47,6 +55,21 @@ vi.mock('../../../../utils/module.ts', () => ({
 }));
 
 vi.mock('storybook/internal/node-logger', { spy: true });
+vi.mock('node:os', { spy: true });
+vi.mock('node:v8', { spy: true });
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+// What `process.constrainedMemory()` returns on Linux when no container limit is set.
+const NO_CONTAINER_LIMIT = 2 ** 64 - 1;
+
+function setMemory(memory: { machine: number; container: number; processHeapLimitMb: number }) {
+  vi.mocked(totalmem).mockReturnValue(memory.machine);
+  vi.spyOn(process, 'constrainedMemory').mockReturnValue(memory.container);
+  vi.mocked(getHeapStatistics).mockReturnValue({
+    heap_size_limit: memory.processHeapLimitMb * MB,
+  } as HeapInfo);
+}
 
 const loadModule = async () => import('./docgen-worker-client.ts');
 
@@ -63,10 +86,11 @@ function ackInit(worker: FakeWorker, error?: { name: string; message: string }) 
 
 beforeEach(() => {
   fakeWorkers.length = 0;
+  setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4192 });
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
   fakeWorkers.length = 0;
 });
 
@@ -262,5 +286,61 @@ describe('DocgenWorkerClient.extract', () => {
       payload: { id: 'y', name: 'Y', path: './y.stories.ts', jsDocTags: {} },
     } satisfies DocgenWorkerResponse);
     await expect(second).resolves.toMatchObject({ id: 'y' });
+  });
+});
+
+describe('docgen worker heap limit', () => {
+  async function spawnWorker() {
+    const { createDocgenWorkerClient } = await loadModule();
+    void createDocgenWorkerClient(DESCRIPTORS)!.extract({ id: 'x' } as any);
+    return fakeWorkers[0];
+  }
+
+  it('gives the worker half of the machine memory', async () => {
+    setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+  });
+
+  it('gives the worker half of the machine memory when the platform reports no limit', async () => {
+    setMemory({ machine: 12 * GB, container: 0, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+  });
+
+  it('caps the limit at 8 GB on a large machine', async () => {
+    setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4192 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 8192 } });
+  });
+
+  it("takes half of a container's limit, not of the machine", async () => {
+    setMemory({ machine: 64 * GB, container: 8 * GB, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 4096 } });
+  });
+
+  it("keeps the inherited limit when half of a container's limit is not higher", async () => {
+    setMemory({ machine: 64 * GB, container: 4 * GB, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toBeUndefined();
+  });
+
+  it('keeps the inherited limit when the process already has a higher one', async () => {
+    setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 12_288 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toBeUndefined();
   });
 });

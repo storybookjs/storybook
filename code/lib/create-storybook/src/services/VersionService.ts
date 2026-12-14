@@ -1,8 +1,7 @@
-import type { JsPackageManager } from 'storybook/internal/common';
+import type { JsPackageManager, getProcessAncestry } from 'storybook/internal/common';
 import { versions } from 'storybook/internal/common';
 
-import type { getProcessAncestry } from 'process-ancestry';
-import { isLess, isPrerelease } from 'verkit';
+import { isLessThan as lt, isPrerelease as prerelease } from 'verkit';
 
 /** Service for handling version-related operations during Storybook initialization */
 export class VersionService {
@@ -16,20 +15,14 @@ export class VersionService {
     return packageManager.latestVersion('storybook');
   }
 
-  /**
-   * Extract Storybook version from process ancestry Looks for version specifiers in command history
-   * like: create-storybook@1.0.0 or storybook@1.0.0
-   */
-  getStorybookVersionFromAncestry(
-    ancestry: ReturnType<typeof getProcessAncestry>
-  ): string | undefined {
-    for (const ancestor of ancestry.toReversed()) {
-      const match = ancestor.command?.match(/\s(?:create-storybook|storybook)@([^\s]+)/);
-      if (match) {
-        return match[1];
-      }
-    }
-    return undefined;
+  /** Check if the current version is a prerelease version */
+  isPrerelease(version: string): boolean {
+    return !!prerelease(version);
+  }
+
+  /** Check if the current version is outdated compared to the latest version */
+  isOutdated(currentVersion: string, latestVersion: string): boolean {
+    return lt(currentVersion, latestVersion);
   }
 
   /**
@@ -71,10 +64,10 @@ export class VersionService {
   }> {
     const currentVersion = this.getCurrentVersion();
     const latestVersion = await this.getLatestVersion(packageManager);
-    const isPrereleaseVersion = isPrerelease(currentVersion);
+    const isPrereleaseVersion = this.isPrerelease(currentVersion);
     const isOutdatedVersion =
       latestVersion && !isPrereleaseVersion
-        ? isLess(currentVersion, latestVersion)
+        ? this.isOutdated(currentVersion, latestVersion)
         : false;
 
     return {

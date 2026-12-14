@@ -3,8 +3,9 @@ import { readConfig } from 'storybook/internal/csf-tools';
 import { logger as nodeLogger, prompt } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import { relative } from 'pathe';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
-import { isValid } from 'verkit';
 
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
 import { postinstallAddon } from './postinstallAddon.ts';
@@ -171,7 +172,9 @@ export async function add(
   );
 
   if (shouldAddToMain) {
-    logger.log(`Adding '${addon}' to the "addons" field in ${mainConfigPath}`);
+    logger.log(
+      `Adding '${addon}' to the "addons" field in ${relative(process.cwd(), mainConfigPath)}`
+    );
 
     await setupAddonInConfig({
       addonName,
@@ -193,5 +196,5 @@ export async function add(
   }
 }
 function isValidVersion(version: string) {
-  return isValid(version) || version.match(/^\d+$/);
+  return verkit.normalize(version) || version.match(/^\d+$/);
 }

@@ -2,29 +2,17 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 import { join } from 'path';
 
-import type { SemVer } from 'verkit';
-import {
-  findMinimumForRange,
-  isGreaterOrEqual,
-  isPrerelease,
-  tryParse,
-  tryParseRange,
-} from 'verkit';
+import * as verkit from 'verkit';
 
 import { BEFORE_SANDBOX_NPM_MIN_VERSION, ROOT_DIRECTORY } from '../../utils/constants.ts';
 
 export { BEFORE_SANDBOX_NPM_MIN_VERSION };
 import { runCommand } from '../generate.ts';
 
-export {
-  LOCALLY_PUBLISHED_PACKAGE_PATTERNS,
-  preapproveLocallyPublishedPackages,
-} from '../../utils/preapprove-local-packages.ts';
+export { preapproveLocallyPublishedPackages } from '../../utils/preapprove-local-packages.ts';
 
 interface SetupYarnOptions {
   cwd: string;
-  // TODO: Evaluate if this is correct after removing pnp compatibility code in SB11
-  pnp?: boolean;
 }
 
 /**
@@ -46,13 +34,11 @@ interface SetupYarnOptions {
  * The scratch `yarn.lock` exists only while `yarn set version` runs, then is
  * removed.
  */
-export async function setupYarn({ cwd, pnp = false }: SetupYarnOptions) {
+export async function setupYarn({ cwd }: SetupYarnOptions) {
   // `yarn set version` treats `cwd` as a project when a yarn.lock is present.
   await writeFile(join(cwd, 'yarn.lock'), '', { flag: 'a' });
   await runCommand(`yarn set version berry`, { cwd });
-  if (!pnp) {
-    await runCommand('yarn config set nodeLinker node-modules', { cwd });
-  }
+  await runCommand('yarn config set nodeLinker node-modules', { cwd });
   await rm(join(cwd, 'package.json'), { force: true });
   await rm(join(cwd, 'yarn.lock'), { force: true });
 }
@@ -67,19 +53,20 @@ export async function localizeYarnConfigFiles(baseDir: string, beforeDir: string
 }
 
 /**
- * 7-day age gate for generated sandboxes.
+ * Age gate for generated sandboxes.
  *
- * - Yarn: `BEFORE_SANDBOX_MIN_AGE_GATE` / `BEFORE_SANDBOX_MIN_AGE_MINUTES`
+ * - Yarn: `BEFORE_SANDBOX_MIN_AGE_GATE`
  * - npm scaffold: `BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS` → `NPM_CONFIG_MIN_RELEASE_AGE`
+ *
+ * The Yarn gate is derived from the npm day count so the two cannot drift.
  */
-export const BEFORE_SANDBOX_MIN_AGE_GATE = '7d';
-export const BEFORE_SANDBOX_MIN_AGE_MINUTES = 7 * 24 * 60;
 /** npm `min-release-age` is in days (npm 11.10+). */
-export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 7;
+export const BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS = 3;
+export const BEFORE_SANDBOX_MIN_AGE_GATE = `${BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS}d`;
 export async function ensureNpmSupportsMinReleaseAge() {
   const { stdout } = await runCommand('npm --version', { cwd: process.cwd() });
   const version = String(stdout).trim();
-  if (!isGreaterOrEqual(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
+  if (!verkit.isGreaterThanOrEqual(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
     throw new Error(
       `Sandbox generation requires npm >= ${BEFORE_SANDBOX_NPM_MIN_VERSION} so NPM_CONFIG_MIN_RELEASE_AGE and min-release-age-exclude are honored (found ${version}). Upgrade with: npm install -g npm@${BEFORE_SANDBOX_NPM_MIN_VERSION}`
     );
@@ -127,7 +114,8 @@ interface RefreshLockfileOptions {
  *    legacy `yarn.lock`, `pnpm-lock.yaml`).
  * 2. Pin Yarn 4 via the `package.json` `packageManager` field so corepack
  *    resolves it deterministically (no network `yarn set version`).
- * 3. Set `npmMinimalAgeGate` to 7 days so resolution skips quarantined versions,
+ * 3. Set `npmMinimalAgeGate` to the `BEFORE_SANDBOX_MIN_AGE_GATE` duration so
+ *    resolution skips quarantined versions,
  *    plus any per-template `npmPreapprovedPackages` allowlist.
  * 4. Run `yarn install --mode=update-lockfile`, narrowing only the ranges that
  *    the gate leaves with no installable version (see `narrowQuarantinedRanges`).
@@ -186,7 +174,7 @@ export async function refreshBeforeStorybookLockfile({
   // named allowlist rather than switching it off, so a compromised release of
   // anything they do not explicitly track is still quarantined.
   await runCommand(
-    `yarn config set npmMinimalAgeGate ${BEFORE_SANDBOX_MIN_AGE_MINUTES}`,
+    `yarn config set npmMinimalAgeGate ${BEFORE_SANDBOX_MIN_AGE_GATE}`,
     { cwd, env },
     debug
   );
@@ -211,16 +199,7 @@ const QUARANTINED_RANGE = /YN0016:.*?(\S+)@npm:.*?are quarantined/g;
 const QUARANTINE_REPORTED = /are quarantined/;
 
 function parseQuarantinedPackages(output: string): string[] {
-  return [...output.matchAll(QUARANTINED_RANGE)].map(([, name]) => name);
-}
-
-/** Yarn's wording when `yarn up` is handed a package the manifest does not declare. */
-const NOT_A_DIRECT_DEPENDENCY = /doesn't match any packages referenced by any workspace/;
-
-function tryFindMinimumForRange(range: string): SemVer | null {
-  const parsed = tryParseRange(range);
-  const floor = parsed ? findMinimumForRange(parsed) : null;
-  return floor ? tryParse(floor) : null;
+  return [...new Set([...output.matchAll(QUARANTINED_RANGE)].map(([, name]) => name))];
 }
 
 /**
@@ -233,16 +212,16 @@ function tryFindMinimumForRange(range: string): SemVer | null {
  * carry no major to preserve, so they fall back to the bare name.
  */
 function narrowingDescriptor(name: string, range: string | undefined): string {
-  const floor = range ? tryFindMinimumForRange(range) : null;
+  const floor = range && verkit.normalizeRange(range) ? verkit.findMinimumForRange(range) : null;
   if (!floor) {
     return name;
   }
 
   // Every stable release in the major sorts above a prerelease, so no range can admit
   // newer canaries without also admitting stable.
-  if (isPrerelease(floor)) {
+  if (verkit.isPrerelease(floor)) {
     throw new Error(
-      `${name}@${range} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate, and narrowing a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
+      `${name}@${range} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate, and narrowing a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
     );
   }
 
@@ -302,13 +281,6 @@ async function narrowQuarantinedRanges({
         (error as { stderr?: string }).stderr ?? ''
       }`;
 
-      if (NOT_A_DIRECT_DEPENDENCY.test(output)) {
-        throw new Error(
-          `A transitively required package is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate, and only its parent can move off it. Add it to the template's minAgeGateExemptions if it is trusted.`,
-          { cause: error }
-        );
-      }
-
       const reported = parseQuarantinedPackages(output);
 
       // Yarn rejected a range but we could not read a package out of it, so the output
@@ -329,18 +301,26 @@ async function narrowQuarantinedRanges({
         throw error;
       }
 
+      const ranges = await Promise.all(fresh.map((name) => declaredRange(cwd, name)));
+
+      // `yarn up` only rewrites ranges the manifest declares. A transitive dependency's
+      // range belongs to its parent, so there is nothing here to narrow.
+      const transitive = fresh.filter((_, i) => ranges[i] === undefined);
+      if (transitive.length) {
+        throw new Error(
+          `${transitive.join(', ')} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate but is not a direct dependency, so only its parent can move off it. This usually clears once it passes the gate. To unblock sooner, add it to the template's minAgeGateExemptions if it is trusted.`,
+          { cause: error }
+        );
+      }
+
       quarantined.push(...fresh);
-      descriptors.push(
-        ...(await Promise.all(
-          fresh.map(async (name) => narrowingDescriptor(name, await declaredRange(cwd, name)))
-        ))
-      );
+      descriptors.push(...fresh.map((name, i) => narrowingDescriptor(name, ranges[i])));
     }
   }
 
   if (!resolved) {
     throw new Error(
-      `Still hitting the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate after ${MAX_NARROWING_ROUNDS} rounds of narrowing (${quarantined.join(', ')}).`
+      `Still hitting the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate after ${MAX_NARROWING_ROUNDS} rounds of narrowing (${quarantined.join(', ')}).`
     );
   }
 
@@ -349,7 +329,7 @@ async function narrowQuarantinedRanges({
   }
 
   console.warn(
-    `⚠️ narrowed ${descriptors.length} range(s) with no release older than the ${BEFORE_SANDBOX_MIN_AGE_MINUTES}min age gate: ${descriptors.join(', ')}`
+    `⚠️ narrowed ${descriptors.length} range(s) with no release older than the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate: ${descriptors.join(', ')}`
   );
 
   // So the committed lockfile is always the product of a plain `yarn install`.

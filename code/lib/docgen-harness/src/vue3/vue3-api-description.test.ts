@@ -7,11 +7,11 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { createCheckerByJson } from 'vue-component-meta';
 
-import { buildApiDescription } from '../../../../renderers/vue3/src/docgen/api-description.ts';
 import {
   CHECKER_OPTIONS,
+  buildApiDescription,
   collectComponentMetaSources,
-} from '../../../../renderers/vue3/src/docgen/component-meta.ts';
+} from '@storybook/vue3/internal/docgen';
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
 const checker = createCheckerByJson(fixturesDir, { include: ['**/*'] }, CHECKER_OPTIONS);
@@ -19,7 +19,7 @@ const checker = createCheckerByJson(fixturesDir, { include: ['**/*'] }, CHECKER_
 async function apiDescriptionFor(fixtureCase: string): Promise<string | undefined> {
   const testDir = join(fixturesDir, fixtureCase);
   const [sfcFile] = readdirSync(testDir).filter((file) => file.endsWith('.vue'));
-  const sources = await collectComponentMetaSources(checker, join(testDir, sfcFile), ts);
+  const sources = await collectComponentMetaSources(checker, join(testDir, sfcFile));
   const meta = sources.find((source) => source.exportName === 'default');
   return meta && buildApiDescription(meta);
 }
@@ -59,6 +59,21 @@ describe('vue3 api description from real vue-component-meta output', () => {
         token?: symbol;
         /** Large numeric identifier. */
         big?: bigint;
+      }
+      \`\`\`"
+    `);
+  });
+
+  it('props-generic', async () => {
+    expect(await apiDescriptionFor('props-generic')).toMatchInlineSnapshot(`
+      "## Props
+
+      \`\`\`
+      export type PropsGenericProps<T> = {
+        /** Items rendered in order. */
+        items: T[];
+        /** Currently selected item. */
+        selected?: T;
       }
       \`\`\`"
     `);

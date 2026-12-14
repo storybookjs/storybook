@@ -16,6 +16,7 @@ import { logger } from 'storybook/internal/node-logger';
 import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
+  DocgenDetail,
   DocgenMiddleware,
   DocgenProvider,
   DocgenProviderDescriptor,
@@ -73,13 +74,17 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
   }
 }
 
-async function handleExtract(id: number, entry: IndexEntry): Promise<void> {
+async function handleExtract(
+  id: number,
+  entry: IndexEntry,
+  detail: DocgenDetail | undefined
+): Promise<void> {
   try {
     if (!providerPromise) {
       throw new Error('docgen worker received an extract request before init');
     }
     const provider = await providerPromise;
-    const payload = await provider({ entry });
+    const payload = await provider({ entry, detail });
     port.postMessage({ type: 'extract', id, payload } satisfies DocgenWorkerResponse);
   } catch (error) {
     port.postMessage({
@@ -96,7 +101,7 @@ port.on('message', (msg: DocgenWorkerRequest) => {
       void handleInit(msg);
       return;
     case 'extract':
-      void handleExtract(msg.id, msg.entry);
+      void handleExtract(msg.id, msg.entry, msg.detail);
       return;
     default: {
       const _exhaustive: never = msg;

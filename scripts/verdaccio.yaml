@@ -1,4 +1,4 @@
-storage: .verdaccio-cache
+storage: ../.verdaccio-cache
 
 max_body_size: 60mb
 
@@ -137,10 +137,6 @@ packages:
     access: $all
     publish: $all
     proxy: npmjs
-  '@storybook/addon-svelte-csf':
-    access: $all
-    publish: $all
-    proxy: npmjs
   '@storybook/create-svelte-with-args':
     access: $all
     publish: $all
@@ -153,10 +149,6 @@ packages:
     access: $all
     publish: $all
     proxy: npmjs
-  '@storybook/test-runner':
-    access: $all
-    publish: $all
-    proxy: npmjs
   '@storybook/expect':
     access: $all
     publish: $all
@@ -165,11 +157,12 @@ packages:
     access: $all
     publish: $all
     proxy: npmjs
-  '@storybook/icons':
+  '@storybook/semver':
+    # TODO: remove this when new versions of all dependents have been published and updated. It is not used anymore but still referenced in the latest packages
     access: $all
     publish: $all
     proxy: npmjs
-  '@storybook/ember-cli-storybook':
+  '@storybook/icons':
     access: $all
     publish: $all
     proxy: npmjs
@@ -222,5 +215,4 @@ packages:
     publish: $all
     proxy: npmjs
 
-logs:
-  - { type: stdout, format: pretty, level: warn }
+log: { type: stdout, format: pretty, level: warn }

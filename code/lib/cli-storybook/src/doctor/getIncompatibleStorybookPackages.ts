@@ -4,7 +4,7 @@ import { versions as storybookCorePackages } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import picocolors from 'picocolors';
-import { isGreater, isValidRange, satisfies } from 'verkit';
+import * as verkit from 'verkit';
 
 import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
 
@@ -58,10 +58,10 @@ export const checkPackageCompatibility = async (
         // prevent issues with "tag" based versions e.g. "latest" or "next" instead of actual numbers
         return (
           versionRange &&
-          // We can't check compatibility for 0.x packages, so we skip them
-          !/^[~^]?0\./.test(versionRange) &&
-          isValidRange(versionRange) &&
-          !satisfies(currentStorybookVersion, versionRange)
+          // We can't check compatibility for 0.x packages, so we skip ranges that only allow 0.x
+          versionRange.split('||').some((part) => !/^[~^]?0\./.test(part.trim())) &&
+          verkit.normalizeRange(versionRange) &&
+          !verkit.satisfies(currentStorybookVersion, versionRange, { includePrerelease: true })
         );
       });
 
@@ -72,12 +72,20 @@ export const checkPackageCompatibility = async (
 
     // For now, we notify about updates only for core packages (which will match the currently installed storybook version)
     // In the future, we can use packageManager.latestVersion(name, constraint) for all packages
-    if (isCorePackage && packageVersion && isGreater(currentStorybookVersion, packageVersion)) {
+    if (
+      isCorePackage &&
+      packageVersion &&
+      verkit.isGreaterThan(currentStorybookVersion, packageVersion)
+    ) {
       availableUpdate = currentStorybookVersion;
     }
 
     // If the package is greater than the current version, this means a core update is available.
-    if (isCorePackage && packageVersion && isGreater(packageVersion, currentStorybookVersion)) {
+    if (
+      isCorePackage &&
+      packageVersion &&
+      verkit.isGreaterThan(packageVersion, currentStorybookVersion)
+    ) {
       availableCoreUpdate = packageVersion;
     }
 
@@ -103,11 +111,6 @@ export const checkPackageCompatibility = async (
 export const getIncompatibleStorybookPackages = async (
   context: Context
 ): Promise<AnalysedPackage[]> => {
-  if (context.currentStorybookVersion.includes('0.0.0')) {
-    // We can't know if a Storybook canary version is compatible with other packages, so we skip it
-    return [];
-  }
-
   const allDeps = context.packageManager.getAllDependencies();
   const storybookLikeDeps = Object.keys(allDeps).filter((dep) => dep.includes('storybook'));
   if (storybookLikeDeps.length === 0 && !context.skipErrors) {
@@ -159,7 +162,7 @@ export const getIncompatiblePackagesSummary = (
     summaryMessage.push(
       '\nPlease consider updating your packages or contacting the maintainers for compatibility details.',
       '\nFor more details on compatibility guidance, see:',
-      'https://github.com/storybookjs/storybook/issues/32836'
+      'https://github.com/storybookjs/storybook/issues/36283'
     );
 
     if (incompatiblePackages.some((dep) => dep.availableCoreUpdate)) {

@@ -42,35 +42,28 @@ describe('VersionService', () => {
     });
   });
 
-  describe('getStorybookVersionFromAncestry', () => {
-    it('should extract version from create-storybook command', () => {
-      const ancestry = [
-        { command: 'npx create-storybook@8.0.5' },
-        { command: 'node /usr/local/bin/npm' },
-      ];
-
-      const version = versionService.getStorybookVersionFromAncestry(ancestry as any);
-
-      expect(version).toBe('8.0.5');
+  describe('isPrerelease', () => {
+    it('should return true for prerelease versions', () => {
+      expect(versionService.isPrerelease('8.0.0-alpha.1')).toBe(true);
+      expect(versionService.isPrerelease('8.0.0-beta.2')).toBe(true);
+      expect(versionService.isPrerelease('8.0.0-rc.3')).toBe(true);
     });
 
-    it('should extract version from storybook command', () => {
-      const ancestry = [
-        { command: 'npx storybook@latest init' },
-        { command: 'node /usr/local/bin/npm' },
-      ];
+    it('should return false for stable versions', () => {
+      expect(versionService.isPrerelease('8.0.0')).toBe(false);
+      expect(versionService.isPrerelease('8.1.2')).toBe(false);
+    });
+  });
 
-      const version = versionService.getStorybookVersionFromAncestry(ancestry as any);
-
-      expect(version).toBe('latest');
+  describe('isOutdated', () => {
+    it('should return true when current version is older than latest', () => {
+      expect(versionService.isOutdated('8.0.0', '8.1.0')).toBe(true);
+      expect(versionService.isOutdated('7.6.0', '8.0.0')).toBe(true);
     });
 
-    it('should return undefined if no version found', () => {
-      const ancestry = [{ command: 'npm install' }, { command: 'node /usr/local/bin/npm' }];
-
-      const version = versionService.getStorybookVersionFromAncestry(ancestry as any);
-
-      expect(version).toBeUndefined();
+    it('should return false when current version is same or newer', () => {
+      expect(versionService.isOutdated('8.1.0', '8.1.0')).toBe(false);
+      expect(versionService.isOutdated('8.2.0', '8.1.0')).toBe(false);
     });
   });
 

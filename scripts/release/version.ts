@@ -6,8 +6,7 @@ import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
 import picocolors from 'picocolors';
-import type { IncrementType } from 'verkit';
-import { increment, isValid } from 'verkit';
+import * as verkit from 'verkit';
 import { z } from 'zod';
 
 import { esMain } from '../utils/esmain.ts';
@@ -45,7 +44,7 @@ const optionsSchema = z
     exact: z
       .string()
       .optional()
-      .refine((version) => (version ? isValid(version) : true), {
+      .refine((version) => (version ? verkit.normalize(version) !== null : true), {
         message: '--exact version has to be a valid semver string',
       }),
     deferred: z.boolean().optional(),
@@ -78,7 +77,7 @@ const optionsSchema = z
           'Combining --exact with --release-type is invalid, but having one of them is required',
       });
     }
-    if (schema.preId && !schema.releaseType.startsWith('pre')) {
+    if (schema.preId && !schema.releaseType?.startsWith('pre')) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:
@@ -90,12 +89,12 @@ const optionsSchema = z
 
 type BaseOptions = { verbose: boolean };
 type BumpOptions = BaseOptions & {
-  releaseType: IncrementType;
+  releaseType: verkit.IncrementType;
   preId?: string;
   deferred?: boolean;
 };
 type ExactOptions = BaseOptions & {
-  exact: IncrementType;
+  exact: verkit.IncrementType;
   deferred?: boolean;
 };
 type ApplyOptions = BaseOptions & {
@@ -106,7 +105,7 @@ type Options = BumpOptions | ExactOptions | ApplyOptions;
 const CODE_DIR_PATH = join(__dirname, '..', '..', 'code');
 const CODE_PACKAGE_JSON_PATH = join(CODE_DIR_PATH, 'package.json');
 
-const validateOptions = (options: { [key: string]: any }): options is Options => {
+const validateOptions = (options: unknown): options is Options => {
   optionsSchema.parse(options);
   return true;
 };
@@ -271,7 +270,13 @@ export const run = async (options: unknown) => {
       console.log(`🆔 Version prerelease identifier selected: ${picocolors.yellow(preId)}`);
     }
 
-    nextVersion = increment(currentVersion, releaseType, { identifier: preId })!;
+    const incrementedVersion = verkit.increment(currentVersion, releaseType, { identifier: preId });
+    if (incrementedVersion === null) {
+      throw new Error(
+        `Could not bump version ${currentVersion} with release type ${releaseType}${preId ? ` and prerelease identifier ${preId}` : ''}`
+      );
+    }
+    nextVersion = incrementedVersion;
 
     console.log(
       `⏭ Bumping version ${picocolors.blue(currentVersion)} with release type ${picocolors.green(

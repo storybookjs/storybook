@@ -4,8 +4,8 @@ import { cache, isCI, loadAllPresets, loadMainConfig } from 'storybook/internal/
 import { prompt } from 'storybook/internal/node-logger';
 import {
   ErrorCollector,
+  getErrorHash,
   isTelemetryStateResolved,
-  oneWayHash,
   setTelemetryEnabled,
   telemetry,
 } from 'storybook/internal/telemetry';
@@ -127,7 +127,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -154,28 +154,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
-    );
-    expect(exitSpy).toHaveBeenCalledWith(0);
-
-    exitSpy.mockRestore();
-  });
-
-  it('treats ai-command interruption errors as canceled telemetry', async () => {
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-    const run = vi.fn(async () => {
-      const error = new Error('The operation was aborted');
-      Object.assign(error, { name: 'AbortError', code: 'ABORT_ERR' });
-      throw error;
-    });
-
-    await expect(withTelemetry('ai-command', { cliOptions }, run)).resolves.toBeUndefined();
-
-    expect(telemetry).toHaveBeenNthCalledWith(
-      2,
-      'canceled',
-      { eventType: 'ai-command' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -219,7 +198,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -574,7 +553,7 @@ describe('sendTelemetryError', () => {
     const mockError = new Error('Test error');
     const eventType: any = 'testEventType';
 
-    vi.mocked(oneWayHash).mockReturnValueOnce('some-hash');
+    vi.mocked(getErrorHash).mockReturnValueOnce('some-hash');
 
     await sendTelemetryError(mockError, eventType, options);
 
@@ -589,7 +568,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -614,7 +592,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -640,7 +617,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -674,7 +650,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -701,7 +676,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: true,
-        immediate: true,
       })
     );
   });

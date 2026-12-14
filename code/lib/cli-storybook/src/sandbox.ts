@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- manages the sandbox directory it creates, not the project
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
@@ -16,7 +17,7 @@ import { join } from 'pathe';
 import picocolors from 'picocolors';
 import invariant from 'tiny-invariant';
 import { dedent } from 'ts-dedent';
-import { isLess, isPrerelease } from 'verkit';
+import { isLessThan, isPrerelease } from 'verkit';
 
 import type { Template, TemplateKey } from './sandbox-templates.ts';
 import { allTemplates as TEMPLATES } from './sandbox-templates.ts';
@@ -51,7 +52,7 @@ export const sandbox = async ({
   const nextVersion = (await packageManager.latestVersion('storybook@next')) ?? '0.0.0';
   const currentVersion = versions.storybook;
   const isCurrentPrerelease = isPrerelease(currentVersion);
-  const isOutdated = isLess(currentVersion, isCurrentPrerelease ? nextVersion : latestVersion);
+  const isOutdated = isLessThan(currentVersion, isCurrentPrerelease ? nextVersion : latestVersion);
 
   const downloadType = !isOutdated && init ? 'after-storybook' : 'before-storybook';
   const branch = isCurrentPrerelease ? 'next' : 'main';

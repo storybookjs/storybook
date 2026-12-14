@@ -5,6 +5,7 @@ import { executeCommandSync, getProjectRoot } from 'storybook/internal/common';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
+import { readOriginUrlFromGitConfig } from './git-origin-url.ts';
 import { oneWayHash } from './one-way-hash.ts';
 
 export function normalizeGitUrl(rawUrl: string) {
@@ -32,7 +33,6 @@ export function unhashedProjectId(remoteUrl: string, projectRootPath: string) {
 }
 
 let anonymousProjectId: string;
-let getProjectSinceResult: Date | undefined;
 
 export const getAnonymousProjectId = () => {
   if (anonymousProjectId) {
@@ -42,11 +42,13 @@ export const getAnonymousProjectId = () => {
   try {
     const projectRootPath = relative(getProjectRoot(), process.cwd());
 
-    const result = executeCommandSync({
-      command: 'git',
-      args: ['config', '--get', 'remote.origin.url'],
-      timeout: 1000,
-    });
+    const result =
+      readOriginUrlFromGitConfig(process.cwd()) ??
+      executeCommandSync({
+        command: 'git',
+        args: ['config', '--get', 'remote.origin.url'],
+        timeout: 1000,
+      });
 
     anonymousProjectId = oneWayHash(unhashedProjectId(result, projectRootPath));
   } catch (_) {
@@ -54,33 +56,4 @@ export const getAnonymousProjectId = () => {
   }
 
   return anonymousProjectId;
-};
-
-export const getProjectSince = () => {
-  try {
-    if (getProjectSinceResult) {
-      return getProjectSinceResult;
-    }
-
-    const dateBuffer = executeCommandSync({
-      command: 'git',
-      args: ['log', '--reverse', '--format=%cd', '--date=iso'],
-      timeout: 1000,
-    });
-
-    const firstLine = String(dateBuffer).trim().split('\n')[0];
-
-    const date = new Date(firstLine);
-
-    if (Number.isNaN(date.getTime())) {
-      return undefined;
-    }
-
-    getProjectSinceResult = date;
-    return date;
-  } catch (_) {
-    //
-  }
-
-  return undefined;
 };

@@ -1,14 +1,17 @@
 import type { API_UnknownEntries, API_Version, API_Versions } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import memoize from 'memoizerific';
-import { difference, getMajor, getMinor, getPatch, isGreater, isPrerelease } from 'verkit';
+import {
+  difference as diff,
+  isGreaterThan as gt,
+  getMajor as major,
+  getMinor as minor,
+  getPatch as patch,
+  isPrerelease as prerelease,
+} from 'verkit';
 
 import type { ModuleFn } from '../lib/types.tsx';
 import { version as currentVersion } from '../version.ts';
-
-const { VERSIONCHECK } = global;
 
 export interface SubState {
   versions: API_Versions & API_UnknownEntries;
@@ -18,7 +21,7 @@ export interface SubState {
 
 const getVersionCheckData = memoize(1)((): API_Versions => {
   try {
-    return { ...(JSON.parse(VERSIONCHECK).data || {}) };
+    return { ...(JSON.parse(globalThis.VERSIONCHECK).data || {}) };
   } catch (e) {
     return {};
   }
@@ -95,8 +98,8 @@ export const init: ModuleFn = ({ store }) => {
       const {
         versions: { latest, next, current },
       } = store.getState();
-      if (current && isPrerelease(current.version) && next) {
-        return (latest && isGreater(latest.version, next.version) ? latest : next) as API_Version;
+      if (current && prerelease(current.version) && next) {
+        return (latest && gt(latest.version, next.version) ? latest : next) as API_Version;
       }
       return latest as API_Version;
     },
@@ -111,13 +114,13 @@ export const init: ModuleFn = ({ store }) => {
       let url = `https://storybook.js.org/${asset ? 'docs-assets' : 'docs'}/`;
 
       if (asset && activeVersion) {
-        url += `${getMajor(activeVersion)}.${getMinor(activeVersion)}/`;
+        url += `${major(activeVersion)}.${minor(activeVersion)}/`;
       } else if (versioned && activeVersion && latestVersion) {
-        const versionDiff = difference(latestVersion, activeVersion);
+        const versionDiff = diff(latestVersion, activeVersion);
         const isLatestDocs = versionDiff === 'patch' || versionDiff === null;
 
         if (!isLatestDocs) {
-          url += `${getMajor(activeVersion)}.${getMinor(activeVersion)}/`;
+          url += `${major(activeVersion)}.${minor(activeVersion)}/`;
         }
       }
 
@@ -127,8 +130,8 @@ export const init: ModuleFn = ({ store }) => {
         url += asset ? cleanedSubpath : `${cleanedSubpath}/`;
       }
 
-      if (renderer && typeof global.STORYBOOK_RENDERER !== 'undefined') {
-        const rendererName = global.STORYBOOK_RENDERER as string;
+      if (renderer && typeof globalThis.STORYBOOK_RENDERER !== 'undefined') {
+        const rendererName = globalThis.STORYBOOK_RENDERER as string;
 
         if (rendererName) {
           url += `?renderer=${normalizeRendererName(rendererName)}`;
@@ -157,18 +160,18 @@ export const init: ModuleFn = ({ store }) => {
           return true;
         }
 
-        const onPrerelease = isPrerelease(current.version);
+        const onPrerelease = !!prerelease(current.version);
 
         const actualCurrent = onPrerelease
-          ? `${getMajor(current.version)}.${getMinor(current.version)}.${getPatch(
-              current.version
-            )}`
+          ? `${major(current.version)}.${minor(current.version)}.${patch(current.version)}`
           : current.version;
 
-        const diff = difference(actualCurrent, latest.version);
+        const releaseDiff = diff(actualCurrent, latest.version);
 
         return (
-          isGreater(latest.version, actualCurrent) && diff !== 'patch' && !diff!.includes('pre')
+          gt(latest.version, actualCurrent) &&
+          releaseDiff !== 'patch' &&
+          !releaseDiff!.includes('pre')
         );
       }
       return false;

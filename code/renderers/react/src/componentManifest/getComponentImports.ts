@@ -1,28 +1,52 @@
 import { dirname } from 'node:path';
 
-import { type NodePath, types as t } from 'storybook/internal/babel';
 import {
   type CsfFile,
+  type ESTree,
+  type ESTreeNode,
   buildImportStatements,
   collectImportBindings,
   resolveComponentImport,
+  walk,
 } from 'storybook/internal/csf-tools';
+import {
+  type ExportReader,
+  createDocsModuleResolver,
+  createModuleResolver,
+  followExport,
+  isModuleNotFoundError,
+  readDeclarationDocs,
+  supportedExtensions,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { TypescriptOptions as TypescriptOptionsBase } from 'storybook/internal/types';
 
+import { relative } from 'pathe';
 import type { ParserOptions } from 'react-docgen-typescript';
 
-import { getImportTag, getReactDocgen, matchPath } from './reactDocgen.ts';
+import { getDocgenPackageMissingError, loadReactDocgen } from './loadReactDocgen.ts';
 import {
   type ComponentDocWithExportName,
   getReactDocgenTypescriptError,
   matchComponentDoc,
   parseWithReactDocgenTypescript,
 } from './reactDocgenTypescript.ts';
+import type { ReactDocgenConfig } from './reactDocgen/utils.ts';
+import { getImportTag, matchPath } from './resolveComponentPath.ts';
 import type { ComponentRef } from './types.ts';
 import { cachedResolveImport } from './utils.ts';
 
-export type ReactDocgenConfig = 'react-docgen' | 'react-docgen-typescript' | false;
+/** `react-docgen-typescript` is an optional peer dependency of this package. */
+const isReactDocgenTypescriptResolvable = () => {
+  try {
+    import.meta.resolve('react-docgen-typescript');
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export type { ReactDocgenConfig };
 export type DocgenEngine = 'react-docgen' | 'react-docgen-typescript' | 'react-component-meta';
 
 export interface TypescriptOptions extends TypescriptOptionsBase {
@@ -32,6 +56,10 @@ export interface TypescriptOptions extends TypescriptOptionsBase {
 
 export type { ComponentRef } from './types.ts';
 
+// The file that declares a component and the export it declares it under, or why the module the
+// story reads it from has no such export.
+export type DocgenTarget = { path: string; exportName: string } | { missing: string };
+
 /** Selected component for a story file; `storyPath` is the absolute path on disk. */
 export type StoryRef = {
   storyPath: string;
@@ -39,6 +67,55 @@ export type StoryRef = {
 };
 
 const baseIdentifier = (component: string) => component.split('.')[0] ?? component;
+
+// How a component is followed to its declaration, by what the engine documents. One instance of
+// each per process: a resolver caches its module resolutions.
+export const moduleResolvers = {
+  // react-docgen and react-docgen-typescript document the source. Extensions are tried in the order
+  // React's own lookup does, `.js` first as Vite does, so when `ui.js` sits next to `ui.tsx` both
+  // pick the same file.
+  source: createModuleResolver({
+    extensions: [...supportedExtensions],
+    extensionAlias: {
+      '.js': ['.js', '.ts', '.tsx'],
+      '.jsx': ['.jsx', '.tsx'],
+      '.mjs': ['.mjs', '.mts'],
+      '.cjs': ['.cjs', '.cts'],
+    },
+    mainFields: ['module', 'main'],
+    tsconfig: 'auto',
+  }),
+  // react-component-meta documents what TypeScript does: the declaration file of a package.
+  types: createDocsModuleResolver(),
+};
+
+// The docs on the declaration of what the module at `filePath` exports as `exportName`, which it
+// can re-export from the module that declares it.
+export function readExportDocs(reader: ExportReader, filePath: string, exportName: string) {
+  const origin = followExport(reader, filePath, exportName);
+  return origin?.kind === 'declaration'
+    ? readDeclarationDocs(
+        { path: origin.filePath, exportName: origin.exportName },
+        reader.readModule
+      )
+    : undefined;
+}
+
+// Whether the story file binds the base of `componentName` itself, other than by an import. A name it
+// never binds, such as a global, is not declared in it.
+export function isDeclaredInStoryFile(
+  csf: CsfFile,
+  storyImports: ReadonlyMap<string, unknown>,
+  componentName: string
+): boolean {
+  const base = baseIdentifier(componentName);
+  // An imported name is bound by its import. Checking that first spares the scope analysis.
+  if (storyImports.has(base)) {
+    return false;
+  }
+  const binding = csf.editor.scopes.program.bindings.get(base);
+  return !!binding && binding.kind !== 'import';
+}
 
 /**
  * Collects all React component references used by a CSF story file and resolves as much import and
@@ -55,8 +132,9 @@ const baseIdentifier = (component: string) => component.split('.')[0] ?? compone
  * Notes:
  *
  * - Member expressions like Foo.Bar are supported; namespace imports are represented accordingly.
- * - Other docgen engines may populate `importOverride` eagerly; react-component-meta provides it
- *   later in ComponentMetaProject from TypeScript JSDoc tag data.
+ * - react-docgen and react-docgen-typescript populate `importOverride` for every component, from
+ *   its `@import` tag. For react-component-meta, `resolveStoryFileComponents` reads it from the
+ *   docblock of the components the story file documents.
  */
 export const getComponents = async ({
   csf,
@@ -64,59 +142,55 @@ export const getComponents = async ({
   typescriptOptions = {},
   docgenEngine,
   additionalComponentNames = [],
+  docgenTargets,
 }: {
   csf: CsfFile;
   storyFilePath?: string;
   typescriptOptions?: Partial<TypescriptOptions>;
   docgenEngine: DocgenEngine;
   additionalComponentNames?: string[];
+  // The declaring file and export of a component, by its name, as core's resolver finds them.
+  docgenTargets?: ReadonlyMap<string, DocgenTarget>;
 }): Promise<ComponentRef[]> => {
   const { reactDocgenTypescriptOptions } = typescriptOptions;
-  const program: NodePath<t.Program> = csf._file.path;
 
   const componentSet = new Set<string>();
   /** Minimum JSX nesting depth per component name (1 = outermost JSX element). */
   const componentDepth = new Map<string, number>();
-  const localToImport = collectImportBindings(program);
+  const localToImport = collectImportBindings(csf.program);
 
-  // Gather components from all JSX opening elements, tracking nesting depth incrementally.
-  let jsxDepth = 0;
-  program.traverse({
-    JSXElement: {
-      enter() {
-        jsxDepth++;
-      },
-      exit() {
-        jsxDepth--;
-      },
-    },
-    JSXOpeningElement(p) {
-      const n = p.node.name;
-      let name: string | undefined;
-      if (t.isJSXIdentifier(n)) {
-        name = n.name;
-        if (name && /[A-Z]/.test(name.charAt(0))) {
-          componentSet.add(name);
-        }
-      } else if (t.isJSXMemberExpression(n)) {
-        const jsxNameToString = (nm: t.JSXIdentifier | t.JSXMemberExpression): string =>
-          t.isJSXIdentifier(nm)
-            ? nm.name
-            : `${jsxNameToString(nm.object)}.${jsxNameToString(nm.property)}`;
-        name = jsxNameToString(n);
+  // Gather components from all JSX opening elements, tracking how many JSX elements enclose each.
+  const jsxDepth = new Map<ESTreeNode, number>();
+  walk(csf.program, (node, parent) => {
+    const depth = (parent ? (jsxDepth.get(parent) ?? 0) : 0) + (node.type === 'JSXElement' ? 1 : 0);
+    jsxDepth.set(node, depth);
+    if (node.type !== 'JSXOpeningElement') {
+      return;
+    }
+    const n = node.name;
+    let name: string | undefined;
+    if (n.type === 'JSXIdentifier') {
+      name = n.name;
+      if (name && /[A-Z]/.test(name.charAt(0))) {
         componentSet.add(name);
       }
+    } else if (n.type === 'JSXMemberExpression') {
+      const jsxNameToString = (nm: ESTree.JSXIdentifier | ESTree.JSXMemberExpression): string =>
+        nm.type === 'JSXIdentifier'
+          ? nm.name
+          : `${jsxNameToString(nm.object)}.${jsxNameToString(nm.property)}`;
+      name = jsxNameToString(n);
+      componentSet.add(name);
+    }
 
-      if (name) {
-        // jsxDepth is already incremented by JSXElement.enter for the current element,
-        // so subtract 1 to get the number of *wrapping* JSX ancestors.
-        const depth = jsxDepth - 1;
-        const existing = componentDepth.get(name);
-        if (existing === undefined || depth < existing) {
-          componentDepth.set(name, depth);
-        }
+    if (name) {
+      // The opening element shares its JSXElement's depth, which counts that element itself.
+      const wrappingDepth = depth - 1;
+      const existing = componentDepth.get(name);
+      if (existing === undefined || wrappingDepth < existing) {
+        componentDepth.set(name, wrappingDepth);
       }
-    },
+    }
   });
 
   // Add meta.component if present
@@ -132,22 +206,8 @@ export const getComponents = async ({
   const components = Array.from(componentSet).sort((a, b) => a.localeCompare(b));
 
   // Filter out locally defined components (those whose base identifier has a local, non-import binding)
-  const isLocallyDefinedWithoutImport = (base: string): boolean => {
-    const binding = program.scope.getBinding(base);
-
-    if (!binding) {
-      return false; // missing binding -> keep (will become null import)
-    }
-    const isImportBinding = Boolean(
-      binding.path.isImportSpecifier?.() ||
-      binding.path.isImportDefaultSpecifier?.() ||
-      binding.path.isImportNamespaceSpecifier?.()
-    );
-    return !isImportBinding;
-  };
-
   const filteredComponents = components.filter(
-    (c) => !isLocallyDefinedWithoutImport(baseIdentifier(c))
+    (c) => !isDeclaredInStoryFile(csf, localToImport, c)
   );
 
   const componentObjs = (
@@ -180,39 +240,82 @@ export const getComponents = async ({
 
         const componentWithPackage = { ...component, isPackage };
 
-        if (path) {
+        // Core's resolver decides which file and export the engines document, as in every other
+        // renderer. The ref keeps the story file's own import, which the import lines need.
+        const target = docgenTargets?.get(c);
+        // An export core found missing is an error, not a reason to document another component.
+        if (target && 'missing' in target) {
+          const error = { name: 'Component export not found', message: target.missing };
+          return docgenEngine === 'react-docgen'
+            ? { ...componentWithPackage, path, reactDocgen: { type: 'error' as const, error } }
+            : { ...componentWithPackage, path, reactDocgenTypescriptError: error };
+        }
+        const docgenRef = target
+          ? {
+              ...componentWithPackage,
+              importName: target.exportName,
+              localImportName: target.exportName,
+              member: undefined,
+              namespace: undefined,
+            }
+          : componentWithPackage;
+        const docgenPath = target?.path ?? path;
+        path ??= docgenPath;
+
+        if (path && docgenPath) {
           if (docgenEngine === 'react-docgen-typescript') {
             let reactDocgenTypescript: ComponentDocWithExportName | undefined;
             let reactDocgenTypescriptError: { name: string; message: string } | undefined;
+            let jsDoc: ComponentRef['jsDoc'];
             try {
-              const docs = await parseWithReactDocgenTypescript(path, reactDocgenTypescriptOptions);
-              reactDocgenTypescript = matchComponentDoc(docs, component);
+              const docs = await parseWithReactDocgenTypescript(
+                docgenPath,
+                reactDocgenTypescriptOptions
+              );
+              reactDocgenTypescript = matchComponentDoc(docs, docgenRef);
+              // The engine reports the props. The docs come from the docblock on the declaration
+              // of the export it matched.
+              jsDoc =
+                reactDocgenTypescript &&
+                readExportDocs(
+                  { resolver: moduleResolvers.source },
+                  docgenPath,
+                  reactDocgenTypescript.exportName
+                );
               if (!reactDocgenTypescript) {
-                reactDocgenTypescriptError = getReactDocgenTypescriptError(path, component, docs);
+                reactDocgenTypescriptError = getReactDocgenTypescriptError(
+                  docgenPath,
+                  docgenRef,
+                  docs
+                );
               }
             } catch (e) {
               const message = e instanceof Error ? e.message : String(e);
-              logger.debug(`react-docgen-typescript failed for ${path}: ${message}`);
-              reactDocgenTypescriptError = {
-                name: 'react-docgen-typescript parse error',
-                message: `File: ${path}\n${message}`,
-              };
+              logger.debug(`react-docgen-typescript failed for ${docgenPath}: ${message}`);
+              // A missing `typescript` also fails the import, but has its own startup warning.
+              reactDocgenTypescriptError =
+                isModuleNotFoundError(e) && !isReactDocgenTypescriptResolvable()
+                  ? getDocgenPackageMissingError('react-docgen-typescript')
+                  : {
+                      name: 'react-docgen-typescript parse error',
+                      message: `File: ${relative(process.cwd(), docgenPath)}\n${message}`,
+                    };
             }
-            const importOverride = reactDocgenTypescript
-              ? getImportTag(reactDocgenTypescript)
-              : undefined;
-
             return {
               ...componentWithPackage,
               path,
               ...(reactDocgenTypescript ? { reactDocgenTypescript } : {}),
               ...(reactDocgenTypescriptError ? { reactDocgenTypescriptError } : {}),
-              importOverride,
+              ...(jsDoc ? { jsDoc } : {}),
+              importOverride: jsDoc?.tags.import?.[0]?.trim(),
             };
           }
 
           if (docgenEngine === 'react-docgen') {
-            const reactDocgen = getReactDocgen(path, componentWithPackage);
+            const reactDocgenEngine = await loadReactDocgen();
+            const reactDocgen = reactDocgenEngine
+              ? reactDocgenEngine.getReactDocgen(docgenPath, docgenRef)
+              : { type: 'error' as const, error: getDocgenPackageMissingError('react-docgen') };
             return {
               ...componentWithPackage,
               path,
@@ -223,8 +326,6 @@ export const getComponents = async ({
           }
 
           if (docgenEngine === 'react-component-meta') {
-            // RCM fills importOverride later in ComponentMetaProject, where the TypeScript checker
-            // is available and we can read the official JSDoc tag data from the resolved symbol.
             return {
               ...componentWithPackage,
               path,

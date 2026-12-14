@@ -408,7 +408,8 @@ Two workflows start a sweep, and each shows only the fields its run uses:
 
 Both call `ecosystem-qa-sweep.yml`, which holds every job of a sweep and which no person starts.
 Each passes the kind of run to it, `static`, `plan`, or `plan-push` for a push to `qa/plans`, and the plan job reads that kind instead of the event.
-The plan sweep also holds the two jobs of a pull request, which test the harness that both sweeps run.
+A pull request that changes the harness runs `Ecosystem QA: test the harness`, `ecosystem-qa-pr.yml`, with the two jobs that test it.
+They have a file of their own because GitHub checks the permissions that a called workflow asks for when it starts a run, and a pull request from a fork gets a read-only token, so a file that calls the sweep could not start for it.
 
 Start the static sweep by hand and pick the repos, version, engines and operating systems, or merge a plan into `qa/plans` as the next section describes.
 `repo` takes catalog ids separated by commas, and `owned`, `tier1` or `tier2` for every repo of that class, so `owned,tier1,tier2` with `linux,windows` is a whole static sweep in one run.
@@ -473,8 +474,8 @@ The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflows of `next`.
 Every job checks out the commit of its run, so the plan job of every run with a plan, and of every static sweep on a branch or tag other than `next`, compares the harness with the tip of the default branch.
-The harness is every path of `on.pull_request.paths` in `ecosystem-qa.yml`: `ecosystem-qa/`, the three workflow files of the sweeps, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
-The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, the [runbook](RUNBOOK.md), and the test files `*.test.ts` under `ecosystem-qa/`.
+The harness is every path of `on.pull_request.paths` in `ecosystem-qa-pr.yml`: `ecosystem-qa/`, the workflow files of the sweeps and of that test, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
+The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, the [runbook](RUNBOOK.md), the workflow of the pull request test, and the test files `*.test.ts` under `ecosystem-qa/`.
 So a change to a test, to this README or to the runbook on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
 On `qa/plans`, as on any branch or tag other than `next`, it also covers a static sweep, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.

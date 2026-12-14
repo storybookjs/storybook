@@ -20,7 +20,7 @@ describe('harness-drift.sh', () => {
   it('compares the paths that start the workflow for a pull request', () => {
     const workflow = z
       .object({ on: z.object({ pull_request: z.object({ paths: z.array(z.string()) }) }) })
-      .parse(readWorkflow('ecosystem-qa.yml'));
+      .parse(readWorkflow('ecosystem-qa-pr.yml'));
 
     expect(comparedPaths().toSorted()).toEqual(workflow.on.pull_request.paths.toSorted());
   });

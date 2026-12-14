@@ -33,7 +33,8 @@ describe('harness-drift.sh', () => {
       (file) =>
         /\.ya?ml$/.test(file) &&
         Object.values(Workflow.parse(readWorkflow(file)).jobs).some(
-          ({ uses }) => uses === `./.github/workflows/${SWEEP}`
+          ({ uses }) =>
+            uses === `$/.github/workflows/${SWEEP}` || uses === `./.github/workflows/${SWEEP}`
         )
     );
 

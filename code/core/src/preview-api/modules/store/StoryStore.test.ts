@@ -92,6 +92,25 @@ describe('StoryStore', () => {
       });
     });
 
+    it('prepares the stories of a CSF factory file with the annotations of the Storybook UI', async () => {
+      const meta = definePreview({ render: vi.fn() }).meta({ title: 'Component One' });
+      const factoryFile = { default: meta, a: meta.story() };
+      const importFactoryFile = vi.fn(async () => factoryFile);
+      const store = new StoryStore(storyIndex, importFactoryFile, projectAnnotations);
+
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+
+      expect(prepareStory).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          initialGlobals: expect.objectContaining({ measureEnabled: false, outline: false }),
+        })
+      );
+      // The composed annotations are cached per preview, so the store prepares the story once.
+      expect(await store.loadStory({ storyId: 'component-one--a' })).toBe(story);
+    });
+
     it('normalizes on updateGlobalAnnotations', async () => {
       const store = new StoryStore(storyIndex, importFn, projectAnnotations);
 

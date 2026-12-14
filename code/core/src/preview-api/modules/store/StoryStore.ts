@@ -1,4 +1,4 @@
-import { type CleanupCallback, getCoreAnnotations } from 'storybook/internal/csf';
+import type { CleanupCallback } from 'storybook/internal/csf';
 import {
   CalledExtractOnStoreError,
   MissingStoryFromCsfFileError,
@@ -29,13 +29,13 @@ import { ArgsStore } from './ArgsStore.ts';
 import { GlobalsStore } from './GlobalsStore.ts';
 import { StoryIndexStore } from './StoryIndexStore.ts';
 import {
-  composeProjectAnnotationsWithCore,
   normalizeProjectAnnotations,
   prepareContext,
   prepareMeta,
   prepareStory,
   processCSFFile,
 } from './csf/index.ts';
+import { composeProjectAnnotationsWithUi } from './composeProjectAnnotationsWithUi.ts';
 import { ReporterAPI } from './reporter-api.ts';
 
 export function picky<T extends Record<string, any>, K extends keyof T>(
@@ -46,15 +46,14 @@ export function picky<T extends Record<string, any>, K extends keyof T>(
 }
 
 /**
- * Compose and normalize the project annotations for the store, prepending the core annotations via
- * {@link composeProjectAnnotationsWithCore} (CSF4 previews are detected and not double-composed).
+ * Compose and normalize the project annotations for the store, prepending the core annotations and
+ * the annotations of the Storybook UI via {@link composeProjectAnnotationsWithUi} (project
+ * annotations that already contain them are detected and not double-composed).
  */
 function composeProjectAnnotations<TRenderer extends Renderer>(
   projectAnnotations: ProjectAnnotations<TRenderer>
 ): NormalizedProjectAnnotations<TRenderer> {
-  return normalizeProjectAnnotations(
-    composeProjectAnnotationsWithCore([projectAnnotations], getCoreAnnotations)
-  );
+  return normalizeProjectAnnotations(composeProjectAnnotationsWithUi(projectAnnotations));
 }
 
 // TODO -- what are reasonable values for these?
@@ -94,6 +93,10 @@ export class StoryStore<TRenderer extends Renderer> {
 
   prepareStoryWithCache: typeof prepareStory;
 
+  composeProjectAnnotationsWithUiWithCache: (
+    projectAnnotations: ProjectAnnotations<TRenderer>
+  ) => NormalizedProjectAnnotations<TRenderer>;
+
   constructor(
     storyIndex: StoryIndex,
 
@@ -117,6 +120,10 @@ export class StoryStore<TRenderer extends Renderer> {
     this.processCSFFileWithCache = memoize(CSF_CACHE_SIZE)(processCSFFile) as typeof processCSFFile;
     this.prepareMetaWithCache = memoize(CSF_CACHE_SIZE)(prepareMeta) as typeof prepareMeta;
     this.prepareStoryWithCache = memoize(STORY_CACHE_SIZE)(prepareStory) as typeof prepareStory;
+    this.composeProjectAnnotationsWithUiWithCache = memoize(CSF_CACHE_SIZE)(
+      (projectAnnotations: ProjectAnnotations<TRenderer>) =>
+        composeProjectAnnotationsWithUi<TRenderer>(projectAnnotations)
+    );
   }
 
   setProjectAnnotations(projectAnnotations: ProjectAnnotations<TRenderer>) {
@@ -233,7 +240,11 @@ export class StoryStore<TRenderer extends Renderer> {
     const story = this.prepareStoryWithCache(
       storyAnnotations,
       componentAnnotations,
-      csfFile.projectAnnotations ?? this.projectAnnotations
+      // A CSF factory file brings the project annotations of its preview, which do not contain the
+      // annotations of the Storybook UI.
+      csfFile.projectAnnotations
+        ? this.composeProjectAnnotationsWithUiWithCache(csfFile.projectAnnotations)
+        : this.projectAnnotations
     );
     this.args.setInitial(story);
     this.hooks[story.id] = this.hooks[story.id] || new HooksContext();

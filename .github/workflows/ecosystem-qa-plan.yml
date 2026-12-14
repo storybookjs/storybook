@@ -68,6 +68,10 @@ jobs:
           fi
           inputs="$(node ecosystem-qa/write-plan.ts --check-inputs --line="$QA_LINE" --version="$QA_VERSION")"
           line="$(sed -n 's/^line=//p' <<<"$inputs")"
+          if ! git rev-parse --verify --quiet origin/qa/plans >/dev/null; then
+            echo "::error::The checkout has no origin/qa/plans, so it cannot tell whether $line has a plan already."
+            exit 1
+          fi
           if git cat-file -e "origin/qa/plans:ecosystem-qa/plans/$line.md" 2>/dev/null; then
             echo "::error::qa/plans has a plan for $line already. Change it with the qa-plan-iterate skill; this workflow writes only new plans."
             exit 1

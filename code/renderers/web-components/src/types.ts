@@ -16,11 +16,12 @@ export type WebComponentsFrameworkOptions = {
   customElementsManifest?: string | string[];
   /**
    * The language of story snippets in the Code panel: Lit `html` templates, or plain HTML with a
-   * `<script>` for properties and listeners.
+   * `<script>` for properties and listeners. `'auto'` prints Lit when the project's `package.json`
+   * lists `lit` as a dependency, and HTML otherwise.
    *
-   * @default 'lit'
+   * @default 'auto'
    */
-  codeSnippetFormat?: CodeSnippetFormat;
+  codeSnippetFormat?: 'auto' | CodeSnippetFormat;
 };
 
 export type StoryFnHtmlReturnType =

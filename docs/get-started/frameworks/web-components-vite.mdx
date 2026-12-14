@@ -97,7 +97,7 @@ A story file with no `component` defined gets no automatic controls. The `Button
 
 ### Code snippets
 
-[Autodocs](../../writing-docs/autodocs.mdx) and the [Code panel](../../writing-docs/code-panel.mdx) show a snippet that Storybook generates from your story. By default the snippet is a Lit template. For a story that uses args, it is one element with its attributes and slot content, plus a `<style>` block when needed. For example, the `Basic` story above becomes:
+[Autodocs](../../writing-docs/autodocs.mdx) and the [Code panel](../../writing-docs/code-panel.mdx) show a snippet that Storybook generates from your story. When your project depends on `lit`, the snippet is a Lit template by default. Otherwise, it is plain HTML (see below). For a story that uses args, it is one element with its attributes and slot content, plus a `<style>` block when needed. For example, the `Basic` story above becomes:
 
 ```js
 html`<style>
@@ -113,7 +113,7 @@ html`<style>
 
 For a story with a `render` function, the snippet is the Lit template with the arg values filled in.
 
-To show plain HTML instead, set the [`codeSnippetFormat`](#codesnippetformat) option to `'html'`. An HTML snippet sets properties and adds event listeners in a `<script>` after the element. That script runs once the element is in the page, so an element that reads a property in `connectedCallback` sees its default value there when you paste the snippet elsewhere. A story whose `render` function Storybook can read still shows its Lit template.
+To choose the format yourself, set the [`codeSnippetFormat`](#codesnippetformat) option to `'lit'` or `'html'`. An HTML snippet sets properties and adds event listeners in a `<script>` after the element. That script runs once the element is in the page, so an element that reads a property in `connectedCallback` sees its default value there when you paste the snippet elsewhere. A story whose `render` function Storybook can read still shows its Lit template.
 
 Some values cannot be read from your story file, such as a variable declared in it. In those cases, Storybook prints the code as written and shows a warning above the snippet. An HTML snippet leaves out such code in a slot or in an attribute that no property backs, and code its classic `<script>` cannot run as written, such as TypeScript syntax or `import.meta`. When its `<script>` reads a name from your story file, such as an import, the warning names it, because the page you paste the snippet into must define it too. To write the snippet yourself, set `parameters.docs.source.code`. To hide it, set that parameter to `null`. For all options, see the [Source block](../../api/doc-blocks/doc-block-source.mdx) API.
 
@@ -177,11 +177,11 @@ The path to one or more Custom Elements Manifest files, relative to the Storyboo
 
 #### `codeSnippetFormat`
 
-Type: `'lit' | 'html'`
+Type: `'auto' | 'lit' | 'html'`
 
-Default: `'lit'`
+Default: `'auto'`
 
-The language of the [code snippets](#code-snippets) Storybook generates for stories that render the component from their args. `'lit'` prints a Lit template. `'html'` prints the element as HTML, with a `<script>` for its properties and event listeners.
+The language of the [code snippets](#code-snippets) Storybook generates for stories that render the component from their args. `'lit'` prints a Lit template. `'html'` prints the element as HTML, with a `<script>` for its properties and event listeners. `'auto'` prints Lit when the `package.json` nearest to your Storybook configuration directory lists `lit` in its `dependencies`, `devDependencies` or `peerDependencies`, and HTML otherwise.
 
 #### `builder`
 

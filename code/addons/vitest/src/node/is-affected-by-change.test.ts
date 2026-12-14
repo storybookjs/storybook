@@ -13,7 +13,17 @@ describe('isAffectedByChange', () => {
     ).toBe(true);
   });
 
-  it('matches a posix module id against native dependency entries', () => {
+  it('matches a lowercase drive letter against an uppercased posix module id', () => {
+    expect(
+      isAffectedByChange(
+        'c:\\workspace\\.storybook\\preview.ts',
+        'C:/workspace/.storybook/preview.ts',
+        new Set()
+      )
+    ).toBe(true);
+  });
+
+  it('matches a native watcher path against native dependency entries', () => {
     expect(
       isAffectedByChange(
         'C:\\workspace\\.storybook\\preview.ts',

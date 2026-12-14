@@ -5,9 +5,12 @@ import { within } from './wrap-up.ts';
 // Start the key proxy on the gateway of Docker's default bridge, answering only this sandbox.
 export const proxyForSandbox = async (
   apiKey: string,
-  sandboxId: string,
+  { sandboxId }: { sandboxId?: string },
   log: (line: string) => void
 ): Promise<ProxiedKey> => {
+  if (!sandboxId) {
+    throw new Error('The sandbox has no container id, so the key proxy cannot answer it.');
+  }
   const addresses = sandboxAddresses(await outputOf('docker', ['inspect', sandboxId]));
   return proxyTheKey(apiKey, {
     host: addresses.gateway,

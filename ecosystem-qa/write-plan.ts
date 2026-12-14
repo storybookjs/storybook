@@ -201,7 +201,7 @@ const runAgent = async ({ line, version }: PlanRequest) => {
         }
       ),
     });
-    keyProxy = await proxyForSandbox(credential.value, sandbox.sandboxId ?? '', note);
+    keyProxy = await proxyForSandbox(credential.value, sandbox, note);
     const agent = claudeCode(values.model, { effort: 'high', env: keyProxy.agentEnv });
     await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
     await sandbox.run({

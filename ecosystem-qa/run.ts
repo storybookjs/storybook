@@ -587,7 +587,7 @@ const runAgent = async ({
     return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
-    progress.keyProxy = await proxyForSandbox(credential.value, sandbox.sandboxId ?? '', note);
+    progress.keyProxy = await proxyForSandbox(credential.value, sandbox, note);
   }
   const keyProxy = progress.keyProxy;
   const agent = agentFor(

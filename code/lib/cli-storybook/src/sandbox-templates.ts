@@ -1008,8 +1008,8 @@ const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 
 /**
- * TypeScript is pinned to the exact beta: a range such as `^7.1.0-beta` also matches the nightly
- * `7.1.0-dev.*` builds.
+ * TypeScript is pinned to the exact release candidate, so the sandbox does not move to a nightly
+ * `7.x-dev` build.
  */
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
@@ -1018,7 +1018,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@7.1.0-beta',
+        'typescript@7.1.1-rc',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1042,7 +1042,7 @@ const typeScript7Templates = {
       // installed beside it, as the TypeScript docs page tells Angular projects to do.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        '@typescript/native@npm:typescript@7.1.1-rc',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,

@@ -92,6 +92,7 @@
   },
   "devDependencies": {
     "@storybook/component-meta-typescript": "workspace:*",
+    "@sveltejs/ts-content-mapper": "^0.2.0",
     "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@testing-library/svelte": "^5.2.4",
     "@types/estree": "^1.0.6",
@@ -103,6 +104,7 @@
     "svelte-check": "^4.4.8",
     "sveltedoc-parser": "^4.2.1",
     "typescript": "^6.0.3",
+    "typescript-native": "npm:typescript@7.1.1-rc",
     "vite": "^7.3.8",
     "zimmerframe": "^1.1.2"
   },

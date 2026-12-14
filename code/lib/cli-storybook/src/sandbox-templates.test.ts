@@ -139,7 +139,7 @@ describe('TypeScript 7.1 sandboxes', () => {
 
   it('install TypeScript 7.1 as typescript for React', () => {
     expect(allTemplates['react-vite/typescript-7-ts'].modifications).toMatchObject({
-      extraDevDependencies: expect.arrayContaining(['typescript@7.1.0-beta']),
+      extraDevDependencies: expect.arrayContaining(['typescript@7.1.1-rc']),
       mainConfig: { features: { componentsManifest: true, docgenServer: true } },
     });
   });
@@ -148,7 +148,7 @@ describe('TypeScript 7.1 sandboxes', () => {
     expect(allTemplates['angular-vite/typescript-7-ts'].modifications).toMatchObject({
       extraDependencies: expect.arrayContaining([
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        '@typescript/native@npm:typescript@7.1.1-rc',
       ]),
       mainConfig: {
         features: { componentsManifest: true, docgenServer: true },

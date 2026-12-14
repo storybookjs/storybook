@@ -259,6 +259,7 @@ const newThread = renderTrackingThread({
   hash: scope.hash,
   line: scope.plan.line,
   version: version,
+  planVersion: scope.plan.version,
   manualDiscussion: manualDiscussionsOf(discussions, scope.hash)[0]?.number,
 });
 

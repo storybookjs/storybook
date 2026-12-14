@@ -121,7 +121,7 @@ It is one Markdown file in `ecosystem-qa/plans/`, named after its line, such as 
 A plan that tests the changes since a prerelease that an earlier plan of the line tested is named after both, such as `11.0-since-beta.5.md`.
 A plan of a patch release is named after the patch, such as `11.0.2.md`, and its header names the line 11.0: its window runs from the release before the patch, or an older release of the line, to the patch, and holds the PRs that the patch cherry-picked.
 A patch has no prerelease and the sweep upgrades to a published version, so a patch plan is written and swept after the patch is on npm, as a check after the release.
-It starts its sweep, its tracking discussion `[SB 11 QA] Dynamic sweep 11.0.2.md`, and its manual QA discussion `[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.2` like any plan.
+It starts its sweep, its tracking discussion `[SB 11 QA] Dynamic sweep 11.0.2.md at 11.0.2`, and its manual QA discussion `[SB 11 QA] Manual QA 11.0.2.md at 11.0.2` like any plan.
 The window a plan was written from is committed next to it as `11.0.window.json`, and the smoke job checks every plan with `--window` against the window file next to it and fails a plan that has none, so a plan PR in which a row was deleted or moved by hand fails without a call to GitHub.
 An agent writes it with the `/qa-plan` skill in `.agents/skills/qa-plan/`, which runs the commands below and opens the plan PR.
 
@@ -586,7 +586,7 @@ push to qa/plans ──> plan job ─────────> runner jobs ─�
                                          one discussion per plan hash in "QA sweeps"
 ```
 
-The `manual-discussion` job creates the discussion `[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.0-beta.3` in the category `QA sweeps`, next to the sweep's tracking discussion.
+The `manual-discussion` job creates the discussion `[SB 11 QA] Manual QA 11.0.md at 11.0.0-beta.3` in the category `QA sweeps`, next to the sweep's tracking discussion.
 A discussion is never read as a finding and stays out of every issue search.
 Its body starts with the hidden line `<!-- sb-qa-manual <hash> 11.0.md -->`, then holds the checklist that `qa-plan.ts manual` prints, and ends with a link to the plan at the pushed commit and the title of the sweep's discussion.
 For a plan without a batch it names no sweep discussion, since no sweep runs, and says that every PR of the plan is manual QA or no QA.
@@ -653,7 +653,8 @@ A dry collect and a filing of the same runs share that group, so one waits for t
 For that, a `from_runs` of a plan must name each run id once and in ascending order, as the dispatch that a batch comment prints does, and the plan job refuses another order and names the right one.
 
 The `track` job runs `track.ts` for every run with a plan that was not cancelled, also when the collect failed, except a collect of earlier runs that failed, which has nothing to report.
-The first batch of a plan creates the discussion `[SB 11 QA] Dynamic sweep 11.0.md`, with a hidden marker of the plan's hash in its first line.
+The first batch of a plan creates the discussion `[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3`, named after the plan file and the version in its header, with a hidden marker of the plan's hash in its first line.
+A sweep finds its discussions by that marker and never by the title, so two plans of one line, or one plan run again on a later prerelease, each get a discussion with a title of its own.
 Each batch adds one comment, for its batch, version and source runs: the runs planned, finished and without a result, the dollars of each, the checks by state, and one line for each finding.
 It ends with what the batch cost and what the plan cost up to that batch, such as `Batch 3 cost $3.24 for 15 runs.` and `The plan cost $13.09 for 56 runs up to batch 3, of a cap of $200.00.`
 Both count the comments of the earlier batches and of this batch up to its own comment, and no later one, so a comment that is written again after later batches, such as when its batch is filed, shows the same cost.

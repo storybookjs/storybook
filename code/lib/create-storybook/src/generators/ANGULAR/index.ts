@@ -109,7 +109,7 @@ export default defineGeneratorModule({
     angularJSON.write();
 
     const asRange = (specifier: string | null | undefined) =>
-      specifier && verkit.normalizeRange(specifier) ? specifier : null;
+      specifier && verkit.isValidRange(specifier) ? specifier : null;
     const angularVersion =
       asRange(packageManager.getDependencyVersion('@angular/core')) ??
       asRange(await packageManager.getDeclaredVersionSpecifier('@angular/core'));

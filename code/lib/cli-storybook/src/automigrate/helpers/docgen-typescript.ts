@@ -23,10 +23,9 @@ export async function getDocgenTypeScriptVersion({
   const specifier = (mainConfig.typescript as { docgenSpecifier?: string } | undefined)
     ?.docgenSpecifier;
   if (!specifier) {
-    const version =
-      normalize(
-        coerce((await packageManager.getDeclaredVersionSpecifier('typescript')) ?? '') ?? ''
-      ) ?? undefined;
+    const declaredVersion = await packageManager.getDeclaredVersionSpecifier('typescript');
+    const coercedVersion = declaredVersion ? coerce(declaredVersion) : null;
+    const version = coercedVersion ? normalize(coercedVersion) : null;
     return version ? { version } : undefined;
   }
   if (!configDir) {

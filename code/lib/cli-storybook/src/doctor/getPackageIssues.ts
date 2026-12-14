@@ -67,14 +67,14 @@ export interface PackageIssuesReport {
   infoCommand: string;
 }
 
-const isValid = (version: string) => !!verkit.normalize(version);
-
 export const getMismatchingVersions = (
   installationMetadata: InstallationMetadata,
   storybookVersion: string
 ) =>
   Object.entries(installationMetadata.dependencies).flatMap(([name, packages]) => {
-    const versions = packages.map(({ version }) => version).filter(isValid);
+    const versions = packages
+      .map(({ version }) => version)
+      .filter((version) => verkit.isValid(version));
     const isMismatch =
       Object.hasOwn(storybookCorePackages, name) &&
       versions.length > 0 &&
@@ -98,7 +98,9 @@ export const getDuplicatedDependencies = (installationMetadata: InstallationMeta
     .map(([name, versions]) => ({
       name,
       versions,
-      critical: disallowList.includes(name) && !!hasMultipleVersions(versions.filter(isValid)),
+      critical:
+        disallowList.includes(name) &&
+        !!hasMultipleVersions(versions.filter((version) => verkit.isValid(version))),
     }));
 
 const isCritical = (reason: PackageIssueReason) =>
@@ -167,8 +169,9 @@ export const getPackageIssues = async ({
     getIncompatibleStorybookPackages({ currentStorybookVersion: storybookVersion, packageManager }),
   ]);
   const installedStorybook =
-    installationMetadata?.dependencies.storybook?.map(({ version }) => version).filter(isValid) ??
-    [];
+    installationMetadata?.dependencies.storybook
+      ?.map(({ version }) => version)
+      .filter((version) => verkit.isValid(version)) ?? [];
   // A dry run of `upgrade` passes the version it would upgrade to, which isn't installed.
   const reference =
     installedStorybook.find((version) => verkit.isEqual(version, storybookVersion)) ??
@@ -267,7 +270,8 @@ export const formatPackageIssues = ({
   const reasons = issues.flatMap((issue) => issue.reasons);
   const has = (predicate: (reason: PackageIssueReason) => boolean) => reasons.some(predicate);
   const spansMajors = (reason: PackageIssueReason) =>
-    reason.kind === 'duplicated' && !!hasMultipleVersions(reason.versions.filter(isValid));
+    reason.kind === 'duplicated' &&
+    !!hasMultipleVersions(reason.versions.filter((version) => verkit.isValid(version)));
   const mismatchVersions = [
     ...new Set(
       reasons.flatMap((reason) => (reason.kind === 'mismatch' ? [reason.storybookVersion] : []))

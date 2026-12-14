@@ -33,7 +33,7 @@ import { telemetry } from 'storybook/internal/telemetry';
 import { sync as spawnSync } from 'cross-spawn';
 import picocolors from 'picocolors';
 import * as verkit from 'verkit';
-import { clean, isLessThan as lt } from 'verkit';
+
 import { dedent } from 'ts-dedent';
 
 import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
@@ -65,7 +65,7 @@ export const getStorybookVersion = (line: string) => {
   }
   const match = versionRegex.exec(line);
 
-  if (!match || !clean(match[2])) {
+  if (!match || !verkit.clean(match[2])) {
     return null;
   }
   return {
@@ -405,7 +405,10 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
 
     // Checks whether we can upgrade
     storybookProjects.some((project) => {
-      if (!project.isCanary && lt(project.currentCLIVersion, project.beforeVersion)) {
+      if (
+        !project.isCanary &&
+        verkit.isLessThan(project.currentCLIVersion, project.beforeVersion)
+      ) {
         throw new UpgradeStorybookToLowerVersionError({
           beforeVersion: project.beforeVersion,
           currentVersion: project.currentCLIVersion,

@@ -23,7 +23,7 @@ export const toDevkitVersion = (ngRange?: string | null): string | undefined => 
   if (!ngRange) {
     return undefined;
   }
-  const min = verkit.normalizeRange(ngRange) ? verkit.findMinimumForRange(ngRange) : null;
+  const min = verkit.isValidRange(ngRange) ? verkit.findMinimumForRange(ngRange) : null;
 
   if (!min) {
     return undefined;

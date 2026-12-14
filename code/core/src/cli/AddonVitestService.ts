@@ -10,10 +10,10 @@ import * as find from 'empathic/find';
 import {
   normalize,
   coerce,
-  rangesIntersect as intersects,
-  findMinimumForRange as minVersion,
+  rangesIntersect,
+  findMinimumForRange,
   satisfies,
-  normalizeRange as validRange,
+  normalizeRange,
 } from 'verkit';
 import { dedent } from 'ts-dedent';
 
@@ -50,8 +50,8 @@ export const canInstallLatestVitest = (allDependencies: Record<string, string>):
   if (!typesNodeRange) {
     return true;
   }
-  const range = validRange(typesNodeRange);
-  return range ? intersects(range, LATEST_VITEST_TYPES_NODE_PEER) : false;
+  const range = normalizeRange(typesNodeRange);
+  return range ? rangesIntersect(range, LATEST_VITEST_TYPES_NODE_PEER) : false;
 };
 
 /**
@@ -70,15 +70,15 @@ export class AddonVitestService {
   /**
    * Reduce a Vitest version specifier (exact or range) to a single concrete version for
    * `verkit.satisfies` comparisons, so dependency collection and postinstall template selection make
-   * the same major/minor decision. Uses the lower bound of a valid range, then coerces so a
-   * prerelease like `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
+   * the same major/minor decision. Uses the lower bound of a valid range and omits prerelease
+   * identifiers so `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
    */
   static getComparableVersion(specifier: string | null | undefined): string | undefined {
     if (!specifier) {
       return undefined;
     }
-    const range = validRange(specifier);
-    const minimum = range ? minVersion(range) : coerce(specifier);
+    const range = normalizeRange(specifier);
+    const minimum = range ? findMinimumForRange(range) : coerce(specifier);
     return minimum ? `${minimum.major}.${minimum.minor}.${minimum.patch}` : undefined;
   }
 

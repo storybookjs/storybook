@@ -1,11 +1,7 @@
 import { normalizeAddonName } from 'storybook/internal/common';
 import { type ConfigFile, loadConfig } from 'storybook/internal/csf-tools';
 
-import {
-  isGreaterThanOrEqual as gte,
-  findMinimumForRange as minVersion,
-  normalizeRange as validRange,
-} from 'verkit';
+import { isGreaterThanOrEqual, findMinimumForRange, normalizeRange } from 'verkit';
 
 import { findReactNativeMainConfigs } from '../helpers/react-native-main-configs.ts';
 import type { CheckOptions, Fix } from '../types.ts';
@@ -59,11 +55,11 @@ const hasRemovableEntries = async (files: CheckOptions['files'], mainConfigPath:
 
 // Not `versionBoundary`: its `verkit.coerce` drops the prerelease tag, so 11.0.0-next.4 would pass.
 const providesBuiltInAddons = (versionSpec: string | null | undefined): boolean => {
-  if (!versionSpec || !validRange(versionSpec)) {
+  if (!versionSpec || !normalizeRange(versionSpec)) {
     return false;
   }
-  const min = minVersion(versionSpec);
-  return min !== null && gte(min, BUILT_IN_SINCE);
+  const min = findMinimumForRange(versionSpec);
+  return min !== null && isGreaterThanOrEqual(min, BUILT_IN_SINCE);
 };
 
 export const rnRemoveBuiltInOndeviceAddons: Fix<RnRemoveBuiltInOndeviceAddonsResult> = {

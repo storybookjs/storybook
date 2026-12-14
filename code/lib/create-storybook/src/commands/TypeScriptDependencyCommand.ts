@@ -114,11 +114,9 @@ export class TypeScriptDependencyCommand {
   }
 
   private async getTypeScriptVersion(packageManager: JsPackageManager) {
-    return (
-      normalize(
-        coerce((await packageManager.getDeclaredVersionSpecifier('typescript')) ?? '') ?? ''
-      ) ?? undefined
-    );
+    const specifier = await packageManager.getDeclaredVersionSpecifier('typescript');
+    const version = specifier ? coerce(specifier) : null;
+    return version ? (normalize(version) ?? undefined) : undefined;
   }
 
   private async warnTypeScriptWithoutCompilerApi(

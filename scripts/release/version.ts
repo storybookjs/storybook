@@ -44,7 +44,7 @@ const optionsSchema = z
     exact: z
       .string()
       .optional()
-      .refine((version) => (version ? verkit.normalize(version) !== null : true), {
+      .refine((version) => (version ? verkit.isValid(version) : true), {
         message: '--exact version has to be a valid semver string',
       }),
     deferred: z.boolean().optional(),

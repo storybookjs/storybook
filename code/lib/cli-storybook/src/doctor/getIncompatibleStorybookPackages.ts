@@ -60,7 +60,7 @@ export const checkPackageCompatibility = async (
           versionRange &&
           // We can't check compatibility for 0.x packages, so we skip ranges that only allow 0.x
           versionRange.split('||').some((part) => !/^[~^]?0\./.test(part.trim())) &&
-          verkit.normalizeRange(versionRange) &&
+          verkit.isValidRange(versionRange) &&
           !verkit.satisfies(currentStorybookVersion, versionRange, { includePrerelease: true })
         );
       });

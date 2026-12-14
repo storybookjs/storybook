@@ -212,7 +212,7 @@ function parseQuarantinedPackages(output: string): string[] {
  * carry no major to preserve, so they fall back to the bare name.
  */
 function narrowingDescriptor(name: string, range: string | undefined): string {
-  const floor = range && verkit.normalizeRange(range) ? verkit.findMinimumForRange(range) : null;
+  const floor = range && verkit.isValidRange(range) ? verkit.findMinimumForRange(range) : null;
   if (!floor) {
     return name;
   }

@@ -55,7 +55,7 @@ export const findUnmetPeerDependencies = async ({
       if (
         isCorePackage(peerName) ||
         !peerRange ||
-        !verkit.normalizeRange(peerRange) ||
+        !verkit.isValidRange(peerRange) ||
         skipPeer(peerName)
       ) {
         return null;

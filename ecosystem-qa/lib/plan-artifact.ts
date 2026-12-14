@@ -5,7 +5,7 @@ import {
   lstatSync,
   openSync,
   readdirSync,
-  readFileSync,
+  readSync,
 } from 'node:fs';
 
 import { basename, join } from 'pathe';
@@ -42,7 +42,7 @@ export const readHandedOver = (file: string, where: string): Read => {
     if (lstatSync(file).isSymbolicLink()) {
       return { refusal: `${name} of ${where} is a symlink.` };
     }
-    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK);
     const stats = fstatSync(fd);
     if (!stats.isFile()) {
       return { refusal: `${name} of ${where} is not a regular file.` };
@@ -52,7 +52,19 @@ export const readHandedOver = (file: string, where: string): Read => {
         refusal: `${name} of ${where} has ${stats.size} bytes, more than the ${FILE_LIMIT_BYTES} a file may have.`,
       };
     }
-    const bytes = readFileSync(fd);
+    // Read no more than the size it had, so a writer that still appends cannot pass the limit.
+    const bytes = Buffer.alloc(stats.size);
+    let read = 0;
+    while (read < stats.size) {
+      const got = readSync(fd, bytes, read, stats.size - read, null);
+      if (got === 0) {
+        return { refusal: `${name} of ${where} got shorter while it was read.` };
+      }
+      read += got;
+    }
+    if (readSync(fd, Buffer.alloc(1), 0, 1, null) > 0) {
+      return { refusal: `${name} of ${where} got longer while it was read.` };
+    }
     const text = bytes.toString('latin1');
     return redactSecrets(text) === text
       ? { bytes }

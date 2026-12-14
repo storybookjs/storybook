@@ -235,9 +235,10 @@ const runAgent = async ({ line, version }: PlanRequest) => {
   } finally {
     keyProxy?.close();
     if (sandbox) {
-      await within(600, 'Closing the sandbox', sandbox.close()).catch((error: unknown) =>
-        note(`The sandbox could not be closed: ${String(error)}`)
-      );
+      // A sandbox that may still run can still write to the inbox.
+      await within(600, 'Closing the sandbox', sandbox.close()).catch((error: unknown) => {
+        failure ??= `The sandbox could not be closed, so nothing it wrote is handed over: ${String(error)}`;
+      });
     }
     await new Promise((done) => stream.end(done));
   }

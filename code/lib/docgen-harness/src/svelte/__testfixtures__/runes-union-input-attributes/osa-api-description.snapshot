@@ -2,10 +2,7 @@
 
 ```
 export interface FileOrTextInputProps extends
-  DOMAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (329 props)
-  HTMLAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (51 props)
-  AriaAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (48 props)
-  HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (44 props)
+  Omit<HTMLInputAttributes, 'type'> // ../../../../../../../node_modules/svelte/elements.d.ts (472 props)
 {
   value?: any; // bind:value={...}
   /** Selected files. */

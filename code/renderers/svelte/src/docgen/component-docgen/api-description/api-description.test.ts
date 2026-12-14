@@ -162,8 +162,9 @@ describe('buildApiDescription', () => {
       docgen({
         hiddenProps: [
           {
+            name: 'HTMLButtonAttributes',
             fileName: 'node_modules/svelte/elements.d.ts',
-            types: [{ name: 'HTMLButtonAttributes', count: 14 }],
+            count: 438,
           },
         ],
       })
@@ -173,25 +174,24 @@ describe('buildApiDescription', () => {
 
       \`\`\`
       export interface ButtonProps extends
-        HTMLButtonAttributes // node_modules/svelte/elements.d.ts (14 props)
+        HTMLButtonAttributes // node_modules/svelte/elements.d.ts (438 props)
       {}
       \`\`\`"
     `);
   });
 
-  it('lists the library types of the hidden props with their file and count', () => {
+  it('lists the library types the component extends with their file and count', () => {
     const result = buildApiDescription(
       'Modal',
       docgen({
         typeParams: 'T extends string',
         props: [prop({ name: 'value', typeText: 'T' })],
         hiddenProps: [
+          { name: 'ModalProps', fileName: 'node_modules/fancy-ui/index.d.ts', count: 41 },
           {
-            fileName: 'node_modules/fancy-ui/index.d.ts',
-            types: [
-              { name: 'ModalProps', count: 41 },
-              { name: 'ModalCommonProps', count: 1 },
-            ],
+            name: "Omit<Attributes, 'key'>",
+            fileName: 'node_modules/base-ui/index.d.ts',
+            count: 1,
           },
         ],
       })
@@ -202,7 +202,7 @@ describe('buildApiDescription', () => {
       \`\`\`
       export interface ModalProps<T extends string> extends
         ModalProps, // node_modules/fancy-ui/index.d.ts (41 props)
-        ModalCommonProps // node_modules/fancy-ui/index.d.ts (1 prop)
+        Omit<Attributes, 'key'> // node_modules/base-ui/index.d.ts (1 prop)
       {
         value: T;
       }

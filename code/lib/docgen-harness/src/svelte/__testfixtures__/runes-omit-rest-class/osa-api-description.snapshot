@@ -2,10 +2,7 @@
 
 ```
 export interface InputProps extends
-  DOMAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (328 props)
-  HTMLAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (50 props)
-  AriaAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (48 props)
-  HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (45 props)
+  Omit<HTMLInputAttributes, 'onchange' | 'oninput'> // ../../../../../../../node_modules/svelte/elements.d.ts (471 props)
 {
   /** CSS class string. */
   class?: string & (ClassValue | null) = "";

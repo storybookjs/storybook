@@ -19,7 +19,7 @@ export type ParsedDocgen = {
     }
   >;
   typeParams?: string;
-  hiddenProps?: { fileName: string; types: { name: string; count: number }[] }[];
+  hiddenProps?: { name: string; fileName: string; count: number }[];
 };
 
 /** Structural subset of react-docgen's `tsType` / `type` prop descriptor field. */
@@ -210,11 +210,9 @@ const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => 
     Array.isArray(hiddenProps) &&
     hiddenProps.every(
       (hidden) =>
-        typeof hidden?.fileName === 'string' &&
-        Array.isArray(hidden.types) &&
-        hidden.types.every(
-          (type) => typeof type?.name === 'string' && typeof type.count === 'number'
-        )
+        typeof hidden?.name === 'string' &&
+        typeof hidden.fileName === 'string' &&
+        typeof hidden.count === 'number'
     )
   ) {
     parsedDocgen.hiddenProps = hiddenProps;

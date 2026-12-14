@@ -840,11 +840,9 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta).toMatchObject({
         props: { variant: { required: true }, label: { required: true } },
       });
-      expect(
-        entry.component?.reactComponentMeta?.hiddenProps?.flatMap((group) =>
-          group.types.map((type) => type.name)
-        )
-      ).toContain('ButtonHTMLAttributes<HTMLButtonElement>');
+      expect(entry.component?.reactComponentMeta?.hiddenProps?.map(({ name }) => name)).toEqual([
+        'React.ButtonHTMLAttributes<HTMLButtonElement>',
+      ]);
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('onClick');
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });
@@ -914,14 +912,18 @@ describe('prop extraction', () => {
 
     it.each([
       ['nothing when no props are hidden', 'Small', []],
-      ['the type that declares them', 'Large', ['index: Large 32']],
-      ['only the props the component takes', "Omit<Large, 'large0'>", ['index: Large 31']],
+      ['the type the component takes', 'Large', ['index: Large 32']],
       [
-        'every type of a file, the largest first and then by name',
-        'Tiny & Small & Large',
-        ['index: Large 32, Small 2, Tiny 2'],
+        'only the props the component takes',
+        "Omit<Large, 'large0'>",
+        ['index: Omit<Large, "large0"> 31'],
       ],
-      ['every file, by name', 'Other & Large', ['index: Large 32', 'other: Other 31']],
+      [
+        'every type the component takes, in that order',
+        'Tiny & Small & Large',
+        ['index: Tiny 2', 'index: Small 2', 'index: Large 32'],
+      ],
+      ['the file of each type', 'Other & Large', ['other: Other 31', 'index: Large 32']],
       // Ant Design's \`ModalProps\` redeclares props of the \`Omit<DialogProps, ...>\` it extends.
       ['a type that redeclares props of its mapped base', 'Redeclared', ['index: Redeclared 32']],
     ])('records of hidden props %s', async (_, propsType, expected) => {
@@ -950,9 +952,8 @@ describe('prop extraction', () => {
       );
       const meta = entry.component?.reactComponentMeta;
       const hidden = (meta?.hiddenProps ?? []).map(
-        ({ fileName, types }) =>
-          `${fileName.split('/').at(-1)?.replace('.d.ts', '')}: ` +
-          types.map(({ name, count }) => `${name} ${count}`).join(', ')
+        ({ name, fileName, count }) =>
+          `${fileName.split('/').at(-1)?.replace('.d.ts', '')}: ${name} ${count}`
       );
 
       expect(hidden).toEqual(expected);
@@ -1018,6 +1019,56 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
     });
 
+    const longOmit = `Omit<Huge, ${Array.from({ length: 10 }, (_, index) => `'huge${index}'`).join(' | ')}>`;
+
+    it.each([
+      ['an interface', 'interface Props extends Large { own?: string }', ['index: Large 32']],
+      [
+        'an alias, as it is written',
+        "type Props = Omit<Large, 'large0'> & { own?: string };",
+        ["index: Omit<Large, 'large0'> 31"],
+      ],
+      [
+        'a type of the project that extends them',
+        'interface Base extends Large {}\ninterface Props extends Base { own?: string }',
+        ['index: Large 32'],
+      ],
+      [
+        'the declaring type when what is written is too long to read',
+        `type Props = ${longOmit} & { own?: string };`,
+        ['index: Huge 50'],
+      ],
+    ])('names the library types of %s', async (_, declaration, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/written-library/index.d.ts': dedent`
+            export interface Large { ${members('large', 32)} }
+            export interface Huge { ${members('huge', 60)} }
+          `,
+          'written/Component.tsx': dedent`
+            import type { Huge, Large } from 'written-library';
+            ${declaration}
+            export const Component = (props: Props) => <div />;
+          `,
+          'written/Component.stories.tsx': dedent`
+            import { Component } from './Component';
+            export default { component: Component };
+            export const Primary = {};
+          `,
+        },
+        'written/Component.stories.tsx'
+      );
+      const meta = entry.component?.reactComponentMeta;
+
+      expect(
+        meta?.hiddenProps?.map(
+          ({ name, fileName, count }) =>
+            `${fileName.split('/').at(-1)?.replace('.d.ts', '')}: ${name} ${count}`
+        )
+      ).toEqual(expected);
+      expect(Object.keys(meta?.props ?? {})).toEqual(['own']);
+    });
+
     it('summarizes a large base from the same package as the component', async () => {
       const entry = await extractFromStory(
         {
@@ -1038,9 +1089,7 @@ describe('prop extraction', () => {
       );
       const meta = entry.component?.reactComponentMeta;
       expect(Object.keys(meta?.props ?? {})).toEqual(['variant']);
-      expect(meta?.hiddenProps).toMatchObject([
-        { types: [{ name: 'SystemProperties', count: 700 }] },
-      ]);
+      expect(meta?.hiddenProps).toMatchObject([{ name: 'SystemProperties', count: 700 }]);
     });
 
     it('lists direct button attributes and summarizes inherited HTML attributes', async () => {
@@ -1054,9 +1103,7 @@ describe('prop extraction', () => {
       const meta = entry.component?.reactComponentMeta;
       expect(meta?.props).toHaveProperty('disabled');
       expect(meta?.props).not.toHaveProperty('onClick');
-      expect(meta?.hiddenProps?.flatMap((group) => group.types.map((type) => type.name))).toContain(
-        'DOMAttributes'
-      );
+      expect(meta?.hiddenProps).toMatchObject([{ name: 'HTMLAttributes<T>' }]);
     });
 
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
@@ -1095,9 +1142,9 @@ describe('prop extraction', () => {
       const meta = entry.component?.reactComponentMeta;
 
       expect(Object.keys(meta?.props ?? {}).toSorted()).toEqual(['disabled', 'label', 'type']);
-      const hidden = meta?.hiddenProps?.flatMap(({ types }) => types.map(({ name }) => name));
-      expect(hidden).toContain('DOMAttributes');
-      expect(hidden).not.toContain('ButtonHTMLAttributes');
+      expect(meta?.hiddenProps?.map(({ name }) => name)).toEqual([
+        'React.HTMLAttributes<HTMLDivElement>',
+      ]);
     });
   });
 

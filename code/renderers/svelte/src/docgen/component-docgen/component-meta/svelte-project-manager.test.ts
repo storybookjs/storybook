@@ -268,9 +268,9 @@ describe('library props in the server docgen', () => {
   };
   // From `node_modules` on, as the path up to there differs per machine.
   const hiddenTypes = (docgen: Docgen) =>
-    docgen.hiddenProps?.map(({ fileName, types }) => ({
-      fileName: fileName.slice(fileName.lastIndexOf('node_modules/')),
-      types,
+    docgen.hiddenProps?.map((hidden) => ({
+      ...hidden,
+      fileName: hidden.fileName.slice(hidden.fileName.lastIndexOf('node_modules/')),
     }));
 
   it('drops the attribute props of a union of library types, as `WithoutChild<CalendarRootProps>` gives', () => {
@@ -285,7 +285,8 @@ describe('library props in the server docgen', () => {
     );
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['type', 'value']);
-    expect(hiddenTypes(docgen)?.flatMap(({ types }) => types.map((type) => type.name))).toEqual([
+    // A generic helper of the project hides what the component writes, so the declaring types are named.
+    expect(hiddenTypes(docgen)?.map(({ name }) => name)).toEqual([
       'DOMAttributes',
       'HTMLAttributes',
       'AriaAttributes',
@@ -305,7 +306,7 @@ describe('library props in the server docgen', () => {
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['trackingId']);
     expect(hiddenTypes(docgen)).toEqual([
-      { fileName: 'node_modules/fancy-ui/index.d.ts', types: [{ name: 'ModalProps', count: 41 }] },
+      { name: 'ModalProps', fileName: 'node_modules/fancy-ui/index.d.ts', count: 41 },
     ]);
   });
 

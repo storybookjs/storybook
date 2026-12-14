@@ -229,16 +229,11 @@ function formatPropsSection(
   parts.push('```');
   const typeParams = parsedDocgen?.typeParams ? `<${parsedDocgen.typeParams}>` : '';
   const declaration = `export interface ${typeName}${typeParams}`;
-  const parents = hiddenProps.flatMap(({ fileName, types }) =>
-    types.map(({ name, count }) => ({
-      name,
-      source: `${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`,
-    }))
-  );
-  if (parents.length) {
+  if (hiddenProps.length) {
     parts.push(`${declaration} extends`);
-    for (const [index, { name, source }] of parents.entries()) {
-      parts.push(`  ${name}${index < parents.length - 1 ? ',' : ''} // ${source}`);
+    for (const [index, { name, fileName, count }] of hiddenProps.entries()) {
+      const source = `${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`;
+      parts.push(`  ${name}${index < hiddenProps.length - 1 ? ',' : ''} // ${source}`);
     }
     parts.push('{');
   } else {

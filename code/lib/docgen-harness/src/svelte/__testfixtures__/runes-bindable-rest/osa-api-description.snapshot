@@ -2,10 +2,7 @@
 
 ```
 export interface BindableRestProps extends
-  DOMAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (329 props)
-  HTMLAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (57 props)
-  AriaAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (48 props)
-  HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (45 props)
+  HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (479 props)
 {
   /** Current value. */
   value?: string = ""; // bind:value={...}

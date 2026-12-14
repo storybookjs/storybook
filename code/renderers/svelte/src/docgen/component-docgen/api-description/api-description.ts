@@ -171,18 +171,12 @@ function section(
 ): string[] {
   const name = `export interface ${typePrefix}${kind}${typeParams ? `<${typeParams}>` : ''}`;
   const body = lines.length ? ['{', ...lines.map((line) => `  ${line}`), '}'].join('\n') : '{}';
-  const parents = hiddenProps.flatMap(({ fileName, types }) =>
-    types.map((type) => ({
-      name: type.name,
-      source: `${fileName} (${type.count} ${type.count === 1 ? 'prop' : 'props'})`,
-    }))
-  );
-  const declaration = parents.length
+  const declaration = hiddenProps.length
     ? [
         `${name} extends`,
-        ...parents.map(
+        ...hiddenProps.map(
           (parent, index) =>
-            `  ${parent.name}${index < parents.length - 1 ? ',' : ''} // ${parent.source}`
+            `  ${parent.name}${index < hiddenProps.length - 1 ? ',' : ''} // ${parent.fileName} (${parent.count} ${parent.count === 1 ? 'prop' : 'props'})`
         ),
         body,
       ].join('\n')

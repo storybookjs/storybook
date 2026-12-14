@@ -2,9 +2,7 @@
 
 ```
 export interface ModalProps extends
-  DOMAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (331 props)
-  HTMLAttributes<HTMLDialogElement>, // ../../../../../../../node_modules/svelte/elements.d.ts (57 props)
-  AriaAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (48 props)
+  HTMLAttributes<HTMLDialogElement> // ../../../../../../../node_modules/svelte/elements.d.ts (436 props)
 {
   /** Confirm button variant. */
   confirmType?: "primary" | "secondary" = "primary";

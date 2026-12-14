@@ -1051,11 +1051,14 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
           props,
           hiddenProps: [
             {
+              name: 'ModalProps',
               fileName: 'node_modules/antd/es/modal/interface.d.ts',
-              types: [
-                { name: 'ModalProps', count: 41 },
-                { name: 'ModalCommonProps', count: 1 },
-              ],
+              count: 45,
+            },
+            {
+              name: "Omit<Attributes, 'key'>",
+              fileName: 'node_modules/@types/react/index.d.ts',
+              count: 1,
             },
           ],
         },
@@ -1064,8 +1067,8 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       expect(result).toContain(
         [
           'export interface Props extends',
-          '  ModalProps, // node_modules/antd/es/modal/interface.d.ts (41 props)',
-          '  ModalCommonProps // node_modules/antd/es/modal/interface.d.ts (1 prop)',
+          '  ModalProps, // node_modules/antd/es/modal/interface.d.ts (45 props)',
+          "  Omit<Attributes, 'key'> // node_modules/@types/react/index.d.ts (1 prop)",
           '{',
           ...Object.keys(props).map((name) => `  ${name}: string;`),
           '}',

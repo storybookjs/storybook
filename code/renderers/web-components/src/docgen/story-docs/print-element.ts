@@ -18,7 +18,6 @@ import {
   type ScriptListener,
   type ScriptProperty,
   attrHole,
-  htmlHoleMarks,
 } from '../../snippet-holes.ts';
 import { escapeTemplateText } from '../../lit-template.ts';
 import { printHtml } from './html-tree.ts';
@@ -56,7 +55,8 @@ export interface ElementSnippet {
   styleRules: { selector: string; declarations: string | undefined; arg?: string }[];
 }
 
-interface MarkupFormat {
+// How a snippet format prints the element: as a Lit template, or as html with a `<script>`.
+export interface MarkupFormat {
   // The start-tag attribute of an attribute's expression, if any.
   attributeExpression: (
     attribute: ElementSnippet['attributes'][number]
@@ -66,9 +66,11 @@ interface MarkupFormat {
   element: (node: HtmlNode) => HtmlNode;
   text: (code: string) => string;
   wrap: (code: string, snippet: ElementSnippet, marks?: HoleMarks<HtmlHolePlace>) => string;
+  // The marks it writes each hole with.
+  marks: (marks: HoleMarks<HtmlHolePlace>) => HoleMarks<HtmlHolePlace>;
 }
 
-const LIT: MarkupFormat = {
+export const LIT: MarkupFormat = {
   attributeExpression: ({ name, expression, expressionName }) => ({
     name: expressionName ?? name,
     value: undefined,
@@ -78,35 +80,36 @@ const LIT: MarkupFormat = {
   element: (node) => templateText(node),
   text: escapeTemplateText,
   wrap: (code) => litTemplate(code),
+  marks: (marks) => marks,
 };
 
-const HTML: MarkupFormat = {
+export const HTML: MarkupFormat = {
   // Html sets an attribute's expression, always a property, in its `<script>`.
   attributeExpression: () => undefined,
   bindings: () => [],
   element: (node) => node,
   text: (code) => code,
   wrap: (code, snippet, marks) => code + elementScript(snippet, marks),
+  marks: (marks) => ({
+    ...marks,
+    mark: (ref, text, space) => marks.mark(htmlHole(ref), text, space),
+  }),
 };
 
-// The element with its args as a Lit `html` template. With `marks`, its template: the same code
-// with each value an arg prints marked as a hole, after a `guard` hole for each arg in `guards`.
-export function printLitSnippet(
+// The element with its args in `format`. With `marks`, its template: the same code with each value
+// an arg prints marked as a hole, after a `guard` hole for each arg in `guards`.
+export function printSnippet(
   snippet: ElementSnippet,
+  format: MarkupFormat,
   marks?: HoleMarks<HtmlHolePlace>,
   guards: string[] = []
 ): string {
-  return printMarkup(snippet, marks, guards, LIT);
+  return printMarkup(snippet, marks && format.marks(marks), guards, format);
 }
 
-// The element with its args as html, with a `<script>` after it for its properties and listeners.
-export function printElementSnippet(
-  snippet: ElementSnippet,
-  marks?: HoleMarks<HtmlHolePlace>,
-  guards: string[] = []
-): string {
-  return printMarkup(snippet, marks && htmlHoleMarks(marks), guards, HTML);
-}
+// `ref` for an html snippet, which never prints Lit's `code` or `prop` holes.
+const htmlHole = (ref: HtmlHole): HtmlHole =>
+  ref.kind === 'code' || ref.kind === 'prop' ? ref : { ...ref, language: 'html' };
 
 const printMarkup = (
   snippet: ElementSnippet,

@@ -3,11 +3,10 @@ import { printValue } from 'storybook/internal/docs-tools/snippets';
 import { IDENTIFIER } from './arg-keys.ts';
 import { type TopLevelNode, topLevelNodes } from './html-parse.ts';
 import type { ScriptListener, ScriptProperty } from './snippet-holes.ts';
-import { stringLiteral } from './string-literal.ts';
 
 // The `<` of `</script` or `<!--`, which would end or break a `<script>`.
 export const SCRIPT_BREAK = /<(?=\/script|!--)/i;
-const SCRIPT_BREAKS = new RegExp(SCRIPT_BREAK.source, 'gi');
+const SCRIPT_BREAKS = /(\\*)<(?=\/script|!--)/gi;
 
 // How a story-docs snippet prints one arg value in html, for the story-docs build that prints the
 // static snippet and for `printHole`, which prints a value a control changed, so both print a
@@ -173,9 +172,15 @@ export function printScript(
 }
 
 // A string in a `<script>`, which `<` cannot end.
-const scriptString = (value: string): string => stringLiteral(value).replace(/</g, '\\x3C');
+const scriptString = (value: string): string =>
+  printValue(value, '', { quote: "'" }).replace(/</g, '\\x3C');
 
-const scriptCode = (code: string): string => code.replace(SCRIPT_BREAKS, '\\x3C');
+// An odd run of backslashes ends in the escape `\<`, which `\x3C` replaces.
+const scriptCode = (code: string): string =>
+  code.replace(
+    SCRIPT_BREAKS,
+    (_, slashes: string) => `${slashes.length % 2 ? slashes.slice(1) : slashes}\\x3C`
+  );
 
 const memberAccess = (name: string): string =>
   IDENTIFIER.test(name) ? `.${name}` : `[${scriptString(name)}]`;

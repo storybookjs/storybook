@@ -27,12 +27,7 @@ import type {
   StoryDocsProviderInput,
   StrictArgTypes,
 } from 'storybook/internal/types';
-import {
-  type HoleMarks,
-  createHoleMarks,
-  printValue,
-  withHoleSpace,
-} from 'storybook/internal/docs-tools';
+import { createHoleMarks, printValue, withHoleSpace } from 'storybook/internal/docs-tools';
 
 import { resolve } from 'node:path';
 
@@ -49,8 +44,13 @@ import { SCRIPT_BREAK, attributeBinding, isObjectValue } from '../../snippet-val
 import { type ArgValue, evaluateArgValue, isFunctionNode } from './arg-values.ts';
 import { classifyArg, type ArgBinding } from './classify-args.ts';
 import { IDENTIFIER, parseArgKey } from '../../arg-keys.ts';
-import type { ElementSnippet } from './print-element.ts';
-import { printElementSnippet, printLitSnippet } from './print-element.ts';
+import {
+  type ElementSnippet,
+  type MarkupFormat,
+  HTML,
+  LIT,
+  printSnippet,
+} from './print-element.ts';
 import { renderSnippet } from './render-snippet.ts';
 
 export interface BuildStoryDocsContext {
@@ -74,32 +74,51 @@ type SnippetResult = { snippet?: string; template?: HtmlSnippetTemplate; warning
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
 type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
 type ScriptProblem = 'typescript' | 'module' | 'raw';
+// Why the snippet leaves an arg out, while it still prints the element.
+type OmitReason = 'object' | 'markup' | ScriptProblem;
+// What the snippet does with an arg.
+type ArgOutcome = 'added' | 'skipped' | 'unbound' | 'unknown' | 'unresolved' | OmitReason;
 
 // How a snippet format prints the element, and which args it can print.
 interface SnippetFormat {
-  print: (snippet: ElementSnippet, marks?: HoleMarks<HtmlHolePlace>, guards?: string[]) => string;
+  markup: MarkupFormat;
   // Whether it prints an undeclared key, which Storybook's render sets as a property.
   bindsAsProperty: (key: string) => boolean;
-  // Whether it prints code as the story file's module would run it, anywhere and in any syntax.
-  moduleCode: boolean;
+  // Whether an attribute or a slot can hold code.
+  markupCode: boolean;
+  // Why it cannot print code as written.
+  codeProblem: (node: Node) => ScriptProblem | undefined;
+  // The names code reads that the page the snippet goes in must define.
+  storyNames: (node: Node, csf: CsfFile, imports: ImportRef[]) => string[];
   unbound: string;
 }
 
 const FORMATS: Record<CodeSnippetFormat, SnippetFormat> = {
   lit: {
-    print: printLitSnippet,
+    markup: LIT,
     // Every category key holds a `-`, so none binds as a Lit property.
     bindsAsProperty: (key) => IDENTIFIER.test(key),
-    moduleCode: true,
+    markupCode: true,
+    codeProblem: () => undefined,
+    storyNames: () => [],
     unbound: 'functions a Lit template cannot bind',
   },
   html: {
-    print: printElementSnippet,
+    markup: HTML,
     bindsAsProperty: (key) => parseArgKey(key) === undefined,
-    moduleCode: false,
+    markupCode: false,
+    codeProblem: (node) => scriptProblem(node),
+    storyNames: (node, csf, imports) => storyFileNames(node, csf, imports),
     unbound: 'functions HTML cannot bind',
   },
 };
+const OMIT_MESSAGES: [OmitReason, string][] = [
+  ['object', 'objects an attribute cannot hold'],
+  ['typescript', 'TypeScript a `<script>` cannot run'],
+  ['module', 'module code a classic `<script>` cannot run'],
+  ['raw', 'raw template text a `<script>` cannot hold'],
+  ['markup', 'code an HTML attribute or slot cannot hold'],
+];
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
 // Storybook's render sets these as a property, never as an attribute.
 const OBJECT_TYPES = new Set(['array', 'object']);
@@ -357,131 +376,128 @@ const argsSnippet = (
     slots: [],
     styleRules: [],
   };
-  const unresolved: string[] = [];
-  const unbound: string[] = [];
-  const unknown: string[] = [];
-  const dropped: string[] = [];
-  const unscriptable: Record<ScriptProblem, string[]> = { typescript: [], module: [], raw: [] };
-  const inMarkup: string[] = [];
+  const outcomes: Record<ArgOutcome, string[]> = {
+    added: [],
+    skipped: [],
+    unbound: [],
+    unknown: [],
+    unresolved: [],
+    object: [],
+    markup: [],
+    typescript: [],
+    module: [],
+    raw: [],
+  };
   const storyNames: string[] = [];
-  // An arg the snippet leaves out still prints its element.
-  let omits = false;
-
   for (const [key, node] of Object.entries(args)) {
     const value = evaluateArgValue(node);
     if (value.kind === 'unset') {
       continue;
     }
-    const problem = value.kind === 'value' || format.moduleCode ? undefined : scriptProblem(node);
-    const leaveOut = (reason: ScriptProblem): void => {
-      unscriptable[reason].push(key);
-      omits = true;
-    };
-    const noteStoryNames = (): void => {
-      if (!format.moduleCode && value.kind !== 'value') {
-        storyNames.push(...storyFileNames(node, csf, resolved.imports));
-      }
-    };
-    const binding = classifyArg(key, value.kind === 'function', argTypes, declaration);
-    switch (binding.kind) {
-      case 'listener':
-      case 'unknown': {
-        // Storybook's render listens with a function given to an `-event` key, and sets any
-        // other key as a property.
-        const event = parseArgKey(key);
-        if (event?.category === 'events') {
-          if (problem) {
-            leaveOut(problem);
-          } else if (value.kind !== 'value') {
-            snippet.listeners.push({ event: event.name, handler: codeText(node), tag });
-            noteStoryNames();
-          }
-        } else if (format.bindsAsProperty(key)) {
-          if (problem) {
-            leaveOut(problem);
-          } else {
-            snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
-            noteStoryNames();
-          }
-        } else {
-          (binding.kind === 'listener' ? unbound : unknown).push(key);
-        }
-        break;
-      }
-      case 'property':
-        if (problem) {
-          leaveOut(problem);
-        } else {
-          snippet.properties.push({
-            name: binding.name,
-            expression: argCode(node, value),
-            arg: key,
-          });
-          noteStoryNames();
-        }
-        break;
-      case 'method':
-        break;
-      case 'attribute':
-      case 'cssProperty':
-      case 'slot':
-      case 'cssPart':
-      case 'cssState':
-        if (binding.kind === 'attribute' && dropsObject(binding, node, value)) {
-          dropped.push(key);
-          omits = true;
-        } else if (
-          binding.kind === 'attribute' &&
-          value.kind === 'value' &&
-          isPropertyValue(binding, value.value)
-        ) {
-          addAttributeExpression(snippet, binding, key, argCode(node, value)!, `.${key}`);
-        } else if (value.kind === 'value') {
-          addBoundValue(snippet, binding, key, value.value, tag);
-        } else if (value.kind === 'unresolved') {
-          const added = addExpression(snippet, binding, key, node, argTypes[key], format, problem);
-          if (added === 'added') {
-            noteStoryNames();
-          } else if (added === 'omitted') {
-            inMarkup.push(key);
-            omits = true;
-          } else if (added === 'unresolved') {
-            unresolved.push(value.source);
-          } else {
-            leaveOut(added);
-          }
-        }
-        break;
-      default: {
-        const exhaustive: never = binding;
-        return exhaustive;
-      }
+    const outcome = addArg(snippet, key, node, value, { argTypes, declaration, format, tag });
+    outcomes[outcome].push(
+      value.kind === 'unresolved' && outcome === 'unresolved' ? value.source : key
+    );
+    if (outcome === 'added' && value.kind !== 'value') {
+      storyNames.push(...format.storyNames(node, csf, resolved.imports));
     }
   }
 
   const warnings = [
-    incompleteList(unbound, format.unbound),
-    incompleteList(dropped, 'objects an attribute cannot hold'),
-    incompleteList(unscriptable.typescript, 'TypeScript a `<script>` cannot run'),
-    incompleteList(unscriptable.module, 'module code a classic `<script>` cannot run'),
-    incompleteList(unscriptable.raw, 'raw template text a `<script>` cannot hold'),
-    incompleteList(inMarkup, 'code an HTML attribute or slot cannot hold'),
-    incompleteList(unknown, `args not declared by \`${tag}\``),
+    incompleteList(outcomes.unbound, format.unbound),
+    ...OMIT_MESSAGES.map(([reason, message]) => incompleteList(outcomes[reason], message)),
+    incompleteList(outcomes.unknown, `args not declared by \`${tag}\``),
   ];
-  const allUnresolved = [...resolved.unresolved, ...unresolved];
+  const allUnresolved = [...resolved.unresolved, ...outcomes.unresolved];
   warnings.push(storyNamesWarning(storyNames, allUnresolved));
+  // An arg the snippet leaves out still prints its element.
+  const omits = OMIT_MESSAGES.some(([reason]) => outcomes[reason].length > 0);
   const printed = hasSnippetContent(snippet) || omits || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
   if (!printed) {
     return joinWarnings(warnings);
   }
-  const code = format.print(snippet);
+  const code = printSnippet(snippet, format.markup);
   return {
     snippet: code,
     template: elementTemplate(code, snippet, args, customRender, { declaration, argTypes, format }),
     ...joinWarnings(warnings),
   };
+};
+
+// Adds an arg to the snippet as Storybook's render binds it, or says why it does not.
+const addArg = (
+  snippet: ElementSnippet,
+  key: string,
+  node: Node,
+  value: Exclude<ArgValue, { kind: 'unset' }>,
+  {
+    argTypes,
+    declaration,
+    format,
+    tag,
+  }: Pick<StoryDocDeps, 'declaration' | 'format' | 'tag'> & { argTypes: StrictArgTypes }
+): ArgOutcome => {
+  const problem = value.kind === 'value' ? undefined : format.codeProblem(node);
+  const binding = classifyArg(key, value.kind === 'function', argTypes, declaration);
+  switch (binding.kind) {
+    case 'listener':
+    case 'unknown': {
+      // Storybook's render listens with a function given to an `-event` key, and sets any other key
+      // as a property.
+      const event = parseArgKey(key);
+      if (event?.category === 'events') {
+        if (value.kind === 'value') {
+          return 'skipped';
+        }
+        if (problem) {
+          return problem;
+        }
+        snippet.listeners.push({ event: event.name, handler: codeText(node), tag });
+        return 'added';
+      }
+      if (!format.bindsAsProperty(key)) {
+        return binding.kind === 'listener' ? 'unbound' : 'unknown';
+      }
+      if (problem) {
+        return problem;
+      }
+      snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
+      return 'added';
+    }
+    case 'property':
+      if (problem) {
+        return problem;
+      }
+      snippet.properties.push({ name: binding.name, expression: argCode(node, value), arg: key });
+      return 'added';
+    case 'method':
+      return 'skipped';
+    case 'attribute':
+    case 'cssProperty':
+    case 'slot':
+    case 'cssPart':
+    case 'cssState':
+      if (binding.kind === 'attribute' && dropsObject(binding, node, value)) {
+        return 'object';
+      }
+      if (value.kind === 'value') {
+        if (binding.kind === 'attribute' && isPropertyValue(binding, value.value)) {
+          addAttributeExpression(snippet, binding, key, argCode(node, value)!, `.${key}`);
+        } else {
+          addBoundValue(snippet, binding, key, value.value, tag);
+        }
+        return 'added';
+      }
+      return value.kind === 'unresolved'
+        ? addExpression(snippet, binding, key, node, argTypes[key], format, problem)
+        : 'skipped';
+    default: {
+      const exhaustive: never = binding;
+      return exhaustive;
+    }
+  }
 };
 
 // An arg the template cannot follow gets a `guard` hole: one an unreadable custom render reads, or
@@ -541,7 +557,7 @@ const elementTemplate = (
     }
   }
   const marks = createHoleMarks<HtmlHolePlace>([code]);
-  return marks.toTemplate(format.print(template, marks, guarded));
+  return marks.toTemplate(printSnippet(template, format.markup, marks, guarded));
 };
 
 // The code of an arg the snippet binds as a Lit expression: its value, or its source as written.
@@ -661,8 +677,8 @@ const isStringCode = (node: Node): boolean => {
   }
 };
 
-// `omitted` where the format cannot print the code, the problem where its `<script>` cannot hold
-// it, `unresolved` where no format can.
+// `markup` where the format cannot print the code, the problem where its `<script>` cannot hold it,
+// `unresolved` where no format can.
 const addExpression = (
   snippet: ElementSnippet,
   binding: Exclude<ArgBinding, { kind: 'listener' | 'property' | 'method' | 'unknown' }>,
@@ -671,7 +687,7 @@ const addExpression = (
   argType: StrictArgTypes[string] | undefined,
   format: SnippetFormat,
   problem: ScriptProblem | undefined
-): 'added' | 'omitted' | 'unresolved' | ScriptProblem => {
+): Extract<ArgOutcome, 'added' | 'markup' | 'unresolved' | ScriptProblem> => {
   const code = codeText(node);
   switch (binding.kind) {
     case 'attribute': {
@@ -680,8 +696,8 @@ const addExpression = (
       const property =
         !binding.attrOnly &&
         (binding.viaField || OBJECT_TYPES.has(argType?.type?.name ?? '') || isObjectLiteral(node));
-      if (!property && !format.moduleCode) {
-        return 'omitted';
+      if (!property && !format.markupCode) {
+        return 'markup';
       }
       if (property && problem) {
         return problem;
@@ -696,8 +712,8 @@ const addExpression = (
       return 'added';
     }
     case 'slot':
-      if (!format.moduleCode) {
-        return 'omitted';
+      if (!format.markupCode) {
+        return 'markup';
       }
       upsertByName(snippet.slots, {
         name: binding.name,

@@ -5,7 +5,7 @@ import { createHoleMarks, formatTemplate } from 'storybook/internal/docs-tools';
 import type { HtmlHolePlace } from '../../snippet-holes.ts';
 
 import type { ElementSnippet } from './print-element.ts';
-import { printElementSnippet, printLitSnippet } from './print-element.ts';
+import { HTML, LIT, printSnippet } from './print-element.ts';
 
 type ElementSnippetFixture = Omit<ElementSnippet, 'listeners' | 'properties'> & {
   listeners?: ListenerFixture[];
@@ -29,7 +29,7 @@ const withDefaults = (snippet: ElementSnippetFixture): ElementSnippet => ({
   })),
 });
 
-describe('printLitSnippet', () => {
+describe('printSnippet with LIT', () => {
   const printCases: PrintCase[] = [
     {
       name: 'attributes only',
@@ -374,11 +374,11 @@ describe('printLitSnippet', () => {
   ];
 
   it.each(printCases)('$name', ({ snippet, assert }) => {
-    assert(printLitSnippet(withDefaults(snippet)));
+    assert(printSnippet(withDefaults(snippet), LIT));
   });
 });
 
-describe('printElementSnippet', () => {
+describe('printSnippet with HTML', () => {
   const printCases: PrintCase[] = [
     {
       name: 'attributes only',
@@ -723,6 +723,27 @@ describe('printElementSnippet', () => {
         `),
     },
     {
+      name: 'handler whose script close is already escaped, or follows an escaped backslash',
+      snippet: {
+        tag: 'demo-card',
+        attributes: [],
+        cssProperties: [],
+        listeners: [{ event: 'click', handler: String.raw`() => ['\</script>', '\\</script>']` }],
+        slots: [],
+        styleRules: [],
+      },
+      assert: (value) =>
+        expect(value).toMatchInlineSnapshot(`
+          "<demo-card></demo-card>
+          <script>
+            {
+              const host = document.currentScript.previousElementSibling;
+              host.addEventListener('click', () => ['\\x3C/script>', '\\\\\\x3C/script>']);
+            }
+          </script>"
+        `),
+    },
+    {
       name: 'handler containing html comment open',
       snippet: {
         tag: 'demo-card',
@@ -871,11 +892,11 @@ describe('printElementSnippet', () => {
   ];
 
   it.each(printCases)('$name', ({ snippet, assert }) => {
-    assert(printElementSnippet(withDefaults(snippet)));
+    assert(printSnippet(withDefaults(snippet), HTML));
   });
 });
 
-describe('printElementSnippet template', () => {
+describe('printSnippet with HTML, template', () => {
   it.each([
     {
       name: 'one hole for the script',
@@ -915,8 +936,8 @@ describe('printElementSnippet template', () => {
       slots: [],
       styleRules: [],
     });
-    const marks = createHoleMarks<HtmlHolePlace>([printElementSnippet(snippet)]);
-    const template = marks.toTemplate(printElementSnippet(snippet, marks));
+    const marks = createHoleMarks<HtmlHolePlace>([printSnippet(snippet, HTML)]);
+    const template = marks.toTemplate(printSnippet(snippet, HTML, marks));
     expect(formatTemplate(template ?? [])).toBe(expected);
   });
 });

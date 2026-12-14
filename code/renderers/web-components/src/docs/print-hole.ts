@@ -59,10 +59,11 @@ const printLitHole = (hole: Extract<HtmlHole, { language?: never }>, changed: un
 // render drops an object an `-attr` key holds, so the attribute prints nothing for either.
 const printHtmlHole = (hole: Extract<HtmlHole, { language: 'html' }>, changed: unknown): string => {
   if (hole.kind === 'script') {
-    const args = changed as Record<string, unknown>;
     return printScript(
       hole,
-      Object.fromEntries(Object.entries(args).map(([arg, value]) => [arg, printable(arg, value)]))
+      Object.fromEntries(
+        [...changedArgs(changed)].map(([arg, value]) => [arg, printable(arg, value)])
+      )
     );
   }
   const arg = hole.arg ?? '';
@@ -82,6 +83,10 @@ const printHtmlHole = (hole: Extract<HtmlHole, { language: 'html' }>, changed: u
   }
 };
 
+// The args a control changed, which core gives an `args` or `spread` hole as an object.
+const changedArgs = (changed: unknown): Map<string, unknown> =>
+  new Map(typeof changed === 'object' && changed !== null ? Object.entries(changed) : []);
+
 const printMarkup = (
   hole: Exclude<HtmlHolePlace, { kind: 'code' | 'prop' | 'script' | 'guard' }> & { arg?: string },
   value: unknown,
@@ -94,13 +99,13 @@ const printMarkup = (
     case 'css':
       return escapeAttribute(cssDeclarations([{ name: hole.property ?? arg, value }]) ?? '');
     case 'cssattr': {
-      const args = changed as Record<string, unknown>;
+      const args = changedArgs(changed);
       const style = cssDeclarations(
         hole.properties
-          .filter((property) => Object.hasOwn(args, property.arg))
+          .filter((property) => args.has(property.arg))
           .map((property) => ({
             name: property.property,
-            value: printable(property.arg, args[property.arg]),
+            value: printable(property.arg, args.get(property.arg)),
           }))
       );
       return style === undefined ? '' : quotedAttribute('style', style);

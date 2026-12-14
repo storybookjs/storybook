@@ -1,4 +1,4 @@
-import type { HoleMarks, HoleRef, SnippetTemplate } from 'storybook/internal/docs-tools/snippets';
+import type { HoleRef, SnippetTemplate } from 'storybook/internal/docs-tools/snippets';
 
 // The places a story-docs snippet prints an arg in, which the story-docs build writes holes for and
 // `printHole` prints a changed arg for: in the snippet of a story without a render, or in the code
@@ -75,10 +75,4 @@ export const attrHole = (
   mode,
   ...(trueDefault && { trueDefault: true }),
   ...(attrOnly && { attrOnly: true }),
-});
-
-// Marks that write each hole of an html snippet with `language: 'html'`.
-export const htmlHoleMarks = (marks: HoleMarks<HtmlHolePlace>): HoleMarks<HtmlHolePlace> => ({
-  ...marks,
-  mark: (ref, text, space) => marks.mark({ ...ref, language: 'html' } as HtmlHole, text, space),
 });

@@ -1503,7 +1503,7 @@ describe('a snippet in each format', () => {
       name: 'TypeScript code, which a `<script>` cannot run, after an outer `as` is stripped',
       format: 'html',
       story:
-        "args: { 'shape-change-event': (event: Event) => {}, items: [importedItems as string], tags: importedItems as string[], onSelect: (value?) => {}, onPick: ({ a }?) => a, model: class { private x = 1 }, onOpen: () => a?.b?.(), label: 'Go' }",
+        "args: { 'shape-change-event': (event: Event) => {}, items: [importedItems as string], tags: importedItems as string[], onSelect: (value?) => {}, onPick: ({ a }?) => a, model: class { private x = 1 }, value: Array<string>('hello'), onOpen: () => a?.b?.(), label: 'Go' }",
       expected: {
         snippet: [
           '<test-element label="Go"></test-element>',
@@ -1516,7 +1516,7 @@ describe('a snippet in each format', () => {
           '</script>',
         ].join('\n'),
         warning: [
-          'Incomplete snippet: TypeScript a `<script>` cannot run: `shape-change-event`, `items`, `onSelect`, `onPick`, `model`.',
+          'Incomplete snippet: TypeScript a `<script>` cannot run: `shape-change-event`, `items`, `onSelect`, `onPick`, `model`, `value`.',
           'Snippet reads names from the story file: `importedItems`.',
         ].join('\n'),
       },
@@ -1648,7 +1648,7 @@ describe('a snippet in each format', () => {
       name: 'module code, which a classic `<script>` cannot run',
       format: 'html',
       story:
-        "args: { items: import.meta.url, tags: await Promise.resolve(['a']), onOpen: async () => await 1 }",
+        "args: { items: import.meta.url, tags: await Promise.resolve(['a']), value: await (load()), onOpen: async () => await 1 }",
       expected: {
         snippet: [
           '<test-element></test-element>',
@@ -1660,7 +1660,7 @@ describe('a snippet in each format', () => {
           '</script>',
         ].join('\n'),
         warning:
-          'Incomplete snippet: module code a classic `<script>` cannot run: `items`, `tags`.',
+          'Incomplete snippet: module code a classic `<script>` cannot run: `items`, `tags`, `value`.',
       },
     },
     {

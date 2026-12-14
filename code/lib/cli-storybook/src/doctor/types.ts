@@ -33,6 +33,7 @@ export enum DiagnosticType {
   OUTDATED_WORKSPACE_PACKAGES = 'outdated_workspace_packages',
   CONFIGURATION_ERROR = 'configuration_error',
   DEPRECATED_PACKAGES = 'deprecated_packages',
+  REMOVED_PACKAGES = 'removed_packages',
 }
 
 export enum DiagnosticStatus {

@@ -8,7 +8,12 @@ import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
 import { hasYarnPnpLoader } from '../util.ts';
-import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
+import {
+  getAppliedDeprecations,
+  getAppliedRemovals,
+  getDeprecatedPackagesMessage,
+  getRemovedPackagesMessage,
+} from './deprecatedPackages.ts';
 import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
   getOutdatedWorkspacePackages,
@@ -37,6 +42,7 @@ import type {
 // Their message is built from each project's own dependencies
 const MERGED_MESSAGE_TYPES = new Set<DiagnosticType>([
   DiagType.DEPRECATED_PACKAGES,
+  DiagType.REMOVED_PACKAGES,
   DiagType.OUTDATED_WORKSPACE_PACKAGES,
   DiagType.UNMET_PEER_DEPENDENCIES,
 ]);
@@ -357,6 +363,20 @@ export async function getDoctorDiagnostics({
       type: DiagType.DEPRECATED_PACKAGES,
       title: 'Deprecated packages',
       message: getDeprecatedPackagesMessage(appliedDeprecations),
+      project: { configDir },
+    });
+  }
+
+  const appliedRemovals = getAppliedRemovals({
+    storybookVersion,
+    installedDependencies: packageManager.getAllDependencies(),
+  });
+
+  if (appliedRemovals.length > 0) {
+    results.push({
+      type: DiagType.REMOVED_PACKAGES,
+      title: 'Removed packages',
+      message: getRemovedPackagesMessage(appliedRemovals),
       project: { configDir },
     });
   }

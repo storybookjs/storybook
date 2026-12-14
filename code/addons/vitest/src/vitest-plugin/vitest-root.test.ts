@@ -78,7 +78,7 @@ async function getPluginConfig(invokingRoot: string, inputTestConfig?: InlineCon
     throw new Error('The plugin config hook returned no test config');
   }
 
-  return { root: config.root, test: config.test, plugin };
+  return { root: config.root, test: config.test, optimizeDeps: config.optimizeDeps, plugin };
 }
 
 describe('storybook version', () => {
@@ -270,5 +270,38 @@ describe('browser API permissions', () => {
     const config = await configureVitest({}, { api: loopbackDefaults() });
 
     expect(config.api).toEqual(loopbackDefaults());
+  });
+});
+
+describe('optimizeDeps', () => {
+  const withFramework = (frameworkName: string) => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) => {
+      if (key === 'framework') {
+        return { name: frameworkName };
+      }
+      return applyPreset(key, fallback);
+    });
+  };
+
+  it.each(['@storybook/react-vite', '@storybook/nextjs-vite'])(
+    'pre-bundles react-dom/test-utils for %s',
+    async (frameworkName) => {
+      withFramework(frameworkName);
+
+      const { optimizeDeps } = await getPluginConfig(PACKAGE_ROOT);
+
+      expect(optimizeDeps?.include).toContain('react-dom/test-utils');
+    }
+  );
+
+  it('does not pre-bundle react-dom/test-utils for Preact', async () => {
+    // '@storybook/preact-vite' contains 'react', so a substring check on the framework name
+    // used to add this entry to Preact projects without React installed (#36686).
+    withFramework('@storybook/preact-vite');
+
+    const { optimizeDeps } = await getPluginConfig(PACKAGE_ROOT);
+
+    expect(optimizeDeps?.include).not.toContain('react-dom/test-utils');
   });
 });

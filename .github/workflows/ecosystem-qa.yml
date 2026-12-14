@@ -74,6 +74,8 @@ jobs:
       plan: ${{ inputs.plan }}
       batch: ${{ inputs.batch }}
       plan_hash: ${{ inputs.plan_hash }}
+      # The sweep makes a plan-push dry and chained itself. A push has no form, so these give the two
+      # boolean inputs a value there.
       chain: ${{ github.event_name == 'push' || inputs.chain }}
       version: ${{ inputs.version }}
       engines: ${{ inputs.engines }}

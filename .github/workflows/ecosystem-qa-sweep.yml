@@ -9,31 +9,44 @@ on:
         type: string
         required: true
       repo:
+        description: 'static: catalog ids or repo classes, comma-separated'
         type: string
       version:
+        description: 'static: the version to upgrade to; plan: a version other than the one in the plan'
         type: string
       engines:
+        description: 'static and plan: the agent engines; plan-push runs claude'
         type: string
       os:
+        description: 'static: the runner operating systems'
         type: string
       tier:
+        description: 'static: must or extended; a plan runs gate'
         type: string
       dry:
+        description: 'static and plan: propose without filing; plan-push is always dry'
         type: boolean
         required: true
       budget_minutes:
+        description: 'static and plan: the time budget of one run'
         type: string
       from_runs:
+        description: 'static and plan: collect these earlier runs instead of running agents'
         type: string
       groups:
+        description: 'static and plan: a groups.json document to use instead of asking the model'
         type: string
       plan:
+        description: 'plan: the file name of the plan in ecosystem-qa/plans/'
         type: string
       batch:
+        description: 'plan: the batch to run; plan-push runs batch 1'
         type: string
       plan_hash:
+        description: 'plan: run nothing when the plan has another hash'
         type: string
       chain:
+        description: 'plan: start the next batch when this one is reported; plan-push always chains'
         type: boolean
     # They live in the environments that only the jobs below enter, and a caller still has to pass
     # them by name.
@@ -174,9 +187,10 @@ jobs:
             echo "::error::from_runs '$QA_FROM_RUNS' is not a comma-separated list of run ids"
             exit 1
           fi
-          # The concurrency group names from_runs as given, and the batch comment names the runs sorted,
-          # so one spelling per set of runs keeps two collects of one comment in one group.
-          if [[ -n "$QA_PLAN" && -n "$QA_FROM_RUNS" ]]; then
+          # The concurrency group of ecosystem-qa.yml names from_runs as given, and the batch comment
+          # names the runs sorted, so one spelling per set of runs keeps two collects of one comment in
+          # one group.
+          if [[ "$QA_KIND" == plan && -n "$QA_FROM_RUNS" ]]; then
             ascending="$(tr , '\n' <<<"$QA_FROM_RUNS" | sort -nu | paste -sd , -)"
             if [[ "$ascending" != "$QA_FROM_RUNS" ]]; then
               echo "::error::from_runs '$QA_FROM_RUNS' of a plan must name each run id once, in ascending order: $ascending"

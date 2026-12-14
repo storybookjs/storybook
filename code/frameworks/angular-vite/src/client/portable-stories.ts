@@ -1,7 +1,5 @@
-import {
-  setProjectAnnotations as originalSetProjectAnnotations,
-  setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
+import { setDefaultProjectAnnotations } from 'storybook/internal/preview-api/portable';
 import type {
   NamedOrDefaultProjectAnnotations,
   NormalizedProjectAnnotations,

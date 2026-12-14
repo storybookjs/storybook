@@ -1,6 +1,6 @@
 import { SourceType } from 'storybook/internal/docs-tools';
 
-import { emitTransformCode, useEffect } from 'storybook/preview-api';
+import { emitTransformCode, useEffect } from 'storybook/internal/preview-api/portable';
 import type { VNode } from 'vue';
 import { isVNode } from 'vue';
 

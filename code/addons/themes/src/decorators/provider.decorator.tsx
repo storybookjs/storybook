@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { DecoratorFunction, Renderer } from 'storybook/internal/types';
 
-import { useMemo } from 'storybook/preview-api';
+import { useMemo } from 'storybook/internal/preview-api/portable';
 
 import { PARAM_KEY } from '../constants.ts';
 import { initializeThemeState, pluckThemeFromContext } from './helpers.ts';

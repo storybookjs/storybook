@@ -4,11 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SourceType } from 'storybook/internal/docs-tools';
 
 import { render } from 'lit';
-import { addons, emitTransformCode, useEffect, useRef } from 'storybook/preview-api';
+import {
+  addons,
+  emitTransformCode,
+  useEffect,
+  useRef,
+} from 'storybook/internal/preview-api/portable';
 
 import { sourceDecorator } from './sourceDecorator';
 
-vi.mock('storybook/preview-api', () => ({
+vi.mock('storybook/internal/preview-api/portable', () => ({
   addons: {
     getChannel: vi.fn(),
   },

@@ -11,7 +11,7 @@ import PreviewRender from '@storybook/svelte/internal/PreviewRender.svelte';
 // @ts-ignore Typed through JSDoc and `allowJs`. Packages that type-check this file without `allowJs` see an untyped module.
 import { createReactiveProps } from '@storybook/svelte/internal/createReactiveProps';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 import * as svelte from 'svelte';
 
 import type { SvelteRenderer } from './types.ts';

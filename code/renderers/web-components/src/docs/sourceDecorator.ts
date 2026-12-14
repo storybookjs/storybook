@@ -2,7 +2,7 @@ import { SourceType } from 'storybook/internal/docs-tools';
 import type { ArgsStoryFn, PartialStoryFn, StoryContext } from 'storybook/internal/types';
 
 import { render } from 'lit';
-import { emitTransformCode, useEffect } from 'storybook/preview-api';
+import { emitTransformCode, useEffect } from 'storybook/internal/preview-api/portable';
 
 import type { WebComponentsRenderer } from '../types.ts';
 

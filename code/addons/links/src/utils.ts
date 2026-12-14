@@ -2,7 +2,7 @@ import { SELECT_STORY, STORY_CHANGED } from 'storybook/internal/core-events';
 import { toId } from 'storybook/internal/csf';
 import type { ComponentTitle, SelectStoryPayload, StoryName } from 'storybook/internal/types';
 
-import { addons, makeDecorator } from 'storybook/preview-api';
+import { addons, makeDecorator } from 'storybook/internal/preview-api/portable';
 
 import { PARAM_KEY } from './constants.ts';
 

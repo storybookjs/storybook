@@ -1,5 +1,5 @@
 import { SourceType } from 'storybook/internal/docs-tools';
-import { useRef, emitTransformCode, useEffect } from 'storybook/preview-api';
+import { useRef, emitTransformCode, useEffect } from 'storybook/internal/preview-api/portable';
 import type { ArgsStoryFn, PartialStoryFn } from 'storybook/internal/types';
 
 import { computesTemplateSourceFromComponent } from '../../renderer';

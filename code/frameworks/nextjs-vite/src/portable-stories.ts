@@ -11,13 +11,13 @@ import type {
 
 import type { Meta, ReactRenderer } from '@storybook/react';
 
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
 import {
   composeConfigs,
   composeStories as originalComposeStories,
   composeStory as originalComposeStory,
-  setProjectAnnotations as originalSetProjectAnnotations,
   setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+} from 'storybook/internal/preview-api/portable';
 
 // ! ATTENTION: This needs to be a relative import so it gets prebundled. This is to avoid ESM issues in Nextjs + Jest setups
 import { INTERNAL_DEFAULT_PROJECT_ANNOTATIONS as reactAnnotations } from '../../../renderers/react/src/portable-stories.tsx';

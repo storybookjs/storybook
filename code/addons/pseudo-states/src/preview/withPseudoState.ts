@@ -10,7 +10,7 @@ import {
 } from 'storybook/internal/core-events';
 import type { DecoratorFunction } from 'storybook/internal/types';
 
-import { addons, useEffect, useMemo, useRef } from 'storybook/preview-api';
+import { addons, useEffect, useMemo, useRef } from 'storybook/internal/preview-api/portable';
 
 import { PSEUDO_STATES } from '../constants.ts';
 import type { PseudoParameter, PseudoState, PseudoStateConfig } from '../types.ts';

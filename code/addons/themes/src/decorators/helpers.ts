@@ -1,6 +1,6 @@
 import type { StoryContext } from 'storybook/internal/types';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import { GLOBAL_KEY, THEMING_EVENTS } from '../constants.ts';
 

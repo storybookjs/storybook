@@ -3,12 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 
-import { addons, emitTransformCode, useEffect, useRef, useState } from 'storybook/preview-api';
+import {
+  addons,
+  emitTransformCode,
+  useEffect,
+  useRef,
+  useState,
+} from 'storybook/internal/preview-api/portable';
 
 import { sourceDecorator } from './sourceDecorator';
 
 // Mock the storybook preview-api
-vi.mock('storybook/preview-api', () => ({
+vi.mock('storybook/internal/preview-api/portable', () => ({
   addons: {
     getChannel: vi.fn(),
   },

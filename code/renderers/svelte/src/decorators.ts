@@ -9,7 +9,7 @@ import type { DecoratorFunction, LegacyStoryFn, StoryContext } from 'storybook/i
 */
 import DecoratorHandler from '@storybook/svelte/internal/DecoratorHandler.svelte';
 
-import { sanitizeStoryContextUpdate } from 'storybook/preview-api';
+import { sanitizeStoryContextUpdate } from 'storybook/internal/preview-api/portable';
 
 import type { SvelteRenderer } from './types.ts';
 

@@ -36,6 +36,7 @@ export * from './utils/module-resolver.ts';
 export * from './utils/normalize-stories.ts';
 export * from './utils/paths.ts';
 export * from './utils/project-record/project-record.ts';
+export * from './utils/project-record/probe-config-git.ts';
 export * as effects from './utils/effects.ts';
 export * from './utils/read-dependency-manifest.ts';
 export * from './utils/readTemplate.ts';

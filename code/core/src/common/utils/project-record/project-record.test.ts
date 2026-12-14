@@ -15,7 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 import { join } from 'pathe';
 
 import { setDryRun } from '../effects.ts';
-import { readKnownVersion, readProjectRecord, updateProjectRecord } from './project-record.ts';
+import {
+  type ProjectRecord,
+  createFirstSeenRecord,
+  readKnownVersion,
+  readProjectRecord,
+  updateProjectRecord,
+} from './project-record.ts';
 
 const HEADER = `// Storybook wrote this file. Commit it. Do not edit it by hand.
 // It records which Storybook CLI commands ran on this project.
@@ -215,6 +221,69 @@ describe('readKnownVersion', () => {
       checksumMatch: true,
     });
   });
+});
+
+describe('createFirstSeenRecord', () => {
+  const firstSeen: NonNullable<ProjectRecord['firstSeen']> = {
+    version: '11.0.1',
+    at: '2026-12-10T09:41:07Z',
+    configSince: '2026-12-10T09:37:12Z',
+  };
+
+  it('creates a missing file with the header, the schema and firstSeen', async () => {
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(true);
+    expect(readLockWithoutChecksum()).toBe(`${HEADER}{
+  "schema": 1,
+  "firstSeen": {
+    "version": "11.0.1",
+    "at": "2026-12-10T09:41:07Z",
+    "configSince": "2026-12-10T09:37:12Z"
+  },
+  "checksum": "<checksum>"
+}
+`);
+    expect(await readProjectRecord(configDir)).toMatchObject({ checksumMatch: true });
+  });
+
+  it.each([
+    ['a valid record', `${HEADER}{ "schema": 1, "projectVersion": "10.6.11", "custom": true }\n`],
+    ['an invalid file', '{ "schema": 1, '],
+    ['a newer schema', '{ "schema": 2, "projectVersion": "12.0.0" }'],
+  ])('writes nothing over %s', async (_, content) => {
+    writeLock(content);
+
+    const created = await createFirstSeenRecord(configDir, firstSeen);
+
+    expect(created).toBe(false);
+    expect(readLock()).toBe(content);
+  });
+
+  it('lets only one of two calls at the same time create the file', async () => {
+    const results = await Promise.all([
+      createFirstSeenRecord(configDir, firstSeen),
+      createFirstSeenRecord(configDir, { ...firstSeen, version: '11.0.2' }),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const read = await readProjectRecord(configDir);
+    expect(read.status === 'ok' && read.record.firstSeen?.version).toBe(
+      results[0] ? '11.0.1' : '11.0.2'
+    );
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'resolves to false and leaves no file in an unwritable config dir',
+    async () => {
+      chmodSync(configDir, 0o555);
+
+      const created = await createFirstSeenRecord(configDir, firstSeen);
+
+      expect(created).toBe(false);
+      expect(readdirSync(configDir)).toEqual([]);
+    }
+  );
 });
 
 describe('updateProjectRecord', () => {

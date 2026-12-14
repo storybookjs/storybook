@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- createFirstSeenRecord needs an exclusive create, and its callers (dev, build, Vitest) have no dry run
+import { writeFile } from 'node:fs/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -151,6 +153,10 @@ const serialize = (record: ProjectRecord) => {
   return `${HEADER}\n${JSON.stringify({ ...content, checksum }, null, 2)}\n`;
 };
 
+/** Format a date as `storybook.lock` stores it: ISO 8601 in UTC, to the second. */
+export const formatRecordDate = (date: Date) =>
+  date.toISOString().replace(/\.\d{3}Z$/, 'Z') as RecordDate;
+
 /** Read `storybook.lock` in a config dir. Never throws. */
 export async function readProjectRecord(configDir: string): Promise<ProjectRecordReadResult> {
   let content: string;
@@ -217,6 +223,30 @@ export async function readKnownVersion(configDir: string): Promise<KnownVersion>
     };
   }
   return { checksumMatch };
+}
+
+/**
+ * Create `storybook.lock` in a config dir with `firstSeen`, for `storybook dev`, `storybook build`
+ * and the Vitest plugin. Writes nothing when any file exists there, also an invalid one. Never
+ * throws, and resolves to `true` when this call created the file.
+ */
+export async function createFirstSeenRecord(
+  configDir: string,
+  firstSeen: NonNullable<ProjectRecord['firstSeen']>
+): Promise<boolean> {
+  try {
+    // `wx` fails when the file exists, so two processes that start at once cannot both write.
+    await writeFile(join(configDir, FILE_NAME), serialize({ schema: SCHEMA_VERSION, firstSeen }), {
+      encoding: 'utf8',
+      flag: 'wx',
+    });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      logger.debug(`Could not create ${FILE_NAME}: ${String(error)}`);
+    }
+    return false;
+  }
 }
 
 /**

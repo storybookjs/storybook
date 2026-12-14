@@ -19,6 +19,7 @@ import type { EventType } from 'storybook/internal/telemetry';
 import type { CLIOptions, StorybookConfigRaw } from 'storybook/internal/types';
 
 import { StorybookError } from '../storybook-error.ts';
+import { getProjectObservation } from './utils/observe-project.ts';
 
 type TelemetryOptions = {
   cliOptions: CLIOptions;
@@ -106,6 +107,10 @@ export async function sendTelemetryError(
   parent?: StorybookError
 ) {
   try {
+    // Awaited also when no event is sent: the CLI exits after the error, and must not cut the write.
+    const configDir = options.cliOptions.configDir || options.presetOptions?.configDir;
+    const projectObservation = configDir ? await getProjectObservation(configDir) : undefined;
+
     let errorLevel = 'error';
     try {
       errorLevel = await getErrorLevel({
@@ -144,9 +149,10 @@ export async function sendTelemetryError(
           isErrorInstance: error instanceof Error,
           // Include parent error information if this is a sub-error
           ...(parent ? { parent: parent.fullErrorCode } : {}),
+          ...(projectObservation && { projectObservation }),
         },
         {
-          configDir: options.cliOptions.configDir || options.presetOptions?.configDir,
+          configDir,
           enableCrashReports: errorLevel === 'full',
           force: true,
         }

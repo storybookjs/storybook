@@ -544,7 +544,7 @@ describe('angularOptionsPlugin global styles', () => {
 
       expect(code.split('\n')[previewLine - 1]).toBe('// preview');
       expect(new SourceMap(JSON.parse(map)).findOrigin(previewLine, 1)).toEqual({
-        fileName: previewPath,
+        fileName: normalizePath(previewPath),
         lineNumber: 1,
         columnNumber: 1,
       });

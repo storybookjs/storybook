@@ -1,5 +1,5 @@
 import { HeadersAdapter } from 'next/dist/server/web/spec-extension/adapters/headers.js';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 class HeadersAdapterMock extends HeadersAdapter {
   constructor() {

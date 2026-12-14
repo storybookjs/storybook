@@ -71,7 +71,7 @@ export function serverCodeEliminationPlugin(options: { excludeFiles?: string[] }
   };
 }
 
-const FN_IMPORT = `import { fn as __sb_fn } from "storybook/test";`;
+const FN_IMPORT = `import { fn as __sb_fn } from "storybook/internal/test/spy";`;
 
 // Returns whether anything changed.
 function eliminateServerCode(editor: SourceEditor): boolean {

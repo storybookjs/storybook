@@ -5,7 +5,7 @@ import type { NextRouter, SingletonRouter } from 'next/router.js';
 import type { ComponentType } from 'react';
 import { NextjsRouterMocksNotAvailable } from 'storybook/internal/preview-errors';
 import type { Mock } from 'storybook/test';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 const defaultRouterState = {
   route: '/',

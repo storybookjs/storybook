@@ -40,6 +40,8 @@ const SCRIPT_BLOCK = /(<script\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/scrip
 const REWRITTEN_KINDS: FileKind[] = ['main', 'preview', 'manager', 'config', 'story'];
 // Files that can import the addon. The fix only rewrites stories and config files.
 const SOURCE_FILES = ['**/*.{svelte,js,jsx,mjs,cjs,ts,tsx,mts,cts,mdx}'];
+// A directory that holds one of these belongs to a Storybook project of its own.
+const PROJECT_CONFIG_DIRS = ['**/.storybook', '**/.rnstorybook'];
 
 export interface AddonSvelteCsfToCoreResult {
   framework: string;
@@ -50,8 +52,8 @@ export interface AddonSvelteCsfToCoreResult {
   legacyStoryFiles: string[];
   // `defineMeta` stories that still use legacy `<Story>` syntax, with the syntax each one uses.
   legacySyntax: Record<string, string[]>;
-  // Files outside the stories and the config directory that import the addon. The fix leaves them
-  // for the user to change by hand.
+  // Files of the project's package, outside the stories and the config directory, that import the
+  // addon. The fix leaves them for the user to change by hand.
   otherImportFiles: string[];
 }
 
@@ -362,8 +364,29 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
         }
       }
     }
+    // The scan covers the package that holds this project, not sibling packages of a monorepo. It
+    // leaves out nested projects that keep their own config directory and are not in this run, as
+    // their own run of the fix migrates their files.
+    const projectDir = resolve(packageManager.primaryPackageJson.operationDir);
+    const runConfigDirs = new Set(
+      [configDir, ...(otherProjects ?? []).map((other) => other.configDir)]
+        .filter((dir): dir is string => !!dir)
+        .map((dir) => resolve(dir))
+    );
+    const nestedProjectDirs = (
+      await globWorkspaceFiles(PROJECT_CONFIG_DIRS, { cwd: projectDir, directories: true })
+    )
+      .filter((dir) => !runConfigDirs.has(resolve(dir)))
+      .map((dir) => resolve(dir, '..'))
+      .filter((dir) => dir !== projectDir);
     const otherImportFiles: string[] = [];
-    for (const path of (await globWorkspaceFiles(SOURCE_FILES, { gitignore: true }))
+    for (const path of (
+      await globWorkspaceFiles(SOURCE_FILES, {
+        cwd: projectDir,
+        gitignore: true,
+        ignore: nestedProjectDirs.map((dir) => `${relative(projectDir, dir)}/**`),
+      })
+    )
       .map((file) => resolve(file))
       .sort()) {
       if (visited.has(path)) {

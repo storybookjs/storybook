@@ -1,8 +1,9 @@
 import type { Options } from 'storybook/internal/types';
 
 import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-import { resolve } from 'pathe';
+import { normalize } from 'pathe';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,7 +108,8 @@ describe('experimental_docgenProvider', () => {
         moduleSpecifier: expect.stringMatching(/docgen-worker\.js$/),
         options: {
           manifestPaths: [],
-          previewFilePath: resolve('/workspace/.storybook/preview.ts'),
+          // loadPreviewOrConfigFile resolves with pathe, so the expectation must be posix on Windows
+          previewFilePath: normalize(resolve('/workspace/.storybook/preview.ts')),
         },
       },
     ]);

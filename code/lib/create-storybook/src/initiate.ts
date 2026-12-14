@@ -190,13 +190,19 @@ export async function doInitiate(options: CommandOptions): Promise<
     options,
   });
 
-  if (configDir && !options.skipInstall) {
+  // Without the install, the framework package is missing, so main cannot load.
+  const mainConfigLoad =
+    configDir && !options.skipInstall
+      ? await loadMainConfig({ configDir, skipCache: true }).then(
+          (config) => ({ config }),
+          (error: unknown) => ({ error })
+        )
+      : undefined;
+
+  const { previewConfigPath } = configDir ? getConfigInfo(configDir) : {};
+  if (configDir && previewConfigPath && mainConfigLoad && 'config' in mainConfigLoad) {
     try {
-      const { previewConfigPath } = getConfigInfo(configDir);
-      if (previewConfigPath) {
-        const mainConfig = await loadMainConfig({ configDir, skipCache: true });
-        await syncStorybookAddons(mainConfig, previewConfigPath, configDir);
-      }
+      await syncStorybookAddons(mainConfigLoad.config, previewConfigPath, configDir);
     } catch (err) {
       logger.debug(
         `Could not sync preview addons after init: ${err instanceof Error ? err.message : String(err)}`
@@ -210,9 +216,8 @@ export async function doInitiate(options: CommandOptions): Promise<
   if (hasAiFeature) {
     // The section gets its test step only when the main config lists addon-vitest. When it cannot
     // be read, the test feature the user selected decides.
-    const mainConfig = configDir
-      ? await loadMainConfig({ configDir, skipCache: true }).catch(() => undefined)
-      : undefined;
+    const mainConfig =
+      mainConfigLoad && 'config' in mainConfigLoad ? mainConfigLoad.config : undefined;
     await telemetryService.trackSkills(
       await installSkills({
         packageManager,
@@ -252,8 +257,18 @@ export async function doInitiate(options: CommandOptions): Promise<
     setupSkillCommand: packageManager.getPackageCommand(['storybook', 'skills', 'setup']),
   });
 
+  if (configDir && mainConfigLoad) {
+    await telemetryService.trackMainConfigLoad(configDir, mainConfigLoad);
+  }
   // Step 10: Track telemetry (pass configDir so RN `.rnstorybook` metadata is resolved)
-  await telemetryService.trackInitWithContext(projectType, selectedFeatures, newUser, configDir);
+  await telemetryService.trackInitWithContext({
+    projectType,
+    selectedFeatures,
+    newUser,
+    skipInstall: !!options.skipInstall,
+    packageManager: packageManager.type,
+    configDir,
+  });
 
   // Signal dev to redirect to onboarding on first run
   if (selectedFeatures.has(Feature.ONBOARDING)) {

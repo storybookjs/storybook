@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import {
   allTemplates,
@@ -8,18 +8,25 @@ import {
   docgenServerTemplates,
   type TemplateKey,
 } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
-import { isGlobalInput, isTestFixture } from './global-inputs.ts';
+import {
+  changesOnlyWorkspaceEntries,
+  getWorkspaceManifestDir,
+  isGlobalInput,
+  isTestFixture,
+} from './global-inputs.ts';
 import {
   agentTooling,
   build_linux,
   defineAffectedCheck,
   defineAffectedLintAndFormat,
   defineAffectedUnitTests,
+  defineAffectedUnitTests_windows,
   internalStorybookBuildE2e,
   internalStorybookE2e,
   storybookChromatic,
   testsStories_linux,
   testsUnit_linux,
+  testUnit_windows,
 } from './common-jobs.ts';
 import { defineEmptyInitFeatures, defineEmptyInitFlow } from './init-empty.ts';
 import { defineSandboxFlow, sandboxesNoOpJob } from './sandboxes.ts';
@@ -234,17 +241,86 @@ export const PATH_TRIGGERED_JOBS: readonly {
   { job: testsStories_linux, paths: INTERNAL_STORYBOOK_PATHS },
 ];
 
-export const selectPathTriggeredJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
-  PATH_TRIGGERED_JOBS.filter(({ paths }) =>
-    changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)))
-  ).map(({ job }) => job);
+const touches = (changedFiles: readonly string[], paths: readonly string[]) =>
+  changedFiles.some((file) => isGlobalInput(file) || paths.some((path) => file.startsWith(path)));
 
+export const selectPathTriggeredJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] =>
+  PATH_TRIGGERED_JOBS.filter(({ paths }) => touches(changedFiles, paths)).map(({ job }) => job);
+
+const git = (args: string[]) =>
+  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+const lines = (output: string) => output.split('\n').filter(Boolean);
+
+const TEST_FILE = /\.(test|spec)(-d)?\.[cm]?[jt]sx?$/;
+
+const codeExports = (exports: unknown): string[] =>
+  typeof exports === 'object' && exports !== null
+    ? Object.entries(exports).flatMap(([condition, target]) =>
+        condition === 'code' && typeof target === 'string' ? [target] : codeExports(target)
+      )
+    : [];
+
+// Vitest's default `forceRerunTriggers` reruns every test when a `package.json` is among the
+// related files. A workspace manifest stands instead for the tests of its package and for the
+// sources its `code` exports resolve to, through which the tests of other packages import it.
+const toRelatedFiles = (changedFiles: readonly string[]) => {
+  const manifestDirs = changedFiles.flatMap((file) => getWorkspaceManifestDir(file) ?? []);
+  if (!manifestDirs.length) {
+    return [...changedFiles];
+  }
+  const tests = lines(git(['ls-files', '--', ...manifestDirs])).filter((path) =>
+    TEST_FILE.test(path)
+  );
+  const entryPoints = manifestDirs.flatMap((dir) => {
+    const manifest = join(ROOT, dir, 'package.json');
+    return existsSync(manifest)
+      ? codeExports(JSON.parse(readFileSync(manifest, 'utf8')).exports).map((target) =>
+          posix.join(dir, target)
+        )
+      : [];
+  });
+  return [
+    ...new Set([
+      ...changedFiles.filter((file) => !getWorkspaceManifestDir(file)),
+      ...tests,
+      ...entryPoints,
+    ]),
+  ];
+};
+
+// The related files end up on one command line, which Windows caps at 32,767 characters.
+const MAX_RELATED_FILES_LENGTH = 24_000;
+
+// A diff runs unit tests on Windows only when it touches code that has them.
+const WINDOWS_TEST_PATHS = ['code/', 'scripts/', 'ecosystem-qa/'];
+
+const selectUnitTestJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] => {
+  const relatedFiles = toRelatedFiles(changedFiles);
+  const runsFullSuite =
+    relatedFiles.join(' ').length > MAX_RELATED_FILES_LENGTH ||
+    changedFiles.some(
+      (file) => (isGlobalInput(file) && !getWorkspaceManifestDir(file)) || isTestFixture(file)
+    );
+  const linux = runsFullSuite ? testsUnit_linux : defineAffectedUnitTests(relatedFiles);
+  const windows = runsFullSuite ? testUnit_windows : defineAffectedUnitTests_windows(relatedFiles);
+  return touches(changedFiles, WINDOWS_TEST_PATHS) ? [linux, windows] : [linux];
+};
+
+/**
+ * List the files changed since the merge base with `baseRef`. A `yarn.lock` change is left out when
+ * it only restates workspace manifests, which the list holds on their own.
+ */
 export function getChangedFiles(baseRef: string): string[] {
-  return execFileSync('git', ['diff', '--name-only', `${baseRef}...HEAD`, '--'], {
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter(Boolean);
+  const changedFiles = lines(git(['diff', '--name-only', `${baseRef}...HEAD`, '--']));
+  if (!changedFiles.includes('yarn.lock')) {
+    return changedFiles;
+  }
+  const mergeBase = git(['merge-base', baseRef, 'HEAD']).trim();
+  const lockfileAt = (ref: string) => git(['show', `${ref}:yarn.lock`]);
+  return changesOnlyWorkspaceEntries(lockfileAt(mergeBase), lockfileAt('HEAD'))
+    ? changedFiles.filter((file) => file !== 'yarn.lock')
+    : changedFiles;
 }
 
 /** Select the jobs a diff can affect. */
@@ -260,9 +336,7 @@ export function getFocusJobs(changedFiles: readonly string[]): JobOrNoOpJob[] {
   return [
     build_linux,
     defineAffectedCheck(changedFiles),
-    changedFiles.some((file) => isGlobalInput(file) || isTestFixture(file))
-      ? testsUnit_linux
-      : defineAffectedUnitTests(changedFiles),
+    ...selectUnitTestJobs(changedFiles),
     defineAffectedLintAndFormat(changedFiles),
     // The internal Storybook loads stories from across `code`, and TurboSnap snapshots only those the diff affects.
     storybookChromatic,

@@ -1,5 +1,6 @@
 import {
   ComponentMetaManager,
+  type DocgenProgramOptions,
   type ProjectCommandLine,
   parseTsconfigCommandLine,
 } from 'storybook/internal/component-meta';
@@ -91,7 +92,7 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
   ManagedProject,
   ProjectCommandLine
 > {
-  constructor(typescript: LoadedDocgenTypeScript) {
+  constructor(typescript: LoadedDocgenTypeScript, options?: DocgenProgramOptions) {
     const { fileSystem, factory } = createComponentMetaBackend(typescript, {
       compiler: createCompilerApiBackend,
       native: (modules) =>
@@ -102,18 +103,24 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
           moduleResolution: modules.sync.ModuleResolutionKind.Bundler,
         }),
     });
-    super(fileSystem, factory);
+    super(fileSystem, factory, options);
   }
 
   /**
    * Extract the metadata for one component, or `undefined` when neither the file nor its
-   * re-export target declares a class matching `names`.
+   * re-export target declares a class matching `names`. `storyPath` is the story that asks: the
+   * files it imports are compared with the disk too, since they can declare types the component uses.
    */
   extractComponentMeta(
     componentPath: string,
-    names: ComponentNames
+    names: ComponentNames,
+    storyPath?: string
   ): AngularComponentMetaResult | undefined {
-    return this.getProjectForFile(componentPath).extract(componentPath, names);
+    return this.getProjectForFile(componentPath).extract(
+      componentPath,
+      names,
+      this.requestFiles(storyPath)
+    );
   }
 
   /** Release cached projects under heap pressure; with no batch surface, call it per payload. */

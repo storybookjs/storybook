@@ -21,13 +21,9 @@ type GitFileSystem = {
   stat: typeof stat;
 };
 
+// Git's `-z` output is NUL-separated and unquoted, preserving spaces and non-ASCII paths.
 function parseChangedFiles(stdout: string): Set<string> {
-  return new Set(
-    stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-  );
+  return new Set(stdout.split('\0').filter(Boolean));
 }
 
 export class GitDiffProvider {
@@ -83,9 +79,9 @@ export class GitDiffProvider {
       // deleted since is left out, as any other deleted file.
       const forkPoint = await this.getForkPoint(repoRoot, since);
       const [changed, added, untracked] = await Promise.all([
-        runGitCommand(['diff', '--name-only', '--diff-filter=ad', forkPoint]),
-        runGitCommand(['diff', '--name-only', '--diff-filter=A', forkPoint]),
-        runGitCommand(['ls-files', '--others', '--exclude-standard']),
+        runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad', forkPoint]),
+        runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A', forkPoint]),
+        runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
       ]);
       return {
         changed: parseChangedFiles(changed.stdout),
@@ -94,11 +90,11 @@ export class GitDiffProvider {
     }
 
     const [staged, unstaged, added, intentToAdd, untracked] = await Promise.all([
-      runGitCommand(['diff', '--name-only', '--diff-filter=ad', '--cached']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=ad']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=A', '--cached']),
-      runGitCommand(['diff', '--name-only', '--diff-filter=A']),
-      runGitCommand(['ls-files', '--others', '--exclude-standard']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad', '--cached']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=ad']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A', '--cached']),
+      runGitCommand(['diff', '--name-only', '-z', '--diff-filter=A']),
+      runGitCommand(['ls-files', '--others', '--exclude-standard', '-z']),
     ]);
 
     return {

@@ -21,11 +21,7 @@ import type {
   ServiceInstance,
   ServiceRegistrationOptions,
 } from '../types.ts';
-import {
-  fromComponentStateKey,
-  readComponent,
-  toComponentStateKey,
-} from './component-state-key.ts';
+import { fromComponentStateKey, toComponentStateKey } from './component-state-key.ts';
 import { type ExtractionDetail, covers } from './extraction-detail.ts';
 import type { ModuleGraphService } from './module-graph/definition.ts';
 import { toStoryIndexPath } from './module-graph/types.ts';
@@ -153,35 +149,43 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   const registered = registeredExtractions.get(runtime);
   invariant(registered, `Extraction service "${definition.id}" is not registered.`);
   const { idsToExtractAgain, running, storySignature, detailOf, unsettledDetail } = registered;
-  const stored = () => allQuery.get(options.allQueryInput) as Record<string, unknown>;
-  const storedDetail = (id: string) => {
-    const payload = readComponent(stored(), id);
-    return payload === undefined ? undefined : detailOf(payload);
-  };
+  // The detail of each stored component. Every read of the query validates and copies all stored
+  // components.
+  const readStoredDetails = (): ReadonlyMap<string, ExtractionDetail> =>
+    new Map(
+      Object.entries(allQuery.get(options.allQueryInput) as Record<string, unknown>).map(
+        ([key, payload]) => [fromComponentStateKey(key), detailOf(payload)]
+      )
+    );
   const extract = (
     runtime.commands as Record<
       string,
       (input: { id: string; detail?: ExtractionDetail }) => Promise<unknown>
     >
   )[options.extractCommand];
-  const refreshComponent = (id: string) => {
+  const refreshComponent = (id: string, storedDetail: ExtractionDetail | undefined) => {
     // At the fullest detail that is stored, still being extracted, or was stored when the component
     // left the index, so that its payload replaces what those read before the change.
-    const details = [storedDetail(id), unsettledDetail(id), idsToExtractAgain.get(id)];
+    const details = [storedDetail, unsettledDetail(id), idsToExtractAgain.get(id)];
     const basic = details.includes('basic') && !details.includes('full');
     running.delete(id);
     return extract(basic ? { id, detail: 'basic' } : { id }).catch(() => undefined);
   };
 
   const refreshExtracted = async (componentIds: Iterable<string>) => {
+    const ids = Array.from(componentIds);
+    if (ids.length === 0) {
+      return;
+    }
+    const storedDetails = readStoredDetails();
     // An extraction still running read the files before the change, so it is refreshed too.
-    const idsToRefresh = Array.from(componentIds).filter(
-      (id) => storedDetail(id) !== undefined || unsettledDetail(id) !== undefined
+    const idsToRefresh = ids.filter(
+      (id) => storedDetails.has(id) || unsettledDetail(id) !== undefined
     );
     if (idsToRefresh.length === 0) {
       return;
     }
-    await Promise.all(idsToRefresh.map(refreshComponent));
+    await Promise.all(idsToRefresh.map((id) => refreshComponent(id, storedDetails.get(id))));
   };
 
   moduleGraph.queries.latestStoryChanges.subscribe(undefined, async ({ data }) => {
@@ -228,21 +232,21 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     }
 
     const signatures = getStorySignatureByComponent(index, storySignature);
-    const storedIds = new Set(Object.keys(stored()).map(fromComponentStateKey));
-    for (const id of storedIds) {
+    const storedDetails = readStoredDetails();
+    for (const [id, detail] of storedDetails) {
       if (
         !signatures.has(id) ||
         (previousSignatures !== undefined && previousSignatures.get(id) !== signatures.get(id))
       ) {
-        idsToExtractAgain.set(id, storedDetail(id) ?? 'full');
+        idsToExtractAgain.set(id, detail);
       }
     }
     previousSignatures = signatures;
 
     await Promise.all(
       [...idsToExtractAgain.keys()]
-        .filter((id) => signatures.has(id) || storedIds.has(id))
-        .map(refreshComponent)
+        .filter((id) => signatures.has(id) || storedDetails.has(id))
+        .map((id) => refreshComponent(id, storedDetails.get(id)))
     );
   });
 }

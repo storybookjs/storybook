@@ -33,7 +33,6 @@ import {
   writeConfig,
 } from '../../code/core/src/csf-tools/index.ts';
 
-import type { TemplateKey } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { ProjectTypeService } from '../../code/lib/create-storybook/src/services/ProjectTypeService.ts';
 import type { PassedOptionValues, Task, TemplateDetails } from '../task.ts';
 import { executeCLIStep, steps } from '../utils/cli-step.ts';
@@ -432,19 +431,7 @@ function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
   And allow source directories to complement any existing allow patterns
   (".storybook" is already being allowed by builder-vite)
 */
-function setSandboxViteFinal(mainConfig: ConfigFile, template: TemplateKey) {
-  const temporaryAliasWorkaround = template.includes('nuxt')
-    ? `
-    // TODO: Remove this once Storybook Nuxt applies this internally
-    resolve: {
-      ...config.resolve,
-      alias: {
-        ...config.resolve.alias,
-        vue: 'vue/dist/vue.esm-bundler.js',
-      }
-    }
-  `
-    : '';
+function setSandboxViteFinal(mainConfig: ConfigFile) {
   const viteFinalCode = `
   (config) => ({
     ...config,
@@ -456,7 +443,6 @@ function setSandboxViteFinal(mainConfig: ConfigFile, template: TemplateKey) {
         allow: ['stories', 'src', 'template-stories', 'node_modules', ...(config.server?.fs?.allow || [])],
       },
     },
-    ${temporaryAliasWorkaround}
   })`;
   mainConfig.set(['viteFinal'], parseExpression(viteFinalCode.trim()));
 }
@@ -892,7 +878,7 @@ export const addStories: Task['run'] = async (
   await writeConfig(mainConfig);
 };
 
-export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { disableDocs }) => {
+export const extendMain: Task['run'] = async ({ template, sandboxDir }, { disableDocs }) => {
   logger.log('📝 Extending main.js');
   const mainConfig = await readConfig({ fileName: 'main', cwd: sandboxDir });
 
@@ -967,7 +953,7 @@ export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { d
   }
 
   if (template.expected.builder === '@storybook/builder-vite') {
-    setSandboxViteFinal(mainConfig, key);
+    setSandboxViteFinal(mainConfig);
   }
   await writeConfig(mainConfig);
 };

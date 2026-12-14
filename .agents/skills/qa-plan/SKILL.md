@@ -252,6 +252,8 @@ Give it an `id` of lower case letters, digits, and hyphens that is not a catalog
 
 When the draft decides every PR and every group, and before the render that you hand over, give the whole draft to verifiers that did not write it.
 Start the agent `plan-verifier` with the Agent tool, one for each fragment of the draft.
+This needs a harness that starts named agents from `.claude/agents/`, as Claude Code does; that is the setup the plan evaluation measured, and the plan workflow runs it.
+In a harness without named agents, start a generic subagent and give it the body of `.claude/agents/plan-verifier.md` before the prompt below; that path is unmeasured.
 Several calls in one turn run in parallel.
 A verifier knows only its prompt and the files it reads, and cannot ask you, so give each prompt in the form below and add nothing to it.
 

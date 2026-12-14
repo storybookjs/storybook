@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { byHarness, type Actor, type RunArtifact } from './github.ts';
 import { USD_PER_RUN } from './plan-runs.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
+import { PLAN_SWEEP_WORKFLOW, STATIC_SWEEP_WORKFLOW } from './workflows.ts';
 
 export const TRACKING_CATEGORY = 'QA sweeps';
 
@@ -569,14 +570,15 @@ export const MAX_GROUPS_CHARACTERS = 32_768;
 
 const fileCommand = (collect: Collect, groups: string | undefined): string =>
   shellLine([
-    ...['gh', 'workflow', 'run', 'ecosystem-qa.yml', '--ref', collect.ref],
+    ...['gh', 'workflow', 'run'],
     ...(collect.plan
       ? [
+          ...[PLAN_SWEEP_WORKFLOW, '--ref', collect.ref],
           ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],
           ...['-f', `plan_hash=${collect.plan.hash}`, '-f', `version=${collect.version}`],
           ...['-f', `engines=${collect.engines}`],
         ]
-      : ['-f', `version=${collect.version}`]),
+      : [STATIC_SWEEP_WORKFLOW, '--ref', collect.ref, '-f', `version=${collect.version}`]),
     ...(groups ? ['-f', `groups=${groups}`] : []),
     ...['-f', `from_runs=${collect.runs.join(',')}`, '-f', 'dry=false'],
   ]);
@@ -629,7 +631,7 @@ const filingOf = (report: BatchReport, expiresOn: string | undefined) => {
 // The arguments of `gh`, without the repository, that start a batch of the plan of this report on
 // its branch and with its hash, engines and budget.
 export const batchDispatch = (report: BatchReport, batch: number): string[] => [
-  ...['workflow', 'run', 'ecosystem-qa.yml', '--ref', report.ref],
+  ...['workflow', 'run', PLAN_SWEEP_WORKFLOW, '--ref', report.ref],
   ...['-f', `plan=${report.plan.file}`, '-f', `batch=${batch}`],
   ...['-f', `plan_hash=${report.plan.hash}`, '-f', 'chain=true'],
   ...['-f', `version=${report.version}`, '-f', `engines=${report.engines}`],

@@ -233,14 +233,25 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   }
 };
 
-const optimizeViteDeps = [
-  '@storybook/addon-docs',
-  '@storybook/addon-docs/blocks',
-  '@storybook/addon-docs > @mdx-js/react',
-  'react-dom/client',
-  'react/jsx-runtime',
-  'react',
-];
+// The React entries are only pre-bundled when React is the resolved implementation. When
+// resolvedReact points at preact/compat (the Preact renderer), a project without React installed
+// cannot resolve them in Vite's dependency optimizer, so every run warns about them (#36686);
+// addon-docs' own entries resolve through its dependencies and stay.
+const optimizeViteDeps = async (input: string[] = [], options: Options): Promise<string[]> => {
+  const resolvedReact = (await options.presets.apply('resolvedReact', {})) as {
+    react?: string;
+    reactDom?: string;
+  };
+  const usesPreactCompat =
+    resolvedReact.react === 'preact/compat' || resolvedReact.reactDom === 'preact/compat';
+  return [
+    ...input,
+    '@storybook/addon-docs',
+    '@storybook/addon-docs/blocks',
+    '@storybook/addon-docs > @mdx-js/react',
+    ...(usesPreactCompat ? [] : ['react-dom/client', 'react/jsx-runtime', 'react']),
+  ];
+};
 
 export { webpackX as webpack, docsX as docs, optimizeViteDeps };
 export { manifests as experimental_manifests } from './manifest';

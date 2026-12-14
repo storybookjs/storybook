@@ -28,7 +28,7 @@ To know what a run does before and around your steps, read `ecosystem-qa/prompts
   - **`manual`.** A change that a person has to test because the sweep cannot: it shows only on Windows or macOS, because the sweep runs on Linux, only in a new project made with `storybook init`, only in a Yarn 1 project, only in a browser's profiler, or no repo of the catalog has what it needs. The decision holds the check a person does and one line on why the sweep cannot test it.
   - **`none`.** A change that needs no QA: this repository's CI, build, tests, sandboxes, or documentation site, an internal tool or eval, or a lockfile bump that no published package ships. The decision holds a reason of one line.
   - **A choice.** When a person takes out of the tests a change that the sweep could test, the decision says that it is a choice, names who chose by role, and gives their reason in their own words, whatever the order of preference below says. A manual check takes the why `a choice of the release lead, which the sweep could test`, with the role of whoever chose, so that `manual` prints these checks in a section of their own, and the check ends with the reason, as in `The release lead took it out of the sweep: <reason>.` A decision of no QA reads `none: a choice of the release lead, which the sweep could test: <reason>`. A choice without a stated reason is asked for, never made up, and never dressed up as something the sweep cannot do.
-  - `skip` is no decision any more, and `render` and `check` refuse it.
+  - There is no `skip` decision: `render` and `check` refuse it.
 - **Order of preference.** Take the first of these that fits a change:
   1. A repo of the plan has the state at its pinned commit: a normal entry.
   2. The behaviour is new or fixed in this line, and a probe can show it on a repo of the plan: a probe.
@@ -60,6 +60,16 @@ To know what a run does before and around your steps, read `ecosystem-qa/prompts
 - **Fewest entries.** One entry may cover several PRs when one test shows all of them. Aim for the smallest number of entries that still tests every decision, because the reviewer reads the whole plan at once. There is no fixed limit.
 - **Fewest runs.** A run upgrades one repo and tests up to `Entries per run` entries of one batch on it, and the cost of a batch is its number of runs. `render` sets `Entries per run` to 4, what one run checks within its time budget, and no draft key changes it. A repo with five entries in one batch costs two runs, so move the fifth to another batch or another repo when one fits as well. When two repos fit an entry equally well, take the one that other entries of the same batch already list.
 - **Batch 1 first.** The sweep runs batch 1 first, and a spend cap can stop it before the last batch. Put what matters most into batch 1: breaking changes and removals that every upgrade meets, automigrations, and changes of a default.
+
+## Without a person
+
+The workflow "Ecosystem QA: write the plan" runs steps 1 to 6 with nobody to ask, and opens the plan PR itself.
+Where this skill or `qa-plan-iterate` asks a person, it does this instead:
+
+- It makes no choice: a change that the sweep could test gets an entry, never a decision of the kind "A choice".
+- It writes only a new plan. The workflow refuses a line that `qa/plans` has a plan for, so it never changes a merged plan.
+- It does not stop when `qa/plans` is behind `next`: the smoke check of the plan PR says so once the reviewer closes and reopens the PR, which the job token opened without checks, and the reviewer merges `next` into `qa/plans` first.
+- It answers no review thread. The reviewer of the plan PR does, and only that person merges it.
 
 ## Step 1: Collect the window
 

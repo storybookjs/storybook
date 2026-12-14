@@ -1,6 +1,13 @@
+import rootPackage from '../../package.json' with { type: 'json' };
+
 import { describe, expect, it } from 'vitest';
 
-import { isGlobalInput, isTestFixture } from './global-inputs.ts';
+import {
+  changesOnlyWorkspaceEntries,
+  getWorkspaceManifestDir,
+  isGlobalInput,
+  isTestFixture,
+} from './global-inputs.ts';
 
 describe('isGlobalInput', () => {
   it.each([
@@ -10,6 +17,7 @@ describe('isGlobalInput', () => {
     '.nvmrc',
     'tsconfig.json',
     'code/core/package.json',
+    'code/frameworks/angular-vite/package.json',
     'code/core/tsconfig.build.json',
     'code/vitest.shared.ts',
     'code/vitest-setup.ts',
@@ -36,6 +44,26 @@ describe('isGlobalInput', () => {
   });
 });
 
+describe('getWorkspaceManifestDir', () => {
+  it.each(rootPackage.workspaces.packages.filter((glob) => glob.endsWith('/*')))(
+    'scopes the manifest of a %s package to its directory',
+    (glob) => {
+      const dir = glob.replace('*', 'some-package');
+      expect(getWorkspaceManifestDir(`${dir}/package.json`)).toBe(dir);
+    }
+  );
+
+  it.each([
+    'package.json',
+    'code/package.json',
+    'code/core/package.json',
+    'scripts/package.json',
+    'code/core/src/common/js-package-manager/fixtures/pnpm-workspace/package.json',
+  ])('does not scope %s', (file) => {
+    expect(getWorkspaceManifestDir(file)).toBeUndefined();
+  });
+});
+
 describe('isTestFixture', () => {
   it.each([
     'code/addons/a11y/src/__snapshots__/a11yRunner.test.ts.snap',
@@ -51,4 +79,41 @@ describe('isTestFixture', () => {
       expect(isTestFixture(file)).toBe(false);
     }
   );
+});
+
+describe('changesOnlyWorkspaceEntries', () => {
+  const workspace = (dependencies: string) =>
+    `"@storybook/angular-vite@workspace:code/frameworks/angular-vite":\n  version: 0.0.0-use.local\n  resolution: "@storybook/angular-vite@workspace:code/frameworks/angular-vite"\n  dependencies:\n${dependencies}`;
+  const external = (name: string, version: string) =>
+    `"${name}@npm:^${version}":\n  version: ${version}\n  resolution: "${name}@npm:${version}"`;
+  const lockfile = (...entries: string[]) =>
+    ['__metadata:\n  version: 10\n  cacheKey: 10c0', ...entries].join('\n\n');
+
+  const base = lockfile(workspace('    telejson: "npm:9.0.0"'), external('magic-string', '1.1.0'));
+
+  it('holds when only a workspace entry lists a new dependency', () => {
+    const head = lockfile(
+      workspace('    magic-string: "npm:^1.1.0"\n    telejson: "npm:9.0.0"'),
+      external('magic-string', '1.1.0')
+    );
+    expect(changesOnlyWorkspaceEntries(base, head)).toBe(true);
+  });
+
+  it.each([
+    [
+      'resolves to another version',
+      lockfile(workspace('    telejson: "npm:9.0.0"'), external('magic-string', '1.2.0')),
+    ],
+    [
+      'is added',
+      lockfile(
+        workspace('    telejson: "npm:9.0.0"'),
+        external('magic-string', '1.1.0'),
+        external('exsolve', '1.2.0')
+      ),
+    ],
+    ['is removed', lockfile(workspace('    telejson: "npm:9.0.0"'))],
+  ])('fails when an external package %s', (_, head) => {
+    expect(changesOnlyWorkspaceEntries(base, head)).toBe(false);
+  });
 });

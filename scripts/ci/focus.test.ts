@@ -1,7 +1,7 @@
 import codePackage from '../../code/package.json' with { type: 'json' };
 import scriptsPackage from '../package.json' with { type: 'json' };
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 import { join } from 'pathe';
 import { describe, expect, it } from 'vitest';
@@ -264,6 +264,75 @@ describe('getFocusJobs', () => {
   });
 });
 
+describe('workspace manifest changes', () => {
+  const jobIdsOf = (files: string[]) => getFocusJobs(files).map(({ id }) => id);
+  const relatedFiles = (changedFiles: string[], id: string) => {
+    const { steps } = getFocusJobs(changedFiles)
+      .find((job) => job.id === id)!
+      .implementation('focus') as {
+      steps: { run?: { environment?: { CHANGED_FILES?: string } } }[];
+    };
+    return steps
+      .find((step) => step.run?.environment?.CHANGED_FILES)!
+      .run!.environment!.CHANGED_FILES!.split('\n');
+  };
+  const changedFiles = [
+    'code/frameworks/angular-vite/package.json',
+    'code/frameworks/angular-vite/src/preset.ts',
+  ];
+
+  it.each([
+    ['tests--linux--affected', 'tests--linux'],
+    ['tests--windows--affected', 'tests-unit--windows'],
+  ])('runs %s with the tests of the package instead of %s', (affected, full) => {
+    const files = relatedFiles(changedFiles, affected);
+
+    expect(jobIdsOf(changedFiles)).not.toContain(full);
+    expect(files).toContain('code/frameworks/angular-vite/src/preset.ts');
+    expect(files).toContain('code/frameworks/angular-vite/src/preset.test.ts');
+    expect(files).not.toContain('code/frameworks/angular-vite/package.json');
+    expect(files.every((file) => file.startsWith('code/frameworks/angular-vite/'))).toBe(true);
+  });
+
+  it('relates the sources that other packages import, so their tests run too', () => {
+    expect(relatedFiles(changedFiles, 'tests--linux--affected')).toContain(
+      'code/frameworks/angular-vite/src/index.ts'
+    );
+  });
+
+  it('relates the entry points of a package without tests', () => {
+    expect(
+      relatedFiles(['code/frameworks/html-vite/package.json'], 'tests--linux--affected')
+    ).not.toEqual([]);
+  });
+
+  it('keeps every path-triggered job, as for any global input', () => {
+    expect(selectPathTriggeredJobs(['code/addons/docs/package.json'])).toHaveLength(
+      PATH_TRIGGERED_JOBS.length
+    );
+  });
+
+  it('relates the tests of a deleted package without reading its manifest', () => {
+    expect(() => getFocusJobs(['code/lib/deleted-package/package.json'])).not.toThrow();
+  });
+
+  it('still runs the full suite for the core manifest', () => {
+    expect(jobIdsOf(['code/core/package.json'])).toContain('tests--linux');
+  });
+
+  it('runs the full suite when the related files would not fit on a Windows command line', () => {
+    const manifests = ['addons', 'frameworks', 'lib', 'renderers'].flatMap((group) =>
+      readdirSync(join(import.meta.dirname, '../../code', group))
+        .map((dir) => `code/${group}/${dir}/package.json`)
+        .filter((manifest) => existsSync(join(import.meta.dirname, '../..', manifest)))
+    );
+    const ids = jobIdsOf(manifests);
+
+    expect(ids).toContain('tests--linux');
+    expect(ids).toContain('tests-unit--windows');
+  });
+});
+
 describe('docgen baseline coverage', () => {
   const ciDocgenTemplates = docgenServerTemplates().filter(
     (key) => daily.includes(key) && !key.includes('prerelease')
@@ -373,6 +442,10 @@ describe('selectPathTriggeredJobs', () => {
       'scripts/utils/gh.ts',
       'scripts/utils/esmain.ts',
       '.github/workflows/ecosystem-qa.yml',
+      '.github/workflows/ecosystem-qa-pr.yml',
+      '.github/workflows/ecosystem-qa-static.yml',
+      '.github/workflows/ecosystem-qa-sweep.yml',
+      '.github/workflows/ecosystem-qa-plan.yml',
       'code/core/src/core-server/utils/ghost-stories/get-candidates.ts',
       'code/core/src/shared/utils/ai-prompts.ts',
     ]) {
@@ -462,6 +535,10 @@ describe('defineAffectedLintAndFormat', () => {
     ['.oxfmtrc.json', ['Format check', 'Lint changed code files']],
     ['code/.oxlintrc.json', ['Format check changed files', 'Lint code JS', 'Lint scripts']],
     ['yarn.lock', ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check']],
+    [
+      'code/addons/docs/package.json',
+      ['Format check', 'Lint code JS', 'Lint scripts', 'Docs check'],
+    ],
   ])('checks everything it covers when %s changed', (configFile, stepNames) => {
     expect(runSteps('code/core/src/manager/App.tsx', configFile).map(({ name }) => name)).toEqual(
       stepNames

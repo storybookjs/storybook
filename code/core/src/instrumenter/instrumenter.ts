@@ -9,6 +9,7 @@ import type { StoryId } from 'storybook/internal/types';
 
 import { processError } from '@vitest/utils/error';
 
+import { isTestEnvironment } from '../preview-api/modules/preview-web/render/animation-utils.ts';
 import { EVENTS } from './EVENTS.ts';
 import { addons } from './preview-api.ts';
 import type {
@@ -763,8 +764,11 @@ export function instrument<TObj extends Record<string, any>>(
       skipInstrument = true;
     }
 
-    // Don't do any instrumentation if not loaded in an iframe unless it's forced - instrumentation can also be skipped.
-    if ((globalThis.window?.parent === globalThis.window && !forceInstrument) || skipInstrument) {
+    // Calls are recorded for the manager, which only a preview iframe has. A Vitest browser mode
+    // test file runs in an iframe too, with nothing that reads the calls.
+    const isPreviewIframe = globalThis.window?.parent !== globalThis.window && !isTestEnvironment();
+
+    if ((!isPreviewIframe && !forceInstrument) || skipInstrument) {
       return obj;
     }
 

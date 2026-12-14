@@ -174,7 +174,15 @@ jobs:
           cp "$RUNNER_TEMP/qa-plan/$QA_LINE.md" "$plan"
           cp "$RUNNER_TEMP/qa-plan/$QA_LINE.window.json" "$window"
           mkdir "$RUNNER_TEMP/qa-plan-pr"
-          node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" | tee "$RUNNER_TEMP/qa-plan-pr/check.txt"
+          status=0
+          node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" \
+            >"$RUNNER_TEMP/qa-plan-pr/check.txt" 2>"$RUNNER_TEMP/check-errors.txt" || status=$?
+          # The output quotes the plan, which the agent wrote, so the log runs no command it holds.
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "::stop-commands::$token"
+          cat "$RUNNER_TEMP/qa-plan-pr/check.txt" "$RUNNER_TEMP/check-errors.txt"
+          echo "::$token::"
+          (( status == 0 )) || exit "$status"
           cp "$plan" "$window" "$RUNNER_TEMP/qa-plan-pr/"
 
       - name: Upload the plan files of the PR

@@ -27,7 +27,13 @@ import type ts from 'typescript';
 
 import type { ComponentRef, ResolvedComponentTarget } from '../types.ts';
 import { groupByToMap } from '../utils.ts';
-import type { DocgenTypeChecker, DocgenTypeScript } from '@storybook/component-meta-typescript';
+import {
+  type DocgenTypeChecker,
+  type DocgenTypeScript,
+  type HiddenProps,
+  getParentDeclaration,
+  hideBulkProps,
+} from '@storybook/component-meta-typescript';
 
 // ---------------------------------------------------------------------------
 // Output types — compatible with react-docgen-typescript's ComponentDoc shape
@@ -64,17 +70,12 @@ export interface ComponentDoc {
   filePath: string;
   props: Record<string, PropItem>;
   typeParams?: string;
-  /** Declaring types of omitted props. Direct bases include their instantiated type arguments. */
-  hiddenProps?: { fileName: string; types: { name: string; count: number }[] }[];
+  hiddenProps?: HiddenProps;
 }
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-// Count inherited props per external file and per declaring type. Direct and inline props
-// stay visible even when the component and its base types share a declaration file.
-const LARGE_SOURCE_THRESHOLD = 30;
 
 /** Max recursion depth for unwrapping React.memo/forwardRef/Object.assign chains. */
 const MAX_UNWRAP_DEPTH = 5;
@@ -642,24 +643,6 @@ export function resolvePropsFromComponentExport(
 // ---------------------------------------------------------------------------
 // Parent / source info per property
 // ---------------------------------------------------------------------------
-
-function getParentDeclaration(
-  typescript: DocgenTypeScript,
-  declaration: ts.Declaration | undefined
-): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | undefined {
-  // Walk up the AST from the property's parent to find the enclosing named type.
-  // Props declared in type literals inside intersections (e.g. `type T = { prop: X } & Base`)
-  // have the chain: PropertySignature → TypeLiteralNode → IntersectionTypeNode → TypeAliasDeclaration
-  let node: ts.Node | undefined = declaration?.parent;
-  while (node) {
-    if (typescript.isInterfaceDeclaration(node) || typescript.isTypeAliasDeclaration(node)) {
-      return node;
-    }
-    node = node.parent;
-  }
-
-  return undefined;
-}
 
 function getParentType(typescript: DocgenTypeScript, prop: ts.Symbol): ParentType | undefined {
   const parent = getParentDeclaration(typescript, prop.getDeclarations()?.[0]);
@@ -1505,54 +1488,6 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 }
 
 // ---------------------------------------------------------------------------
-// >30 bulk source filter
-// ---------------------------------------------------------------------------
-
-// Generated declaration files such as Panda's styled-system can add hundreds of props even
-// outside node_modules.
-function getBulkSourceExclusions(
-  typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  properties: ts.Symbol[],
-  propsType: ts.Type
-) {
-  const direct = propsType.getSymbol();
-  const alias = propsType.aliasSymbol;
-  const candidates = properties.flatMap((prop) => {
-    const origins = [];
-    for (const declaration of prop.getDeclarations() ?? []) {
-      const source = declaration.getSourceFile().fileName;
-      if (!source.includes('node_modules') && !source.endsWith('.d.ts')) {
-        return [];
-      }
-      const parent = getParentDeclaration(typescript, declaration);
-      const symbol = parent && checker.getSymbolAtLocation(parent.name);
-      if (!symbol || symbol === direct || symbol === alias) {
-        return [];
-      }
-      origins.push({ source, parent: symbol });
-    }
-    return origins.length ? [{ prop, origins }] : [];
-  });
-
-  // Count each prop once per file and once per interface, including module augmentations.
-  const counts = new Map<string | ts.Symbol, number>();
-  for (const { origins } of candidates) {
-    for (const key of new Set(origins.flatMap(({ source, parent }) => [source, parent]))) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-
-  // A small interface may redeclare a prop from a large one in either order of an intersection.
-  const isBulk = (key: string | ts.Symbol) => (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
-  return candidates.flatMap(({ prop, origins }) =>
-    origins.every(({ source, parent }) => isBulk(source) || isBulk(parent))
-      ? [{ prop, ...origins[0] }]
-      : []
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Display name computation
 // ---------------------------------------------------------------------------
 
@@ -1697,25 +1632,7 @@ export function serializeComponentDoc(
     allProperties = propsType.getApparentProperties();
   }
   allProperties = orderByDeclaration(allProperties);
-  const hidden = getBulkSourceExclusions(typescript, checker, allProperties, propsType);
-  const excluded = new Set(hidden.map(({ prop }) => prop.getName()));
-  const bases =
-    hidden.length && propsType.isClassOrInterface() ? checker.getBaseTypes(propsType) : [];
-  const parentName = (parent: ts.Symbol) => {
-    const base = bases.find((type) => type.getSymbol() === parent);
-    return base ? checker.typeToString(base) : parent.getName();
-  };
-  // Sorted, because the two TypeScript APIs meet the props in a different order.
-  const hiddenProps = Array.from(
-    groupByToMap(hidden, ({ source }) => source),
-    ([fileName, inFile]) => ({
-      fileName,
-      types: Array.from(
-        groupByToMap(inFile, ({ parent }) => parent),
-        ([parent, { length: count }]) => ({ name: parentName(parent), count })
-      ).toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-    })
-  ).toSorted((a, b) => a.fileName.localeCompare(b.fileName));
+  const { hidden, hiddenProps } = hideBulkProps(typescript, checker, allProperties, propsType);
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);
@@ -1748,7 +1665,7 @@ export function serializeComponentDoc(
   const props: Record<string, PropItem> = {};
   for (const prop of allProperties) {
     if (
-      excluded.has(prop.getName()) ||
+      hidden.has(prop.getName()) ||
       prop.getJsDocTags(checker as ts.TypeChecker).some((tag) => tag.name === 'ignore')
     ) {
       continue;

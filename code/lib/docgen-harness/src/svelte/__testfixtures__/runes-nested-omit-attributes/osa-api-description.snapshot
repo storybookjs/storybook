@@ -1,7 +1,12 @@
 ## Props
 
 ```
-export interface CheckboxProps extends Omit<CheckboxRootProps, 'ref'> {
+export interface CheckboxProps extends
+  DOMAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (330 props)
+  HTMLAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (50 props)
+  AriaAttributes, // ../../../../../../../node_modules/svelte/elements.d.ts (48 props)
+  HTMLButtonAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (14 props)
+{
   id?: string;
   /** Checked state. */
   checked?: boolean = false; // bind:checked={...}

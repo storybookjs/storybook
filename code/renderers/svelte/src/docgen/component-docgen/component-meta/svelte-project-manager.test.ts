@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'pathe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Docgen } from '../svelte2tsx/generate-docgen.ts';
 import { SvelteComponentMetaManager } from './svelte-project-manager.ts';
 
 const require = createRequire(import.meta.url);
@@ -265,6 +266,12 @@ describe('library props in the server docgen', () => {
     const root = project({ 'tsconfig.json': TSCONFIG, ...files });
     return new SvelteComponentMetaManager().generateDocgen(join(root, path), { server: true });
   };
+  // From `node_modules` on, as the path up to there differs per machine.
+  const hiddenTypes = (docgen: Docgen) =>
+    docgen.hiddenProps?.map(({ fileName, types }) => ({
+      fileName: fileName.slice(fileName.lastIndexOf('node_modules/')),
+      types,
+    }));
 
   it('drops the attribute props of a union of library types, as `WithoutChild<CalendarRootProps>` gives', () => {
     const docgen = docgenOf(
@@ -278,11 +285,41 @@ describe('library props in the server docgen', () => {
     );
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['type', 'value']);
-    expect(docgen.omittedTypes).toMatchInlineSnapshot(`
-      [
-        "(Omit<{ type: "single"; value?: string | undefined; } & Snippets & Div, "child"> | Omit<{ type: "multiple"; value?: string[] | undefined; } & Snippets & Div, "child">)",
-      ]
-    `);
+    expect(hiddenTypes(docgen)?.flatMap(({ types }) => types.map((type) => type.name))).toEqual([
+      'DOMAttributes',
+      'HTMLAttributes',
+      'AriaAttributes',
+    ]);
+  });
+
+  const LIBRARY = `export interface ModalProps {\n${Array.from({ length: 41 }, (_, index) => `  prop${index}?: string;`).join('\n')}\n}\n`;
+
+  it('names the library type a component extends, with its file and the count of its props', () => {
+    const docgen = docgenOf(
+      {
+        'node_modules/fancy-ui/index.d.ts': LIBRARY,
+        'src/Modal.svelte': `<script lang="ts">\n  import type { ModalProps } from 'fancy-ui';\n  interface Props extends ModalProps { trackingId?: string }\n  let { ...rest }: Props = $props();\n</script>\n`,
+      },
+      'src/Modal.svelte'
+    );
+
+    expect(docgen.props.map((prop) => prop.name)).toEqual(['trackingId']);
+    expect(hiddenTypes(docgen)).toEqual([
+      { fileName: 'node_modules/fancy-ui/index.d.ts', types: [{ name: 'ModalProps', count: 41 }] },
+    ]);
+  });
+
+  it('lists every prop of a library type that is the props type itself', () => {
+    const docgen = docgenOf(
+      {
+        'node_modules/fancy-ui/index.d.ts': LIBRARY,
+        'src/Modal.svelte': `<script lang="ts">\n  import type { ModalProps } from 'fancy-ui';\n  let { ...rest }: ModalProps = $props();\n</script>\n`,
+      },
+      'src/Modal.svelte'
+    );
+
+    expect(docgen.props).toHaveLength(41);
+    expect(docgen.hiddenProps).toBeUndefined();
   });
 
   it('reads the type params of a Svelte 4 `$$Generic`', () => {

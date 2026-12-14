@@ -922,6 +922,8 @@ describe('prop extraction', () => {
         ['index: Large 32, Small 2, Tiny 2'],
       ],
       ['every file, by name', 'Other & Large', ['index: Large 32', 'other: Other 31']],
+      // Ant Design's \`ModalProps\` redeclares props of the \`Omit<DialogProps, ...>\` it extends.
+      ['a type that redeclares props of its mapped base', 'Redeclared', ['index: Redeclared 32']],
     ])('records of hidden props %s', async (_, propsType, expected) => {
       const entry = await extractFromStory(
         {
@@ -929,11 +931,13 @@ describe('prop extraction', () => {
             export interface Tiny { ${members('tiny', 2)} }
             export interface Small { ${members('small', 2)} }
             export interface Large { ${members('large', 32)} }
+            interface Dialog { large0?: string; large1?: string; extra?: string }
+            export interface Redeclared extends Omit<Dialog, 'extra'> { ${members('large', 32)} }
             export type { Other } from './other';
           `,
           'node_modules/hidden-library/other.d.ts': `export interface Other { ${members('other', 31)} }`,
           'hidden/Component.tsx': dedent`
-            import type { Large, Other, Small, Tiny } from 'hidden-library';
+            import type { Large, Other, Redeclared, Small, Tiny } from 'hidden-library';
             export const Component = (props: ${propsType} & { own?: string }) => <div />;
           `,
           'hidden/Component.stories.tsx': dedent`
@@ -1074,6 +1078,26 @@ describe('prop extraction', () => {
           label: { required: true },
         },
       });
+    });
+
+    it('keeps the HTML attributes a Pick selects next to a whole attribute interface', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type ButtonProps = React.HTMLAttributes<HTMLDivElement> &
+            Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'type'> & {
+              label: string;
+            };
+          export const Button = (props: ButtonProps) => <button />;
+        `
+      );
+      const meta = entry.component?.reactComponentMeta;
+
+      expect(Object.keys(meta?.props ?? {}).toSorted()).toEqual(['disabled', 'label', 'type']);
+      const hidden = meta?.hiddenProps?.flatMap(({ types }) => types.map(({ name }) => name));
+      expect(hidden).toContain('DOMAttributes');
+      expect(hidden).not.toContain('ButtonHTMLAttributes');
     });
   });
 

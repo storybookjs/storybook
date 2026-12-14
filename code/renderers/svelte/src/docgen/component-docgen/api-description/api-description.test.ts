@@ -156,45 +156,56 @@ describe('buildApiDescription', () => {
     expect(result).toContain('  id?: string;\n');
   });
 
-  it('uses only the attribute types when they bring all the props', () => {
+  it('uses only the library types when they bring all the props', () => {
     const result = buildApiDescription(
       'Button',
-      docgen({ omittedTypes: ['HTMLButtonAttributes'] })
-    );
-    expect(result).toMatchInlineSnapshot(`
-      "## Props
-
-      \`\`\`
-      export interface ButtonProps extends HTMLButtonAttributes {}
-      \`\`\`"
-    `);
-  });
-
-  it('uses an interface for a union inside a type argument', () => {
-    const result = buildApiDescription(
-      'Button',
-      docgen({ omittedTypes: ["Omit<HTMLButtonAttributes, 'id' | 'type'>"] })
-    );
-    expect(result).toContain(
-      "export interface ButtonProps extends Omit<HTMLButtonAttributes, 'id' | 'type'> {}"
-    );
-  });
-
-  it('intersects local props with a union of library types', () => {
-    const result = buildApiDescription(
-      'Calendar',
       docgen({
-        props: [prop({ name: 'label', typeText: 'string' })],
-        omittedTypes: ['(Single | Multiple)'],
+        hiddenProps: [
+          {
+            fileName: 'node_modules/svelte/elements.d.ts',
+            types: [{ name: 'HTMLButtonAttributes', count: 14 }],
+          },
+        ],
       })
     );
     expect(result).toMatchInlineSnapshot(`
       "## Props
 
       \`\`\`
-      export type CalendarProps = {
-        label: string;
-      } & (Single | Multiple);
+      export interface ButtonProps extends
+        HTMLButtonAttributes // node_modules/svelte/elements.d.ts (14 props)
+      {}
+      \`\`\`"
+    `);
+  });
+
+  it('lists the library types of the hidden props with their file and count', () => {
+    const result = buildApiDescription(
+      'Modal',
+      docgen({
+        typeParams: 'T extends string',
+        props: [prop({ name: 'value', typeText: 'T' })],
+        hiddenProps: [
+          {
+            fileName: 'node_modules/fancy-ui/index.d.ts',
+            types: [
+              { name: 'ModalProps', count: 41 },
+              { name: 'ModalCommonProps', count: 1 },
+            ],
+          },
+        ],
+      })
+    );
+    expect(result).toMatchInlineSnapshot(`
+      "## Props
+
+      \`\`\`
+      export interface ModalProps<T extends string> extends
+        ModalProps, // node_modules/fancy-ui/index.d.ts (41 props)
+        ModalCommonProps // node_modules/fancy-ui/index.d.ts (1 prop)
+      {
+        value: T;
+      }
       \`\`\`"
     `);
   });

@@ -1,6 +1,6 @@
 {
   "name": "@storybook/svelte",
-  "version": "11.1.0-alpha.0",
+  "version": "11.1.0-alpha.1",
   "description": "Storybook Svelte renderer: Develop, document, and test UI components in isolation.",
   "keywords": [
     "storybook",
@@ -91,6 +91,7 @@
     "type-fest": "^5.6.0"
   },
   "devDependencies": {
+    "@storybook/component-meta-typescript": "workspace:*",
     "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@testing-library/svelte": "^5.2.4",
     "@types/estree": "^1.0.6",

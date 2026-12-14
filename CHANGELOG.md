@@ -1,3 +1,26 @@
+## 11.0.5
+
+- CLI: Add automigration for the removed `viewport.defaultViewport` parameter - [#37851](https://github.com/storybookjs/storybook/pull/37851), thanks @dannediesel!
+- CLI: Keep the indentation of pnpm-workspace.yaml when Storybook writes to it - [#37647](https://github.com/storybookjs/storybook/pull/37647), thanks @aleksaToljic!
+- CLI: Skip automigrations without a link in upgrade summary - [#37321](https://github.com/storybookjs/storybook/pull/37321), thanks @Sun-Wukhan!
+- Core: Reload the manager when the dev server comes back - [#38068](https://github.com/storybookjs/storybook/pull/38068), thanks @nilesh0002!
+- React: Count same-named props interfaces of different packages separately in server docgen - [#38041](https://github.com/storybookjs/storybook/pull/38041), thanks @XueHua-s!
+- Telemetry: Stabilize error hashes and report the main config load in init - [#38079](https://github.com/storybookjs/storybook/pull/38079), thanks @JReinhold!
+
+## 11.0.4
+
+- Addon Vitest: Read the framework from main without evaluating it - [#38078](https://github.com/storybookjs/storybook/pull/38078), thanks @JReinhold!
+- CLI: Report which dependencies blocked an upgrade in telemetry - [#37907](https://github.com/storybookjs/storybook/pull/37907), thanks @ndelangen!
+- Core: Do not restart finished CSS transitions in pauseAnimations cleanup - [#37649](https://github.com/storybookjs/storybook/pull/37649), thanks @rome-xi!
+- Core: Make CSS transitions instant while animations are paused in tests - [#38096](https://github.com/storybookjs/storybook/pull/38096), thanks @SiKreuz!
+- Core: Rename manager chunk dir to sb-manager-chunks to fix GitHub Pages 404 - [#38089](https://github.com/storybookjs/storybook/pull/38089), thanks @obvious-autobuild!
+- Core: Resolve .js import specifiers to TypeScript sources in the module graph - [#38061](https://github.com/storybookjs/storybook/pull/38061), thanks @Codebater!
+- Core: Split the remote command ack window into chained ticks - [#38090](https://github.com/storybookjs/storybook/pull/38090), thanks @huang-julien!
+- Core: Update Nuxt Storybook 11 support - [#38066](https://github.com/storybookjs/storybook/pull/38066), thanks @huang-julien!
+- Docgen: Add typescript.docgenTsconfig to select the tsconfig of server docgen - [#38006](https://github.com/storybookjs/storybook/pull/38006), thanks @seanogdev!
+- Docgen: Size the worker's heap from the machine, build 95.6 s → 58.2 s - [#38010](https://github.com/storybookjs/storybook/pull/38010), thanks @kasperpeulen!
+- Module graph: Make `stories find-by-component` and `stories changed` ~0.2 s (9 to 11%) faster in large projects by not parsing twice - [#37946](https://github.com/storybookjs/storybook/pull/37946), thanks @kasperpeulen!
+
 ## 11.0.3
 
 - Addon Docs: Hide the Stories block when only one story is shown - [#37464](https://github.com/storybookjs/storybook/pull/37464), thanks @ndelangen!

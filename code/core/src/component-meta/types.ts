@@ -19,6 +19,11 @@ export interface FileChange {
  */
 export interface ProjectCommandLine {
   fileNames: string[];
+  /**
+   * The files the program is built from; the rest joins through imports. The manager picks them from
+   * `fileNames` on every command line it hands to a configured project. An inferred project has none.
+   */
+  rootFileNames?: string[];
   projectReferences?: readonly { path: string }[];
 }
 
@@ -32,6 +37,24 @@ export interface ComponentMetaFileSystem {
     fileExists(path: string): boolean;
     directoryExists(path: string): boolean;
   };
+}
+
+/** The `stories` entries of the main config: their matchers' sources, relative to `workingDir`. */
+export interface StoryFilePatterns {
+  workingDir: string;
+  patterns: string[];
+}
+
+/** What a docgen program is built from, as `getDocgenTypeScriptOptions` reads it from the main config. */
+export interface DocgenProgramOptions {
+  /** A `typescript.docgenTsconfig` path, made absolute. It replaces the closest tsconfig. */
+  tsconfig?: string;
+  /** `typescript.docgenTsconfig: 'full'`: every file the closest tsconfig includes. */
+  programRoots?: 'full';
+  /** The project's preview file, a root of every docgen program. */
+  previewFile?: string;
+  /** The `stories` entries, which decide the story files of the default program. */
+  storyFiles?: StoryFilePatterns;
 }
 
 export interface ProjectFileSystem {
@@ -77,6 +100,7 @@ export interface ComponentMetaProjectFactory<
   CL extends ProjectCommandLine = ProjectCommandLine,
 > {
   parseCommandLine(tsconfig: string): CL;
+  /** The program is built from `commandLine.rootFileNames` and from the files docgen asks for. */
   createConfiguredProject(commandLine: CL, tsconfig: string, getCommandLine: () => CL): P;
   /** Project for files no discovered tsconfig covers; owns its own default compiler options. */
   createInferredProject(): P;

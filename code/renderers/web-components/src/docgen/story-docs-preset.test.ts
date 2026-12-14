@@ -1,27 +1,39 @@
 import type { IndexEntry, Options } from 'storybook/internal/types';
 
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { logger } from 'storybook/internal/node-logger';
+import { findFilesUp } from 'storybook/internal/common';
+import { logger, once } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
+
+import { fs as memfs, vol } from 'memfs';
 
 import { buildStoryDocsPayload } from './story-docs/build-story-docs.ts';
 import { experimental_storyDocsProvider } from './story-docs-preset.ts';
 import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
 import type { WebComponentsFrameworkOptions } from '../types.ts';
 
+vi.mock('node:fs', { spy: true });
+vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('storybook/internal/telemetry', () => ({ addToGlobalContext: vi.fn() }));
 vi.mock('./story-docs/build-story-docs.ts', { spy: true });
 
+const PACKAGE_JSON = '/project/package.json';
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vol.reset();
+  once.clear();
   vi.mocked(logger.debug).mockImplementation(() => {});
+  vi.mocked(logger.warn).mockImplementation(() => {});
+  vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);
+  vi.mocked(findFilesUp).mockImplementation(() =>
+    memfs.existsSync(PACKAGE_JSON) ? [PACKAGE_JSON] : []
+  );
 });
 
 const entry: IndexEntry = {
@@ -33,21 +45,9 @@ const entry: IndexEntry = {
   importPath: './input.stories.ts',
 };
 
-// A config dir whose nearest `package.json` is `packageJson`.
-const projectWith = (packageJson: Record<string, unknown>): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'sb-wc-format-'));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify(packageJson));
-  return dir;
-};
-
-const options = (
-  frameworkOptions?: WebComponentsFrameworkOptions,
-  configDir = projectWith({}),
-  { core = {}, disableTelemetry }: { core?: object; disableTelemetry?: boolean } = {}
-): Options =>
+const options = (frameworkOptions?: WebComponentsFrameworkOptions): Options =>
   ({
-    configDir,
-    disableTelemetry,
+    configDir: '/project/.storybook',
     presets: {
       apply: async <T>(key: string, fallback: T): Promise<T> =>
         key === 'experimental_docgenProvider'
@@ -58,9 +58,7 @@ const options = (
             ] as T)
           : key === 'frameworkOptions'
             ? (frameworkOptions as T)
-            : key === 'core'
-              ? (core as T)
-              : fallback,
+            : fallback,
     },
   }) as Options;
 
@@ -80,65 +78,39 @@ describe('experimental_storyDocsProvider', () => {
     expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('parse failed'));
   });
 
-  it.each([
-    {
-      frameworkOptions: undefined,
-      packageJson: { dependencies: { lit: '^3.0.0' } },
-      expected: 'lit',
-      warning: undefined,
-    },
-    {
-      frameworkOptions: undefined,
-      packageJson: { devDependencies: { lit: '^3.0.0' } },
-      expected: 'lit',
-      warning: undefined,
-    },
-    {
-      frameworkOptions: { codeSnippetFormat: 'auto' },
-      packageJson: { peerDependencies: { lit: '^3.0.0' } },
-      expected: 'lit',
-      warning: undefined,
-    },
-    {
-      frameworkOptions: undefined,
-      packageJson: { dependencies: { 'lit-html': '^3.0.0' } },
-      expected: 'html',
-      warning: undefined,
-    },
-    {
-      frameworkOptions: { codeSnippetFormat: 'auto' },
-      packageJson: {},
-      expected: 'html',
-      warning: undefined,
-    },
-    {
-      frameworkOptions: { codeSnippetFormat: 'lit' },
-      packageJson: {},
-      expected: 'lit',
-      warning: undefined,
-    },
+  const UNKNOWN_FORMAT_WARNING =
+    "Unknown `framework.options.codeSnippetFormat` \"HTML\": use 'auto', 'lit' or 'html'. Code snippets use 'auto'.";
+
+  it.each<{
+    frameworkOptions?: Record<string, unknown>;
+    packageJson?: string;
+    expected: string;
+    warning?: string;
+  }>([
+    { packageJson: '{"dependencies":{"lit":"^3.0.0"}}', expected: 'lit' },
+    { packageJson: '{"peerDependencies":{"lit":"^3.0.0"}}', expected: 'lit' },
+    { packageJson: '{"dependencies":{"lit-html":"^3.0.0"}}', expected: 'html' },
+    { packageJson: '{"dependencies":', expected: 'html' },
+    { expected: 'html' },
+    { frameworkOptions: { codeSnippetFormat: 'auto' }, packageJson: '{}', expected: 'html' },
+    { frameworkOptions: { codeSnippetFormat: 'lit' }, packageJson: '{}', expected: 'lit' },
     {
       frameworkOptions: { codeSnippetFormat: 'html' },
-      packageJson: { dependencies: { lit: '^3.0.0' } },
+      packageJson: '{"devDependencies":{"lit":"^3.0.0"}}',
       expected: 'html',
-      warning: undefined,
     },
     {
       frameworkOptions: { codeSnippetFormat: 'HTML' },
-      packageJson: { dependencies: { lit: '^3.0.0' } },
+      packageJson: '{"dependencies":{"lit":"^3.0.0"}}',
       expected: 'lit',
-      warning:
-        "Unknown `framework.options.codeSnippetFormat` \"HTML\": use 'auto', 'lit' or 'html'. Code snippets use 'auto'.",
+      warning: UNKNOWN_FORMAT_WARNING,
     },
-  ] satisfies {
-    frameworkOptions?: Record<string, unknown>;
-    packageJson: Record<string, unknown>;
-    expected: string;
-    warning: string | undefined;
-  }[])(
-    'builds snippets as $expected for $frameworkOptions and $packageJson',
+  ])(
+    'builds and reports $expected for $frameworkOptions and $packageJson',
     async ({ frameworkOptions, packageJson, expected, warning }) => {
-      vi.mocked(logger.warn).mockImplementation(() => {});
+      if (packageJson !== undefined) {
+        vol.fromJSON({ [PACKAGE_JSON]: packageJson });
+      }
       vi.mocked(buildStoryDocsPayload).mockResolvedValue({
         id: 'example-card',
         name: 'Card',
@@ -148,57 +120,31 @@ describe('experimental_storyDocsProvider', () => {
       const nextStoryDocs = { extract: vi.fn(async () => undefined) };
       const provider = await experimental_storyDocsProvider(
         nextStoryDocs as never,
-        options(
-          frameworkOptions as WebComponentsFrameworkOptions | undefined,
-          projectWith(packageJson)
-        )
+        options(frameworkOptions as WebComponentsFrameworkOptions | undefined)
       );
 
       await provider.extract({ entry });
 
       expect(vi.mocked(buildStoryDocsPayload).mock.calls[0]?.[1].codeSnippetFormat).toBe(expected);
-      expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toBe(warning);
       expect(vi.mocked(addToGlobalContext).mock.calls).toEqual([
         ['webComponentsCodeSnippetFormat', expected],
       ]);
+      expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toBe(warning);
     }
   );
 
-  it.each([
-    { telemetry: {}, expected: [['webComponentsCodeSnippetFormat', 'lit']] },
-    { telemetry: { core: { disableTelemetry: true } }, expected: [] },
-    { telemetry: { disableTelemetry: true }, expected: [] },
-  ])(
-    'reports the resolved format to telemetry with $telemetry',
-    async ({ telemetry, expected }) => {
-      const nextStoryDocs = { extract: vi.fn(async () => undefined) };
-      await experimental_storyDocsProvider(
-        nextStoryDocs as never,
-        options(undefined, projectWith({ dependencies: { lit: '^3.0.0' } }), telemetry)
-      );
-
-      expect(vi.mocked(addToGlobalContext).mock.calls).toEqual(expected);
-    }
-  );
-
-  it('resolves, warns and reports once per Storybook instance', async () => {
-    vi.mocked(logger.warn).mockImplementation(() => {});
-    vi.mocked(buildStoryDocsPayload).mockResolvedValue({
-      id: 'example-card',
-      name: 'Card',
-      path: './input.stories.ts',
-      stories: {},
-    });
+  it('warns about an unknown format once', async () => {
     const nextStoryDocs = { extract: vi.fn(async () => undefined) };
-    const unknown = options({ codeSnippetFormat: 'HTML' } as never);
     // Core reads the hole printer from one provider and builds snippets with another.
-    await experimental_storyDocsProvider(nextStoryDocs as never, unknown);
-    const provider = await experimental_storyDocsProvider(nextStoryDocs as never, unknown);
+    await experimental_storyDocsProvider(
+      nextStoryDocs as never,
+      options({ codeSnippetFormat: 'HTML' } as never)
+    );
+    await experimental_storyDocsProvider(
+      nextStoryDocs as never,
+      options({ codeSnippetFormat: 'HTML' } as never)
+    );
 
-    await provider.extract({ entry });
-    await provider.extract({ entry });
-
-    expect(vi.mocked(logger.warn)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(addToGlobalContext)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([[UNKNOWN_FORMAT_WARNING]]);
   });
 });

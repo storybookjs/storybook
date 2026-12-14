@@ -1,7 +1,7 @@
 import { SourceMap } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mergeConfig } from 'vitest/config';
 import type { InlineConfig } from 'vitest/node';
 
@@ -358,5 +358,90 @@ describe('optimizeDeps', () => {
     const { optimizeDeps } = await getPluginConfig(PACKAGE_ROOT);
 
     expect(optimizeDeps?.include).not.toContain('react-dom/test-utils');
+  });
+});
+
+describe('docs addon', () => {
+  const PREVIEW = `${CONFIG_DIR}/preview.ts`;
+
+  const getDocsStub = async (options?: { disableAddonDocs: boolean }) => {
+    const plugins = await storybookTest({ configDir: CONFIG_DIR, ...options });
+    const stub = plugins.find((p) => p.name === 'storybook:stub-docs-plugin');
+    return stub as
+      | {
+          resolveId: (id: string, importer?: string) => string | null;
+          load: (id: string) => string | null;
+        }
+      | undefined;
+  };
+
+  it('loads Storybook without the docs addon', async () => {
+    await storybookTest({ configDir: CONFIG_DIR });
+
+    expect(experimental_loadStorybook).toHaveBeenCalledWith(
+      expect.objectContaining({ build: { test: { disabledAddons: ['@storybook/addon-docs'] } } })
+    );
+  });
+
+  const importDocsAddonOfProjectFile = async () => {
+    const stub = (await getDocsStub())!;
+    const code = stub.load(stub.resolveId('@storybook/addon-docs', PREVIEW)!)!;
+    return import(`data:text/javascript,${encodeURIComponent(code)}`);
+  };
+
+  it('gives a project file that imports the docs addon an addon without annotations', async () => {
+    const addonDocs = await importDocsAddonOfProjectFile();
+
+    expect(addonDocs.default()).toEqual({});
+  });
+
+  it('gives that project file every export of the docs addon', async () => {
+    const addonDocs = await importDocsAddonOfProjectFile();
+
+    expectTypeOf<keyof typeof import('@storybook/addon-docs')>().toEqualTypeOf<
+      'default' | 'DocsRenderer'
+    >();
+    expect(Object.keys(addonDocs).sort()).toEqual(['DocsRenderer', 'default']);
+  });
+
+  it('leaves the docs addon that a package imports, and its other entries, alone', async () => {
+    const stub = (await getDocsStub())!;
+
+    expect(
+      stub.resolveId('@storybook/addon-docs', '/repo/node_modules/some-addon/dist/preview.js')
+    ).toBeNull();
+    expect(stub.resolveId('@storybook/addon-docs/blocks', PREVIEW)).toBeNull();
+  });
+
+  it('drops the Vite plugins of a docs addon that was loaded anyway', async () => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) =>
+      key === 'viteFinal'
+        ? {
+            ...(fallback as object),
+            plugins: [
+              { name: 'storybook:mdx-plugin' },
+              { name: 'storybook:package-deduplication' },
+              { name: 'plugin-csf' },
+              { name: 'vite:react' },
+            ],
+          }
+        : applyPreset(key, fallback)
+    );
+
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+
+    expect(plugins.map((p) => p.name)).toEqual([
+      'vite:react',
+      'storybook:stub-docs-plugin',
+      'vite-plugin-storybook-test',
+    ]);
+  });
+
+  it('loads the docs addon when `disableAddonDocs` is false', async () => {
+    expect(await getDocsStub({ disableAddonDocs: false })).toBeUndefined();
+    expect(experimental_loadStorybook).toHaveBeenCalledWith(
+      expect.objectContaining({ build: undefined })
+    );
   });
 });

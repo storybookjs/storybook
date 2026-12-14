@@ -417,10 +417,10 @@ Type: `boolean`
 
 Default: `true`
 
-Whether to disable addon docs MDX parsing while running tests.
+Whether to leave the docs addon out while running tests.
 
-When either the preview config or stories import mdx files, they are mocked as normally they are not needed for tests.
-You might set `disableAddonDocs` to `false` only in case your stories actually need to read and parse MDX files as part of rendering your components.
+Tests do not render docs, so by default the docs addon is not loaded: MDX files that the preview config or stories import are mocked, and the addon adds no `docs` parameters.
+Set `disableAddonDocs` to `false` only if your stories need to read and parse MDX files, or read the `docs` parameters of the addon, as part of rendering your components.
 
 #### `initialGlobals`
 

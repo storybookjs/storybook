@@ -12,6 +12,7 @@ export const globalsNameReferenceMap = {
   'storybook/internal/channels': '__STORYBOOK_MODULE_CHANNELS__',
   'storybook/internal/client-logger': '__STORYBOOK_MODULE_CLIENT_LOGGER__',
   'storybook/internal/core-events': '__STORYBOOK_MODULE_CORE_EVENTS__',
+  'storybook/internal/preview-api/portable': '__STORYBOOK_MODULE_PREVIEW_API_PORTABLE__',
   'storybook/internal/preview-errors': '__STORYBOOK_MODULE_CORE_EVENTS_PREVIEW_ERRORS__',
   'storybook/internal/types': '__STORYBOOK_MODULE_TYPES__',
 

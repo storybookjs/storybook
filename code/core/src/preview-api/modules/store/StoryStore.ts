@@ -1,4 +1,4 @@
-import type { CleanupCallback } from 'storybook/internal/csf';
+import { type CleanupCallback, getCoreAnnotations } from 'storybook/internal/csf';
 import {
   CalledExtractOnStoreError,
   MissingStoryFromCsfFileError,
@@ -52,7 +52,9 @@ export function picky<T extends Record<string, any>, K extends keyof T>(
 function composeProjectAnnotations<TRenderer extends Renderer>(
   projectAnnotations: ProjectAnnotations<TRenderer>
 ): NormalizedProjectAnnotations<TRenderer> {
-  return normalizeProjectAnnotations(composeProjectAnnotationsWithCore([projectAnnotations]));
+  return normalizeProjectAnnotations(
+    composeProjectAnnotationsWithCore([projectAnnotations], getCoreAnnotations)
+  );
 }
 
 // TODO -- what are reasonable values for these?

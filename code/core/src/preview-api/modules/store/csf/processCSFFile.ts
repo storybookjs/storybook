@@ -1,6 +1,5 @@
 import { logger } from 'storybook/internal/client-logger';
-import type { Story } from 'storybook/internal/csf';
-import { getStoryChildren, isExportStory, isStory, toTestId } from 'storybook/internal/csf';
+import { isExportStory, toTestId } from 'storybook/internal/csf/csf-utils';
 import type { ComponentTitle, Parameters, Path, Renderer } from 'storybook/internal/types';
 import type {
   CSFFile,
@@ -8,6 +7,8 @@ import type {
   NormalizedComponentAnnotations,
 } from 'storybook/internal/types';
 
+import type { Story } from '../../../../csf/csf-factories.ts';
+import { getStoryChildren, isStory } from '../../../../csf/csf-factory-guards.ts';
 import { normalizeComponentAnnotations } from './normalizeComponentAnnotations.ts';
 import { normalizeStory } from './normalizeStory.ts';
 

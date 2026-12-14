@@ -177,6 +177,11 @@
       "code": "./src/preview-api/index.ts",
       "default": "./dist/preview-api/index.js"
     },
+    "./internal/preview-api/portable": {
+      "types": "./dist/preview-api/portable.d.ts",
+      "code": "./src/preview-api/portable.ts",
+      "default": "./dist/preview-api/portable.js"
+    },
     "./internal/preview-errors": {
       "types": "./dist/preview-errors.d.ts",
       "code": "./src/preview-errors.ts",

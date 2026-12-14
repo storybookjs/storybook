@@ -24,6 +24,8 @@ import { mountDestructured } from '../preview-api/modules/preview-web/render/mou
 import { Tag } from '../shared/constants/tags.ts';
 import { getCoreAnnotations, markAsComposedWithCoreAnnotations } from './core-annotations.ts';
 
+export { getStoryChildren, isMeta, isPreview, isStory } from './csf-factory-guards.ts';
+
 export interface Preview<TRenderer extends Renderer = Renderer> {
   readonly _tag: 'Preview';
   input: ProjectAnnotations<TRenderer> & { addons?: PreviewAddonEntry[] };
@@ -96,10 +98,6 @@ export function definePreviewAddon<TExtraContext extends AddonTypes = AddonTypes
   preview: ProjectAnnotations<Renderer>
 ): PreviewAddon<TExtraContext> {
   return preview;
-}
-
-export function isPreview(input: unknown): input is Preview<Renderer> {
-  return input != null && typeof input === 'object' && '_tag' in input && input?._tag === 'Preview';
 }
 
 // Types the `args` of `preview.meta()` by the keys provided. Each value is checked against `TArgs`
@@ -203,10 +201,6 @@ export interface Meta<TRenderer extends Renderer, TMetaArgKeys extends PropertyK
   type<T>(): Meta<TRenderer & T, TypedMetaArgKeys<TMetaArgKeys, T>>;
 }
 
-export function isMeta(input: unknown): input is Meta<Renderer> {
-  return input != null && typeof input === 'object' && '_tag' in input && input?._tag === 'Meta';
-}
-
 function defineMeta<TRenderer extends Renderer>(
   input: ComponentAnnotations<TRenderer, TRenderer['args']>,
   preview: Preview<TRenderer>
@@ -263,10 +257,6 @@ export interface Story<
     annotations: StoryAnnotations<TRenderer, TRenderer['args']>,
     fn: TestFunction<TRenderer>
   ): void;
-}
-
-export function isStory<TRenderer extends Renderer>(input: unknown): input is Story<TRenderer> {
-  return input != null && typeof input === 'object' && '_tag' in input && input?._tag === 'Story';
 }
 
 function defineStory<
@@ -374,13 +364,4 @@ function defineStory<
       );
     },
   };
-}
-
-export function getStoryChildren<TRenderer extends Renderer>(
-  story: Story<TRenderer>
-): Story<TRenderer>[] {
-  if ('__children' in story) {
-    return story.__children as Story<TRenderer>[];
-  }
-  return [];
 }

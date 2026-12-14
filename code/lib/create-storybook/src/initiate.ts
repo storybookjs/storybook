@@ -10,11 +10,15 @@ import {
 import {
   PackageManagerName,
   cache,
+  effects,
   executeCommand,
   getConfigInfo,
   loadMainConfig,
   syncStorybookAddons,
   type JsPackageManager,
+  type SemVer,
+  updateProjectRecord,
+  versions,
 } from 'storybook/internal/common';
 import { getServerPort, withTelemetry } from 'storybook/internal/core-server';
 import { logTracker, logger } from 'storybook/internal/node-logger';
@@ -37,9 +41,11 @@ import {
   executeTypeScriptDependency,
   executeUserPreferences,
 } from './commands/index.ts';
+import { RN_STORYBOOK_DIR } from '../../../core/src/shared/constants/config-folder.ts';
 import { DependencyCollector } from './dependency-collector.ts';
 import { registerAllGenerators } from './generators/index.ts';
 import type { CommandOptions } from './generators/types.ts';
+import { getInitDecisions } from './init-decisions.ts';
 import { FeatureCompatibilityService } from './services/FeatureCompatibilityService.ts';
 import { TelemetryService } from './services/TelemetryService.ts';
 
@@ -118,7 +124,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     renderer
   );
 
-  const { newUser, selectedFeatures } = await executeUserPreferences({
+  const { newUser, selectedFeatures, userDecidedFeatures } = await executeUserPreferences({
     options,
     framework,
     builder,
@@ -148,16 +154,22 @@ export async function doInitiate(options: CommandOptions): Promise<
 
   // Step 5: Execute generator with dependency collector (now with frameworkInfo)
 
-  const { configDir, storybookCommand, shouldRunDev, extraAddons, postInstall } =
-    await executeGeneratorExecution({
-      projectType,
-      packageManager,
-      frameworkInfo: { builder, framework, renderer },
-      options,
-      dependencyCollector,
-      selectedFeatures,
-      language,
-    });
+  const {
+    configDir,
+    storybookCommand,
+    shouldRunDev,
+    extraAddons,
+    skippedBaseGenerator,
+    postInstall,
+  } = await executeGeneratorExecution({
+    projectType,
+    packageManager,
+    frameworkInfo: { builder, framework, renderer },
+    options,
+    dependencyCollector,
+    selectedFeatures,
+    language,
+  });
 
   // Step 6: Install all dependencies in a single operation
   await executeDependencyInstallation({
@@ -207,21 +219,21 @@ export async function doInitiate(options: CommandOptions): Promise<
   // Step 8: Install the official Storybook skills for AI agents, and tell agents in AGENTS.md when
   // to use them
   const hasAiFeature = selectedFeatures.has(Feature.AI);
+  let skillsResult: Awaited<ReturnType<typeof installSkills>> | undefined;
   if (hasAiFeature) {
     // The section gets its test step only when the main config lists addon-vitest. When it cannot
     // be read, the test feature the user selected decides.
     const mainConfig = configDir
       ? await loadMainConfig({ configDir, skipCache: true }).catch(() => undefined)
       : undefined;
-    await telemetryService.trackSkills(
-      await installSkills({
-        packageManager,
-        source: 'ai-feature',
-        testSupported: mainConfig ? hasAddonVitest(mainConfig) : selectedFeatures.has(Feature.TEST),
-        // This is one Storybook of the project.
-        sawEveryStorybook: false,
-      })
-    );
+    skillsResult = await installSkills({
+      packageManager,
+      source: 'ai-feature',
+      testSupported: mainConfig ? hasAddonVitest(mainConfig) : selectedFeatures.has(Feature.TEST),
+      // This is one Storybook of the project.
+      sawEveryStorybook: false,
+    });
+    await telemetryService.trackSkills(skillsResult);
   }
 
   // Step 9: Print final summary
@@ -251,6 +263,39 @@ export async function doInitiate(options: CommandOptions): Promise<
     storybookCommand,
     setupSkillCommand: packageManager.getPackageCommand(['storybook', 'skills', 'setup']),
   });
+
+  if (configDir) {
+    const version = versions.storybook as SemVer;
+    // CI skips the skills, so nobody chose them for this project.
+    const notAsked =
+      skillsResult?.result === 'skipped' && skillsResult.source === 'ci' ? [Feature.AI] : [];
+    const without = (features: Set<Feature>, excluded: Feature[]) =>
+      new Set([...features].filter((feature) => !excluded.includes(feature)));
+    const recordSetup = (dir: string, skipsBaseGenerator: boolean) => {
+      // The base generator adds the addons for these features, and React Native skips it.
+      const skippedFeatures = skipsBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
+      const decisions = getInitDecisions({
+        version,
+        selectedFeatures: without(selectedFeatures, [...notAsked, ...skippedFeatures]),
+        userDecidedFeatures: without(userDecidedFeatures, notAsked),
+        unsupportedFeatures: new Set([
+          ...skippedFeatures,
+          ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
+          ...(FeatureCompatibilityService.supportsOnboarding(projectType)
+            ? []
+            : [Feature.ONBOARDING]),
+          ...(isAiAvailable ? [] : [Feature.AI]),
+        ]),
+      });
+      return effects.runStep(`record the Storybook setup in ${dir}/storybook.lock`, () =>
+        updateProjectRecord(dir, { projectVersion: version, decisions })
+      );
+    };
+    await recordSetup(configDir, !!skippedBaseGenerator);
+    if (projectType === ProjectType.REACT_NATIVE_AND_RNW) {
+      await recordSetup(RN_STORYBOOK_DIR, true);
+    }
+  }
 
   // Step 10: Track telemetry (pass configDir so RN `.rnstorybook` metadata is resolved)
   await telemetryService.trackInitWithContext(projectType, selectedFeatures, newUser, configDir);

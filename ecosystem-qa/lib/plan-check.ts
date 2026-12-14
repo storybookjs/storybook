@@ -1,4 +1,4 @@
-import { SEMVER } from './cycle.ts';
+import { SEMVER, versionLine } from './cycle.ts';
 import {
   boundCell,
   layoutPlan,
@@ -361,18 +361,37 @@ const decisionTexts = ({ plan, at }: RuleInput) => [
   ),
 ];
 
-const planTexts = (input: RuleInput) => [
+type TextField = 'title' | 'probe' | 'reason' | 'step' | 'expected' | 'decision';
+
+interface PlanText {
+  field: TextField;
+  text: string;
+  line: number;
+  /** For a step, the steps of its entry that come after it. */
+  laterSteps: string[];
+}
+
+const planText = (field: TextField, text: string, line: number, laterSteps: string[] = []) => ({
+  field,
+  text,
+  line,
+  laterSteps,
+});
+
+const planTexts = (input: RuleInput): PlanText[] => [
   ...input.plan.entries.flatMap((entry, index) => {
     const layout = input.at.entries[index]!;
     return [
-      { text: entry.title, line: layout.heading },
-      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
-      ...entry.repos.map((repo, n) => ({ text: repo.reason, line: layout.repos[n]! })),
-      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
-      { text: entry.expected, line: layout.expected },
+      planText('title', entry.title, layout.heading),
+      ...(entry.probe === undefined ? [] : [planText('probe', entry.probe, layout.probe!)]),
+      ...entry.repos.map((repo, n) => planText('reason', repo.reason, layout.repos[n]!)),
+      ...entry.steps.map((text, step) =>
+        planText('step', text, layout.steps[step]!, entry.steps.slice(step + 1))
+      ),
+      planText('expected', entry.expected, layout.expected),
     ];
   }),
-  ...decisionTexts(input),
+  ...decisionTexts(input).map(({ text, line }) => planText('decision', text, line)),
 ];
 
 const textStaysOnLocalhost: Rule = (input) =>
@@ -390,31 +409,30 @@ const isStartOfUpgrade = (prefix: string, rest: string) =>
   UPGRADE.test(rest);
 
 // A version of another line, such as the 10.x a project starts from, is a choice of the step, and so
-// is the version a project is made with before the step upgrades it.
+// is the version a project is made with before the same step or a later step of its entry upgrades it.
 const versionsAreThePlans: Rule = (input) => {
   const { version, line: planLine } = input.plan;
-  return planTexts(input).flatMap(({ text, line }) =>
-    [...text.matchAll(VERSION_MENTION)].flatMap(({ 0: mention, 1: prefix, 2: named, index }) => {
-      const [major, minor] = named!.split('.');
-      return `${major}.${minor}` === planLine &&
-        named !== version &&
-        !isStartOfUpgrade(prefix!, text.slice(index + mention.length))
-        ? [
-            {
-              line,
-              message: `\`${mention}\` names ${named}, but the plan tests ${version}: write \`${prefix}${version}\``,
-            },
-          ]
-        : [];
-    })
+  return planTexts(input).flatMap(({ text, line, laterSteps }) =>
+    [...text.matchAll(VERSION_MENTION)]
+      .filter(
+        ({ 0: mention, 1: prefix, 2: named, index }) =>
+          versionLine(named!) === planLine &&
+          named !== version &&
+          !isStartOfUpgrade(prefix!, [text.slice(index + mention.length), ...laterSteps].join('\n'))
+      )
+      .map(({ 0: mention, 1: prefix, 2: named }) => ({
+        line,
+        message: `\`${mention}\` names ${named}, but the plan tests ${version}: write \`${prefix}${version}\``,
+      }))
   );
 };
 
-// A path such as `/index.json`, `/run/42`, or `/home` is also how a step names a route of an app, so
-// only a path under a folder that a scratch or machine file lands in counts as one of the
-// filesystem, and `/home` only with a user and a file below it.
+// A path such as `/index.json`, `/run/42`, `/users/42`, or `/home` is also how a step names a route of
+// an app, so only a path under a folder that a scratch or machine file lands in counts as one of the
+// filesystem: `/tmp` and `/var` in any case, the other folders as the system writes them, `/private`
+// only with the folder of macOS below it, and `/home` only with a user and a file below it.
 const SYSTEM_PATH =
-  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:tmp|var|private|Users|root|etc|usr|dev|proc|sys|Volumes)(?![\w.-])|\/home(?=(?:\/[^\s/`'"),;]+){2}))(?:\/[^\s`'"),;]*)?/gi;
+  /(?<![\w.:/~$-])(?:~(?=\/)|\$\{?(?:HOME|TMPDIR)\}?|\/(?:[Tt][Mm][Pp]|[Vv][Aa][Rr]|private\/(?:tmp|var|etc)|Users|Volumes|root|etc|usr|dev|proc|sys)(?![\w.-])|\/home(?=(?:\/[^\s/`'"),;]+){2}))(?:\/[^\s`'"),;]*)?/g;
 const URL_WITH_AUTHORITY = /(?<![a-z])[a-z][a-z\d+.-]*:\/\/\S*/gi;
 const NO_CONTENT = new Set(['/dev/null', '/dev/stdout', '/dev/stderr']);
 
@@ -430,20 +448,17 @@ const outsidePaths = (text: string): string[] =>
 
 // A run reads and writes only in the project and the evidence directory, and the plans name the
 // evidence directory in words, so an absolute path never lies in it.
-const stepsStayInProject: Rule = ({ plan, at }) =>
-  plan.entries.flatMap((entry, index) => {
-    const layout = at.entries[index]!;
-    return [
-      ...(entry.probe === undefined ? [] : [{ text: entry.probe, line: layout.probe! }]),
-      ...entry.steps.map((text, step) => ({ text, line: layout.steps[step]! })),
-      { text: entry.expected, line: layout.expected },
-    ].flatMap(({ text, line }) =>
+const RUN_FIELDS = new Set<TextField>(['probe', 'step', 'expected']);
+
+const stepsStayInProject: Rule = (input) =>
+  planTexts(input)
+    .filter(({ field }) => RUN_FIELDS.has(field))
+    .flatMap(({ text, line }) =>
       outsidePaths(text).map((path) => ({
         line,
         message: `\`${path}\` is an absolute path outside the project and the evidence directory: check cannot tell a read from a write, so it refuses the path whatever the step does with it; write a path relative to the project, or a file name in the evidence directory`,
       }))
     );
-  });
 
 type ManualCheckRow = { manual: string; why: string; line: number; prs: number[] };
 

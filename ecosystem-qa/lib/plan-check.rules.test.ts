@@ -532,6 +532,13 @@ describe('checkPlanText', () => {
       '`create-storybook@11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3',
     ],
     [
+      'a project made with another version of the line, upgraded only by an earlier step',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx storybook@11.0.0-beta.3 upgrade`.\n- Step: Run `npx create-storybook@11.0.0-beta.1 --type react`.',
+      'create-storybook@11.0.0-beta.1 --type react',
+      '`create-storybook@11.0.0-beta.1` names 11.0.0-beta.1, but the plan tests 11.0.0-beta.3',
+    ],
+    [
       'a project made with another version of the line and never upgraded',
       '- Step: Run `npx storybook doctor` and build Storybook.',
       '- Step: Run `npx storybook@11.0.0-beta.1 init` and build Storybook.',
@@ -563,6 +570,11 @@ describe('checkPlanText', () => {
       ['a folder of the system in upper case', 'Write the log to `/TMP/qa.log`', '/TMP/qa.log'],
       ['a file of a user', 'Read `/Users/agent/.npmrc`', '/Users/agent/.npmrc'],
       ['a device other than a sink', 'Write the log to `/dev/tty`', '/dev/tty'],
+      [
+        'a scratch folder of macOS under /private',
+        'Read `/private/var/folders/x/T/sb.log`',
+        '/private/var/folders/x/T/sb.log',
+      ],
     ].map(([name, step, path]) => [
       `a step that names ${name}`,
       '- Step: Run `npx storybook doctor` and build Storybook.',
@@ -637,6 +649,16 @@ describe('checkPlanText', () => {
       'routes of an app that start like a folder of the system',
       '- Step: Run `npx storybook doctor` and build Storybook.',
       "- Step: Set the pathname to `'/home'`, then to `/home/feed`, and check the router navigated to `/run/42`, `/opt/in`, `/srv`, `/media/7`, and `/mnt/x`.",
+    ],
+    [
+      'routes of an app named like a folder of the system in another case, or like /private',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Check the router navigated to `/users/42`, `/volumes/3`, `/private`, and `/private/settings`.',
+    ],
+    [
+      'the version a project starts from when a later step of its entry upgrades it',
+      '- Step: Run `npx storybook doctor` and build Storybook.',
+      '- Step: Run `npx create-storybook@11.0.0-beta.1 --type react`.\n- Step: Run `npx storybook@11.0.0-beta.3 upgrade`.',
     ],
     [
       'output written to the standard streams',

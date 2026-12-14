@@ -6,7 +6,7 @@ import { mergeConfig } from 'vitest/config';
 import type { InlineConfig } from 'vitest/node';
 
 import { validateConfigurationFiles, versions } from 'storybook/internal/common';
-import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
+import { experimental_loadStorybook } from 'storybook/internal/core-server';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 
 import { viteInjectMockerRuntime } from '../../../../builders/builder-vite/src/plugins/vite-inject-mocker/plugin.ts';
@@ -46,7 +46,6 @@ beforeEach(() => {
   vi.mocked(experimental_loadStorybook).mockResolvedValue({
     presets: { apply: presetApply },
   } as unknown as Awaited<ReturnType<typeof experimental_loadStorybook>>);
-  vi.mocked(StoryIndexGenerator.findMatchingFilesForSpecifiers).mockResolvedValue([]);
   vi.mocked(validateConfigurationFiles).mockResolvedValue(undefined as never);
   vi.mocked(isTelemetryModuleEnabled).mockReturnValue(false);
 });
@@ -153,6 +152,21 @@ describe('component tests', () => {
     await expect(
       transformComponent('export const Other = () => null;', `${PACKAGE_ROOT}/src/Other.tsx`)
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('dependency pre-bundling', () => {
+  it('lists the story globs as optimizer entries, relative to the root it returns', async () => {
+    const config = await getPluginConfig(REPO_ROOT);
+
+    expect(config.optimizeDeps?.entries).toEqual(['stories/**/*.stories.tsx']);
+  });
+
+  it('keeps the optimizer entries relative to that root when the tests have their own dir', async () => {
+    const config = await getPluginConfig(REPO_ROOT, { dir: `${PACKAGE_ROOT}/stories` });
+
+    expect(config.test.include).toEqual(['**/*.stories.tsx']);
+    expect(config.optimizeDeps?.entries).toEqual(['stories/**/*.stories.tsx']);
   });
 });
 

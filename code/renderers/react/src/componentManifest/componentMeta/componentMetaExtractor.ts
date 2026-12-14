@@ -1507,36 +1507,80 @@ function orderByDeclaration(properties: ts.Symbol[]): ts.Symbol[] {
 // >30 bulk source filter
 // ---------------------------------------------------------------------------
 
+const elementAttributeTypesByChecker = new WeakMap<DocgenTypeChecker, Set<ts.Symbol>>();
+
+function collectAttributeTypes(
+  checker: DocgenTypeChecker,
+  type: ts.Type,
+  symbols: Set<ts.Symbol>
+): void {
+  if (type.isIntersection()) {
+    for (const member of type.types) {
+      collectAttributeTypes(checker, member, symbols);
+    }
+    return;
+  }
+
+  const symbol = type.getSymbol();
+  if (!symbol || symbols.has(symbol)) {
+    return;
+  }
+  const declaration = checker.getDeclaredTypeOfSymbol(symbol);
+  if (declaration.isClassOrInterface()) {
+    symbols.add(symbol);
+    for (const base of checker.getBaseTypes(declaration)) {
+      collectAttributeTypes(checker, base, symbols);
+    }
+  }
+}
+
 function getReactElementAttributeTypes(
   typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
-  parents: Iterable<ts.Symbol>
+  checker: DocgenTypeChecker
 ): Set<ts.Symbol> {
   const react = checker.resolveName('React', undefined, typescript.SymbolFlags.Alias, false);
-  if (!react) {
+  const htmlTags = checker.resolveName(
+    'HTMLElementTagNameMap',
+    undefined,
+    typescript.SymbolFlags.All,
+    false
+  );
+  if (!react || !htmlTags) {
+    return new Set();
+  }
+  const reactExports = new Set(checker.getExportsOfModule(checker.getAliasedSymbol(react)));
+  const jsx = [...reactExports].find((symbol) => symbol.getName() === 'JSX');
+  const elements =
+    jsx &&
+    checker.getExportsOfModule(jsx).find((symbol) => symbol.getName() === 'IntrinsicElements');
+  if (!elements) {
     return new Set();
   }
 
-  const reactExports = new Set(checker.getExportsOfModule(checker.getAliasedSymbol(react)));
-  const isElementAttributes = (parent: ts.Symbol): boolean => {
-    if (!reactExports.has(parent) || parent.getName() === 'AllHTMLAttributes') {
-      return false;
+  const intrinsicElements = checker.getDeclaredTypeOfSymbol(elements);
+  const counts = new Map<ts.Symbol, number>();
+  let tagCount = 0;
+  for (const htmlTag of checker.getDeclaredTypeOfSymbol(htmlTags).getProperties()) {
+    const tag = intrinsicElements.getProperty(htmlTag.getName());
+    if (!tag) {
+      continue;
     }
-    const type = checker.getDeclaredTypeOfSymbol(parent);
-    return (
-      type.isClassOrInterface() &&
-      checker.getBaseTypes(type).some((base) => {
-        const symbol = base.getSymbol();
-        return (
-          symbol &&
-          reactExports.has(symbol) &&
-          (symbol.getName() === 'HTMLAttributes' || isElementAttributes(symbol))
-        );
-      })
-    );
-  };
+    const types = new Set<ts.Symbol>();
+    collectAttributeTypes(checker, checker.getTypeOfSymbol(tag), types);
+    if (types.size === 0) {
+      continue;
+    }
+    tagCount += 1;
+    for (const type of types) {
+      counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+  }
 
-  return new Set([...parents].filter(isElementAttributes));
+  return new Set(
+    [...counts]
+      .filter(([type, count]) => count < tagCount && reactExports.has(type))
+      .map(([type]) => type)
+  );
 }
 
 /**
@@ -1577,11 +1621,11 @@ function getBulkSourceExclusions(
   };
   const sourceCount = countBy(bulkCandidates.map(({ source }) => source));
   const parentCount = countBy(bulkCandidates.map(({ parent }) => parent));
-  const elementAttributeTypes = getReactElementAttributeTypes(
-    typescript,
-    checker,
-    parentCount.keys()
-  );
+  let elementAttributeTypes = elementAttributeTypesByChecker.get(checker);
+  if (!elementAttributeTypes && parentCount.size > 0) {
+    elementAttributeTypes = getReactElementAttributeTypes(typescript, checker);
+    elementAttributeTypesByChecker.set(checker, elementAttributeTypes);
+  }
   const isBulk = <Key>(counts: Map<Key, number>, key: Key | undefined) =>
     !!key && (counts.get(key) ?? 0) > LARGE_SOURCE_THRESHOLD;
 
@@ -1589,7 +1633,7 @@ function getBulkSourceExclusions(
     bulkCandidates
       .filter(
         ({ source, parent }) =>
-          !(parent && elementAttributeTypes.has(parent)) &&
+          !(parent && elementAttributeTypes?.has(parent)) &&
           (isBulk(sourceCount, source) || isBulk(parentCount, parent))
       )
       .map(({ prop }) => prop.getName())

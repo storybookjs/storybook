@@ -890,6 +890,23 @@ describe('prop extraction', () => {
       expect(props).not.toHaveProperty('className');
     });
 
+    it('documents video attributes declared by the element and its media base', async () => {
+      const entry = await extract(
+        'Video',
+        dedent`
+          import type { ComponentPropsWithoutRef } from 'react';
+          export const Video = (props: ComponentPropsWithoutRef<'video'>) => <video {...props} />;
+        `
+      );
+
+      const props = entry.component?.reactComponentMeta?.props;
+      expect(props).toMatchObject({
+        poster: { type: { name: 'string' } },
+        controls: { type: { name: 'boolean' } },
+      });
+      expect(props).not.toHaveProperty('className');
+    });
+
     it('filters a prop another declaration file adds to React HTML attributes', async () => {
       // Next.js ships `@vercel/og` types that augment HTMLAttributes with a Tailwind `tw` prop.
       const entry = await extractFromStory(

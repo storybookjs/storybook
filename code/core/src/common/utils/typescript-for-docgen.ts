@@ -6,6 +6,7 @@ import { once } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
 import { SupportedRenderer } from 'storybook/internal/types';
 
+import type { DocgenProgramOptions } from '../../component-meta/types.ts';
 import {
   type BuilderDocgenFallback,
   BuilderDocgenPackagesMissingError,
@@ -22,6 +23,8 @@ import {
   isPackageInstalledInRange,
 } from './builder-docgen-packages.ts';
 import { loadMainConfig } from './load-main-config.ts';
+import { loadPreviewOrConfigFile } from './load-preview-or-config-file.ts';
+import { normalizeStories } from './normalize-stories.ts';
 import { isTypeScript71Stable } from './typescript-7-1-stable.ts';
 
 /** Renderers whose docgen needs `typescript`, which they declare as a peer dependency. */
@@ -76,12 +79,32 @@ export interface TypeScriptSpecifierForDocgen {
   configDir: string;
 }
 
-export async function getTypeScriptSpecifierForDocgen({
+export interface DocgenTypeScriptOptions extends DocgenProgramOptions {
+  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
+}
+
+export async function getDocgenTypeScriptOptions({
   configDir,
   presets,
-}: Pick<Options, 'configDir' | 'presets'>): Promise<TypeScriptSpecifierForDocgen | undefined> {
-  const { docgenSpecifier } = (await presets.apply('typescript', {})) ?? {};
-  return docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined;
+}: Pick<Options, 'configDir' | 'presets'>): Promise<DocgenTypeScriptOptions> {
+  const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  const tsconfig =
+    !docgenTsconfig || docgenTsconfig === 'auto' || docgenTsconfig === 'full'
+      ? undefined
+      : resolve(configDir, docgenTsconfig);
+  const programRoots = docgenTsconfig === 'full' ? 'full' : undefined;
+  const workingDir = process.cwd();
+  const entries = (await presets.apply('stories', [])) ?? [];
+  const stories = entries.length ? normalizeStories(entries, { configDir, workingDir }) : [];
+  return {
+    typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
+    tsconfig,
+    programRoots,
+    previewFile: loadPreviewOrConfigFile({ configDir }),
+    storyFiles: stories.length
+      ? { workingDir, patterns: stories.map(({ importPathMatcher }) => importPathMatcher.source) }
+      : undefined,
+  };
 }
 
 const resolvePackageDirLikeMainConfig = ({
@@ -177,7 +200,7 @@ async function getDocgenTypeScriptError(
   apis: readonly TypeScriptDocgenApi[] | undefined
 ) {
   const typeScriptSpecifier = apis?.includes('native')
-    ? await getTypeScriptSpecifierForDocgen(options)
+    ? (await getDocgenTypeScriptOptions(options)).typeScriptSpecifier
     : undefined;
   return {
     error: getTypeScriptForDocgenError(resolve, { apis, typeScriptSpecifier }),

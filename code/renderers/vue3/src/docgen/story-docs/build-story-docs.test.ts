@@ -297,7 +297,7 @@ describe('template', () => {
       </script>
 
       <template>
-        <MyButton⟦attr count ~" "⟫ :count="2"⟧⟦attr label ~" "⟫ label="Hi"⟧⟦props * except=["label","count"] ~" "⟫⟧ />
+        <MyButton⟦attr count ~" "⟫ :count="2"⟧⟦attr label ~" "⟫ label="Hi"⟧⟦props * except=["label","count"] separator=" " ~" "⟫⟧ />
       </template>"
     `);
     const initialArgs = { label: 'Hi', count: 2, theme: 'dark' };
@@ -397,6 +397,57 @@ export const Primary = {
     expect(filled(withDefault, { default: 'Body' }, { header: 'Top' })).toBe(
       (await story(`header: 'Top', default: 'Body'`))?.snippet
     );
+  });
+
+  describe('a start tag too long for one line', () => {
+    const LONG = `label: 'A label long enough to break the tag', size: 'large', count: 2`;
+    const longArgs = { label: 'A label long enough to break the tag', size: 'large', count: 2 };
+    const story = (args: string) =>
+      primaryStory(`export const Primary = { args: { ${args} } };`, undefined, SLOT_CATEGORIES);
+
+    it('puts each attribute on a line of its own', async () => {
+      expect((await story(LONG))?.snippet).toContain(
+        [
+          '  <MyButton',
+          '    :count="2"',
+          '    label="A label long enough to break the tag"',
+          '    size="large"',
+          '  />',
+        ].join('\n')
+      );
+    });
+
+    it('drops the line of an attribute a control clears', async () => {
+      const { count: _, ...args } = longArgs;
+      expect(filled(await story(LONG), longArgs, { ...args, count: undefined })).toContain(
+        '<MyButton\n    label="A label long enough to break the tag"\n    size="large"\n  />'
+      );
+    });
+
+    it('prints an attribute a control adds on a line of its own', async () => {
+      expect(filled(await story(LONG), longArgs, { active: true })).toContain(
+        '    size="large"\n    active\n  />'
+      );
+    });
+
+    it('prints an attribute a control adds where the args binding stands', async () => {
+      const label = 'A label long enough to break the tag over several lines';
+      const story = await primaryStory(
+        rendered(`'${label}'`, '<MyButton v-bind="args" data-test="button" />')
+      );
+      expect(story?.snippet).toContain(
+        `<MyButton\n    label="${label}"\n    data-test="button"\n  />`
+      );
+      expect(filled(story, { label }, { active: true })).toContain(
+        `label="${label}"\n    active\n    data-test="button"`
+      );
+    });
+
+    it('opens the tag for a slot a control sets as a story that sets it', async () => {
+      expect(filled(await story(LONG), longArgs, { default: 'Body' })).toBe(
+        (await story(`${LONG}, default: 'Body'`))?.snippet
+      );
+    });
   });
 
   it('leaves out a slot a control sets where the render passes the args as props', async () => {

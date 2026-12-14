@@ -6,21 +6,35 @@ import picocolors from 'picocolors';
 import semver from 'semver';
 import { dedent } from 'ts-dedent';
 
-const { STORYBOOK_VERSION_BASE = 'https://storybook.js.org', CI } = process.env;
+const UPDATE_CHECK_TIMEOUT_MS = 1_500;
 
-export const updateCheck = async (version: string): Promise<VersionCheck> => {
-  let result;
+// Starts the check now and returns a function that waits for it. The cap runs from the wait, not
+// the fetch, so work done before waiting does not use up the budget. The wait never rejects.
+export const startUpdateCheck = (version: string): (() => Promise<VersionCheck>) => {
   const time = Date.now();
+  const check = updateCheck(version, time);
+  return () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // if fetch is too slow, we won't wait for it
+    const timeout = new Promise<VersionCheck>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ success: false, cached: false, time }),
+        UPDATE_CHECK_TIMEOUT_MS
+      );
+    });
+    return Promise.race([check, timeout]).finally(() => clearTimeout(timer));
+  };
+};
+
+const updateCheck = async (version: string, time: number): Promise<VersionCheck> => {
+  const { STORYBOOK_VERSION_BASE = 'https://storybook.js.org', CI } = process.env;
+  let result;
   try {
     const fromCache = await cache.get('lastUpdateCheck', { success: false, time: 0 });
 
     // if last check was more then 24h ago
     if (time - 86400000 > fromCache.time && !CI) {
-      const fromFetch: any = await Promise.race([
-        fetch(`${STORYBOOK_VERSION_BASE}/versions.json?current=${version}`),
-        // if fetch is too slow, we won't wait for it
-        new Promise((res, rej) => global.setTimeout(rej, 1500)),
-      ]);
+      const fromFetch = await fetch(`${STORYBOOK_VERSION_BASE}/versions.json?current=${version}`);
       const data = await fromFetch.json();
       result = { success: true, cached: false, data, time };
       await cache.set('lastUpdateCheck', result);

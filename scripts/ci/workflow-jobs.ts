@@ -1,4 +1,5 @@
 import {
+  agentTooling,
   benchmarkPackages,
   build_linux,
   build_windows,
@@ -58,6 +59,7 @@ export function getJobs(workflow: Workflow, baseRef: string): JobOrNoOpJob[] {
       fmt,
       check,
       knip,
+      agentTooling,
 
       storybookChromatic,
       internalStorybookE2e,

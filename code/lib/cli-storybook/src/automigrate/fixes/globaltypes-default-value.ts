@@ -44,6 +44,17 @@ const isLiteralData = (node: E.Expression): boolean => {
   }
 };
 
+const isReference = (node: E.Expression): boolean => {
+  const value = unwrapExpression(node);
+  return (
+    value.type === 'Identifier' ||
+    (value.type === 'MemberExpression' &&
+      !value.computed &&
+      value.object.type !== 'Super' &&
+      isReference(value.object))
+  );
+};
+
 const mayHaveDefaultValue = (globalType: CsfKeys | undefined) =>
   globalType !== undefined &&
   (globalType.keys.includes('defaultValue') || globalType.computed.length > 0);
@@ -69,15 +80,22 @@ const migrate = (preview: ConfigFile) => {
     if (!defaultValue && !candidateNames.has(name)) {
       continue;
     }
-    if (defaultValue && !isLiteralData(defaultValue)) {
-      throw new HandledError(`Cannot migrate ${printCsfPath(legacyPath)} automatically.`);
+    const cannotMigrate = () =>
+      new HandledError(`Cannot migrate ${printCsfPath(legacyPath)} automatically.`);
+    const dynamicDefault = defaultValue && !isLiteralData(defaultValue) ? defaultValue : undefined;
+    // A covered default is only removed, but removing a call would also drop its side effects.
+    if (dynamicDefault && !isReference(dynamicDefault)) {
+      throw cannotMigrate();
     }
     const hasInitialValue = readForEdit(preview, initialPath) !== undefined;
+    if (dynamicDefault && !hasInitialValue) {
+      throw cannotMigrate();
+    }
     const result = hasInitialValue
       ? preview.remove(legacyPath)
       : preview.move(legacyPath, initialPath);
     if (result.ok && !result.changed) {
-      throw new HandledError(`Cannot migrate ${printCsfPath(legacyPath)} automatically.`);
+      throw cannotMigrate();
     }
   }
   // A spread or dynamic key the file does not show may still hide or override a default. Check it

@@ -5,11 +5,13 @@ import {
   recommendedTypeScriptDocgenApis,
   typeScriptPackageForDocgen,
 } from 'storybook/internal/common';
-import { SupportedRenderer } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 
-import { getDocgenTypeScriptVersion } from '../helpers/docgen-typescript.ts';
+import {
+  RENDERERS_REQUIRING_TYPESCRIPT,
+  getDocgenTypeScriptVersion,
+} from '../helpers/docgen-typescript.ts';
 import { getRendererName } from '../helpers/mainConfigFile.ts';
 import { crossesVersionBoundary } from '../helpers/versionBoundary.ts';
 import type { CheckOptions, Fix } from '../types.ts';
@@ -54,10 +56,7 @@ export const typescriptDependency: Fix<{ dependency: string }> = {
 
 const getUnusableTypeScript = async (options: CheckOptions) => {
   const renderer = getRendererName(options.mainConfig);
-  if (
-    !renderer ||
-    ![...RENDERERS_WITH_TYPESCRIPT_DOCGEN, SupportedRenderer.ANGULAR].includes(renderer)
-  ) {
+  if (!renderer || !RENDERERS_REQUIRING_TYPESCRIPT.includes(renderer)) {
     return undefined;
   }
   const docgenTypeScript = await getDocgenTypeScriptVersion(options);
@@ -103,7 +102,8 @@ export const typescriptCompilerApi: Fix<{ version: string }> = {
       : null;
   },
 
-  // The upgrade prints the full prompt only when it differs from the one-line hint without a result.
+  // The upgrade prints the full prompt only when it differs from the one-line hint without a result,
+  // or when the fix is a notification.
   prompt(result) {
     if (!result) {
       return 'TypeScript 7 has no compiler API, so Storybook cannot read your component types. Install TypeScript 6 side by side.';

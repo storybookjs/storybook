@@ -61,6 +61,87 @@ describe('createLazyDocgenMiddleware', () => {
     }
   );
 
+  describe('extractBasic', () => {
+    const entry = {
+      id: 'button--primary',
+      name: 'Primary',
+      title: 'Button',
+      type: 'story',
+      subtype: 'story',
+      importPath: './Button.stories.ts',
+    } as const;
+    const WITH_PROPS: DocgenPayload = { ...OURS, argTypes: { label: { name: 'label' } } };
+
+    it('answers a basic request from source, without creating the manager', async () => {
+      const createManager = vi.fn(async () => ({}));
+      const provider = createLazyDocgenMiddleware({
+        createManager,
+        extractBasic: async () => OURS,
+        extract: async () => WITH_PROPS,
+      })(async () => DOWNSTREAM);
+
+      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual(MERGED);
+      expect(createManager).not.toHaveBeenCalled();
+      await expect(provider({ entry })).resolves.toEqual({ ...MERGED, ...WITH_PROPS });
+    });
+
+    it('extracts a basic request in full when the renderer has no basic docgen', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extract: async () => WITH_PROPS,
+      })(async () => DOWNSTREAM);
+
+      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual({
+        ...MERGED,
+        ...WITH_PROPS,
+      });
+    });
+
+    it('delegates a basic request downstream when there is no basic docgen for it', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extractBasic: async () => undefined,
+        extract: async () => WITH_PROPS,
+      })(async () => DOWNSTREAM);
+
+      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual(DOWNSTREAM);
+    });
+
+    it('fails a basic request whose basic docgen throws, as a full request fails', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extractBasic: async () => {
+          throw new Error('The story file cannot be read');
+        },
+        extract: async () => WITH_PROPS,
+      })(async () => DOWNSTREAM);
+
+      await expect(provider({ entry, detail: 'basic' })).rejects.toThrow(
+        'The story file cannot be read'
+      );
+    });
+
+    it.each(['basic', 'full'] as const)(
+      'lets a middleware above it change a %s payload',
+      async (detail) => {
+        const provider = createLazyDocgenMiddleware({
+          createManager: async () => ({}),
+          extractBasic: async () => OURS,
+          extract: async () => WITH_PROPS,
+        })(async () => DOWNSTREAM);
+        const describe = async (input: DocgenProviderInput) => ({
+          ...(await provider(input))!,
+          description: 'From above',
+        });
+
+        await expect(describe({ entry, detail })).resolves.toMatchObject({
+          name: 'Button',
+          description: 'From above',
+        });
+      }
+    );
+  });
+
   describe('extractBatch', () => {
     const input = (title: string): DocgenProviderInput => ({
       entry: {

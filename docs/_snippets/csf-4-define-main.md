@@ -8,3 +8,13 @@ export default defineMain({
   addons: ['@storybook/addon-a11y'],
 });
 ```
+
+```ts filename=".storybook/main.ts" renderer="solid" language="ts"
+import { defineMain } from 'storybook-solidjs-vite/node';
+
+export default defineMain({
+  framework: { name: 'storybook-solidjs-vite' },
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
+  addons: ['@storybook/addon-docs'],
+});
+```

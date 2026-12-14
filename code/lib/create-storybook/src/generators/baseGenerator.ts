@@ -7,6 +7,7 @@ import {
   configureEslintPlugin,
   copyTemplateFiles,
   extractEslintInfo,
+  getTemplatePackageName,
 } from 'storybook/internal/cli';
 import {
   type JsPackageManager,
@@ -23,7 +24,7 @@ import { dirname, join } from 'pathe';
 import invariant from 'tiny-invariant';
 import { dedent } from 'ts-dedent';
 
-import { communityPackageSpecifier } from '../community-frameworks.ts';
+import { createCommunityFrameworkResolver } from '../community-frameworks.ts';
 import { AddonService } from '../services/index.ts';
 import { configureMain, configurePreview } from './configure.ts';
 import { rewriteCopiedStoryPreviewImports, supportsCsfFactories } from './csf-factories.ts';
@@ -200,15 +201,15 @@ export async function baseGenerator(
     ...(extraPackagesToInstall || []),
   ].filter(Boolean);
 
+  const communityFrameworks = createCommunityFrameworkResolver(packageManager, versions.storybook);
+
   const packagesToInstall = await Promise.all(
     [...new Set(allPackages)]
       .filter(
         (packageToInstall) =>
           !installedDependencies.has(getPackageDetails(packageToInstall as string)[0])
       )
-      .map((packageToInstall) =>
-        communityPackageSpecifier(packageManager, packageToInstall as string, versions.storybook)
-      )
+      .map((packageToInstall) => communityFrameworks.specifier(packageToInstall as string))
   );
 
   let eslintPluginPackage: string | null = null;
@@ -317,8 +318,16 @@ export async function baseGenerator(
 
     taskLog.message(`- Copying framework templates`);
 
+    const templatePackage = getTemplatePackageName(templateLocation);
+    // A declared framework is not installed by init, and its templates resolve locally
+    const templateVersion =
+      templatePackage && !installedDependencies.has(templatePackage)
+        ? await communityFrameworks.version(templatePackage)
+        : undefined;
+
     await copyTemplateFiles({
       templateLocation,
+      templateVersion,
       packageManager: packageManager as any,
       language,
       destination,

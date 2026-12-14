@@ -287,6 +287,8 @@ export interface HoleMarks<Place extends HolePlace> {
    * one is printed inside another.
    */
   toTemplate(marked: string): SnippetTemplate<Place> | undefined;
+  /** Code printed with marks as the static snippet prints it, which a layout measures. */
+  unmark(marked: string): string;
 }
 
 /**
@@ -320,8 +322,13 @@ export function createHoleMarks<Place extends HolePlace>(
     'g'
   );
   const markCharacters = new RegExp(`[${open}${middle}${close}]`);
+  const marks = new RegExp(
+    `${quote(before + open)}\\d+${quote(middle + after)}|${quote(before + close + after)}`,
+    'g'
+  );
 
   return {
+    unmark: (marked) => marked.replace(marks, ''),
     mark: (ref, text, space) =>
       `${wrap(`${open}${indexOf(ref, space || undefined)}${middle}`)}${text}${wrap(close)}`,
     toTemplate(marked) {

@@ -30,7 +30,7 @@ const modelValue = ref(⟦value modelValue in="script"⟫'Accepted'⟧);
 </script>
 
 <template>
-  <ModelToggle v-model:checked="checked" v-model="modelValue"⟦props * except=["modelValue","checked"] ~" "⟫⟧ />
+  <ModelToggle v-model:checked="checked" v-model="modelValue"⟦props * except=["modelValue","checked"] separator=" " ~" "⟫⟧ />
 </template>",
     },
   },

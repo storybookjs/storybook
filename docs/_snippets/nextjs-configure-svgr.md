@@ -1,6 +1,5 @@
 ```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 4"
-// Replace your-framework with nextjs or nextjs-vite
-import { defineMain } from '@storybook/your-framework/node';
+import { defineMain } from '@storybook/nextjs/node';
 
 export default defineMain({
   // ...
@@ -8,11 +7,17 @@ export default defineMain({
     config.module = config.module || {};
     config.module.rules = config.module.rules || [];
 
-    // This modifies the existing image rule to exclude .svg files
-    // since you want to handle those files with @svgr/webpack
-    const imageRule = config.module.rules.find((rule) => rule?.['test']?.test('.svg'));
-    if (imageRule) {
-      imageRule['exclude'] = /\.svg$/;
+    // Exclude .svg files from the existing image rule so SVGR can handle them.
+    for (const rule of config.module.rules) {
+      if (
+        rule &&
+        typeof rule === 'object' &&
+        rule.test instanceof RegExp &&
+        rule.test.test('.svg')
+      ) {
+        rule.exclude = /\.svg$/;
+        break;
+      }
     }
 
     // Configure .svg files to be loaded with @svgr/webpack
@@ -27,8 +32,7 @@ export default defineMain({
 ```
 
 ```ts filename=".storybook/main.ts" renderer="react" language="ts" tabTitle="CSF 4"
-// Replace your-framework with nextjs or nextjs-vite
-import { defineMain } from '@storybook/your-framework/node';
+import { defineMain } from '@storybook/nextjs/node';
 
 export default defineMain({
   // ...
@@ -36,11 +40,17 @@ export default defineMain({
     config.module = config.module || {};
     config.module.rules = config.module.rules || [];
 
-    // This modifies the existing image rule to exclude .svg files
-    // since you want to handle those files with @svgr/webpack
-    const imageRule = config.module.rules.find((rule) => rule?.['test']?.test('.svg'));
-    if (imageRule) {
-      imageRule['exclude'] = /\.svg$/;
+    // Exclude .svg files from the existing image rule so SVGR can handle them.
+    for (const rule of config.module.rules) {
+      if (
+        rule &&
+        typeof rule === 'object' &&
+        rule.test instanceof RegExp &&
+        rule.test.test('.svg')
+      ) {
+        rule.exclude = /\.svg$/;
+        break;
+      }
     }
 
     // Configure .svg files to be loaded with @svgr/webpack
@@ -64,11 +74,17 @@ const config: StorybookConfig = {
     config.module = config.module || {};
     config.module.rules = config.module.rules || [];
 
-    // This modifies the existing image rule to exclude .svg files
-    // since you want to handle those files with @svgr/webpack
-    const imageRule = config.module.rules.find((rule) => rule?.['test']?.test('.svg'));
-    if (imageRule) {
-      imageRule['exclude'] = /\.svg$/;
+    // Exclude .svg files from the existing image rule so SVGR can handle them.
+    for (const rule of config.module.rules) {
+      if (
+        rule &&
+        typeof rule === 'object' &&
+        rule.test instanceof RegExp &&
+        rule.test.test('.svg')
+      ) {
+        rule.exclude = /\.svg$/;
+        break;
+      }
     }
 
     // Configure .svg files to be loaded with @svgr/webpack
@@ -92,11 +108,17 @@ export default {
     config.module = config.module || {};
     config.module.rules = config.module.rules || [];
 
-    // This modifies the existing image rule to exclude .svg files
-    // since you want to handle those files with @svgr/webpack
-    const imageRule = config.module.rules.find((rule) => rule?.['test']?.test('.svg'));
-    if (imageRule) {
-      imageRule['exclude'] = /\.svg$/;
+    // Exclude .svg files from the existing image rule so SVGR can handle them.
+    for (const rule of config.module.rules) {
+      if (
+        rule &&
+        typeof rule === 'object' &&
+        rule.test instanceof RegExp &&
+        rule.test.test('.svg')
+      ) {
+        rule.exclude = /\.svg$/;
+        break;
+      }
     }
 
     // Configure .svg files to be loaded with @svgr/webpack

@@ -1,1 +1,1 @@
-<vanilla-basic label="Default vanilla" count="1"></vanilla-basic>
+html`<vanilla-basic label="Default vanilla" count="1"></vanilla-basic>`

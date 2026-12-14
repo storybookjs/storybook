@@ -32,7 +32,6 @@ const threadCount = process.env.CI ? getCiThreadCount() : undefined;
 const shouldRunStorybookTests = !(process.env.CI && process.platform === 'win32');
 
 const projects = [
-  'agent-eval/vitest.config.ts',
   'code/addons/*/vitest.config.ts',
   'code/frameworks/*/vitest.config.ts',
   'code/lib/*/vitest.config.ts',
@@ -42,7 +41,6 @@ const projects = [
   'code/renderers/*/vitest.config.ts',
   'code/lib/angular-cm/vitest.config.native-typescript.ts',
   'code/renderers/react/vitest.config.native-typescript.ts',
-  'ecosystem-qa/vitest.config.ts',
   'scripts/vitest.config.ts',
 ];
 

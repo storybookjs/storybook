@@ -54,7 +54,7 @@ describe('serverCodeEliminationPlugin', () => {
       ].join('\n');
       const result = await transform(code);
       expect(result).not.toBeNull();
-      expect(result!.code).toContain(`import { fn as __sb_fn } from "storybook/test"`);
+      expect(result!.code).toContain(`import { fn as __sb_fn } from "storybook/internal/test/spy"`);
       expect(result!.code).toContain('__sb_fn()');
       expect(result!.code).not.toContain('createServerOnlyFn');
     });

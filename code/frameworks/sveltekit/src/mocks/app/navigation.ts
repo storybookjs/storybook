@@ -1,7 +1,7 @@
 import { onMount } from 'svelte';
 
 import { noteConfiguration, noteMockSet } from '@storybook/sveltekit/internal/mocks/docs-isolation';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 import type { AfterNavigate } from '../types.ts';
 

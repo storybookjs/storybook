@@ -3,7 +3,7 @@ import { NextjsRouterMocksNotAvailable } from 'storybook/internal/preview-errors
 import singletonRouter, * as originalRouter from 'next/dist/client/router.js';
 import type { NextRouter, SingletonRouter } from 'next/router';
 import type { Mock } from 'storybook/test';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 const defaultRouterState = {
   route: '/',

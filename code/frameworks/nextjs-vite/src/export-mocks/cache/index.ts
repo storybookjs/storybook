@@ -1,4 +1,4 @@
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 // biome-ignore lint/suspicious/noExplicitAny: <explanation>
 type Callback = (...args: any[]) => Promise<any>;

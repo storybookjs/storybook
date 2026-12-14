@@ -60,8 +60,8 @@ const DEBUG_BANNER_RE =
 
 /**
  * `error.stack` holds the raw browser stack, pointing at the Vite URLs of Storybook's pre-bundled
- * internals. Vitest replaces it with `error.stacks`: source-mapped frames with Storybook's
- * instrumentation filtered out, matching what its own terminal output shows.
+ * internals. Vitest replaces it with `error.stacks`: source-mapped frames with Storybook's own
+ * frames filtered out, matching what its terminal output shows.
  */
 function formatError(error: TestError): string {
   if (!error.stacks?.length) {

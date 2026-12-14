@@ -193,6 +193,31 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       ];
     },
 
+    // The stories come from the index, and their snippets and the component's name and import from
+    // story docs, so a story is shown without docgen. Without story docs it has no snippet.
+    async resolveStories(id) {
+      const manifestIndex = await getManifestIndex({ withStoryIds: true });
+      const component = manifestIndex.components.find((entry) => entry.id === id);
+      if (!component) {
+        return undefined;
+      }
+      const storyDocs = await loadOptionalComponentPayload(
+        getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
+      );
+      return {
+        kind: 'component',
+        component: adaptCoreComponent({
+          id,
+          name: storyDocs?.name ?? id,
+          import: storyDocs?.import,
+          stories: (component.stories ?? []).map((story) => ({
+            ...story,
+            ...storyDocs?.stories[story.id],
+          })),
+        }),
+      };
+    },
+
     async resolve(id) {
       const manifestIndex = await getManifestIndex();
 

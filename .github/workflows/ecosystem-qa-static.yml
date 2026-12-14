@@ -56,9 +56,12 @@ jobs:
     # The most that a job of the sweep asks for; each job lowers it to its own.
     permissions:
       actions: write
+      attestations: write
       contents: write
       discussions: write
+      id-token: write
       issues: write
+      packages: write
     with:
       kind: static
       repo: ${{ inputs.repo }}

@@ -14,7 +14,7 @@ const readWorkflow = (file: string): unknown =>
   parse(readFileSync(new URL(file, WORKFLOWS), 'utf8'));
 
 const comparedPaths = () =>
-  execFileSync(SCRIPT, ['--paths'], { encoding: 'utf8' }).trim().split('\n');
+  execFileSync('bash', [SCRIPT, '--paths'], { encoding: 'utf8' }).trim().split('\n');
 
 describe('harness-drift.sh', () => {
   it('compares the paths that start the workflow for a pull request', () => {

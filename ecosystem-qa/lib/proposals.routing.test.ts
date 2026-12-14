@@ -405,8 +405,8 @@ describe('toProposal for a cluster', () => {
 describe('toProposal with the publish date of the tested version', () => {
   const [group] = groupFindings([loaded('linux', 'claude', [finding()])]);
   const PUBLISHED = '2026-11-03T19:32:47Z';
-  const closed = (number: number, completedAt?: string) => ({
-    ...issueOn(group, { number, labels: ['bug'], state: 'closed' }),
+  const closed = (number: number, completedAt?: string, labels = ['bug']) => ({
+    ...issueOn(group, { number, labels, state: 'closed' }),
     ...(completedAt ? { completedAt } : {}),
   });
 
@@ -426,6 +426,26 @@ describe('toProposal with the publish date of the tested version', () => {
     });
 
     expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 9 });
+  });
+
+  it('files a bug again that came back after a fix the version already had, although its issue kept qa:known', () => {
+    const proposal = toProposal(
+      single(group),
+      [closed(9, '2026-11-01T10:00:00Z', ['bug', 'qa:known'])],
+      { ...OPTIONS, publishedAt: PUBLISHED }
+    );
+
+    expect(proposal).toMatchObject({ kind: 'issue', previousIssue: 9 });
+  });
+
+  it('suppresses a bug as fixed later whose issue kept qa:known and was fixed after the version was published', () => {
+    const proposal = toProposal(
+      single(group),
+      [closed(9, '2026-11-05T10:00:00Z', ['bug', 'qa:known'])],
+      { ...OPTIONS, publishedAt: PUBLISHED }
+    );
+
+    expect(proposal).toMatchObject({ kind: 'suppressed', existingIssue: 9, reason: 'fixed-later' });
   });
 
   it('files a bug again whose issue was not closed as completed', () => {

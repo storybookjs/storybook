@@ -5,6 +5,8 @@
  * actually read rather than those packages' own types.
  */
 
+import { joinEnumMembers } from '../../../../../docs-tools/argTypes/utils.ts';
+
 export type ParsedDocgen = {
   tags?: Record<string, string[]>;
   props: Record<
@@ -73,7 +75,7 @@ const docgenTypeString = (propType?: {
 }): string | undefined => {
   const members = (propType?.value ?? []).map((member) => member.value);
   if (members.length > 0) {
-    return members.join(' | ');
+    return joinEnumMembers(members);
   }
   return propType?.raw ?? propType?.name;
 };

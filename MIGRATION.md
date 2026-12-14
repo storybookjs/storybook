@@ -50,6 +50,7 @@
   - [`storybook/test` is based on Vitest 5 and no longer installs its test libraries](#storybooktest-is-based-on-vitest-5-and-no-longer-installs-its-test-libraries)
   - [Vitest Addon: requires Vitest 4.0 or higher](#vitest-addon-requires-vitest-40-or-higher)
   - [Vitest Addon: `setProjectAnnotations` must not be called in setup files](#vitest-addon-setprojectannotations-must-not-be-called-in-setup-files)
+  - [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default)
   - [Vite: `publicDir` is handled by Storybook's `staticDirs`](#vite-publicdir-is-handled-by-storybooks-staticdirs)
   - [Vite: requires Vite 6.3 or higher](#vite-requires-vite-63-or-higher)
   - [Vite: `preview-stats.json` contains the full bundler graph](#vite-preview-statsjson-contains-the-full-bundler-graph)
@@ -1688,6 +1689,45 @@ To migrate a file yourself:
 5. If the file is shared with a Vitest project that uses portable stories directly, list it only in that project's `setupFiles`.
 
 Calling `setProjectAnnotations` outside a Vitest setup file is unaffected. Portable stories in plain Vitest projects, and in Jest or other runners, still need the call.
+
+### Vitest Addon: browser write and exec operations are off by default
+
+`@storybook/addon-vitest` sets Vitest's [`allowWrite` and `allowExec`](https://vitest.dev/config/api) to `false` unless your Vitest config sets them. This limits what code running in the browser can do on your machine. Story tests that need these operations fail:
+
+- `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled`. It needs both options.
+- `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally.
+
+If your stories need these operations, for example to emulate a time zone through the Chrome DevTools Protocol, turn them on in your Storybook test project:
+
+```ts
+// vitest.config.ts
+import { defineConfig } from 'vitest/config';
+import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
+import { playwright } from '@vitest/browser-playwright';
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        extends: true,
+        plugins: [storybookTest({ configDir: '.storybook' })],
+        test: {
+          name: 'storybook',
+          api: { allowWrite: true, allowExec: true },
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
+});
+```
+
+Only turn these options on if your tests need them.
 
 ### Vite: `publicDir` is handled by Storybook's `staticDirs`
 

@@ -263,10 +263,10 @@ export const CollapsedRunWithWarnings: Story = {
     warningCount: 2,
   },
   render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
-  play: async () => {
+  play: async ({ canvas }) => {
     const testingModule = document.getElementById('storybook-testing-module');
     const cardOutline = testingModule!.parentElement!;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await canvas.findByRole('button', { name: 'Run tests' });
     expect(testingModule!.dataset.passed).toBe('false');
     expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
   },
@@ -279,10 +279,10 @@ export const CollapsedRunWithErrors: Story = {
     errorCount: 1,
   },
   render: (args) => <TransitionTestingWidget {...args} nextTestProviderStates={succeededStates} />,
-  play: async () => {
+  play: async ({ canvas }) => {
     const testingModule = document.getElementById('storybook-testing-module');
     const cardOutline = testingModule!.parentElement!;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await canvas.findByRole('button', { name: 'Run tests' });
     expect(testingModule!.dataset.passed).toBe('false');
     expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
   },
@@ -291,14 +291,16 @@ export const CollapsedRunWithErrors: Story = {
 export const CollapsedRunCancelled: Story = {
   args: {
     testProviderStates: runningStates,
+    hasStatuses: true,
+    successCount: 1,
   },
   render: (args) => (
     <TransitionTestingWidget {...args} nextTestProviderStates={testProviderStates} />
   ),
-  play: async () => {
+  play: async ({ canvas }) => {
     const testingModule = document.getElementById('storybook-testing-module');
     const cardOutline = testingModule!.parentElement!;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await canvas.findByRole('button', { name: 'Run tests' });
     expect(testingModule!.dataset.passed).toBe('false');
     expect(getComputedStyle(cardOutline).boxShadow).not.toContain('rgb(102, 191, 60)');
   },

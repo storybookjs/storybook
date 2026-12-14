@@ -64,6 +64,11 @@ export const STYLING_PACKAGES = [
   'semantic-ui',
   'foundation-sites',
   'fela',
+  '*style-dictionary*',
+  '@terrazzo/*',
+  '@tokens-studio/*',
+  '@specifyapp/*',
+  '@supernovaio/*',
 ] as const;
 
 export const STATE_MANAGEMENT_PACKAGES = [

@@ -1,5 +1,8 @@
 // Builder-internal plugins (used by vite-config.ts to assemble the builder's plugin stack)
-export { storybookOptimizeDepsPlugin } from './storybook-optimize-deps-plugin.ts';
+export {
+  storybookOptimizeDepsPlugin,
+  storybookOptimizeStoryDepsPlugin,
+} from './storybook-optimize-deps-plugin.ts';
 export { storybookEntryPlugin } from './storybook-entry-plugin.ts';
 export { pluginWebpackStats } from './webpack-stats-plugin.ts';
 export type { WebpackStatsPlugin } from './webpack-stats-plugin.ts';

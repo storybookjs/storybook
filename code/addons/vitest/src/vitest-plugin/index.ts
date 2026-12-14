@@ -11,7 +11,6 @@ import {
   HandledError,
   extractRenderer,
   getInterpretedFile,
-  normalizeStories,
   optionalEnvToBoolean,
   resolvePathInStorybookCache,
   validateConfigurationFiles,
@@ -19,7 +18,6 @@ import {
 } from 'storybook/internal/common';
 import {
   type ProjectObservation,
-  StoryIndexGenerator,
   Tag,
   experimental_loadStorybook,
   mapStaticDir,
@@ -82,30 +80,6 @@ const extractTagsFromPreview = async (configDir: string) => {
     throw new HandledError('Preview tags must be a static array of strings');
   }
   return tags;
-};
-
-const getStoryGlobsAndFiles = async (
-  presets: Presets,
-  directories: { configDir: string; workingDir: string }
-) => {
-  const stories = await presets.apply('stories', []);
-
-  const normalizedStories = normalizeStories(stories, {
-    configDir: directories.configDir,
-    workingDir: directories.workingDir,
-  });
-
-  const matchingStoryFiles = await StoryIndexGenerator.findMatchingFilesForSpecifiers(
-    normalizedStories,
-    directories.workingDir
-  );
-
-  return {
-    storiesGlobs: stories,
-    storiesFiles: StoryIndexGenerator.storyFileNames(
-      new Map(matchingStoryFiles.map(([specifier, cache]) => [specifier, cache]))
-    ),
-  };
 };
 
 const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
@@ -264,7 +238,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   const [
     corePlugins,
-    { storiesGlobs },
     framework,
     viteConfigFromStorybook,
     staticDirs,
@@ -273,7 +246,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     features,
   ] = await Promise.all([
     presets.apply<PluginOption[]>('viteCorePlugins', []),
-    getStoryGlobsAndFiles(presets, directories),
     presets.apply('framework', undefined),
     presets.apply<{ plugins?: Plugin[]; root: string }>('viteFinal', commonConfig),
     presets.apply('staticDirs', []),
@@ -366,28 +338,23 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       // `viteFinal`), not the root it was invoked with. When those differ — a Vitest config
       // above `configDir/..`, as in a monorepo — relativizing against the invoking root points
       // every glob outside the project and silently matches no files.
-      finalOptions.vitestRoot =
-        testConfig?.dir ||
-        testConfig?.root ||
-        viteConfigFromStorybook.root ||
-        nonMutableInputConfig.root ||
-        process.cwd();
+      const viteRoot = viteConfigFromStorybook.root || nonMutableInputConfig.root || process.cwd();
+      finalOptions.vitestRoot = testConfig?.dir || testConfig?.root || viteRoot;
 
-      const includeStories = stories
-        .map((story) => {
-          let storyPath;
+      const storyGlobs = stories.map((story) => {
+        let storyPath;
 
-          if (typeof story === 'string') {
-            storyPath = story;
-          } else {
-            storyPath = `${story.directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
-          }
+        if (typeof story === 'string') {
+          storyPath = story;
+        } else {
+          storyPath = `${story.directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
+        }
 
-          return join(finalOptions.configDir, storyPath);
-        })
-        .map((story) => {
-          return relative(finalOptions.vitestRoot, story);
-        });
+        return join(finalOptions.configDir, storyPath);
+      });
+      const includeStories = storyGlobs.map((story) => {
+        return relative(finalOptions.vitestRoot, story);
+      });
 
       finalOptions.includeStories = includeStories;
 
@@ -492,6 +459,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         },
 
         optimizeDeps: {
+          // Vitest makes its test files entries too, but unescaped: Vite reads a folder such as
+          // `(group)` in those paths as a glob and never scans the story files below it.
+          entries: storyGlobs.map((story) => relative(viteRoot, story)),
           include: [
             '@storybook/addon-vitest/internal/setup-file',
             '@storybook/addon-vitest/internal/setup-file.browser.4',
@@ -633,7 +603,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           fileName: id,
           configDir: finalOptions.configDir,
           tagsFilter: finalOptions.tags,
-          stories: storiesGlobs,
+          stories,
           previewLevelTags,
         });
       }

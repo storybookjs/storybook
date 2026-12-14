@@ -92,7 +92,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     return this.commandLine;
   }
 
-  /** `requestFiles` are the other files the request reads: the story that asks. */
+  /** `requestFiles` are the other files the request reads: the story that asks and the preview. */
   extract(
     componentPath: string,
     names: ComponentNames,

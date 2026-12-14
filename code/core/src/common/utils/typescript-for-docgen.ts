@@ -6,6 +6,7 @@ import { once } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
 import { SupportedRenderer } from 'storybook/internal/types';
 
+import type { DocgenProgramOptions } from '../../component-meta/types.ts';
 import {
   type BuilderDocgenFallback,
   BuilderDocgenPackagesMissingError,
@@ -22,6 +23,8 @@ import {
   isPackageInstalledInRange,
 } from './builder-docgen-packages.ts';
 import { loadMainConfig } from './load-main-config.ts';
+import { loadPreviewOrConfigFile } from './load-preview-or-config-file.ts';
+import { normalizeStories } from './normalize-stories.ts';
 import { isTypeScript71Stable } from './typescript-7-1-stable.ts';
 
 /** Renderers whose docgen needs `typescript`, which they declare as a peer dependency. */
@@ -76,9 +79,8 @@ export interface TypeScriptSpecifierForDocgen {
   configDir: string;
 }
 
-export interface DocgenTypeScriptOptions {
+export interface DocgenTypeScriptOptions extends DocgenProgramOptions {
   typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
 }
 
 export async function getDocgenTypeScriptOptions({
@@ -86,9 +88,22 @@ export async function getDocgenTypeScriptOptions({
   presets,
 }: Pick<Options, 'configDir' | 'presets'>): Promise<DocgenTypeScriptOptions> {
   const { docgenSpecifier, docgenTsconfig } = (await presets.apply('typescript', {})) ?? {};
+  const tsconfig =
+    !docgenTsconfig || docgenTsconfig === 'auto' || docgenTsconfig === 'full'
+      ? undefined
+      : resolve(configDir, docgenTsconfig);
+  const programRoots = docgenTsconfig === 'full' ? 'full' : undefined;
+  const workingDir = process.cwd();
+  const entries = (await presets.apply('stories', [])) ?? [];
+  const stories = entries.length ? normalizeStories(entries, { configDir, workingDir }) : [];
   return {
     typeScriptSpecifier: docgenSpecifier ? { specifier: docgenSpecifier, configDir } : undefined,
-    tsconfig: docgenTsconfig ? resolve(configDir, docgenTsconfig) : undefined,
+    tsconfig,
+    programRoots,
+    previewFile: loadPreviewOrConfigFile({ configDir }),
+    storyFiles: stories.length
+      ? { workingDir, patterns: stories.map(({ importPathMatcher }) => importPathMatcher.source) }
+      : undefined,
   };
 }
 

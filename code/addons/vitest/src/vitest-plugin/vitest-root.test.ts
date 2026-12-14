@@ -1,3 +1,4 @@
+import { SourceMap } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeConfig } from 'vitest/config';
@@ -114,6 +115,41 @@ describe('story test patterns', () => {
 
     expect(config.root).toBe(PACKAGE_ROOT);
     expect(config.test.include).toEqual(['stories/**/*.stories.tsx']);
+  });
+});
+
+describe('component tests', () => {
+  const COMPONENT_PATH = `${PACKAGE_ROOT}/src/Badge.tsx`;
+
+  async function transformComponent(code: string, id: string) {
+    vi.stubEnv('STORYBOOK_COMPONENT_PATHS', COMPONENT_PATH);
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const plugin = plugins.find((p) => p.name === 'storybook:component-test-transform-plugin')!;
+    const { handler } = plugin.transform as {
+      handler: (code: string, id: string) => Promise<{ code: string; map: object } | undefined>;
+    };
+
+    return handler(code, id);
+  }
+
+  it('maps the component source past the generated test imports', async () => {
+    const code = `import { Body } from './typography';\n\nexport const Badge = () => <Body />;`;
+
+    const { code: transformed, map } = (await transformComponent(code, COMPONENT_PATH))!;
+    const lines = transformed.split('\n');
+    const line = lines.indexOf('export const Badge = () => <Body />;');
+
+    expect(new SourceMap(map as never).findOrigin(line + 1, 1)).toEqual({
+      fileName: COMPONENT_PATH,
+      lineNumber: 3,
+      columnNumber: 1,
+    });
+  });
+
+  it('leaves a file outside the component paths untouched', async () => {
+    await expect(
+      transformComponent('export const Other = () => null;', `${PACKAGE_ROOT}/src/Other.tsx`)
+    ).resolves.toBeUndefined();
   });
 });
 

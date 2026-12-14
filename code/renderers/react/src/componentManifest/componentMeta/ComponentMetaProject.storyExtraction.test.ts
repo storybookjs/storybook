@@ -55,58 +55,109 @@ describe('prop extraction via story JSX', () => {
     });
   });
 
-  it('generic component (TypeScript resolves type parameters)', async () => {
+  // A story's type arguments are its own inference, not the component's API. They are documented
+  // only when they decide which props exist.
+  const select = dedent`
+    export type SelectProps<T> = { value: T; options: T[]; onChange: (value: T) => void };
+    export function Select<T>(props: SelectProps<T>) { return null; }
+  `;
+  it.each([
+    {
+      story: 'spreads its args',
+      component: select,
+      jsx: `<Select {...args} />`,
+      props: { value: 'T', options: 'T[]', onChange: '(value: T) => void' },
+    },
+    {
+      story: 'passes literals',
+      component: select,
+      jsx: `<Select value="a" options={['a', 'b']} onChange={() => {}} />`,
+      props: { value: 'T', options: 'T[]', onChange: '(value: T) => void' },
+    },
+    {
+      story: 'passes one value of a constrained type parameter',
+      component: `export function Select<T extends 'sm' | 'lg'>(props: { size?: T; onSize: (size: T) => void }) { return null; }`,
+      jsx: `<Select size="sm" onSize={() => {}} />`,
+      props: { size: '"lg" | "sm"', onSize: '(size: T) => void' },
+    },
+    {
+      story: 'renders a generic class',
+      component: `import React from 'react';
+        export class Select<T> extends React.Component<{ value: T }> { render() { return null; } }`,
+      jsx: `<Select value={1} />`,
+      props: { value: 'T' },
+    },
+    {
+      story: 'renders a component that fixes the type argument itself',
+      component: `function Generic<T>(props: { value: T }) { return null; }
+        export const Select = Generic<string>;`,
+      jsx: `<Select value="a" />`,
+      props: { value: 'string' },
+    },
+    {
+      story: 'picks one of two signatures that share a declaration',
+      component: `import React from 'react';
+        type Pick = React.FC<{ multiple: true; value: string[] }> & React.FC<{ multiple?: false; value: string }>;
+        export const Select = (() => null) as unknown as Pick;`,
+      jsx: `<Select value="a" />`,
+      props: { multiple: 'false', value: 'string' },
+    },
+    {
+      story: 'picks the variant of a polymorphic component',
+      component: `type Variants = { link: { href: string }; button: { onPress: () => void } };
+        export function Select<K extends keyof Variants = 'button'>(props: { as?: K } & Variants[K]) { return null; }`,
+      jsx: `<Select as="link" href="/docs" />`,
+      props: { as: '"link"', href: 'string' },
+    },
+  ])('a story that $story documents $props', async ({ component, jsx, props }) => {
     const entry = await extractFromStory(
       {
-        'path1/GenericList.tsx': dedent`
+        'generic/Select.tsx': component,
+        'generic/Select.stories.tsx': dedent`
           import React from 'react';
-          interface ListProps<T> {
-            /** The items to render */
-            items: T[];
-            /** Render function for each item */
-            renderItem: (item: T) => React.ReactNode;
-            /** Optional label above the list */
-            title?: string;
-          }
-          export function GenericList<T>(props: ListProps<T>) {
-            return <ul>{props.items.map(props.renderItem)}</ul>;
-          }
-        `,
-        'path1/GenericList.stories.tsx': dedent`
-          import React from 'react';
-          import { GenericList } from './GenericList';
-          export default { component: GenericList };
-          export const StringList = () => (
-            <GenericList items={['a', 'b']} renderItem={(s) => <li>{s}</li>} />
-          );
+          import { Select } from './Select';
+          export default { component: Select };
+          export const Story = (args: React.ComponentProps<typeof Select>) => ${jsx};
         `,
       },
-      'path1/GenericList.stories.tsx'
+      'generic/Select.stories.tsx'
     );
 
-    expect(entry.component?.reactComponentMeta).toMatchObject({
-      displayName: 'GenericList',
-      exportName: 'GenericList',
-      props: {
-        items: {
-          type: { name: 'string[]' },
-          required: true,
-          description: 'The items to render',
-          parent: { name: 'ListProps' },
-        },
-        renderItem: {
-          type: { name: '(item: string) => ReactNode' },
-          required: true,
-          description: 'Render function for each item',
-          parent: { name: 'ListProps' },
-        },
-        title: {
-          type: { name: 'string' },
-          required: false,
-          description: 'Optional label above the list',
-          parent: { name: 'ListProps' },
-        },
+    const documented = Object.entries(entry.component?.reactComponentMeta?.props ?? {}).map(
+      ([name, prop]) => [name, prop.type.raw ?? prop.type.name]
+    );
+    expect(Object.fromEntries(documented)).toEqual(props);
+  });
+
+  it('generic component whose story infers its type arguments keeps its docs', async () => {
+    const entry = await extractFromStory(
+      {
+        'generic/Select.tsx': dedent`
+          interface SelectProps<T> {
+            /** The selected value */
+            value: T;
+            size?: 'sm' | 'lg';
+          }
+          export function Select<T>({ value, size = 'sm' }: SelectProps<T>) { return null; }
+        `,
+        'generic/Select.stories.tsx': dedent`
+          import React from 'react';
+          import { Select } from './Select';
+          export default { component: Select };
+          export const Story = () => <Select value="a" />;
+        `,
       },
+      'generic/Select.stories.tsx'
+    );
+
+    expect(entry.component?.reactComponentMeta?.props).toMatchObject({
+      value: {
+        type: { name: 'T' },
+        required: true,
+        description: 'The selected value',
+        parent: { name: 'SelectProps' },
+      },
+      size: { required: false, defaultValue: { value: "'sm'" }, parent: { name: 'SelectProps' } },
     });
   });
 

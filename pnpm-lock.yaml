@@ -1425,6 +1425,9 @@ importers:
       less:
         specifier: ^4.0.0
         version: 4.4.2
+      magic-string:
+        specifier: ^1.1.0
+        version: 1.4.5
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2

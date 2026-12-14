@@ -10,7 +10,7 @@ import { CoreWebpackCompiler, SupportedRenderer } from 'storybook/internal/types
 
 import invariant from 'tiny-invariant';
 
-import { RN_FRAMEWORK_PACKAGE } from '../../shared/constants/config-folder.ts';
+import { RN_FRAMEWORK_PACKAGE, RN_STORYBOOK_DIR } from '../../shared/constants/config-folder.ts';
 import { storybookConfigExtensions } from '../../shared/constants/extensions.ts';
 import { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
 import {
@@ -91,8 +91,15 @@ export const getConfigInfo = (configDir?: string) => {
   };
 };
 
+const getDefaultConfigDir = () => {
+  if (!findConfigFile('main', '.storybook') && findConfigFile('main', RN_STORYBOOK_DIR)) {
+    return RN_STORYBOOK_DIR;
+  }
+  return '.storybook';
+};
+
 export const getStorybookInfo = async (
-  configDir = '.storybook',
+  configDir = getDefaultConfigDir(),
   cwd?: string,
   { skipCache }: { skipCache?: boolean } = {}
 ): Promise<CoreCommon_StorybookInfo> => {

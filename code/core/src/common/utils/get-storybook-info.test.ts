@@ -35,6 +35,37 @@ describe('findConfigFile', () => {
   });
 });
 
+describe('getStorybookInfo config directory', () => {
+  beforeEach(() => {
+    vi.spyOn(JsPackageManager, 'listAllPackageJsonPaths').mockReturnValue([]);
+    vi.mocked(loadMainConfig).mockResolvedValue({ stories: [] });
+    vol.fromJSON({ '.rnstorybook/main.ts': '' });
+  });
+
+  it('finds the on-device config in a React Native project', async () => {
+    const info = await getStorybookInfo();
+
+    expect(info.configDir).toBe('.rnstorybook');
+    expect(info.renderer).toBe(SupportedRenderer.REACT_NATIVE);
+  });
+
+  it('ignores a web directory with only settings', async () => {
+    vol.fromJSON({ '.storybook/settings.json': '{}' });
+
+    expect((await getStorybookInfo()).configDir).toBe('.rnstorybook');
+  });
+
+  it('prefers the web config when both are present', async () => {
+    vol.fromJSON({ '.storybook/main.js': '' });
+
+    expect((await getStorybookInfo()).configDir).toBe('.storybook');
+  });
+
+  it('respects an explicit config directory even when it is missing', async () => {
+    expect((await getStorybookInfo('.storybook')).configDir).toBe('.storybook');
+  });
+});
+
 describe.each([
   {
     framework: '@storybook/react-native',

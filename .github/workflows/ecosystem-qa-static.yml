@@ -52,7 +52,7 @@ concurrency:
 jobs:
   sweep:
     name: Static sweep
-    uses: $/.github/workflows/ecosystem-qa-sweep.yml
+    uses: ./.github/workflows/ecosystem-qa-sweep.yml
     # The most that a job of the sweep asks for; each job lowers it to its own.
     permissions:
       actions: write

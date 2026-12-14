@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 import type { HiddenProps } from '@storybook/component-meta-typescript';
 
-import { type Docgen, type PropInfo, UNPRINTABLE_DEFAULT } from '../svelte2tsx/generate-docgen.ts';
+import { type Docgen, type PropInfo, UNPRINTABLE_DEFAULT } from '../svelte2tsx/extract-docgen.ts';
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 

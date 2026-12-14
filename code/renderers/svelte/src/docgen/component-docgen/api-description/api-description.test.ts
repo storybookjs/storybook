@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Docgen, PropInfo } from '../svelte2tsx/generate-docgen.ts';
+import type { Docgen, PropInfo } from '../svelte2tsx/extract-docgen.ts';
 import { buildApiDescription } from './api-description.ts';
 
 const prop = (overrides: Pick<PropInfo, 'name' | 'typeText'> & Partial<PropInfo>): PropInfo => ({

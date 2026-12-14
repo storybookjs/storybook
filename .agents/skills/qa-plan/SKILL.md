@@ -68,7 +68,7 @@ Where this skill or `qa-plan-iterate` asks a person, it does this instead:
 
 - It makes no choice: a change that the sweep could test gets an entry, never a decision of the kind "A choice".
 - It writes only a new plan. The workflow refuses a line that `qa/plans` has a plan for, so it never changes a merged plan.
-- It does not stop when `qa/plans` is behind `next`: the smoke check of the plan PR says so, and the reviewer merges `next` into `qa/plans` first.
+- It does not stop when `qa/plans` is behind `next`: the smoke check of the plan PR says so once the reviewer closes and reopens the PR, which the job token opened without checks, and the reviewer merges `next` into `qa/plans` first.
 - It answers no review thread. The reviewer of the plan PR does, and only that person merges it.
 
 ## Step 1: Collect the window

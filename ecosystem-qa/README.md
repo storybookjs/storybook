@@ -496,7 +496,8 @@ This job installs the harness twice, with install scripts on, and an install scr
 The `push-pr` job holds the only token that can write, and installs nothing and runs no code of the repository.
 It checks out `qa/plans` without credentials and refuses the artifact `qa-plan-pr` unless it holds exactly `<line>.md`, `<line>.window.json`, and `check.txt`, each a regular file of at most 4 MiB.
 It commits the two plan files on the branch `qa-plan/<line>-<run id>`, pushes that branch, and opens the PR with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`.
-A re-run of a run that opened its PR already ends there.
+A re-run of the failed jobs of a run that opened its PR already ends there.
+Re-running all jobs of such a run writes the plan again with the agent, and only `push-pr` then finds the PR and ends.
 The job writes the commit message, the branch name, and the PR body: a link to the run and the output of `check` with its counts, in a fence longer than any run of backticks in it, and no text of the agent.
 It never pushes to `qa/plans` and never merges.
 The job token can open a PR only once a maintainer turns on "Allow GitHub Actions to create and approve pull requests" in the Actions settings of the repository.
@@ -508,8 +509,8 @@ ECOSYSTEM_QA_FAKE=1 node ecosystem-qa/write-plan.ts --fake --line 11.0 --out /tm
 node ecosystem-qa/plan-artifact.ts --line 11.0 /tmp/qa-plan
 ```
 
-The job token is the identity of the push and of the PR, so GitHub starts no workflow of the PR, the smoke check included, until a maintainer selects "Approve workflows to run" on it.
-The reviewer does that in the same review.
+The job token is the identity of the push and of the PR, and GitHub starts no workflow for an event of the job token, so the PR has no smoke check and no button to approve one.
+The reviewer closes the PR and reopens it, which starts its workflows as the reviewer's event.
 Then the review is the one of every plan PR: the smoke check passes, `qa/plans` is not behind `next`, and each entry, manual check, and reason of no QA holds.
 Read first what the agent says it was unsure about, at the end of the job log of the `write` job, which also shows each step the agent took and what the run cost.
 

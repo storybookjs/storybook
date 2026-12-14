@@ -28,7 +28,24 @@ Angular's compiler needs TypeScript 6, so install TypeScript 7 and TypeScript 6 
 
 </If>
 
-<If renderer={['vue', 'web-components', 'svelte']}>
+<If renderer="svelte">
+
+Svelte projects can use TypeScript 7.1 or newer as their `typescript` package. TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper, which `svelte-check` uses too. Install `@sveltejs/ts-content-mapper`, and add it to the `contentMappers` of each tsconfig that includes your components:
+
+```json title="tsconfig.json"
+{
+  "extends": "./.svelte-kit/tsconfig.json",
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}
+```
+
+Storybook reads a component through the tsconfig that includes it, or else through the tsconfig that includes its story. That tsconfig needs the content mapper. Without it, the docs of that component show an error that says what to add.
+
+If another tool in your project needs the compiler API of TypeScript 6, such as typescript-eslint or `svelte-preprocess`, install TypeScript 7 and TypeScript 6 side by side as described below. When the TypeScript 7 package is 7.1 or newer, set [`typescript.docgenSpecifier`](../../api/main-config/main-config-typescript.mdx#docgenspecifier) to `'@typescript/native'`, so Storybook reads your component types with it.
+
+</If>
+
+<If renderer={['vue', 'web-components']}>
 
 Storybook's docgen for your framework needs the compiler API of TypeScript 6. Other tools that import `typescript`, such as typescript-eslint, need it too.
 

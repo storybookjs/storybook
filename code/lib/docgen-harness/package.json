@@ -69,7 +69,7 @@
     "vue-component-meta": "^3.3.9",
     "vue-component-meta-next": "npm:vue-component-meta@3.3.8",
     "vue-docgen-api": "^4.75.1",
-    "vue-tsc": "latest",
+    "vue-tsc": "^3.3.9",
     "zod": "^3.25.76",
     "zone.js": "^0.16.2"
   },

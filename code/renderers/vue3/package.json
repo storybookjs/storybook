@@ -74,7 +74,7 @@
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
     "vue": "^3.2.47",
-    "vue-tsc": "latest"
+    "vue-tsc": "^3.3.9"
   },
   "peerDependencies": {
     "storybook": "workspace:^",

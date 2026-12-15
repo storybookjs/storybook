@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createStorybookMcpHandler } from './index.ts';
+import {
+  createStorybookMcpHandler,
+  getDocumentationToolMetadata,
+  getListAllDocumentationToolMetadata,
+  getStoryDocumentationToolMetadata,
+} from './index.ts';
 import type { StorybookContext } from './types.ts';
 import smallManifestFixture from '../fixtures/small-manifest.fixture.json' with { type: 'json' };
 import smallDocsManifestFixture from '../fixtures/small-docs-manifest.fixture.json' with { type: 'json' };
@@ -53,7 +58,7 @@ describe('createStorybookMcpHandler', () => {
       const request = new Request(url, init);
       return await handler(request, context);
     });
-    (global as any).fetch = fetchMock;
+    vi.stubGlobal('fetch', fetchMock);
 
     // Create client and transport
     transport = new StreamableHTTPClientTransport(new URL('http://localhost:3000/mcp'));
@@ -274,6 +279,27 @@ describe('createStorybookMcpHandler', () => {
       { id: 'local', title: 'Local' },
       { id: 'remote', title: 'Remote', url: 'https://example.com/storybook' },
     ];
+
+    it('marks the documentation tools as read-only across source configurations', async () => {
+      const context: StorybookContext = {};
+      const handler = await createStorybookMcpHandler();
+      await setupClient(handler, context);
+
+      for (const multiSource of [false, true]) {
+        context.sources = multiSource ? sources : undefined;
+        const { tools } = await client.listTools();
+        const metadata = [
+          getListAllDocumentationToolMetadata({ multiSource }),
+          getDocumentationToolMetadata({ multiSource }),
+          getStoryDocumentationToolMetadata({ multiSource }),
+        ];
+
+        for (const { name, annotations } of metadata) {
+          expect(annotations).toMatchObject({ readOnlyHint: true });
+          expect(tools.find((tool) => tool.name === name)?.annotations).toEqual(annotations);
+        }
+      }
+    });
 
     async function listedStorybookIdInputs() {
       const { tools } = await client.listTools();

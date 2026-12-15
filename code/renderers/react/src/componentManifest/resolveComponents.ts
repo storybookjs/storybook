@@ -17,7 +17,6 @@ import {
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
-  parseReferenceModule,
   resolveComponentImport,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
@@ -34,9 +33,10 @@ import {
   isDeclaredInStoryFile,
   moduleResolvers,
   readExportDocs,
+  typesResolverFor,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
-import { cachedReadTextFileSync } from './utils.ts';
+import { cachedParseReferenceModule, cachedReadTextFileSync } from './utils.ts';
 
 export type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
 
@@ -125,15 +125,15 @@ function openStoryFile({
   docgenEngine: DocgenEngine;
 }) {
   const resolver =
-    docgenEngine === 'react-component-meta' ? moduleResolvers.types : moduleResolvers.source;
+    docgenEngine === 'react-component-meta' ? typesResolverFor(storyPath) : moduleResolvers.source;
   // Following a component to its declaration and reading the docblock there parse the same
-  // modules, so they share one parse per call.
+  // modules, so they share one parse per call. The parses outlive the call, for other story files.
   const modules = new Map<string, ReferenceModule | undefined>();
   const reader: ExportReader = {
     resolver,
     readModule: (filePath) => {
       if (!modules.has(filePath)) {
-        modules.set(filePath, parseReferenceModule(filePath));
+        modules.set(filePath, cachedParseReferenceModule(filePath));
       }
       return modules.get(filePath);
     },

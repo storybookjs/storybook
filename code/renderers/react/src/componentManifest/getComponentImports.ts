@@ -11,11 +11,15 @@ import {
 } from 'storybook/internal/csf-tools';
 import {
   type ExportReader,
+  type ModuleResolver,
   createDocsModuleResolver,
   createModuleResolver,
+  findTsconfigPathForFile,
   followExport,
+  getTsconfigCustomConditions,
   isModuleNotFoundError,
   readDeclarationDocs,
+  resolveFileOrUndefined,
   supportedExtensions,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
@@ -34,7 +38,7 @@ import {
 import type { ReactDocgenConfig } from './reactDocgen/utils.ts';
 import { getImportTag, matchPath } from './resolveComponentPath.ts';
 import type { ComponentRef } from './types.ts';
-import { cachedResolveImport } from './utils.ts';
+import { cached, cachedResolveImport } from './utils.ts';
 
 /** `react-docgen-typescript` is an optional peer dependency of this package. */
 const isReactDocgenTypescriptResolvable = () => {
@@ -85,9 +89,33 @@ export const moduleResolvers = {
     mainFields: ['module', 'main'],
     tsconfig: 'auto',
   }),
-  // react-component-meta documents what TypeScript does: the declaration file of a package.
-  types: createDocsModuleResolver(),
 };
+
+// react-component-meta documents what TypeScript does: the declaration file of a package, or the
+// file that the `customConditions` of the story file's tsconfig pick in the package's exports, such
+// as the source of a workspace package. One resolver per set of conditions: a resolver caches its
+// module resolutions.
+const typesResolvers = new Map<string, ModuleResolver>();
+
+const findCustomConditions = cached(
+  (storyPath: string): string[] => {
+    const tsconfigPath = findTsconfigPathForFile(dirname(storyPath), storyPath);
+    return tsconfigPath ? getTsconfigCustomConditions(tsconfigPath) : [];
+  },
+  { name: 'findCustomConditions', key: (storyPath) => storyPath }
+);
+
+/** The resolver react-component-meta follows the imports of a story file with. */
+export function typesResolverFor(storyPath: string): ModuleResolver {
+  const conditions = findCustomConditions(storyPath);
+  const key = conditions.join('\0');
+  let resolver = typesResolvers.get(key);
+  if (!resolver) {
+    resolver = createDocsModuleResolver(conditions);
+    typesResolvers.set(key, resolver);
+  }
+  return resolver;
+}
 
 // The docs on the declaration of what the module at `filePath` exports as `exportName`, which it
 // can re-export from the module that declares it.
@@ -222,9 +250,20 @@ export const getComponents = async ({
         let isPackage = false;
         try {
           if (component.importId && storyFilePath) {
-            path = cachedResolveImport(matchPath(component.importId, dirname(storyFilePath)), {
-              basedir: dirname(storyFilePath),
-            });
+            // With customConditions, react-component-meta documents the file they pick, as
+            // TypeScript does, such as the source of a workspace package rather than its build.
+            path =
+              (docgenEngine === 'react-component-meta' &&
+              findCustomConditions(storyFilePath).length > 0
+                ? resolveFileOrUndefined(
+                    typesResolverFor(storyFilePath),
+                    storyFilePath,
+                    component.importId
+                  )
+                : undefined) ??
+              cachedResolveImport(matchPath(component.importId, dirname(storyFilePath)), {
+                basedir: dirname(storyFilePath),
+              });
           }
         } catch (e) {
           logger.debug(e);

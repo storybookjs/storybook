@@ -9,6 +9,7 @@ vi.mock('../paths.ts', { spy: true });
 import {
   findTsconfigPathForFile,
   findTsconfigPathForPath,
+  getTsconfigCustomConditions,
   getTsconfigPathsBaseDir,
 } from '../tsconfig.ts';
 import * as paths from '../paths.ts';
@@ -305,6 +306,43 @@ describe('getTsconfigPathsBaseDir', () => {
     expect(getTsconfigPathsBaseDir(join(dir, 'test-app/tsconfig.json'))).toBe(
       join(dir, 'test-app')
     );
+  });
+});
+
+describe('getTsconfigCustomConditions', () => {
+  it('reads the customConditions of a tsconfig', () => {
+    const dir = createTempProject({
+      'tsconfig.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual(['source']);
+  });
+
+  it('inherits customConditions through extends', () => {
+    const dir = createTempProject({
+      'tsconfig.base.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+      'app/tsconfig.json': JSON.stringify({ extends: '../tsconfig.base.json' }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'app/tsconfig.json'))).toEqual(['source']);
+  });
+
+  it('lets a leaf override the customConditions it extends', () => {
+    const dir = createTempProject({
+      'tsconfig.base.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+      'tsconfig.lib.json': JSON.stringify({
+        extends: './tsconfig.base.json',
+        compilerOptions: { customConditions: [] },
+      }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.lib.json'))).toEqual([]);
+  });
+
+  it('returns no conditions for a tsconfig without any', () => {
+    const dir = createTempProject({ 'tsconfig.json': JSON.stringify({ compilerOptions: {} }) });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual([]);
   });
 });
 

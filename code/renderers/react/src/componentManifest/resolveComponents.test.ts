@@ -412,6 +412,75 @@ describe('the docs of a component with react-component-meta', () => {
   });
 });
 
+describe('a workspace package that exports its source under a custom condition', () => {
+  // The package exports its source under `source` and its build under `types`, as a workspace
+  // package does for the apps that bundle it from source.
+  const resolve = (customConditions: string[]) => {
+    tempDir = createTempDir('resolve-components-conditions');
+    const files = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON({
+        compilerOptions: {
+          target: 'ES2020',
+          module: 'ESNext',
+          jsx: 'react-jsx',
+          strict: true,
+          esModuleInterop: true,
+          moduleResolution: 'bundler',
+          customConditions,
+        },
+      }),
+      'node_modules/@acme/ui/package.json': JSON.stringify({
+        name: '@acme/ui',
+        exports: {
+          '.': { source: './src/index.ts', types: './lib/index.d.ts', default: './lib/index.js' },
+        },
+      }),
+      'node_modules/@acme/ui/src/index.ts': `export * from './button';`,
+      'node_modules/@acme/ui/src/button.tsx': dedent`
+        import React from 'react';
+        /** A button, documented in the source. */
+        export const Button = (_props: { label: string }) => <button />;
+      `,
+      'node_modules/@acme/ui/lib/index.d.ts': `export * from './button';`,
+      'node_modules/@acme/ui/lib/button.d.ts': dedent`
+        /** A button, documented in the build. */
+        export declare const Button: (_props: { label: string }) => JSX.Element;
+      `,
+      'node_modules/@acme/ui/lib/index.js': `export * from './button.js';`,
+      'node_modules/@acme/ui/lib/button.js': `export const Button = () => null;`,
+      'Button.stories.tsx': dedent`
+        import { Button } from '@acme/ui';
+        export default { component: Button };
+        export const Primary = {};
+      `,
+    });
+    return {
+      files,
+      resolved: resolveStoryFileComponents({
+        storyPath: files['Button.stories.tsx'],
+        title: 'Button',
+        docgenEngine: 'react-component-meta',
+      }),
+    };
+  };
+
+  it('documents the source that the customConditions of the tsconfig pick, with react-component-meta', async () => {
+    const { files, resolved } = resolve(['source']);
+    const { component } = await resolved;
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/src/index.ts']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the source.');
+  });
+
+  it('documents the build without customConditions, with react-component-meta', async () => {
+    const { files, resolved } = resolve([]);
+    const { component } = await resolved;
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
+  });
+});
+
 describe('resolvePrimaryComponent', () => {
   beforeEach(() => {
     vi.mocked(getComponents).mockClear();

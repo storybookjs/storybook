@@ -16,6 +16,7 @@ import { fs as memfs, vol } from 'memfs';
 import {
   asyncCache,
   cached,
+  cachedParseReferenceModule,
   cachedReadTextFileSync,
   findTsconfigPath,
   groupBy,
@@ -240,6 +241,59 @@ describe('cachedReadTextFileSync', () => {
     memfs.utimesSync(file, future, future);
 
     expect(cachedReadTextFileSync(file)).toBe('after');
+  });
+});
+
+describe('cachedParseReferenceModule', () => {
+  beforeEach(() => {
+    vol.reset();
+    invalidateCache();
+    vi.mocked(readFileSync).mockImplementation(
+      memfs.readFileSync as unknown as typeof readFileSync
+    );
+    vi.mocked(statSync).mockImplementation(memfs.statSync as unknown as typeof statSync);
+  });
+
+  afterEach(() => {
+    vol.reset();
+  });
+
+  test('returns the same parse while the file is unchanged', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+
+    const first = cachedParseReferenceModule(file);
+
+    expect(first?.editor.toString()).toBe(`export * from './button';`);
+    expect(cachedParseReferenceModule(file)).toBe(first);
+  });
+
+  test('parses the file again when its mtime changes', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const first = cachedParseReferenceModule(file);
+
+    memfs.writeFileSync(file, `export * from './card';`);
+    const future = new Date(Date.now() + 1000);
+    memfs.utimesSync(file, future, future);
+
+    const second = cachedParseReferenceModule(file);
+    expect(second).not.toBe(first);
+    expect(second?.editor.toString()).toBe(`export * from './card';`);
+  });
+
+  test('parses the file again after invalidateCache', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const first = cachedParseReferenceModule(file);
+
+    invalidateCache();
+
+    expect(cachedParseReferenceModule(file)).not.toBe(first);
+  });
+
+  test('returns undefined for a file it cannot read', () => {
+    expect(cachedParseReferenceModule('/missing.ts')).toBeUndefined();
   });
 });
 

@@ -5,6 +5,7 @@ import {
   findTsconfigPath as findTsconfigPathCommon,
   resolveImport,
 } from 'storybook/internal/common';
+import { type ReferenceModule, parseReferenceModule } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
 import * as find from 'empathic/find';
@@ -59,6 +60,7 @@ let asyncMemoStore: WeakMap<object, Map<string, Promise<unknown>>> = new WeakMap
 // validation it would otherwise serve the source as it was the first time the file was read for the
 // whole server lifetime (stale snippets after editing or renaming a story).
 let textFileCache: Map<string, { mtimeMs: number; content: string }> = new Map();
+let moduleCache: Map<string, { mtimeMs: number; module: ReferenceModule | undefined }> = new Map();
 
 // Generic cache/memoization helper (synchronous only)
 // - Caches by a derived key from the function arguments (must be a string)
@@ -165,6 +167,7 @@ export const invalidateCache = () => {
   memoStore = new WeakMap();
   asyncMemoStore = new WeakMap();
   textFileCache = new Map();
+  moduleCache = new Map();
 };
 
 export const cachedReadFileSync = cached(readFileSync, { name: 'cachedReadFile' });
@@ -197,6 +200,29 @@ export const cachedReadTextFileSync = (filePath: string): string => {
     textFileCache.set(filePath, { mtimeMs, content });
   }
   return content;
+};
+
+/**
+ * Parses a module as `parseReferenceModule` does, caching by path and invalidating when the file's
+ * `mtimeMs` changes, as {@link cachedReadTextFileSync} does.
+ *
+ * Following a component to its declaration walks the barrels of its package. The story files of one
+ * library import the same barrels, so without the cache every story file parses them again.
+ */
+export const cachedParseReferenceModule = (filePath: string): ReferenceModule | undefined => {
+  let mtimeMs: number;
+  try {
+    mtimeMs = statSync(filePath).mtimeMs;
+  } catch {
+    return parseReferenceModule(filePath);
+  }
+  const entry = moduleCache.get(filePath);
+  if (entry && entry.mtimeMs === mtimeMs) {
+    return entry.module;
+  }
+  const module = parseReferenceModule(filePath);
+  moduleCache.set(filePath, { mtimeMs, module });
+  return module;
 };
 
 export const cachedFindUp = cached(find.up, { name: 'findUp' });

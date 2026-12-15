@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { realpathSync, writeFileSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+
+import { writeEvidence } from '../lib/evidence-file.ts';
 
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
 
@@ -50,18 +52,14 @@ const capMemory = (reportFile, nameFile) => {
     }
     report = `Memory limit of ${Math.round(limit / 2 ** 20)} MiB set on: ${names.join(', ') || 'no sandbox container'}`;
     if (nameFile && names.length === 1) {
-      writeFileSync(nameFile, `${names[0]}\n`);
+      writeEvidence(nameFile, `${names[0]}\n`, 'replace', console.log);
     }
   } catch (error) {
     report = `The sandbox memory was not limited: ${error instanceof Error ? error.message : error}`;
   }
   console.log(report);
   if (reportFile) {
-    try {
-      writeFileSync(reportFile, `${report}\n`);
-    } catch {
-      // A report that cannot be written must not end the run either.
-    }
+    writeEvidence(reportFile, `${report}\n`, 'replace', console.log);
   }
 };
 

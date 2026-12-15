@@ -13,6 +13,21 @@ import type { ImportEdge } from '../parser-registry/types.ts';
 
 const DEFAULT_EXTENSIONS = ['.tsx', '.ts', '.d.ts', '.jsx', '.js', '.mjs', '.cjs', '.json'];
 
+/**
+ * TypeScript's ESM style imports `.ts` sources with a `.js` specifier. Like Vite, fall back to the
+ * TypeScript source when the JavaScript file does not exist.
+ *
+ * The JavaScript file comes first on purpose: when both exist, it is the file that gets loaded, so
+ * the graph follows it. `typescriptExtensionAlias` in `common/utils/resolve-meta-component.ts` tries
+ * TypeScript first because docgen wants the source, so the two tables differ on purpose.
+ */
+const EXTENSION_ALIAS = {
+  '.js': ['.js', '.ts', '.tsx'],
+  '.jsx': ['.jsx', '.tsx'],
+  '.mjs': ['.mjs', '.mts'],
+  '.cjs': ['.cjs', '.cts'],
+} satisfies NapiResolveOptions['extensionAlias'];
+
 const isFile = (filePath: string): boolean =>
   statSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -134,6 +149,7 @@ export class ChangeDetectionResolverFactory {
       alias,
       conditionNames,
       extensions: DEFAULT_EXTENSIONS,
+      extensionAlias: EXTENSION_ALIAS,
     };
     const cache = new OxcResolverFactory(options);
     const resolversFor = (conditions: string[]): Resolvers => ({

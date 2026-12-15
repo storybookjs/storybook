@@ -1696,6 +1696,7 @@ Calling `setProjectAnnotations` outside a Vitest setup file is unaffected. Porta
 
 - `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled`. It needs both options.
 - `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally.
+- Saving screenshots with `page.screenshot()`, writing images with `toMatchScreenshot()`, and saving traces with `browser.trace` require only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
 
 If your stories need these operations, for example to emulate a time zone through the Chrome DevTools Protocol, turn them on in your Storybook test project:
 

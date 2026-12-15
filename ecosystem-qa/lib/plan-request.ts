@@ -3,6 +3,8 @@ import { SEMVER, versionLine } from './cycle.ts';
 const NUMBER = '(?:0|[1-9]\\d{0,3})';
 const LINE = new RegExp(`^${NUMBER}\\.${NUMBER}$`);
 const RELEASE = new RegExp(`^(${NUMBER}\\.${NUMBER})\\.(${NUMBER})$`);
+// A version whose numbers RELEASE can read, so that the kind of the plan follows from it.
+const CANONICAL = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-|$)`);
 
 // What a run of the plan workflow writes. `name` is the stem of the plan files: the line for a plan
 // of a line, the version for a patch.
@@ -60,6 +62,9 @@ export const planRequest = ({ line, version = '', from = '' }: Inputs): PlanRequ
     }
     if (lineOfVersion !== line) {
       return `version ${JSON.stringify(version)} is on the line ${lineOfVersion}, not on the line ${line}.`;
+    }
+    if (!CANONICAL.test(version)) {
+      return `version ${JSON.stringify(version)} is not a Storybook version such as 11.1.0-beta.2.`;
     }
   }
   const patch = Number(RELEASE.exec(version)?.[2] ?? 0);

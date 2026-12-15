@@ -78,7 +78,7 @@ describe('planRequest', () => {
     expect(planRequest({ line })).toMatch(/is not a release line such as 11\.1/);
   });
 
-  it.each(['latest', '11.1', '11.1.0-beta.2; echo x', '11.1.0-beta..2', '11.1.0\n'])(
+  it.each(['latest', '11.1', '11.1.0-beta.2; echo x', '11.1.0-beta..2', '11.1.0\n', '11.1.02'])(
     'refuses the version %j',
     (version) => {
       expect(planRequest({ line: '11.1', version })).toMatch(/is not a Storybook version/);

@@ -504,10 +504,15 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
 
   it('still documents a component after the only story that imported it stops importing it', () => {
     const button = write('src/Button.vue', buttonFrom('./types'));
+    // Keep freshness checks from adding the initial component as a program root.
+    const earlier = new Date(Date.now() - 10_000);
+    utimesSync(button, earlier, earlier);
     start();
     expect(propNames(button)).toEqual(['label']);
 
     const stories = write('src/Button.stories.ts', `export default { title: 'Button' };\n`);
+    const later = new Date(Date.now() + 10_000);
+    utimesSync(stories, later, later);
     manager!.onFilesChanged([{ filePath: stories, type: 'changed' }]);
 
     expect(manager!.getProjectForFile(button).hasSourceFile(button)).toBe(false);

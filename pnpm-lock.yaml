@@ -783,9 +783,6 @@ importers:
       magic-string:
         specifier: ^1.1.0
         version: 1.4.5
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       storybook:
         specifier: workspace:^
         version: link:../../core
@@ -795,6 +792,9 @@ importers:
       terser-webpack-plugin:
         specifier: ^5.3.17
         version: 5.6.1(@swc/core@1.15.46(@swc/helpers@0.5.17))(lightningcss@1.33.0)(postcss@8.5.23)(webpack@5.105.2(@swc/core@1.15.46(@swc/helpers@0.5.17))(lightningcss@1.33.0)(postcss@8.5.23))
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
       webpack:
         specifier: ^5.101.0
         version: 5.105.2(@swc/core@1.15.46(@swc/helpers@0.5.17))(lightningcss@1.33.0)(postcss@8.5.23)
@@ -986,9 +986,6 @@ importers:
       '@types/react-syntax-highlighter':
         specifier: 11.0.5
         version: 11.0.5
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       '@types/ws':
         specifier: ^8
         version: 8.18.1
@@ -1241,9 +1238,6 @@ importers:
       rolldown:
         specifier: ^1.1.4
         version: 1.1.5
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       sirv:
         specifier: ^2.0.4
         version: 2.0.4
@@ -1304,6 +1298,9 @@ importers:
       valibot:
         specifier: ^1.4.0
         version: 1.4.0(typescript@6.0.3)
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@22.19.15)(jiti@2.7.0)(less@4.4.2)(lightningcss@1.33.0)(sass-embedded@1.107.0)(sass@1.107.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)
@@ -1638,9 +1635,6 @@ importers:
       '@types/react-dom':
         specifier: ^18.0.0 || ^19.0.0
         version: 18.3.7(@types/react@18.3.27)
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       babel-loader:
         specifier: ^9.1.3
         version: 9.1.3(@babel/core@7.29.7)(webpack@5.105.2(@swc/core@1.15.46(@swc/helpers@0.5.17))(lightningcss@1.33.0)(postcss@8.5.23))
@@ -1689,9 +1683,6 @@ importers:
       sass-loader:
         specifier: ^16.0.5
         version: 16.0.7(sass-embedded@1.107.0)(sass@1.107.0)(webpack@5.105.2(@swc/core@1.15.46(@swc/helpers@0.5.17))(lightningcss@1.33.0)(postcss@8.5.23))
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       storybook:
         specifier: workspace:^
         version: link:../../core
@@ -1713,6 +1704,9 @@ importers:
       util:
         specifier: ^0.12.5
         version: 0.12.5
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
     devDependencies:
       '@babel/types':
         specifier: ^7.28.4
@@ -1793,9 +1787,6 @@ importers:
       '@types/node':
         specifier: ^22.19.1
         version: 22.19.15
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       lilconfig:
         specifier: ^3.0.0
         version: 3.1.3
@@ -1808,12 +1799,12 @@ importers:
       react-dom:
         specifier: ^18.2.0
         version: 18.3.1(react@18.3.1)
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
 
   code/frameworks/preact-vite:
     dependencies:
@@ -2255,9 +2246,6 @@ importers:
       '@types/prompts':
         specifier: ^2.0.9
         version: 2.4.9
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       ansi-regex:
         specifier: ^6.0.1
         version: 6.2.2
@@ -2297,9 +2285,6 @@ importers:
       prettier:
         specifier: ^3.7.1
         version: 3.8.1
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       slash:
         specifier: ^5.0.0
         version: 5.1.0
@@ -2321,6 +2306,9 @@ importers:
       valibot:
         specifier: ^1.4.0
         version: 1.4.0(typescript@6.0.3)
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
 
   code/lib/codex-plugin:
     devDependencies:
@@ -2372,9 +2360,6 @@ importers:
       '@types/prompts':
         specifier: ^2.0.9
         version: 2.4.9
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       commander:
         specifier: ^14.0.2
         version: 14.0.3
@@ -2393,9 +2378,6 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       tiny-invariant:
         specifier: ^1.3.1
         version: 1.3.3
@@ -2405,6 +2387,9 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
 
   code/lib/docgen-harness:
     devDependencies:
@@ -2641,15 +2626,15 @@ importers:
       probe-image-size:
         specifier: ^7.3.0
         version: 7.3.0
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       storybook:
         specifier: workspace:^
         version: link:../../core
       ts-dedent:
         specifier: ^2.2.0
         version: 2.2.0
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
     devDependencies:
       '@types/node':
         specifier: ^22.19.1
@@ -2660,9 +2645,6 @@ importers:
       '@types/react':
         specifier: ^18.0.0
         version: 18.3.27
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       memfs:
         specifier: ^4.11.1
         version: 4.72.1
@@ -3191,9 +3173,6 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.0
         version: 18.3.7(@types/react@18.3.27)
-      '@types/semver':
-        specifier: ^7.7.1
-        version: 7.7.1
       '@types/serve-static':
         specifier: ^1.15.7
         version: 1.15.10
@@ -3380,9 +3359,6 @@ importers:
       rolldown-plugin-dts:
         specifier: ^0.26.0
         version: 0.26.0(oxc-resolver@11.24.2)(rolldown@1.1.5)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))
-      semver:
-        specifier: ^7.7.3
-        version: 7.8.6
       serve-static:
         specifier: ^1.15.0
         version: 1.16.3
@@ -3431,6 +3407,9 @@ importers:
       verdaccio-auth-memory:
         specifier: 14.0.0-next-9.47
         version: 14.0.0-next-9.47
+      verkit:
+        specifier: ^0.5.0
+        version: 0.5.0
       vite:
         specifier: ^7.3.8
         version: 7.3.8(@types/node@22.19.15)(jiti@2.7.0)(less@4.4.2)(lightningcss@1.33.0)(sass-embedded@1.107.0)(sass@1.107.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)
@@ -10862,6 +10841,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -11884,6 +11864,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@5.0.15:
     resolution: {integrity: sha512-c9IPMazfRITpmAAKi22dK1VKxGDX9ehhqfABDriL/lzO92xcUKEJPQHrVA/2YHSNFB4iFlykVmWvwo48nr3OxA==}
@@ -16762,6 +16743,10 @@ packages:
 
   verkit@0.3.2:
     resolution: {integrity: sha512-zj/ob3UsvJGN0whEAKFp53REA5X66hvffVqoCtVQAakJKnKlH+/PcOfMoFwIG/o4rElqLv/ycAFlx8ZlXUorCg==}
+    engines: {node: '>=18.12.0'}
+
+  verkit@0.5.0:
+    resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
 
   verror@1.10.0:
@@ -32541,6 +32526,8 @@ snapshots:
       - typanion
 
   verkit@0.3.2: {}
+
+  verkit@0.5.0: {}
 
   verror@1.10.0:
     dependencies:

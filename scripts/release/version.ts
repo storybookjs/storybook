@@ -6,7 +6,7 @@ import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
 import picocolors from 'picocolors';
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { z } from 'zod';
 
 import { esMain } from '../utils/esmain.ts';
@@ -44,7 +44,7 @@ const optionsSchema = z
     exact: z
       .string()
       .optional()
-      .refine((version) => (version ? semver.valid(version) !== null : true), {
+      .refine((version) => (version ? verkit.isValid(version) : true), {
         message: '--exact version has to be a valid semver string',
       }),
     deferred: z.boolean().optional(),
@@ -89,12 +89,12 @@ const optionsSchema = z
 
 type BaseOptions = { verbose: boolean };
 type BumpOptions = BaseOptions & {
-  releaseType: semver.ReleaseType;
+  releaseType: verkit.IncrementType;
   preId?: string;
   deferred?: boolean;
 };
 type ExactOptions = BaseOptions & {
-  exact: semver.ReleaseType;
+  exact: verkit.IncrementType;
   deferred?: boolean;
 };
 type ApplyOptions = BaseOptions & {
@@ -270,7 +270,7 @@ export const run = async (options: unknown) => {
       console.log(`🆔 Version prerelease identifier selected: ${picocolors.yellow(preId)}`);
     }
 
-    const incrementedVersion = semver.inc(currentVersion, releaseType, undefined, preId);
+    const incrementedVersion = verkit.increment(currentVersion, releaseType, { identifier: preId });
     if (incrementedVersion === null) {
       throw new Error(
         `Could not bump version ${currentVersion} with release type ${releaseType}${preId ? ` and prerelease identifier ${preId}` : ''}`

@@ -13,7 +13,7 @@ import { logger, prompt } from 'storybook/internal/node-logger';
 import { TypeScriptWithoutCompilerApiError } from 'storybook/internal/server-errors';
 import { type SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
-import { coerce } from 'semver';
+import { normalize, coerce } from 'verkit';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
 import type { CommandOptions } from '../generators/types.ts';
@@ -114,7 +114,9 @@ export class TypeScriptDependencyCommand {
   }
 
   private async getTypeScriptVersion(packageManager: JsPackageManager) {
-    return coerce(await packageManager.getDeclaredVersionSpecifier('typescript'))?.version;
+    const specifier = await packageManager.getDeclaredVersionSpecifier('typescript');
+    const version = specifier ? coerce(specifier) : null;
+    return version ? (normalize(version) ?? undefined) : undefined;
   }
 
   private async warnTypeScriptWithoutCompilerApi(

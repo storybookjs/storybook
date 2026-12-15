@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-import { satisfies } from 'semver';
+import { satisfies } from 'verkit';
 import { describe, expect, it } from 'vitest';
 
 import corePkgJson from '../../code/core/package.json';

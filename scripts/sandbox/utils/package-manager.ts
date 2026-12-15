@@ -1,7 +1,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 
 import { join } from 'pathe';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import { packageManager as monorepoPackageManager } from '../../../package.json';
 import { BEFORE_SANDBOX_NPM_MIN_VERSION } from '../../utils/constants.ts';
@@ -26,7 +26,7 @@ const AGE_GATE = `${BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS}-day age gate`;
 export async function ensureNpmSupportsMinReleaseAge() {
   const { stdout } = await runCommand('npm --version', { cwd: process.cwd() });
   const version = String(stdout).trim();
-  if (!semver.gte(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
+  if (!verkit.isGreaterThanOrEqual(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
     throw new Error(
       `Sandbox generation requires npm >= ${BEFORE_SANDBOX_NPM_MIN_VERSION} so NPM_CONFIG_MIN_RELEASE_AGE and min-release-age-exclude are honored (found ${version}). Upgrade with: npm install -g npm@${BEFORE_SANDBOX_NPM_MIN_VERSION}`
     );
@@ -168,14 +168,14 @@ export function parsePnpmErrorRecords(output: string): PnpmErrorRecord[] {
 
 // The whole major of the range's lowest version.
 function widenedRange(name: string, range: string): string {
-  const floor = semver.validRange(range) ? semver.minVersion(range) : null;
+  const floor = verkit.isValidRange(range) ? verkit.findMinimumForRange(range) : null;
   if (!floor) {
     throw new Error(
       `${name}@${range} is quarantined by the ${AGE_GATE}, and its range names no version to widen from. Add ${name} to the template's minAgeGateExemptions.`
     );
   }
 
-  if (semver.prerelease(floor)) {
+  if (verkit.isPrerelease(floor)) {
     throw new Error(
       `${name}@${range} is quarantined by the ${AGE_GATE}, and widening a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
     );

@@ -68,6 +68,22 @@ function focusInInput(event: Event) {
   );
 }
 
+/** Whether the story used the Escape press itself, for example to close a dialog. */
+function escapeUsedByStory(event: KeyboardEvent) {
+  if (event.key !== 'Escape') {
+    return false;
+  }
+  // Overlays of libraries such as Radix UI prevent the default action when Escape closes them.
+  if (event.defaultPrevented) {
+    return true;
+  }
+  // The browser closes a modal dialog on Escape.
+  const path = event.composedPath ? event.composedPath() : [event.target];
+  return path.some(
+    (node) => (node as Element).tagName === 'DIALOG' && (node as Element).matches(':modal')
+  );
+}
+
 type PossibleRender<TRenderer extends Renderer> =
   | StoryRender<TRenderer>
   | CsfDocsRender<TRenderer>
@@ -272,6 +288,11 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     // For all other keys, we only forward them to the manager when focus is not in an input.
     if (!isLandmarkNavigation && focusInInput(event)) {
+      return;
+    }
+
+    // The manager exits fullscreen on Escape, so a press the story used is not forwarded.
+    if (escapeUsedByStory(event)) {
       return;
     }
 

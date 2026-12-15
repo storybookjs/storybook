@@ -4212,6 +4212,42 @@ describe('PreviewWeb', () => {
       );
     });
 
+    it('does not emit PREVIEW_KEYDOWN for an Escape whose default the story prevented', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        key: 'Escape',
+        defaultPrevented: true,
+        composedPath: vi
+          .fn()
+          .mockReturnValue([{ tagName: 'div', getAttribute: vi.fn().mockReturnValue(null) }]),
+      } as any);
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        PREVIEW_KEYDOWN,
+        expect.objectContaining({})
+      );
+    });
+
+    it('does not emit PREVIEW_KEYDOWN for an Escape pressed in a modal dialog', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        key: 'Escape',
+        composedPath: vi.fn().mockReturnValue([
+          { tagName: 'BUTTON', getAttribute: vi.fn().mockReturnValue(null) },
+          { tagName: 'DIALOG', matches: (selector: string) => selector === ':modal' },
+        ]),
+      } as any);
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        PREVIEW_KEYDOWN,
+        expect.objectContaining({})
+      );
+    });
+
     it('does not emit PREVIEW_KEYDOWN during story play functions', async () => {
       location.search = '?id=component-one--a';
 

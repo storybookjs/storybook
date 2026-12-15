@@ -5,7 +5,11 @@ import svelte2tsx, { internalHelpers } from 'svelte2tsx';
 import { VERSION } from 'svelte/compiler';
 import ts from 'typescript';
 
-import { type HiddenProps, hideBulkProps } from '@storybook/component-meta-typescript';
+import {
+  type HiddenProps,
+  createCompilerDocgenTypeScript,
+  hideBulkProps,
+} from '@storybook/component-meta-typescript';
 
 export type Docgen = {
   name?: string;
@@ -588,7 +592,7 @@ export function extractDocgen(
         const bindable = bindableNames(renderFunction);
         const bulk = options.server
           ? hideBulkProps(
-              ts,
+              createCompilerDocgenTypeScript(ts),
               checker,
               props.filter((prop) => !bindable.has(prop.getName())),
               propsType

@@ -910,6 +910,8 @@ describe('prop extraction', () => {
     const members = (prefix: string, count: number) =>
       Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
 
+    const hugeKeys = Array.from({ length: 10 }, (_, index) => `'huge${index}'`).join(' | ');
+
     it.each([
       ['nothing when no props are hidden', 'Small', []],
       ['the type the component takes', 'Large', ['index: Large 32']],
@@ -926,6 +928,11 @@ describe('prop extraction', () => {
       ['the file of each type', 'Other & Large', ['other: Other 31', 'index: Large 32']],
       // Ant Design's \`ModalProps\` redeclares props of the \`Omit<DialogProps, ...>\` it extends.
       ['a type that redeclares props of its mapped base', 'Redeclared', ['index: Redeclared 32']],
+      [
+        'the declaring type when TypeScript prints a type too long to read',
+        `Omit<Huge, ${hugeKeys}>`,
+        ['index: Huge 50'],
+      ],
     ])('records of hidden props %s', async (_, propsType, expected) => {
       const entry = await extractFromStory(
         {
@@ -933,13 +940,14 @@ describe('prop extraction', () => {
             export interface Tiny { ${members('tiny', 2)} }
             export interface Small { ${members('small', 2)} }
             export interface Large { ${members('large', 32)} }
+            export interface Huge { ${members('huge', 60)} }
             interface Dialog { large0?: string; large1?: string; extra?: string }
             export interface Redeclared extends Omit<Dialog, 'extra'> { ${members('large', 32)} }
             export type { Other } from './other';
           `,
           'node_modules/hidden-library/other.d.ts': `export interface Other { ${members('other', 31)} }`,
           'hidden/Component.tsx': dedent`
-            import type { Large, Other, Redeclared, Small, Tiny } from 'hidden-library';
+            import type { Huge, Large, Other, Redeclared, Small, Tiny } from 'hidden-library';
             export const Component = (props: ${propsType} & { own?: string }) => <div />;
           `,
           'hidden/Component.stories.tsx': dedent`
@@ -1019,8 +1027,6 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
     });
 
-    const longOmit = `Omit<Huge, ${Array.from({ length: 10 }, (_, index) => `'huge${index}'`).join(' | ')}>`;
-
     it.each([
       ['an interface', 'interface Props extends Large { own?: string }', ['index: Large 32']],
       [
@@ -1034,9 +1040,14 @@ describe('prop extraction', () => {
         ['index: Large 32'],
       ],
       [
-        'the declaring type when what is written is too long to read',
-        `type Props = ${longOmit} & { own?: string };`,
-        ['index: Huge 50'],
+        'a long alias, on one line and without its comments',
+        `type Props = Omit<\n  Huge, // The base.\n  ${hugeKeys}\n> & { own?: string };`,
+        [`index: Omit<Huge, ${hugeKeys}> 50`],
+      ],
+      [
+        'a local alias, as what it stands for',
+        "type Native = Omit<Large, 'large0'>;\ninterface Props extends Native { own?: string }",
+        ["index: Omit<Large, 'large0'> 31"],
       ],
     ])('names the library types of %s', async (_, declaration, expected) => {
       const entry = await extractFromStory(

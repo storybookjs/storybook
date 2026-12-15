@@ -18,6 +18,7 @@ type TypeScript = NodeGuards &
     | 'isParenthesizedTypeNode'
     | 'isTypeLiteralNode'
     | 'isUnionTypeNode'
+    | 'printNode'
   >;
 type Checker = Pick<
   DocgenTypeChecker,
@@ -93,8 +94,9 @@ function pickedProps(typescript: TypeScript, checker: Checker, type: ts.Type): s
     : [];
 }
 
-// A longer type, such as the `Omit` with dozens of keys that a library computes, says little.
-const MAX_PARENT_LENGTH = 80;
+// TypeScript prints a type nobody named in full. Longer than this, such as the `Omit` with dozens
+// of keys that a library computes, it says little.
+const MAX_PRINTED_LENGTH = 80;
 
 type Parent = { type: ts.Type; name: string };
 
@@ -117,25 +119,36 @@ function writtenParents(
     return [];
   }
   seen.add(type);
+  // On one line and without comments, however the declaration is formatted.
+  const written = (node: ts.TypeNode) =>
+    typescript.printNode(node, (child, visitChildren) => visitChildren(child)).replace(/\s+/g, ' ');
   // A library type is a parent, and a type of the project is looked into in turn.
-  const parentsOf = (parent: ts.Type, name: string) => {
+  const parentsOf = (parent: ts.Type, name: string | undefined) => {
     const alias = parent.aliasSymbol?.getDeclarations()?.[0];
+    const local = alias && !isLibraryFile(alias.getSourceFile().fileName) ? alias : undefined;
     // `type Props = Omit<HTMLLabelAttributes, 'id'>` gives the library's `Omit` the local alias.
-    const symbol =
-      alias && !isLibraryFile(alias.getSourceFile().fileName)
-        ? parent.getSymbol()
-        : (parent.aliasSymbol ?? parent.getSymbol());
+    const symbol = local ? parent.getSymbol() : (parent.aliasSymbol ?? parent.getSymbol());
     const declaration = symbol?.getDeclarations()?.[0];
     if (!declaration || !isLibraryFile(declaration.getSourceFile().fileName)) {
       return writtenParents(typescript, checker, parent, seen);
     }
+    // The name of a local alias means nothing outside the component, so print what it stands for.
+    const definition =
+      local && typescript.isTypeAliasDeclaration(local) && !local.typeParameters?.length
+        ? written(local.type)
+        : name;
     // `{ ref?: Ref<Element> }` has no name to extend.
-    return typescript.isTypeLiteralNode(declaration) ? [] : [{ type: parent, name }];
+    return !definition || typescript.isTypeLiteralNode(declaration)
+      ? []
+      : [{ type: parent, name: definition }];
   };
 
   // `(props: ModalProps & { own?: string })` has no declaration to read.
   if (!type.aliasSymbol && (type.isUnion() || type.isIntersection())) {
-    return type.types.flatMap((member) => parentsOf(member, checker.typeToString(member)));
+    return type.types.flatMap((member) => {
+      const printed = checker.typeToString(member);
+      return parentsOf(member, printed.length > MAX_PRINTED_LENGTH ? undefined : printed);
+    });
   }
   const declarations = (type.aliasSymbol ?? type.getSymbol())?.getDeclarations() ?? [];
   const nodes = declarations.flatMap((declaration): ts.TypeNode[] => {
@@ -147,9 +160,7 @@ function writtenParents(
       ? memberNodes(typescript, declaration.type)
       : [];
   });
-  return nodes.flatMap((node) =>
-    parentsOf(checker.getTypeAtLocation(node), node.getText().replace(/\s+/g, ' '))
-  );
+  return nodes.flatMap((node) => parentsOf(checker.getTypeAtLocation(node), written(node)));
 }
 
 function propNames(type: ts.Type): string[] {
@@ -221,7 +232,7 @@ export function hideBulkProps(
     ? writtenParents(typescript, checker, propsType)
     : []) {
     const claimed = [...new Set(propNames(type))].flatMap((prop) => unclaimed.get(prop) ?? []);
-    if (claimed.length === 0 || name.length > MAX_PARENT_LENGTH) {
+    if (claimed.length === 0) {
       continue;
     }
     claimed.forEach((prop) => unclaimed.delete(prop.name));

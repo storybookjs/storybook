@@ -55,6 +55,7 @@ export const sandbox = async ({
   const isOutdated = lt(currentVersion, isPrerelease ? nextVersion : latestVersion);
 
   const downloadType = !isOutdated && init ? 'after-storybook' : 'before-storybook';
+  const runsInit = downloadType === 'before-storybook' && init;
   const branch = isPrerelease ? 'next' : 'main';
 
   const messages = {
@@ -75,7 +76,7 @@ export const sandbox = async ({
   logger.logBox(
     [messages.welcome]
       .concat(isOutdated && !isPrerelease ? [messages.notLatest] : [])
-      .concat(init && (isOutdated || isPrerelease) ? [messages.longInitTime] : [])
+      .concat(runsInit ? [messages.longInitTime] : [])
       .concat(isPrerelease ? [messages.prerelease] : [])
       .join('\n'),
     {
@@ -219,7 +220,7 @@ export const sandbox = async ({
       // this is to ensure we DO get the latest version of the template (output of the generator), but we initialize using the version of storybook that the CLI is.
       // we warned the user about the fact they are running an old version of storybook
       // we warned the user the sandbox step would take longer
-      if (downloadType === 'before-storybook' && init) {
+      if (runsInit) {
         const before = process.cwd();
         process.chdir(templateDestination);
         // we run doInitiate, instead of initiate, to avoid sending this init event to telemetry, because it's not a real world project

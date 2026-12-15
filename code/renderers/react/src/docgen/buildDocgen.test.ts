@@ -112,6 +112,83 @@ describe('buildDocgenPayload', () => {
     }
   );
 
+  it.each([
+    ['CSF 3', 'export default config; export const Primary = {};'],
+    ['CSF 4', 'const meta = preview.meta(config); export const Primary = meta.story({});'],
+  ])('infers inherited props listed in %s meta argTypes', { timeout: 30_000 }, async (_, story) => {
+    tempDir = createTempDir('docgen-build');
+    const files = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'Input.tsx': dedent`
+        import type { InputHTMLAttributes } from 'react';
+        export const Input = (props: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) =>
+          <input {...props} />;
+      `,
+      'argTypes.ts':
+        'export const argTypes = { value: {}, onChange: {}, disabled: {}, custom: {} };',
+      'Input.stories.tsx': dedent`
+        import preview from '#.storybook/preview';
+        import { argTypes } from './argTypes';
+        import { Input } from './Input';
+        const config = { component: Input, argTypes };
+        ${story}
+      `,
+    });
+
+    componentMetaManager = new ComponentMetaManager(typescript);
+    const payload = await buildDocgenPayload(
+      { entry: makeStoryIndexEntry(files['Input.stories.tsx'], 'Input') },
+      { componentMetaManager, resolvePath: (path) => path }
+    );
+
+    const props = (payload?.reactComponentMeta as ComponentDoc | undefined)?.props;
+    expect(props).toMatchObject({
+      value: { type: { name: expect.stringContaining('string') } },
+      onChange: { type: { name: expect.stringContaining('HTMLInputElement') } },
+      disabled: { type: { name: 'boolean' } },
+    });
+    expect(Object.keys(props ?? {}).sort()).toEqual(['disabled', 'invalid', 'onChange', 'value']);
+    expect(payload?.argTypes?.disabled?.type).toMatchObject({ name: 'boolean' });
+  });
+
+  it.each([
+    ['without a local binding', '', 'baseMeta'],
+    ['with a same-named local binding', 'const inherited = { disabled: {} };', 'baseMeta'],
+    ['with a local alias', 'const shared = baseMeta;', 'shared'],
+  ])('infers props from shared meta %s', { timeout: 30_000 }, async (_, local, meta) => {
+    tempDir = createTempDir('docgen-build');
+    const files = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'Input.tsx': dedent`
+        import type { InputHTMLAttributes } from 'react';
+        export const Input = (props: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) =>
+          <input {...props} />;
+      `,
+      'base.ts': dedent`
+        import { Input } from './Input';
+        const inherited = { value: {} };
+        export const baseMeta = { component: Input, argTypes: inherited };
+      `,
+      'Input.stories.tsx': dedent`
+        import { baseMeta } from './base';
+        import { Input } from './Input';
+        ${local}
+        export default { ...${meta}, component: Input };
+        export const Primary = {};
+      `,
+    });
+
+    componentMetaManager = new ComponentMetaManager(typescript);
+    const payload = await buildDocgenPayload(
+      { entry: makeStoryIndexEntry(files['Input.stories.tsx'], 'Input') },
+      { componentMetaManager, resolvePath: (path) => path }
+    );
+
+    const props = (payload?.reactComponentMeta as ComponentDoc | undefined)?.props;
+    expect(Object.keys(props ?? {}).sort()).toEqual(['invalid', 'value']);
+    expect(props?.value.type.name).toContain('string');
+  });
+
   it('keeps string defaults quoted once in argTypes', { timeout: 30_000 }, async () => {
     tempDir = createTempDir('docgen-build');
 

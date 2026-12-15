@@ -19,6 +19,7 @@ import {
   loadCsf,
   parseReferenceModule,
   resolveComponentImport,
+  resolveMetaArgTypeNames,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 
@@ -211,6 +212,10 @@ function openStoryFile({
     resolveName,
     readDocs,
     readImportDocs,
+    resolveModule: (fromFile: string, specifier: string) => {
+      const filePath = resolveFileOrUndefined(moduleResolvers.source, fromFile, specifier);
+      return filePath ? reader.readModule?.(filePath) : undefined;
+    },
   };
 }
 
@@ -247,6 +252,13 @@ async function resolveComponents(
   }));
 
   if (docgenEngine === 'react-component-meta') {
+    if (component) {
+      component.explicitArgTypeNames = resolveMetaArgTypeNames(csf, {
+        filePath: storyPath,
+        resolveModule: file.resolveModule,
+      });
+    }
+
     for (const ref of new Set([component, ...subcomponents.map((sub) => sub.component)])) {
       if (!ref) {
         continue;

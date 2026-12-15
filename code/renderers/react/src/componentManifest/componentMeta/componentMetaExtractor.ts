@@ -1699,6 +1699,9 @@ export function serializeComponentDoc(
   }
   allProperties = orderByDeclaration(allProperties);
   const excluded = getBulkSourceExclusions(typescript, checker, allProperties);
+  for (const name of componentRef.explicitArgTypeNames ?? []) {
+    excluded.delete(name);
+  }
 
   // Defaults live on the implementation, not on `export const Button = Inner` re-bindings.
   const implementation = followVariableReferences(typescript, checker, resolved);

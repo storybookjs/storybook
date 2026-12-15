@@ -155,7 +155,7 @@ Most of the time, you will use `fn` as an `arg` value when writing your story, t
 
 You can execute code before rendering by using the `mount` function in the `play` method.
 
-Here's an example of using the [`mockdate`](https://github.com/boblauer/MockDate) package to mock the [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date), a useful way to make your story render in a consistent state.
+Here's an example of mocking the [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) before rendering so your story renders in a consistent state.
 
 <CodeSnippets path="mount-basic.md" />
 
@@ -200,11 +200,11 @@ You can execute code before the component is rendered by defining an asynchronou
 
 Sometimes you might need to run the same code before each story in a file. For instance, you might need to set up the initial state of the component or modules. You can do this by adding an asynchronous `beforeEach` function to the component meta.
 
-You can return a cleanup function from the `beforeEach` function, which will run **after** each story, when the story is remounted or navigated away from.
+You can return a cleanup function from the `beforeEach` function, which runs when Storybook tears down the story before rendering another story.
 
 <Callout variant="info">
 
-Generally, you should reset component and module state in the [preview file's `beforeAll` or `beforeEach` functions](#set-up-or-reset-state-for-all-tests), to ensure it applies to your entire project. However, if a component's needs are particularly unique, you can use the returned cleanup function in the component meta `beforeEach` to reset the state as needed.
+Generally, you should reset component and module state in the [preview file's `beforeAll` or `beforeEach` functions](#set-up-or-reset-state-for-all-tests), to ensure it applies to your entire project. If you override global state such as `Date` and run tests with `isolate: false`, restoring it in `afterEach` ensures the original global is back in place right after the story finishes instead of waiting until the next story's teardown.
 
 </Callout>
 

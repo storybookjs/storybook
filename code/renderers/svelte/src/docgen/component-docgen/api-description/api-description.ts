@@ -1,5 +1,7 @@
 import ts from 'typescript';
 
+import type { HiddenProps } from '@storybook/component-meta-typescript';
+
 import { type Docgen, type PropInfo, UNPRINTABLE_DEFAULT } from '../svelte2tsx/generate-docgen.ts';
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -7,8 +9,8 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 // In Svelte 5 callbacks, snippets and bindable props are all props, so one `Props` type holds them,
 // as the component declares it.
 export function buildApiDescription(name: string, docgen: Docgen): string | undefined {
-  const { props, events = [], slots = [], omittedTypes = [] } = docgen;
-  if (!props.length && !omittedTypes.length && !events.length && !slots.length) {
+  const { props, events = [], slots = [], hiddenProps = [] } = docgen;
+  if (!props.length && !hiddenProps.length && !events.length && !slots.length) {
     return undefined;
   }
 
@@ -16,7 +18,7 @@ export function buildApiDescription(name: string, docgen: Docgen): string | unde
   const typePrefix = IDENTIFIER.test(sanitizedName) ? sanitizedName : `Component${sanitizedName}`;
   const parts: string[] = [];
 
-  if (props.length > 0 || omittedTypes.length > 0) {
+  if (props.length > 0 || hiddenProps.length > 0) {
     parts.push(
       ...section(
         'Props',
@@ -24,7 +26,7 @@ export function buildApiDescription(name: string, docgen: Docgen): string | unde
         docgen.typeParams,
         props.flatMap((prop) => propLines(prop)),
         // The props of `HTMLInputAttributes` and the like are too many to list one by one.
-        { extendsTypes: omittedTypes }
+        { hiddenProps }
       )
     );
   }
@@ -165,23 +167,19 @@ function section(
   typePrefix: string,
   typeParams: string | undefined,
   lines: string[],
-  { intro, extendsTypes = [] }: { intro?: string; extendsTypes?: string[] } = {}
+  { intro, hiddenProps = [] }: { intro?: string; hiddenProps?: HiddenProps } = {}
 ): string[] {
-  const alias = `export type ${typePrefix}${kind}${typeParams ? `<${typeParams}>` : ''} =`;
-  const extendsText = extendsTypes.join(' & ');
-  return [
-    `## ${kind}`,
-    '',
-    ...(intro ? [intro, ''] : []),
-    '```',
-    ...(lines.length
-      ? [
-          `${alias} {`,
-          ...lines.map((line) => `  ${line}`),
-          extendsText ? `} & ${extendsText}` : '}',
-        ]
-      : [`${alias} ${extendsText}`]),
-    '```',
-    '',
-  ];
+  const name = `export interface ${typePrefix}${kind}${typeParams ? `<${typeParams}>` : ''}`;
+  const body = lines.length ? ['{', ...lines.map((line) => `  ${line}`), '}'].join('\n') : '{}';
+  const declaration = hiddenProps.length
+    ? [
+        `${name} extends`,
+        ...hiddenProps.map(
+          ({ fileName, types, count }, index) =>
+            `  ${types.join(', ')}${index < hiddenProps.length - 1 ? ',' : ''} // ${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`
+        ),
+        body,
+      ].join('\n')
+    : `${name} ${body}`;
+  return [`## ${kind}`, '', ...(intro ? [intro, ''] : []), '```', declaration, '```', ''];
 }

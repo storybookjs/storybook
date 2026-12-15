@@ -68,7 +68,9 @@ describe('buildDocgenPayload', () => {
            * A clickable button.
            * @summary The primary action button.
            */
-          export const Button = (_props: { label: string; disabled?: boolean }) => <button />;
+          export const Button = (
+            _props: { label: string; disabled?: boolean } & React.ComponentProps<'button'>
+          ) => <button />;
         `,
         'Button.stories.tsx': dedent`
           import { Button } from './Button';
@@ -101,6 +103,8 @@ describe('buildDocgenPayload', () => {
       expect(path.isAbsolute(meta?.filePath ?? '')).toBe(false);
       expect(path.isAbsolute(meta?.props.label.parent?.fileName ?? '')).toBe(false);
       expect(meta?.props.label.declarations?.every((d) => !path.isAbsolute(d.fileName))).toBe(true);
+      expect(meta?.hiddenProps).not.toHaveLength(0);
+      expect(meta?.hiddenProps?.some((hidden) => path.isAbsolute(hidden.fileName))).toBe(false);
       expect(payload!.argTypes?.label).toMatchObject({
         name: 'label',
         type: { name: 'string', required: true },

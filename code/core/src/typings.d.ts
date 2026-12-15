@@ -50,7 +50,8 @@ declare module 'react-inspector';
 declare module 'storybook/internal/bin/loader' {
   type LoadHookSync = (url: string, context: any, nextLoad: any) => any;
   const load: LoadHookSync;
-  export { load };
+  const loadWithoutWorkerThread: LoadHookSync;
+  export { load, loadWithoutWorkerThread };
 }
 
 declare var STORIES: any;

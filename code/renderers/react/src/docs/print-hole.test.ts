@@ -20,6 +20,15 @@ describe('printHole', () => {
     ).toBe('label="Go"\n  {...{ "data.x": 1 }}');
   });
 
+  it('prints args with a `$` in their name as attributes', () => {
+    expect(
+      printHole(
+        { kind: 'attrs', spread: true, except: [], separator: ' ' },
+        { $direction: 'row', gap$: '3', 'data.x': 1 }
+      )
+    ).toBe('$direction="row" gap$="3" {...{ "data.x": 1 }}');
+  });
+
   it('prints an attribute named after its arg, unless the hole names it', () => {
     expect(printHole({ kind: 'attr', arg: 'label' }, 'Go')).toBe('label="Go"');
     expect(printHole({ kind: 'attr', arg: 'title', name: 'label' }, 'Go')).toBe('label="Go"');

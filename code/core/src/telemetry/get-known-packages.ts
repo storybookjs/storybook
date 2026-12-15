@@ -10,6 +10,7 @@ import {
   STATE_MANAGEMENT_PACKAGES,
   STYLING_PACKAGES,
   TEST_PACKAGES,
+  TOKEN_PACKAGES,
   UI_LIBRARY_PACKAGES,
   VRT_PACKAGES,
   matchesPackagePattern,
@@ -29,6 +30,7 @@ export type KnownPackagesList = {
    */
   rendererPackages?: PackageGroupResult;
   stylingPackages?: PackageGroupResult;
+  tokenPackages?: PackageGroupResult;
   stateManagementPackages?: PackageGroupResult;
   dataFetchingPackages?: PackageGroupResult;
   uiLibraryPackages?: PackageGroupResult;
@@ -132,6 +134,7 @@ export async function analyzeEcosystemPackages(
   ]);
 
   const stylingPackages = pickDepsObject(STYLING_PACKAGES);
+  const tokenPackages = pickDepsObject(TOKEN_PACKAGES);
   const stateManagementPackages = pickDepsObject(STATE_MANAGEMENT_PACKAGES);
   const dataFetchingPackages = pickDepsObject(DATA_FETCHING_PACKAGES);
   const uiLibraryPackages = pickDepsObject(UI_LIBRARY_PACKAGES);
@@ -143,6 +146,7 @@ export async function analyzeEcosystemPackages(
     ...(vrtPackages && { vrtPackages }),
     ...(bundlerPackages && { bundlerPackages: bundlerPackages }),
     ...(stylingPackages && { stylingPackages: stylingPackages }),
+    ...(tokenPackages && { tokenPackages }),
     ...(stateManagementPackages && {
       stateManagementPackages: stateManagementPackages,
     }),

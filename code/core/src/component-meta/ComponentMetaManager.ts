@@ -15,18 +15,24 @@
  */
 import { logger, once } from 'storybook/internal/node-logger';
 
-import { type FSWatcher, existsSync, watch } from 'fs';
+import { type FSWatcher, existsSync, statSync, watch } from 'fs';
 import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
-import { slash } from '../shared/utils/paths.ts';
+import { relative } from 'pathe';
+
+import { normalizeStoryPath } from '../common/utils/paths.ts';
+import { posix } from '../common/utils/posix.ts';
+import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
+  DocgenProgramOptions,
   FileChange,
   ProjectCommandLine,
+  StoryFilePatterns,
 } from './types.ts';
 
 // Adapted from:
@@ -46,6 +52,7 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
+  private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
@@ -63,6 +70,9 @@ export class ComponentMetaManager<
   private readonly heapRecycleThresholdBytes: number;
 
   private readonly docgenTsconfig: string | undefined;
+  private readonly rootsOf: (fileNames: string[]) => string[];
+  /** The preview file: a root of every program, and one of the files every docs request reads. */
+  protected readonly previewFiles: string[];
 
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
@@ -70,8 +80,10 @@ export class ComponentMetaManager<
    * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
    * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
    *
-   * `docgenTsconfig` is the absolute path of `typescript.docgenTsconfig`. It replaces the closest
-   * root tsconfig for every file.
+   * `tsconfig` is the absolute path of an explicit `typescript.docgenTsconfig`. It replaces the
+   * closest root tsconfig for every file. Each program is built from `previewFile` and, by default,
+   * its tsconfig's story and `.d.ts` files; with a `tsconfig` or `programRoots: 'full'`, from every
+   * file its tsconfig includes.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -81,13 +93,25 @@ export class ComponentMetaManager<
     private factory: ComponentMetaProjectFactory<P, CL>,
     {
       recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
-      docgenTsconfig,
-    }: { recycleHeapPressureRatio?: number; docgenTsconfig?: string } = {}
+      tsconfig,
+      programRoots,
+      previewFile,
+      storyFiles,
+    }: DocgenProgramOptions & { recycleHeapPressureRatio?: number } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
-    this.docgenTsconfig = docgenTsconfig && slash(docgenTsconfig);
+    this.docgenTsconfig = tsconfig && slash(tsconfig);
+    this.previewFiles = previewFile ? [slash(previewFile)] : [];
+    const fromStories = !this.docgenTsconfig && programRoots !== 'full';
+    const isStoryRoot = createStoryRootFilter(storyFiles);
+    this.rootsOf = (fileNames) => [
+      ...new Set([
+        ...(fromStories ? fileNames.filter(isStoryRoot) : fileNames),
+        ...this.previewFiles,
+      ]),
+    ];
   }
 
   // ---------------------------------------------------------------------------
@@ -195,6 +219,7 @@ export class ComponentMetaManager<
 
   private findMatchTSConfig(filePath: string): string | null {
     const fileName = slash(filePath);
+    this.dropChangedConfigs();
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
@@ -373,6 +398,11 @@ export class ComponentMetaManager<
     return findDirectIncludeTsconfig() ?? findIndirectReferenceTsconfig();
   }
 
+  /** The files a docs request reads besides its component: the story that asks and the preview. */
+  protected requestFiles(storyPath?: string): string[] {
+    return [...(storyPath ? [slash(storyPath)] : []), ...this.previewFiles];
+  }
+
   // ---------------------------------------------------------------------------
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L236-L256
@@ -383,9 +413,14 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
-        const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
+        const mtime = mtimeOf(tsconfig);
+        const getCommandLine = () => {
+          const commandLine = this.factory.parseCommandLine(tsconfig);
+          return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
+        };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
+        this.configMtimes.set(tsconfig, mtime);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -401,6 +436,17 @@ export class ComponentMetaManager<
     return project;
   }
 
+  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
+  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  private dropChangedConfigs(): void {
+    for (const tsconfig of this.configProjects.keys()) {
+      const mtime = mtimeOf(tsconfig);
+      if (mtime !== this.configMtimes.get(tsconfig)) {
+        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      }
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L258-L284
@@ -411,7 +457,7 @@ export class ComponentMetaManager<
       this.inferredProject = this.factory.createInferredProject();
     }
 
-    this.inferredProject.ensureFiles([fileName]);
+    this.inferredProject.ensureFiles([fileName, ...this.previewFiles]);
 
     return this.inferredProject;
   }
@@ -461,8 +507,16 @@ export class ComponentMetaManager<
   // Our own file watching layer (no Volar equivalent — we're standalone)
   // ---------------------------------------------------------------------------
 
-  startWatching(): void {
-    if (this.watching) {
+  /**
+   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. Without it,
+   * every request still compares the files it imports and its tsconfig with the disk. The watcher
+   * updates the program before the next request, and notices a created tsconfig and a file only its
+   * `include` reaches.
+   * `always` is for a renderer that needs the watcher to see created files, and for the tests of the
+   * watcher.
+   */
+  startWatching({ always = false } = {}): void {
+    if (this.watching || !(always || watchingIsCheap())) {
       return;
     }
     this.watching = true;
@@ -481,27 +535,20 @@ export class ComponentMetaManager<
   }
 
   /**
-   * Watch directories that contain source files from all TS programs. This covers monorepo setups
-   * where stories import components via path aliases (e.g. apps/storybook/ imports from
-   * packages/ui/ via tsconfig paths).
+   * Watch directories that contain source files from all TS programs, and the files their tsconfigs
+   * include. This covers monorepo setups where stories import components via path aliases (e.g.
+   * apps/storybook/ imports from packages/ui/ via tsconfig paths), and a folder a tsconfig includes
+   * that its program does not reach yet, because no story there exists.
    */
   private watchProgramSourceDirs(singleProject?: P): void {
     const dirs = new Set<string>();
-
-    if (singleProject) {
-      for (const filePath of singleProject.getSourceFilePaths()) {
+    const projects = singleProject
+      ? [singleProject]
+      : [...this.configProjects.values(), ...(this.inferredProject ? [this.inferredProject] : [])];
+    for (const project of projects) {
+      const included = project.getCommandLine().fileNames.filter((file) => !isInNodeModules(file));
+      for (const filePath of [...project.getSourceFilePaths(), ...included]) {
         dirs.add(path.dirname(filePath));
-      }
-    } else {
-      for (const project of this.configProjects.values()) {
-        for (const filePath of project.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
-      }
-      if (this.inferredProject) {
-        for (const filePath of this.inferredProject.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
       }
     }
 
@@ -566,7 +613,7 @@ export class ComponentMetaManager<
     }
 
     try {
-      const watcher = watch(dir, { recursive: true }, (eventType, filename) => {
+      const watcher = watch(dir, { recursive: true, ...IGNORED }, (eventType, filename) => {
         if (!filename) {
           return;
         }
@@ -592,14 +639,16 @@ export class ComponentMetaManager<
           timeout: setTimeout(() => {
             this.pendingEvents.delete(filePath);
 
-            if (renamed) {
-              if (existsSync(filePath)) {
-                this.handleFileEvent(filePath, 'created');
+            // A file event that fails, such as one for a tsconfig that is gone, must not take the
+            // worker down: the next request compares what it reads with the disk anyway.
+            try {
+              if (renamed) {
+                this.handleFileEvent(filePath, existsSync(filePath) ? 'created' : 'deleted');
               } else {
-                this.handleFileEvent(filePath, 'deleted');
+                this.handleFileEvent(filePath, 'changed');
               }
-            } else {
-              this.handleFileEvent(filePath, 'changed');
+            } catch (err) {
+              logger.debug(`[component-meta] The file event for ${filePath} failed: ${err}`);
             }
           }, 50),
         });
@@ -676,6 +725,46 @@ export class ComponentMetaManager<
     this.rootTsConfigs.clear();
     this.referencedTsConfigs.clear();
   }
+}
+
+const mtimeOf = (fileName: string) => statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
+
+// `fs.watch` leaves these folders out since Node 24.14. `@types/node` does not know the option yet.
+const IGNORED = { ignore: ['**/node_modules/**', '**/.git/**'] } as object;
+
+/**
+ * On Linux, a recursive watcher walks every folder it watches. That is cheap only when `fs.watch`
+ * can leave `node_modules` out, which Node 24.14 and Node 26 can. In this repository, with 20,000
+ * folders, the watcher costs 322 MB and 1.7 s on Node 22, and 117 MB and 0.3 s on Node 24.14. Node
+ * 25 can since 25.5, but that line has ended, so it counts as not cheap.
+ */
+export function watchingIsCheap(
+  platform: string = process.platform,
+  nodeVersion: string = process.versions.node
+): boolean {
+  const [major, minor] = nodeVersion.split('.').map(Number);
+  return platform !== 'linux' || major >= 26 || (major === 24 && minor >= 14);
+}
+
+/**
+ * With `'auto'`, the default, a program is built from its tsconfig's story files and its declaration
+ * files outside node_modules. Story files are what the `stories` entries match; without entries,
+ * files named `*.stories.*` or `*.story.*`.
+ */
+export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
+  const isStory = storyFiles?.patterns.length
+    ? matchStories(storyFiles)
+    : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
+  return (fileName: string): boolean =>
+    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+}
+
+function matchStories({ workingDir, patterns }: StoryFilePatterns) {
+  const matchers = patterns.map((pattern) => new RegExp(pattern));
+  return (fileName: string) => {
+    const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
+    return matchers.some((matcher) => matcher.test(importPath));
+  };
 }
 
 // Adapted from:

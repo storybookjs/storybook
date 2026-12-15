@@ -1034,12 +1034,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -1052,7 +1052,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });
@@ -1294,6 +1294,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
       code: 6,
       message:
         'No .storybook directory was found. Pass --config-dir <path> to upgrade a Storybook whose configuration lives elsewhere.',
+    });
+  }
+}
+
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
     });
   }
 }

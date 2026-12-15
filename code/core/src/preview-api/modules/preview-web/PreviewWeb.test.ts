@@ -4087,6 +4087,22 @@ describe('PreviewWeb', () => {
       );
     });
 
+    it('does not emit PREVIEW_KEYDOWN for select elements', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        composedPath: vi
+          .fn()
+          .mockReturnValue([{ tagName: 'select', getAttribute: vi.fn().mockReturnValue(null) }]),
+      } as any);
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(
+        PREVIEW_KEYDOWN,
+        expect.objectContaining({})
+      );
+    });
+
     it('does not emit PREVIEW_KEYDOWN during story play functions', async () => {
       location.search = '?id=component-one--a';
 

@@ -72,7 +72,18 @@ export function pauseAnimations(atEnd = true): CleanupCallback {
   addEventListener('transitionrun', pauseAllAnimations);
   pauseAllAnimations();
 
+  // `animationstart` is frame-late too; snap animations started by DOM changes a microtask later.
+  const observer =
+    typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(pauseAllAnimations);
+  observer?.observe(globalThis.document, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+
   return () => {
+    observer?.disconnect();
     instantTransitions.remove();
     removeEventListener('animationstart', pauseAllAnimations);
     removeEventListener('transitionrun', pauseAllAnimations);

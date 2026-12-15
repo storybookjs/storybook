@@ -9,6 +9,7 @@
  */
 import {
   ComponentMetaManager as BaseComponentMetaManager,
+  type DocgenProgramOptions,
   type FileSnapshotCache,
   type ProjectCommandLine,
   parseTsconfigCommandLine,
@@ -131,8 +132,8 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     recycleHeapPressureRatio?: number,
     {
       keepParsedFilesOnRecycle = false,
-      tsconfig,
-    }: { keepParsedFilesOnRecycle?: boolean; tsconfig?: string } = {}
+      ...programOptions
+    }: DocgenProgramOptions & { keepParsedFilesOnRecycle?: boolean } = {}
   ) {
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/kit/lib/createChecker.ts#L83
@@ -148,7 +149,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
           jsx: modules.sync.JsxEmit.ReactJSX,
         }),
     });
-    super(fileSystem, factory, { recycleHeapPressureRatio, docgenTsconfig: tsconfig });
+    super(fileSystem, factory, { recycleHeapPressureRatio, ...programOptions });
     this.fsFileSnapshots = fsFileSnapshots;
     this.keepParsedFilesOnRecycle = keepParsedFilesOnRecycle;
   }
@@ -165,7 +166,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     for (const [project, projectEntries] of byProject) {
       this.addBatchFiles(project, batchFiles);
       try {
-        project.extractPropsFromStories(projectEntries);
+        project.extractPropsFromStories(projectEntries, this.requestFiles());
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }

@@ -25,9 +25,11 @@ vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 // The pipeline globs the config directory; real globby, reading the in-memory file system.
 vi.mock('globby', async (importOriginal) => {
-  const { globby } = await importOriginal<typeof import('globby')>();
+  const original = await importOriginal<typeof import('globby')>();
+  const { globby } = original;
   const { fs: memoryFs } = await import('memfs');
   return {
+    ...original,
     globby: vi.fn((patterns: string, options: object) =>
       globby(patterns, { ...options, fs: memoryFs as never })
     ),
@@ -204,6 +206,9 @@ describe('addon-svelte-csf-to-core', () => {
     });
 
     it('leaves the files of another Svelte CSF project in the run to its own pass', async () => {
+      // The other project's config directory exists, so only its being in the run keeps it from
+      // counting as a nested project that is left out.
+      write(resolve('/project/apps/admin/.storybook/main.ts'), '');
       write(OTHER_PROJECT_STORY, STORY_FILE);
       write(UNLISTED_STORY, STORY_FILE);
 
@@ -215,6 +220,7 @@ describe('addon-svelte-csf-to-core', () => {
     });
 
     it('reports the files of another project in the run that has no Svelte CSF', async () => {
+      write(resolve('/project/apps/admin/.storybook/main.ts'), '');
       write(OTHER_PROJECT_STORY, STORY_FILE);
 
       const result = await check(mainConfig, '11.0.0', {
@@ -256,28 +262,37 @@ describe('addon-svelte-csf-to-core', () => {
       expect(result?.otherImportFiles).toEqual([inPackage]);
     });
 
-    it('leaves out nested projects with their own config directory', async () => {
-      const configDir = resolve('/monorepo/.storybook');
-      const nestedProjectDir = resolve('/monorepo/packages/ui');
-      const inRoot = resolve('/monorepo/legacy/Old.stories.svelte');
-      write(resolve(configDir, 'main.ts'), mainConfigFile("'@storybook/addon-svelte-csf'"));
-      write(
-        resolve(nestedProjectDir, '.storybook/main.ts'),
-        mainConfigFile("'@storybook/addon-svelte-csf'")
-      );
-      write(inRoot, STORY_FILE);
-      write(resolve(nestedProjectDir, 'src/Button.stories.svelte'), STORY_FILE);
-      vi.mocked(getProjectRoot).mockReturnValue(resolve('/monorepo'));
-      packageManagerMock.primaryPackageJson.operationDir = resolve('/monorepo');
+    // A directory name can hold glob characters, as in `packages/(web)`; they are matched literally.
+    it.each([
+      ['.storybook', 'packages/ui'],
+      ['.rnstorybook', 'packages/ui'],
+      ['.storybook', 'packages/(web)'],
+      ['.storybook', 'packages/[ui]'],
+    ])(
+      'leaves out a nested project with its own %s directory in %s',
+      async (configName, nested) => {
+        const configDir = resolve('/monorepo/.storybook');
+        const nestedProjectDir = resolve('/monorepo', nested);
+        const inRoot = resolve('/monorepo/legacy/Old.stories.svelte');
+        write(resolve(configDir, 'main.ts'), mainConfigFile("'@storybook/addon-svelte-csf'"));
+        write(
+          resolve(nestedProjectDir, configName, 'main.ts'),
+          mainConfigFile("'@storybook/addon-svelte-csf'")
+        );
+        write(inRoot, STORY_FILE);
+        write(resolve(nestedProjectDir, 'src/Button.stories.svelte'), STORY_FILE);
+        vi.mocked(getProjectRoot).mockReturnValue(resolve('/monorepo'));
+        packageManagerMock.primaryPackageJson.operationDir = resolve('/monorepo');
 
-      const result = await check(mainConfig, '11.0.0', {
-        storiesPaths: [],
-        configDir,
-        mainConfigPath: resolve(configDir, 'main.ts'),
-      });
+        const result = await check(mainConfig, '11.0.0', {
+          storiesPaths: [],
+          configDir,
+          mainConfigPath: resolve(configDir, 'main.ts'),
+        });
 
-      expect(result?.otherImportFiles).toEqual([inRoot]);
-    });
+        expect(result?.otherImportFiles).toEqual([inRoot]);
+      }
+    );
 
     it('leaves out the files that .gitignore leaves out', async () => {
       await check();

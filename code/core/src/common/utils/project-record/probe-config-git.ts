@@ -13,8 +13,6 @@ export type ConfigGit =
   | { state: 'timeout' }
   | { state: 'error' };
 
-const TIMEOUT_MS = 3000;
-
 class GitFailed extends Error {}
 
 // GIT_OPTIONAL_LOCKS=0 as in GitDiffProvider, so no probe command takes `.git/index.lock` from a
@@ -38,10 +36,14 @@ const git = async (args: string[], cwd: string, signal: AbortSignal) => {
 /**
  * Find when git first saw a config dir, from the first commit that added a file in it. Reports a
  * shallow clone, a config dir that the last commit does not have and a config dir that a commit moved
- * there, because git has no usable date for them. Never throws, and stops git after 3 seconds.
+ * there, because git has no usable date for them. Never throws, and stops git after `timeoutMs`.
+ *
+ * The time counts from the call, not from the first git command. On Windows, `storybook dev` can
+ * block the event loop for seconds during start-up (package manager detection, preset loading), so
+ * the default leaves room for that.
  */
-export async function probeConfigGit(configDir: string): Promise<ConfigGit> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+export async function probeConfigGit(configDir: string, timeoutMs = 10_000): Promise<ConfigGit> {
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     let lines: string[];
     try {

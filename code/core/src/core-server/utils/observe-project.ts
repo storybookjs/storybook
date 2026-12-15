@@ -75,7 +75,10 @@ const observe = async (configDir: string): Promise<ProjectObservation> => {
     ...(git.state === 'tracked' && { configSince: git.since }),
     ...environment,
   };
-  if (ci) {
+  // After a timeout git may still know the date, so a later run tries again. A file written now
+  // would have no configSince for good, because nothing rewrites firstSeen. In a repo where git
+  // always takes longer than the limit, every run probes again and the file never appears.
+  if (ci || git.state === 'timeout') {
     return observation;
   }
 
@@ -101,6 +104,10 @@ const observe = async (configDir: string): Promise<ProjectObservation> => {
  * `storybook build` and the Vitest plugin. Runs once per config dir in a process, never rejects,
  * and must not be awaited before the command does its work. Resolves to `undefined` without a main
  * config in the config dir, and on an unexpected error.
+ *
+ * When the git probe times out, it writes nothing, so the next run probes again. Where git always
+ * takes longer than the limit, the file never appears, and every `build`, Vitest run and
+ * `dev --smoke-test` can wait up to that limit before it exits.
  */
 export function observeProject(configDir: string): Promise<ProjectObservation | undefined> {
   const key = resolve(configDir);

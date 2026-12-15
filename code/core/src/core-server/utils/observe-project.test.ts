@@ -80,7 +80,15 @@ describe('observeProject', () => {
     expect(observation).not.toHaveProperty('configSince');
   });
 
-  it.each(['shallow', 'moved', 'no-git', 'timeout', 'error'] as const)(
+  it('writes nothing when git times out, so a later run tries again', async () => {
+    vi.mocked(probeConfigGit).mockResolvedValue({ state: 'timeout' });
+
+    expect(await observe()).toEqual({ record: 'missing', created: false, configGit: 'timeout' });
+    expect(vol.existsSync(lockPath)).toBe(false);
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it.each(['shallow', 'moved', 'no-git', 'error'] as const)(
     'leaves configSince out when git reports %s',
     async (state) => {
       vi.mocked(probeConfigGit).mockResolvedValue({ state });

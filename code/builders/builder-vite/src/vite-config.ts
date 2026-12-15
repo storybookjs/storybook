@@ -145,7 +145,8 @@ export async function commonConfig(
 
   // I destructure away the `build` property from the user's config object
   // I do this because I can contain config that breaks storybook, such as we had in a lit project.
-  // If the user needs to configure the `build` they need to do so in the viteFinal function in main.js.
+  // If the user needs to configure the `build` they need to do so in the viteFinal function in main.js,
+  // except `target` and `chunkSizeWarningLimit`, which are carried over below.
   const { build: buildProperty = undefined, ...userConfig } = await loadUserViteConfig(
     options,
     _type
@@ -165,9 +166,11 @@ export async function commonConfig(
     ...(options.cacheKey
       ? { cacheDir: resolvePathInStorybookCache('sb-vite', options.cacheKey) }
       : {}),
-    // Pass build.target option from user's vite config
+    // Carry over build.target and build.chunkSizeWarningLimit from the user's Vite config
     build: {
       target: buildProperty?.target,
+      // Storybook's own preview chunks exceed Vite's 500 kB default, so warn only above them.
+      chunkSizeWarningLimit: buildProperty?.chunkSizeWarningLimit ?? 1500,
     },
   };
 

@@ -9,23 +9,24 @@ import { fail } from './lib/fail.ts';
 import { planOfPush } from './lib/plan-push.ts';
 import { checkedPlanOf, readPlanScope } from './lib/plan-scope.ts';
 import { planBatches, planHash } from './lib/plan-runs.ts';
-import { planMatrix, sweepMatrix } from './lib/sweep-matrix.ts';
+import { matrixOutputs, planMatrix, sweepMatrix } from './lib/sweep-matrix.ts';
 
-const HELP = `Usage: node ecosystem-qa/plan.ts --repos <id or class>[,...] --os <linux|windows>[,...] --engines <claude|codex>[,...]
+const HELP = `Usage: node ecosystem-qa/plan.ts --repos <id or class>[,...] --os <linux|windows>[,...] --engines <claude|codex>[,...] [--outputs]
        node ecosystem-qa/plan.ts --plan <file> --batch <n> [--engines <claude|codex>[,...]] [--outputs [--hash <hash>] [--version <version>]]
        node ecosystem-qa/plan.ts --push < name-status
 
 Prints the job matrix of one sweep as one line of JSON: every named catalog repo on every system and
 engine. A repo class (owned, tier1, tier2) stands for every catalog entry of that class. A repo runs
 on Windows only when the catalog marks it for Windows; a repo named by its id that is left out for
-that reason, and a class without entries, are reported on stderr.
+that reason, and a class without entries, are reported on stderr. --outputs prints the lines the plan
+job writes to GITHUB_OUTPUT instead: the matrix, and docker_runner, the runner of its Docker jobs.
 
 With --plan, prints one Linux job for each repo and part of batch <n> of the QA plan, with every
 engine of --engines (default: claude), and fails on a plan that qa-plan.ts check rejects.
---outputs prints the lines the plan job writes to GITHUB_OUTPUT instead: the matrix, the plan, its
-hash, the batch, the number of batches, and the version, which is --version or the plan's own. It
-fails when --version is not on the plan's line. When --hash is not the hash of the plan, it says why
-on stderr and prints an empty matrix, the plan, --hash, the batch, and ended=<the plan's hash now,
+--outputs prints the lines the plan job writes to GITHUB_OUTPUT instead: the matrix, docker_runner,
+the plan, its hash, the batch, the number of batches, and the version, which is --version or the
+plan's own. It fails when --version is not on the plan's line. When --hash is not the hash of the
+plan, it says why on stderr and prints an empty matrix, the plan, --hash, the batch, and ended=<the plan's hash now,
 or gone>. For a plan without a batch, because every PR of it is manual QA or no QA, it says so on
 stderr and prints an empty matrix, the plan, its hash, and batches=0, whatever batch is asked for.
 
@@ -124,7 +125,7 @@ const outputsOf = ({ scope, matrix }: ReturnType<typeof planned>): string[] => {
     );
   }
   return [
-    `matrix=${JSON.stringify({ include: matrix.include })}`,
+    ...matrixOutputs(matrix.include),
     `plan=${values.plan}`,
     `plan_hash=${scope.hash}`,
     `batch=${scope.batch}`,
@@ -157,6 +158,10 @@ if (values.push) {
       notice(note);
     }
     // Only `include`: Actions reads every other key of a matrix as one more dimension.
-    console.log(JSON.stringify({ include: matrix.include }));
+    console.log(
+      values.outputs
+        ? matrixOutputs(matrix.include).join('\n')
+        : JSON.stringify({ include: matrix.include })
+    );
   }
 }

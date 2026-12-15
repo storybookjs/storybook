@@ -32,7 +32,7 @@ import { basename, dirname, join, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync } from 'globby';
 import picocolors from 'picocolors';
-import { lt, prerelease, rsort } from 'semver';
+import { isLessThan, isPrerelease, sortReversed } from 'verkit';
 
 import { autoblock } from './autoblock/index.ts';
 import type { AutoblockerResult } from './autoblock/types.ts';
@@ -203,7 +203,7 @@ const validateUpgradeCompatibility = (
   beforeVersion: string,
   isCanary: boolean
 ): void => {
-  if (!isCanary && lt(currentVersion, beforeVersion)) {
+  if (!isCanary && isLessThan(currentVersion, beforeVersion)) {
     throw new UpgradeStorybookToLowerVersionError({
       beforeVersion,
       currentVersion: currentVersion,
@@ -354,11 +354,11 @@ const processProject = async ({
 
     // Calculate version flags
     const isCLIOutdated =
-      latestCLIVersionOnNPM != null && lt(currentCLIVersion, latestCLIVersionOnNPM);
+      latestCLIVersionOnNPM != null && isLessThan(currentCLIVersion, latestCLIVersionOnNPM);
     const isCLIExactLatest = currentCLIVersion === latestCLIVersionOnNPM;
-    const isCLIPrerelease = prerelease(currentCLIVersion) !== null;
+    const isCLIPrerelease = !!isPrerelease(currentCLIVersion);
     const isCLIExactPrerelease = currentCLIVersion === latestPrereleaseCLIVersionOnNPM;
-    const isUpgrade = lt(versionInstalled, currentCLIVersion);
+    const isUpgrade = isLessThan(versionInstalled, currentCLIVersion);
 
     // Check for blockers
     let autoblockerCheckResults: AutoblockerResult<unknown>[] | null = null;
@@ -517,13 +517,15 @@ export const generateUpgradeSpecs = async (
             const versions = await Promise.all(
               tags.map((tag) => packageManager.latestVersion(tag))
             );
-            const [mostRecentVersion] = rsort(versions.filter((version) => version !== null));
+            const [mostRecentVersion] = sortReversed(
+              versions.filter((version) => version !== null)
+            );
             if (!mostRecentVersion) {
               return null;
             }
             const { modifier } = getVersionModifier(dependencies[dependency] ?? '');
             const finalModifier =
-              isCLIPrerelease && prerelease(mostRecentVersion) ? prereleaseModifier : modifier;
+              isCLIPrerelease && isPrerelease(mostRecentVersion) ? prereleaseModifier : modifier;
             return `${dependency}@${finalModifier}${mostRecentVersion}`;
           } catch {
             return null;

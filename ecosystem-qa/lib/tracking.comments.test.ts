@@ -463,9 +463,9 @@ describe('the filing line of a dry run', () => {
     ...overrides,
   });
 
-  it('files a sweep with its branch, version and run, and with dry set to false', () => {
+  it('files a sweep with the static sweep workflow, its branch, version and run, and with dry set to false', () => {
     expect(dryFiling(collectOf(sweep()), '2027-02-14')).toBe(
-      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
+      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
     );
   });
 
@@ -473,13 +473,13 @@ describe('the filing line of a dry run', () => {
     const groups = '{"groups":[{"fingerprints":["a"],"skip":"it\'s `next` only"}]}';
 
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
-      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f \'groups={"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
+      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f \'groups={"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
     );
   });
 
   it('quotes a branch name that a shell reads as more than one word, in a code span that its backtick cannot end', () => {
     expect(dryFiling(collectOf(sweep({ ref: "qa/x;echo${IFS}hi;#`@o'<img>" })), '2027-02-14')).toBe(
-      "Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref 'qa/x;echo${IFS}hi;#`@o'\\''<img>' -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14."
+      "Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa-static.yml --ref 'qa/x;echo${IFS}hi;#`@o'\\''<img>' -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14."
     );
   });
 
@@ -503,7 +503,7 @@ describe('the filing line of a dry run', () => {
 
     expect(groups.length).toBeGreaterThan(MAX_GROUPS_CHARACTERS);
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
-      `Dry run, so nothing was filed. To file this sweep, run \`gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false\` before its artifacts expire on 2027-02-14. The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.`
+      `Dry run, so nothing was filed. To file this sweep, run \`gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false\` before its artifacts expire on 2027-02-14. The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.`
     );
   });
 

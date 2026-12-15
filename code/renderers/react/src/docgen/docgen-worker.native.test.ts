@@ -1,3 +1,5 @@
+import { rmSync, writeFileSync } from 'node:fs';
+
 import * as path from 'pathe';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -72,5 +74,52 @@ it(
     expect(Object.keys(docgen?.argTypes ?? {})).toEqual(['label', 'size']);
     expect(docgen?.argTypes?.label.description).toBe('The text of the button.');
     expect(docgen?.argTypes?.size.table?.defaultValue?.summary).toBe("'small'");
+  }
+);
+
+it(
+  'reads a type from a file created, deleted and created again on the native API',
+  { timeout: 30_000 },
+  async () => {
+    const files = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'types.ts': "export type { Size } from './size';",
+      'Button.tsx': dedent`
+        import React from 'react';
+        import type { Size } from './types';
+        export const Button = ({ size }: { size: Size }) => <button>{size}</button>;
+      `,
+      'Button.stories.tsx': dedent`
+        import { Button } from './Button';
+        export default { component: Button, title: 'Forms/Button' };
+        export const Primary = {};
+      `,
+    });
+    const docgen = createDocgenProvider({
+      typeScriptSpecifier: { specifier: '@typescript/native', configDir: tempDir },
+    })(async () => undefined);
+    const sizeType = async () =>
+      (
+        await docgen({
+          entry: {
+            type: 'story',
+            subtype: 'story',
+            id: 'forms-button--primary',
+            name: 'Primary',
+            title: 'Forms/Button',
+            importPath: `./${path.relative(tempDir, files['Button.stories.tsx'])}`,
+          } as IndexEntry,
+        })
+      )?.argTypes?.size?.type;
+    expect(await sizeType()).toMatchObject({ name: 'other', value: 'Size' });
+
+    writeFileSync(path.join(tempDir, 'size.ts'), "export type Size = 'small' | 'large';");
+    expect(await sizeType()).toMatchObject({ name: 'enum', value: ['small', 'large'] });
+
+    rmSync(path.join(tempDir, 'size.ts'));
+    expect(await sizeType()).toMatchObject({ name: 'other', value: 'Size' });
+
+    writeFileSync(path.join(tempDir, 'size.ts'), "export type Size = 'small' | 'large';");
+    expect(await sizeType()).toMatchObject({ name: 'enum', value: ['small', 'large'] });
   }
 );

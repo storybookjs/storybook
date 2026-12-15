@@ -104,10 +104,14 @@ export const WindowPr = z.strictObject({
 });
 export type WindowPr = z.infer<typeof WindowPr>;
 
+// Check prints the tags of a window into a job summary and a PR body, where a newline or a blank
+// would end the fence around them.
+export const Tag = z.string().regex(/^[!-~]+$/, 'expected a tag of printable ASCII without spaces');
+
 export const Window = z.strictObject({
-  from: z.string(),
+  from: Tag,
   fromSha: z.string().regex(/^[0-9a-f]{40}$/),
-  to: z.string(),
+  to: Tag,
   toSha: z.string().regex(/^[0-9a-f]{40}$/),
   prs: z.array(WindowPr),
 });

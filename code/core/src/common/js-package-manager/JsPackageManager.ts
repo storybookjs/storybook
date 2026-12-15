@@ -9,7 +9,13 @@ import { type ResultPromise } from 'execa';
 // eslint-disable-next-line depend/ban-dependencies
 import { globSync } from 'glob';
 import picocolors from 'picocolors';
-import { coerce, gt, satisfies, validRange } from 'semver';
+import {
+  normalize as normalizeVersion,
+  coerce,
+  isGreaterThan,
+  satisfies,
+  isValidRange,
+} from 'verkit';
 import invariant from 'tiny-invariant';
 
 import { HandledError } from '../utils/HandledError.ts';
@@ -358,7 +364,7 @@ export abstract class JsPackageManager {
     }
     const declared = this.getAllDependencies()[packageName];
     const range = declared && this.getDeclaredRange(packageName, declared);
-    return range && validRange(range) ? range : null;
+    return range && isValidRange(range) ? range : null;
   }
 
   /**
@@ -519,7 +525,7 @@ export abstract class JsPackageManager {
         packageJson.dependencies?.storybook ?? packageJson.devDependencies?.storybook;
       // A `catalog:` or `workspace:` specifier names an entry for `storybook`, not for the replacement.
       const storybookVersion =
-        storybookRange && validRange(storybookRange) ? storybookRange : undefined;
+        storybookRange && isValidRange(storybookRange) ? storybookRange : undefined;
       for (const field of fields) {
         delete packageJson[field]![dependency];
         if (!declaresReplacement) {
@@ -732,7 +738,7 @@ export abstract class JsPackageManager {
     }
 
     const versionToUse =
-      current && (!constraint || satisfies(current, constraint)) && gt(current, latest)
+      current && (!constraint || satisfies(current, constraint)) && isGreaterThan(current, latest)
         ? current
         : latest;
     return `^${versionToUse}`;
@@ -977,7 +983,8 @@ export abstract class JsPackageManager {
         return null;
       }
 
-      const coercedVersion = coerce(version, { includePrerelease: true })?.toString() ?? version;
+      const coerced = coerce(version, { includePrerelease: true });
+      const coercedVersion = coerced ? (normalizeVersion(coerced) ?? version) : version;
 
       logger.debug(`Installed version for ${packageName}: ${coercedVersion}`);
       // Cache the result

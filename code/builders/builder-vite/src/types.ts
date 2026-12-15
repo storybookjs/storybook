@@ -1,4 +1,4 @@
-import type { Builder, Options } from 'storybook/internal/types';
+import type { Builder, Options, PresetValue } from 'storybook/internal/types';
 
 import type { InlineConfig, UserConfig } from 'vite';
 
@@ -16,6 +16,21 @@ export type ViteFinal = (
 
 export type StorybookConfigVite = {
   viteFinal?: ViteFinal;
+  /**
+   * Import every story file and the project's preview file through this module. It exports
+   * `importModule`, typed as `ImportModule` from `storybook/internal/types`. An absolute path.
+   *
+   * One preset is expected to set it: when two do, the last one wins and the other importer is not
+   * used. The module evaluates before the preview file. In Addon Vitest only the preview file goes
+   * through it.
+   *
+   * @example
+   *
+   * ```ts
+   * export const internal_moduleImporter = fileURLToPath(import.meta.resolve('./importer.js'));
+   * ```
+   */
+  internal_moduleImporter?: PresetValue<string>;
 };
 
 export type BuilderOptions = {

@@ -2,7 +2,7 @@ import { dirname, resolve } from 'pathe';
 
 import { createRequire } from 'node:module';
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
-import type { PluginOption } from 'vite';
+import type { Plugin, PluginOption } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { vitePluginNextEnv } from './plugins/next-env/plugin.ts';
@@ -73,9 +73,35 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
             ...(loadedJSConfig.jsConfigPath ? { projects: [loadedJSConfig.jsConfigPath] } : {}),
           });
 
-          return {
+          const { configResolved: setUpTsconfigPaths, resolveId: resolveTsconfigPath } =
+            tsconfigPathConfig;
+
+          // A project can end up with more than one vite-tsconfig-paths: its own copy in the Vite
+          // or Vitest config, or ours twice when storybookNextJsPlugin() is added next to
+          // @storybook/addon-vitest. Since v6 each copy also maps absolute ids, so with a "*" path
+          // the copies keep passing each other a longer path until Node runs out of memory.
+          // Only the first copy in the resolved config resolves ids.
+          let isDuplicate = false;
+          const plugin: Plugin = {
             ...tsconfigPathConfig,
+            configResolved(config) {
+              const copies = config.plugins.filter((p) => p.name === tsconfigPathConfig.name);
+              isDuplicate = copies.indexOf(plugin) > 0;
+
+              if (typeof setUpTsconfigPaths === 'function') {
+                return setUpTsconfigPaths.call(this, config);
+              }
+            },
+            resolveId(id, importer, options) {
+              if (isDuplicate || typeof resolveTsconfigPath !== 'function') {
+                return;
+              }
+
+              return resolveTsconfigPath.call(this, id, importer, options);
+            },
           };
+
+          return plugin;
         }),
     {
       name: 'vite-plugin-storybook-nextjs',

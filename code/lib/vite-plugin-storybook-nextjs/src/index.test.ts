@@ -174,4 +174,56 @@ describe('VitePlugin', () => {
       })
     );
   });
+
+  it('lets only the first vite-tsconfig-paths in the config resolve ids', async () => {
+    const setUpTsconfigPaths = vi.fn();
+    const resolveTsconfigPath = vi.fn(() => '/root/src/components/Button.tsx');
+    tsconfigPathsMock.mockImplementation(() => ({
+      enforce: 'pre',
+      name: 'vite-tsconfig-paths',
+      configResolved: setUpTsconfigPaths,
+      resolveId: resolveTsconfigPath,
+    }));
+
+    const { default: VitePlugin } = await import('./index.ts');
+
+    // storybookNextJsPlugin() in vitest.config next to the one @storybook/addon-vitest loads
+    const first = await VitePlugin({ dir: '/root' })[0];
+    const second = await VitePlugin({ dir: '/root' })[0];
+    const config = { plugins: [first, { name: 'vite:resolve' }, second] };
+
+    first.configResolved(config);
+    second.configResolved(config);
+
+    expect(setUpTsconfigPaths).toHaveBeenCalledTimes(2);
+    expect(await first.resolveId('@/components/Button', '/root/src/Button.stories.tsx', {})).toBe(
+      '/root/src/components/Button.tsx'
+    );
+    expect(
+      await second.resolveId('@/components/Button', '/root/src/Button.stories.tsx', {})
+    ).toBeUndefined();
+    expect(resolveTsconfigPath).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not resolve ids when the project registers vite-tsconfig-paths itself', async () => {
+    const resolveTsconfigPath = vi.fn(() => '/root/src/react');
+    tsconfigPathsMock.mockImplementation(() => ({
+      enforce: 'pre',
+      name: 'vite-tsconfig-paths',
+      configResolved: vi.fn(),
+      resolveId: resolveTsconfigPath,
+    }));
+
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const ours = await VitePlugin({ dir: '/root' })[0];
+    const projectOwn = { name: 'vite-tsconfig-paths', enforce: 'pre' };
+
+    ours.configResolved({ plugins: [projectOwn, ours] });
+
+    expect(
+      await ours.resolveId('/root/src/react', '/root/src/Button.stories.tsx', {})
+    ).toBeUndefined();
+    expect(resolveTsconfigPath).not.toHaveBeenCalled();
+  });
 });

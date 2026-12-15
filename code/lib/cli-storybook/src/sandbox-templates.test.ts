@@ -66,6 +66,16 @@ describe('docgenServerTemplates', () => {
   });
 });
 
+describe('Vue prerelease sandbox', () => {
+  it('exempts the Vue runtime but keeps docgen behind the age gate', () => {
+    const exemptions = baseTemplates['vue3-vite/prerelease-ts'].minAgeGateExemptions;
+    expect(exemptions).toContain('vue');
+    expect(exemptions).not.toContain('@vue/*');
+    expect(exemptions).not.toContain('vue-component-meta');
+    expect(exemptions).not.toContain('@volar/*');
+  });
+});
+
 describe('React prerelease sandboxes', () => {
   it('pins React and React DOM to canary and types to latest', () => {
     const vite = baseTemplates['react-vite/prerelease-ts'];

@@ -26,6 +26,7 @@ import { Optional } from '../Optional/Optional.tsx';
 import { useDynamicFavicon } from './useDynamicFavicon.ts';
 
 const DEFAULT_HEIGHT = 500;
+const PASSED_BORDER_DURATION_MS = 4000;
 
 const HoverCard = styled(Card)({
   display: 'flex',
@@ -178,6 +179,17 @@ export const TestingWidget = ({
   const [isChangingCollapse, setChangingCollapse] = useState(false);
   const [isUpdated, setIsUpdated] = useState(false);
   const settingsUpdatedTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const [isPassed, setIsPassed] = useState(false);
+  const passedTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+
+  const clearPassedState = useCallback(() => {
+    clearTimeout(passedTimeoutRef.current);
+    setIsPassed(false);
+  }, []);
+
+  useEffect(() => {
+    return () => clearTimeout(passedTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = internal_fullTestProviderStore.onSettingsChanged(() => {
@@ -231,6 +243,30 @@ export const TestingWidget = ({
   );
   const hasTestProviders = Object.values(registeredTestProviders).length > 0;
 
+  // Temporarily highlight the widget with a positive border after a clean passing run,
+  // so users notice completion even when the module is collapsed.
+  const prevTestProviderStatesRef = useRef(testProviderStates);
+  useEffect(() => {
+    const prevStates = prevTestProviderStatesRef.current;
+    prevTestProviderStatesRef.current = testProviderStates;
+
+    const anyNewlySucceeded = Object.entries(testProviderStates).some(
+      ([id, state]) =>
+        state === 'test-provider-state:succeeded' &&
+        prevStates[id] === 'test-provider-state:running'
+    );
+
+    if (isRunning || isCrashed || errorCount > 0 || warningCount > 0) {
+      clearPassedState();
+    } else if (anyNewlySucceeded) {
+      setIsPassed(true);
+      clearTimeout(passedTimeoutRef.current);
+      passedTimeoutRef.current = setTimeout(() => {
+        setIsPassed(false);
+      }, PASSED_BORDER_DURATION_MS);
+    }
+  }, [testProviderStates, isRunning, isCrashed, errorCount, warningCount, clearPassedState]);
+
   // Expand the widget once for each crash, so that the crash is seen. The error output must not
   // reopen after the user collapses it.
   const wasCrashedRef = useRef(false);
@@ -263,9 +299,14 @@ export const TestingWidget = ({
     <LandmarkCard
       id="storybook-testing-module"
       data-updated={isUpdated}
+      data-passed={isPassed}
       outlineAnimation={isRunning ? 'spin' : 'none'}
       outlineColor={
-        isCrashed || (isRunning && errorCount > 0) ? 'negative' : isUpdated ? 'positive' : undefined
+        isCrashed || (isRunning && errorCount > 0)
+          ? 'negative'
+          : isUpdated || isPassed
+            ? 'positive'
+            : undefined
       }
     >
       <h2 id="storybook-testing-widget-heading" className="sb-sr-only">
@@ -349,6 +390,7 @@ export const TestingWidget = ({
               id="clear-statuses"
               onClick={(e: SyntheticEvent) => {
                 e.stopPropagation();
+                clearPassedState();
                 clearStatuses();
               }}
               disabled={isRunning}

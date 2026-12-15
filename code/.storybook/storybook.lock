@@ -1,0 +1,12 @@
+// Storybook wrote this file. Commit it. Do not edit it by hand.
+// It records which Storybook CLI commands ran on this project.
+// If you changed a Storybook version in package.json, do not change this file to match.
+// Run `npx storybook@latest upgrade` instead. It migrates the project and updates this file.
+{
+  "schema": 1,
+  "firstSeen": {
+    "version": "11.1.0-alpha.2",
+    "at": "2026-12-15T20:29:30Z"
+  },
+  "checksum": "28b3c3e31f898cf681570455dc15f67e61588dc5831699569d080fdea219a5e7"
+}

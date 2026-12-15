@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import svelte2tsx, { internalHelpers } from 'svelte2tsx';
+import { internalHelpers, svelte2tsx } from 'svelte2tsx';
 import { VERSION } from 'svelte/compiler';
 import ts from 'typescript';
 
@@ -451,7 +451,7 @@ export function createDocgenProgram(
 
         const isTsFile = /<script\s+[^>]*?lang=('|")(ts|typescript)('|")/.test(content);
 
-        const tsx = svelte2tsx.svelte2tsx(content, {
+        const tsx = svelte2tsx(content, {
           version: VERSION,
           isTsFile,
           mode: 'dts',

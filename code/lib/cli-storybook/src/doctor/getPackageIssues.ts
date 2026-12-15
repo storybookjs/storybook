@@ -7,7 +7,7 @@ import {
 } from 'storybook/internal/common';
 
 import picocolors from 'picocolors';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import {
   type AnalysedPackage,
@@ -67,26 +67,26 @@ export interface PackageIssuesReport {
   infoCommand: string;
 }
 
-const isValid = (version: string) => !!semver.valid(version);
-
 export const getMismatchingVersions = (
   installationMetadata: InstallationMetadata,
   storybookVersion: string
 ) =>
   Object.entries(installationMetadata.dependencies).flatMap(([name, packages]) => {
-    const versions = packages.map(({ version }) => version).filter(isValid);
+    const versions = packages
+      .map(({ version }) => version)
+      .filter((version) => verkit.isValid(version));
     const isMismatch =
       Object.hasOwn(storybookCorePackages, name) &&
       versions.length > 0 &&
       // 0.x versions belong to the separate early line of packages such as @storybook/mcp.
-      semver.major(versions[0]) > 0 &&
-      !versions.some((version) => semver.eq(version, storybookVersion));
+      verkit.getMajor(versions[0]) > 0 &&
+      !versions.some((version) => verkit.isEqual(version, storybookVersion));
     return isMismatch
       ? [
           {
             name,
             version: versions[0],
-            critical: semver.major(versions[0]) !== semver.major(storybookVersion),
+            critical: verkit.getMajor(versions[0]) !== verkit.getMajor(storybookVersion),
           },
         ]
       : [];
@@ -98,7 +98,9 @@ export const getDuplicatedDependencies = (installationMetadata: InstallationMeta
     .map(([name, versions]) => ({
       name,
       versions,
-      critical: disallowList.includes(name) && !!hasMultipleVersions(versions.filter(isValid)),
+      critical:
+        disallowList.includes(name) &&
+        !!hasMultipleVersions(versions.filter((version) => verkit.isValid(version))),
     }));
 
 const isCritical = (reason: PackageIssueReason) =>
@@ -167,11 +169,12 @@ export const getPackageIssues = async ({
     getIncompatibleStorybookPackages({ currentStorybookVersion: storybookVersion, packageManager }),
   ]);
   const installedStorybook =
-    installationMetadata?.dependencies.storybook?.map(({ version }) => version).filter(isValid) ??
-    [];
+    installationMetadata?.dependencies.storybook
+      ?.map(({ version }) => version)
+      .filter((version) => verkit.isValid(version)) ?? [];
   // A dry run of `upgrade` passes the version it would upgrade to, which isn't installed.
   const reference =
-    installedStorybook.find((version) => semver.eq(version, storybookVersion)) ??
+    installedStorybook.find((version) => verkit.isEqual(version, storybookVersion)) ??
     installedStorybook[0] ??
     storybookVersion;
 
@@ -268,7 +271,8 @@ export const formatPackageIssues = ({
   const reasons = issues.flatMap((issue) => issue.reasons);
   const has = (predicate: (reason: PackageIssueReason) => boolean) => reasons.some(predicate);
   const spansMajors = (reason: PackageIssueReason) =>
-    reason.kind === 'duplicated' && !!hasMultipleVersions(reason.versions.filter(isValid));
+    reason.kind === 'duplicated' &&
+    !!hasMultipleVersions(reason.versions.filter((version) => verkit.isValid(version)));
   const mismatchVersions = [
     ...new Set(
       reasons.flatMap((reason) => (reason.kind === 'mismatch' ? [reason.storybookVersion] : []))

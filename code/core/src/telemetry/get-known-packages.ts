@@ -1,6 +1,6 @@
 import type { PackageJson } from 'storybook/internal/types';
 
-import semver from 'semver';
+import { normalize, coerce } from 'verkit';
 
 import {
   BUNDLER_PACKAGES,
@@ -74,8 +74,8 @@ export function getSafeVersionSpecifier(version?: string): string | null {
 
   try {
     const operator = version.trim().match(/^[~^]/)?.[0] ?? '';
-    const coerced = semver.coerce(version);
-    return coerced ? `${operator}${coerced.version}` : null;
+    const coerced = coerce(version);
+    return coerced ? `${operator}${normalize(coerced)}` : null;
   } catch {
     return 'could-not-be-parsed-by-semver';
   }

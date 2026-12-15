@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="react" language="js"
+```js filename=".storybook/main.mjs" renderer="react" language="js"
 export default {
   addons: [
     '@storybook/addon-react-native-web', // 👈 Remove the addon

@@ -110,7 +110,7 @@ export async function add(
   }
 
   if (!mainConfigPath) {
-    logger.error('Unable to find Storybook main.js config');
+    logger.error('Unable to find Storybook main config');
     return;
   }
 

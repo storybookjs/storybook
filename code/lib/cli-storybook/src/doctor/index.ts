@@ -251,7 +251,7 @@ export const doctor = async ({
       title: 'Configuration Error',
       message: reason.includes('No configuration files have been found')
         ? dedent`
-          Could not find or evaluate your Storybook main.js config directory at ${picocolors.blue(
+          Could not find or evaluate your Storybook main config in the config directory at ${picocolors.blue(
             configDir
           )} so the doctor command cannot proceed. You might be running this command in a monorepo or a non-standard project structure. If that is the case, please rerun this command by specifying the path to your Storybook config directory via the --config-dir option.
         `

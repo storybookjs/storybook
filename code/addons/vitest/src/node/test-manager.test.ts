@@ -9,6 +9,14 @@ import type {
   TestProviderStoreById,
 } from 'storybook/internal/types';
 
+import {
+  createTestProviderStore,
+  UNIVERSAL_TEST_PROVIDER_STORE_OPTIONS,
+  type TestProviderStateByProviderId,
+  type TestProviderStoreEvent,
+} from '../../../../core/src/shared/test-provider-store/index.ts';
+import { MockUniversalStore } from '../../../../core/src/shared/universal-store/mock.ts';
+
 import path from 'pathe';
 import type { Report } from 'storybook/preview-api';
 
@@ -201,7 +209,73 @@ const options: TestManagerOptions = {
   previewAnnotations: [],
 };
 
+const createProviderStore = () =>
+  createTestProviderStore({
+    universalTestProviderStore: new MockUniversalStore<
+      TestProviderStateByProviderId,
+      TestProviderStoreEvent
+    >(UNIVERSAL_TEST_PROVIDER_STORE_OPTIONS),
+  }).getTestProviderStoreById('component-tests');
+
 describe('TestManager', () => {
+  it('keeps stopped runs neutral after partial passing results and allows the next run to succeed', async () => {
+    const provider = createProviderStore();
+    const testManager = await TestManager.start({ ...options, testProviderStore: provider });
+    let finishRun!: () => void;
+    const pendingRun = new Promise<void>((resolve) => {
+      finishRun = resolve;
+    });
+    vi.spyOn(testManager.vitestManager, 'cancelCurrentRun').mockImplementation(async () => {
+      expect(mockStore.getState().cancelling).toBe(true);
+      finishRun();
+      await pendingRun;
+    });
+
+    const run = testManager.runTestsWithState({
+      triggeredBy: 'global',
+      callback: async () => {
+        testManager.onTestModuleCollected(2);
+        testManager.onTestCaseResult({
+          storyId: 'story--one',
+          testResult: { state: 'passed', errors: [] },
+        });
+        await pendingRun;
+        testManager.onTestRunEnd({ totalTestCount: 2, unhandledErrors: [] });
+      },
+    });
+    await vi.waitFor(() => expect(provider.getState()).toBe('test-provider-state:running'));
+    await testManager.handleCancelEvent();
+    await run;
+
+    await vi.waitFor(() => expect(provider.getState()).toBe('test-provider-state:pending'));
+    expect(mockStore.getState().currentRun.componentTestCount).toEqual({ success: 1, error: 0 });
+    expect(mockStore.getState().currentRun.totalTestCount).toBe(2);
+    expect(mockStore.getState().cancelling).toBe(false);
+
+    await testManager.runTestsWithState({ triggeredBy: 'global', callback: async () => {} });
+    await vi.waitFor(() => expect(provider.getState()).toBe('test-provider-state:succeeded'));
+  });
+
+  it('keeps failed execution crashed even when Stop was requested', async () => {
+    const provider = createProviderStore();
+    const testManager = await TestManager.start({ ...options, testProviderStore: provider });
+    let failRun!: (error: Error) => void;
+    const pendingRun = new Promise<void>((_, reject) => {
+      failRun = reject;
+    });
+    vi.spyOn(testManager.vitestManager, 'cancelCurrentRun').mockImplementation(async () => {
+      failRun(new Error('Runner crashed while stopping'));
+    });
+    const run = testManager.runTestsWithState({
+      triggeredBy: 'global',
+      callback: () => pendingRun,
+    });
+    await vi.waitFor(() => expect(provider.getState()).toBe('test-provider-state:running'));
+    await testManager.handleCancelEvent();
+    await run;
+    await vi.waitFor(() => expect(provider.getState()).toBe('test-provider-state:crashed'));
+  });
+
   it('initializes Vitest without running tests', async () => {
     await TestManager.start(options);
     expect(vitest.standalone).toHaveBeenCalledOnce();

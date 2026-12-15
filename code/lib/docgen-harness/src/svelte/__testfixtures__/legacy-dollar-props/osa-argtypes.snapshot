@@ -11,7 +11,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": "string | ClassArray | ClassDictionary",
+        "summary": "string | ClassArray | ClassDictionary | null",
       },
     },
     "type": {
@@ -21,23 +21,30 @@
     },
   },
   "disabled": {
-    "control": {
-      "type": "boolean",
-    },
     "description": undefined,
     "name": "disabled",
+    "options": [
+      true,
+      false,
+      null,
+    ],
     "table": {
       "category": "properties",
       "defaultValue": {
         "summary": undefined,
       },
       "type": {
-        "summary": "boolean",
+        "summary": "boolean | null",
       },
     },
     "type": {
-      "name": "boolean",
+      "name": "enum",
       "required": false,
+      "value": [
+        true,
+        false,
+        null,
+      ],
     },
   },
   "id": {
@@ -52,7 +59,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": "string",
+        "summary": "string | null",
       },
     },
     "type": {
@@ -158,6 +165,7 @@
       "button",
       "submit",
       "reset",
+      null,
     ],
     "table": {
       "category": "properties",
@@ -165,7 +173,7 @@
         "summary": undefined,
       },
       "type": {
-        "summary": ""button" | "submit" | "reset"",
+        "summary": ""button" | "submit" | "reset" | null",
       },
     },
     "type": {
@@ -175,6 +183,7 @@
         "button",
         "submit",
         "reset",
+        null,
       ],
     },
   },

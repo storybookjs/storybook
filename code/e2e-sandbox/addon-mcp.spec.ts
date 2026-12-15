@@ -198,7 +198,6 @@ test.describe('addon-mcp', () => {
             protocolVersion: '2025-06-18',
             capabilities: {
               tools: { listChanged: false },
-              resources: { listChanged: false },
             },
             serverInfo: {
               name: '@storybook/addon-mcp',

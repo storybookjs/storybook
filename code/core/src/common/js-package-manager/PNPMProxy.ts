@@ -7,10 +7,11 @@ import {
   MinimumReleaseAgeHandledError,
 } from 'storybook/internal/server-errors';
 
+import detectIndent from 'detect-indent';
 import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
-import { coerce, gte, prerelease } from 'semver';
+import { coerce, isGreaterThanOrEqual, isPrerelease } from 'verkit';
 import { dedent } from 'ts-dedent';
 import { Document, isMap, parseDocument } from 'yaml';
 
@@ -119,8 +120,8 @@ export class PNPMProxy extends JsPackageManager {
   }
 
   #pnpmGte(minimum: string): boolean {
-    const version = coerce(this.#readPnpmVersion());
-    return version != null && gte(version, minimum);
+    const version = coerce(this.#readPnpmVersion() ?? '');
+    return version != null && isGreaterThanOrEqual(version, minimum);
   }
 
   /**
@@ -269,7 +270,7 @@ export class PNPMProxy extends JsPackageManager {
       const keyPath = [...this.#catalogKeyPath(workspace.doc, catalog!), name];
       const current = String(workspace.doc.getIn(keyPath) ?? '');
       const modifier =
-        /^[~^]/.test(version) || prerelease(version) ? '' : (current.match(/^[~^]/)?.[0] ?? '');
+        /^[~^]/.test(version) || isPrerelease(version) ? '' : (current.match(/^[~^]/)?.[0] ?? '');
       workspace.doc.setIn(keyPath, `${modifier}${version}`);
     }
     this.#writeWorkspaceYaml(workspace);
@@ -389,7 +390,13 @@ export class PNPMProxy extends JsPackageManager {
       return null;
     }
     try {
-      const doc = parseDocument(effects.readFileSync(path));
+      const source = effects.readFileSync(path);
+      // `toString()` lays the whole file out again, so it has to use the indent the file came with.
+      // YAML indents with spaces only; a tab can only come from a comment line.
+      const { type, amount } = detectIndent(source);
+      const doc = parseDocument(source, {
+        toStringDefaults: { indent: type === 'space' ? amount : 2 },
+      });
       if (doc.errors.length > 0) {
         throw doc.errors[0];
       }

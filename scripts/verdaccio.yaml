@@ -1,4 +1,4 @@
-storage: .verdaccio-cache
+storage: ../.verdaccio-cache
 
 max_body_size: 60mb
 
@@ -215,5 +215,4 @@ packages:
     publish: $all
     proxy: npmjs
 
-logs:
-  - { type: stdout, format: pretty, level: warn }
+log: { type: stdout, format: pretty, level: warn }

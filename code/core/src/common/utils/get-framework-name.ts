@@ -13,7 +13,7 @@ export async function getFrameworkName(options: Options) {
 
   if (!framework) {
     throw new Error(dedent`
-      You must specify a framework in '.storybook/main.js' config.
+      You must specify a framework in your main config ('.storybook/main.js|mjs|ts').
 
       https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#framework-field-mandatory
     `);

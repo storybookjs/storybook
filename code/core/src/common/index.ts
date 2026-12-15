@@ -51,7 +51,7 @@ export * from './utils/declaration-docs.ts';
 export * from './utils/subcomponents.ts';
 export * from './utils/remove.ts';
 export * from './utils/resolve-path-in-sb-cache.ts';
-export * from './utils/symlinks.ts';
+export * from '../shared/utils/symlinks.ts';
 export * from './utils/template.ts';
 export * from './utils/tsconfig.ts';
 export * from './utils/validate-config.ts';

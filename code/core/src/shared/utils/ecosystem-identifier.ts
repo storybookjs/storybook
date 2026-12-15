@@ -66,6 +66,14 @@ export const STYLING_PACKAGES = [
   'fela',
 ] as const;
 
+export const TOKEN_PACKAGES = [
+  '*style-dictionary*',
+  '@terrazzo/*',
+  '@tokens-studio/*',
+  '@specifyapp/*',
+  '@supernovaio/*',
+] as const;
+
 export const STATE_MANAGEMENT_PACKAGES = [
   '*redux*',
   '@reduxjs/*',

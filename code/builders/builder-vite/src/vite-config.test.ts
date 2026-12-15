@@ -105,7 +105,7 @@ describe('commonConfig', () => {
     expect(config.plugins).toBeDefined();
   });
 
-  it('should default build.chunkSizeWarningLimit above the preview runtime chunk size', async () => {
+  it('should default build.chunkSizeWarningLimit to 1500 when the user Vite config does not set it', async () => {
     loadConfigFromFileMock.mockResolvedValueOnce({ config: {}, path: '', dependencies: [] });
 
     const config = await commonConfig(dummyOptions, 'build');

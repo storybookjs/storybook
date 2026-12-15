@@ -17,7 +17,12 @@ import type { QaStatus, Window, WindowPr } from './window.ts';
 type Problem = { line: number; message: string };
 
 // `file` is the name of the plan file, which the line and the version of its header have to match.
-export type CheckContext = { catalog: CatalogEntry[]; window?: Window; file?: string };
+export type CheckContext = {
+  catalog: CatalogEntry[];
+  window?: Window;
+  // The name of the plan file. Without it, the rule that the name agrees with the header is off.
+  file?: string;
+};
 
 type RuleInput = CheckContext & { plan: Plan; at: PlanLayout; lines: string[] };
 type Rule = (input: RuleInput) => Problem[];

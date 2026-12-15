@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 
@@ -109,7 +109,7 @@ export async function useStatics(app: Polka, options: Options): Promise<void> {
     }
 
     req.url = `/${faviconFile}`;
-    return sirvWorkaround(faviconDir)(req, res, next);
+    return sirvWorkaround(faviconDir, {}, { allowSymlinkedFile: true })(req, res, next);
   });
 
   staticDirs.map((dir) => {
@@ -132,7 +132,7 @@ export async function useStatics(app: Polka, options: Options): Promise<void> {
           // Rewrite the URL to match the file's name, ensuring that we only ever serve the file
           // even when sirv is passed the full directory
           req.url = `/${staticPathFile}`;
-          sirvWorkaround(staticPathDir)(req, res, next);
+          sirvWorkaround(staticPathDir, {}, { allowSymlinkedFile: true })(req, res, next);
         });
       } else {
         app.use(targetEndpoint, sirvWorkaround(staticPath));
@@ -146,13 +146,63 @@ export async function useStatics(app: Polka, options: Options): Promise<void> {
 }
 
 /**
+ * Resolve a request path against a static directory, returning `null` when the
+ * request would escape the directory — including through a symlink or NTFS
+ * junction inside it that points outside. `sirv` blocks `../` traversal but
+ * happily follows links, so the real path has to be checked explicitly.
+ */
+export const resolveStaticFilePath = (dir: string, urlPath: string): string | null => {
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    return null;
+  }
+
+  const isWithin = (root: string, candidate: string) => {
+    const normalizedRoot = process.platform === 'win32' ? root.toLowerCase() : root;
+    const normalizedCandidate =
+      process.platform === 'win32' ? candidate.toLowerCase() : candidate;
+    return (
+      normalizedCandidate === normalizedRoot ||
+      normalizedCandidate.startsWith(
+        normalizedRoot.endsWith(sep) ? normalizedRoot : normalizedRoot + sep
+      )
+    );
+  };
+
+  const candidate = resolve(dir, `.${pathname.startsWith('/') ? pathname : `/${pathname}`}`);
+  if (!isWithin(resolve(dir), candidate)) {
+    return null;
+  }
+
+  if (existsSync(candidate)) {
+    try {
+      if (!isWithin(realpathSync(dir), realpathSync(candidate))) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return candidate;
+};
+
+/**
  * This is a workaround for sirv breaking when serving multiple directories on the same endpoint.
  *
  * @see https://github.com/lukeed/polka/issues/218
  */
-const sirvWorkaround: typeof sirv =
-  (dir, opts = {}) =>
-  (req, res, next) => {
+const sirvWorkaround =
+  (
+    dir: string,
+    opts: Parameters<typeof sirv>[1] = {},
+    // A single file the user explicitly configured (or the favicon) may itself
+    // be a symlink to elsewhere; only directory serving is confined.
+    { allowSymlinkedFile = false }: { allowSymlinkedFile?: boolean } = {}
+  ) =>
+  (req: any, res: any, next?: () => void) => {
     // polka+sirv will modify the request URL, so we need to restore it after sirv is done
     // req._parsedUrl is an internal construct used by both polka and sirv
     const originalParsedUrl = (req as any)._parsedUrl;
@@ -163,6 +213,16 @@ const sirvWorkaround: typeof sirv =
           next();
         }
       : undefined;
+
+    if (!allowSymlinkedFile && resolveStaticFilePath(dir, req.url ?? '/') === null) {
+      if (maybeNext) {
+        maybeNext();
+      } else {
+        res.statusCode = 404;
+        res.end();
+      }
+      return;
+    }
 
     sirv(dir, { dev: true, etag: true, extensions: [], ...opts })(req, res, maybeNext);
   };

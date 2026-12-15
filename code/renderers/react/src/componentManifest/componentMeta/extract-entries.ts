@@ -182,14 +182,14 @@ function resolveFromMetaComponent(
     }
   }
 
-  const propsType = resolvePropsFromComponentType(typescript, checker, componentType);
-  if (!propsType || !selectedSymbol) {
+  const props = resolvePropsFromComponentType(typescript, checker, componentType);
+  if (!props || !selectedSymbol) {
     return undefined;
   }
 
   return {
     componentRef,
-    propsType,
+    ...props,
     symbol: selectedSymbol,
   };
 }

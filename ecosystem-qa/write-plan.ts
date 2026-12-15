@@ -102,7 +102,7 @@ if (typeof request === 'string') {
 }
 if (values['check-inputs']) {
   console.log(
-    `name=${request.name}\nline=${request.line}\nversion=${request.version ?? ''}\nfrom=${values.from}`
+    `name=${request.name}\nline=${request.line}\nversion=${request.version ?? ''}\nfrom=${request.kind === 'patch' ? request.window.from.slice(1) : ''}`
   );
   process.exit(0);
 }

@@ -237,6 +237,13 @@ describe.skipIf(process.platform === 'win32')('the step that checks the inputs',
     });
   });
 
+  it('writes the start of the window that a patch takes without a given start', () => {
+    expect(run({ line: '12.9', version: '12.9.3' })).toMatchObject({
+      status: 0,
+      output: 'name=12.9.3\nline=12.9\nversion=12.9.3\nfrom=12.9.2\n',
+    });
+  });
+
   it('refuses a start of the window on another line', () => {
     const ran = run({ line: '12.9', version: '12.9.3', from: '12.8.0' });
 

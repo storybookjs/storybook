@@ -59,8 +59,8 @@ let asyncMemoStore: WeakMap<object, Map<string, Promise<unknown>>> = new WeakMap
 // The dev open-service re-extracts story docs on every navigation and file change; without mtime
 // validation it would otherwise serve the source as it was the first time the file was read for the
 // whole server lifetime (stale snippets after editing or renaming a story).
-let textFileCache: Map<string, { mtimeMs: number; content: string }> = new Map();
-let moduleCache: Map<string, { mtimeMs: number; module: ReferenceModule | undefined }> = new Map();
+let textFileCache: MtimeStore<string> = new Map();
+let moduleCache: MtimeStore<ReferenceModule | undefined> = new Map();
 
 // Generic cache/memoization helper (synchronous only)
 // - Caches by a derived key from the function arguments (must be a string)
@@ -172,58 +172,54 @@ export const invalidateCache = () => {
 
 export const cachedReadFileSync = cached(readFileSync, { name: 'cachedReadFile' });
 
+/** Values read from files, each kept with the `mtimeMs` of its file. */
+export type MtimeStore<T> = Map<string, { mtimeMs: number; value: T }>;
+
+/**
+ * Reads a file through `read`, reusing the value in `store` while the file's `mtimeMs` stays the
+ * same. When the mtime cannot be read, the file is read every time and its value is dropped, rather
+ * than risking a stale hit or keeping the value of a deleted file.
+ */
+export function readByMtime<T>(
+  store: MtimeStore<T>,
+  filePath: string,
+  read: (filePath: string) => T
+): T {
+  let mtimeMs: number;
+  try {
+    mtimeMs = statSync(filePath).mtimeMs;
+  } catch {
+    store.delete(filePath);
+    return read(filePath);
+  }
+  const entry = store.get(filePath);
+  if (entry && entry.mtimeMs === mtimeMs) {
+    return entry.value;
+  }
+  const value = read(filePath);
+  store.set(filePath, { mtimeMs, value });
+  return value;
+}
+
 /**
  * Reads a UTF-8 text file, caching by path and invalidating when the file's `mtimeMs` changes.
  *
  * Repeated reads of an unchanged file (e.g. the manifest generator reading the same story file once
  * per component, or one static build) stay cached, while an edited file is re-read so dev-server
- * re-extraction observes fresh source. When the file's mtime cannot be read it is re-read every
- * time rather than risking a stale cache hit.
+ * re-extraction observes fresh source.
  */
-export const cachedReadTextFileSync = (filePath: string): string => {
-  let mtimeMs: number | undefined;
-  try {
-    mtimeMs = statSync(filePath).mtimeMs;
-  } catch {
-    mtimeMs = undefined;
-  }
-
-  if (mtimeMs !== undefined) {
-    const entry = textFileCache.get(filePath);
-    if (entry && entry.mtimeMs === mtimeMs) {
-      return entry.content;
-    }
-  }
-
-  const content = readFileSync(filePath, 'utf-8');
-  if (mtimeMs !== undefined) {
-    textFileCache.set(filePath, { mtimeMs, content });
-  }
-  return content;
-};
+export const cachedReadTextFileSync = (filePath: string): string =>
+  readByMtime(textFileCache, filePath, (path) => readFileSync(path, 'utf-8'));
 
 /**
  * Parses a module as `parseReferenceModule` does, caching by path and invalidating when the file's
- * `mtimeMs` changes, as {@link cachedReadTextFileSync} does.
+ * `mtimeMs` changes.
  *
  * Following a component to its declaration walks the barrels of its package. The story files of one
  * library import the same barrels, so without the cache every story file parses them again.
  */
-export const cachedParseReferenceModule = (filePath: string): ReferenceModule | undefined => {
-  let mtimeMs: number;
-  try {
-    mtimeMs = statSync(filePath).mtimeMs;
-  } catch {
-    return parseReferenceModule(filePath);
-  }
-  const entry = moduleCache.get(filePath);
-  if (entry && entry.mtimeMs === mtimeMs) {
-    return entry.module;
-  }
-  const module = parseReferenceModule(filePath);
-  moduleCache.set(filePath, { mtimeMs, module });
-  return module;
-};
+export const cachedParseReferenceModule = (filePath: string): ReferenceModule | undefined =>
+  readByMtime(moduleCache, filePath, parseReferenceModule);
 
 export const cachedFindUp = cached(find.up, { name: 'findUp' });
 

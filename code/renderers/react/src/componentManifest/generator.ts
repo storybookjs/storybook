@@ -53,10 +53,11 @@ export const manifests: PresetPropertyFn<
   invalidateParser();
 
   const startTime = performance.now();
-  const manager =
-    docgenEngine === 'react-component-meta'
-      ? await getSharedComponentMetaManager(await getDocgenTypeScriptOptions(options))
-      : undefined;
+  const docgenTypeScriptOptions =
+    docgenEngine === 'react-component-meta' ? await getDocgenTypeScriptOptions(options) : undefined;
+  const manager = docgenTypeScriptOptions
+    ? await getSharedComponentMetaManager(docgenTypeScriptOptions)
+    : undefined;
 
   const entriesByUniqueComponent = [
     ...selectComponentEntriesByComponentId(manifestEntries).values(),
@@ -75,6 +76,7 @@ export const manifests: PresetPropertyFn<
         title: entry.title,
         typescriptOptions,
         docgenEngine,
+        docgenTsconfig: docgenTypeScriptOptions?.tsconfig,
       });
       return { entry, storyFilePath, ...resolved };
     })

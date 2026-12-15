@@ -37,6 +37,7 @@ export {
 } from './resolve-members.ts';
 export {
   createStoryArgsResolver,
+  resolveMetaArgTypeNames,
   noSnippetWarning,
   unresolvedWarning,
   type ResolvedStoryArgs,

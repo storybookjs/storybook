@@ -2,7 +2,7 @@
 // resolve each story's binding, merge their args, and read every value through to something that
 // means the same where the snippet lands.
 import type { CsfFile } from '../CsfFile.ts';
-import type { Node } from '../estree/ast.ts';
+import { type Node, moduleOf } from '../estree/ast.ts';
 import { type ImportRef } from './import-statements.ts';
 import { resolveArgValue } from './resolve-arg-value.ts';
 import {
@@ -95,6 +95,45 @@ export function createStoryArgsResolver(
       return { args, imports, unresolved, storyMembers, metaMembers };
     },
   };
+}
+
+/**
+ * Reads the statically known keys of meta's argTypes in the module that declared the record.
+ * A shared meta can leave an identifier or a spread that only makes sense in its own file.
+ */
+export function resolveMetaArgTypeNames(csf: CsfFile, references: StoryReferences): string[] {
+  if (!csf._metaNode || csf._metaNodeIsSynthetic) {
+    return [];
+  }
+
+  const story = { editor: csf.editor, filePath: references.filePath };
+  const modules = new Map([[story.editor.program, story]]);
+  const ctx: ReferenceContext = {
+    ...story,
+    // This pass only reads keys, so a foreign value can stay in its original scope.
+    externalize: (node) => {
+      const program = moduleOf(node)?.program;
+      return program && modules.has(program) ? node : undefined;
+    },
+    resolveModule: (fromFile, specifier) => {
+      const module = references.resolveModule?.(fromFile, specifier);
+      if (module) {
+        modules.set(module.editor.program, module);
+      }
+      return module;
+    },
+  };
+
+  const meta = resolveObjectMembers(csf._metaNode, ctx);
+  const argTypes = meta.properties.argTypes;
+  const program = argTypes && moduleOf(argTypes)?.program;
+  const owner = program && modules.get(program);
+  if (!owner || meta.shadowed.includes('argTypes')) {
+    return [];
+  }
+
+  const { properties, shadowed } = resolveArgsRecord(argTypes, { ...ctx, ...owner });
+  return Object.keys(properties).filter((name) => !shadowed.includes(name));
 }
 
 /** Says which source text a static pass could not read, so a reader can see what is missing. */

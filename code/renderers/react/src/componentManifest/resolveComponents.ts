@@ -15,13 +15,11 @@ import {
   type StoryReferences,
   collectImportBindings,
   createStoryArgsResolver,
-  createStoryReferenceResolver,
   extractStoryJSDocInfo,
   loadCsf,
   parseReferenceModule,
-  resolveArgsRecord,
   resolveComponentImport,
-  resolveObjectMembers,
+  resolveMetaArgTypeNames,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 
@@ -214,12 +212,14 @@ function openStoryFile({
     resolveName,
     readDocs,
     readImportDocs,
+    resolveModule: (fromFile: string, specifier: string) => {
+      const filePath = resolveFileOrUndefined(moduleResolvers.source, fromFile, specifier);
+      return filePath ? reader.readModule?.(filePath) : undefined;
+    },
   };
 }
 
 type OpenedStoryFile = ReturnType<typeof openStoryFile>;
-
-const openArgTypeReferences = createStoryReferenceResolver({ externalize: (node) => node });
 
 async function resolveComponents(
   file: OpenedStoryFile,
@@ -252,15 +252,11 @@ async function resolveComponents(
   }));
 
   if (docgenEngine === 'react-component-meta') {
-    if (component && csf._metaNode && !csf._metaNodeIsSynthetic) {
-      const context = { editor: csf.editor, filePath: storyPath, ...openArgTypeReferences() };
-      const meta = resolveObjectMembers(csf._metaNode, context);
-      if (!meta.shadowed.includes('argTypes')) {
-        const { properties, shadowed } = resolveArgsRecord(meta.properties.argTypes, context);
-        component.explicitArgTypeNames = Object.keys(properties).filter(
-          (name) => !shadowed.includes(name)
-        );
-      }
+    if (component) {
+      component.explicitArgTypeNames = resolveMetaArgTypeNames(csf, {
+        filePath: storyPath,
+        resolveModule: file.resolveModule,
+      });
     }
 
     for (const ref of new Set([component, ...subcomponents.map((sub) => sub.component)])) {

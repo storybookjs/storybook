@@ -129,6 +129,27 @@ it('does not assume React when project framework metadata is unavailable', async
   expect(markdown).not.toMatch(/react|jsx|tsx|<Story|SessionProvider/i);
 });
 
+it('shows JavaScript main config syntax when a TypeScript project has a main.js', async () => {
+  const mainConfigBlocks: string[] = [];
+  for (const name of new Set(PROMPT_NAMES)) {
+    vi.stubEnv('EVAL_SETUP_PROMPT', name);
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      language: 'ts',
+      mainConfigFile: 'main.js',
+    });
+    mainConfigBlocks.push(
+      ...(markdown.match(/```\w*\n\/\/ \.storybook\/main\.js\n[^`]*```/g) ?? [])
+    );
+  }
+
+  expect(mainConfigBlocks.length).toBeGreaterThan(0);
+  for (const block of mainConfigBlocks) {
+    expect(block).toMatch(/^```js\n/);
+    expect(block).not.toContain('StorybookConfig');
+  }
+});
+
 it('keeps MSW and MockDate optional and installs them separately', async () => {
   vi.stubEnv('EVAL_SETUP_PROMPT', '');
   const { markdown } = await getSetupMarkdownOutput(projectInfo);

@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type LeoButtonProps = {
+export interface LeoButtonProps {
   id?: string | null;
   class?: ClassValue | null;
   disabled?: boolean | null;
@@ -20,7 +20,7 @@ export type LeoButtonProps = {
 Each slot is typed with the props it passes to its content.
 
 ```
-export type LeoButtonSlots = {
+export interface LeoButtonSlots {
   "icon-before": {};
   default: {};
 }

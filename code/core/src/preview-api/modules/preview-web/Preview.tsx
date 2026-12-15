@@ -72,6 +72,8 @@ export class Preview<TRenderer extends Renderer> {
 
   private beforeAllCleanup?: CleanupCallback | void;
 
+  private projectAnnotationsChange?: Promise<void>;
+
   protected storeInitializationPromise: Promise<void>;
 
   protected resolveStoreInitializationPromise!: () => void;
@@ -126,15 +128,25 @@ export class Preview<TRenderer extends Renderer> {
     this.setupListeners();
 
     try {
-      const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
-      await this.runBeforeAllHook(projectAnnotations);
-      await this.initializeWithProjectAnnotations(projectAnnotations);
+      await this.queueProjectAnnotationsChange(async () => {
+        const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
+        await this.runBeforeAllHook(projectAnnotations);
+        await this.initializeWithProjectAnnotations(projectAnnotations);
+      });
       // eslint-disable-next-line compat/compat
       const userAgent = globalThis?.navigator?.userAgent;
       await this.channel.emit(PREVIEW_INITIALIZED, { userAgent });
     } catch (err) {
       this.rejectStoreInitializationPromise(err as Error);
     }
+  }
+
+  // A change waits for the one before it, so the last to arrive is the last applied
+  private queueProjectAnnotationsChange(change: () => Promise<void>) {
+    const previous = this.projectAnnotationsChange;
+    const current = previous ? previous.then(change, change) : change();
+    this.projectAnnotationsChange = current;
+    return current;
   }
 
   ready() {
@@ -252,19 +264,21 @@ export class Preview<TRenderer extends Renderer> {
   }: {
     getProjectAnnotations: () => MaybePromise<ProjectAnnotations<TRenderer>>;
   }) {
-    delete this.previewEntryError;
-    this.getProjectAnnotations = getProjectAnnotations;
+    await this.queueProjectAnnotationsChange(async () => {
+      delete this.previewEntryError;
+      this.getProjectAnnotations = getProjectAnnotations;
 
-    const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
-    await this.runBeforeAllHook(projectAnnotations);
+      const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
+      await this.runBeforeAllHook(projectAnnotations);
 
-    if (!this.storyStoreValue) {
-      await this.initializeWithProjectAnnotations(projectAnnotations);
-      return;
-    }
+      if (!this.storyStoreValue) {
+        await this.initializeWithProjectAnnotations(projectAnnotations);
+        return;
+      }
 
-    this.storyStoreValue.setProjectAnnotations(projectAnnotations);
-    this.emitGlobals();
+      this.storyStoreValue.setProjectAnnotations(projectAnnotations);
+      this.emitGlobals();
+    });
   }
 
   async onStoryIndexChanged() {

@@ -9,13 +9,13 @@ import {
   versions,
 } from 'storybook/internal/common';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import { blocker } from './block-peer-dependencies.ts';
 
 const target = versions['@storybook/sveltekit'];
 const sveltekitPeers = storybookPeerDependencies['@storybook/sveltekit']!;
-const lowestSupported = (range: string) => semver.minVersion(range)!.version;
+const lowestSupported = (range: string) => verkit.normalize(verkit.findMinimumForRange(range)!)!;
 
 type Scenario = {
   dependencies: Record<string, string> | null;

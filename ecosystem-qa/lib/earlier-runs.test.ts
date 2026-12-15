@@ -21,10 +21,19 @@ describe('untrustedBecause', () => {
     expect(untrustedBecause(run({ head_branch }), BRANCHES)).toBeUndefined();
   });
 
-  it('rejects a run of another workflow', () => {
+  it('trusts a run of the static sweep started by hand, as the run of its caller', () => {
+    expect(
+      untrustedBecause(run({ path: '.github/workflows/ecosystem-qa-static.yml' }), BRANCHES)
+    ).toBeUndefined();
+  });
+
+  it('rejects a run of another workflow, the shared one that the two sweeps call included', () => {
     expect(untrustedBecause(run({ path: '.github/workflows/nx.yml' }), BRANCHES)).toBe(
-      'is a run of .github/workflows/nx.yml, not of .github/workflows/ecosystem-qa.yml'
+      'is a run of .github/workflows/nx.yml, not of .github/workflows/ecosystem-qa.yml or .github/workflows/ecosystem-qa-static.yml'
     );
+    expect(
+      untrustedBecause(run({ path: '.github/workflows/ecosystem-qa-sweep.yml' }), BRANCHES)
+    ).toMatch(/^is a run of \.github\/workflows\/ecosystem-qa-sweep\.yml, not of/);
   });
 
   it('rejects the run of a pull request, which a fork can open', () => {

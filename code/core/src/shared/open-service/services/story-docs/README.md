@@ -43,9 +43,10 @@ The browser only fills in values: `printHole` prints a value for its place, and 
 rearranges the code around it. Anything that depends on that code, such as which attributes a
 spread writes over, the provider decides when it writes the holes.
 
-A hole reads one `arg`, or, as a `spread` hole, the args a control set, as a spread passes them.
-A hole is flat: its `kind` and the renderer's own fields for that place stand next to the fields
-core reads, `arg`, `spread`, `text` and `space`. Each renderer types its places as one union, which
+A hole reads one `arg`; the named `args`, which the renderer prints together; or, as a `spread`
+hole, the args a control set, as a spread passes them. A hole is flat: its `kind` and the
+renderer's own fields for that place stand next to the fields core reads, `arg`, `args`, `spread`,
+`text` and `space`. Each renderer types its places as one union, which
 its provider and its `printHole` share. Core owns only the contract, in `snippetTemplate.ts`, and
 never reads a place's fields but its `kind`:
 
@@ -55,6 +56,8 @@ never reads a place's fields but its `kind`:
 - A changed arg prints what the renderer's `PrintHole`, registered with `registerPrintHole`,
   prints for the hole's place and the value. It never sees the code around the hole. A cleared arg
   prints what it prints for `undefined`, such as nothing for an attribute.
+- An `args` hole gets those of its args a control changed, each with its value, or `undefined` for
+  one a control cleared. It prints its `text` while none of them changed.
 - A `spread` hole gets every arg a control set, and the renderer prints those its place does not
   print already. Project-level args, actions Storybook adds and args the server could not resolve
   show only once a control changes them.

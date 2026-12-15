@@ -36,7 +36,8 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { sync as spawnSync } from 'cross-spawn';
 import picocolors from 'picocolors';
-import semver, { clean, lt } from 'semver';
+import * as verkit from 'verkit';
+
 import { dedent } from 'ts-dedent';
 
 import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
@@ -68,7 +69,7 @@ export const getStorybookVersion = (line: string) => {
   }
   const match = versionRegex.exec(line);
 
-  if (!match || !clean(match[2])) {
+  if (!match || !verkit.clean(match[2])) {
     return null;
   }
   return {
@@ -92,7 +93,7 @@ export const checkVersionConsistency = () => {
     logger.warn(`'npm ls | grep storybook' can show if multiple versions are installed.`);
     return;
   }
-  storybookPackages.sort((a, b) => semver.rcompare(a.version, b.version));
+  storybookPackages.sort((a, b) => verkit.compareReversed(a.version, b.version));
   const latestVersion = storybookPackages[0].version;
   const outdated = storybookPackages.filter((pkg) => pkg.version !== latestVersion);
   if (outdated.length > 0) {
@@ -198,7 +199,7 @@ function getUpgradeResults(
 }
 
 /** Logs the results of the upgrade process, including project categorization and diagnostic messages */
-function logUpgradeResults(
+export function logUpgradeResults(
   projectResults: Record<string, AutomigrationResult>,
   detectedAutomigrations: AutomigrationCheckResult[],
   doctorResults: Record<string, ProjectDoctorResults>
@@ -257,7 +258,8 @@ function logUpgradeResults(
           resultData.automigrationStatuses[am.fix.id] === FixStatus.CHECK_FAILED
       )
     )
-    .map((am) => `• ${createHyperlink(am.fix.id, am.fix.link!)}`);
+    // A fix without a link has nothing to learn more about, so it gets no entry.
+    .flatMap((am) => (am.fix.link ? [`• ${createHyperlink(am.fix.id, am.fix.link)}`] : []));
 
   if (automigrationLinks.length > 0) {
     const automigrationLinksMessage = [
@@ -447,7 +449,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
           .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
           .map(
             ({ packageName, installedVersion }) =>
-              `${packageName}@${semver.major(installedVersion)}.${semver.minor(installedVersion)}`
+              `${packageName}@${verkit.getMajor(installedVersion)}.${verkit.getMinor(installedVersion)}`
           )
       );
       await telemetry(
@@ -469,7 +471,10 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
 
     // Checks whether we can upgrade
     storybookProjects.some((project) => {
-      if (!project.isCanary && lt(project.currentCLIVersion, project.beforeVersion)) {
+      if (
+        !project.isCanary &&
+        verkit.isLessThan(project.currentCLIVersion, project.beforeVersion)
+      ) {
         throw new UpgradeStorybookToLowerVersionError({
           beforeVersion: project.beforeVersion,
           currentVersion: project.currentCLIVersion,

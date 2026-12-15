@@ -91,7 +91,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 const combosIndexer = {
@@ -151,7 +151,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 const combosIndexer = {

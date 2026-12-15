@@ -42,6 +42,7 @@ const COMPILER_API_ONLY: readonly TypeScriptDocgenApi[] = ['compiler'];
 const DOCGEN_APIS_BY_RENDERER: Partial<Record<SupportedRenderer, readonly TypeScriptDocgenApi[]>> =
   {
     [SupportedRenderer.REACT]: ['compiler', 'native'],
+    [SupportedRenderer.SVELTE]: ['compiler', 'native'],
     [SupportedRenderer.ANGULAR]: COMPILER_API_ONLY,
   };
 

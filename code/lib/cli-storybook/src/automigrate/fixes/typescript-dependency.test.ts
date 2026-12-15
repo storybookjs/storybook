@@ -47,8 +47,8 @@ describe('typescript-dependency', () => {
     ['@storybook/react-vite', 'typescript@^7.1'],
     ['@storybook/nextjs-vite', 'typescript@^7.1'],
     ['@storybook/vue3-vite', 'typescript@^6'],
-    ['@storybook/svelte-vite', 'typescript@^6'],
-    ['@storybook/sveltekit', 'typescript@^6'],
+    ['@storybook/svelte-vite', 'typescript@^7.1'],
+    ['@storybook/sveltekit', 'typescript@^7.1'],
     ['@storybook/web-components-vite', 'typescript@^6'],
   ])('applies to a %s project without typescript, adding %s', async (framework, dependency) => {
     await expect(check(framework, packageManagerWith({}))).resolves.toEqual({ dependency });
@@ -133,6 +133,7 @@ describe('typescript-native-api', () => {
   it.each([
     ['a React project on TypeScript 7.1', '@storybook/react-vite', '^7.1.0'],
     ['a React project on TypeScript 6', '@storybook/react-vite', '^6.0.3'],
+    ['a SvelteKit project on TypeScript 7.1', '@storybook/sveltekit', '^7.1.0'],
     [
       'a Vue project on TypeScript 7.0, whose docgen 7.1 does not help',
       '@storybook/vue3-vite',

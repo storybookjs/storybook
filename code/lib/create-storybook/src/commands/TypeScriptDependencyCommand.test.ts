@@ -83,7 +83,17 @@ describe('TypeScriptDependencyCommand', () => {
     expect(telemetryService.trackTypeScriptDependency).toHaveBeenCalledWith('added');
   });
 
-  it.each([SupportedRenderer.VUE3, SupportedRenderer.SVELTE, SupportedRenderer.WEB_COMPONENTS])(
+  it('adds typescript@^7.1 to a Svelte project, whose docgen runs on both APIs', async () => {
+    const { result, devDependencies } = await run({
+      framework: SupportedFramework.SVELTEKIT,
+      renderer: SupportedRenderer.SVELTE,
+    });
+
+    expect(result).toBe('added');
+    expect(devDependencies).toEqual(['typescript@^7.1']);
+  });
+
+  it.each([SupportedRenderer.VUE3, SupportedRenderer.WEB_COMPONENTS])(
     'adds typescript@^6 to a %s project, whose docgen needs the compiler API',
     async (renderer) => {
       const { result, devDependencies } = await run({ renderer });

@@ -27,6 +27,7 @@ import { forJobLog, liveLine } from './lib/live-log.ts';
 import { CHECK_FILE, planFileNames, readHandedOver } from './lib/plan-artifact.ts';
 import { checkPlanText } from './lib/plan-check.ts';
 import { draftOfPlan } from './lib/plan-draft.ts';
+import { fixturePlanAt } from './lib/plan-fixture.ts';
 import { renderPlan } from './lib/plan-layout.ts';
 import { planMismatch, planRequest, type PlanRequest } from './lib/plan-request.ts';
 import { fence } from './lib/proposals.ts';
@@ -128,9 +129,7 @@ mkdirSync(inbox);
 const names = planFileNames(request.name);
 
 const handOverFixture = () => {
-  const fixture = checkPlanText(readFileSync(join(QA_DIR, 'lib/plan.fixture.md'), 'utf8'), {
-    catalog: [],
-  }).plan;
+  const fixture = checkPlanText(fixturePlanAt(request.version), { catalog: [] }).plan;
   if (!fixture) {
     fail('The fixture plan does not parse.');
   }
@@ -140,7 +139,6 @@ const handOverFixture = () => {
   const { from, to } = request.kind === 'patch' ? request.window : window;
   const plan = {
     ...fixture,
-    version: request.version ?? fixture.version,
     start: { ...fixture.start, tag: from },
     end: { ...fixture.end, tag: to },
   };

@@ -11,6 +11,7 @@ import {
   WINDOWS_CHECK,
   WINDOWS_WHY,
 } from './plan.fixtures.ts';
+import { fixturePlanAt } from './plan-fixture.ts';
 
 const COMMIT = '998b471a4ad78c7c23426038ef0c4a5261fc41cf';
 
@@ -678,10 +679,7 @@ describe('checkPlanText', () => {
 
 describe('the name of a plan', () => {
   const VERSION_ROW = '| Version | 11.0.0-beta.3 |';
-  const patch = edited(VERSION_ROW, '| Version | 11.0.2 |').replace(
-    'create-storybook@11.0.0-beta.3',
-    'create-storybook@11.0.2'
-  );
+  const patch = fixturePlanAt('11.0.2');
 
   it.each([
     ['11.0.md', FIXTURE],

@@ -175,8 +175,8 @@ function section(
     ? [
         `${name} extends`,
         ...hiddenProps.map(
-          (parent, index) =>
-            `  ${parent.name}${index < hiddenProps.length - 1 ? ',' : ''} // ${parent.fileName} (${parent.count} ${parent.count === 1 ? 'prop' : 'props'})`
+          ({ fileName, types, count }, index) =>
+            `  ${types.join(', ')}${index < hiddenProps.length - 1 ? ',' : ''} // ${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`
         ),
         body,
       ].join('\n')

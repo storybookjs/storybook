@@ -3,30 +3,16 @@ import type ts from 'typescript';
 import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts';
 
 /**
- * The library types whose props are left out, as the component writes them: `ModalProps` for
- * `interface Props extends ModalProps`. `fileName` is where to read them and `count` how many are
- * left out.
+ * The props left out, per library file that declares them: how many, and the types that declare them
+ * there, such as `DOMAttributes` and `AriaAttributes` in the declaration file of `@types/react`.
  */
-export type HiddenProps = { name: string; fileName: string; count: number }[];
+export type HiddenProps = { fileName: string; types: string[]; count: number }[];
 
 type NodeGuards = Pick<DocgenTypeScript, 'isInterfaceDeclaration' | 'isTypeAliasDeclaration'>;
-type TypeScript = NodeGuards &
-  Pick<
-    DocgenTypeScript,
-    | 'ObjectFlags'
-    | 'isIntersectionTypeNode'
-    | 'isParenthesizedTypeNode'
-    | 'isTypeLiteralNode'
-    | 'isUnionTypeNode'
-    | 'printNode'
-  >;
+type TypeScript = NodeGuards & Pick<DocgenTypeScript, 'ObjectFlags'>;
 type Checker = Pick<
   DocgenTypeChecker,
-  | 'getBaseTypes'
-  | 'getDeclaredTypeOfSymbol'
-  | 'getSymbolAtLocation'
-  | 'getTypeAtLocation'
-  | 'typeToString'
+  'getBaseTypes' | 'getDeclaredTypeOfSymbol' | 'getSymbolAtLocation'
 >;
 
 // Count inherited props per external file and per declaring type. Direct and inline props
@@ -65,15 +51,12 @@ function groupBy<T, K>(items: T[], getKey: (item: T) => K): Map<K, T[]> {
 const isLibraryFile = (fileName: string) =>
   fileName.includes('node_modules') || fileName.endsWith('.d.ts');
 
-const isMapped = (typescript: TypeScript, type: ts.Type) =>
-  !!((type as ts.ObjectType).objectFlags & typescript.ObjectFlags.Mapped);
-
 // The few props the component's own type selects with `Pick<HTMLButtonAttributes, 'disabled' | 'type'>`
 // are its own choice, also next to a type that brings the rest of the same file. That holds for a
 // small `Pick` a library names too, when the component writes that name. A `Pick` further inside a
 // library type is the library's choice.
 function pickedProps(typescript: TypeScript, checker: Checker, type: ts.Type): string[] {
-  if (isMapped(typescript, type)) {
+  if ((type as ts.ObjectType).objectFlags & typescript.ObjectFlags.Mapped) {
     const props = type.getProperties();
     return props.length > LARGE_SOURCE_THRESHOLD ? [] : props.map((prop) => prop.getName());
   }
@@ -94,91 +77,9 @@ function pickedProps(typescript: TypeScript, checker: Checker, type: ts.Type): s
     : [];
 }
 
-// TypeScript prints a type nobody named in full. Longer than this, such as the `Omit` with dozens
-// of keys that a library computes, it says little.
-const MAX_PRINTED_LENGTH = 80;
-
-type Parent = { type: ts.Type; name: string };
-
-function memberNodes(typescript: TypeScript, node: ts.TypeNode): ts.TypeNode[] {
-  if (typescript.isIntersectionTypeNode(node) || typescript.isUnionTypeNode(node)) {
-    return node.types.flatMap((member) => memberNodes(typescript, member));
-  }
-  return typescript.isParenthesizedTypeNode(node) ? memberNodes(typescript, node.type) : [node];
-}
-
-// The library types the props type extends, as its declaration writes them: `ModalProps` in
-// `interface Props extends ModalProps` and `Omit<HTMLInputAttributes, 'type'>` in an intersection.
-function writtenParents(
-  typescript: TypeScript,
-  checker: Checker,
-  type: ts.Type,
-  seen = new Set<ts.Type>()
-): Parent[] {
-  if (seen.has(type)) {
-    return [];
-  }
-  seen.add(type);
-  // On one line and without comments, however the declaration is formatted.
-  const written = (node: ts.TypeNode) =>
-    typescript.printNode(node, (child, visitChildren) => visitChildren(child)).replace(/\s+/g, ' ');
-  // A library type is a parent, and a type of the project is looked into in turn.
-  const parentsOf = (parent: ts.Type, name: string | undefined) => {
-    const alias = parent.aliasSymbol?.getDeclarations()?.[0];
-    const local = alias && !isLibraryFile(alias.getSourceFile().fileName) ? alias : undefined;
-    // `type Props = Omit<HTMLLabelAttributes, 'id'>` gives the library's `Omit` the local alias.
-    const symbol = local ? parent.getSymbol() : (parent.aliasSymbol ?? parent.getSymbol());
-    const declaration = symbol?.getDeclarations()?.[0];
-    if (!declaration || !isLibraryFile(declaration.getSourceFile().fileName)) {
-      return writtenParents(typescript, checker, parent, seen);
-    }
-    // The name of a local alias means nothing outside the component, so print what it stands for.
-    const definition =
-      local && typescript.isTypeAliasDeclaration(local) && !local.typeParameters?.length
-        ? written(local.type)
-        : name;
-    // `{ ref?: Ref<Element> }` has no name to extend.
-    return !definition || typescript.isTypeLiteralNode(declaration)
-      ? []
-      : [{ type: parent, name: definition }];
-  };
-
-  // `(props: ModalProps & { own?: string })` has no declaration to read.
-  if (!type.aliasSymbol && (type.isUnion() || type.isIntersection())) {
-    return type.types.flatMap((member) => {
-      const printed = checker.typeToString(member);
-      return parentsOf(member, printed.length > MAX_PRINTED_LENGTH ? undefined : printed);
-    });
-  }
-  const declarations = (type.aliasSymbol ?? type.getSymbol())?.getDeclarations() ?? [];
-  const nodes = declarations.flatMap((declaration): ts.TypeNode[] => {
-    if (typescript.isInterfaceDeclaration(declaration)) {
-      return (declaration.heritageClauses ?? []).flatMap((clause) => [...clause.types]);
-    }
-    // The members of a generic alias are written in terms of its type parameters.
-    return typescript.isTypeAliasDeclaration(declaration) && !declaration.typeParameters?.length
-      ? memberNodes(typescript, declaration.type)
-      : [];
-  });
-  return nodes.flatMap((node) => parentsOf(checker.getTypeAtLocation(node), written(node)));
-}
-
-function propNames(type: ts.Type): string[] {
-  return type.isUnion()
-    ? type.types.flatMap(propNames)
-    : type.getProperties().map((prop) => prop.getName());
-}
-
-function mostCommon(values: string[]): string {
-  return [...groupBy(values, (value) => value)].toSorted(
-    ([, a], [, b]) => b.length - a.length
-  )[0][0];
-}
-
 /**
  * Find the props of `propsType` to leave out of the docs: those a library type brings by the dozen,
- * such as the attributes of `ButtonHTMLAttributes`. `hiddenProps` names the library types the
- * component extends that bring them.
+ * such as the attributes of `ButtonHTMLAttributes`. `hiddenProps` says where they are declared.
  */
 export function hideBulkProps(
   typescript: TypeScript,
@@ -225,45 +126,23 @@ export function hideBulkProps(
       : []
   );
 
-  // Each hidden prop counts for the first type that brings it.
-  const unclaimed = new Map(hidden.map((prop) => [prop.name, prop]));
-  const hiddenProps: HiddenProps = [];
-  for (const { type, name } of hidden.length
-    ? writtenParents(typescript, checker, propsType)
-    : []) {
-    const claimed = [...new Set(propNames(type))].flatMap((prop) => unclaimed.get(prop) ?? []);
-    if (claimed.length === 0) {
-      continue;
-    }
-    claimed.forEach((prop) => unclaimed.delete(prop.name));
-    const declaration = (type.aliasSymbol ?? type.getSymbol())?.getDeclarations()?.[0];
-    hiddenProps.push({
-      name,
-      // `Omit` is declared by TypeScript, so point at the file that declares its props.
-      fileName:
-        declaration && !isMapped(typescript, type)
-          ? declaration.getSourceFile().fileName
-          : mostCommon(claimed.map(({ source }) => source)),
-      count: claimed.length,
-    });
-  }
-  // The other hidden props come from a type the declaration does not write, as with a library
-  // component used directly. They are named by the type that declares them. Sorted, because the two
-  // TypeScript APIs meet the props in a different order.
-  const declared = Array.from(
-    groupBy([...unclaimed.values()], ({ parent }) => parent),
-    ([parent, props]) => ({
-      name: parent.getName(),
-      fileName: props[0].source,
-      count: props.length,
+  // Sorted, because the two TypeScript APIs meet the props in a different order.
+  const hiddenProps = Array.from(
+    groupBy(hidden, ({ source }) => source),
+    ([fileName, inFile]) => ({
+      fileName,
+      types: Array.from(
+        groupBy(inFile, ({ parent }) => parent),
+        ([parent, { length }]) => ({ name: parent.getName(), length })
+      )
+        .toSorted((a, b) => b.length - a.length || a.name.localeCompare(b.name))
+        .map(({ name }) => name),
+      count: inFile.length,
     })
-  ).toSorted(
-    (a, b) =>
-      a.fileName.localeCompare(b.fileName) || b.count - a.count || a.name.localeCompare(b.name)
-  );
+  ).toSorted((a, b) => a.fileName.localeCompare(b.fileName));
 
   return {
     hidden: new Set(hidden.map(({ name }) => name)),
-    hiddenProps: [...hiddenProps, ...declared],
+    hiddenProps,
   };
 }

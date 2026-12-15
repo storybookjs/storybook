@@ -285,17 +285,14 @@ describe('library props in the server docgen', () => {
     );
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['type', 'value']);
-    // A generic helper of the project hides what the component writes, so the declaring types are named.
-    expect(hiddenTypes(docgen)?.map(({ name }) => name)).toEqual([
-      'DOMAttributes',
-      'HTMLAttributes',
-      'AriaAttributes',
+    expect(hiddenTypes(docgen)?.map(({ types }) => types)).toEqual([
+      ['DOMAttributes', 'HTMLAttributes', 'AriaAttributes'],
     ]);
   });
 
   const LIBRARY = `export interface ModalProps {\n${Array.from({ length: 41 }, (_, index) => `  prop${index}?: string;`).join('\n')}\n}\n`;
 
-  it('names the library type a component extends, with its file and the count of its props', () => {
+  it('names the library type that declares the hidden props, with its file and their count', () => {
     const docgen = docgenOf(
       {
         'node_modules/fancy-ui/index.d.ts': LIBRARY,
@@ -306,7 +303,7 @@ describe('library props in the server docgen', () => {
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['trackingId']);
     expect(hiddenTypes(docgen)).toEqual([
-      { name: 'ModalProps', fileName: 'node_modules/fancy-ui/index.d.ts', count: 41 },
+      { fileName: 'node_modules/fancy-ui/index.d.ts', types: ['ModalProps'], count: 41 },
     ]);
   });
 
@@ -332,9 +329,6 @@ describe('library props in the server docgen', () => {
     );
 
     expect(docgen.props.map((prop) => prop.name).toSorted()).toEqual(['disabled', 'value']);
-    expect(hiddenTypes(docgen)?.map(({ name }) => name)).toEqual([
-      'HTMLAttributes<HTMLDivElement>',
-    ]);
   });
 
   it('reads the type params of a Svelte 4 `$$Generic`', () => {

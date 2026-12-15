@@ -156,14 +156,14 @@ describe('buildApiDescription', () => {
     expect(result).toContain('  id?: string;\n');
   });
 
-  it('uses only the library types when they bring all the props', () => {
+  it('names only the library types when they declare all the props', () => {
     const result = buildApiDescription(
       'Button',
       docgen({
         hiddenProps: [
           {
-            name: 'HTMLButtonAttributes',
             fileName: 'node_modules/svelte/elements.d.ts',
+            types: ['DOMAttributes', 'HTMLAttributes', 'AriaAttributes', 'HTMLButtonAttributes'],
             count: 438,
           },
         ],
@@ -174,25 +174,21 @@ describe('buildApiDescription', () => {
 
       \`\`\`
       export interface ButtonProps extends
-        HTMLButtonAttributes // node_modules/svelte/elements.d.ts (438 props)
+        DOMAttributes, HTMLAttributes, AriaAttributes, HTMLButtonAttributes // node_modules/svelte/elements.d.ts (438 props)
       {}
       \`\`\`"
     `);
   });
 
-  it('lists the library types the component extends with their file and count', () => {
+  it('names the library types that declare the hidden props, per file with its count', () => {
     const result = buildApiDescription(
       'Modal',
       docgen({
         typeParams: 'T extends string',
         props: [prop({ name: 'value', typeText: 'T' })],
         hiddenProps: [
-          { name: 'ModalProps', fileName: 'node_modules/fancy-ui/index.d.ts', count: 41 },
-          {
-            name: "Omit<Attributes, 'key'>",
-            fileName: 'node_modules/base-ui/index.d.ts',
-            count: 1,
-          },
+          { fileName: 'node_modules/fancy-ui/index.d.ts', types: ['ModalProps'], count: 41 },
+          { fileName: 'node_modules/base-ui/index.d.ts', types: ['Attributes'], count: 1 },
         ],
       })
     );
@@ -202,7 +198,7 @@ describe('buildApiDescription', () => {
       \`\`\`
       export interface ModalProps<T extends string> extends
         ModalProps, // node_modules/fancy-ui/index.d.ts (41 props)
-        Omit<Attributes, 'key'> // node_modules/base-ui/index.d.ts (1 prop)
+        Attributes // node_modules/base-ui/index.d.ts (1 prop)
       {
         value: T;
       }

@@ -231,9 +231,9 @@ function formatPropsSection(
   const declaration = `export interface ${typeName}${typeParams}`;
   if (hiddenProps.length) {
     parts.push(`${declaration} extends`);
-    for (const [index, { name, fileName, count }] of hiddenProps.entries()) {
+    for (const [index, { fileName, types, count }] of hiddenProps.entries()) {
       const source = `${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`;
-      parts.push(`  ${name}${index < hiddenProps.length - 1 ? ',' : ''} // ${source}`);
+      parts.push(`  ${types.join(', ')}${index < hiddenProps.length - 1 ? ',' : ''} // ${source}`);
     }
     parts.push('{');
   } else {

@@ -353,16 +353,16 @@ export const locateConfigRoot = (
       );
     }
     const binding = editor.scopes.bindingOf(declaration.id);
-    // Only the exports an edit touches have to be unshared: a preview may also export a helper
-    // that its own decorators call, and that must not block editing an unrelated export.
+    // Only the exports an edit touches have to be unshared: an export the file itself
+    // references must not block editing an unrelated export. A reassigned export is
+    // still refused either way, so reads and writes agree on what is editable.
     const touched =
       paths.length === 0 ||
       paths.some(([key]) => key === undefined || key === anyKey || String(key) === name);
     if (
+      !binding?.constant ||
       seen.has(declaration) ||
-      (touched &&
-        (!binding?.constant ||
-          (mode === 'mutate' && !binding.references.every(isExportReference))))
+      (touched && mode === 'mutate' && !binding.references.every(isExportReference))
     ) {
       return reject(
         declaration,

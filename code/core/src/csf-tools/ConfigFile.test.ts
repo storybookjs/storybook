@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dedent } from 'ts-dedent';
 
 import { formatConfig, loadConfig, printConfig } from './ConfigFile.ts';
+import { anyKey } from './CsfObjectPath.ts';
 import type { CsfExpression } from './CsfObject.ts';
 import { parseExpression, textOf } from './estree/ast.ts';
 
@@ -797,10 +798,39 @@ describe('ConfigFile', () => {
         ok: true,
         changed: true,
       });
-      expect(printConfig(config).code).toContain(
-        'export const parameters = { actions: {} };'
+      expect(printConfig(config).code).toBe(
+        [
+          'export const parameters = { actions: {} };',
+          'export function resolvePattern(id: string) {',
+          '  return id;',
+          '}',
+          "export const decorators = [() => resolvePattern('a')];",
+        ].join('\n')
       );
-      expect(printConfig(config).code).toContain('export function resolvePattern');
+    });
+
+    it('still refuses edits that touch a referenced helper export', () => {
+      const source = dedent`
+        export const parameters = { options: {} };
+        export function resolvePattern(id: string) {
+          return id;
+        }
+        export const decorators = [() => resolvePattern('a')];
+      `;
+
+      const renamed = loadConfig(source).parse();
+      expect(renamed.rename(['parameters'], 'resolvePattern')).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(renamed).code).toBe(source);
+
+      const removed = loadConfig(source).parse();
+      expect(removed.remove([anyKey, 'options'])).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(removed).code).toBe(source);
     });
 
     it('still refuses to edit a named export that the file itself references', () => {

@@ -1,9 +1,9 @@
 import { createRoute } from '@tanstack/react-router';
 export * from '@tanstack/react-router';
 
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 import React from 'react';
-import { useEffect } from 'storybook/internal/preview-api';
+import { useEffect } from 'storybook/internal/preview-api/portable';
 
 import {
   useNavigate as _useNavigate,

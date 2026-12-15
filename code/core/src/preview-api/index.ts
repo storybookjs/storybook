@@ -15,17 +15,17 @@ export {
   useStoryContext,
   applyHooks,
   HooksContext,
-} from './addons.ts';
+} from './portable.ts';
 
 /** DECORATORS API */
-export { makeDecorator } from './addons.ts';
+export { makeDecorator } from './portable.ts';
 
 /**
  * ADDON API
  *
  * @deprecated
  */
-export { addons } from './addons.ts';
+export { addons } from './portable.ts';
 
 // TODO: Universal Stores are disabled in the preview, until we get automatic leader negotiation in place
 // export { UniversalStore as experimental_UniversalStore } from '../shared/universal-store';
@@ -41,7 +41,7 @@ export { addons } from './addons.ts';
 export { DocsContext } from './preview-web.ts';
 
 /** SIMULATION API */
-export { simulatePageLoad, simulateDOMContentLoaded } from './preview-web.ts';
+export { simulatePageLoad, simulateDOMContentLoaded } from './portable.ts';
 
 export {
   combineArgs,
@@ -59,33 +59,29 @@ export {
   filterArgTypes,
   sanitizeStoryContextUpdate,
   setDefaultProjectAnnotations,
-  setProjectAnnotations,
   inferControls,
-  userOrAutoTitleFromSpecifier,
-  userOrAutoTitle,
-  sortStoriesV7,
   normalizeProjectAnnotations,
-} from './store.ts';
+} from './portable.ts';
+export { setProjectAnnotations } from 'storybook/internal/csf';
+export { userOrAutoTitleFromSpecifier, userOrAutoTitle, sortStoriesV7 } from './store.ts';
 
 /** CSF API */
-export { getCsfFactoryAnnotations } from './modules/store/csf/index.ts';
+export { getCsfFactoryAnnotations } from './portable.ts';
 
-export type { PropDescriptor } from './store.ts';
+export type { PropDescriptor } from './portable.ts';
 
-export { Tag } from '../shared/constants/tags.ts';
+export { Tag } from './portable.ts';
 
 /** STORIES API */
-export { StoryStore, type Report, ReporterAPI } from './store.ts';
 export {
-  Preview,
-  PreviewWeb,
-  PreviewWithSelection,
-  UrlStore,
-  WebView,
+  type Report,
+  ReporterAPI,
   emitTransformCode,
   pauseAnimations,
   waitForAnimations,
-} from './preview-web.ts';
+} from './portable.ts';
+export { StoryStore } from './store.ts';
+export { Preview, PreviewWeb, PreviewWithSelection, UrlStore, WebView } from './preview-web.ts';
 export type { SelectionStore, View } from './preview-web.ts';
 
 /** OPEN SERVICE API (preview leaf — register only; types on `storybook/open-service`) */

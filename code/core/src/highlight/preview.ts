@@ -1,7 +1,7 @@
 /* eslint-env browser */
 import { definePreviewAddon } from 'storybook/internal/csf';
 
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import type { HighlightTypes } from './types.ts';
 import { useHighlights } from './useHighlights.ts';

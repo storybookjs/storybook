@@ -1,7 +1,7 @@
 import { SourceType } from 'storybook/internal/docs-tools';
 import type { DecoratorFunction } from 'storybook/internal/types';
 
-import { emitTransformCode, useEffect, useRef } from 'storybook/preview-api';
+import { emitTransformCode, useEffect, useRef } from 'storybook/internal/preview-api/portable';
 
 import type { StoryFn } from '../public-types';
 import type { HtmlRenderer } from '../types';

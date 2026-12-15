@@ -1,5 +1,5 @@
 import { DOCS_RENDERED, STORY_CHANGED } from 'storybook/internal/core-events';
-import { addons } from 'storybook/preview-api';
+import { addons } from 'storybook/internal/preview-api/portable';
 
 import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
 import { AbstractRenderer, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';

@@ -20,6 +20,7 @@ const tools = await createTools({
   port, // --port equivalent; a known port targets that running instance on its own
   mode: 'auto', // 'auto' | 'attached' | 'local'
   autoSpawn: true, // false → error instead of a child host (foreign cwd, foreign installation)
+  oneShot: false, // true → this process makes one call and exits: a local host skips what only a later call needs, such as file watching
   clientInfo: { name, version, kind: 'sdk' },
 });
 
@@ -43,7 +44,7 @@ Factory vs `call`:
 
 `auto` fallback is factory-time only. A later `call` failure (disconnect, remote ack timeout) does not switch to local.
 
-`kind` defaults to `sdk`. The `storybook tools` CLI stamps `cli`. Do not value-export
+`kind` defaults to `sdk`. The `storybook tools` CLI stamps `cli` and sets `oneShot`. Do not value-export
 `bootstrapToolsRuntime` from the SDK barrel: a static import of the local runtime loads
 `storybook/internal/core-server` and can make UniversalStore a leader before the attached channel
 exists.

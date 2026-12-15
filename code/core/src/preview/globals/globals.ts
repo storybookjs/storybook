@@ -12,8 +12,15 @@ export const globalsNameReferenceMap = {
   'storybook/internal/channels': '__STORYBOOK_MODULE_CHANNELS__',
   'storybook/internal/client-logger': '__STORYBOOK_MODULE_CLIENT_LOGGER__',
   'storybook/internal/core-events': '__STORYBOOK_MODULE_CORE_EVENTS__',
+  'storybook/internal/preview-api/portable': '__STORYBOOK_MODULE_PREVIEW_API_PORTABLE__',
   'storybook/internal/preview-errors': '__STORYBOOK_MODULE_CORE_EVENTS_PREVIEW_ERRORS__',
   'storybook/internal/types': '__STORYBOOK_MODULE_TYPES__',
+
+  // The parts of storybook/test: the same module, so its mocks and its Testing Library exist once.
+  'storybook/internal/test/spy': '__STORYBOOK_MODULE_TEST__',
+  'storybook/internal/test/expect': '__STORYBOOK_MODULE_TEST__',
+  'storybook/internal/test/dom': '__STORYBOOK_MODULE_TEST__',
+  'storybook/internal/test/user-event': '__STORYBOOK_MODULE_TEST__',
 
   // @deprecated TODO: Remove in 9.1 or some point in the future, I guess
   'storybook/internal/preview-api': '__STORYBOOK_MODULE_PREVIEW_API__',

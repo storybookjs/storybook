@@ -129,6 +129,11 @@ IPC. Command-level side effects run on the instance.
 **toolset** as the grouping term, dotted method refs matching `ToolsetMethodId`. A long-lived
 consumer amortizes config load across many calls on the live synced runtime.
 
+A process that makes one call and exits sets `oneShot` (the CLI does). A local host hands it to the
+presets as `options.oneShot`, so work that only a later call would use can be left out:
+addon-vitest starts Vitest in run mode, without the file watcher a long-lived host needs to see
+files change between runs.
+
 ## End-to-end flow (attached)
 
 1. **Discover.** Read instance records from `$XDG_STATE_HOME/storybook/instances`, or

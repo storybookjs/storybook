@@ -1,8 +1,7 @@
 import { afterEach, beforeAll, beforeEach, inject, vi } from 'vitest';
 import type { RunnerTask } from 'vitest';
 
-import { Channel } from 'storybook/internal/channels';
-import { getChannel, setChannel } from 'storybook/internal/channels';
+import { Channel, getChannel, setChannel } from 'storybook/internal/channels/channel';
 
 import { COMPONENT_TESTING_PANEL_ID, STORYBOOK_TEST_FEATURES_PROVIDE_KEY } from '../constants.ts';
 

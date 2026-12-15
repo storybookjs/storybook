@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { configure, getConfig } from '@testing-library/dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { screen, userEvent, waitFor, within } from './testing-library.ts';
+import { screen, waitFor, within } from './dom.ts';
+import { userEvent } from './user-event.ts';
 
 const previewBody = readFileSync(
   join(import.meta.dirname, '../../assets/server/base-preview-body.html'),

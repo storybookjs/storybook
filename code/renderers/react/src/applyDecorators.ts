@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { DecoratorFunction, LegacyStoryFn } from 'storybook/internal/types';
 
-import { defaultDecorateStory } from 'storybook/preview-api';
+import { defaultDecorateStory } from 'storybook/internal/preview-api/portable';
 
 import type { ReactRenderer } from './types.ts';
 

@@ -105,7 +105,7 @@ function buildStubCode(exports: ExportInfo, id: string): string {
     .join('\n');
   const defaultExport = exports.hasDefault ? `export default __sb_serverOnly('default');` : '';
 
-  return `import { fn as __sb_fn } from 'storybook/test';
+  return `import { fn as __sb_fn } from 'storybook/internal/test/spy';
 function __sb_serverOnly(name) {
   return __sb_fn(() => {
     throw new Error(

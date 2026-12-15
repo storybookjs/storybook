@@ -1,4 +1,4 @@
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 // mock utilities/overrides (as of Next v14.2.0)
 const revalidatePath = fn().mockName('next/cache::revalidatePath');

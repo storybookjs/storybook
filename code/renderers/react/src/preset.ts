@@ -63,33 +63,41 @@ export const features: PresetProperty<'features'> = async (existing) => ({
   componentsManifest: true,
 });
 
+const docsPreviewAnnotations = async (options: Options) => {
+  const docsConfig = await options.presets.apply('docs', {}, options);
+  const docsEnabled = Object.keys(docsConfig).length > 0;
+
+  return [fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-argtypes'))].concat(
+    docsEnabled ? [fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-docs'))] : []
+  );
+};
+
 export const previewAnnotations: PresetProperty<'previewAnnotations'> = async (
   input = [],
   options
 ) => {
-  const [docsConfig, features] = await Promise.all([
-    options.presets.apply('docs', {}, options),
+  const [docsAnnotations, features] = await Promise.all([
+    docsPreviewAnnotations(options),
     options.presets.apply('features', {}, options),
   ]);
-  const docsEnabled = Object.keys(docsConfig).length > 0;
   const experimentalRSC = features?.experimentalRSC;
   const result: string[] = [];
 
   return result
     .concat(input)
-    .concat([
-      fileURLToPath(import.meta.resolve('@storybook/react/entry-preview')),
-      fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-argtypes')),
-    ])
-    .concat(
-      docsEnabled ? [fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-docs'))] : []
-    )
+    .concat([fileURLToPath(import.meta.resolve('@storybook/react/entry-preview'))])
+    .concat(docsAnnotations)
     .concat(
       experimentalRSC
         ? [fileURLToPath(import.meta.resolve('@storybook/react/entry-preview-rsc'))]
         : []
     );
 };
+
+// A preview made with `definePreview` leaves these entries to the Storybook UI, which has to import
+// them before the preview file. Webpack does, as it requires every entry of `previewAnnotations`.
+export const internal_docsPreviewAnnotations = async (input: string[] = [], options: Options) =>
+  input.concat(await docsPreviewAnnotations(options));
 
 /**
  * Resolve react and react-dom starting from this package. `@storybook/react` declares them as peer

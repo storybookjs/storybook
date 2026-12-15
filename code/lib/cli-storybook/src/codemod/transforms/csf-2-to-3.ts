@@ -122,54 +122,16 @@ const isCalledRightAway = (editor: SourceEditor, fn: Node) => {
   );
 };
 
-// `A.args = { x }` can follow `const x`, and `const x` can follow `export const A`. Moving those
-// args into the story would read `x` before it is initialized.
-const readsLaterBinding = (
+const readsUninitializedBinding = (
   editor: SourceEditor,
   story: E.VariableDeclarator,
   annotations: Node[]
 ) => {
-  const later = new Set<string>();
-  if (story.id.type === 'Identifier') {
-    later.add(story.id.name);
-  }
-  const localFunctions = new Map<string, Node>();
-  for (const statement of editor.program.body) {
-    const declaration =
-      statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-    if (declaration?.type === 'FunctionDeclaration' && declaration.id) {
-      localFunctions.set(declaration.id.name, declaration);
-    }
-    if (statement.start < story.end) {
-      if (declaration?.type === 'VariableDeclaration' && declaration.kind === 'const') {
-        for (const { id, init } of declaration.declarations) {
-          if (
-            id.type === 'Identifier' &&
-            (init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression')
-          ) {
-            localFunctions.set(id.name, init);
-          }
-        }
-      }
-      continue;
-    }
-    if (declaration?.type === 'VariableDeclaration') {
-      for (const { id } of declaration.declarations) {
-        walk(id, (node) => {
-          if (node.type === 'Identifier') {
-            later.add(node.name);
-          }
-        });
-      }
-    } else if (declaration?.type === 'ClassDeclaration' && declaration.id) {
-      later.add(declaration.id.name);
-    }
-  }
-
+  const { scopes } = editor;
   const checkedFunctions = new Set<Node>();
   let reads = false;
   const scan = (root: Node) => {
-    walk(root, (node, parent) => {
+    walk(root, (node) => {
       if (reads) {
         return false;
       }
@@ -188,23 +150,37 @@ const readsLaterBinding = (
         (node.type === 'CallExpression' || node.type === 'NewExpression') &&
         node.callee.type === 'Identifier'
       ) {
-        const fn = localFunctions.get(node.callee.name);
-        if (fn && !checkedFunctions.has(fn)) {
+        const binding = scopes.bindingOf(node.callee);
+        const target = binding?.node;
+        const fn =
+          target?.type === 'VariableDeclarator' && target.id.type === 'Identifier'
+            ? target.init
+            : target;
+        if (
+          binding &&
+          (fn?.type === 'ArrowFunctionExpression' ||
+            fn?.type === 'FunctionExpression' ||
+            fn?.type === 'FunctionDeclaration') &&
+          !checkedFunctions.has(fn)
+        ) {
+          if (!binding.constant) {
+            reads = true;
+            return false;
+          }
           checkedFunctions.add(fn);
           scan(fn);
         }
       }
-      if (node.type !== 'Identifier' || !later.has(node.name)) {
+      if (node.type !== 'Identifier') {
         return;
       }
-      // `{ label: 'a' }` and `args.label` name no binding of the file.
-      const isName =
-        (parent?.type === 'Property' &&
-          parent.key === node &&
-          !parent.computed &&
-          !parent.shorthand) ||
-        (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed);
-      reads ||= !isName;
+      const binding = scopes.bindingOf(node);
+      reads ||=
+        binding?.node === story ||
+        (binding?.scope === scopes.program &&
+          (binding.node.type === 'VariableDeclarator' ||
+            binding.node.type === 'ClassDeclaration') &&
+          binding.node.start >= story.end);
     });
   };
   annotations.forEach(scan);
@@ -284,7 +260,7 @@ export default async function transform(
     }
     const replaceExport =
       isSingleConstExport(csf._storyStatements[key]) &&
-      !readsLaterBinding(editor, decl, Object.values(csf._storyAnnotations[key]));
+      !readsUninitializedBinding(editor, decl, Object.values(csf._storyAnnotations[key]));
     const updateType = replaceExport && !keepStoryTypes;
 
     // Do change the type of no-arg stories without annotations to StoryFn when applicable

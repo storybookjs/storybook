@@ -89,6 +89,63 @@ describe('csf-2-to-3', () => {
     expect(output).toContain('Primary.args = makeArgs();');
   });
 
+  it.each(['let', 'var'])('keeps a story whose %s helper reads a later binding', async (kind) => {
+    const source = dedent`
+      export default { component: Button };
+      ${kind} makeArgs = () => ({ label });
+      export const Primary = (args) => <Button {...args} />;
+      const label = "Save";
+      Primary.args = makeArgs();
+    `;
+
+    await expect(jsTransform(source)).resolves.toBe(source);
+  });
+
+  it('keeps a story when a nested helper reads a later binding', async () => {
+    const source = dedent`
+      export default { component: Button };
+      function makeArgs() {
+        const read = () => label;
+        return { label: read() };
+      }
+      export const Primary = (args) => <Button {...args} />;
+      const label = "Save";
+      Primary.args = makeArgs();
+    `;
+
+    await expect(jsTransform(source)).resolves.toBe(source);
+  });
+
+  it('keeps a story when a called helper has an eager parameter default', async () => {
+    const source = dedent`
+      export default { component: Button };
+      let makeArgs = (value = label) => ({ label: value });
+      export const Primary = (args) => <Button {...args} />;
+      const label = "Save";
+      Primary.args = makeArgs();
+    `;
+
+    await expect(jsTransform(source)).resolves.toBe(source);
+  });
+
+  it('lifts a story when a safe nested helper shadows an unsafe helper', async () => {
+    const source = dedent`
+      export default { component: Button };
+      function read() {
+        return label;
+      }
+      function makeArgs() {
+        const read = () => "Save";
+        return { label: read() };
+      }
+      export const Primary = (args) => <Button {...args} />;
+      const label = "Other";
+      Primary.args = makeArgs();
+    `;
+
+    await expect(jsTransform(source)).resolves.toContain('args: makeArgs()');
+  });
+
   it('lifts a story whose args call a local helper with no later reads', async () => {
     const source = dedent`
       export default { component: Button };

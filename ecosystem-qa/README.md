@@ -3,6 +3,7 @@
 An agent upgrades a real project to a Storybook prerelease, runs a fixed set of checks, and reports findings.
 The harness prepares the run, times it, captures evidence and parses the agent's answer.
 It never decides whether something is a bug; the agent does, following `prompts/upgrade.md`.
+To run a QA cycle of a release line, follow the [runbook](RUNBOOK.md).
 
 ```
 catalog.json ──> run.ts ──> results/<repo>/<os>/<engine>/result.json ──> collect.ts ──> proposals.json ──> file.ts
@@ -303,6 +304,9 @@ Either way, make the edit in the plan PR, because a plan that changes after its 
 `check` then holds the plan against these rules and prints each problem as `<file>:<line>: <message>`:
 
 - Every slug, group, discovered id, manual check, and reason of a table is unique, every PR has at most one row in one table, and the version is on the plan's line.
+- Every `storybook@<version>`, `create-storybook@<version>`, `@storybook/<name>@<version>`, and `upgrade storybook to <version>` in a text field of the plan names the plan's version whenever the version it names is a full version on the plan's line, also behind a range such as `storybook@^<version>`, so a bump of the version cell that misses a mention fails at that mention.
+  A version of another line, such as the 10.x a project starts from, stays, and so does a line without a full version, such as `storybook@11.0`.
+  A version a project is made with, by `create-storybook@<version>` or `storybook@<version> init`, stays when the same text, or a later step of the same entry, runs `storybook upgrade` or names `upgrade storybook to`.
 - Every text field is plain text, because GitHub renders the plan as Markdown, where `</td></tr></table><details>` in one reason folds every row after it into a closed block, and `&nbsp;`, `<br>`, `<i></i>`, or a filler character such as U+3164 shows a reason as blank. A text field is one line of printable ASCII, without `<`, `>`, or an `&` that starts a named, decimal, or hexadecimal character reference such as `&nbsp;`, `&#8203;`, or `&#x200B;`. The rule holds inside code spans and link URLs too, because where GitHub ends a code span or a link depends on its parser: `` \`</details>\` `` between escaped backticks is no code span. Write such a character in words instead: a folder named with accented and Korean letters, a version 5.4 or newer. No text field holds a Markdown link or image, since GitHub shows only its text, or nothing, while the agent reads the address too. A group source may link the issue or PR it comes from in the form the plan links a PR, `[#123](https://github.com/storybookjs/storybook/issues/123)`. Every reason and every manual check holds at least three letters.
 - The Storybook directory of a discovered repo is a relative path inside the repository, without `..` or a leading `/`.
 - Every repo of an entry is a catalog id or a discovered repo, a discovered repo never takes a catalog id, and every discovered repo is a repo of at least one entry, so an entry that no longer lists it leaves no row behind.
@@ -314,6 +318,10 @@ Either way, make the edit in the plan PR, because a plan that changes after its 
 - A PR that a step names is a PR of its entry, and when one step of an entry names its PRs, every step of that entry does.
 - The file holds no link to `linear.app`, `notion.so`, `notion.site`, `notion.com`, or a `slack.com` host.
 - No entry title, probe line, repo reason, step, expected outcome, manual check, reason of a manual check, or reason of no QA holds a URL with a scheme whose host is other than `localhost`, `127.0.0.1`, or `[::1]`. The runner prints the first five into the agent's prompt, and the others are read by the person who follows them. `check` takes every URL that starts with a scheme, also one glued to other text such as `see:http://example.com` or `-xhttp://example.com`, apart with Node's URL parser, and refuses it when the host is another one or when the parser cannot read it: `https://example.com`, `http:/example.com`, `http://localhost;.example.com`, and `http://localhost].example.com` are refused. It reads a backslash once as the parser does, as a slash, and once as curl does, as a character, so `http://localhost\@example.com` is refused too. It does not look for a host without a scheme, such as `example.com/x` or `//example.com`. A scheme glued to letters before it takes them in, so `-xhttp:/example.com` has the scheme `xhttp`, which the parser does not know, and no host, and passes. The check is one layer of four: the reviewer reads every plan before it is merged, the prompt of a plan run forbids every URL other than `localhost`, and the browser tool of the sandbox image blocks direct requests to another host, although it follows a redirect and lets a WebSocket through.
+- No probe line, step, or expected outcome names an absolute path under `/tmp` or `/var` in any case, under `/private/tmp`, `/private/var`, `/private/etc`, `/Users`, or `/Volumes` as macOS writes them, under `/root`, `/etc`, `/usr`, `/dev`, `/proc`, or `/sys` in lower case, under `/home` with at least two further segments, such as `/home/agent/x`, or under the home directory as `~/`, `$HOME`, or `$TMPDIR`, also inside a `file://` URL, because a run reads and writes only in the project and the evidence directory, and the plans name the evidence directory in words.
+  `check` cannot tell a read from a write, so it refuses such a path whatever the step does with it.
+  The path of a URL with a host, such as `http://localhost:6006/?path=/story/x`, and a route of an app, such as `/index.json`, `'/home'`, or `/run/42`, are no filesystem paths and stay, and so do `/dev/null`, `/dev/stdout`, and `/dev/stderr`, which keep nothing.
+  The rule guards what a plan writes literally and does not catch a path without a literal folder, such as `$(mktemp -d)` or `os.tmpdir()`, a relative path that leaves the project, or `$TMP`, `$TEMP`, `$XDG_*`, and `%USERPROFILE%`, which the prompt of a plan run forbids.
 - With `--window`, every PR of the window marked `qa:needed` or without a QA label is in the PRs of an entry or in one row of manual QA or of no QA, every PR marked `qa:skip` is in one group, and the plan names no PR that the window does not hold in that role.
 
 Without `--window`, `check` knows no PR's QA status, so it accepts a plan in which a PR of the window has no place at all, an entry lists a PR that the window does not hold or that was verified by hand, one edit drops a tested PR from the PRs of its entry, a PR marked `qa:skip` sits only in an entry, or a PR marked `qa:needed` sits in a group that names its entry.
@@ -398,7 +406,19 @@ A job of a plan run in the matrix that `missing-runs.ts` reads names its `part`,
 
 ## Run it in CI
 
-Start the `Ecosystem QA` workflow by hand and pick the repos, version, engines and operating systems, or merge a plan into `qa/plans` as the next section describes.
+Two workflows start a sweep, and each shows only the fields its run uses:
+
+| Workflow | File | Started by | Fields of its form |
+| --- | --- | --- | --- |
+| `Ecosystem QA: static sweep` | `ecosystem-qa-static.yml` | the form | `repo`, `version` (required), `engines`, `os`, `tier`, `dry`, `budget_minutes`, `from_runs`, `groups` |
+| `Ecosystem QA: plan sweep` | `ecosystem-qa.yml` | a plan merged into `qa/plans`, the batch before, the form | `plan` and `batch` (required), `plan_hash`, `chain`, `version`, `engines`, `budget_minutes`, `dry`, `from_runs`, `groups` |
+
+Both call `ecosystem-qa-sweep.yml`, which holds every job of a sweep and which no person starts.
+Each passes the kind of run to it, `static`, `plan`, or `plan-push` for a push to `qa/plans`, and the plan job reads that kind instead of the event.
+A pull request that changes the harness runs `Ecosystem QA: test the harness`, `ecosystem-qa-pr.yml`, with the two jobs that test it.
+They have a file of their own because GitHub checks the permissions that a called workflow asks for when it starts a run, and a pull request from a fork gets a read-only token, so a file that calls the sweep could not start for it.
+
+Start the static sweep by hand and pick the repos, version, engines and operating systems, or merge a plan into `qa/plans` as the next section describes.
 `repo` takes catalog ids separated by commas, and `owned`, `tier1` or `tier2` for every repo of that class, so `owned,tier1,tier2` with `linux,windows` is a whole static sweep in one run.
 `plan.ts` turns the inputs into one job for each repo, operating system and engine, and a repo runs on Windows only when the catalog marks it `windows`.
 Linux runs the agent in `docker()`; Windows runs it with `noSandbox()`, and the API key is the only secret in that job.
@@ -407,10 +427,11 @@ When the sweep has a Linux job and runs on `next` or `qa/plans`, the `image` job
 It names the sandbox image by a hash of the Dockerfile and the build arguments, which are the two agent CLI versions and the runner's uid and gid, and builds and pushes it to `ghcr.io/storybookjs/ecosystem-qa-sandbox` only when no image has that tag yet.
 `tools/sandbox-image.sh` is the one place that lists the build arguments: the `image` job and a runner that builds its own image both run it.
 It builds only when the registry answers that the tag does not exist; any other error of the registry ends the `image` job red, so that no error can overwrite the tag.
-It uses a tag that exists only when a GitHub attestation says that this workflow built its digest on `next` or `qa/plans`, and otherwise builds and pushes the image again, so a tag that anyone else pushed is replaced by the next sweep and never handed on.
+It uses a tag that exists only when a GitHub attestation says that the shared sweep workflow built its digest on `next` or `qa/plans`, and otherwise builds and pushes the image again, so a tag that anyone else pushed is replaced by the next sweep and never handed on.
 After a push it attests the provenance of the new digest with `actions/attest-build-provenance`, which stores the attestation in the registry as well.
+The attestation names the workflow that holds the `image` job, `ecosystem-qa-sweep.yml`, and not the workflow that called it, so the check accepts a digest that either sweep built.
 It prints the image with its digest, and each Linux runner logs in to the registry with its job token, checks the attestation again with `gh attestation verify`, pulls that digest, tags it `sb-ecosystem-qa` and logs out before its agent starts.
-So an image reaches a runner only with an attestation from a run of this workflow on `next` or `qa/plans`.
+So an image reaches a runner only with an attestation from a run of the shared sweep workflow on `next` or `qa/plans`.
 When the check or the pull fails, or the `image` job failed, the runner builds the image itself as before, so a registry outage only costs time.
 The package is private when the first push creates it, and the pull fails until a person makes it public, as [Set up by hand](#set-up-by-hand) says.
 `run.ts` reads the image's `org.js.storybook.ecosystem-qa.playwright` label before it clones, and ends the run when that version is not the Playwright of the workspace, because the evidence tools would find no browser in the image.
@@ -440,7 +461,9 @@ The workflow keeps these artifacts, `qa-earlier-results` and `qa-proposals` 90 d
 The collect job runs `group.ts` with the key from the `ecosystem-qa` environment, then collects with its `groups.json` and uploads both files as `qa-proposals`.
 It also runs when runner jobs failed, never after the run was cancelled, and stops after 30 minutes.
 To collect again without running any agent, set `from_runs` to a comma-separated list of earlier run ids: the job fetches their `qa-result-*` artifacts with `fetch-runs.ts`, the result that was uploaded last winning where two runs hold the same repo, OS and engine, and groups and collects those.
-It takes only runs of this workflow that were started by hand, on the default branch or on the branch the collecting run itself runs on, and runs that a push to `qa/plans` started, and stops before it downloads anything when one of the ids is anything else.
+It takes only runs of the static sweep or the plan sweep that were started by hand, on the default branch or on the branch the collecting run itself runs on, and runs that a push to `qa/plans` started, and stops before it downloads anything when one of the ids is anything else.
+Either sweep can collect the runs of the other, and a static sweep that ran before it had a workflow of its own is a run of `ecosystem-qa.yml`, which the plan sweep kept.
+The Actions API names a run by the workflow that was started, never by `ecosystem-qa-sweep.yml`.
 The branch is the name the run was started under, not the code it ran.
 So a sweep that ran on a feature branch has to be collected and filed from that branch before the branch is merged: once the branch is gone, no run can collect it.
 In a sweep the collect job gets the plan and, before it groups anything, runs `missing-runs.ts`, which names every planned run that left no result it can read, as a warning and in the Step Summary: a job whose runner was lost uploads nothing, and the sweep would otherwise read as complete with one run fewer.
@@ -451,18 +474,81 @@ To split a wrong merge, or to collect when the model is unavailable, paste a `gr
 Two requests over the same findings can group a borderline pair differently, so the dispatch that a dry run prints to file its findings carries the `groups.json` that its collect used, also when the model made it.
 The filing then groups exactly as the dry run you reviewed, unless that document is too large to pass, as [Dry mode](#dry-mode) describes.
 
+### Write a plan from the Actions page
+
+The workflow `Ecosystem QA: write the plan` writes the plan of a release line without a local checkout and opens it as a PR against `qa/plans`.
+Start it on `next` with `line`, such as `11.1`, and leave `version` empty for the newest prerelease of the line, or give another prerelease of it, such as `11.1.0-beta.2`.
+The first step that reads the inputs refuses a line that is not a major and a minor, a version of another line, a run on another branch than `next`, and a line that `qa/plans` has a plan for, before the image is built or the agent starts.
+To change a plan that exists, use the `qa-plan-iterate` skill.
+
+```text
+dispatch: line, version
+  │
+  ▼
+write job       environment ecosystem-qa, contents: read
+  │             write-plan.ts: Claude Code in the Docker sandbox behind the key proxy,
+  │             skill steps 1 to 6, check
+  │  artifact qa-plan: <line>.md, <line>.window.json, draft.json, check.txt
+  ▼
+open-pr job     no environment, no model, contents: read
+  │             installs the harness: plan-artifact.ts, check on qa/plans
+  │  artifact qa-plan-pr: <line>.md, <line>.window.json, check.txt
+  ▼
+push-pr job     no environment, no model, contents: write, pull-requests: write
+  │             installs nothing, runs no code of the repository: file check, commit, push
+  ▼
+PR against qa/plans: Ecosystem QA: Plan for Storybook <line>, labels build, qa:skip
+```
+
+The `write` job checks out `next` with every branch and tag, builds the sandbox image, and runs `write-plan.ts`, which runs Claude Code with the `qa-plan` skill in the Docker sandbox.
+The agent reads the PRs of the window and searches GitHub for repos, which is text from outside, so it runs as a sweep agent does: the provider key comes on standard input and stays in the key proxy, and the runner ends the run when the sandbox or the agent's variables hold it.
+The sandbox gets the checkout with its installed `ecosystem-qa` read-only, an empty output folder, and the job token as `GH_TOKEN`, with `contents: read` and nothing else.
+The repository and the catalog repos are public, so that token reads nothing a visitor of GitHub cannot read, and it writes nothing.
+The prompt is `prompts/write-plan.md`: steps 1 to 6 of the skill, with its section "Without a person", and the plan, its window, and `draft.json` in the output folder.
+After the agent, the host takes only those three names from the output folder, each a regular file of at most 4 MiB without a credential, and runs `qa-plan.ts check` on its own copies.
+A plan that fails `check`, or that is of another line or version, ends the job red with the output of `check` in the Step Summary, and the job uploads nothing.
+Otherwise it uploads the three files and the output of `check` as the artifact `qa-plan`.
+The agent is stopped after 240 minutes.
+
+The `open-pr` job runs no model, and its token can only read.
+`plan-artifact.ts` refuses the artifact unless it holds exactly `<line>.md`, `<line>.window.json`, `draft.json`, and `check.txt`, each a regular file of at most 4 MiB without a credential.
+The job checks out `qa/plans`, refuses a line that has a plan there, copies the plan and its window to `ecosystem-qa/plans/`, and runs `check` again with the catalog of `qa/plans`, which is the one the sweep runs with.
+It uploads the two plan files and the output of that `check` as the artifact `qa-plan-pr`.
+This job installs the harness twice, with install scripts on, and an install script can change what later steps of its job run, so it holds no token that can write.
+
+The `push-pr` job holds the only token that can write, and installs nothing and runs no code of the repository.
+It checks out `qa/plans` without credentials and refuses the artifact `qa-plan-pr` unless it holds exactly `<line>.md`, `<line>.window.json`, and `check.txt`, each a regular file of at most 4 MiB.
+It commits the two plan files on the branch `qa-plan/<line>-<run id>`, pushes that branch, and opens the PR with the title `Ecosystem QA: Plan for Storybook <line>` and the labels `build` and `qa:skip`.
+A re-run of the failed jobs of a run that opened its PR already ends there.
+Re-running all jobs of such a run writes the plan again with the agent, and only `push-pr` then finds the PR and ends.
+The job writes the commit message, the branch name, and the PR body: a link to the run and the output of `check` with its counts, in a fence longer than any run of backticks in it, and no text of the agent.
+It never pushes to `qa/plans` and never merges.
+The job token can open a PR only once a maintainer turns on "Allow GitHub Actions to create and approve pull requests" in the Actions settings of the repository.
+
+To try the first two jobs without an agent, hand over the fixture plan of 11.0 and check it as the `open-pr` job does:
+
+```sh
+ECOSYSTEM_QA_FAKE=1 node ecosystem-qa/write-plan.ts --fake --line 11.0 --out /tmp/qa-plan
+node ecosystem-qa/plan-artifact.ts --line 11.0 /tmp/qa-plan
+```
+
+The job token is the identity of the push and of the PR, and GitHub starts no workflow for an event of the job token, so the PR has no smoke check and no button to approve one.
+The reviewer closes the PR and reopens it, which starts its workflows as the reviewer's event.
+Then the review is the one of every plan PR: the smoke check passes, `qa/plans` is not behind `next`, and each entry, manual check, and reason of no QA holds.
+Read first what the agent says it was unsure about, at the end of the job log of the `write` job, which also shows each step the agent took and what the run cost.
+
 ### Sweep a plan from `qa/plans`
 
 A plan that is merged into the branch `qa/plans` starts its sweep, and each batch starts the next one once its numbers are in the tracking discussion.
 The same push creates the plan's manual QA discussion.
 
-A plan sweep runs only with the harness and the workflow of `next`.
-Every job checks out the commit of its run, so the plan job of every run with a plan, and of every dispatch on a branch or tag other than `next`, compares the harness with the tip of the default branch.
-The harness is every path of `on.pull_request.paths` in the workflow file: `ecosystem-qa/`, the workflow file itself, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
-The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, and the test files `*.test.ts` under `ecosystem-qa/`.
-So a change to a test or to this README on `next` stops no chain.
+A plan sweep runs only with the harness and the workflows of `next`.
+Every job checks out the commit of its run, so the plan job of every run with a plan, and of every static sweep on a branch or tag other than `next`, compares the harness with the tip of the default branch.
+The harness is every path of `on.pull_request.paths` in `ecosystem-qa-pr.yml`: `ecosystem-qa/`, the workflow files of the sweeps and of that test, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
+The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, the [runbook](RUNBOOK.md), the workflow of the pull request test, and the test files `*.test.ts` under `ecosystem-qa/`.
+So a change to a test, to this README or to the runbook on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.
-On `qa/plans`, as on any branch or tag other than `next`, it also covers a dispatch without a plan, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.
+On `qa/plans`, as on any branch or tag other than `next`, it also covers a static sweep, such as a sweep of the fixed checklist or a collect with `from_runs`, since that run too enters the environments that hold the keys.
 A push that adds or changes no plan runs nothing and is not checked.
 When they differ, the plan job ends red before anything else of the run starts, with one error that names up to five of the files that differ, says how many more there are, and says to merge `next` into `qa/plans` and dispatch the run again.
 A re-run of the refused run checks out the same commit and is refused again.
@@ -470,7 +556,7 @@ The merge itself starts no sweep, because it changes no plan.
 No input and no variable turns the check off.
 The cost is that a change to the harness gets no real run from `qa/plans` or any other branch before it is on `next`, so try it first as [Run it locally](#run-it-locally) describes.
 `tools/harness-drift.sh` makes that comparison for both jobs that run it, and it is the one place that lists the paths and what is left out.
-A unit test fails when its paths are not the paths of `on.pull_request.paths`.
+A unit test fails when its paths are not the paths of `on.pull_request.paths`, or leave out the shared workflow or a workflow that calls it.
 
 When `next` changes the harness while a chain runs, the next batch is refused.
 Its run is red in the list of workflow runs, and the tracking discussion gets no comment for it, because the `track` job needs a successful plan job.
@@ -534,7 +620,7 @@ A maintainer sets up four things once, before the first plan is merged:
 - The ruleset "Ecosystem QA" with the target `refs/heads/qa/plans`. A push to `qa/plans` starts a sweep with the harness and the workflow of that branch, which reach both environments, so the ruleset keeps the branch from being deleted or force-pushed, and lets a change reach it only through a pull request.
 - The repository variable `ECOSYSTEM_QA_CYCLE_CAP_USD`, the spend cap of one plan in dollars, when the cap should not be 250.
 
-The plan job is the only job that reads the inputs and the event, and every other job reads its outputs.
+The plan job is the only job that reads the inputs and the kind of run, and every other job reads its outputs.
 For a push it diffs the plans directory over the commits of the push, and only a path that is a plan file in `ecosystem-qa/plans/` is ever read.
 A push that adds or changes one plan runs batch 1 of it as a dry run.
 An unchanged rename or copy of a plan runs only when the old name was not the name of a plan, because a file of that name never ran.
@@ -544,10 +630,10 @@ So does the push that creates the branch, which runs no plan even when it carrie
 A push that adds or changes a Markdown file in `ecosystem-qa/plans/` whose name is not the name of a plan, such as one with a space or a letter outside ASCII, ends in the plan job and names the file.
 A push that adds or changes two plans ends in the plan job and names both.
 
-A dispatch by hand runs one batch of a plan with `plan` set to its file name, such as `11.0.md`, and `batch` set to its number.
+A dispatch of the plan sweep by hand runs one batch of a plan with `plan` set to its file name, such as `11.0.md`, and `batch` set to its number.
 It starts the next batch only when `chain` is set.
-`version` is the version of the plan's header when it is empty, and must be on the plan's line when it is not; a sweep without a plan needs it.
-A run with a plan runs the tier `gate` and the checks of its batch, on Linux, with `repo`, `os` and `tier` left out.
+`version` is the version of the plan's header when it is empty, and must be on the plan's line when it is not; the static sweep needs it.
+A run with a plan runs the tier `gate` and the checks of its batch, on Linux, so its form has no `repo`, `os` or `tier`.
 When `plan_hash` is given and the plan at that commit has another hash or is gone, the plan job ends green with a notice and runs nothing, and the `track` job adds a comment to the discussion of the plan as it was, which says that the run ran nothing for that batch and what it found.
 A dispatched batch of a plan has a concurrency group of its plan, batch and `from_runs`, and the batch 1 that a push starts has a group of its commit, so a chained batch never waits behind the batch that started it.
 A dry collect and a filing of the same runs share that group, so one waits for the other.
@@ -616,7 +702,7 @@ node ecosystem-qa/track.ts --print --filing dry --results ecosystem-qa/results \
   --proposals ecosystem-qa/results/proposals.json --repo storybookjs/storybook
 ```
 
-A pull request that touches `ecosystem-qa/` or the workflow runs only the smoke job and the key proxy job.
+A pull request that touches `ecosystem-qa/` or one of the three workflows runs only the smoke job and the key proxy job of the plan sweep.
 The smoke job runs typecheck, tests, `qa-plan.ts check` on the fixture plan and on every plan in `ecosystem-qa/plans/`, and a fake run through collect and a dry filing, with no environment and no secrets.
 For a pull request against `qa/plans` it also compares the harness of the merge with `next`, as [Sweep a plan from `qa/plans`](#sweep-a-plan-from-qaplans) describes.
 That is how a pull request against `qa/plans` that adds a plan gets its red or green check.
@@ -625,7 +711,7 @@ That is how a pull request against `qa/plans` that adds a plan gets its red or g
 
 The package `ecosystem-qa-sandbox` of `storybookjs` stays private.
 The first push of the `image` job creates it and links it to this repository, so the workflows of this repository read it with their job token.
-Whoever can write the package can push under its tags, but no runner uses an image without an attestation from a run of this workflow on `next` or `qa/plans`, and the next sweep there replaces such a tag.
+Whoever can write the package can push under its tags, but no runner uses an image without an attestation from a run of the shared sweep workflow on `next` or `qa/plans`, and the next sweep there replaces such a tag.
 
 ## Where results land
 
@@ -637,7 +723,7 @@ The runner keeps the sandbox open until it has an answer it can use.
 The answer is the `<qa-result>` block in the last message of the agent.
 Broken JSON, a missing check or a last message without the block goes back to the agent with the problem, in the same session, at most twice; after that the record has status `output-invalid`.
 The sandbox is closed last, and a worktree that cannot be deleted then is left behind without failing the run.
-A run has a time budget, counted from its start, the clone and the project install included: 90 minutes by default (`--budget-minutes`, or the workflow input `budget_minutes`).
+A run has a time budget, counted from its start, the clone and the project install included: 90 minutes by default (`--budget-minutes`, or the input `budget_minutes` of either sweep).
 The agent reads the clock with `tools/budget.mjs`, which the prompt tells it to run before every check, and is told to report what it did not get to as `skip` once the budget is used up.
 The prompt also tells it to stop a build or test run that has not ended after 15 minutes and not to start it again.
 The agent stops a server with `tools/free-port.mjs <port>`, never by a process id it saved: that id can belong to a wrapper such as `npx`, which ends while the server keeps the port, and the upgraded server then exits on `--exact-port` while the agent grades the pages of the baseline.
@@ -681,7 +767,7 @@ A run whose agent did not finish is never read this way.
 
 Dry mode is the default, and a push to `qa/plans` is always a dry run.
 The filer writes each proposal, with its full issue body and the evidence it would upload, to the Step Summary and changes nothing.
-Above the proposals the summary prints the dispatch that files them from the same results, with `from_runs` set to the runs that hold them, `dry` set to false, the branch and `version` of the run, and as `groups` the `groups.json` that its collect used, or for a batch of a plan the same dispatch as its comment, and the day the result artifacts expire.
+Above the proposals the summary prints the dispatch that files them from the same results, of the static sweep for a static sweep and of the plan sweep for a batch, with `from_runs` set to the runs that hold them, `dry` set to false, the branch and `version` of the run, and as `groups` the `groups.json` that its collect used, or for a batch of a plan the same dispatch as its comment, and the day the result artifacts expire.
 Dry mode files no finding, but a batch with a plan still reports its numbers in the tracking discussion.
 Its comment prints the dispatch that files the batch, with `from_runs` and `dry` set to false, the `groups.json` of its collect as `groups`, so that the filing skips and silences what the dry run did, and the day its result artifacts expire, after which the batch can no longer be filed.
 Both take that document from the `qa-proposals` artifact, so the model is asked once per dry run, and they pass it whether a person or the model wrote it.

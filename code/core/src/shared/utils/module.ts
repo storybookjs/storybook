@@ -83,8 +83,11 @@ function registerTypescriptLoader() {
   typescriptLoaderRegistration ??= (async () => {
     if (usesRegisterHooks(process.versions.node)) {
       try {
-        const { load } = await import('storybook/internal/bin/loader');
-        nodeModule.registerHooks({ load });
+        const { load, loadWithoutWorkerThread } = await import('storybook/internal/bin/loader');
+        // On Windows, esbuild's worker thread running while presets load can crash the process (#38338)
+        nodeModule.registerHooks({
+          load: process.platform === 'win32' ? loadWithoutWorkerThread : load,
+        });
         return;
       } catch {
         // Fall back to the hooks worker if in-thread hooks cannot be registered here

@@ -1,8 +1,10 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
+import workerThreads from 'node:worker_threads';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deprecate } from 'storybook/internal/node-logger';
 
@@ -12,6 +14,8 @@ import {
   addExtensionsToRelativeImports,
   clearDirectoryCache,
   load,
+  loadEsbuildWithoutWorkerThread,
+  loadWithoutWorkerThread,
   resolveWithExtension,
 } from './loader.ts';
 
@@ -103,6 +107,46 @@ describe('loader', () => {
 
       expect(transformSync).toHaveBeenCalled();
       expect(nextLoad).not.toHaveBeenCalled();
+    });
+  });
+
+  // These use the real esbuild: the private copy is loaded with require(), which vi.mock() does not reach.
+  describe('loadWithoutWorkerThread', () => {
+    const nextLoad = vi.fn();
+    const mainTs =
+      os.platform() === 'win32' ? 'file:///C:/project/main.ts' : 'file:///project/main.ts';
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    });
+
+    it('transforms a .ts URL with esbuild without starting a worker thread', () => {
+      vi.mocked(readFileSync).mockReturnValue(
+        `import type { StorybookConfig } from '@storybook/react-vite';\nconst config: StorybookConfig = { stories: [] };\nexport default config;\n`
+      );
+      const Worker = vi.spyOn(workerThreads, 'Worker');
+
+      const result = loadWithoutWorkerThread(mainTs, {}, nextLoad);
+
+      expect(result).toMatchObject({ format: 'module', shortCircuit: true });
+      expect(result.source).toContain('const config = { stories: [] };');
+      expect(result.source).not.toContain('StorybookConfig');
+      expect(transformSync).not.toHaveBeenCalled();
+      expect(Worker).not.toHaveBeenCalled();
+      expect(nextLoad).not.toHaveBeenCalled();
+    });
+
+    it('loads a separate esbuild and leaves the shared one and ESBUILD_WORKER_THREADS as they were', () => {
+      vi.stubEnv('ESBUILD_WORKER_THREADS', '1');
+      const require = createRequire(import.meta.url);
+      const sharedEsbuild = require('esbuild');
+
+      const esbuild = loadEsbuildWithoutWorkerThread();
+
+      expect(esbuild).not.toBe(sharedEsbuild);
+      expect(require('esbuild')).toBe(sharedEsbuild);
+      expect(process.env.ESBUILD_WORKER_THREADS).toBe('1');
     });
   });
 

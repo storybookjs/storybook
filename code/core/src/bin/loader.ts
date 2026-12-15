@@ -4,6 +4,7 @@
  * cause the dist to get huge.
  */
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +16,8 @@ import { dedent } from 'ts-dedent';
 import { NODE_TARGET } from '../shared/constants/environments-support.ts';
 
 type LoadHookSync = (url: string, context: any, nextLoad: any) => any;
+
+type Esbuild = typeof import('esbuild');
 
 export const supportedExtensions = [
   '.js',
@@ -136,47 +139,89 @@ export function addExtensionsToRelativeImports(source: string, filePath: string)
   return result;
 }
 
-export const load: LoadHookSync = (url, context, nextLoad) => {
-  // In-thread `module.registerHooks()` hooks also run for `require()`, which `module.register()`
-  // hooks never see. Leave `require()` to Node, so a CommonJS `.ts` file loads the same with both.
-  // Checked on `import` rather than `require`, because a user's `--conditions=require` adds
-  // `require` to every request.
-  if (context.conditions && !context.conditions.includes('import')) {
+/**
+ * Loads a private copy of esbuild whose sync API runs each call in a short-lived child process
+ * instead of a worker thread that stays alive. esbuild reads `ESBUILD_WORKER_THREADS` only while its
+ * module loads, so the shared copy and the environment are left as they were.
+ */
+export function loadEsbuildWithoutWorkerThread(): Esbuild {
+  const require = createRequire(import.meta.url);
+  const id = require.resolve('esbuild');
+  const sharedModule = require.cache[id];
+  const workerThreads = process.env.ESBUILD_WORKER_THREADS;
+  delete require.cache[id];
+  process.env.ESBUILD_WORKER_THREADS = '0';
+  try {
+    return require(id);
+  } finally {
+    if (workerThreads === undefined) {
+      delete process.env.ESBUILD_WORKER_THREADS;
+    } else {
+      process.env.ESBUILD_WORKER_THREADS = workerThreads;
+    }
+    if (sharedModule) {
+      require.cache[id] = sharedModule;
+    } else {
+      delete require.cache[id];
+    }
+  }
+}
+
+const createLoadHook =
+  (getTransformSync: () => Esbuild['transformSync']): LoadHookSync =>
+  (url, context, nextLoad) => {
+    // In-thread `module.registerHooks()` hooks also run for `require()`, which `module.register()`
+    // hooks never see. Leave `require()` to Node, so a CommonJS `.ts` file loads the same with both.
+    // Checked on `import` rather than `require`, because a user's `--conditions=require` adds
+    // `require` to every request.
+    if (context.conditions && !context.conditions.includes('import')) {
+      return nextLoad(url, context);
+    }
+
+    // Strip any query string (e.g. the cache-busting `?<timestamp>` importModule appends for
+    // skipCache) before checking the extension, otherwise a cache-busted URL like
+    // `file:///main.ts?123` no longer ends with `.ts` and silently skips the esbuild transform below.
+    const urlWithoutQuery = url.split('?')[0];
+
+    /** Convert TS to ESM using esbuild */
+    if (
+      urlWithoutQuery.endsWith('.ts') ||
+      urlWithoutQuery.endsWith('.tsx') ||
+      urlWithoutQuery.endsWith('.mts') ||
+      urlWithoutQuery.endsWith('.cts') ||
+      urlWithoutQuery.endsWith('.mtsx') ||
+      urlWithoutQuery.endsWith('.ctsx')
+    ) {
+      const filePath = fileURLToPath(url);
+      const rawSource = readFileSync(filePath, 'utf-8');
+      const transformedSource = getTransformSync()(rawSource, {
+        loader: 'ts',
+        target: NODE_TARGET,
+        format: 'esm',
+        platform: 'neutral',
+      });
+
+      // Add extensions to relative imports so Node.js ESM can resolve them
+      const sourceWithExtensions = addExtensionsToRelativeImports(transformedSource.code, filePath);
+
+      return {
+        format: 'module',
+        shortCircuit: true,
+        source: sourceWithExtensions,
+      };
+    }
+
     return nextLoad(url, context);
-  }
+  };
 
-  // Strip any query string (e.g. the cache-busting `?<timestamp>` importModule appends for
-  // skipCache) before checking the extension, otherwise a cache-busted URL like
-  // `file:///main.ts?123` no longer ends with `.ts` and silently skips the esbuild transform below.
-  const urlWithoutQuery = url.split('?')[0];
+export const load: LoadHookSync = createLoadHook(() => transformSync);
 
-  /** Convert TS to ESM using esbuild */
-  if (
-    urlWithoutQuery.endsWith('.ts') ||
-    urlWithoutQuery.endsWith('.tsx') ||
-    urlWithoutQuery.endsWith('.mts') ||
-    urlWithoutQuery.endsWith('.cts') ||
-    urlWithoutQuery.endsWith('.mtsx') ||
-    urlWithoutQuery.endsWith('.ctsx')
-  ) {
-    const filePath = fileURLToPath(url);
-    const rawSource = readFileSync(filePath, 'utf-8');
-    const transformedSource = transformSync(rawSource, {
-      loader: 'ts',
-      target: NODE_TARGET,
-      format: 'esm',
-      platform: 'neutral',
-    });
+let transformSyncWithoutWorkerThread: Esbuild['transformSync'] | undefined;
 
-    // Add extensions to relative imports so Node.js ESM can resolve them
-    const sourceWithExtensions = addExtensionsToRelativeImports(transformedSource.code, filePath);
-
-    return {
-      format: 'module',
-      shortCircuit: true,
-      source: sourceWithExtensions,
-    };
-  }
-
-  return nextLoad(url, context);
-};
+/**
+ * `load` without a long-lived worker thread. On Windows, a native addon such as @tailwindcss/oxide
+ * can corrupt the heap when it loads while a worker thread runs and another thread starts (#38338).
+ */
+export const loadWithoutWorkerThread: LoadHookSync = createLoadHook(
+  () => (transformSyncWithoutWorkerThread ??= loadEsbuildWithoutWorkerThread().transformSync)
+);

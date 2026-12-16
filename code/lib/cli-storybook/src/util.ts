@@ -676,6 +676,8 @@ export const getProjects = async (
   | {
       allProjects: CollectProjectsSuccessResult[];
       selectedProjects: CollectProjectsSuccessResult[];
+      /** The config dirs of Storybooks that were found but could not be read. */
+      unreadConfigDirs: string[];
     }
   | undefined
 > => {
@@ -704,7 +706,11 @@ export const getProjects = async (
 
     // Handle single project case
     if (validProjects.length === 1) {
-      return { allProjects: validProjects, selectedProjects: validProjects };
+      return {
+        allProjects: validProjects,
+        selectedProjects: validProjects,
+        unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+      };
     }
 
     // Handle case with only errors
@@ -729,7 +735,13 @@ export const getProjects = async (
       options.yes
     );
 
-    return selectedProjects ? { allProjects: validProjects, selectedProjects } : undefined;
+    return selectedProjects
+      ? {
+          allProjects: validProjects,
+          selectedProjects,
+          unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+        }
+      : undefined;
   } catch (error) {
     if (!(error instanceof HandledError)) {
       logger.error('Failed to get projects');

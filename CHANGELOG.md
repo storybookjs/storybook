@@ -1,3 +1,7 @@
+## 9.1.22
+
+- Core: Record setup, upgrades and start-up in storybook.lock - [#38347](https://github.com/storybookjs/storybook/pull/38347), thanks @JReinhold!
+
 ## 9.1.21
 
 - Highlight: Prevent menu items from emitting arbitrary channel events

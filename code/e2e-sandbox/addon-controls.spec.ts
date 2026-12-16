@@ -77,6 +77,39 @@ test.describe('addon-controls', () => {
     await expect(label).toHaveValue('Hello world');
   });
 
+  test('keeps story args out of Docs history entries', async ({ page }) => {
+    test.skip(!isReactSandbox(templateName), 'Uses the React sandbox Button docs');
+
+    await page.goto(`${storybookUrl}?path=/story/example-button--primary`);
+    const sbPage = new SbPage(page, expect);
+    await sbPage.waitUntilLoaded();
+    await sbPage.viewAddonPanel('Controls');
+
+    await sbPage.panelContent().locator('textarea[name=label]').fill('Edited label');
+    await expect(sbPage.previewRoot().getByRole('button', { name: 'Edited label' })).toBeVisible();
+    await page.waitForURL((url) => url.searchParams.get('args') === 'label:Edited label');
+
+    await sbPage.navigateToStory('example/button', 'docs');
+    const docsButton = sbPage
+      .previewRoot()
+      .locator('#story--example-button--primary--primary')
+      .getByRole('button');
+    await expect(docsButton).toHaveText('Edited label');
+
+    await sbPage.navigateToStory('example/button', 'primary');
+    await sbPage.viewAddonPanel('Controls');
+    await sbPage.panelContent().getByRole('button', { name: 'Reset controls' }).click();
+    await expect(sbPage.previewRoot().getByRole('button', { name: 'Button' })).toBeVisible();
+    await page.waitForURL((url) => !url.searchParams.has('args'));
+
+    await page.goBack();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('path') === '/docs/example-button--docs'
+    );
+    await expect(docsButton).toHaveText('Button');
+    expect(new URL(page.url()).searchParams.get('args')).toBeNull();
+  });
+
   test('should set select option when value contains double spaces', async ({ page }) => {
     await page.goto(`${storybookUrl}?path=/story/core-controls-basics--undefined`);
 

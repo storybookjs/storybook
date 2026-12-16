@@ -185,7 +185,7 @@ describe('internal setup files', () => {
     };
 
     await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] } },
+      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
       project,
     });
 
@@ -228,7 +228,7 @@ describe('browser API permissions', () => {
     const { plugin } = await getPluginConfig(PACKAGE_ROOT, inputTestConfig);
     const project = { config: { setupFiles: [], ...projectConfig } };
     await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] } },
+      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
       project,
     });
     return project.config;

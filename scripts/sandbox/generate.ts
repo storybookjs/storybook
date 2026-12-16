@@ -2,6 +2,8 @@ import { cp, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
+import { logger } from 'storybook/internal/node-logger';
+
 import * as ghActions from '@actions/core';
 import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
@@ -22,6 +24,7 @@ import {
 import {
   AFTER_DIR_NAME,
   BEFORE_DIR_NAME,
+  GENERATED_MARKER,
   LOCAL_REGISTRY_URL,
   REPROS_DIRECTORY,
   ROOT_DIRECTORY,
@@ -239,6 +242,7 @@ const runGenerators = async (
         const beforeDir = join(baseDir, BEFORE_DIR_NAME);
         let createBaseDir: string | undefined;
 
+        const time = process.hrtime();
         try {
           let flags: string[] = ['--no-dev'];
 
@@ -246,8 +250,8 @@ const runGenerators = async (
             flags = [...flags, ...toFlags(initOptions as Record<string, any>)];
           }
 
-          const time = process.hrtime();
           console.log(`🧬 Generating ${name} (${dirName})`);
+          await rm(join(baseDir, GENERATED_MARKER), { force: true });
           await emptyDir(baseDir);
 
           createBaseDir = await temporaryDirectory();
@@ -347,15 +351,6 @@ const runGenerators = async (
           }
 
           await addDocumentation(baseDir, { name, dirName });
-
-          console.log(
-            `✅ Generated ${name} (${dirName}) in ./${relative(
-              process.cwd(),
-              baseDir
-            )} successfully in ${prettyTime(process.hrtime(time))}`
-          );
-        } catch (error) {
-          throw error;
         } finally {
           // Remove node_modules to save space and avoid GH actions failing
           // They're not uploaded to the git sandboxes repo anyway
@@ -374,6 +369,14 @@ const runGenerators = async (
             await rm(createBaseDir, { recursive: true, force: true });
           }
         }
+        // Scaffolders can supply a README even when copying or documenting the template fails.
+        await writeFile(join(baseDir, GENERATED_MARKER), '');
+        logger.info(
+          `✅ Generated ${name} (${dirName}) in ./${relative(
+            process.cwd(),
+            baseDir
+          )} successfully in ${prettyTime(process.hrtime(time))}`
+        );
       })
     )
   );

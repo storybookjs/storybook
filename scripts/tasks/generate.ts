@@ -3,7 +3,7 @@ import { access, rm } from 'node:fs/promises';
 import { join } from 'path';
 
 import type { Task } from '../task.ts';
-import { REPROS_DIRECTORY } from '../utils/constants.ts';
+import { GENERATED_MARKER, REPROS_DIRECTORY } from '../utils/constants.ts';
 
 const logger = console;
 
@@ -20,7 +20,7 @@ export const generate: Task = {
   description: 'Create the template repro',
   dependsOn: ['run-registry'],
   async ready({ key }) {
-    return pathExists(join(REPROS_DIRECTORY, key, 'after-storybook'));
+    return pathExists(join(REPROS_DIRECTORY, key, GENERATED_MARKER));
   },
   async run(details, options) {
     const reproDir = join(REPROS_DIRECTORY, details.key);

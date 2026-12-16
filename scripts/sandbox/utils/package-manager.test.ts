@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/node-logger';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as memfs from 'memfs';
@@ -392,7 +393,7 @@ describe('refreshBeforeStorybookLockfile', () => {
 
   it('accumulates ranges across rounds, because pnpm reports one package per run', async () => {
     failResolutions(failed(gated('@angular/build', '22.1.3')), failed(gated('rxjs', '7.8.2')));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
     await refreshBeforeStorybookLockfile({ cwd: SANDBOX });
 

@@ -15,7 +15,6 @@ import {
   configurePnpmForVerdaccio,
   importYarnLockfile,
   installPnpm,
-  isLinkedSandbox,
   linkMonorepoPackages,
   syncLinkedPackages,
 } from './pnpm.ts';
@@ -236,6 +235,9 @@ describe('configurePnpmForVerdaccio', () => {
   });
 });
 
+const sync = () =>
+  syncLinkedPackages({ cwd: SANDBOX, dryRun: false, debug: false, key: 'react-vite/default-ts' });
+
 describe('linkMonorepoPackages', () => {
   beforeEach(() => {
     vi.mocked(getCodeWorkspaces).mockResolvedValue([
@@ -264,7 +266,6 @@ describe('linkMonorepoPackages', () => {
     const { resolutions } = readJson(`${SANDBOX}/package.json`);
     expect(resolutions.storybook).toMatch(/^file:.*code\/core$/);
     expect(resolutions['@storybook/react']).toMatch(/^file:.*code\/renderers\/react$/);
-    expect(await isLinkedSandbox(SANDBOX)).toBe(true);
   });
 
   it('rewrites the workspace: peer ranges of the linked manifests', async () => {
@@ -275,8 +276,22 @@ describe('linkMonorepoPackages', () => {
     );
   });
 
-  it('is not a linked sandbox when installing from a registry', async () => {
-    expect(await isLinkedSandbox(SANDBOX)).toBe(false);
+  it('asks for regeneration when a sibling checkout owns the linked sandbox', async () => {
+    const sibling = join(ROOT_DIRECTORY, '..', 'other-checkout', 'code', 'core');
+    vol.writeFileSync(
+      join(SANDBOX, 'package.json'),
+      JSON.stringify({ resolutions: { storybook: `file:${relative(SANDBOX, sibling)}` } })
+    );
+
+    await expect(sync()).rejects.toThrow(
+      /another checkout.*pnpm task sandbox --template react-vite\/default-ts/
+    );
+    expect(commands()).toEqual([]);
+  });
+
+  it('skips the refresh for a registry sandbox', async () => {
+    await sync();
+    expect(commands()).toEqual([]);
   });
 });
 
@@ -296,7 +311,7 @@ describe('syncLinkedPackages', () => {
       vol.mkdirSync(`${SANDBOX}/node_modules/${name}/dist`, { recursive: true });
     }
 
-    await syncLinkedPackages({ cwd: SANDBOX, dryRun: false, debug: false });
+    await sync();
 
     expect(vol.existsSync(`${SANDBOX}/node_modules/storybook`)).toBe(false);
     expect(vol.existsSync(`${SANDBOX}/node_modules/react`)).toBe(true);

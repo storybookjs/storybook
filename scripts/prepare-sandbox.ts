@@ -49,9 +49,9 @@ export async function prepareSandbox({
   // the sandbox (including node_modules), so only linked packages need a refresh.
   if (!isNxTaskExecution()) {
     // Imported lazily because it imports from `code/`, which may not be installed yet.
-    const { isLinkedSandbox, syncLinkedPackages } = await import('./utils/pnpm.ts');
-    if (link && (await isLinkedSandbox(sandboxDir))) {
-      await syncLinkedPackages({ cwd: sandboxDir, dryRun, debug });
+    const { syncLinkedPackages } = await import('./utils/pnpm.ts');
+    if (link) {
+      await syncLinkedPackages({ cwd: sandboxDir, dryRun, debug, key });
     }
     return;
   }

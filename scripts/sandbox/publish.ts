@@ -1,12 +1,10 @@
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 
 import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
 import { existsSync } from 'fs';
-// eslint-disable-next-line depend/ban-dependencies
-import { glob } from 'glob';
-import { dirname, join } from 'pathe';
+import { join } from 'pathe';
 
 import { temporaryDirectory } from '../../code/core/src/common/utils/cli.ts';
 import { REPROS_DIRECTORY } from '../utils/constants.ts';
@@ -14,18 +12,12 @@ import { commitAllToGit } from './utils/git.ts';
 import {
   assertPublishedTree,
   ensureLockfilePublishRules,
+  replaceGeneratedTemplates,
   sanitizePublishedSandboxes,
 } from './utils/sanitize-published-sandbox.ts';
 import { getTemplatesData, renderTemplate } from './utils/template.ts';
 
 export const logger = console;
-
-const emptyDir = async (dir: string): Promise<void> => {
-  await mkdir(dir, { recursive: true });
-
-  const names = await readdir(dir);
-  await Promise.all(names.map((name) => rm(join(dir, name), { recursive: true, force: true })));
-};
 
 interface PublishOptions {
   remote: string;
@@ -44,24 +36,8 @@ const publish = async (options: PublishOptions & { tmpFolder: string }) => {
   await execaCommand(`git clone ${remote} .`, { cwd: tmpFolder, cleanup: true });
   await execaCommand(`git checkout ${branch}`, { cwd: tmpFolder, cleanup: true });
 
-  // Only templates that generated fully are published, so a failed one keeps its last good
-  // before-storybook and after-storybook pair. after-storybook/README.md is the last file generated,
-  // eg. react-vite/default-ts/after-storybook/README.md
-  const templates = (
-    await glob('**/after-storybook/README.md', {
-      cwd: REPROS_DIRECTORY,
-      ignore: '**/node_modules/**',
-    })
-  ).map((readmePath) => dirname(dirname(readmePath)));
-
-  logger.log(`🚚 Replacing ${templates.length} generated template(s) in the repository`);
-  // Emptied first, otherwise old files would stick around next to the new ones
-  await Promise.all(
-    templates.map(async (template) => {
-      await emptyDir(join(tmpFolder, template));
-      await cp(join(REPROS_DIRECTORY, template), join(tmpFolder, template), { recursive: true });
-    })
-  );
+  const templates = await replaceGeneratedTemplates(REPROS_DIRECTORY, tmpFolder);
+  logger.log(`🚚 Replaced ${templates.length} generated template(s) in the repository`);
 
   const templatePath = join(scriptPath, 'templates', 'root.ejs');
   const templateData = { data: templatesData, version: branch === 'main' ? 'latest' : 'next' };

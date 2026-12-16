@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/node-logger';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 
 import { join } from 'pathe';
@@ -224,7 +225,7 @@ export async function resolveUnderAgeGate({ cwd, debug }: { cwd: string; debug?:
     if (!failure) {
       if (widened.size) {
         const ranges = [...widened].map(([name, range]) => `${name}@${range}`);
-        console.warn(
+        logger.warn(
           `⚠️ widened ${widened.size} range(s) with no release older than the ${AGE_GATE}: ${ranges.join(', ')}`
         );
       }

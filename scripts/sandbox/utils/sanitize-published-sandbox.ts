@@ -1,10 +1,27 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 
 // eslint-disable-next-line depend/ban-dependencies
 import { execa } from 'execa';
 // eslint-disable-next-line depend/ban-dependencies
 import { glob } from 'glob';
 import { basename, dirname, join } from 'pathe';
+
+import { allTemplates } from '../../../code/lib/cli-storybook/src/sandbox-templates.ts';
+import { AFTER_DIR_NAME, BEFORE_DIR_NAME, GENERATED_MARKER } from '../../utils/constants.ts';
+
+export async function replaceGeneratedTemplates(source: string, destination: string) {
+  const templates = Object.keys(allTemplates).filter((template) =>
+    existsSync(join(source, template, GENERATED_MARKER))
+  );
+  for (const template of templates) {
+    await rm(join(destination, template), { recursive: true, force: true });
+    for (const dir of [BEFORE_DIR_NAME, AFTER_DIR_NAME]) {
+      await cp(join(source, template, dir), join(destination, template, dir), { recursive: true });
+    }
+  }
+  return templates;
+}
 
 /**
  * Git ignore rules the published sandboxes repository must end up with, in this order.

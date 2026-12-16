@@ -2,7 +2,7 @@ import { access, readFile, rm, writeFile } from 'node:fs/promises';
 
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
-import { join, relative } from 'pathe';
+import { join, relative, resolve } from 'pathe';
 import yml from 'yaml';
 
 import { STORYBOOK_PACKAGE_PATTERNS } from '../../code/core/src/common/js-package-manager/util.ts';
@@ -317,12 +317,22 @@ export const linkMonorepoPackages = async ({ cwd, dryRun, debug }: SandboxPmOpti
   }
 };
 
-async function getLinkedPackageNames(cwd: string): Promise<string[]> {
+async function getLinkedPackageNames(cwd: string, key: string): Promise<string[]> {
   const packageJsonPath = join(cwd, 'package.json');
   if (!(await pathExists(packageJsonPath))) {
     return [];
   }
   const { resolutions = {} } = await readJson(packageJsonPath);
+  const core = resolutions.storybook;
+  if (
+    typeof core === 'string' &&
+    core.startsWith('file:') &&
+    resolve(cwd, core.slice('file:'.length)) !== resolve(CODE_DIRECTORY, 'core')
+  ) {
+    throw new Error(
+      `Sandbox ${cwd} is linked to another checkout. Recreate it with pnpm task sandbox --template ${key} --start-from auto or set STORYBOOK_SANDBOX_ROOT to a separate directory.`
+    );
+  }
   return Object.entries(resolutions)
     .filter(
       ([, spec]) =>
@@ -333,17 +343,22 @@ async function getLinkedPackageNames(cwd: string): Promise<string[]> {
     .map(([name]) => name);
 }
 
-export async function isLinkedSandbox(cwd: string) {
-  return (await getLinkedPackageNames(cwd)).length > 0;
-}
-
 // pnpm never re-imports an installed `file:` package, not even with `--force`, so a new build only
 // reaches the sandbox once the installed copies are removed.
-export const syncLinkedPackages = async ({ cwd, dryRun, debug }: SandboxPmOptions) => {
+export const syncLinkedPackages = async ({
+  cwd,
+  dryRun,
+  debug,
+  key,
+}: SandboxPmOptions & { key: string }) => {
+  const names = await getLinkedPackageNames(cwd, key);
+  if (!names.length) {
+    return;
+  }
+
   if (!dryRun) {
     // The resolutions pin one version of each linked package, so the hoisted linker installs it at
     // the top of node_modules.
-    const names = await getLinkedPackageNames(cwd);
     await Promise.all(
       names.map((name) => rm(join(cwd, 'node_modules', name), { recursive: true, force: true }))
     );

@@ -12,6 +12,7 @@ import {
   GITIGNORE_LOCKFILE_RULES,
   assertPublishedTree,
   ensureLockfilePublishRules,
+  replaceGeneratedTemplates,
   sanitizePublishedSandboxes,
 } from './sanitize-published-sandbox.ts';
 
@@ -256,6 +257,22 @@ describe('assertPublishedTree', () => {
     await execaCommand('git add .', { cwd: root });
     return assertPublishedTree(root, templates);
   };
+
+  it('keeps the previous pair until generation finishes, even with a scaffold README', async () => {
+    const published = await mkdtemp(join(tmpdir(), 'published-sandbox-'));
+    const readme = join(published, TEMPLATE, 'after-storybook/README.md');
+    await mkdir(dirname(readme), { recursive: true });
+    await writeFile(readme, 'previous');
+
+    expect(await replaceGeneratedTemplates(root, published)).toEqual([]);
+    expect(await readFile(readme, 'utf8')).toBe('previous');
+
+    await write(`${TEMPLATE}/.generated`, '');
+    expect(await replaceGeneratedTemplates(root, published)).toEqual([TEMPLATE]);
+    expect(await readFile(readme, 'utf8')).toBe('# React\n');
+    expect(await exists(join(published, TEMPLATE, 'before-storybook/pnpm-lock.yaml'))).toBe(true);
+    expect(await exists(join(published, TEMPLATE, '.generated'))).toBe(false);
+  });
 
   it('accepts a template whose lockfile is tracked and installable from npm', async () => {
     await expect(stageAndAssert()).resolves.toBeUndefined();

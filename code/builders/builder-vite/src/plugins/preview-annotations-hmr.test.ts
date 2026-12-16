@@ -8,8 +8,9 @@ type TestNode = EnvironmentModuleNode & {
   acceptedHmrDeps: Set<EnvironmentModuleNode>;
 };
 
-const node = (id: string) =>
-  ({ id, importers: new Set(), acceptedHmrDeps: new Set() }) as unknown as TestNode;
+// Vite's url is the id relative to the root for project files
+const node = (id: string, url = id.replace(/^\/project/, '')) =>
+  ({ id, url, importers: new Set(), acceptedHmrDeps: new Set() }) as unknown as TestNode;
 
 /** Records that `importer` imports `mod`, and optionally accepts its updates. */
 const link = (importer: TestNode, mod: TestNode, { accepts = false } = {}) => {
@@ -20,7 +21,10 @@ const link = (importer: TestNode, mod: TestNode, { accepts = false } = {}) => {
 };
 
 const createGraph = () => {
-  const projectAnnotations = node('\0virtual:/@storybook/builder-vite/project-annotations.js');
+  const projectAnnotations = node(
+    '\0virtual:/@storybook/builder-vite/project-annotations.js',
+    '/@id/__x00__virtual:/@storybook/builder-vite/project-annotations.js'
+  );
   const addonAnnotations = node('/project/node_modules/addon/preview.js');
   const preview = node('/project/.storybook/preview.ts');
   const decoratorsIndex = node('/project/src/decorators/index.ts');
@@ -56,6 +60,30 @@ describe('previewAnnotationsHMR', () => {
 
   it('leaves the update of a component used only by stories unchanged', () => {
     const { button } = createGraph();
+
+    expect(hotUpdate([button])).toBeUndefined();
+  });
+
+  it('walks every changed module', () => {
+    const { button, theme, preview } = createGraph();
+
+    expect(hotUpdate([button, theme])).toEqual([button, theme, preview]);
+  });
+
+  it('leaves the update of a stylesheet that the preview file imports unchanged', () => {
+    const { preview } = createGraph();
+    const css = node('/project/src/index.css');
+    link(preview, css);
+
+    expect(hotUpdate([css])).toBeUndefined();
+  });
+
+  it('does not walk through a stylesheet that depends on a component used only by stories', () => {
+    // Tailwind v4 adds every scanned source file as a dependency of its stylesheet
+    const { preview, button } = createGraph();
+    const css = node('/project/src/index.css');
+    link(preview, css);
+    link(css, button);
 
     expect(hotUpdate([button])).toBeUndefined();
   });

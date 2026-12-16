@@ -1,3 +1,4 @@
+import { utimesSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -495,9 +496,13 @@ it('reads the docs again after the component file changes, in a provider that st
   const provider = createDocgenProvider()(async () => undefined);
   const readDescription = async () => (await provider({ entry, detail: 'basic' }))?.description;
 
+  // Keep one mtime across the edit, as a coarse filesystem clock can.
+  const mtime = new Date(2020, 0, 1);
+  utimesSync(files['Mutable.tsx'], mtime, mtime);
   expect(await readDescription()).toBe('Before the change.');
   writeFiles(tempDir, {
     'Mutable.tsx': `/** After the change. */\nexport const Mutable = () => null;`,
   });
+  utimesSync(files['Mutable.tsx'], mtime, mtime);
   expect(await readDescription()).toBe('After the change.');
 });

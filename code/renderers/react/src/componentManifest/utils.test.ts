@@ -268,18 +268,31 @@ describe('cachedParseReferenceModule', () => {
     expect(cachedParseReferenceModule(file)).toBe(first);
   });
 
-  test('parses the file again when its mtime changes', () => {
+  test('parses the file again when its source changes, even with the same mtime', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const { mtime } = memfs.statSync(file);
+    const first = cachedParseReferenceModule(file);
+
+    // Same size and same mtime, as after an edit on a coarse filesystem clock.
+    memfs.writeFileSync(file, `export * from './select';`);
+    memfs.utimesSync(file, mtime, mtime);
+
+    const second = cachedParseReferenceModule(file);
+    expect(second).not.toBe(first);
+    expect(second?.editor.toString()).toBe(`export * from './select';`);
+  });
+
+  test('forgets a file once it is deleted', () => {
     const file = '/barrel.ts';
     memfs.writeFileSync(file, `export * from './button';`);
     const first = cachedParseReferenceModule(file);
 
-    memfs.writeFileSync(file, `export * from './card';`);
-    const future = new Date(Date.now() + 1000);
-    memfs.utimesSync(file, future, future);
+    memfs.unlinkSync(file);
+    expect(cachedParseReferenceModule(file)).toBeUndefined();
 
-    const second = cachedParseReferenceModule(file);
-    expect(second).not.toBe(first);
-    expect(second?.editor.toString()).toBe(`export * from './card';`);
+    memfs.writeFileSync(file, `export * from './button';`);
+    expect(cachedParseReferenceModule(file)).not.toBe(first);
   });
 
   test('parses the file again after invalidateCache', () => {

@@ -529,13 +529,15 @@ describe('a workspace package that exports its source under a custom condition',
 
   it('follows an edited tsconfig for the same story file', async () => {
     const files = givenProject(['source']);
+    // Keep one mtime across the edit, as a coarse filesystem clock can.
+    const mtime = new Date(2020, 0, 1);
+    utimesSync(files['tsconfig.json'], mtime, mtime);
     expect((await resolve(files['Button.stories.tsx'])).component?.jsDoc?.description).toBe(
       'A button, documented in the source.'
     );
 
     writeFileSync(files['tsconfig.json'], tsconfig([]));
-    const later = new Date(Date.now() + 1000);
-    utimesSync(files['tsconfig.json'], later, later);
+    utimesSync(files['tsconfig.json'], mtime, mtime);
 
     const { component } = await resolve(files['Button.stories.tsx']);
     expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);

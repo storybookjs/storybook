@@ -37,7 +37,7 @@ import {
 import type { ReactDocgenConfig } from './reactDocgen/utils.ts';
 import { getImportTag, matchPath } from './resolveComponentPath.ts';
 import type { ComponentRef } from './types.ts';
-import { type MtimeStore, cachedResolveImport, readByMtime } from './utils.ts';
+import { cachedResolveImport } from './utils.ts';
 
 /** `react-docgen-typescript` is an optional peer dependency of this package. */
 const isReactDocgenTypescriptResolvable = () => {
@@ -90,10 +90,6 @@ export const moduleResolvers = {
   }),
 };
 
-// The `customConditions` of each tsconfig, read again once the tsconfig changes. The files it
-// extends are not compared, as `ComponentMetaManager` does not compare them either.
-const conditionsByTsconfig: MtimeStore<string[]> = new Map();
-
 // react-component-meta resolves with the `customConditions` of a tsconfig. One declaration-file
 // resolver per set of conditions: a resolver caches its module resolutions.
 const docsResolvers = new Map<string, ModuleResolver>();
@@ -124,8 +120,8 @@ export interface StoryResolution {
  *
  * react-component-meta resolves as its TypeScript program does: with the `customConditions` of
  * `docgenTsconfig` (`typescript.docgenTsconfig`, made absolute) when it is set, or else of the
- * closest tsconfig that includes the story file. That tsconfig is looked up on every call and read
- * again once it changes, so a long-lived docgen worker follows an edited or a new tsconfig. With
+ * closest tsconfig that includes the story file. That tsconfig is looked up and read on every call,
+ * so a long-lived docgen worker follows an edited or a new tsconfig. With
  * those conditions, a workspace package that exports its source under one of them is documented
  * from its source rather than its build.
  */
@@ -138,9 +134,7 @@ export function resolveStoryImports(
     return { resolver: moduleResolvers.source, conditions: [] };
   }
   const tsconfigPath = docgenTsconfig ?? findTsconfigPathForFile(dirname(storyPath), storyPath);
-  const conditions = tsconfigPath
-    ? readByMtime(conditionsByTsconfig, tsconfigPath, getTsconfigCustomConditions)
-    : [];
+  const conditions = tsconfigPath ? getTsconfigCustomConditions(tsconfigPath) : [];
   return { resolver: docsResolverFor(conditions), conditions };
 }
 

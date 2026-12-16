@@ -52,7 +52,11 @@ export const createDocgenProvider = ({
         return undefined;
       }
     },
-    extractBasic: (input) => buildBasicDocgen(input),
+    // The resolution follows the tsconfig that the program reads, `typescript.docgenTsconfig` too.
+    extractBasic: (input) => buildBasicDocgen(input, { docgenTsconfig: programOptions.tsconfig }),
     extractBatch: (componentMetaManager, inputs) =>
-      buildDocgenPayloads(inputs, { componentMetaManager }),
+      buildDocgenPayloads(inputs, {
+        componentMetaManager,
+        docgenTsconfig: programOptions.tsconfig,
+      }),
   });

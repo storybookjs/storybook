@@ -14,6 +14,7 @@ type TsconfigReference = { path?: unknown };
 type TsconfigConfig = {
   compilerOptions?: {
     baseUrl?: unknown;
+    customConditions?: unknown;
     paths?: unknown;
   };
   exclude?: unknown;
@@ -95,6 +96,31 @@ export const getTsconfigPathsBaseDir = (configPath: string): string => {
   const normalizedConfigPath = resolve(configPath);
   const resolved = resolvePathsBase(normalizedConfigPath, new Set());
   return resolved.absoluteBaseUrl ?? resolved.pathsBasePath ?? dirname(normalizedConfigPath);
+};
+
+/**
+ * The `customConditions` a tsconfig resolves package exports with, following `extends` as `tsc`
+ * does: the nearest config that sets them wins.
+ */
+export const getTsconfigCustomConditions = (configPath: string): string[] => {
+  const read = (path: string, seen: Set<string>): string[] | undefined => {
+    const normalizedPath = resolve(path);
+    if (seen.has(normalizedPath)) {
+      return undefined;
+    }
+    seen.add(normalizedPath);
+    const config = readTsconfigConfig(normalizedPath);
+    const own = config?.compilerOptions?.customConditions;
+    if (Array.isArray(own)) {
+      return own.filter((value): value is string => typeof value === 'string');
+    }
+    let inherited: string[] | undefined;
+    for (const extendsPath of config ? getExtendsPaths(normalizedPath, config) : []) {
+      inherited = read(extendsPath, seen) ?? inherited;
+    }
+    return inherited;
+  };
+  return read(configPath, new Set()) ?? [];
 };
 
 function resolvePathsBase(configPath: string, seen: Set<string>): PathsBaseResolution {

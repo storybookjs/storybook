@@ -11,6 +11,8 @@ export interface BuildStoryDocsContext {
   typescriptOptions?: Partial<TypescriptOptions>;
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
+  /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
+  docgenTsconfig?: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export async function buildStoryDocsPayload(
       title: input.entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
+      docgenTsconfig: context.docgenTsconfig,
     });
   } catch {
     return undefined;

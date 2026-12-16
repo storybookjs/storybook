@@ -1,4 +1,8 @@
+import { utimesSync, writeFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { parseReferenceModule } from 'storybook/internal/csf-tools';
 
 import { dedent } from 'ts-dedent';
 
@@ -9,6 +13,7 @@ import { resolvePrimaryComponent, resolveStoryFileComponents } from './resolveCo
 import { invalidateCache } from './utils.ts';
 
 vi.mock('./getComponentImports.ts', { spy: true });
+vi.mock('storybook/internal/csf-tools', { spy: true });
 
 let tempDir: string | undefined;
 
@@ -409,6 +414,179 @@ describe('the docs of a component with react-component-meta', () => {
       jsDoc: { description: 'The root of the tabs.', tags: {} },
       importOverride: "import { Tabs } from '@acme/tabs';",
     });
+  });
+});
+
+describe('a workspace package that exports its source under a custom condition', () => {
+  const tsconfig = (customConditions: string[]) =>
+    tsconfigJSON({
+      compilerOptions: {
+        target: 'ES2020',
+        module: 'ESNext',
+        jsx: 'react-jsx',
+        strict: true,
+        esModuleInterop: true,
+        moduleResolution: 'bundler',
+        customConditions,
+      },
+    });
+
+  // `@acme/ui` exports its source under `source` and its build under `types` and `default`, as a
+  // workspace package does for the apps that bundle it from source. `@vendor/kit` is a third-party
+  // package with a declaration file and no custom condition.
+  const givenProject = (customConditions: string[], files: Record<string, string> = {}) => {
+    tempDir = createTempDir('resolve-components-conditions');
+    return writeFiles(tempDir, {
+      'tsconfig.json': tsconfig(customConditions),
+      'node_modules/@acme/ui/package.json': JSON.stringify({
+        name: '@acme/ui',
+        exports: {
+          '.': { source: './src/index.ts', types: './lib/index.d.ts', default: './lib/index.js' },
+        },
+      }),
+      'node_modules/@acme/ui/src/index.ts': `export * from './button';`,
+      'node_modules/@acme/ui/src/button.tsx': dedent`
+        import React from 'react';
+        /** A button, documented in the source. */
+        export const Button = (_props: { label: string }) => <button />;
+      `,
+      'node_modules/@acme/ui/lib/index.d.ts': `export * from './button';`,
+      'node_modules/@acme/ui/lib/button.d.ts': dedent`
+        /** A button, documented in the build. */
+        export declare const Button: (_props: { label: string }) => JSX.Element;
+      `,
+      'node_modules/@acme/ui/lib/index.js': `export * from './button.js';`,
+      'node_modules/@acme/ui/lib/button.js': `export const Button = () => null;`,
+      'node_modules/@vendor/kit/package.json': JSON.stringify({
+        name: '@vendor/kit',
+        exports: { '.': { types: './index.d.ts', import: './index.js' } },
+      }),
+      'node_modules/@vendor/kit/index.d.ts': dedent`
+        /** A badge from a third-party package. */
+        export declare const Badge: (_props: { count: number }) => JSX.Element;
+      `,
+      'node_modules/@vendor/kit/index.js': `export const Badge = () => null;`,
+      'Button.stories.tsx': dedent`
+        import { Button } from '@acme/ui';
+        export default { component: Button };
+        export const Primary = {};
+      `,
+      'Badge.stories.tsx': dedent`
+        import { Badge } from '@vendor/kit';
+        export default { component: Badge };
+        export const Primary = {};
+      `,
+      ...files,
+    });
+  };
+
+  const resolve = (storyPath: string, docgenTsconfig?: string) =>
+    resolveStoryFileComponents({
+      storyPath,
+      title: 'Button',
+      docgenEngine: 'react-component-meta',
+      docgenTsconfig,
+    });
+
+  it('documents the source that the customConditions of the tsconfig pick, with react-component-meta', async () => {
+    const files = givenProject(['source']);
+
+    const { component } = await resolve(files['Button.stories.tsx']);
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/src/index.ts']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the source.');
+  });
+
+  it('documents the build without customConditions, with react-component-meta', async () => {
+    const files = givenProject([]);
+
+    const { component } = await resolve(files['Button.stories.tsx']);
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
+  });
+
+  it.each([[['source']], [[]]])(
+    'keeps the runtime file of a package without the condition as its path, with customConditions %j',
+    async (customConditions) => {
+      const files = givenProject(customConditions);
+
+      const { component } = await resolve(files['Badge.stories.tsx']);
+
+      expect(component?.path).toBe(files['node_modules/@vendor/kit/index.js']);
+      expect(component?.jsDoc?.description).toBe('A badge from a third-party package.');
+    }
+  );
+
+  it('follows the customConditions of typescript.docgenTsconfig rather than the closest tsconfig', async () => {
+    const files = givenProject(['source'], { 'tsconfig.docgen.json': tsconfig([]) });
+
+    const { component } = await resolve(files['Button.stories.tsx'], files['tsconfig.docgen.json']);
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
+  });
+
+  it('follows an edited tsconfig for the same story file', async () => {
+    const files = givenProject(['source']);
+    // Keep one mtime across the edit, as a coarse filesystem clock can.
+    const mtime = new Date(2020, 0, 1);
+    utimesSync(files['tsconfig.json'], mtime, mtime);
+    expect((await resolve(files['Button.stories.tsx'])).component?.jsDoc?.description).toBe(
+      'A button, documented in the source.'
+    );
+
+    writeFileSync(files['tsconfig.json'], tsconfig([]));
+    utimesSync(files['tsconfig.json'], mtime, mtime);
+
+    const { component } = await resolve(files['Button.stories.tsx']);
+    expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
+  });
+});
+
+describe('the barrels that story files import', () => {
+  it('are parsed once for all the story files that import them', async () => {
+    tempDir = createTempDir('resolve-components-barrels');
+    const files = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'ui/button.tsx': dedent`
+        import React from 'react';
+        export const Button = (_props: { label: string }) => <button />;
+      `,
+      'ui/badge.tsx': dedent`
+        import React from 'react';
+        export const Badge = (_props: { count: number }) => <span />;
+      `,
+      'ui/index.ts': `export * from './button';\nexport * from './badge';`,
+      'Button.stories.tsx': dedent`
+        import { Button } from './ui';
+        export default { component: Button };
+        export const Primary = {};
+      `,
+      'Badge.stories.tsx': dedent`
+        import { Badge } from './ui';
+        export default { component: Badge };
+        export const Primary = {};
+      `,
+    });
+    vi.mocked(parseReferenceModule).mockClear();
+
+    for (const [story, title] of [
+      ['Button.stories.tsx', 'Button'],
+      ['Badge.stories.tsx', 'Badge'],
+    ] as const) {
+      await resolveStoryFileComponents({
+        storyPath: files[story],
+        title,
+        docgenEngine: 'react-component-meta',
+      });
+    }
+
+    const barrelParses = vi
+      .mocked(parseReferenceModule)
+      .mock.calls.filter(([filePath]) => filePath === files['ui/index.ts']);
+    expect(barrelParses).toHaveLength(1);
   });
 });
 

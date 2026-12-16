@@ -11,9 +11,12 @@ import {
 } from 'storybook/internal/csf-tools';
 import {
   type ExportReader,
+  type ModuleResolver,
   createDocsModuleResolver,
   createModuleResolver,
+  findTsconfigPathForFile,
   followExport,
+  getTsconfigCustomConditions,
   isModuleNotFoundError,
   readDeclarationDocs,
   supportedExtensions,
@@ -85,9 +88,55 @@ export const moduleResolvers = {
     mainFields: ['module', 'main'],
     tsconfig: 'auto',
   }),
-  // react-component-meta documents what TypeScript does: the declaration file of a package.
-  types: createDocsModuleResolver(),
 };
+
+// react-component-meta resolves with the `customConditions` of a tsconfig. One declaration-file
+// resolver per set of conditions: a resolver caches its module resolutions.
+const docsResolvers = new Map<string, ModuleResolver>();
+
+const docsResolverFor = (conditions: string[]) => {
+  const key = conditions.join('\0');
+  let resolver = docsResolvers.get(key);
+  if (!resolver) {
+    resolver = createDocsModuleResolver(conditions);
+    docsResolvers.set(key, resolver);
+  }
+  return resolver;
+};
+
+/** How server docgen resolves the imports of one story file. */
+export interface StoryResolution {
+  /** Follows a component through re-exports to the file the engine documents. */
+  resolver: ModuleResolver;
+  /**
+   * The conditions a component's `path` is resolved with, before the default ones. For
+   * react-component-meta, the `customConditions` of the tsconfig that the TypeScript program uses.
+   */
+  conditions: string[];
+}
+
+/**
+ * How server docgen resolves the imports of the story file at `storyPath`.
+ *
+ * react-component-meta resolves as its TypeScript program does: with the `customConditions` of
+ * `docgenTsconfig` (`typescript.docgenTsconfig`, made absolute) when it is set, or else of the
+ * closest tsconfig that includes the story file. That tsconfig is looked up and read on every call,
+ * so a long-lived docgen worker follows an edited or a new tsconfig. With
+ * those conditions, a workspace package that exports its source under one of them is documented
+ * from its source rather than its build.
+ */
+export function resolveStoryImports(
+  storyPath: string,
+  docgenEngine: DocgenEngine,
+  docgenTsconfig?: string
+): StoryResolution {
+  if (docgenEngine !== 'react-component-meta') {
+    return { resolver: moduleResolvers.source, conditions: [] };
+  }
+  const tsconfigPath = docgenTsconfig ?? findTsconfigPathForFile(dirname(storyPath), storyPath);
+  const conditions = tsconfigPath ? getTsconfigCustomConditions(tsconfigPath) : [];
+  return { resolver: docsResolverFor(conditions), conditions };
+}
 
 // The docs on the declaration of what the module at `filePath` exports as `exportName`, which it
 // can re-export from the module that declares it.
@@ -143,6 +192,7 @@ export const getComponents = async ({
   docgenEngine,
   additionalComponentNames = [],
   docgenTargets,
+  conditions = [],
 }: {
   csf: CsfFile;
   storyFilePath?: string;
@@ -151,6 +201,8 @@ export const getComponents = async ({
   additionalComponentNames?: string[];
   // The declaring file and export of a component, by its name, as core's resolver finds them.
   docgenTargets?: ReadonlyMap<string, DocgenTarget>;
+  // The conditions a component's `path` is resolved with, from `resolveStoryImports`.
+  conditions?: string[];
 }): Promise<ComponentRef[]> => {
   const { reactDocgenTypescriptOptions } = typescriptOptions;
 
@@ -222,8 +274,11 @@ export const getComponents = async ({
         let isPackage = false;
         try {
           if (component.importId && storyFilePath) {
+            // With customConditions, react-component-meta documents the file they pick, as
+            // TypeScript does, such as the source of a workspace package rather than its build.
             path = cachedResolveImport(matchPath(component.importId, dirname(storyFilePath)), {
               basedir: dirname(storyFilePath),
+              conditions,
             });
           }
         } catch (e) {
@@ -233,7 +288,10 @@ export const getComponents = async ({
         try {
           if (component.importId && !component.importId.startsWith('.') && storyFilePath) {
             // throws when it can not be resolved
-            cachedResolveImport(component.importId, { basedir: dirname(storyFilePath) });
+            cachedResolveImport(component.importId, {
+              basedir: dirname(storyFilePath),
+              conditions,
+            });
             isPackage = true;
           }
         } catch {}

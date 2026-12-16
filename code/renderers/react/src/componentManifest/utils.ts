@@ -5,6 +5,7 @@ import {
   findTsconfigPath as findTsconfigPathCommon,
   resolveImport,
 } from 'storybook/internal/common';
+import { type ReferenceModule, parseReferenceModule } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
 import * as find from 'empathic/find';
@@ -59,6 +60,8 @@ let asyncMemoStore: WeakMap<object, Map<string, Promise<unknown>>> = new WeakMap
 // validation it would otherwise serve the source as it was the first time the file was read for the
 // whole server lifetime (stale snippets after editing or renaming a story).
 let textFileCache: Map<string, { mtimeMs: number; content: string }> = new Map();
+// Parsed modules by path, each kept with the source it was parsed from. See `cachedParseReferenceModule`.
+let moduleCache: Map<string, { source: string; module: ReferenceModule | undefined }> = new Map();
 
 // Generic cache/memoization helper (synchronous only)
 // - Caches by a derived key from the function arguments (must be a string)
@@ -165,6 +168,7 @@ export const invalidateCache = () => {
   memoStore = new WeakMap();
   asyncMemoStore = new WeakMap();
   textFileCache = new Map();
+  moduleCache = new Map();
 };
 
 export const cachedReadFileSync = cached(readFileSync, { name: 'cachedReadFile' });
@@ -197,6 +201,33 @@ export const cachedReadTextFileSync = (filePath: string): string => {
     textFileCache.set(filePath, { mtimeMs, content });
   }
   return content;
+};
+
+/**
+ * Parses a module as `parseReferenceModule` does, reusing the parse while the file's source stays
+ * the same.
+ *
+ * Following a component to its declaration walks the barrels of its package. The story files of one
+ * library import the same barrels, so without the cache every story file parses them again. The
+ * file is read on every call and compared with the source of the cached parse: an edit can keep the
+ * file's `mtimeMs` (a coarse filesystem clock, two quick writes), and a long-lived dev server must
+ * not keep serving the old parse.
+ */
+export const cachedParseReferenceModule = (filePath: string): ReferenceModule | undefined => {
+  let source: string;
+  try {
+    source = readFileSync(filePath, 'utf-8');
+  } catch {
+    moduleCache.delete(filePath);
+    return undefined;
+  }
+  const entry = moduleCache.get(filePath);
+  if (entry && entry.source === source) {
+    return entry.module;
+  }
+  const module = parseReferenceModule(filePath, source);
+  moduleCache.set(filePath, { source, module });
+  return module;
 };
 
 export const cachedFindUp = cached(find.up, { name: 'findUp' });

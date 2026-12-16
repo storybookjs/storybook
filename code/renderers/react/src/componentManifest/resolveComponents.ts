@@ -31,11 +31,11 @@ import {
   type TypescriptOptions,
   getComponents,
   isDeclaredInStoryFile,
-  moduleResolvers,
   readExportDocs,
+  resolveStoryImports,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
-import { cachedReadTextFileSync } from './utils.ts';
+import { cachedParseReferenceModule, cachedReadTextFileSync } from './utils.ts';
 
 export type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
 
@@ -113,28 +113,33 @@ export function findMatchingComponent(
   return best;
 }
 
-// What follows the components of story files to their declarations, for each kind of docgen engine.
-// react-component-meta documents what TypeScript does: the declaration file of a package.
-const storyReaders: Record<keyof typeof moduleResolvers, ExportReader> = {
-  source: { resolver: moduleResolvers.source },
-  types: { resolver: moduleResolvers.types },
-};
-
-// Reads a story file and resolves the component its meta names, as both resolvers below start.
-function openStoryFile({
-  storyPath,
-  title,
-  docgenEngine,
-}: {
+interface StoryFileOptions {
   storyPath: string;
   title: string;
   docgenEngine: DocgenEngine;
-}) {
-  // Following a component to its declaration and reading the docblock there parse the same
-  // modules, so they share one index, as do the story files that are resolved in one batch.
-  const reader = exportIndexOf(
-    docgenEngine === 'react-component-meta' ? storyReaders.types : storyReaders.source
-  );
+  /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
+  docgenTsconfig?: string;
+}
+
+// What follows the components of story files to their declarations, for each resolver. One object
+// for every story file, as a batch finds its index by it.
+const storyReaders = new WeakMap<ExportReader['resolver'], ExportReader>();
+const storyReaderOf = (resolver: ExportReader['resolver']): ExportReader => {
+  let reader = storyReaders.get(resolver);
+  if (!reader) {
+    reader = { resolver, readModule: cachedParseReferenceModule };
+    storyReaders.set(resolver, reader);
+  }
+  return reader;
+};
+
+// Reads a story file and resolves the component its meta names, as both resolvers below start.
+function openStoryFile({ storyPath, title, docgenEngine, docgenTsconfig }: StoryFileOptions) {
+  const imports = resolveStoryImports(storyPath, docgenEngine, docgenTsconfig);
+  const { conditions } = imports;
+  // Following a component to its declaration and reading the docblock there read the same modules,
+  // so they share one index, as do the story files that are resolved in one batch.
+  const reader = exportIndexOf(storyReaderOf(imports.resolver));
   const { resolver } = reader;
   const resolveMetaComponent = createMetaComponentResolver({ reader });
 
@@ -200,6 +205,7 @@ function openStoryFile({
     storyPath,
     title,
     docgenEngine,
+    conditions,
     storyFile,
     csf,
     componentName,
@@ -219,7 +225,7 @@ async function resolveComponents(
   typescriptOptions?: Partial<TypescriptOptions>
 ): Promise<ResolvedStoryFile> {
   const { storyPath, title, docgenEngine, storyFile, csf, componentName, metaComponentName } = file;
-  const { docgenTargets, resolveName } = file;
+  const { conditions, docgenTargets, resolveName } = file;
 
   const declared = extractDeclaredSubcomponents(csf).map((subcomponent) => ({
     name: subcomponent.name,
@@ -236,6 +242,7 @@ async function resolveComponents(
     typescriptOptions,
     docgenEngine,
     docgenTargets: docgenEngine === 'react-component-meta' ? undefined : docgenTargets,
+    conditions,
   });
 
   const component = findMatchingComponent(allComponents, metaComponentName, title);
@@ -267,12 +274,9 @@ async function resolveComponents(
  * matches the primary component and resolves each declared subcomponent. Throws if the file
  * cannot be read or parsed — callers decide whether that is fatal (manifest) or a skip (docgen).
  */
-export async function resolveStoryFileComponents(options: {
-  storyPath: string;
-  title: string;
-  typescriptOptions?: Partial<TypescriptOptions>;
-  docgenEngine: DocgenEngine;
-}): Promise<ResolvedStoryFile> {
+export async function resolveStoryFileComponents(
+  options: StoryFileOptions & { typescriptOptions?: Partial<TypescriptOptions> }
+): Promise<ResolvedStoryFile> {
   return resolveComponents(openStoryFile(options), options.typescriptOptions);
 }
 
@@ -288,10 +292,9 @@ export interface ResolvedPrimaryComponent extends Pick<
 // reads them from source. When `meta.component` names a component the story file does not declare
 // itself, that is the only one it resolves; otherwise the title picks among the components the
 // stories render, as `resolveStoryFileComponents` does.
-export async function resolvePrimaryComponent(options: {
-  storyPath: string;
-  title: string;
-}): Promise<ResolvedPrimaryComponent> {
+export async function resolvePrimaryComponent(
+  options: Omit<StoryFileOptions, 'docgenEngine'>
+): Promise<ResolvedPrimaryComponent> {
   const file = openStoryFile({ ...options, docgenEngine: 'react-component-meta' });
   const { storyPath, storyFile, csf, componentName, metaComponentName, storyImports } = file;
 

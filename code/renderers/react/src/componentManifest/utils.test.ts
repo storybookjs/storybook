@@ -16,6 +16,7 @@ import { fs as memfs, vol } from 'memfs';
 import {
   asyncCache,
   cached,
+  cachedParseReferenceModule,
   cachedReadTextFileSync,
   findTsconfigPath,
   groupBy,
@@ -240,6 +241,72 @@ describe('cachedReadTextFileSync', () => {
     memfs.utimesSync(file, future, future);
 
     expect(cachedReadTextFileSync(file)).toBe('after');
+  });
+});
+
+describe('cachedParseReferenceModule', () => {
+  beforeEach(() => {
+    vol.reset();
+    invalidateCache();
+    vi.mocked(readFileSync).mockImplementation(
+      memfs.readFileSync as unknown as typeof readFileSync
+    );
+    vi.mocked(statSync).mockImplementation(memfs.statSync as unknown as typeof statSync);
+  });
+
+  afterEach(() => {
+    vol.reset();
+  });
+
+  test('returns the same parse while the file is unchanged', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+
+    const first = cachedParseReferenceModule(file);
+
+    expect(first?.editor.toString()).toBe(`export * from './button';`);
+    expect(cachedParseReferenceModule(file)).toBe(first);
+  });
+
+  test('parses the file again when its source changes, even with the same mtime', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const { mtime } = memfs.statSync(file);
+    const first = cachedParseReferenceModule(file);
+
+    // Same size and same mtime, as after an edit on a coarse filesystem clock.
+    memfs.writeFileSync(file, `export * from './select';`);
+    memfs.utimesSync(file, mtime, mtime);
+
+    const second = cachedParseReferenceModule(file);
+    expect(second).not.toBe(first);
+    expect(second?.editor.toString()).toBe(`export * from './select';`);
+  });
+
+  test('forgets a file once it is deleted', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const first = cachedParseReferenceModule(file);
+
+    memfs.unlinkSync(file);
+    expect(cachedParseReferenceModule(file)).toBeUndefined();
+
+    memfs.writeFileSync(file, `export * from './button';`);
+    expect(cachedParseReferenceModule(file)).not.toBe(first);
+  });
+
+  test('parses the file again after invalidateCache', () => {
+    const file = '/barrel.ts';
+    memfs.writeFileSync(file, `export * from './button';`);
+    const first = cachedParseReferenceModule(file);
+
+    invalidateCache();
+
+    expect(cachedParseReferenceModule(file)).not.toBe(first);
+  });
+
+  test('returns undefined for a file it cannot read', () => {
+    expect(cachedParseReferenceModule('/missing.ts')).toBeUndefined();
   });
 });
 

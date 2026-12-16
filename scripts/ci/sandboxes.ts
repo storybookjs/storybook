@@ -279,8 +279,12 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
           run: {
             name: 'Running Chromatic',
             working_directory: join(LINUX_ROOT_DIR, WORKING_DIR, 'sandbox', path),
-            // The sandbox's .npmrc points npx at the local registry, which this job doesn't run.
-            environment: { npm_config_registry: 'https://registry.npmjs.org/' },
+            // The sandbox's .npmrc points npx and pnpm at the local registry, which this job doesn't run.
+            // The Chromatic CLI runs `pnpm --version`; the image's pnpm 11 reads only pnpm_config_*.
+            environment: {
+              npm_config_registry: 'https://registry.npmjs.org/',
+              pnpm_config_registry: 'https://registry.npmjs.org/',
+            },
             command: [
               `npx --yes chromatic@${CHROMATIC_VERSION}`,
               '--debug',

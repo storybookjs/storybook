@@ -103,17 +103,24 @@ describe('the components that are asked for together', () => {
     });
   });
 
-  it('fail the static build when one of them fails', async () => {
+  it.each([
+    [
+      'fails',
+      async (): Promise<never> => {
+        throw new Error('Card cannot be extracted');
+      },
+      'Card cannot be extracted',
+    ],
+    // As the extract command validates what it returns.
+    ['has a payload that the service refuses', async () => ({ id: 'card' }) as never, 'stories'],
+  ])('fail the static build when one of them %s', async (_, extractCard, message) => {
     registerWith(
-      forEachInput(async (input: ExtractionInput) => {
-        if (input.entry.title === 'Card') {
-          throw new Error('Card cannot be extracted');
-        }
-        return payloadOf(input);
-      })
+      forEachInput(async (input: ExtractionInput) =>
+        input.entry.title === 'Card' ? extractCard() : payloadOf(input)
+      )
     );
 
-    await expect(buildStaticFiles()).rejects.toThrow('Card cannot be extracted');
+    await expect(buildStaticFiles()).rejects.toThrow(message);
   });
 });
 

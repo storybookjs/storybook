@@ -86,12 +86,12 @@ const storyFilesOf = ({ entry, storyEntries }: ExtractionInput): IndexEntry[] =>
   return fileEntries.length < 2 ? [entry] : fileEntries;
 };
 
+// One call of the provider for every story file of the components that are asked for together.
 function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSnippets: boolean) {
   return async (inputs: readonly ExtractionInput[]) => {
-    // One call of the provider for every story file of the components that are asked for together.
-    const allFileEntries = inputs.flatMap(storyFilesOf);
-    const allResults = await provider(allFileEntries.map((entry) => ({ entry })));
-    const resultOf = new Map(allFileEntries.map((entry, index) => [entry, allResults[index]]));
+    const fileEntries = inputs.flatMap(storyFilesOf);
+    const results = await provider(fileEntries.map((entry) => ({ entry })));
+    const resultOf = new Map(fileEntries.map((entry, index) => [entry, results[index]]));
     const extractFile = async (fileEntry: IndexEntry) => {
       const result = resultOf.get(fileEntry);
       if (result?.status === 'rejected') {
@@ -99,39 +99,44 @@ function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSn
       }
       return withoutUnfillableTemplates(result?.value, liveSnippets);
     };
+    return forEachInput(storiesFromEveryFile(extractFile))(inputs);
+  };
+}
 
-    return forEachInput(async (input: ExtractionInput) => {
-      const { entry, storyEntries } = input;
-      const fileEntries = storyFilesOf(input);
-      if (fileEntries.length < 2) {
-        return extractFile(entry);
-      }
+function storiesFromEveryFile(
+  extractFile: (fileEntry: IndexEntry) => Promise<StoryDocsPayload | undefined>
+) {
+  return async (input: ExtractionInput) => {
+    const { entry, storyEntries } = input;
+    const fileEntries = storyFilesOf(input);
+    if (fileEntries.length < 2) {
+      return extractFile(entry);
+    }
 
-      const results = await Promise.allSettled(fileEntries.map(extractFile));
-      const resultByFile = Object.fromEntries(
-        fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
-      );
+    const results = await Promise.allSettled(fileEntries.map(extractFile));
+    const resultByFile = Object.fromEntries(
+      fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
+    );
 
-      const selected = resultByFile[entry.importPath];
-      if (selected.status === 'rejected') {
-        throw selected.reason;
-      }
-      if (!selected.value) {
-        return undefined;
-      }
+    const selected = resultByFile[entry.importPath];
+    if (selected.status === 'rejected') {
+      throw selected.reason;
+    }
+    if (!selected.value) {
+      return undefined;
+    }
 
-      // `import` describes one file, so each snippet carries the import block of its own file instead.
-      const { import: _import, ...component } = selected.value;
-      return {
-        ...component,
-        stories: Object.fromEntries(
-          storyEntries.flatMap((storyEntry) => {
-            const story = storyDocFromFile(storyEntry, resultByFile[storyEntry.importPath]);
-            return story ? [[storyEntry.id, story]] : [];
-          })
-        ),
-      };
-    })(inputs);
+    // `import` describes one file, so each snippet carries the import block of its own file instead.
+    const { import: _import, ...component } = selected.value;
+    return {
+      ...component,
+      stories: Object.fromEntries(
+        storyEntries.flatMap((storyEntry) => {
+          const story = storyDocFromFile(storyEntry, resultByFile[storyEntry.importPath]);
+          return story ? [[storyEntry.id, story]] : [];
+        })
+      ),
+    };
   };
 }
 

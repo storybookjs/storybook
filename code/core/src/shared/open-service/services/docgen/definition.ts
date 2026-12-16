@@ -102,6 +102,13 @@ const docgenPayloadSchema = v.looseObject({
 
 const docgenOutputSchema = v.optional(docgenPayloadSchema);
 
+// Annotated for the same reason as `manifestIndexSchema`.
+const someDocgenInputSchema: v.GenericSchema<{ ids: string[]; detail?: DocgenDetail }> = v.object({
+  ids: v.array(v.string()),
+  detail: v.optional(docgenDetailSchema),
+});
+const docgenPayloadsSchema: v.GenericSchema<DocgenPayload[]> = v.array(docgenPayloadSchema);
+
 /**
  * Definition for the `core/docgen` open service.
  *
@@ -177,8 +184,8 @@ export const docgenServiceDef = defineService({
     extractSomeDocgen: {
       description:
         'Extracts docgen for the given component ids, each as `extractDocgen` does, in one call of the provider chain. Returns the payloads there are: a component that failed or has no docgen is left out.',
-      input: v.object({ ids: v.array(v.string()), detail: v.optional(docgenDetailSchema) }),
-      output: v.array(docgenPayloadSchema),
+      input: someDocgenInputSchema,
+      output: docgenPayloadsSchema,
       // Handler is supplied at registration time so it can close over the story index.
     },
     extractAllDocgen: {

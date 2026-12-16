@@ -13,6 +13,7 @@ import { OpenServiceDocgenMissingComponentError } from '../../../server-errors.t
 import type { IndexEntry, StoryIndex } from '../../../types/modules/indexer.ts';
 import { clonePlain } from '../plain-object.ts';
 import { getService, registerService } from '../server.ts';
+import { validateSchema } from '../service-validation.ts';
 import type {
   CommandCtx,
   InferSchemaInput,
@@ -431,13 +432,14 @@ export function registerExtractionService<
     writeComponent(state, toComponentStateKey(id), extracted);
   };
 
-  // `provided` is the result of a call of the provider that asked for the component with others.
+  // `provided` is the result of a call of the provider that asked for the component with others,
+  // when there is one.
   const extractComponent = async (
     id: string,
     detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
     isLatestRun: () => boolean,
-    provided?: Promise<ExtractionResult<TPayload>>
+    provided?: Promise<ExtractionResult<TPayload> | undefined>
   ) => {
     const extractionInput = (await resolveInputs()).get(id);
     if (!extractionInput) {
@@ -447,8 +449,7 @@ export function registerExtractionService<
       }
       throw new OpenServiceDocgenMissingComponentError({ id });
     }
-    const result = await (provided ??
-      provide([{ ...extractionInput, detail }]).then(([only]) => only));
+    const result = (await provided) ?? (await provide([{ ...extractionInput, detail }]))[0];
     if (result.status === 'rejected') {
       throw result.reason;
     }
@@ -484,7 +485,7 @@ export function registerExtractionService<
   const extractOne = (
     { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
     ctx: CommandCtx<TState>,
-    provided?: Promise<ExtractionResult<TPayload>>
+    provided?: Promise<ExtractionResult<TPayload> | undefined>
   ): Promise<TPayload | undefined> => {
     const joined = running.get(id);
     if (joined?.state === ctx.self.state && covers(joined.detail, detail)) {
@@ -552,15 +553,24 @@ export function registerExtractionService<
             input: { ...input, detail: 'full' as const },
           }));
           const results = await provide(inputs.map(({ input }) => input));
-          return inputs.map(({ id, input }, index) => {
-            const result = results[index];
-            if (result.status === 'rejected') {
-              throw result.reason;
-            }
-            const state = clonePlain(definition.initialState) as TState;
-            writePayload(state, id, result.value && { payload: result.value, input });
-            return { input: toQueryInput(id), state };
-          });
+          return Promise.all(
+            inputs.map(async ({ id, input }, index) => {
+              const result = results[index];
+              if (result.status === 'rejected') {
+                throw result.reason;
+              }
+              // As the extract command validates what it returns.
+              await validateSchema(definition.commands[extractCommand].output, result.value, {
+                kind: 'command',
+                serviceId: definition.id,
+                name: extractCommand,
+                phase: 'output',
+              });
+              const state = clonePlain(definition.initialState) as TState;
+              writePayload(state, id, result.value && { payload: result.value, input });
+              return { input: toQueryInput(id), state };
+            })
+          );
         },
       },
     },
@@ -575,18 +585,29 @@ export function registerExtractionService<
           { ids, detail = 'full' }: { ids: string[]; detail?: ExtractionDetail },
           ctx: CommandCtx<TState>
         ) => {
-          // An index that cannot be read fails each extraction, which reads it too.
-          const inputs = await resolveInputs().catch(() => undefined);
-          const indexed = ids.flatMap((id) => {
-            const input = inputs?.get(id);
-            return input ? [{ id, input: { ...input, detail } }] : [];
-          });
-          const results = provide(indexed.map(({ input }) => input));
-          const provided = new Map(
-            indexed.map(({ id }, index) => [id, results.then((all) => all[index])])
+          // One call of the provider for the components that are in the index. An index that
+          // cannot be read fails each extraction, which reads it too.
+          const provided = resolveInputs().then(
+            async (inputs) => {
+              const indexed = ids.flatMap((id) => {
+                const input = inputs.get(id);
+                return input ? [{ id, input: { ...input, detail } }] : [];
+              });
+              const results = await provide(indexed.map(({ input }) => input));
+              return new Map(indexed.map(({ id }, index) => [id, results[index]]));
+            },
+            () => new Map<string, ExtractionResult<TPayload>>()
           );
+          // Every extraction starts now, before the index is read: one that was running settles
+          // after the one that replaces it, as when the extract command replaces it.
           const extractions = await Promise.allSettled(
-            ids.map((id) => extractOne({ id, detail }, ctx, provided.get(id)))
+            ids.map((id) =>
+              extractOne(
+                { id, detail },
+                ctx,
+                provided.then((results) => results.get(id))
+              )
+            )
           );
           // The payloads there are. A component that failed, as one that has none, is left out.
           return extractions.flatMap((extraction) =>

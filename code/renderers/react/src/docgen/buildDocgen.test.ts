@@ -742,6 +742,11 @@ describe('buildDocgenPayloads', () => {
 
       // As the docgen worker extracts the components that are asked for together.
       const together = await buildDocgenPayloads(inputs, context);
+      // They read through the same readers, which read the barrel once.
+      const readers = vi
+        .mocked(resolveStoryFileComponents)
+        .mock.calls.map(([file]) => file.readers);
+      expect(new Set(readers)).toEqual(new Set([expect.any(Function)]));
       const alone = [];
       for (const input of inputs) {
         alone.push(...(await buildDocgenPayloads([input], context)));

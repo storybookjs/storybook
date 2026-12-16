@@ -35,7 +35,7 @@ import {
   resolveStoryImports,
 } from './getComponentImports.ts';
 import { findExactComponentMatch } from './subcomponents.ts';
-import { cachedParseReferenceModule, cachedReadTextFileSync } from './utils.ts';
+import { cachedReadTextFileSync } from './utils.ts';
 
 export type ParsedCsf = ReturnType<ReturnType<typeof loadCsf>['parse']>;
 
@@ -136,7 +136,7 @@ export function createStoryReaders(): StoryReaders {
   return (resolver) => {
     let reader = readers.get(resolver);
     if (!reader) {
-      reader = createExportIndex({ resolver, readModule: cachedParseReferenceModule });
+      reader = createExportIndex({ resolver });
       readers.set(resolver, reader);
     }
     return reader;

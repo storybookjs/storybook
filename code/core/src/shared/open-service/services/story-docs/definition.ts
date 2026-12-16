@@ -77,6 +77,14 @@ const storyDocsPayloadSchema = v.object({
 
 const storyDocsOutputSchema = v.optional(storyDocsPayloadSchema);
 
+// Annotated so the service's declaration carries the named types instead of the expanded schemas,
+// which the bundled `.d.ts` would otherwise repeat for every reference to the service.
+const someStoryDocsInputSchema: v.GenericSchema<{ ids: string[] }> = v.object({
+  ids: v.array(v.string()),
+});
+const storyDocsPayloadsSchema: v.GenericSchema<StoryDocsPayload[]> =
+  v.array(storyDocsPayloadSchema);
+
 export type StoryDocsServiceState = {
   /** Holds only the stories tagged `manifest`. The others are in `nonManifestStories`. */
   components: Record<string, StoryDocsPayload>;
@@ -174,8 +182,8 @@ export const storyDocsServiceDef = defineService({
     extractSomeStoryDocs: {
       description:
         'Extracts story docs for the given component ids, each as `extractStoryDocs` does, in one call of the provider chain. Returns the payloads there are: a component that failed or has no story docs is left out.',
-      input: v.object({ ids: v.array(v.string()) }),
-      output: v.array(storyDocsPayloadSchema),
+      input: someStoryDocsInputSchema,
+      output: storyDocsPayloadsSchema,
     },
     extractAllStoryDocs: {
       description:

@@ -2,8 +2,6 @@ import { utimesSync, writeFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { parseReferenceModule } from 'storybook/internal/csf-tools';
-
 import { dedent } from 'ts-dedent';
 
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './componentMeta/test-helpers.ts';
@@ -13,7 +11,6 @@ import { resolvePrimaryComponent, resolveStoryFileComponents } from './resolveCo
 import { invalidateCache } from './utils.ts';
 
 vi.mock('./getComponentImports.ts', { spy: true });
-vi.mock('storybook/internal/csf-tools', { spy: true });
 
 let tempDir: string | undefined;
 
@@ -542,51 +539,6 @@ describe('a workspace package that exports its source under a custom condition',
     const { component } = await resolve(files['Button.stories.tsx']);
     expect(component?.path).toBe(files['node_modules/@acme/ui/lib/index.js']);
     expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
-  });
-});
-
-describe('the barrels that story files import', () => {
-  it('are parsed once for all the story files that import them', async () => {
-    tempDir = createTempDir('resolve-components-barrels');
-    const files = writeFiles(tempDir, {
-      'tsconfig.json': tsconfigJSON(),
-      'ui/button.tsx': dedent`
-        import React from 'react';
-        export const Button = (_props: { label: string }) => <button />;
-      `,
-      'ui/badge.tsx': dedent`
-        import React from 'react';
-        export const Badge = (_props: { count: number }) => <span />;
-      `,
-      'ui/index.ts': `export * from './button';\nexport * from './badge';`,
-      'Button.stories.tsx': dedent`
-        import { Button } from './ui';
-        export default { component: Button };
-        export const Primary = {};
-      `,
-      'Badge.stories.tsx': dedent`
-        import { Badge } from './ui';
-        export default { component: Badge };
-        export const Primary = {};
-      `,
-    });
-    vi.mocked(parseReferenceModule).mockClear();
-
-    for (const [story, title] of [
-      ['Button.stories.tsx', 'Button'],
-      ['Badge.stories.tsx', 'Badge'],
-    ] as const) {
-      await resolveStoryFileComponents({
-        storyPath: files[story],
-        title,
-        docgenEngine: 'react-component-meta',
-      });
-    }
-
-    const barrelParses = vi
-      .mocked(parseReferenceModule)
-      .mock.calls.filter(([filePath]) => filePath === files['ui/index.ts']);
-    expect(barrelParses).toHaveLength(1);
   });
 });
 

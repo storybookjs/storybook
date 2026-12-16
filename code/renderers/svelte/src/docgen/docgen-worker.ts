@@ -17,13 +17,21 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
     createManager: async () => {
       try {
         await loadTypeScriptCompilerApi(() => import('typescript'));
-        const [{ SvelteComponentMetaManager }, buildDocgen] = await Promise.all([
+        const [
+          { SvelteComponentMetaManager },
+          { buildDocgenPayload, componentFilesOf, snapshotComponentResolver },
+        ] = await Promise.all([
           import('./component-docgen/component-meta/svelte-project-manager.ts'),
           import('./component-docgen/build-docgen.ts'),
         ]);
         const componentMetaManager = new SvelteComponentMetaManager(options);
         componentMetaManager.startWatching();
-        return { componentMetaManager, ...buildDocgen };
+        return {
+          componentMetaManager,
+          buildDocgenPayload,
+          componentFilesOf,
+          snapshotComponentResolver,
+        };
       } catch (error) {
         logger.warn(
           `Svelte docgen is unavailable: its engine could not be loaded. ${

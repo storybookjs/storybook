@@ -11,6 +11,7 @@ import {
 } from '../../../common/utils/select-component-entry.ts';
 import { OpenServiceDocgenMissingComponentError } from '../../../server-errors.ts';
 import type { IndexEntry, StoryIndex } from '../../../types/modules/indexer.ts';
+import { settleList } from '../../../common/utils/provider-list.ts';
 import { clonePlain } from '../plain-object.ts';
 import { getService, registerService } from '../server.ts';
 import { validateSchema } from '../service-validation.ts';
@@ -411,18 +412,26 @@ export function registerExtractionService<
 
   type TPayload = TState['components'][string];
 
-  // One call of the provider, and none for no components. When the call itself fails, each
-  // component fails with it.
-  const provide = async (inputs: ExtractionInput[]): Promise<ExtractionResult<TPayload>[]> => {
-    if (inputs.length === 0) {
-      return [];
-    }
-    try {
-      return await provider(inputs);
-    } catch (reason) {
-      return inputs.map(() => ({ status: 'rejected', reason }));
-    }
-  };
+  // One call of the provider for the components of `ids` that are in the index, with the result of
+  // each by its id. An index that cannot be read fails each extraction, which reads it too.
+  const provide = (
+    ids: readonly string[],
+    detail: ExtractionDetail
+  ): Promise<ReadonlyMap<string, ExtractionResult<TPayload>>> =>
+    resolveInputs().then(
+      async (inputs) => {
+        const indexed = ids.flatMap((id) => {
+          const input = inputs.get(id);
+          return input ? [{ id, input: { ...input, detail } }] : [];
+        });
+        const results = await settleList(
+          indexed.map(({ input }) => input),
+          provider
+        );
+        return new Map(indexed.map(({ id }, index) => [id, results[index]]));
+      },
+      () => new Map()
+    );
 
   const writePayload = (
     state: TState,
@@ -432,14 +441,14 @@ export function registerExtractionService<
     writeComponent(state, toComponentStateKey(id), extracted);
   };
 
-  // `provided` is the result of a call of the provider that asked for the component with others,
-  // when there is one.
+  // `provided` is what the provider has for the component, from a call that may have asked for
+  // others with it.
   const extractComponent = async (
     id: string,
     detail: ExtractionDetail,
     ctx: CommandCtx<TState>,
     isLatestRun: () => boolean,
-    provided?: Promise<ExtractionResult<TPayload> | undefined>
+    provided: Promise<ExtractionResult<TPayload> | undefined>
   ) => {
     const extractionInput = (await resolveInputs()).get(id);
     if (!extractionInput) {
@@ -449,7 +458,10 @@ export function registerExtractionService<
       }
       throw new OpenServiceDocgenMissingComponentError({ id });
     }
-    const result = (await provided) ?? (await provide([{ ...extractionInput, detail }]))[0];
+    // The call that `provided` comes from read the index when this extraction did. Should it not
+    // have the component, the extraction asks for it itself.
+    const result =
+      (await provided) ?? (await settleList([{ ...extractionInput, detail }], provider))[0];
     if (result.status === 'rejected') {
       throw result.reason;
     }
@@ -481,16 +493,21 @@ export function registerExtractionService<
     return payload;
   };
 
-  // One extraction of a component, which a call that arrives while it runs joins.
-  const extractOne = (
-    { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
-    ctx: CommandCtx<TState>,
-    provided?: Promise<ExtractionResult<TPayload> | undefined>
-  ): Promise<TPayload | undefined> => {
+  // The extraction of a component that a call joins: one that runs in its runtime, at a detail
+  // that covers the one the call asks for.
+  const joinable = (id: string, detail: ExtractionDetail, ctx: CommandCtx<TState>) => {
     const joined = running.get(id);
-    if (joined?.state === ctx.self.state && covers(joined.detail, detail)) {
-      return joined.extraction as Promise<TPayload | undefined>;
-    }
+    return joined?.state === ctx.self.state && covers(joined.detail, detail)
+      ? (joined.extraction as Promise<TPayload | undefined>)
+      : undefined;
+  };
+
+  const startExtraction = (
+    id: string,
+    detail: ExtractionDetail,
+    ctx: CommandCtx<TState>,
+    provided: Promise<ExtractionResult<TPayload> | undefined>
+  ): Promise<TPayload | undefined> => {
     const run = startRun(ctx, id, detail);
     const extraction = extractComponent(id, detail, ctx, run.isLatest, provided).finally(
       async () => {
@@ -504,6 +521,32 @@ export function registerExtractionService<
     return extraction;
   };
 
+  // The extraction of each of `ids`: the one it joins, or a new one. The new ones start now, before
+  // the index is read, and share one call of the provider.
+  const extractSome = (
+    ids: readonly string[],
+    detail: ExtractionDetail,
+    ctx: CommandCtx<TState>
+  ) => {
+    const provided = Promise.withResolvers<ReadonlyMap<string, ExtractionResult<TPayload>>>();
+    const started: string[] = [];
+    const extractions = Array.from(new Set(ids), (id) => {
+      const joined = joinable(id, detail, ctx);
+      if (joined) {
+        return joined;
+      }
+      started.push(id);
+      return startExtraction(
+        id,
+        detail,
+        ctx,
+        provided.promise.then((results) => results.get(id))
+      );
+    });
+    provided.resolve(provide(started, detail));
+    return extractions;
+  };
+
   // Every component is resolved first and the state written once: one sync entry for the whole
   // extraction instead of one per component.
   const extractAllComponents = async (
@@ -512,7 +555,10 @@ export function registerExtractionService<
     ctx: CommandCtx<TState>,
     isLatestRun: (id: string) => boolean
   ) => {
-    const provided = await provide(Array.from(inputs.values(), (input) => ({ ...input, detail })));
+    const provided = await settleList(
+      Array.from(inputs.values(), (input) => ({ ...input, detail })),
+      provider
+    );
     // A provider is not required to be total, so one component's failure must not discard every
     // other component's payload.
     const results = Array.from(inputs, ([id, input], index) => {
@@ -552,7 +598,10 @@ export function registerExtractionService<
             id,
             input: { ...input, detail: 'full' as const },
           }));
-          const results = await provide(inputs.map(({ input }) => input));
+          const results = await settleList(
+            inputs.map(({ input }) => input),
+            provider
+          );
           return Promise.all(
             inputs.map(async ({ id, input }, index) => {
               const result = results[index];
@@ -577,38 +626,17 @@ export function registerExtractionService<
     commands: {
       ...options.commands,
       [extractCommand]: {
-        handler: (input: { id: string; detail?: ExtractionDetail }, ctx: CommandCtx<TState>) =>
-          extractOne(input, ctx),
+        handler: (
+          { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
+          ctx: CommandCtx<TState>
+        ) => extractSome([id], detail, ctx)[0],
       },
       [extractSomeCommand]: {
         handler: async (
           { ids, detail = 'full' }: { ids: string[]; detail?: ExtractionDetail },
           ctx: CommandCtx<TState>
         ) => {
-          // One call of the provider for the components that are in the index. An index that
-          // cannot be read fails each extraction, which reads it too.
-          const provided = resolveInputs().then(
-            async (inputs) => {
-              const indexed = ids.flatMap((id) => {
-                const input = inputs.get(id);
-                return input ? [{ id, input: { ...input, detail } }] : [];
-              });
-              const results = await provide(indexed.map(({ input }) => input));
-              return new Map(indexed.map(({ id }, index) => [id, results[index]]));
-            },
-            () => new Map<string, ExtractionResult<TPayload>>()
-          );
-          // Every extraction starts now, before the index is read: one that was running settles
-          // after the one that replaces it, as when the extract command replaces it.
-          const extractions = await Promise.allSettled(
-            ids.map((id) =>
-              extractOne(
-                { id, detail },
-                ctx,
-                provided.then((results) => results.get(id))
-              )
-            )
-          );
+          const extractions = await Promise.allSettled(extractSome(ids, detail, ctx));
           // The payloads there are. A component that failed, as one that has none, is left out.
           return extractions.flatMap((extraction) =>
             extraction.status === 'fulfilled' && extraction.value ? [extraction.value] : []

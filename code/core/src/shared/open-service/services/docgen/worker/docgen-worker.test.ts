@@ -11,7 +11,10 @@ const workerThreads = vi.hoisted(() => ({
 
 vi.mock('node:worker_threads', async () => {
   const { EventEmitter } = await import('node:events');
-  workerThreads.parentPort = Object.assign(new EventEmitter(), { postMessage: vi.fn() });
+  // As a real port, it clones what it posts, and throws when it cannot.
+  workerThreads.parentPort = Object.assign(new EventEmitter(), {
+    postMessage: vi.fn((message: unknown) => void structuredClone(message)),
+  });
   return { parentPort: workerThreads.parentPort };
 });
 
@@ -50,7 +53,7 @@ describe('docgen worker extract', () => {
       descriptors: [{ moduleSpecifier }],
       logLevel: 'info',
     });
-    const inputs = ['button', 'broken', 'card'].map((id) => ({ entry: { id } }));
+    const inputs = ['button', 'broken', 'uncloneable', 'card'].map((id) => ({ entry: { id } }));
     workerThreads.parentPort.emit('message', { type: 'extract', id: 7, inputs });
 
     await vi.waitFor(() =>
@@ -60,6 +63,8 @@ describe('docgen worker extract', () => {
         results: [
           { payload: expect.objectContaining({ id: 'button' }) },
           { error: expect.objectContaining({ message: 'broken' }) },
+          // A payload that cannot be cloned fails its own input, not the worker.
+          { error: expect.objectContaining({ name: 'DataCloneError' }) },
           { payload: expect.objectContaining({ id: 'card' }) },
         ],
       })

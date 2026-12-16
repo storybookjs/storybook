@@ -1,5 +1,5 @@
 import type { ChannelLike } from 'storybook/internal/channels';
-import { forEachInput } from '../../../../common/utils/provider-list.ts';
+import { forEachInput, settleList } from '../../../../common/utils/provider-list.ts';
 import {
   getStoryImportPathFromEntry,
   isManifestEntry,
@@ -90,7 +90,10 @@ const storyFilesOf = ({ entry, storyEntries }: ExtractionInput): IndexEntry[] =>
 function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSnippets: boolean) {
   return async (inputs: readonly ExtractionInput[]) => {
     const fileEntries = inputs.flatMap(storyFilesOf);
-    const results = await provider(fileEntries.map((entry) => ({ entry })));
+    const results = await settleList(
+      fileEntries.map((entry) => ({ entry })),
+      provider
+    );
     const resultOf = new Map(fileEntries.map((entry, index) => [entry, results[index]]));
     const extractFile = async (fileEntry: IndexEntry) => {
       const result = resultOf.get(fileEntry);

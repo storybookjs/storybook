@@ -209,8 +209,8 @@ export async function buildDocgenPayloads(
 ): Promise<DocgenResult[]> {
   const context: BuildDocgenContext = {
     ...callerContext,
-    readers: createStoryReaders(),
-    compared: new Map(),
+    readers: callerContext.readers ?? createStoryReaders(),
+    compared: callerContext.compared ?? new Map(),
   };
   if (inputs.length === 1) {
     return extractEach(inputs, (input) => buildDocgenPayload(input, context));

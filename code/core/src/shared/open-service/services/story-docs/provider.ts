@@ -1,7 +1,7 @@
 import { logger } from 'storybook/internal/node-logger';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
-import { overDownstream } from '../../../../common/utils/provider-list.ts';
+import { overDownstream, settleList } from '../../../../common/utils/provider-list.ts';
 import {
   STORY_FILE_TEST_REGEXP,
   getStoryImportPathFromEntry,
@@ -72,12 +72,9 @@ export function createWorkerGatedStoryDocsProvider({
 
     const extract: StoryDocsProvider['extract'] = async (inputs) => {
       const ours = inputs.filter(isOurs);
-      const built: StoryDocsResult[] =
-        ours.length > 0
-          ? await build(ours).catch((reason) => ours.map(() => ({ status: 'rejected', reason })))
-          : [];
+      const built = await settleList(ours, build);
       const resultOf = new Map(ours.map((input, index) => [input, orLogged(input, built[index])]));
-      const downstream = await nextStoryDocs.extract(inputs);
+      const downstream = await settleList(inputs, nextStoryDocs.extract);
       return inputs.map((input, index) => overDownstream(resultOf.get(input), downstream[index]));
     };
     return { ...nextStoryDocs, extract, ...(printHole && { printHole }) };

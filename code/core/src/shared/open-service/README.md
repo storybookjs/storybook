@@ -624,6 +624,12 @@ and prebuilt JSON snapshots.
 Registration may override or supply `staticInputs` when the enumerator needs registry access,
 story-index data, or other server context.
 
+Registration may supply `staticStates` in place of `staticInputs`, for a query whose inputs are
+cheaper to build together than one by one. It returns every input with the state of its file, in
+one call, and the static build then runs no `load` for that query. The extraction services use it
+to ask their provider for every component at once. When it rejects, the build fails. When a query
+has both, `staticStates` is used.
+
 Cross-service `ctx.getService(...)` lookups during load resolve through the same registry the
 dev server uses, so a load sees the same set of services that any other handler in the process
 would see.

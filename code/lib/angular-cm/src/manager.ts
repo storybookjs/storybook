@@ -127,7 +127,10 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
     );
   }
 
-  /** Release cached projects under heap pressure; with no batch surface, call it per payload. */
+  /**
+   * Release cached projects under heap pressure. Call it per payload, also in the middle of a
+   * list: a large list would otherwise hold the types of all its components until its last one.
+   */
   recycleIfHeapPressured(): void {
     this.recycleProjectsIfHeapPressured();
   }

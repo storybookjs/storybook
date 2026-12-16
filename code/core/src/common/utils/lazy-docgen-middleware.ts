@@ -5,7 +5,7 @@ import type {
   DocgenProviderInput,
   DocgenResult,
 } from '../../shared/open-service/services/docgen/types.ts';
-import { overDownstream } from './provider-list.ts';
+import { overDownstream, settleList } from './provider-list.ts';
 import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from './select-component-entry.ts';
 
 export type { DocgenResult };
@@ -42,21 +42,6 @@ export interface LazyDocgenMiddlewareOptions<TManager> {
   merge?: (ours: DocgenPayload, downstream: DocgenPayload | undefined) => DocgenPayload;
 }
 
-// The results of `extract` for `inputs`. When the call itself fails, each input fails with it.
-async function settleAll(
-  inputs: readonly DocgenProviderInput[],
-  extract: (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>
-): Promise<DocgenResult[]> {
-  if (inputs.length === 0) {
-    return [];
-  }
-  try {
-    return await extract(inputs);
-  } catch (reason) {
-    return inputs.map(() => ({ status: 'rejected', reason }));
-  }
-}
-
 /**
  * The middleware of a renderer's docgen. Of the inputs that a call asks for, it extracts the ones
  * from its own story files, in one call of `extract` and one of `extractBasic`, and joins each
@@ -87,19 +72,19 @@ export function createLazyDocgenMiddleware<TManager>({
   return (nextDocgen: DocgenProvider): DocgenProvider =>
     async (inputs) => {
       const ours = inputs.filter(isOurs);
-      const isBasic = (input: DocgenProviderInput) => input.detail === 'basic' && !!extractBasic;
-      const basic = ours.filter(isBasic);
-      const full = ours.filter((input) => !isBasic(input));
+      // Without `extractBasic`, a basic input is extracted in full.
+      const basic = extractBasic ? ours.filter((input) => input.detail === 'basic') : [];
+      const full = extractBasic ? ours.filter((input) => input.detail !== 'basic') : ours;
       const [basicResults, fullResults] = await Promise.all([
-        settleAll(basic, async (basicInputs) => extractBasic?.(basicInputs) ?? []),
-        settleAll(full, extractFull),
+        settleList(basic, extractBasic ?? extractFull),
+        settleList(full, extractFull),
       ]);
       const resultOf = new Map<DocgenProviderInput, DocgenResult>([
         ...basic.map((input, index) => [input, basicResults[index]] as const),
         ...full.map((input, index) => [input, fullResults[index]] as const),
       ]);
 
-      const downstream = await nextDocgen(inputs);
+      const downstream = await settleList(inputs, nextDocgen);
       return inputs.map((input, index) =>
         overDownstream(resultOf.get(input), downstream[index], merge)
       );

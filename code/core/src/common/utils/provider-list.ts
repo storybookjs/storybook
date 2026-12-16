@@ -24,6 +24,31 @@ export const forOneInput =
   };
 
 /**
+ * The results of one call of `provider` for `inputs`: one per input, in the same order. No inputs
+ * are no call. When the call itself fails, or does not give one result per input, each input
+ * fails with that.
+ */
+export async function settleList<TInput, TOutput>(
+  inputs: readonly TInput[],
+  provider: (inputs: readonly TInput[]) => Promise<PromiseSettledResult<TOutput>[]>
+): Promise<PromiseSettledResult<TOutput>[]> {
+  if (inputs.length === 0) {
+    return [];
+  }
+  try {
+    const results = await provider(inputs);
+    if (results.length !== inputs.length) {
+      throw new Error(
+        `A provider gave ${results.length} results for ${inputs.length} inputs. It gives one result per input, in the order of the inputs.`
+      );
+    }
+    return results;
+  } catch (reason) {
+    return inputs.map(() => ({ status: 'rejected', reason }));
+  }
+}
+
+/**
  * What a middleware gives for one input of a call: its own payload over the one from downstream.
  * Its own failure is the result. With nothing of its own, the result is the one from downstream.
  */

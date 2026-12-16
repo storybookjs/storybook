@@ -103,6 +103,25 @@ describe('the components that are asked for together', () => {
     });
   });
 
+  it('do not include a component whose extraction is running, or one that is asked for twice', async () => {
+    const button = Promise.withResolvers<ReturnType<typeof makeStoryDocsPayload>>();
+    const provider = vi.fn(
+      forEachInput(async (input: ExtractionInput) =>
+        input.entry.title === 'Button' ? button.promise : payloadOf(input)
+      )
+    );
+    const service = registerWith(provider);
+    const running = service.commands.extractStoryDocs({ id: 'button' });
+
+    const some = service.commands.extractSomeStoryDocs({ ids: ['button', 'card', 'card'] });
+    button.resolve(makeStoryDocsPayload({ id: 'button', name: 'Button' }));
+
+    // The extraction that was running is joined, and its payload is returned with the others.
+    expect((await some).map(({ id }) => id)).toEqual(['button', 'card']);
+    await running;
+    expect(titlesOf(provider)).toEqual([['Button'], ['Card']]);
+  });
+
   it.each([
     [
       'fails',

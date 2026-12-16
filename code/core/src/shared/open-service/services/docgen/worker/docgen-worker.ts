@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { settleList } from '../../../../../common/utils/provider-list.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenMiddleware,
@@ -23,6 +24,7 @@ import type {
 } from '../types.ts';
 import type {
   DocgenWorkerExtractRequest,
+  DocgenWorkerExtractResult,
   DocgenWorkerInitRequest,
   DocgenWorkerRequest,
   DocgenWorkerResponse,
@@ -75,27 +77,40 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
   }
 }
 
+const toResponseResult = (result: DocgenResult): DocgenWorkerExtractResult =>
+  result.status === 'fulfilled'
+    ? { payload: result.value }
+    : { error: errorToErrorLike(result.reason) };
+
+// A payload that cannot cross to the main thread, such as one with a function in it, is the error
+// of its own input.
+const orCloneError = (result: DocgenWorkerExtractResult): DocgenWorkerExtractResult => {
+  try {
+    structuredClone(result);
+    return result;
+  } catch (error) {
+    return { error: errorToErrorLike(error) };
+  }
+};
+
 // One message is one call of the provider chain, for all the components it asks for.
 async function handleExtract({ id, inputs }: DocgenWorkerExtractRequest): Promise<void> {
-  let results: DocgenResult[];
-  try {
+  const settled = await settleList(inputs, async (all) => {
     if (!providerPromise) {
       throw new Error('docgen worker received an extract request before init');
     }
-    const provider = await providerPromise;
-    results = await provider(inputs);
-  } catch (reason) {
-    results = inputs.map(() => ({ status: 'rejected', reason }));
+    return (await providerPromise)(all);
+  });
+  const results = settled.map(toResponseResult);
+  try {
+    port.postMessage({ type: 'extract', id, results } satisfies DocgenWorkerResponse);
+  } catch {
+    port.postMessage({
+      type: 'extract',
+      id,
+      results: results.map(orCloneError),
+    } satisfies DocgenWorkerResponse);
   }
-  port.postMessage({
-    type: 'extract',
-    id,
-    results: results.map((result) =>
-      result.status === 'fulfilled'
-        ? { payload: result.value }
-        : { error: errorToErrorLike(result.reason) }
-    ),
-  } satisfies DocgenWorkerResponse);
 }
 
 port.on('message', (msg: DocgenWorkerRequest) => {

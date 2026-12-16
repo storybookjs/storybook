@@ -160,7 +160,12 @@ export class ComponentMetaManager<
       });
       for (const [project, filesOfProject] of filesByProject) {
         try {
-          project.ensureFiles(filesOfProject);
+          // The inferred project has the preview files too, as when a file joins it alone.
+          project.ensureFiles(
+            project === this.inferredProject
+              ? [...filesOfProject, ...this.previewFiles]
+              : filesOfProject
+          );
         } catch (error) {
           logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
         }

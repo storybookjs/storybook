@@ -68,16 +68,16 @@ it.each(['alias', 'plugin'])(
   async (kind) => {
     const config = join(root, 'tsconfig.json');
     await writeFile(config, JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } }));
-    const target = join(root, 'src/redirect');
+    const target = /^.*[\\/]src[\\/]redirect$/;
     const redirect: Plugin = {
       name: 'redirect',
       config() {
         if (kind === 'alias') {
-          return { resolve: { alias: { [target]: '@/Button' } } };
+          return { resolve: { alias: [{ find: target, replacement: '@/Button' }] } };
         }
       },
       resolveId(id, importer, options) {
-        if (kind === 'plugin' && id === target) {
+        if (kind === 'plugin' && target.test(id)) {
           return this.resolve('@/Button', importer, { ...options });
         }
       },

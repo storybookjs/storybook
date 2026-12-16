@@ -55,6 +55,7 @@ const project = (
     packageManager: {
       type: 'npm',
       packageJsonPaths: [],
+      getDependencyFilePaths: () => [],
       precheckStorybookPackageInstall: async () => {},
       installDependencies: async () => {},
       isStorybookInMonorepo: () => false,
@@ -74,7 +75,7 @@ const useProjects = (...projects: CollectProjectsSuccessResult[]) =>
   vi.mocked(getProjects).mockResolvedValue({
     allProjects: projects,
     selectedProjects: projects,
-    unreadProjects: 0,
+    unreadConfigDirs: [],
   });
 
 beforeEach(() => {
@@ -195,7 +196,7 @@ describe('upgrade: refreshing the skills', () => {
     vi.mocked(getProjects).mockResolvedValue({
       allProjects: projects,
       selectedProjects: projects,
-      unreadProjects: 1,
+      unreadConfigDirs: ['/repo/b/.storybook'],
     });
 
     await upgrade(baseOptions);
@@ -349,10 +350,12 @@ describe('upgrade: telemetry', () => {
         eventType: 'upgrade',
         reason: 'blockers',
         blockers: ['majorVersionGap', 'storybookOverrides'],
+        records: [{}, {}],
       },
       { stripMetadata: true }
     );
     expect(telemetry).not.toHaveBeenCalledWith('upgrade', expect.anything());
+    expect(vi.mocked(telemetry).mock.calls.filter(([type]) => type === 'exit')).toHaveLength(1);
   });
 
   it('reports each dependency the dependencies blocker found outdated once, by name and major.minor', async () => {
@@ -390,6 +393,7 @@ describe('upgrade: telemetry', () => {
         reason: 'blockers',
         blockers: ['dependenciesVersions'],
         outdatedDependencies: ['typescript@5.8', 'vite@5.4'],
+        records: [{}, {}],
       },
       { stripMetadata: true }
     );

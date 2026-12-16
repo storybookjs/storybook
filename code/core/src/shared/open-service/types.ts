@@ -318,6 +318,15 @@ export type RegisteredStaticInputs<TState> = BivariantCallback<
   unknown[] | Promise<unknown[]>
 >;
 
+/**
+ * The inputs of a static build, each with the state that its static file holds. For a query that
+ * builds the states of its inputs together, where `staticInputs` loads each input on its own.
+ */
+export type RegisteredStaticStates<TState> = BivariantCallback<
+  [],
+  Promise<{ input: unknown; state: TState }[]>
+>;
+
 /** Context passed to command handlers. */
 export type CommandCtx<
   TState,
@@ -418,6 +427,7 @@ export type AnyQueryDefinition<TState> = {
   output: AnySchema;
   staticPath?: BivariantCallback<[input: unknown], string>;
   staticInputs?: RegisteredStaticInputs<TState>;
+  staticStates?: RegisteredStaticStates<TState>;
   handler?: BivariantCallback<[input: unknown, ctx: QueryCtx<TState>], unknown>;
   load?: BivariantCallback<[input: unknown, ctx: LoadCtx<TState>], void | Promise<void>>;
 };
@@ -524,6 +534,8 @@ export type RuntimeService = ServiceInstance<unknown, Queries<unknown>, Commands
 export type ServiceQueryRegistration<TState> = {
   /** Static build inputs that may depend on registry or other server context. */
   staticInputs?: RegisteredStaticInputs<TState>;
+  /** In place of `staticInputs`: the static build inputs, each with the state of its file. */
+  staticStates?: RegisteredStaticStates<TState>;
 };
 
 export type ServiceCommandRegistration<

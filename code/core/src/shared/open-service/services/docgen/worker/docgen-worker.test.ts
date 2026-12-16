@@ -1,4 +1,5 @@
 import type { EventEmitter } from 'node:events';
+import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,5 +34,36 @@ describe('docgen worker log level', () => {
     });
 
     expect(logger.setLogLevel).toHaveBeenCalledWith('debug');
+  });
+});
+
+describe('docgen worker extract', () => {
+  it('runs the provider chain once for the inputs of a message, and answers with one result for each', async () => {
+    await import('./docgen-worker.ts');
+    const moduleSpecifier = fileURLToPath(
+      new URL('./docgen-worker.fixture-provider.ts', import.meta.url)
+    );
+    const { calls } = await import('./docgen-worker.fixture-provider.ts');
+
+    workerThreads.parentPort.emit('message', {
+      type: 'init',
+      descriptors: [{ moduleSpecifier }],
+      logLevel: 'info',
+    });
+    const inputs = ['button', 'broken', 'card'].map((id) => ({ entry: { id } }));
+    workerThreads.parentPort.emit('message', { type: 'extract', id: 7, inputs });
+
+    await vi.waitFor(() =>
+      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 7,
+        results: [
+          { payload: expect.objectContaining({ id: 'button' }) },
+          { error: expect.objectContaining({ message: 'broken' }) },
+          { payload: expect.objectContaining({ id: 'card' }) },
+        ],
+      })
+    );
+    expect(calls).toEqual([inputs]);
   });
 });

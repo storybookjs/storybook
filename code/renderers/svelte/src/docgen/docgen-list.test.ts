@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 
 import { createDocgenProvider } from './docgen-worker.ts';
 
-// These tests use a real directory: the provider compiles the components with svelte2tsx and builds
+// This test uses a real directory: the provider compiles the components with svelte2tsx and builds
 // a TypeScript program of them, which read the disk.
 const story = (name: string) =>
   `import ${name} from './${name}.svelte';\nexport default { component: ${name} };\nexport const Primary = {};\n`;
@@ -19,7 +20,7 @@ const component = (prop: string) =>
 let root: string;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'svelte-docgen-batch-'));
+  root = mkdtempSync(join(tmpdir(), 'svelte-docgen-list-'));
   const files: Record<string, string> = {
     'Button.svelte': component('label'),
     'Card.svelte': component('title'),
@@ -49,33 +50,21 @@ const propsOrError = (payload: DocgenPayload | undefined) =>
   payload?.error ? 'error' : Object.keys(payload?.argTypes ?? {});
 
 it(
-  'documents the components that arrive together as it documents each alone',
+  'documents the components of one call as it documents each alone, also when one does not compile',
   { timeout: 120_000 },
   async () => {
-    const names = ['Button', 'Card', 'Icon'];
-    const provider = createDocgenProvider()(async () => undefined);
+    const names = ['Button', 'Card', 'Icon', 'Broken'];
+    const nothingBelow = forEachInput(async () => undefined);
 
-    const together = await Promise.all(names.map((name) => provider({ entry: entry(name) })));
+    const together = (
+      await createDocgenProvider()(nothingBelow)(names.map((name) => ({ entry: entry(name) })))
+    ).map((result) => (result.status === 'fulfilled' ? result.value : result.reason));
     const alone: (DocgenPayload | undefined)[] = [];
     for (const name of names) {
-      alone.push(await createDocgenProvider()(async () => undefined)({ entry: entry(name) }));
+      alone.push(await forOneInput(createDocgenProvider()(nothingBelow))({ entry: entry(name) }));
     }
 
-    expect(together.map(propsOrError)).toEqual([['label'], ['title'], ['name']]);
+    expect(together.map(propsOrError)).toEqual([['label'], ['title'], ['name'], 'error']);
     expect(together).toEqual(alone);
-  }
-);
-
-it(
-  'documents the other components of a batch when one of them does not compile',
-  { timeout: 120_000 },
-  async () => {
-    const provider = createDocgenProvider()(async () => undefined);
-
-    const payloads = await Promise.all(
-      ['Button', 'Card', 'Icon', 'Broken'].map((name) => provider({ entry: entry(name) }))
-    );
-
-    expect(payloads.map(propsOrError)).toEqual([['label'], ['title'], ['name'], 'error']);
   }
 );

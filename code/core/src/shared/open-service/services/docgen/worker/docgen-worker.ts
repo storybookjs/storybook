@@ -4,7 +4,7 @@
  * Spawned once by {@link ./docgen-worker-client.ts} and kept alive for the dev server's lifetime so
  * the TypeScript program(s) each provider builds stay warm across requests. On `init` it imports
  * every {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
- * `extract` it runs that chain for one component and posts the resulting payload back. Running here
+ * `extract` it runs that chain for the components of the request and posts their results back. Running here
  * keeps the synchronous, CPU-bound TypeScript work off the main event loop so it never starves the
  * Vite dev server during first render.
  */
@@ -13,16 +13,16 @@ import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
-  DocgenDetail,
   DocgenMiddleware,
   DocgenProvider,
   DocgenProviderDescriptor,
+  DocgenResult,
   DocgenWorkerModule,
 } from '../types.ts';
 import type {
+  DocgenWorkerExtractRequest,
   DocgenWorkerInitRequest,
   DocgenWorkerRequest,
   DocgenWorkerResponse,
@@ -37,7 +37,8 @@ if (!parentPort) {
 const port = parentPort;
 
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
-const seedProvider: DocgenProvider = async () => undefined;
+const seedProvider: DocgenProvider = async (inputs) =>
+  inputs.map(() => ({ status: 'fulfilled', value: undefined }));
 
 /** Resolved once per worker on `init`; every `extract` awaits it. */
 let providerPromise: Promise<DocgenProvider> | undefined;
@@ -74,25 +75,27 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
   }
 }
 
-async function handleExtract(
-  id: number,
-  entry: IndexEntry,
-  detail: DocgenDetail | undefined
-): Promise<void> {
+// One message is one call of the provider chain, for all the components it asks for.
+async function handleExtract({ id, inputs }: DocgenWorkerExtractRequest): Promise<void> {
+  let results: DocgenResult[];
   try {
     if (!providerPromise) {
       throw new Error('docgen worker received an extract request before init');
     }
     const provider = await providerPromise;
-    const payload = await provider({ entry, detail });
-    port.postMessage({ type: 'extract', id, payload } satisfies DocgenWorkerResponse);
-  } catch (error) {
-    port.postMessage({
-      type: 'extract',
-      id,
-      error: errorToErrorLike(error),
-    } satisfies DocgenWorkerResponse);
+    results = await provider(inputs);
+  } catch (reason) {
+    results = inputs.map(() => ({ status: 'rejected', reason }));
   }
+  port.postMessage({
+    type: 'extract',
+    id,
+    results: results.map((result) =>
+      result.status === 'fulfilled'
+        ? { payload: result.value }
+        : { error: errorToErrorLike(result.reason) }
+    ),
+  } satisfies DocgenWorkerResponse);
 }
 
 port.on('message', (msg: DocgenWorkerRequest) => {
@@ -101,7 +104,7 @@ port.on('message', (msg: DocgenWorkerRequest) => {
       void handleInit(msg);
       return;
     case 'extract':
-      void handleExtract(msg.id, msg.entry, msg.detail);
+      void handleExtract(msg);
       return;
     default: {
       const _exhaustive: never = msg;

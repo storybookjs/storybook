@@ -171,9 +171,15 @@ export const storyDocsServiceDef = defineService({
       input: storyDocsCommandInputSchema,
       output: storyDocsOutputSchema,
     },
+    extractSomeStoryDocs: {
+      description:
+        'Extracts story docs for the given component ids, each as `extractStoryDocs` does, in one call of the provider chain. Returns the payloads there are: a component that failed or has no story docs is left out.',
+      input: v.object({ ids: v.array(v.string()) }),
+      output: v.array(storyDocsPayloadSchema),
+    },
     extractAllStoryDocs: {
       description:
-        'Extracts story docs for every component id in the story index by invoking `extractStoryDocs` for each.',
+        'Extracts story docs for every component id in the story index, in one call of the provider chain.',
       input: v.undefined(),
       output: v.void(),
     },

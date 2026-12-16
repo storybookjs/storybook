@@ -62,7 +62,8 @@ export function toManifestIndex(
 export function registerDocgenService(options: RegisterDocgenServiceOptions) {
   return registerExtractionService(docgenServiceDef, {
     getIndex: options.getIndex,
-    provider: ({ entry, detail }) => options.docgenProvider({ entry, detail }),
+    provider: (inputs) =>
+      options.docgenProvider(inputs.map(({ entry, detail }) => ({ entry, detail }))),
     buildErrorPayload: ({ id, entry, error }) => ({
       id,
       name: entry.title,
@@ -73,6 +74,7 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
     queryName: 'docgen',
     toQueryInput: (id) => ({ id }),
     extractCommand: 'extractDocgen',
+    extractSomeCommand: 'extractSomeDocgen',
     extractAllCommand: 'extractAllDocgen',
     detailOf,
     // A listing asks for basic docgen on every call, so it reuses what is stored, which a refresh
@@ -111,6 +113,6 @@ export function subscribeDocgenToModuleGraphChanges(options: {
     ...options,
     allQueryName: 'docgenForAllComponents',
     allQueryInput: { detail: 'basic' },
-    extractCommand: 'extractDocgen',
+    extractSomeCommand: 'extractSomeDocgen',
   });
 }

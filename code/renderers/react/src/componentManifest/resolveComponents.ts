@@ -1,8 +1,8 @@
 import {
   type ExportReader,
   type ResolvedMetaComponent,
+  createExportIndex,
   createMetaComponentResolver,
-  exportIndexOf,
   extractDeclaredSubcomponents,
   readDeclarationDocs,
   resolveFileOrUndefined,
@@ -119,27 +119,43 @@ interface StoryFileOptions {
   docgenEngine: DocgenEngine;
   /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
   docgenTsconfig?: string;
+  /** The readers of the call that resolves this story file with others. */
+  readers?: StoryReaders;
 }
 
-// What follows the components of story files to their declarations, for each resolver. One object
-// for every story file, as a batch finds its index by it.
-const storyReaders = new WeakMap<ExportReader['resolver'], ExportReader>();
-const storyReaderOf = (resolver: ExportReader['resolver']): ExportReader => {
-  let reader = storyReaders.get(resolver);
-  if (!reader) {
-    reader = { resolver, readModule: cachedParseReferenceModule };
-    storyReaders.set(resolver, reader);
-  }
-  return reader;
-};
+/**
+ * What follows the components of story files to their declarations: one reader per module
+ * resolver, which reads each module once. The story files that one call resolves together share
+ * one, so they read the barrels they share once. It sees the files as they are when it first reads
+ * them: make one per call, and do not keep it after the call.
+ */
+export type StoryReaders = (resolver: ExportReader['resolver']) => ExportReader;
+
+export function createStoryReaders(): StoryReaders {
+  const readers = new Map<ExportReader['resolver'], ExportReader>();
+  return (resolver) => {
+    let reader = readers.get(resolver);
+    if (!reader) {
+      reader = createExportIndex({ resolver, readModule: cachedParseReferenceModule });
+      readers.set(resolver, reader);
+    }
+    return reader;
+  };
+}
 
 // Reads a story file and resolves the component its meta names, as both resolvers below start.
-function openStoryFile({ storyPath, title, docgenEngine, docgenTsconfig }: StoryFileOptions) {
+function openStoryFile({
+  storyPath,
+  title,
+  docgenEngine,
+  docgenTsconfig,
+  readers = createStoryReaders(),
+}: StoryFileOptions) {
   const imports = resolveStoryImports(storyPath, docgenEngine, docgenTsconfig);
   const { conditions } = imports;
   // Following a component to its declaration and reading the docblock there read the same modules,
-  // so they share one index, as do the story files that are resolved in one batch.
-  const reader = exportIndexOf(storyReaderOf(imports.resolver));
+  // so they share one reader, as do the story files that one call resolves.
+  const reader = readers(imports.resolver);
   const { resolver } = reader;
   const resolveMetaComponent = createMetaComponentResolver({ reader });
 

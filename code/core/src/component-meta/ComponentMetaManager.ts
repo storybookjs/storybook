@@ -54,8 +54,6 @@ export class ComponentMetaManager<
   private configProjects = new Map<string, P>();
   private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
-  // The files that `ensureFiles` has for each project, until the project takes them.
-  private readonly filesOfBatch = new Map<P, string[]>();
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
@@ -137,50 +135,39 @@ export class ComponentMetaManager<
       // Always go through getOrCreateConfiguredProject — never raw map lookup.
       const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
       if (project) {
-        return this.withFilesOfBatch(project);
+        return project;
       }
-    }
-    // The files of a batch join first, so that this file joins with them.
-    if (this.inferredProject) {
-      this.withFilesOfBatch(this.inferredProject);
     }
     return this.getOrCreateInferredProject(fileNames[0]);
   }
 
   /**
-   * Gives every project the files of a batch that it will extract, each picked as
-   * {@link getProjectForFile} picks it. A project takes them when it is next asked for, and then
-   * builds its program once for them all, where a file that joins at its own extraction builds a
-   * new program. A project that the batch never asks for builds none.
+   * Gives every project the files that a call will extract from it, each picked as
+   * {@link getProjectForFile} picks it. A project then builds its program once for them all, where
+   * a file that joins at its own extraction builds a new program. It never throws: a file that
+   * could not join here joins at its own extraction.
    */
   ensureFiles(fileNames: string[]): void {
-    const files = [...new Set(fileNames)];
-    this.discoverTsConfigsAbove(files);
-    for (const fileName of files) {
-      const tsconfig = this.findMatchTSConfig(fileName);
-      const project =
-        (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
-        (this.inferredProject ??= this.factory.createInferredProject());
-      // Added to what an earlier batch left for the project, which it may still be about to take.
-      const filesOfProject = this.filesOfBatch.get(project) ?? [];
-      this.filesOfBatch.set(project, filesOfProject);
-      filesOfProject.push(fileName);
-    }
-  }
-
-  // Hands `project` the files that `ensureFiles` has for it.
-  private withFilesOfBatch(project: P): P {
-    const files = this.filesOfBatch.get(project);
-    if (files) {
-      this.filesOfBatch.delete(project);
-      try {
-        project.ensureFiles(files);
-      } catch (error) {
-        // Each file then joins at its own extraction.
-        logger.debug(`[component-meta] Could not add the files of a batch together: ${error}`);
+    try {
+      const files = [...new Set(fileNames)];
+      this.discoverTsConfigsAbove(files);
+      const filesByProject = Map.groupBy(files, (fileName) => {
+        const tsconfig = this.findMatchTSConfig(fileName);
+        return (
+          (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
+          (this.inferredProject ??= this.factory.createInferredProject())
+        );
+      });
+      for (const [project, filesOfProject] of filesByProject) {
+        try {
+          project.ensureFiles(filesOfProject);
+        } catch (error) {
+          logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
+        }
       }
+    } catch (error) {
+      logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
     }
-    return project;
   }
 
   /**
@@ -252,8 +239,6 @@ export class ComponentMetaManager<
         NODE_OPTIONS="--max-old-space-size=${heapLimitMb * 2}"
     `);
 
-    // The new projects take no files of a batch: holding them is what filled the heap.
-    this.filesOfBatch.clear();
     const recycledProjects = [...this.configProjects];
     const projectsToRebuild = new Set(this.factory.sharesParsedFiles ? batchProjects : []);
     this.configProjects.clear();

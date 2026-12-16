@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { rmSync, writeFileSync } from 'node:fs';
 
 import * as path from 'pathe';
@@ -59,7 +60,9 @@ it(
     });
 
     const typeScriptSpecifier = { specifier: '@typescript/native', configDir: tempDir };
-    const docgen = await createDocgenProvider({ typeScriptSpecifier })(async () => undefined)({
+    const docgen = await forOneInput(
+      createDocgenProvider({ typeScriptSpecifier })(forEachInput(async () => undefined))
+    )({
       entry: {
         type: 'story',
         subtype: 'story',
@@ -95,9 +98,11 @@ it(
         export const Primary = {};
       `,
     });
-    const docgen = createDocgenProvider({
-      typeScriptSpecifier: { specifier: '@typescript/native', configDir: tempDir },
-    })(async () => undefined);
+    const docgen = forOneInput(
+      createDocgenProvider({
+        typeScriptSpecifier: { specifier: '@typescript/native', configDir: tempDir },
+      })(forEachInput(async () => undefined))
+    );
     const sizeType = async () =>
       (
         await docgen({

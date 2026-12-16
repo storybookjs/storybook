@@ -638,38 +638,18 @@ describe('ComponentMetaManager.ensureFiles', () => {
     return { manager, configured, inferred, button, card, icon, badge };
   };
 
-  it('gives a project the files of a batch together, when the project is next asked for', () => {
-    const { manager, configured, button, card, icon } = setup();
+  it('gives each project its files of a call together', () => {
+    const { manager, configured, inferred, button, card, icon, badge } = setup();
 
-    manager.ensureFiles([button, card, icon]);
-    expect(configured.ensureFiles).not.toHaveBeenCalled();
+    manager.ensureFiles([button, icon, card, badge, button]);
 
+    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
+    expect(inferred.ensureFiles.mock.calls).toEqual([[[icon, badge]]]);
     expect(manager.getProjectForFile(card)).toBe(configured);
-    manager.getProjectForFile(button);
-    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
-  });
-
-  it('gives the inferred project the files that no tsconfig includes, before the file that asks', () => {
-    const { manager, inferred, button, icon, badge } = setup();
-
-    manager.ensureFiles([button, icon, badge]);
-    expect(inferred.ensureFiles).not.toHaveBeenCalled();
-
     expect(manager.getProjectForFile(badge)).toBe(inferred);
-    expect(inferred.ensureFiles.mock.calls).toEqual([[[icon, badge]], [[badge]]]);
   });
 
-  it('keeps the files of a batch for a project that takes them after the next batch came', () => {
-    const { manager, configured, button, card } = setup();
-
-    manager.ensureFiles([button]);
-    manager.ensureFiles([card]);
-    manager.getProjectForFile(button);
-
-    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
-  });
-
-  it('still gives a project its file when the files of the batch do not join', () => {
+  it('still gives a project its file when the files of a call do not join', () => {
     const { manager, configured, button, card } = setup();
     configured.ensureFiles.mockImplementationOnce(() => {
       throw new Error('TypeScript dropped the program');

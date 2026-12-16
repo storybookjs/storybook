@@ -1,4 +1,5 @@
 import type { ChannelLike } from 'storybook/internal/channels';
+import { forEachInput } from '../../../../common/utils/provider-list.ts';
 import {
   getStoryImportPathFromEntry,
   isManifestEntry,
@@ -76,44 +77,61 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
   };
 }
 
-// CSF files that share a title share a component id, but `entry` stands for only one of them.
+// The story files of a component. CSF files that share a title share a component id, but `entry`
+// stands for only one of them.
+const storyFilesOf = ({ entry, storyEntries }: ExtractionInput): IndexEntry[] => {
+  const fileEntries = [
+    ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
+  ];
+  return fileEntries.length < 2 ? [entry] : fileEntries;
+};
+
 function withStoriesFromEveryFile(provider: StoryDocsProvider['extract'], liveSnippets: boolean) {
-  return async ({ entry, storyEntries }: ExtractionInput) => {
-    const fileEntries = [
-      ...new Map(storyEntries.map((storyEntry) => [storyEntry.importPath, storyEntry])).values(),
-    ];
-    if (fileEntries.length < 2) {
-      return withoutUnfillableTemplates(await provider({ entry }), liveSnippets);
-    }
-
-    const results = await Promise.allSettled(
-      fileEntries.map(async (fileEntry) =>
-        withoutUnfillableTemplates(await provider({ entry: fileEntry }), liveSnippets)
-      )
-    );
-    const resultByFile = Object.fromEntries(
-      fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
-    );
-
-    const selected = resultByFile[entry.importPath];
-    if (selected.status === 'rejected') {
-      throw selected.reason;
-    }
-    if (!selected.value) {
-      return undefined;
-    }
-
-    // `import` describes one file, so each snippet carries the import block of its own file instead.
-    const { import: _import, ...component } = selected.value;
-    return {
-      ...component,
-      stories: Object.fromEntries(
-        storyEntries.flatMap((storyEntry) => {
-          const story = storyDocFromFile(storyEntry, resultByFile[storyEntry.importPath]);
-          return story ? [[storyEntry.id, story]] : [];
-        })
-      ),
+  return async (inputs: readonly ExtractionInput[]) => {
+    // One call of the provider for every story file of the components that are asked for together.
+    const allFileEntries = inputs.flatMap(storyFilesOf);
+    const allResults = await provider(allFileEntries.map((entry) => ({ entry })));
+    const resultOf = new Map(allFileEntries.map((entry, index) => [entry, allResults[index]]));
+    const extractFile = async (fileEntry: IndexEntry) => {
+      const result = resultOf.get(fileEntry);
+      if (result?.status === 'rejected') {
+        throw result.reason;
+      }
+      return withoutUnfillableTemplates(result?.value, liveSnippets);
     };
+
+    return forEachInput(async (input: ExtractionInput) => {
+      const { entry, storyEntries } = input;
+      const fileEntries = storyFilesOf(input);
+      if (fileEntries.length < 2) {
+        return extractFile(entry);
+      }
+
+      const results = await Promise.allSettled(fileEntries.map(extractFile));
+      const resultByFile = Object.fromEntries(
+        fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
+      );
+
+      const selected = resultByFile[entry.importPath];
+      if (selected.status === 'rejected') {
+        throw selected.reason;
+      }
+      if (!selected.value) {
+        return undefined;
+      }
+
+      // `import` describes one file, so each snippet carries the import block of its own file instead.
+      const { import: _import, ...component } = selected.value;
+      return {
+        ...component,
+        stories: Object.fromEntries(
+          storyEntries.flatMap((storyEntry) => {
+            const story = storyDocFromFile(storyEntry, resultByFile[storyEntry.importPath]);
+            return story ? [[storyEntry.id, story]] : [];
+          })
+        ),
+      };
+    })(inputs);
   };
 }
 
@@ -157,6 +175,7 @@ export function registerStoryDocsService(options: RegisterStoryDocsServiceOption
     }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
+    extractSomeCommand: 'extractSomeStoryDocs',
     extractAllCommand: 'extractAllStoryDocs',
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     writeComponent,
@@ -172,6 +191,6 @@ export function subscribeStoryDocsToModuleGraphChanges(options: {
   subscribeExtractionServiceToModuleGraphChanges(storyDocsServiceDef, {
     ...options,
     allQueryName: 'storyDocsForAllComponents',
-    extractCommand: 'extractStoryDocs',
+    extractSomeCommand: 'extractSomeStoryDocs',
   });
 }

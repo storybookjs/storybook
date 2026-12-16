@@ -1,4 +1,4 @@
-import { batchLocal, isInNodeModules } from 'storybook/internal/common';
+import { isInNodeModules } from 'storybook/internal/common';
 
 import type ts from 'typescript';
 
@@ -103,6 +103,13 @@ export const createLanguageServiceRefreshHost = (
 });
 
 /**
+ * The files that the components of one call found to be as on disk, by project. Make one for the
+ * components that a call asks for together, and pass it to every {@link refreshImports} of the
+ * call.
+ */
+export type ComparedFiles = Map<object, Set<string>>;
+
+/**
  * Make a program current for a docs request. Every file that `entryFileNames` import, directly or
  * through each other, is compared with the disk, and an import that failed but finds a file now is
  * resolved again. An edit or a created file can bring more files into reach, so it looks up to
@@ -110,17 +117,21 @@ export const createLanguageServiceRefreshHost = (
  *
  * Checking every file of the program instead costs one stat per project file per request.
  *
- * The requests of one batch compare a file once between them: the stories of a library import the
- * same files through its barrels. `project` is what the files are compared for, the same object on
- * every request.
+ * With `compared`, a file is compared once for the components of a call, however many of them
+ * reach it: the stories of a library import the same files through its barrels. `project` is what
+ * the files are compared for, the same object on every call.
  */
 export const refreshImports = (
   typescript: DocgenTypeScript,
   host: RefreshHost,
   entryFileNames: readonly string[],
+  compared?: ComparedFiles,
   project: object = host
 ): void => {
-  const compared = comparedInBatch(project);
+  const comparedForProject = compared && (compared.get(project) ?? new Set<string>());
+  if (comparedForProject) {
+    compared.set(project, comparedForProject);
+  }
   for (let pass = 0; pass < 3; pass++) {
     const program = host.getProgram();
     if (!program) {
@@ -130,18 +141,15 @@ export const refreshImports = (
       typescript,
       program.getTypeChecker(),
       entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      compared
+      comparedForProject
     );
     if (!host.ensureFresh(closure) && !retryFailedImports(typescript, host, program, closure)) {
       // Only now are they as on disk: a pass that changed something looks again.
-      closure.forEach((fileName) => compared?.add(fileName));
+      closure.forEach((fileName) => comparedForProject?.add(fileName));
       return;
     }
   }
 };
-
-// The files that a project found to be as on disk, with everything they import, in a batch.
-const comparedInBatch = batchLocal(() => new Set<string>());
 
 // Retries the imports of `closure` that found no file but find one on disk the program lacks now.
 const retryFailedImports = (

@@ -4,16 +4,21 @@ import {
   STORY_FILE_TEST_REGEXP,
   getDocgenTypeScriptOptions,
   getStoryImportPathFromEntry,
+  overDownstream,
 } from 'storybook/internal/common';
-import type { StoryDocsProvider, StoryDocsProviderPreset } from 'storybook/internal/types';
+import type {
+  StoryDocsProvider,
+  StoryDocsProviderInput,
+  StoryDocsProviderPreset,
+} from 'storybook/internal/types';
 
 import type { TypescriptOptions } from '../componentManifest/getComponentImports.ts';
 
 /**
  * React renderer story-docs provider.
  *
- * Receives the authoritative index `entry` from the story-docs service. Bails to `nextStoryDocs`
- * when the entry does not resolve to a CSF story file. Otherwise delegates to
+ * Receives the authoritative index `entry` of each story file from the story-docs service. Leaves
+ * an entry to `nextStoryDocs` when it does not resolve to a CSF story file. Otherwise delegates to
  * `buildStoryDocsPayload` which parses the CSF file and returns snippets + imports without
  * running RCM.
  *
@@ -36,25 +41,32 @@ export const experimental_storyDocsProvider: StoryDocsProviderPreset = async (
   // first extraction, as it applies the `stories` preset too.
   let docgenTsconfigPromise: Promise<string | undefined> | undefined;
 
-  const extract: StoryDocsProvider['extract'] = async (input) => {
+  const isOurs = (input: StoryDocsProviderInput) => {
     const storyImportPath = getStoryImportPathFromEntry(input.entry);
-    if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
-      return nextStoryDocs.extract(input);
+    return !!storyImportPath && STORY_FILE_TEST_REGEXP.test(storyImportPath);
+  };
+
+  const extract: StoryDocsProvider['extract'] = async (inputs) => {
+    const downstream = await nextStoryDocs.extract(inputs);
+    if (!inputs.some(isOurs)) {
+      return downstream;
     }
 
     // Loaded here, as registering the services applies this hook on every `storybook tools` call.
-    const { buildStoryDocsPayload } = await import('./build-story-docs.ts');
+    const { buildStoryDocsPayload, createStoryReaders } = await import('./build-story-docs.ts');
     docgenTsconfigPromise ??= getDocgenTypeScriptOptions(options).then(({ tsconfig }) => tsconfig);
-    const ours = await buildStoryDocsPayload(input, {
+    // The story files of a call read the barrels they share once.
+    const context = {
       typescriptOptions: await typescriptOptionsPromise,
       docgenTsconfig: await docgenTsconfigPromise,
-    });
-    if (!ours) {
-      return nextStoryDocs.extract(input);
-    }
-
-    const downstream = await nextStoryDocs.extract(input);
-    return { ...downstream, ...ours };
+      readers: createStoryReaders(),
+    };
+    const ours = await Promise.allSettled(
+      inputs.map(async (input) =>
+        isOurs(input) ? buildStoryDocsPayload(input, context) : undefined
+      )
+    );
+    return inputs.map((_, index) => overDownstream(ours[index], downstream[index]));
   };
   return {
     ...nextStoryDocs,

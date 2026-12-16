@@ -36,6 +36,7 @@ import { type MetaSource, collectComponentMetaSources } from './component-meta/c
 import { readComponentDocs } from './component-docs.ts';
 import { followReExport } from './resolve-component/follow-re-export.ts';
 import {
+  type ResolveVueMetaComponent,
   type ResolvedVueComponent,
   type UnresolvedComponentReason,
   resolveMetaComponent,
@@ -59,10 +60,12 @@ export interface BuildDocgenContext {
   /** `storyPath`, the absolute path of the story that asks, is checked against the disk with its imports. */
   getChecker: (componentFilePath: string, storyPath?: string) => ComponentMetaChecker;
   resolvePath?: (importPath: string) => string;
+  /** The resolver of the call that extracts this component with others. */
+  resolveMetaComponent?: ResolveVueMetaComponent;
   typescript: typeof ts;
 }
 
-export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath'>;
+export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath' | 'resolveMetaComponent'>;
 
 /**
  * One message factory per resolver reason, parameterized by the declaration the story file names —
@@ -194,7 +197,11 @@ async function buildSubcomponentDocgen(
   });
 
   try {
-    const resolved = resolveMetaComponent(csf, storyPath, declared.node);
+    const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(
+      csf,
+      storyPath,
+      declared.node
+    );
     if ('reason' in resolved) {
       return failure(
         unresolvedComponentError(resolved.reason, `meta.subcomponents.${declared.name}`)
@@ -296,7 +303,7 @@ export async function describeStoryComponent(
   const authoredComponentName = getUsableComponentName(csf._meta?.component);
   const metaJsDoc = extractDescription(csf._metaStatement, csf.editor) || undefined;
 
-  const resolved = resolveMetaComponent(csf, storyPath);
+  const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(csf, storyPath);
   if ('reason' in resolved) {
     // Without meta.component there is no declaration to name — the story file itself is what is
     // missing; every other reason points at the meta.component reference it could not follow.
@@ -356,7 +363,7 @@ export async function componentFilesOf(
   return [
     component.path,
     ...extractDeclaredSubcomponents(csf).flatMap(({ node }) => {
-      const resolved = resolveMetaComponent(csf, storyPath, node);
+      const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(csf, storyPath, node);
       return 'reason' in resolved ? [] : [resolved.component.path];
     }),
   ];

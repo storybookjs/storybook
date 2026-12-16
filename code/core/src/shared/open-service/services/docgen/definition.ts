@@ -174,9 +174,16 @@ export const docgenServiceDef = defineService({
       // Handler is supplied at registration time so it can close over the story index and the
       // composed experimental_docgenProvider chain.
     },
+    extractSomeDocgen: {
+      description:
+        'Extracts docgen for the given component ids, each as `extractDocgen` does, in one call of the provider chain. Returns the payloads there are: a component that failed or has no docgen is left out.',
+      input: v.object({ ids: v.array(v.string()), detail: v.optional(docgenDetailSchema) }),
+      output: v.array(docgenPayloadSchema),
+      // Handler is supplied at registration time so it can close over the story index.
+    },
     extractAllDocgen: {
       description:
-        'Extracts docgen for every component id in the story index by invoking `extractDocgen` for each. At basic detail, it extracts only the components that have no payload yet.',
+        'Extracts docgen for every component id in the story index, in one call of the provider chain. At basic detail, it extracts only the components that have no payload yet.',
       input: allDocgenInputSchema,
       output: v.void(),
       // Handler is supplied at registration time so it can close over the story index.

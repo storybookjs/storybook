@@ -1,16 +1,13 @@
-import {
-  createLazyDocgenMiddleware,
-  getStoryImportPathFromEntry,
-  STORY_FILE_TEST_REGEXP,
-} from 'storybook/internal/common';
+import { createLazyDocgenMiddleware } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware, DocgenProvider } from 'storybook/internal/types';
+import type { DocgenMiddleware } from 'storybook/internal/types';
 
 import type { ParsingLogger } from '@storybook/angular-cm';
 import { AngularComponentMetaManager } from '@storybook/angular-cm';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import type { AngularDocgenOptions } from './build-docgen.ts';
 import { buildBasicDocgen, buildDocgenPayload, componentFilesOf } from './build-docgen.ts';
+import { snapshotMetaComponentResolver } from './resolve-component.ts';
 
 const workerLogger: ParsingLogger = {
   warn: (message) => logger.warn(`[storybook-angular-vite] ${message}`),
@@ -45,40 +42,38 @@ const createManager = async ({
  * Build the Angular docgen middleware, holding one analyzer for the worker's lifetime so its
  * language services stay warm across components.
  */
-export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware => {
-  // What this provider has for a request. The requests that arrive close together are one batch,
-  // so they read the barrels they share once.
-  const extract = createLazyDocgenMiddleware({
+export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware =>
+  createLazyDocgenMiddleware({
     createManager: () => createManager(options),
     // Basic docgen comes from source, so it never creates the analyzer.
-    extractBasic: (input) => buildBasicDocgen(input, { logger: workerLogger }),
-    // The components of a batch join their programs together, which builds each program once.
-    beforeBatch: (manager, inputs) =>
-      manager.ensureFiles(inputs.flatMap((input) => componentFilesOf(input))),
-    extract: async (manager, input) => {
-      const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
-      // Heap pressure is checked once per extraction.
-      manager.recycleIfHeapPressured();
-      return ours;
+    extractBasic: (inputs) => {
+      const context = {
+        logger: workerLogger,
+        resolveMetaComponent: snapshotMetaComponentResolver(),
+      };
+      return Promise.allSettled(inputs.map(async (input) => buildBasicDocgen(input, context)));
     },
-  })(async () => undefined);
-
-  return (nextDocgen: DocgenProvider): DocgenProvider =>
-    async (input) => {
-      const storyImportPath = getStoryImportPathFromEntry(input.entry);
-      if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
-        return nextDocgen(input);
-      }
-
-      const ours = await extract(input);
-      if (!ours) {
-        return nextDocgen(input);
-      }
-      // Replacing another provider's payload with our own error would let this link veto the rest
-      // of the chain for a component it knows nothing about.
-      if (ours.error) {
-        return (await nextDocgen(input)) ?? ours;
-      }
-      return { ...(await nextDocgen(input)), ...ours };
-    };
-};
+    // The components of a call read the barrels they share once, join their programs together,
+    // which builds each program once, and compare a file with the disk once.
+    extract: (manager, inputs) => {
+      const context = {
+        manager,
+        options,
+        logger: workerLogger,
+        resolveMetaComponent: snapshotMetaComponentResolver(),
+        compared: new Map(),
+      };
+      manager.ensureFiles(inputs.flatMap((input) => componentFilesOf(input, context)));
+      return Promise.allSettled(
+        inputs.map(async (input) => {
+          const ours = buildDocgenPayload(input, context);
+          // Heap pressure is checked once per extraction.
+          manager.recycleIfHeapPressured();
+          return ours;
+        })
+      );
+    },
+    // Replacing another provider's payload with our own error would let this link veto the rest
+    // of the chain for a component it knows nothing about.
+    merge: (ours, downstream) => (ours.error ? (downstream ?? ours) : { ...downstream, ...ours }),
+  });

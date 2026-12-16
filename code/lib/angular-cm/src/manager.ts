@@ -8,6 +8,7 @@ import {
 import type * as ts from 'typescript';
 import type { RawCompilerOptions } from 'typescript-native/sync';
 import {
+  type ComparedFiles,
   type ComponentMetaBackend,
   type LoadedDocgenTypeScript,
   createComponentMetaBackend,
@@ -110,16 +111,19 @@ export class AngularComponentMetaManager extends ComponentMetaManager<
    * Extract the metadata for one component, or `undefined` when neither the file nor its
    * re-export target declares a class matching `names`. `storyPath` is the story that asks: the
    * files it imports are compared with the disk too, since they can declare types the component uses.
+   * `compared` is what the call that asks compared already.
    */
   extractComponentMeta(
     componentPath: string,
     names: ComponentNames,
-    storyPath?: string
+    storyPath?: string,
+    compared?: ComparedFiles
   ): AngularComponentMetaResult | undefined {
     return this.getProjectForFile(componentPath).extract(
       componentPath,
       names,
-      this.requestFiles(storyPath)
+      this.requestFiles(storyPath),
+      compared
     );
   }
 

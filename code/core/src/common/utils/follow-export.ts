@@ -2,7 +2,6 @@ import type { E, Node } from '../../csf-tools/estree/ast.ts';
 import { patternIdentifiers } from '../../csf-tools/estree/scope.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import type { ReferenceModule } from '../../csf-tools/story-shape/resolve-members.ts';
-import { batchLocal } from './batch.ts';
 import type { ModuleResolver } from './module-resolver.ts';
 
 /** Where a module export comes from, after its re-exports are followed. */
@@ -43,7 +42,7 @@ export interface ExportReader {
  * does: a module is listed once it was read.
  *
  * It never reads a file a second time, so it is for work that sees the files as they are at one
- * moment, such as the stories extracted in one batch. {@link exportIndexOf} gives the one of a batch.
+ * moment: make one for the components that one call asks for, and do not keep it after the call.
  *
  * It lists the names that the JS of a module writes. A name that a file owns without writing it
  * (`ownsExport`) is found in that file and in a module that forwards the file itself, but not
@@ -120,18 +119,6 @@ export function createExportIndex(reader: ExportReader): ExportReader {
 // A module that was not read yet. It is followed as without an index, which reads it.
 const NOT_READ = Symbol('not read');
 type ListNames = (filePath: string) => ReadonlySet<string> | undefined | typeof NOT_READ;
-
-const indexOfBatch = batchLocal(createExportIndex);
-
-/**
- * The {@link createExportIndex} of `reader` for the batch that the caller runs in, so that the
- * stories of one batch read the barrels they share once. Outside a batch it is an index of the
- * caller's own. Pass the same `reader` object on every call, as the batch finds the index by it.
- */
-export function exportIndexOf(reader: ExportReader): ExportReader {
-  // An index is its own index.
-  return reader.exportNames ? reader : (indexOfBatch(reader) ?? createExportIndex(reader));
-}
 
 // The names the module at `filePath` exports, type-only ones too. `undefined` when the module, or
 // one it forwards with `export *`, cannot be read, so it may export any name. `NOT_READ` when one

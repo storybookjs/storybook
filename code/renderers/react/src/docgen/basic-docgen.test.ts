@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { utimesSync } from 'node:fs';
 import * as path from 'node:path';
 
@@ -181,7 +182,10 @@ let entries: Record<keyof typeof stories, IndexEntry>;
 
 // The name and docs of a basic request, which a listing shows.
 const summarize = async (entry: IndexEntry) => {
-  const payload = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const payload = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+    detail: 'basic',
+  });
   return (
     payload && { name: payload.name, description: payload.description, summary: payload.summary }
   );
@@ -348,8 +352,13 @@ it.each(Object.keys(stories) as (keyof typeof stories)[])(
   { timeout: 60_000 },
   async (name) => {
     const entry = entries[name];
-    const docgen = await createDocgenProvider()(async () => undefined)({ entry });
-    const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+    const docgen = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+      entry,
+    });
+    const basic = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+      entry,
+      detail: 'basic',
+    });
 
     expect(basicFields(basic)).toEqual(basicFields(docgen));
   }
@@ -498,16 +507,17 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
 });
 
 it.each(['basic', 'full'] as const)(
-  'describes the components requested together at %s detail as it describes each alone',
+  'describes the components of one call at %s detail as it describes each alone',
   { timeout: 60_000 },
   async (detail) => {
-    const provider = createDocgenProvider()(async () => undefined);
-    const together = await Promise.all(
-      Object.values(entries).map((entry) => provider({ entry, detail }))
+    const nothingBelow = forEachInput(async () => undefined);
+    const inputs = Object.values(entries).map((entry) => ({ entry, detail }));
+    const together = (await createDocgenProvider()(nothingBelow)(inputs)).map((result) =>
+      result.status === 'fulfilled' ? result.value : result.reason
     );
     const alone: (DocgenPayload | undefined)[] = [];
-    for (const entry of Object.values(entries)) {
-      alone.push(await createDocgenProvider()(async () => undefined)({ entry, detail }));
+    for (const input of inputs) {
+      alone.push(await forOneInput(createDocgenProvider()(nothingBelow))(input));
     }
 
     expect(together).toEqual(alone);
@@ -531,7 +541,7 @@ it('reads the docs again after the component file changes, in a provider that st
     title: 'Components/Mutable',
     importPath: `./${path.relative(tempDir, files['Mutable.stories.tsx'])}`,
   };
-  const provider = createDocgenProvider()(async () => undefined);
+  const provider = forOneInput(createDocgenProvider()(forEachInput(async () => undefined)));
   const readDescription = async () => (await provider({ entry, detail: 'basic' }))?.description;
 
   // Keep one mtime across the edit, as a coarse filesystem clock can.

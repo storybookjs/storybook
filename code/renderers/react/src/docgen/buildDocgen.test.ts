@@ -4,7 +4,6 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { asBatch } from 'storybook/internal/common';
 import { once } from 'storybook/internal/node-logger';
 import type { IndexEntry } from 'storybook/internal/types';
 import { dedent } from 'ts-dedent';
@@ -741,8 +740,8 @@ describe('buildDocgenPayloads', () => {
         ),
       });
 
-      // As the docgen worker extracts the requests that arrived together.
-      const together = await asBatch(() => buildDocgenPayloads(inputs, context));
+      // As the docgen worker extracts the components that are asked for together.
+      const together = await buildDocgenPayloads(inputs, context);
       const alone = [];
       for (const input of inputs) {
         alone.push(...(await buildDocgenPayloads([input], context)));

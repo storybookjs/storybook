@@ -11,7 +11,7 @@ import {
 import { jsTsSourceExtensions } from '../../shared/constants/extensions.ts';
 import {
   type ExportReader,
-  exportIndexOf,
+  createExportIndex,
   findImport,
   followBinding,
   followExport,
@@ -103,6 +103,19 @@ const unwrapComponentExpression = (node: Node): Node => {
     : unwrapped;
 };
 
+/** Locates the component a node names, in the module that holds the node. */
+export type ResolveComponentNode = (module: ReferenceModule, node: Node) => MetaComponentResolution;
+
+/** What a resolver needs to give one for the components of one call. */
+interface Snapshot<TResolver> {
+  /**
+   * A resolver for the components that one call resolves together. It reads each module once, so
+   * the barrel that they all import from is read once for them all. It sees the files as they are
+   * when it first reads them: make one per call, and do not keep it after the call.
+   */
+  snapshot: () => TResolver;
+}
+
 /**
  * Builds a resolver that locates the component a node names, in the module that holds the node.
  *
@@ -110,17 +123,28 @@ const unwrapComponentExpression = (node: Node): Node => {
  * be recovered from source. Pass a reader whose module resolver is shared across calls, because
  * that resolver caches. The node is usually a meta's `component` or one of its `subcomponents`, in
  * a CSF file or in a Svelte CSF module script.
+ *
+ * Every call of the resolver reads the files again. The components that are resolved together use
+ * its `snapshot()`.
  */
-export function createComponentNodeResolver(options: MetaComponentResolverOptions = {}) {
+export function createComponentNodeResolver(
+  options: MetaComponentResolverOptions = {}
+): ResolveComponentNode & Snapshot<ResolveComponentNode> {
   const sourceReader: ExportReader = options.reader ?? {
     resolver: createSourceModuleResolver(options.extensions),
     // A single-file component, such as a `.vue` file, is the default export of its file.
     ownsExport: (filePath, exportName) =>
       exportName === 'default' && !!options.extensions?.some((ext) => filePath.endsWith(ext)),
   };
-  // The nodes that are resolved in one batch read the barrels they share once.
-  return (module: ReferenceModule, node: Node): MetaComponentResolution =>
-    componentNodeResolver(exportIndexOf(sourceReader))(module, node);
+  // A reader that is an index already is the snapshot of its caller.
+  const snapshot = () =>
+    componentNodeResolver(
+      sourceReader.exportNames ? sourceReader : createExportIndex(sourceReader)
+    );
+  return Object.assign<ResolveComponentNode, Snapshot<ResolveComponentNode>>(
+    (module, node) => snapshot()(module, node),
+    { snapshot }
+  );
 }
 
 function componentNodeResolver(reader: ExportReader) {
@@ -238,24 +262,36 @@ function componentNodeResolver(reader: ExportReader) {
   };
 }
 
+/** Locates the component behind `meta.component` in a parsed CSF file, or behind `componentNode`. */
+export type ResolveMetaComponent = (
+  csf: CsfFile,
+  storyPath: string,
+  componentNode?: Node
+) => MetaComponentResolution;
+
 /**
  * Builds a resolver that locates the component behind `meta.component` in a parsed CSF file, or
  * behind `componentNode`, such as a CSF `subcomponents` entry, when it is passed. It reads the
- * file's meta and resolves the node like {@link createComponentNodeResolver}.
+ * file's meta and resolves the node like {@link createComponentNodeResolver}, and has its
+ * `snapshot()` too.
  */
-export function createMetaComponentResolver(options: MetaComponentResolverOptions = {}) {
+export function createMetaComponentResolver(
+  options: MetaComponentResolverOptions = {}
+): ResolveMetaComponent & Snapshot<ResolveMetaComponent> {
   const resolveComponentNode = createComponentNodeResolver(options);
-  return function resolveMetaComponent(
-    csf: CsfFile,
-    storyPath: string,
-    componentNode?: Node
-  ): MetaComponentResolution {
-    // The component is printed source text, so only the parsed node shows whether the value is a
-    // name this pass can follow.
-    const node = componentNode ?? csf._metaAnnotations.component;
-    if (!node) {
-      return { reason: 'no-meta-component' };
-    }
-    return resolveComponentNode({ editor: csf.editor, filePath: storyPath }, node);
-  };
+  const resolverWith =
+    (resolveNode: ResolveComponentNode): ResolveMetaComponent =>
+    (csf, storyPath, componentNode) => {
+      // The component is printed source text, so only the parsed node shows whether the value is a
+      // name this pass can follow.
+      const node = componentNode ?? csf._metaAnnotations.component;
+      if (!node) {
+        return { reason: 'no-meta-component' };
+      }
+      return resolveNode({ editor: csf.editor, filePath: storyPath }, node);
+    };
+  return Object.assign<ResolveMetaComponent, Snapshot<ResolveMetaComponent>>(
+    resolverWith(resolveComponentNode),
+    { snapshot: () => resolverWith(resolveComponentNode.snapshot()) }
+  );
 }

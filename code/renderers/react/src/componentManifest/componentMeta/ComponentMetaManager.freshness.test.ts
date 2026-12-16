@@ -2,16 +2,14 @@ import * as fs from 'node:fs';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { asBatch } from 'storybook/internal/common';
 import { ProjectFileTracker } from 'storybook/internal/component-meta';
-import { once } from 'storybook/internal/node-logger';
 
 import { dedent } from 'ts-dedent';
 
 import type { StoryRef } from '../getComponentImports.ts';
-import { ComponentMetaManager, projectFilesOf } from './ComponentMetaManager.ts';
+import { ComponentMetaManager } from './ComponentMetaManager.ts';
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './test-helpers.ts';
-import { NativeProject } from '@storybook/component-meta-typescript';
+import { type ComparedFiles, NativeProject } from '@storybook/component-meta-typescript';
 import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 const typescript = await loadTestTypeScript();
@@ -121,16 +119,21 @@ describe('freshness without onFilesChanged', () => {
   // What compares the files of a project with the disk, for each TypeScript API. The native
   // project keeps its comparison to itself.
   type Comparer = { ensureFresh(fileNames: string[]): boolean };
-  describe.each([
+  it.each([
     ['compiler', ProjectFileTracker.prototype as Comparer],
     ['native', NativeProject.prototype as unknown as Comparer],
-  ] as const)('in a batch, with the %s API', (api, comparer) => {
-    const setup = async (extraFiles: Record<string, string> = {}) => {
+  ] as const)(
+    'compares the files that the stories of one call share with the disk once, with the %s API',
+    { timeout: 30_000 },
+    async (api, comparer) => {
+      const names = ['Button', 'Card', 'Icon'];
       tempDir = createTempDir();
+      // Every story imports its component through one barrel, as the stories of a library do.
       const files = writeFiles(tempDir, {
         'tsconfig.json': tsconfigJSON(),
+        'index.ts': names.map((name) => `export * from './${name}';`).join('\n'),
         ...Object.fromEntries(
-          ['Button', 'Card', 'Icon'].flatMap((name) => [
+          names.flatMap((name) => [
             [`${name}.props.ts`, `export interface ${name}Props { label: string }`],
             [
               `${name}.tsx`,
@@ -142,164 +145,54 @@ describe('freshness without onFilesChanged', () => {
             ],
             [
               `${name}.stories.tsx`,
-              `import { ${name} } from './${name}';\nexport default { component: ${name} };`,
+              `import { ${name} } from './index';\nexport default { component: ${name} };`,
             ],
           ])
         ),
-        ...extraFiles,
       });
       manager = new ComponentMetaManager(await loadTestTypeScript(api));
       const ensureFresh = vi.spyOn(comparer, 'ensureFresh');
-      const entry = (name: string, componentFile = `${name}.tsx`): StoryRef => ({
-        storyPath: files[`${name}.stories.tsx`],
-        component: {
-          componentName: name,
-          importName: name,
-          path: files[componentFile],
-          isPackage: false,
-        },
-      });
-      // One story after another in one batch, as the docgen worker extracts the requests that
-      // arrived together. `compared` counts the files compared with the disk so far.
-      const extractBatch = (entries: StoryRef[], afterFirst = () => {}) => {
-        const batchFiles = manager.groupFilesByProject(
-          entries.map((batchEntry) => ({
-            projectFiles: projectFilesOf(batchEntry),
-            files: [batchEntry.storyPath, batchEntry.component!.path!],
-          }))
-        );
+      // One story after another, with what the call compared, as the docgen worker extracts the
+      // components that are asked for together. Gives the files compared after each story.
+      const extractInOneCall = () => {
+        const entries = names.map((name): StoryRef => ({
+          storyPath: files[`${name}.stories.tsx`],
+          component: {
+            componentName: name,
+            importName: name,
+            path: files[`${name}.tsx`],
+            isPackage: false,
+          },
+        }));
         ensureFresh.mockClear();
-        return asBatch(() =>
-          entries.map((batchEntry, index) => {
-            manager.batchExtract([batchEntry], batchFiles);
-            if (index === 0) {
-              afterFirst();
-            }
-            return {
-              props: Object.keys(batchEntry.component?.reactComponentMeta?.props ?? {}),
-              compared: ensureFresh.mock.calls.flat(2).length,
-            };
-          })
-        );
-      };
-      const edit = (file: string, content: string) => {
-        fs.writeFileSync(files[file], content);
-        const later = new Date(Date.now() + 10_000);
-        fs.utimesSync(files[file], later, later);
-      };
-      const addCardProp = () =>
-        edit('Card.props.ts', 'export interface CardProps { label: string; elevated?: boolean }');
-      return { entry, extractBatch, edit, addCardProp, files };
-    };
-
-    it(
-      'compares the files that the stories of a batch share with the disk once',
-      { timeout: 30_000 },
-      async () => {
-        const names = ['Button', 'Card', 'Icon'];
-        // Every story imports its component through one barrel, as the stories of a library do.
-        const { entry, extractBatch, addCardProp } = await setup({
-          'index.ts': names.map((name) => `export * from './${name}';`).join('\n'),
-          ...Object.fromEntries(
-            names.map((name) => [
-              `${name}.stories.tsx`,
-              `import { ${name} } from './index';\nexport default { component: ${name} };`,
-            ])
-          ),
+        const compared: ComparedFiles = new Map();
+        return entries.map((entry) => {
+          manager.batchExtract([entry], undefined, compared);
+          return {
+            props: Object.keys(entry.component?.reactComponentMeta?.props ?? {}),
+            compared: ensureFresh.mock.calls.flat(2).length,
+          };
         });
-        const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
-        await extractBatch(entries());
-
-        addCardProp();
-        const [button, card, icon] = await extractBatch(entries());
-
-        expect(card.props).toEqual(['label', 'elevated']);
-        // The first story compares the barrel and all it forwards. A later one compares its own
-        // story and component, and nothing of that again.
-        expect(button.compared).toBeGreaterThanOrEqual(8);
-        expect(card.compared - button.compared).toBeLessThanOrEqual(3);
-        expect(icon.compared - card.compared).toBeLessThanOrEqual(3);
-      }
-    );
-
-    it(
-      'reads an edit to the component of a later story that is in node_modules',
-      { timeout: 30_000 },
-      async () => {
-        const { entry, extractBatch, edit } = await setup({
-          'node_modules/cards/package.json': '{ "name": "cards", "types": "index.d.ts" }',
-          'node_modules/cards/index.d.ts':
-            'export declare const Card: (props: { label: string }) => null;',
-          'Card.stories.tsx': `import { Card } from 'cards';\nexport default { component: Card };`,
-        });
-        const entries = () => [entry('Button'), entry('Card', 'node_modules/cards/index.d.ts')];
-        await extractBatch(entries());
-
-        edit(
-          'node_modules/cards/index.d.ts',
-          'export declare const Card: (props: { label: string; elevated?: boolean }) => null;'
-        );
-        const [, card] = await extractBatch(entries());
-
-        expect(card.props).toEqual(['label', 'elevated']);
-      }
-    );
-
-    it(
-      'compares for a later story what an extraction that failed did not',
-      { timeout: 30_000 },
-      async () => {
-        const { entry, extractBatch, addCardProp, files } = await setup();
-        await extractBatch([entry('Card')]);
-        addCardProp();
-        const project = manager.getProjectForFile(files['Card.stories.tsx']);
-        const extract = project.extractPropsFromStories.bind(project);
-        vi.spyOn(project, 'extractPropsFromStories').mockImplementation((entries, ...rest) => {
-          if (entries[0].component?.importName === 'Button') {
-            throw new Error('TypeScript dropped the program');
-          }
-          extract(entries, ...rest);
-        });
-
-        const [, card] = await extractBatch([entry('Button'), entry('Card')]);
-
-        expect(card.props).toEqual(['label', 'elevated']);
-      }
-    );
-
-    it(
-      'reads the disk anew after heap pressure replaced the projects in the middle of a batch',
-      { timeout: 30_000 },
-      async () => {
-        const { entry, extractBatch, addCardProp } = await setup();
-        const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
-        await extractBatch(entries());
-        vi.spyOn(once, 'warn').mockImplementation(() => undefined);
-        vi.spyOn(process, 'memoryUsage').mockReturnValueOnce({
-          heapUsed: Number.POSITIVE_INFINITY,
-        } as NodeJS.MemoryUsage);
-
-        // The edit comes after the first extraction compared, and before the new projects read.
-        const [, card] = await extractBatch(entries(), addCardProp);
-
-        expect(card.props).toEqual(['label', 'elevated']);
-      }
-    );
-
-    it('compares for every request outside a batch', { timeout: 30_000 }, async () => {
-      const { entry, addCardProp } = await setup();
-      const cardProps = () => {
-        const card = entry('Card');
-        manager.batchExtract([card]);
-        return Object.keys(card.component?.reactComponentMeta?.props ?? {});
       };
-      expect(cardProps()).toEqual(['label']);
+      extractInOneCall();
 
-      addCardProp();
+      fs.writeFileSync(
+        files['Card.props.ts'],
+        'export interface CardProps { label: string; elevated?: boolean }'
+      );
+      const later = new Date(Date.now() + 10_000);
+      fs.utimesSync(files['Card.props.ts'], later, later);
+      const [button, card, icon] = extractInOneCall();
 
-      expect(cardProps()).toEqual(['label', 'elevated']);
-    });
-  });
+      // The next call reads the edit.
+      expect(card.props).toEqual(['label', 'elevated']);
+      // The first story compares the barrel and all it forwards. A later one compares its own
+      // story and component, and nothing of that again.
+      expect(button.compared).toBeGreaterThanOrEqual(8);
+      expect(card.compared - button.compared).toBeLessThanOrEqual(3);
+      expect(icon.compared - card.compared).toBeLessThanOrEqual(3);
+    }
+  );
 
   it('reads a tsconfig as edited since the last request', { timeout: 30_000 }, () => {
     tempDir = createTempDir();

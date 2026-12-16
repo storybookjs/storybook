@@ -4248,6 +4248,40 @@ describe('PreviewWeb', () => {
       );
     });
 
+    it('emits PREVIEW_KEYDOWN for a key other than Escape whose default the story prevented', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        key: 'ArrowDown',
+        defaultPrevented: true,
+        composedPath: vi
+          .fn()
+          .mockReturnValue([{ tagName: 'div', getAttribute: vi.fn().mockReturnValue(null) }]),
+      } as any);
+
+      expect(mockChannel.emit).toHaveBeenCalledWith(PREVIEW_KEYDOWN, {
+        event: expect.objectContaining({ key: 'ArrowDown' }),
+      });
+    });
+
+    it('emits PREVIEW_KEYDOWN for an Escape pressed in a non-modal dialog', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = await createAndRenderPreview();
+
+      preview.onKeydown({
+        key: 'Escape',
+        composedPath: vi.fn().mockReturnValue([
+          { tagName: 'BUTTON', getAttribute: vi.fn().mockReturnValue(null) },
+          { tagName: 'DIALOG', matches: () => false },
+        ]),
+      } as any);
+
+      expect(mockChannel.emit).toHaveBeenCalledWith(PREVIEW_KEYDOWN, {
+        event: expect.objectContaining({ key: 'Escape' }),
+      });
+    });
+
     it('does not emit PREVIEW_KEYDOWN during story play functions', async () => {
       location.search = '?id=component-one--a';
 

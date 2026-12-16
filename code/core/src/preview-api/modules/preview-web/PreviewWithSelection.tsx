@@ -68,7 +68,6 @@ function focusInInput(event: Event) {
   );
 }
 
-/** Whether the story used the Escape press itself, for example to close a dialog. */
 function escapeUsedByStory(event: KeyboardEvent) {
   if (event.key !== 'Escape') {
     return false;
@@ -291,7 +290,8 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
-    // The manager exits fullscreen on Escape, so a press the story used is not forwarded.
+    // The manager exits fullscreen on a forwarded Escape (see PREVIEW_KEYDOWN in
+    // manager-api/modules/shortcuts.ts), so a press the story used is not forwarded.
     if (escapeUsedByStory(event)) {
       return;
     }

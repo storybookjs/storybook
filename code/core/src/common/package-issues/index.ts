@@ -1,4 +1,8 @@
-export * from './consolidated-packages.ts';
-export * from './getIncompatibleStorybookPackages.ts';
-export * from './getPackageIssues.ts';
-export * from './hasMultipleVersions.ts';
+export { getIncompatibleStorybookPackages } from './getIncompatibleStorybookPackages.ts';
+export {
+  type PackageIssuesReport,
+  collectPackageIssues,
+  formatPackageIssues,
+  getPackageIssues,
+  mergePackageIssues,
+} from './getPackageIssues.ts';

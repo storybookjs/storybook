@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -392,8 +392,10 @@ describe('snapshot', () => {
     const read: string[] = [];
     const reader: ExportReader = {
       resolver: {
-        resolveFileSync: (fromFile, specifier) => join(dirname(fromFile), `${specifier}.ts`),
-        resolveSync: (fromDirectory, specifier) => join(fromDirectory, `${specifier}.ts`),
+        // The library is in memory, under POSIX paths on every platform.
+        resolveFileSync: (fromFile, specifier) =>
+          posix.join(posix.dirname(fromFile), `${specifier}.ts`),
+        resolveSync: (fromDirectory, specifier) => posix.join(fromDirectory, `${specifier}.ts`),
       },
       readModule: (filePath) => {
         read.push(filePath);

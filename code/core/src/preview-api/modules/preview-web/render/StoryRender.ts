@@ -139,7 +139,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     });
 
     if (this.abortController.signal.aborted) {
-      await this.store.cleanupStory(this.story as PreparedStory<TRenderer>);
       throw PREPARE_ABORTED;
     }
   }
@@ -479,8 +478,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     this.torndown = true;
     this.cancelRender();
 
-    // If the story has loaded, we need to clean up
-    if (this.story) {
+    // Cleanup is shared by story ID, so a discarded preparation could clean up the active render.
+    if (this.story && this.canvasElement) {
       await this.store.cleanupStory(this.story);
     }
 

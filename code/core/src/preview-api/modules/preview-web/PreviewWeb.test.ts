@@ -3189,8 +3189,9 @@ describe('PreviewWeb', () => {
       });
 
       it('keeps the second render mounted when the first import resolves after it', async () => {
+        const cleanup = vi.fn();
         const newComponentOneExports = toMerged(componentOneExports, {
-          a: { args: { foo: 'edited' } },
+          a: { args: { foo: 'edited' }, beforeEach: () => cleanup },
         });
         const newImportFn = vi.fn(async (path) =>
           path === './src/ComponentOne.stories.js' ? newComponentOneExports : componentTwoExports
@@ -3208,16 +3209,22 @@ describe('PreviewWeb', () => {
         mockChannel.emit.mockClear();
         projectAnnotations.renderToCanvas.mockClear();
 
-        preview.onStoriesChanged({ importFn: slowImportFn });
+        const firstUpdate = preview.onStoriesChanged({ importFn: slowImportFn });
         await importedGate;
         preview.onStoriesChanged({ importFn: newImportFn });
         await waitForRender();
         expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
 
         openImportGate();
-        await waitForQuiescence();
+        await firstUpdate;
 
         expect(teardownrenderToCanvas).not.toHaveBeenCalled();
+        expect(cleanup).not.toHaveBeenCalled();
+
+        mockChannel.emit.mockClear();
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+        await waitForRender();
+        expect(cleanup).toHaveBeenCalledTimes(1);
       });
     });
 

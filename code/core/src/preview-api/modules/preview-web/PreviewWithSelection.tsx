@@ -381,13 +381,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
-    // If the last render is still preparing, let's drop it right now. Either
-    //   (a) it is a different story, which means we would drop it later, OR
-    //   (b) it is the *same* story, in which case we will resolve our own .prepare() at the
-    //       same moment anyway, and we should just "take over" the rendering.
-    // (We can't tell which it is yet, because it is possible that an HMR is going on and
-    //  even though the storyId is the same, the story itself is not).
-    // It never replaced the render on screen, so we take over replacing that one.
+    // A dropped preparation never mounted, so we still need to replace the render on screen.
     const droppedRender = this.currentRender?.isPreparing() ? this.currentRender : undefined;
     const lastRender = (droppedRender && this.replacedRender) || this.currentRender;
 

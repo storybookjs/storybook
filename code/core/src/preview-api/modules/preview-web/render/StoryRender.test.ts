@@ -434,6 +434,23 @@ describe('StoryRender', () => {
       await expect(preparePromise).rejects.toThrowError(PREPARE_ABORTED);
     });
 
+    it('leaves story cleanup to the active render when discarded after preparation', async () => {
+      const store = buildStore({ loadStory: async () => buildStory() });
+      const render = new StoryRender(
+        new Channel({}),
+        store,
+        vi.fn(),
+        { showMain: vi.fn(), showError: vi.fn(), showException: vi.fn() },
+        entry.id,
+        'story'
+      );
+
+      await render.prepare();
+      await render.teardown();
+
+      expect(store.cleanupStory).not.toHaveBeenCalled();
+    });
+
     it('stops after the completing phase when torn down during it', async () => {
       const [completingGate, openCompletingGate] = createGate();
       vi.mocked(waitForAnimations).mockImplementationOnce(() => completingGate);

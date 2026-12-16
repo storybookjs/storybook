@@ -24,6 +24,10 @@ import { JsPackageManagerFactory } from '../../../core/src/common/js-package-man
 import { HandledError } from '../../../core/src/common/utils/HandledError';
 import { commandLog, paddedLog } from '../../../core/src/common/utils/log';
 import { getProjectRoot } from '../../../core/src/common/utils/paths';
+import {
+  type SemVer,
+  updateProjectRecord,
+} from '../../../core/src/common/utils/project-record/project-record';
 import versions from '../../../core/src/common/versions';
 import { withTelemetry } from '../../../core/src/core-server/withTelemetry';
 import { NxProjectDetectedError } from '../../../core/src/server-errors';
@@ -47,6 +51,7 @@ import vue3Generator from './generators/VUE3';
 import webComponentsGenerator from './generators/WEB-COMPONENTS';
 import webpackReactGenerator from './generators/WEBPACK_REACT';
 import type { CommandOptions, GeneratorFeature, GeneratorOptions } from './generators/types';
+import { getInitDecisions } from './init-decisions';
 import { packageVersions } from './ink/steps/checks/packageVersions';
 import { vitestConfigFiles } from './ink/steps/checks/vitestConfigFiles';
 import { currentDirectoryIsEmpty, scaffoldNewProject } from './scaffold-new-project';
@@ -325,13 +330,20 @@ export const promptNewUser = async ({
  *    Minimal: Dev only
  * ```
  */
+/** Whether `promptInstallType` asks the user, or takes the recommended configuration. */
+export const shouldPromptInstallType = ({
+  skipPrompt,
+  projectType,
+}: Pick<PromptOptions, 'skipPrompt' | 'projectType'>) =>
+  !skipPrompt && projectType !== ProjectType.REACT_NATIVE;
+
 export const promptInstallType = async ({
   skipPrompt,
   disableTelemetry,
   projectType,
 }: PromptOptions): Promise<InstallType | undefined> => {
   let installType = 'recommended' as InstallType;
-  if (!skipPrompt && projectType !== ProjectType.REACT_NATIVE) {
+  if (shouldPromptInstallType({ skipPrompt, projectType })) {
     const { configuration } = await prompts({
       type: 'select',
       name: 'configuration',
@@ -425,7 +437,12 @@ export async function doInitiate(options: CommandOptions): Promise<
   }
 
   let installType = 'recommended' as InstallType;
+  // The features that the user decided at a prompt, so a feature they did not choose is declined.
+  const userDecidedFeatures = new Set<GeneratorFeature>();
   if (!newUser) {
+    if (shouldPromptInstallType(promptOptions)) {
+      userDecidedFeatures.add('docs').add('test');
+    }
     const install = await promptInstallType(promptOptions);
     if (typeof install === 'undefined') {
       logger.info('canceling');
@@ -441,6 +458,9 @@ export async function doInitiate(options: CommandOptions): Promise<
       selectedFeatures.add('test');
     }
   }
+
+  // A wanted test feature that a check or the generator removes is unsupported in this project.
+  const wantedTest = selectedFeatures.has('test');
 
   const telemetryFeatures = {
     dev: true,
@@ -597,7 +617,29 @@ export async function doInitiate(options: CommandOptions): Promise<
     await telemetry('init', { projectType, features: telemetryFeatures, newUser });
   }
 
+  const recordSetup = async (configDir: string) => {
+    const version = versions.storybook as SemVer;
+    // React Native skips the base generator, which adds the addons for these features.
+    const unsupportedFeatures = new Set<GeneratorFeature>(
+      projectType === ProjectType.REACT_NATIVE
+        ? ['docs', 'test']
+        : wantedTest && !selectedFeatures.has('test')
+          ? ['test']
+          : []
+    );
+    const decisions = getInitDecisions({
+      version,
+      selectedFeatures: new Set(
+        [...selectedFeatures].filter((feature) => !unsupportedFeatures.has(feature))
+      ),
+      userDecidedFeatures,
+      unsupportedFeatures,
+    });
+    await updateProjectRecord(configDir, { projectVersion: version, decisions });
+  };
+
   if (projectType === ProjectType.REACT_NATIVE) {
+    await recordSetup('.storybook');
     logger.log(dedent`
       ${picocolors.yellow('NOTE: installation is not 100% automated.')}
 
@@ -647,6 +689,8 @@ export async function doInitiate(options: CommandOptions): Promise<
       { cwd: process.cwd(), stdio: 'inherit' }
     );
   }
+
+  await recordSetup(installResult?.configDir ?? '.storybook');
 
   const printFeatures = (features: Set<GeneratorFeature>) =>
     Array.from(features).join(', ') || 'none';

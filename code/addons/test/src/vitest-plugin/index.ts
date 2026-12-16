@@ -11,13 +11,16 @@ import {
   validateConfigurationFiles,
 } from 'storybook/internal/common';
 import {
+  type ProjectObservation,
   StoryIndexGenerator,
   experimental_loadStorybook,
   mapStaticDir,
+  observeProject,
 } from 'storybook/internal/core-server';
 import { readConfig, vitestTransform } from 'storybook/internal/csf-tools';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
-import type { Presets } from 'storybook/internal/types';
+import { telemetry } from 'storybook/internal/telemetry';
+import type { CoreConfig, Presets } from 'storybook/internal/types';
 
 import { join, resolve } from 'pathe';
 import picocolors from 'picocolors';
@@ -118,6 +121,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     viteConfigFromStorybook,
     staticDirs,
     previewLevelTags,
+    core,
   ] = await Promise.all([
     getStoryGlobsAndFiles(presets, directories),
     presets.apply('framework', undefined),
@@ -125,6 +129,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     presets.apply<{ plugins?: Plugin[] }>('viteFinal', {}),
     presets.apply('staticDirs', []),
     extractTagsFromPreview(finalOptions.configDir),
+    presets.apply<CoreConfig | undefined>('core'),
   ]);
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
@@ -141,7 +146,48 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     ]
   )) as unknown as Plugin[];
 
-  const storybookTestPlugin: Plugin = {
+  const supportsConfigureVitest = async () => {
+    try {
+      const { version } = await import('vitest/node');
+      const [major, minor] = version.split('.').map(Number);
+      return major > 3 || (major === 3 && minor >= 1);
+    } catch {
+      return false;
+    }
+  };
+
+  let observation: Promise<ProjectObservation | undefined> | undefined;
+  let userCoverage = false;
+  let sentTestRun = false;
+
+  const telemetryEnabled =
+    !core?.disableTelemetry &&
+    !(
+      process.env.STORYBOOK_DISABLE_TELEMETRY && process.env.STORYBOOK_DISABLE_TELEMETRY !== 'false'
+    );
+
+  // Sent once per process. A browser-mode Vitest starts a second Vite server with these plugins.
+  const sendTestRun = (watch: boolean, coverage: boolean) => {
+    if (sentTestRun || !telemetryEnabled) {
+      return;
+    }
+    sentTestRun = true;
+    // NOTE: we start telemetry immediately but do not wait on it. Typically it should complete
+    // before the tests do. If not we may miss the event, we are OK with that.
+    Promise.resolve(observation).then((projectObservation) =>
+      telemetry(
+        'test-run',
+        { runner: 'vitest', watch, coverage, projectObservation },
+        { configDir: finalOptions.configDir }
+      )
+    );
+  };
+
+  // `configureVitest` is in the Plugin type from Vitest 3.1 on.
+  type VitestContext = {
+    vitest: { config: { watch: boolean; coverage?: { enabled?: boolean } } };
+  };
+  const storybookTestPlugin: Plugin & { configureVitest: (context: VitestContext) => void } = {
     name: 'vite-plugin-storybook-test',
     async transformIndexHtml(html) {
       const [headHtmlSnippet, bodyHtmlSnippet] = await Promise.all([
@@ -154,6 +200,11 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         .replace('<body>', `<body>${bodyHtmlSnippet ?? ''}`);
     },
     async config(inputConfig_ONLY_MUTATE_WHEN_STRICTLY_NEEDED_OR_YOU_WILL_BE_FIRED) {
+      // Awaited only by the test-run event and on close, so it never delays the tests.
+      observation = observeProject(finalOptions.configDir);
+      userCoverage =
+        !!inputConfig_ONLY_MUTATE_WHEN_STRICTLY_NEEDED_OR_YOU_WILL_BE_FIRED.test?.coverage?.enabled;
+
       // ! We're not mutating the input config, instead we're returning a new partial config
       // ! see https://vite.dev/guide/api-plugin.html#config
       try {
@@ -326,7 +377,30 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       // return the new config, it will be deep-merged by vite
       return config;
     },
+    // Vitest 3.1 and later call this hook with the resolved Vitest config.
+    configureVitest(context) {
+      const { watch, coverage } = context.vitest.config;
+      sendTestRun(watch, !!coverage?.enabled);
+    },
+    // Vitest closes its Vite servers before the process exits, so the observation can finish its write.
+    async closeBundle() {
+      await observation;
+    },
     async configureServer(server) {
+      // Vitest 2 and 3.0 have no `configureVitest` hook. For them, read watch mode as the Vitest CLI
+      // decides it.
+      if (process.env.VITEST === 'true' && !(await supportsConfigureVitest())) {
+        const args = process.argv.slice(2);
+        const watch =
+          !args.includes('run') &&
+          !args.includes('--run') &&
+          (args.includes('watch') ||
+            args.includes('dev') ||
+            args.includes('--watch') ||
+            (!process.env.CI && !!process.stdin.isTTY));
+        sendTestRun(watch, userCoverage || args.some((arg) => arg.startsWith('--coverage')));
+      }
+
       if (staticDirs) {
         for (const staticDir of staticDirs) {
           try {

@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { realpathSync } from 'node:fs';
 
-import { normalizeGitUrl, unhashedProjectId } from './anonymous-id';
+import { describe, expect, it, vi } from 'vitest';
+
+import { getProjectRoot } from '@storybook/core/common';
+
+import { execSync } from 'child_process';
+
+import { getConfigId, normalizeGitUrl, unhashedProjectId } from './anonymous-id';
+import { oneWayHash } from './one-way-hash';
+
+vi.mock('node:fs', { spy: true });
+vi.mock('child_process', { spy: true });
+vi.mock('@storybook/core/common', () => ({ getProjectRoot: vi.fn(() => '/path/to/project/root') }));
 
 describe('normalizeGitUrl', () => {
   it('trims off https://', () => {
@@ -103,5 +114,46 @@ describe('unhashedProjectId', () => {
     expect(
       unhashedProjectId('https://github.com/storybookjs/storybook.git\n', 'path\\to\\storybook')
     ).toBe('github.com/storybookjs/storybook.gitpath/to/storybook');
+  });
+});
+
+describe('getConfigId', () => {
+  const remoteUrl = 'git@github.com:storybookjs/storybook.git';
+
+  it('hashes the origin remote with the real path of the config dir from the project root', () => {
+    // A symlinked project root, as /var is on macOS.
+    vi.spyOn(realpathSync, 'native').mockImplementation(((path: string) =>
+      path.replace(/^\/var\//, '/private/var/')) as unknown as typeof realpathSync.native);
+    vi.mocked(getProjectRoot).mockReturnValue('/private/var/repo');
+    vi.mocked(execSync).mockReturnValue(Buffer.from(`${remoteUrl}\n`));
+
+    const ui = getConfigId('/var/repo/packages/ui/.storybook');
+    const docs = getConfigId('/var/repo/packages/docs/.storybook');
+
+    expect(ui).toBe(oneWayHash(unhashedProjectId(`${remoteUrl}\n`, 'packages/ui/.storybook')));
+    expect(docs).toBe(oneWayHash(unhashedProjectId(`${remoteUrl}\n`, 'packages/docs/.storybook')));
+    expect(ui).not.toBe(docs);
+  });
+
+  it('gives one id for two spellings of the same config dir', () => {
+    // Stands in for Windows, where the native realpath returns the case on disk.
+    vi.spyOn(realpathSync, 'native').mockImplementation(((path: string) =>
+      path.replace(/\.storybook$/i, '.storybook')) as unknown as typeof realpathSync.native);
+    vi.mocked(getProjectRoot).mockReturnValue('/repo');
+    vi.mocked(execSync).mockReturnValue(Buffer.from(remoteUrl));
+
+    const typedUpper = getConfigId('/repo/apps/web/.Storybook');
+    const typedLower = getConfigId('/repo/apps/web/.storybook');
+
+    expect(typedUpper).toBe(typedLower);
+    expect(typedUpper).toBe(oneWayHash(unhashedProjectId(remoteUrl, 'apps/web/.storybook')));
+  });
+
+  it('is undefined without an origin remote', () => {
+    vi.mocked(execSync).mockImplementation(() => {
+      throw new Error('no remote');
+    });
+
+    expect(getConfigId('/repo/.storybook')).toBeUndefined();
   });
 });

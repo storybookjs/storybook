@@ -5,7 +5,7 @@ import prompts from 'prompts';
 import type { Settings } from '../../../core/src/cli/globalSettings';
 import { ProjectType } from '../../../core/src/cli/project_types';
 import { telemetry } from '../../../core/src/telemetry';
-import { promptInstallType, promptNewUser } from './initiate';
+import { promptInstallType, promptNewUser, shouldPromptInstallType } from './initiate';
 
 vi.mock('./ink/steps/checks/packageVersions', () => ({
   packageVersions: {},
@@ -161,5 +161,15 @@ describe('promptInstallType', () => {
         "step": "install-type",
       }
     `);
+  });
+});
+
+describe('shouldPromptInstallType', () => {
+  it('asks only in an interactive run that is not React Native', () => {
+    expect(shouldPromptInstallType({ skipPrompt: false })).toBe(true);
+    expect(shouldPromptInstallType({ skipPrompt: true })).toBe(false);
+    expect(
+      shouldPromptInstallType({ skipPrompt: false, projectType: ProjectType.REACT_NATIVE })
+    ).toBe(false);
   });
 });

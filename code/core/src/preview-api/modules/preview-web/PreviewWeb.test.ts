@@ -3154,7 +3154,7 @@ describe('PreviewWeb', () => {
         preview.onStoriesChanged({ importFn });
 
         openBlockImportFnGate();
-        await waitForRender();
+        await waitForEvents([STORY_UNCHANGED]);
 
         expect(preview.storyRenders.length).toEqual(1);
       });
@@ -3183,9 +3183,89 @@ describe('PreviewWeb', () => {
         preview.onStoriesChanged({ importFn: thirdImportFn });
 
         openImportGate();
-        await waitForRender();
+        await waitForEvents([STORY_UNCHANGED]);
 
         expect(thirdImportFn).toHaveBeenCalled();
+      });
+
+      it('keeps the second render mounted when the first import resolves after it', async () => {
+        const newComponentOneExports = toMerged(componentOneExports, {
+          a: { args: { foo: 'edited' } },
+        });
+        const newImportFn = vi.fn(async (path) =>
+          path === './src/ComponentOne.stories.js' ? newComponentOneExports : componentTwoExports
+        );
+        const [importGate, openImportGate] = createGate();
+        const [importedGate, openImportedGate] = createGate();
+        const slowImportFn = vi.fn(async (path) => {
+          openImportedGate();
+          await importGate;
+          return newImportFn(path);
+        });
+
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+        mockChannel.emit.mockClear();
+        projectAnnotations.renderToCanvas.mockClear();
+
+        preview.onStoriesChanged({ importFn: slowImportFn });
+        await importedGate;
+        preview.onStoriesChanged({ importFn: newImportFn });
+        await waitForRender();
+        expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
+
+        openImportGate();
+        await waitForQuiescence();
+
+        expect(teardownrenderToCanvas).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('if the selected story is still preparing', () => {
+      const selectStoryWithBlockedImport = async () => {
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+        mockChannel.emit.mockClear();
+        projectAnnotations.renderToCanvas.mockClear();
+
+        const [importGate, openImportGate] = createGate();
+        const [importedGate, openImportedGate] = createGate();
+        importFn
+          // @ts-expect-error (mock)
+          .mockImplementationOnce(async (m) => {
+            openImportedGate();
+            await importGate;
+            return importFn(m);
+          });
+
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+        await importedGate;
+        return { preview, openImportGate };
+      };
+
+      it('tears down the previous story before an update renders the selected one', async () => {
+        const { preview, openImportGate } = await selectStoryWithBlockedImport();
+
+        preview.onStoriesChanged({ importFn });
+        await waitForRender();
+        openImportGate();
+        await waitForQuiescence();
+
+        expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
+        expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
+        expect(teardownrenderToCanvas.mock.invocationCallOrder[0]).toBeLessThan(
+          projectAnnotations.renderToCanvas.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('emits STORY_CHANGED when an update renders the selected story', async () => {
+        const { preview, openImportGate } = await selectStoryWithBlockedImport();
+
+        preview.onStoriesChanged({ importFn });
+        await waitForRender();
+        openImportGate();
+
+        expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
       });
     });
 

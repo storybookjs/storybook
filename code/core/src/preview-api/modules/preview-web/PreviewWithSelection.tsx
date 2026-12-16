@@ -49,7 +49,6 @@ import { shouldAutoplay } from './embedMode.ts';
 import { getEmbedResizeViewport } from './getEmbedResizeViewport.ts';
 import { CsfDocsRender } from './render/CsfDocsRender.ts';
 import { MdxDocsRender } from './render/MdxDocsRender.ts';
-import { PREPARE_ABORTED } from './render/Render.ts';
 import { StoryRender } from './render/StoryRender.ts';
 import { setupContentResizeBroadcast } from './setupContentResizeBroadcast.ts';
 import { setupStoryFreezer } from './setupStoryFreezer.ts';
@@ -95,6 +94,9 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   currentSelection?: Selection;
 
   currentRender?: PossibleRender<TRenderer>;
+
+  // The render on screen while `currentRender` prepares to replace it.
+  private replacedRender?: PossibleRender<TRenderer>;
 
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
@@ -367,15 +369,30 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     try {
       entry = await this.storyStoreValue.storyIdToEntry(storyId);
     } catch (err) {
-      if (this.currentRender) {
-        await this.teardownRender(this.currentRender);
+      const { currentRender, replacedRender } = this;
+      this.replacedRender = undefined;
+      if (currentRender) {
+        await this.teardownRender(currentRender);
+      }
+      if (replacedRender) {
+        await this.teardownRender(replacedRender);
       }
       this.renderStoryLoadingException(storyId, err as Error);
       return;
     }
 
-    const storyIdChanged = this.currentSelection?.storyId !== storyId;
-    const viewModeChanged = this.currentRender?.type !== entry.type;
+    // If the last render is still preparing, let's drop it right now. Either
+    //   (a) it is a different story, which means we would drop it later, OR
+    //   (b) it is the *same* story, in which case we will resolve our own .prepare() at the
+    //       same moment anyway, and we should just "take over" the rendering.
+    // (We can't tell which it is yet, because it is possible that an HMR is going on and
+    //  even though the storyId is the same, the story itself is not).
+    // It never replaced the render on screen, so we take over replacing that one.
+    const droppedRender = this.currentRender?.isPreparing() ? this.currentRender : undefined;
+    const lastRender = (droppedRender && this.replacedRender) || this.currentRender;
+
+    const storyIdChanged = lastRender?.id !== storyId;
+    const viewModeChanged = lastRender?.type !== entry.type;
 
     // Show a spinner while we load the next story, but only when actually changing story or
     // view mode. On a same-story re-render (e.g. after an HMR update) the previous content
@@ -389,14 +406,8 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       }
     }
 
-    // If the last render is still preparing, let's drop it right now. Either
-    //   (a) it is a different story, which means we would drop it later, OR
-    //   (b) it is the *same* story, in which case we will resolve our own .prepare() at the
-    //       same moment anyway, and we should just "take over" the rendering.
-    // (We can't tell which it is yet, because it is possible that an HMR is going on and
-    //  even though the storyId is the same, the story itself is not).
-    if (this.currentRender?.isPreparing()) {
-      await this.teardownRender(this.currentRender);
+    if (droppedRender) {
+      await this.teardownRender(droppedRender);
     }
 
     let render: PossibleRender<TRenderer>;
@@ -431,21 +442,26 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     const lastSelection = this.currentSelection;
     this.currentSelection = selection;
 
-    const lastRender = this.currentRender;
+    this.replacedRender = lastRender;
     this.currentRender = render;
 
     try {
       await render.prepare();
     } catch (err) {
-      if (lastRender) {
-        await this.teardownRender(lastRender);
-      }
-
-      if (err !== PREPARE_ABORTED) {
+      if (!render.torndown) {
+        if (lastRender) {
+          await this.teardownRender(lastRender);
+        }
         this.renderStoryLoadingException(storyId, err as Error);
       }
       return;
     }
+
+    // A newer selection dropped this render while it prepared, and replaces lastRender itself.
+    if (render.torndown) {
+      return;
+    }
+    this.replacedRender = undefined;
 
     const implementationChanged = !storyIdChanged && lastRender && !render.isEqual(lastRender);
 

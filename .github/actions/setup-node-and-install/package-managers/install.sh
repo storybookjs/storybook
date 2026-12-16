@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs pnpm and Yarn from the package-lock.json next to this script, which pins their integrity.
-# Usage: install.sh <pnpm|yarn>[=<expected version>]...
+# Installs pnpm from the package-lock.json next to this script, which pins its integrity.
+# Usage: install.sh pnpm[=<expected version>]
 set -euo pipefail
 export npm_config_update_notifier=false
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,6 @@ for arg in "$@"; do
   if [[ "$arg" == *=* ]]; then want="${arg#*=}"; fi
   case "$tool" in
     pnpm) package=pnpm ;;
-    yarn) package=@yarnpkg/cli-dist ;;
     *) echo "Unknown package manager: $tool" >&2; exit 1 ;;
   esac
   # The cimg images install their own pnpm as root into a global directory the job user can write.
@@ -25,7 +24,7 @@ for arg in "$@"; do
     *) if { { [ -e "$global" ] && [ ! -w "$global" ]; } || { [ -e "$global/$package" ] && [ ! -O "$global/$package" ]; }; } &&
       command -v sudo >/dev/null; then sudo=sudo; fi ;;
   esac
-  # `--force` replaces an image's own pnpm and yarn, and `--install-links` copies the verified tree
+  # `--force` replaces an image's own pnpm, and `--install-links` copies the verified tree
   # rather than linking to the temporary directory.
   $sudo npm install --global --install-links --force --ignore-scripts --no-audit --no-fund \
     --no-update-notifier "$dir/node_modules/$package"

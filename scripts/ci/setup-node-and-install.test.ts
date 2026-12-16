@@ -54,12 +54,6 @@ describe(PACKAGE_MANAGERS, () => {
     expect(pins.filter(([, pin]) => pin !== packageManager)).toEqual([]);
   });
 
-  it('locks the Yarn release that server-kitchen-sink pins', () => {
-    expect(`yarn@${locked('@yarnpkg/cli-dist').version}`).toBe(
-      readJson('test-storybooks/server-kitchen-sink/package.json').packageManager
-    );
-  });
-
   it('locks the exact versions its package.json names', () => {
     const lockedVersions = Object.fromEntries(
       Object.keys(dependencies).map((name) => [name, locked(name)?.version])

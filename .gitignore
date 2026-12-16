@@ -25,7 +25,7 @@ tsconfig.dts-tmp-*.json
 
 .env.local
 
-# Yarn projects such as test-storybooks/server-kitchen-sink and generated sandboxes
+# Folders that a Yarn run in the repository leaves behind
 /**/.yarn/*
 !/**/.yarn/patches
 !/**/.yarn/plugins

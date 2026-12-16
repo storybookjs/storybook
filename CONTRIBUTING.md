@@ -146,8 +146,7 @@ Here's a highlight of notable directories and files:
 ├── scripts                           # Build and Helper Scripts
 ├── test-storybooks
 │   ├── mcp
-│   ├── portable-stories-kitchen-sink
-│   └── server-kitchen-sink
+│   └── portable-stories-kitchen-sink
 └── vitest.config.ts
 ```
 

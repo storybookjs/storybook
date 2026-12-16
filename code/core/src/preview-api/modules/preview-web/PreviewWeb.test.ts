@@ -1800,95 +1800,63 @@ describe('PreviewWeb', () => {
   });
 
   describe('concurrent renderSelection calls', () => {
-    it('drops a selection that was superseded while the previous render was tearing down', async () => {
-      const [teardownGate, openTeardownGate] = createGate();
-      const [replacementGate, openReplacementGate] = createGate();
-      let replacementLoadStarted = () => {};
-      const replacementStarted = new Promise<void>((resolve) => {
-        replacementLoadStarted = resolve;
-      });
+    it.each([
+      { storyId: 'component-one--b', viewMode: 'story', event: STORY_PREPARED },
+      { storyId: 'component-one--docs', viewMode: 'docs', event: DOCS_PREPARED },
+    ] as const)(
+      'drops a superseded $viewMode selection during teardown',
+      async ({ storyId, viewMode, event }) => {
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+        const [teardownGate, openTeardownGate] = createGate();
+        teardownrenderToCanvas.mockImplementationOnce(async () => teardownGate);
+        mockChannel.emit.mockClear();
+        projectAnnotations.renderToCanvas.mockClear();
 
+        const superseded = preview.onSetCurrentStory({ storyId, viewMode });
+        await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledOnce());
+
+        vi.mocked(importFn).mockClear();
+        const replacement = preview.onSetCurrentStory({ storyId: 'component-one--a' });
+        await vi.waitFor(() => expect(importFn).toHaveBeenCalled());
+        expect(projectAnnotations.renderToCanvas).not.toHaveBeenCalled();
+
+        openTeardownGate();
+        await Promise.all([superseded, replacement]);
+        await waitForRender();
+
+        expect(mockChannel.emit).not.toHaveBeenCalledWith(
+          event,
+          expect.objectContaining({ id: storyId })
+        );
+        expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+        expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+      }
+    );
+
+    it('waits for the previous story to leave before an update renders the selected story', async () => {
       location.search = '?id=component-one--a';
       const preview = await createAndRenderPreview();
-
+      const [teardownGate, openTeardownGate] = createGate();
       teardownrenderToCanvas.mockImplementationOnce(async () => teardownGate);
-      preview.selectionStore.setSelection({
-        storyId: 'component-one--b',
-        viewMode: 'story',
-      });
-      // @ts-expect-error Ignore protected method
-      const selectionB = preview.renderSelection();
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+
+      const selection = preview.onSetCurrentStory({ storyId: 'component-one--b' });
       await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledOnce());
 
-      componentOneExports.default.loaders[0].mockImplementationOnce(async () => {
-        replacementLoadStarted();
-        return replacementGate;
-      });
-      preview.selectionStore.setSelection({
-        storyId: 'component-one--a',
-        viewMode: 'story',
-      });
-      // @ts-expect-error Ignore protected method
-      const selectionA = preview.renderSelection();
-      await replacementStarted;
+      const updatedImport = vi.fn((path: string) => importFn(path));
+      const update = preview.onStoriesChanged({ importFn: updatedImport });
+      await vi.waitFor(() => expect(updatedImport).toHaveBeenCalled());
+      expect(projectAnnotations.renderToCanvas).not.toHaveBeenCalled();
 
-      mockChannel.emit.mockClear();
       openTeardownGate();
-      await selectionB;
+      await Promise.all([selection, update]);
+      await waitForRender();
 
-      expect(mockChannel.emit).not.toHaveBeenCalledWith(
-        STORY_PREPARED,
-        expect.objectContaining({ id: 'component-one--b' })
-      );
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
       expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
-
-      openReplacementGate({ l: 9 });
-      await selectionA;
-    });
-
-    it('tears down a superseded docs render so it cannot be reused without rendering', async () => {
-      const [teardownGate, openTeardownGate] = createGate();
-      const [replacementGate, openReplacementGate] = createGate();
-      let replacementLoadStarted = () => {};
-      const replacementStarted = new Promise<void>((resolve) => {
-        replacementLoadStarted = resolve;
-      });
-
-      location.search = '?id=component-one--a';
-      const preview = await createAndRenderPreview();
-
-      teardownrenderToCanvas.mockImplementationOnce(async () => teardownGate);
-      preview.selectionStore.setSelection({
-        storyId: 'component-one--docs',
-        viewMode: 'docs',
-      });
-      // @ts-expect-error Ignore protected method
-      const selectionDocs = preview.renderSelection();
-      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledOnce());
-
-      componentOneExports.default.loaders[0].mockImplementationOnce(async () => {
-        replacementLoadStarted();
-        return replacementGate;
-      });
-      preview.selectionStore.setSelection({
-        storyId: 'component-one--a',
-        viewMode: 'story',
-      });
-      // @ts-expect-error Ignore protected method
-      const selectionA = preview.renderSelection();
-      await replacementStarted;
-
-      mockChannel.emit.mockClear();
-      openTeardownGate();
-      await selectionDocs;
-
-      expect(mockChannel.emit).not.toHaveBeenCalledWith(
-        DOCS_PREPARED,
-        expect.objectContaining({ id: 'component-one--docs' })
-      );
-
-      openReplacementGate({ l: 9 });
-      await selectionA;
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
     });
   });
 
@@ -3228,52 +3196,31 @@ describe('PreviewWeb', () => {
       });
     });
 
-    describe('if the selected story is still preparing', () => {
-      const selectStoryWithBlockedImport = async () => {
-        location.search = '?id=component-one--a';
-        const preview = await createAndRenderPreview();
-        mockChannel.emit.mockClear();
-        projectAnnotations.renderToCanvas.mockClear();
+    it('replaces the previous story and emits STORY_CHANGED when an update overtakes a selection', async () => {
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
 
-        const [importGate, openImportGate] = createGate();
-        const [importedGate, openImportedGate] = createGate();
-        importFn
-          // @ts-expect-error (mock)
-          .mockImplementationOnce(async (m) => {
-            openImportedGate();
-            await importGate;
-            return importFn(m);
-          });
-
-        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
-        await importedGate;
-        return { preview, openImportGate };
-      };
-
-      it('tears down the previous story before an update renders the selected one', async () => {
-        const { preview, openImportGate } = await selectStoryWithBlockedImport();
-
-        preview.onStoriesChanged({ importFn });
-        await waitForRender();
-        openImportGate();
-        await waitForQuiescence();
-
-        expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
-        expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
-        expect(teardownrenderToCanvas.mock.invocationCallOrder[0]).toBeLessThan(
-          projectAnnotations.renderToCanvas.mock.invocationCallOrder[0]
-        );
+      const [importGate, openImportGate] = createGate();
+      const [importedGate, openImportedGate] = createGate();
+      vi.mocked(importFn).mockImplementationOnce(async (path) => {
+        openImportedGate();
+        await importGate;
+        return importFn(path);
       });
 
-      it('emits STORY_CHANGED when an update renders the selected story', async () => {
-        const { preview, openImportGate } = await selectStoryWithBlockedImport();
+      const selection = preview.onSetCurrentStory({ storyId: 'component-one--b' });
+      await importedGate;
+      await preview.onStoriesChanged({ importFn });
+      await waitForRender();
+      openImportGate();
+      await selection;
 
-        preview.onStoriesChanged({ importFn });
-        await waitForRender();
-        openImportGate();
-
-        expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
-      });
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas).toHaveBeenCalledBefore(projectAnnotations.renderToCanvas);
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
     });
 
     describe('if the selected story failed to load', () => {

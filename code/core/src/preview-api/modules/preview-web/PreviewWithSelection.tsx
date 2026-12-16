@@ -95,8 +95,8 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
   currentRender?: PossibleRender<TRenderer>;
 
-  // The render on screen while `currentRender` prepares to replace it.
-  private replacedRender?: PossibleRender<TRenderer>;
+  // Overlapping selections must wait for the same teardown before taking over the canvas.
+  private mounted?: { render: PossibleRender<TRenderer>; teardown?: Promise<void> };
 
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
@@ -295,7 +295,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     await this.storeInitializationPromise;
 
     this.channel.emit(CURRENT_STORY_WAS_SET, this.selectionStore.selection);
-    this.renderSelection();
+    await this.renderSelection();
   }
 
   onUpdateQueryParams(queryParams: any) {
@@ -369,22 +369,18 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     try {
       entry = await this.storyStoreValue.storyIdToEntry(storyId);
     } catch (err) {
-      const { currentRender, replacedRender } = this;
-      this.replacedRender = undefined;
-      if (currentRender) {
-        await this.teardownRender(currentRender);
+      const pending = this.currentRender;
+      this.currentRender = undefined;
+      if (pending && pending !== this.mounted?.render) {
+        await this.teardownRender(pending);
       }
-      if (replacedRender) {
-        await this.teardownRender(replacedRender);
+      if (!this.currentRender) {
+        await this.showSelectionError(storyId, err as Error);
       }
-      this.renderStoryLoadingException(storyId, err as Error);
       return;
     }
 
-    // A dropped preparation never mounted, so we still need to replace the render on screen.
-    const droppedRender = this.currentRender?.isPreparing() ? this.currentRender : undefined;
-    const lastRender = (droppedRender && this.replacedRender) || this.currentRender;
-
+    const lastRender = this.mounted?.render;
     const storyIdChanged = lastRender?.id !== storyId;
     const viewModeChanged = lastRender?.type !== entry.type;
 
@@ -398,10 +394,6 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       } else {
         this.view.showPreparingDocs({ immediate: viewModeChanged });
       }
-    }
-
-    if (droppedRender) {
-      await this.teardownRender(droppedRender);
     }
 
     let render: PossibleRender<TRenderer>;
@@ -431,32 +423,30 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       );
     }
 
-    // We need to store this right away, so if the story changes during
-    // the async `.prepare()` below, we can (potentially) cancel it
+    const previous = this.currentRender;
     const lastSelection = this.currentSelection;
     this.currentSelection = selection;
-
-    this.replacedRender = lastRender;
     this.currentRender = render;
+
+    if (previous && previous !== lastRender) {
+      await this.teardownRender(previous);
+      if (this.currentRender !== render) {
+        return;
+      }
+    }
 
     try {
       await render.prepare();
     } catch (err) {
-      if (!render.torndown) {
-        this.replacedRender = undefined;
-        if (lastRender) {
-          await this.teardownRender(lastRender);
-        }
-        this.renderStoryLoadingException(storyId, err as Error);
+      if (this.currentRender === render) {
+        await this.showSelectionError(storyId, err as Error);
       }
       return;
     }
 
-    // A newer selection dropped this render while it prepared, and replaces lastRender itself.
-    if (render.torndown) {
+    if (this.currentRender !== render) {
       return;
     }
-    this.replacedRender = undefined;
 
     const implementationChanged = !storyIdChanged && lastRender && !render.isEqual(lastRender);
 
@@ -481,20 +471,20 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     // Wait for the previous render to leave the page. NOTE: this will wait to ensure anything async
     // is properly aborted, which (in some cases) can lead to the whole screen being refreshed.
-    if (lastRender) {
-      await this.teardownRender(lastRender, {
+    if (this.mounted) {
+      this.mounted.teardown ??= this.teardownRender(this.mounted.render, {
         viewModeChanged,
         // On a same-story re-render, the previous DOM stays mounted until the new render
         // replaces it in place, so the document never collapses and scroll is preserved.
         keepRenderedDom: !storyIdChanged && !viewModeChanged,
       });
+      await this.mounted.teardown;
+      if (this.currentRender !== render) {
+        return;
+      }
     }
 
-    // A newer selection can take over while the previous render tears down.
-    if (this.currentRender !== render) {
-      if (!render.torndown) await this.teardownRender(render);
-      return;
-    }
+    this.mounted = { render };
 
     // If we are rendering something new (as opposed to re-rendering the same or first story), emit
     if (lastSelection && (storyIdChanged || viewModeChanged)) {
@@ -568,6 +558,20 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
         this.renderStoryToElement.bind(this) as any
       );
     }
+  }
+
+  private async showSelectionError(storyId: StoryId, error: Error) {
+    const { mounted, currentRender } = this;
+    if (mounted) {
+      mounted.teardown ??= this.teardownRender(mounted.render);
+      await mounted.teardown;
+      if (this.currentRender !== currentRender) {
+        return;
+      }
+      this.mounted = undefined;
+    }
+    this.currentRender = undefined;
+    this.renderStoryLoadingException(storyId, error);
   }
 
   async teardownRender(

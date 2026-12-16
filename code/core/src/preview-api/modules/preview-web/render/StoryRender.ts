@@ -479,7 +479,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     this.cancelRender();
 
     // Cleanup is shared by story ID, so a discarded preparation could clean up the active render.
-    if (this.story && this.canvasElement) {
+    const startedRendering = !!this.canvasElement;
+    if (this.story && startedRendering) {
       await this.store.cleanupStory(this.story);
     }
 

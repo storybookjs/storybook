@@ -434,7 +434,7 @@ describe('StoryRender', () => {
       await expect(preparePromise).rejects.toThrowError(PREPARE_ABORTED);
     });
 
-    it('leaves story cleanup to the active render when discarded after preparation', async () => {
+    it('does not clean up the story when torn down before mounting', async () => {
       const store = buildStore({ loadStory: async () => buildStory() });
       const render = new StoryRender(
         new Channel({}),

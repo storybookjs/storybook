@@ -83,6 +83,7 @@ export * from './utils/command.ts';
 export * from './utils/file-lock.ts';
 export * from './utils/process-ancestry.ts';
 export * from './node-version.ts';
+export * from './package-issues/index.ts';
 
 export { storybookPeerDependencies, versions };
 

@@ -1,11 +1,10 @@
-import type { JsPackageManager } from 'storybook/internal/common';
-import { logger } from 'storybook/internal/node-logger';
-
-import { getIncompatibleStorybookPackages } from '../../../../lib/cli-storybook/src/doctor/getIncompatibleStorybookPackages.ts';
 import {
+  type JsPackageManager,
   collectPackageIssues,
   formatPackageIssues,
-} from '../../../../lib/cli-storybook/src/doctor/getPackageIssues.ts';
+  getIncompatibleStorybookPackages,
+} from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
 
 export const warnOnIncompatibleAddons = async (
   currentStorybookVersion: string,

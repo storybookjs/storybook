@@ -1034,12 +1034,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -1052,7 +1052,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });

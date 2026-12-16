@@ -3,7 +3,7 @@ import type { JsPackageManager } from 'storybook/internal/common';
 import { versions as storybookCorePackages } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
 
@@ -57,8 +57,8 @@ export const checkPackageCompatibility = async (
           versionRange &&
           // We can't check compatibility for 0.x packages, so we skip ranges that only allow 0.x
           versionRange.split('||').some((part) => !/^[~^]?0\./.test(part.trim())) &&
-          semver.validRange(versionRange) &&
-          !semver.satisfies(currentStorybookVersion, versionRange, { includePrerelease: true })
+          verkit.isValidRange(versionRange) &&
+          !verkit.satisfies(currentStorybookVersion, versionRange, { includePrerelease: true })
         );
       });
 

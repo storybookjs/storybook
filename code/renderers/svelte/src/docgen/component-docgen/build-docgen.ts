@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { relative } from 'pathe';
+
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -124,8 +126,13 @@ function componentProps(
     { server: true },
     resolve(storyPath)
   );
+  // Relative to the project, so that the docs are the same on every machine.
+  const hiddenProps = docgen.hiddenProps?.map((hidden) => ({
+    ...hidden,
+    fileName: relative(process.cwd(), hidden.fileName),
+  }));
   return {
     argTypes: createServerArgTypes(docgen),
-    apiDescription: buildApiDescription(name, docgen),
+    apiDescription: buildApiDescription(name, { ...docgen, hiddenProps }),
   };
 }

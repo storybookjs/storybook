@@ -97,20 +97,16 @@ export function createLazyDocgenMiddleware<TManager>({
           }
           return inputs.map(async (each) => extract(manager, each));
         })
-      : // One call extracts a whole batch with the manager, which the next batch must not disturb.
-        createBatcher(
-          (inputs) => {
-            const results = extractBatch(manager, inputs);
-            return inputs.map(async (_, index) => {
-              const result = (await results)[index];
-              if (result.status === 'rejected') {
-                throw result.reason;
-              }
-              return result.value;
-            });
-          },
-          { oneAtATime: true }
-        );
+      : createBatcher((inputs) => {
+          const results = extractBatch(manager, inputs);
+          return inputs.map(async (_, index) => {
+            const result = (await results)[index];
+            if (result.status === 'rejected') {
+              throw result.reason;
+            }
+            return result.value;
+          });
+        });
     return extractInBatch(input);
   };
 

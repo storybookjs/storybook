@@ -659,14 +659,14 @@ describe('ComponentMetaManager.ensureFiles', () => {
     expect(inferred.ensureFiles.mock.calls).toEqual([[[icon, badge]], [[badge]]]);
   });
 
-  it('hands out the files of the last batch only', () => {
+  it('keeps the files of a batch for a project that takes them after the next batch came', () => {
     const { manager, configured, button, card } = setup();
 
     manager.ensureFiles([button]);
     manager.ensureFiles([card]);
     manager.getProjectForFile(button);
 
-    expect(configured.ensureFiles.mock.calls).toEqual([[[card]]]);
+    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
   });
 
   it('still gives a project its file when the files of the batch do not join', () => {

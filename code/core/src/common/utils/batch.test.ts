@@ -115,40 +115,18 @@ describe('createBatcher', () => {
     expect(keptAfter[0]).toBeDefined();
   });
 
-  it('does not hold up a call while an earlier batch runs', async () => {
+  it('runs one batch at a time, with every call that arrived meanwhile in the next', async () => {
+    const batches: string[][] = [];
     let finishFirst = () => {};
-    const wait = createBatcher((names: string[]) =>
-      names.map(async (name) => {
+    const wait = createBatcher((names: string[]) => {
+      batches.push(names);
+      return names.map(async (name) => {
         if (name === 'first') {
           await new Promise<void>((resolve) => (finishFirst = resolve));
         }
         return name;
-      })
-    );
-
-    const first = wait('first');
-    await afterATurn();
-    await expect(wait('second')).resolves.toBe('second');
-
-    finishFirst();
-    await expect(first).resolves.toBe('first');
-  });
-
-  it('runs one batch at a time when asked, with every call that arrived meanwhile in the next', async () => {
-    const batches: string[][] = [];
-    let finishFirst = () => {};
-    const wait = createBatcher(
-      (names: string[]) => {
-        batches.push(names);
-        return names.map(async (name) => {
-          if (name === 'first') {
-            await new Promise<void>((resolve) => (finishFirst = resolve));
-          }
-          return name;
-        });
-      },
-      { oneAtATime: true }
-    );
+      });
+    });
 
     const first = wait('first');
     await afterATurn();

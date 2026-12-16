@@ -55,7 +55,7 @@ export class ComponentMetaManager<
   private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
   // The files that `ensureFiles` has for each project, until the project takes them.
-  private filesOfBatch = new Map<P, string[]>();
+  private readonly filesOfBatch = new Map<P, string[]>();
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
@@ -156,13 +156,15 @@ export class ComponentMetaManager<
   ensureFiles(fileNames: string[]): void {
     const files = [...new Set(fileNames)];
     this.discoverTsConfigsAbove(files);
-    this.filesOfBatch = new Map();
     for (const fileName of files) {
       const tsconfig = this.findMatchTSConfig(fileName);
       const project =
         (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
         (this.inferredProject ??= this.factory.createInferredProject());
-      this.filesOfBatch.set(project, [...(this.filesOfBatch.get(project) ?? []), fileName]);
+      // Added to what an earlier batch left for the project, which it may still be about to take.
+      const filesOfProject = this.filesOfBatch.get(project) ?? [];
+      this.filesOfBatch.set(project, filesOfProject);
+      filesOfProject.push(fileName);
     }
   }
 
@@ -250,6 +252,8 @@ export class ComponentMetaManager<
         NODE_OPTIONS="--max-old-space-size=${heapLimitMb * 2}"
     `);
 
+    // The new projects take no files of a batch: holding them is what filled the heap.
+    this.filesOfBatch.clear();
     const recycledProjects = [...this.configProjects];
     const projectsToRebuild = new Set(this.factory.sharesParsedFiles ? batchProjects : []);
     this.configProjects.clear();

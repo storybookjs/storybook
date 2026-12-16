@@ -69,16 +69,15 @@ const startAfterThisEventLoopTurn = (start: () => void) => setImmediate(start);
  * `runBatch` gives one promise per input, in the same order. Each call settles with its own, so one
  * that takes long does not hold up the others of its batch, and the batch lasts until the last.
  *
- * With `oneAtATime`, a batch waits for the one before it and takes every call that arrived until
- * then, for work that cannot run twice at once. Without it, a batch that takes long does not hold
- * up the calls after it.
+ * One batch runs at a time. The calls that arrive while it runs are the next batch, all of them
+ * together: calls that come in over several turns, as the requests for every component of a
+ * library do, are then two batches at most.
  */
 export function createBatcher<TInput, TOutput>(
-  runBatch: (inputs: TInput[]) => Promise<TOutput>[] | Promise<Promise<TOutput>[]>,
-  { oneAtATime = false }: { oneAtATime?: boolean } = {}
+  runBatch: (inputs: TInput[]) => Promise<TOutput>[] | Promise<Promise<TOutput>[]>
 ) {
   let queue: Queued<TInput, TOutput>[] = [];
-  let starting = false;
+  let running = false;
 
   const run = (batch: Queued<TInput, TOutput>[]) =>
     asNewBatch(async () => {
@@ -91,24 +90,21 @@ export function createBatcher<TInput, TOutput>(
       await Promise.allSettled(outputs);
     }).catch((error) => batch.forEach(({ reject }) => reject(error)));
 
-  const runQueuedBatches = async () => {
+  const runBatchesUntilQueueIsEmpty = async () => {
     while (queue.length > 0) {
       const batch = queue;
       queue = [];
-      const ran = run(batch);
-      if (oneAtATime) {
-        await ran;
-      }
+      await run(batch);
     }
-    starting = false;
+    running = false;
   };
 
   return (input: TInput) =>
     new Promise<TOutput>((resolve, reject) => {
       queue.push({ input, resolve, reject });
-      if (!starting) {
-        starting = true;
-        startAfterThisEventLoopTurn(runQueuedBatches);
+      if (!running) {
+        running = true;
+        startAfterThisEventLoopTurn(runBatchesUntilQueueIsEmpty);
       }
     });
 }

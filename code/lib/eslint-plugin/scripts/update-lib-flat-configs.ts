@@ -19,14 +19,16 @@ function formatCategory(category: TCategory) {
   const extendsCategoryId = extendsCategories[category.categoryId];
   if (extendsCategoryId == null) {
     return `
-      import storybookPlugin from '../../index.ts';
-
       /*
       * IMPORTANT!
       * This file has been automatically generated,
       * in order to update its content, execute "yarn update-rules" or rebuild this package.
       */
-      export default [
+      import type { CompatibleFlatConfig } from '../../types/index.ts';
+
+      import storybookPlugin from '../../index.ts';
+
+      const config: CompatibleFlatConfig[] = [
         {
           name: 'storybook:${category.categoryId}:setup',
           plugins: {
@@ -46,24 +48,31 @@ function formatCategory(category: TCategory) {
           files: [${MAIN_JS_FILE.join(', ')}],
           rules: ${formatSingleRule(category.rules, 'storybook/no-uninstalled-addons')}
         }
-      ]
+      ];
+
+      export default config;
     `;
   }
-  return `/*
+  return `
+    /*
     * IMPORTANT!
     * This file has been automatically generated,
     * in order to update its content, execute "yarn update-rules" or rebuild this package.
     */
-    import config from './${extendsCategoryId}.ts'
+    import type { CompatibleFlatConfig } from '../../types/index.ts';
 
-    export default [
-      ...config,
+    import baseConfig from './${extendsCategoryId}.ts';
+
+    const config: CompatibleFlatConfig[] = [
+      ...baseConfig,
       {
         name: 'storybook:${category.categoryId}:rules',
         files: [${STORIES_GLOBS.join(', ')}],
         rules: ${formatRules(category.rules)}
       }
-    ]
+    ];
+
+    export default config;
   `;
 }
 

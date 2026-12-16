@@ -1,9 +1,9 @@
 import {
   componentPathFromStory,
+  type DocgenTypeScriptOptions,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
   readDeclarationDocs,
-  type TypeScriptSpecifierForDocgen,
 } from 'storybook/internal/common';
 import type { MetaComponentResolution, ResolvedMetaComponent } from 'storybook/internal/common';
 import type {
@@ -25,10 +25,8 @@ import { buildApiDescription } from './api-description.ts';
 import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolve-component.ts';
 
 // Structured-cloned onto the worker thread, so every field must be plain JSON data.
-export interface AngularDocgenOptions {
+export interface AngularDocgenOptions extends DocgenTypeScriptOptions {
   propsTable: PropsTableMode;
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-  tsconfig?: string;
 }
 
 export interface SnippetEnum {
@@ -57,7 +55,8 @@ export type AngularDocgenPayload = DocgenPayload & {
 export interface AngularComponentMetaSource {
   extractComponentMeta(
     componentPath: string,
-    names: { exportName: string; localName?: string }
+    names: { exportName: string; localName?: string },
+    storyPath?: string
   ): AngularComponentMetaResult | undefined;
 }
 
@@ -206,10 +205,11 @@ const extractClassDocgen = (
   // The language service can throw a TS Debug Failure on a single pathological file.
   let meta: AngularComponentMetaResult | undefined;
   try {
-    meta = manager.extractComponentMeta(component.path, {
-      exportName: component.exportName,
-      localName: component.localName,
-    });
+    meta = manager.extractComponentMeta(
+      component.path,
+      { exportName: component.exportName, localName: component.localName },
+      story.filePath
+    );
   } catch (err) {
     return {
       error: {

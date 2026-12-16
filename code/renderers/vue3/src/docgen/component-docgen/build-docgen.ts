@@ -56,7 +56,8 @@ const NON_COMPONENT_NAMES = new Set([
 ]);
 
 export interface BuildDocgenContext {
-  getChecker: (componentFilePath: string) => ComponentMetaChecker;
+  /** `storyPath`, the absolute path of the story that asks, is checked against the disk with its imports. */
+  getChecker: (componentFilePath: string, storyPath?: string) => ComponentMetaChecker;
   resolvePath?: (importPath: string) => string;
   typescript: typeof ts;
 }
@@ -366,13 +367,17 @@ export async function buildDocgenPayload(
     return { ...docs, error: described.error };
   }
   const { csf, storyPath, storyFilePath, component } = described;
+  const storyContext: BuildDocgenContext = {
+    ...context,
+    getChecker: (componentFilePath) => context.getChecker(componentFilePath, storyPath),
+  };
 
   // The primary and its declared subcomponents share one extraction chain and run concurrently:
   // the children are independent and every failure stays isolated to its own entry, while
   // Promise.all keeps the CSF declaration order in the record. The key is omitted entirely when
   // nothing is declared, so payloads for story files without subcomponents stay byte-identical.
   const [primaryDocgen, subcomponentEntries] = await Promise.all([
-    extractVueComponentDocgen(context, component),
+    extractVueComponentDocgen(storyContext, component),
     Promise.all(
       extractDeclaredSubcomponents(csf).map(
         async (declaredSubcomponent) =>
@@ -383,7 +388,7 @@ export async function buildDocgenPayload(
               storyPath,
               storyFilePath,
               declaredSubcomponent,
-              context
+              storyContext
             ),
           ] as const
       )

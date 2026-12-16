@@ -8,9 +8,24 @@ import { x } from 'tinyexec';
 import { esMain } from '../utils/esmain.ts';
 
 const STORYBOOK_DIR = join(import.meta.dirname, '..', '..');
-const SKILLS_PATH = 'code/lib/claude-plugin/skills';
+
+// The directories of the skills repository, each a copy of `paths` (default: everything) in `from`.
+// Vercel's `skills` CLI installs from `skills/` only, unless it is run with `--full-depth` or
+// `--skill <name>`, which also reach `plugins/`. Each directory under `plugins/` is a plugin
+// folder to submit to the plugin directory of its harness, which cannot read a repository as large
+// as this one.
+export const DIRECTORIES: { to: string; from: string; paths?: string[] }[] = [
+  { to: 'skills', from: 'code/lib/claude-plugin/skills' },
+  {
+    to: 'plugins/claude',
+    from: 'code/lib/claude-plugin',
+    paths: ['.claude-plugin', 'assets', 'skills', 'README.md'],
+  },
+  // The Codex package is a marketplace, with its one plugin in `plugins/storybook`.
+  { to: 'plugins/codex', from: 'code/lib/codex-plugin/plugins/storybook' },
+];
 // `storybook-init` adds Storybook to a project that has none. `storybook init` and `storybook upgrade`
-// install every skill of the skills repository into a project, which then has Storybook.
+// install every skill in `skills/` into a project, which then has Storybook.
 const PLUGIN_ONLY_SKILLS = ['storybook-init'];
 
 async function run(command: string, args: string[], cwd: string) {
@@ -24,8 +39,8 @@ async function run(command: string, args: string[], cwd: string) {
 const git = (args: string[], cwd: string) => run('git', args, cwd);
 
 /**
- * Copies code/lib/claude-plugin/skills, as committed at `ref` and without the plugin-only skills,
- * into the skills repository and tags it v<version>. Prereleases go to `next`, releases to `main`.
+ * Copies the skills and the Claude and Codex plugins, as committed at `ref`, into the skills
+ * repository and tags it v<version>. Prereleases go to `next`, releases to `main`.
  */
 export async function syncSkills({
   version,
@@ -59,14 +74,17 @@ export async function syncSkills({
       await git(['config', key, value], cloneDir);
     }
 
+    const archive = join(cloneDir, 'sync.tar');
+    for (const { to, from, paths = [] } of DIRECTORIES) {
+      await rm(join(cloneDir, to), { recursive: true, force: true });
+      await git(
+        ['archive', `--prefix=${to}/`, `--output=${archive}`, `${ref}:${from}`, ...paths],
+        STORYBOOK_DIR
+      );
+      await run('tar', ['-xf', archive, '-C', cloneDir], cloneDir);
+    }
+
     const skillsDir = join(cloneDir, 'skills');
-    const archive = join(cloneDir, 'skills.tar');
-    await rm(skillsDir, { recursive: true, force: true });
-    await git(
-      ['archive', '--prefix=skills/', `--output=${archive}`, `${ref}:${SKILLS_PATH}`],
-      STORYBOOK_DIR
-    );
-    await run('tar', ['-xf', archive, '-C', cloneDir], cloneDir);
     for (const skill of PLUGIN_ONLY_SKILLS) {
       await rm(join(skillsDir, skill), { recursive: true, force: true });
     }
@@ -79,14 +97,17 @@ export async function syncSkills({
       throw new Error(`No skills found at ${ref}`);
     }
 
-    await git(['add', '--all', 'skills'], cloneDir);
+    await git(['add', '--all', ...DIRECTORIES.map(({ to }) => to)], cloneDir);
     const { exitCode } = await x('git', ['diff', '--cached', '--quiet'], {
       nodeOptions: { cwd: cloneDir },
     });
     if (exitCode === 0) {
-      console.log(`skills/ on ${branch} already matches`);
+      console.log(`${branch} already matches`);
     } else {
-      await git(['commit', '--quiet', '-m', `Sync skills from storybook ${tag}`], cloneDir);
+      await git(
+        ['commit', '--quiet', '-m', `Sync skills and plugins from storybook ${tag}`],
+        cloneDir
+      );
     }
 
     await git(['tag', tag], cloneDir);

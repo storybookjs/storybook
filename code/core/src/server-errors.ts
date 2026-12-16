@@ -1034,12 +1034,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -1052,7 +1052,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });
@@ -1335,6 +1335,20 @@ export class ViteModuleGraphSubscriptionError extends StorybookError {
       category: Category.BUILDER_VITE,
       code: 2,
       message: 'Vite module graph listeners must be registered before the builder starts.',
+    });
+  }
+}
+
+export class ViteModuleImporterPathError extends StorybookError {
+  constructor(public data: { moduleImporter: string }) {
+    super({
+      name: 'ViteModuleImporterPathError',
+      category: Category.BUILDER_VITE,
+      code: 3,
+      message: dedent`
+        \`internal_moduleImporter\` must be an absolute path, received: ${data.moduleImporter}
+
+        The generated preview modules import it, so a relative path would not resolve against your config. Use, for example, \`fileURLToPath(import.meta.resolve('./importer.ts'))\`.`,
     });
   }
 }

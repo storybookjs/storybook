@@ -33,7 +33,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type ButtonProps = {
+      export interface ButtonProps {
         value: string | undefined;
         render?: (() => void) | (() => string);
       }
@@ -61,7 +61,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type ButtonProps = {
+      export interface ButtonProps {
         /**
          * Text on the button.
          * Keep it short.
@@ -95,7 +95,7 @@ describe('buildApiDescription', () => {
       "## Props
 
       \`\`\`
-      export type AccordionProps = {
+      export interface AccordionProps {
         /** Unique ID of the accordion. */
         id?: string;
       }
@@ -156,16 +156,52 @@ describe('buildApiDescription', () => {
     expect(result).toContain('  id?: string;\n');
   });
 
-  it('uses only the attribute types when they bring all the props', () => {
+  it('names only the library types when they declare all the props', () => {
     const result = buildApiDescription(
       'Button',
-      docgen({ omittedTypes: ['HTMLButtonAttributes'] })
+      docgen({
+        hiddenProps: [
+          {
+            fileName: 'node_modules/svelte/elements.d.ts',
+            types: ['DOMAttributes', 'HTMLAttributes', 'AriaAttributes', 'HTMLButtonAttributes'],
+            count: 438,
+          },
+        ],
+      })
     );
     expect(result).toMatchInlineSnapshot(`
       "## Props
 
       \`\`\`
-      export type ButtonProps = HTMLButtonAttributes
+      export interface ButtonProps extends
+        DOMAttributes, HTMLAttributes, AriaAttributes, HTMLButtonAttributes // node_modules/svelte/elements.d.ts (438 props)
+      {}
+      \`\`\`"
+    `);
+  });
+
+  it('names the library types that declare the hidden props, per file with its count', () => {
+    const result = buildApiDescription(
+      'Modal',
+      docgen({
+        typeParams: 'T extends string',
+        props: [prop({ name: 'value', typeText: 'T' })],
+        hiddenProps: [
+          { fileName: 'node_modules/fancy-ui/index.d.ts', types: ['ModalProps'], count: 41 },
+          { fileName: 'node_modules/base-ui/index.d.ts', types: ['Attributes'], count: 1 },
+        ],
+      })
+    );
+    expect(result).toMatchInlineSnapshot(`
+      "## Props
+
+      \`\`\`
+      export interface ModalProps<T extends string> extends
+        ModalProps, // node_modules/fancy-ui/index.d.ts (41 props)
+        Attributes // node_modules/base-ui/index.d.ts (1 prop)
+      {
+        value: T;
+      }
       \`\`\`"
     `);
   });
@@ -186,7 +222,7 @@ describe('buildApiDescription', () => {
       Each slot is typed with the props it passes to its content.
 
       \`\`\`
-      export type ListSlots = {
+      export interface ListSlots {
         default: { item: string; index: number; };
         /** Shown when the list is empty. */
         "empty-state": {};
@@ -200,6 +236,6 @@ describe('buildApiDescription', () => {
       '3d-viewer',
       docgen({ props: [prop({ name: 'model', typeText: 'string' })] })
     );
-    expect(result).toContain('export type Component3dviewerProps = {');
+    expect(result).toContain('export interface Component3dviewerProps {');
   });
 });

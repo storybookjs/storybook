@@ -2,7 +2,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 import { join } from 'path';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import { BEFORE_SANDBOX_NPM_MIN_VERSION, ROOT_DIRECTORY } from '../../utils/constants.ts';
 
@@ -66,7 +66,7 @@ export const BEFORE_SANDBOX_MIN_AGE_GATE = `${BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE
 export async function ensureNpmSupportsMinReleaseAge() {
   const { stdout } = await runCommand('npm --version', { cwd: process.cwd() });
   const version = String(stdout).trim();
-  if (!semver.gte(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
+  if (!verkit.isGreaterThanOrEqual(version, BEFORE_SANDBOX_NPM_MIN_VERSION)) {
     throw new Error(
       `Sandbox generation requires npm >= ${BEFORE_SANDBOX_NPM_MIN_VERSION} so NPM_CONFIG_MIN_RELEASE_AGE and min-release-age-exclude are honored (found ${version}). Upgrade with: npm install -g npm@${BEFORE_SANDBOX_NPM_MIN_VERSION}`
     );
@@ -212,14 +212,14 @@ function parseQuarantinedPackages(output: string): string[] {
  * carry no major to preserve, so they fall back to the bare name.
  */
 function narrowingDescriptor(name: string, range: string | undefined): string {
-  const floor = range && semver.validRange(range) ? semver.minVersion(range) : null;
+  const floor = range && verkit.isValidRange(range) ? verkit.findMinimumForRange(range) : null;
   if (!floor) {
     return name;
   }
 
   // Every stable release in the major sorts above a prerelease, so no range can admit
   // newer canaries without also admitting stable.
-  if (semver.prerelease(floor)) {
+  if (verkit.isPrerelease(floor)) {
     throw new Error(
       `${name}@${range} is quarantined by the ${BEFORE_SANDBOX_MIN_AGE_GATE} age gate, and narrowing a prerelease range would resolve it to a stable release. Add ${name} to the template's minAgeGateExemptions.`
     );

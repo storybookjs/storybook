@@ -93,7 +93,10 @@ export class GeneratorProject implements ComponentMetaProjectBase {
     }
     // Without a tsconfig the generator scans this directory, and the program follows imports from there.
     const tsConfigPath = this.configFileName ?? join(commonDirectory(roots), 'tsconfig.json');
-    return this.generator.generate(tsConfigPath, closure);
+    const declarationFiles = this.rootFileNames().filter(
+      (fileName) => /\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName)
+    );
+    return this.generator.generate(tsConfigPath, [...new Set([...closure, ...declarationFiles])]);
   }
 
   private importClosure(roots: string[]): string[] {

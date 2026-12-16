@@ -4,7 +4,7 @@ import {
 } from 'storybook/internal/common';
 import { SupportedRenderer } from 'storybook/internal/types';
 
-import { coerce } from 'semver';
+import { normalize, coerce } from 'verkit';
 
 import type { CheckOptions } from '../types.ts';
 
@@ -23,7 +23,9 @@ export async function getDocgenTypeScriptVersion({
   const specifier = (mainConfig.typescript as { docgenSpecifier?: string } | undefined)
     ?.docgenSpecifier;
   if (!specifier) {
-    const version = coerce(await packageManager.getDeclaredVersionSpecifier('typescript'))?.version;
+    const declaredVersion = await packageManager.getDeclaredVersionSpecifier('typescript');
+    const coercedVersion = declaredVersion ? coerce(declaredVersion) : null;
+    const version = coercedVersion ? normalize(coercedVersion) : null;
     return version ? { version } : undefined;
   }
   if (!configDir) {

@@ -37,13 +37,7 @@ import { readEvidence } from './lib/evidence-file.ts';
 import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
-import {
-  credentialFor,
-  proxyTheKey,
-  sandboxAddresses,
-  type Credential,
-  type ProxiedKey,
-} from './lib/key-proxy.ts';
+import { credentialFor, type Credential, type ProxiedKey } from './lib/key-proxy.ts';
 import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
@@ -62,6 +56,8 @@ import { writeStepSummary } from './lib/step-summary.ts';
 import type { Outcome, RunRequest } from './lib/types.ts';
 import { redactTree } from './lib/redact.ts';
 import { upgraded } from './lib/results.ts';
+import { sandboxImageProblem } from './lib/sandbox-image.ts';
+import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { unsandboxedRefusal } from './lib/sandbox-policy.ts';
 import { stopChildren } from './lib/stop-children.ts';
 import { buildUrl, buildVersion, upgradeTarget } from './lib/target.ts';
@@ -272,6 +268,16 @@ const parseRequest = async () => {
     outDir,
     monorepoDir: resolve(QA_DIR, '..'),
   };
+  // Before the image check: the docker CLI it starts would inherit a key still in the environment.
+  const credential = values.fake ? undefined : credentialFor(request, process.env, keyFromStdin);
+  if (typeof credential === 'string') {
+    return fail(credential, usage);
+  }
+  const imageProblem =
+    sandbox === 'docker' && !values.fake ? sandboxImageProblem(values.image) : undefined;
+  if (imageProblem) {
+    return fail(imageProblem, plain);
+  }
   // Outside the monorepo: yarn and npm read every .yarnrc and .npmrc above the clone, and a native
   // sandbox denies the monorepo's own config files to the agent.
   const cloneDir = realPathOf(resolve(values['clone-dir'] ?? join(scratchDir(), 'work', entry.id)));
@@ -280,7 +286,7 @@ const parseRequest = async () => {
     request,
     cloneDir,
     image: values.image,
-    keyFromStdin,
+    credential,
     budget,
     checklist: checklistOf(tier, planned, repo),
   };
@@ -581,15 +587,7 @@ const runAgent = async ({
     return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
-    const addresses = sandboxAddresses(
-      await outputOf('docker', ['inspect', sandbox.sandboxId ?? ''])
-    );
-    progress.keyProxy = await proxyTheKey(credential.value, {
-      host: addresses.gateway,
-      callerAddress: addresses.container,
-      upstreamOrigin: 'https://api.anthropic.com',
-      log: note,
-    });
+    progress.keyProxy = await proxyForSandbox(credential.value, sandbox, note);
   }
   const keyProxy = progress.keyProxy;
   const agent = agentFor(
@@ -598,15 +596,7 @@ const runAgent = async ({
     keyProxy?.agentEnv ?? { [credential.name]: credential.value }
   );
   if (keyProxy) {
-    const { stdout } = await within(60, 'Reading the sandbox environment', sandbox.exec('env'));
-    if (keyProxy.reaches(stdout, agent)) {
-      throw new Error(
-        'The environment of the sandbox or the variables Sandcastle exports for the agent hold the provider key, so the run stops here.'
-      );
-    }
-    note(
-      'Neither the environment of the sandbox nor the variables Sandcastle exports for the agent hold the provider key.'
-    );
+    await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
   }
   const name = `${request.entry.id}-${request.os}-${request.engine}`;
   let sessionId: string | undefined;
@@ -794,15 +784,11 @@ const runSandcastle = async (
   request: RunRequest,
   cloneDir: string,
   image: string,
-  keyFromStdin: string | undefined,
+  credential: Credential,
   startedAt: Date,
   budget: RunBudget,
   checklist: Checklist
 ): Promise<Outcome> => {
-  const credential = credentialFor(request, process.env, keyFromStdin);
-  if (typeof credential === 'string') {
-    return fail(credential, usage);
-  }
   const evidenceDir = join(request.outDir, 'evidence');
   writeFileSync(join(evidenceDir, 'budget.json'), budgetRecord(startedAt, budget));
   const target = upgradeTarget(request, request.entry.packageManager);
@@ -969,13 +955,13 @@ const summarize = (result: RunResultFile, resultPath: string): string => {
   ].join(' ');
 };
 
-const { request, cloneDir, image, keyFromStdin, budget, checklist } = await parseRequest();
+const { request, cloneDir, image, credential, budget, checklist } = await parseRequest();
 const startedAt = new Date();
 mkdirSync(join(request.outDir, 'evidence'), { recursive: true });
 writeFileSync(join(request.outDir, 'evidence/checklist.md'), `${checklist.text}\n`);
-const outcome = request.fake
-  ? runFake(request, checklist.checks, checklist.fakeFailure)
-  : await runSandcastle(request, cloneDir, image, keyFromStdin, startedAt, budget, checklist);
+const outcome = credential
+  ? await runSandcastle(request, cloneDir, image, credential, startedAt, budget, checklist)
+  : runFake(request, checklist.checks, checklist.fakeFailure);
 const result = writeResult(request, outcome, startedAt);
 // The whole output directory becomes a public artifact, agent stream and session included, and the
 // agent holds the provider key, so nothing with a credential shape may stay in it.

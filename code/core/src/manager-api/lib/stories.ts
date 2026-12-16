@@ -161,7 +161,9 @@ export const transformStoryIndexToStoriesHash = (
     }
 
     const children = indexEntries.filter((item) => 'parent' in item && item.parent === entry.id);
-    return children.some((child) => filterFunctions.every((fn) => fn({ ...child, statuses })));
+    return children.some((child) =>
+      filterFunctions.every((fn) => fn({ ...child, statuses: allStatuses[child.id] ?? {} }))
+    );
   });
 
   const { sidebar = {} } = provider.getConfig();

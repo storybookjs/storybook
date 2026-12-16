@@ -1,9 +1,12 @@
+import { logger } from 'storybook/internal/node-logger';
+
 import type {
   DocgenMiddleware,
   DocgenPayload,
   DocgenProvider,
   DocgenProviderInput,
 } from '../../shared/open-service/services/docgen/types.ts';
+import { createBatcher } from './batch.ts';
 import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from './select-component-entry.ts';
 
 interface BaseOptions<TManager> {
@@ -27,11 +30,6 @@ interface BaseOptions<TManager> {
   extractBasic?: (
     input: DocgenProviderInput
   ) => DocgenPayload | undefined | Promise<DocgenPayload | undefined>;
-  /**
-   * As `extractBasic`, for the requests that arrived close together in one call, so that a listing
-   * reads what its components share once. Settles one result per input, in the same order.
-   */
-  extractBasicBatch?: (inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>;
 }
 
 interface ExtractOption<TManager> {
@@ -40,11 +38,18 @@ interface ExtractOption<TManager> {
    * Returns `undefined` to delegate the request downstream
    */
   extract: (manager: TManager, input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
+  /**
+   * Runs before the requests that arrived close together are extracted, for what they share: such
+   * as giving a program the files of them all, which then builds once. A failure is logged and the
+   * requests are extracted without it.
+   */
+  beforeBatch?: (manager: TManager, inputs: DocgenProviderInput[]) => void | Promise<void>;
   extractBatch?: undefined;
 }
 
 interface ExtractBatchOption<TManager> {
   extract?: undefined;
+  beforeBatch?: undefined;
   /**
    * Extracts the requests that arrived close together in one call. Settles one result per input,
    * in the same order; a fulfilled `undefined` delegates that request downstream. For a renderer
@@ -58,80 +63,44 @@ export type LazyDocgenMiddlewareOptions<TManager> = BaseOptions<TManager> &
 
 export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
 
-interface Queued<TInput, TOutput> {
-  input: TInput;
-  resolve: (output: TOutput) => void;
-  reject: (reason: unknown) => void;
-}
-
-const startAfterThisEventLoopTurn = (start: () => void) => setImmediate(start);
-
 /**
- * Collects the calls that arrive close together and runs them as one batch, which starts after the
- * turn of the event loop in which the first arrived. A batch reads the disk after its last call
- * arrived, so what it reads once is current for every call in it.
+ * The middleware of a renderer's docgen. The requests that arrive close together are one batch, as
+ * {@link createBatcher} makes them, whether the renderer extracts them one by one or in one call.
  */
-export function createBatcher<TInput, TOutput>(
-  extractBatch: (inputs: TInput[]) => Promise<PromiseSettledResult<TOutput>[]>
-) {
-  let queue: Queued<TInput, TOutput>[] = [];
-  let running = false;
-
-  const runBatchesUntilQueueIsEmpty = async () => {
-    while (queue.length > 0) {
-      const batch = queue;
-      queue = [];
-      try {
-        const results = await extractBatch(batch.map(({ input }) => input));
-        batch.forEach(({ resolve, reject }, index) => {
-          const result = results[index];
-          if (result.status === 'fulfilled') {
-            resolve(result.value);
-          } else {
-            reject(result.reason);
-          }
-        });
-      } catch (error) {
-        batch.forEach(({ reject }) => reject(error));
-      }
-    }
-    running = false;
-  };
-
-  return (input: TInput) =>
-    new Promise<TOutput>((resolve, reject) => {
-      queue.push({ input, resolve, reject });
-      if (!running) {
-        running = true;
-        startAfterThisEventLoopTurn(runBatchesUntilQueueIsEmpty);
-      }
-    });
-}
-
 export function createLazyDocgenMiddleware<TManager>({
   storyFileTest = STORY_FILE_TEST_REGEXP,
   createManager,
   extractBasic,
-  extractBasicBatch,
   extract,
+  beforeBatch,
   extractBatch,
 }: LazyDocgenMiddlewareOptions<TManager>): DocgenMiddleware {
   let managerPromise: Promise<TManager | undefined> | undefined;
   const getManager = () => (managerPromise ??= createManager());
-  let batcher: ((input: DocgenProviderInput) => Promise<DocgenPayload | undefined>) | undefined;
-  const basic = extractBasicBatch ? createBatcher(extractBasicBatch) : extractBasic;
 
-  const extractOne = (manager: TManager, input: DocgenProviderInput) => {
-    if (extract) {
-      return extract(manager, input);
-    }
-    batcher ??= createBatcher((inputs) => extractBatch(manager, inputs));
-    return batcher(input);
-  };
+  type Batcher = (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
+  const extractBasicInBatch: Batcher | undefined =
+    extractBasic &&
+    createBatcher((inputs) => Promise.allSettled(inputs.map(async (input) => extractBasic(input))));
+  let extractInBatch: Batcher | undefined;
 
   const extractFull = async (input: DocgenProviderInput) => {
     const manager = await getManager();
-    return manager && extractOne(manager, input);
+    if (!manager) {
+      return undefined;
+    }
+    extractInBatch ??= extract
+      ? createBatcher(async (inputs) => {
+          try {
+            await beforeBatch?.(manager, inputs);
+          } catch (error) {
+            logger.debug(`Docgen could not prepare a batch of ${inputs.length}: ${error}`);
+          }
+          return Promise.allSettled(inputs.map(async (each) => extract(manager, each)));
+        })
+      : // One call extracts a whole batch with the manager, which the next batch must not disturb.
+        createBatcher((inputs) => extractBatch(manager, inputs), { oneAtATime: true });
+    return extractInBatch(input);
   };
 
   return (nextDocgen: DocgenProvider): DocgenProvider =>
@@ -142,7 +111,9 @@ export function createLazyDocgenMiddleware<TManager>({
       }
 
       const ours =
-        input.detail === 'basic' && basic ? await basic(input) : await extractFull(input);
+        input.detail === 'basic' && extractBasicInBatch
+          ? await extractBasicInBatch(input)
+          : await extractFull(input);
       if (!ours) {
         return nextDocgen(input);
       }

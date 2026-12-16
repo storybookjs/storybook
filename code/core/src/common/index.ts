@@ -44,6 +44,7 @@ export {
   type ExportOrigin,
   type ExportReader,
   createExportIndex,
+  exportIndexOf,
   followBinding,
   followExport,
   resolveFileOrUndefined,
@@ -64,6 +65,7 @@ export * from './utils/formatter.ts';
 export * from './utils/get-story-id.ts';
 export * from './utils/component-id.ts';
 export * from './utils/select-component-entry.ts';
+export * from './utils/batch.ts';
 export * from './utils/lazy-docgen-middleware.ts';
 export * from './utils/typescript-for-docgen.ts';
 export * from './utils/typescript-7-1-stable.ts';

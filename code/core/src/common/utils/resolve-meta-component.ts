@@ -11,6 +11,7 @@ import {
 import { jsTsSourceExtensions } from '../../shared/constants/extensions.ts';
 import {
   type ExportReader,
+  exportIndexOf,
   findImport,
   followBinding,
   followExport,
@@ -111,12 +112,18 @@ const unwrapComponentExpression = (node: Node): Node => {
  * a CSF file or in a Svelte CSF module script.
  */
 export function createComponentNodeResolver(options: MetaComponentResolverOptions = {}) {
-  const reader: ExportReader = options.reader ?? {
+  const sourceReader: ExportReader = options.reader ?? {
     resolver: createSourceModuleResolver(options.extensions),
     // A single-file component, such as a `.vue` file, is the default export of its file.
     ownsExport: (filePath, exportName) =>
       exportName === 'default' && !!options.extensions?.some((ext) => filePath.endsWith(ext)),
   };
+  // The nodes that are resolved in one batch read the barrels they share once.
+  return (module: ReferenceModule, node: Node): MetaComponentResolution =>
+    componentNodeResolver(exportIndexOf(sourceReader))(module, node);
+}
+
+function componentNodeResolver(reader: ExportReader) {
   const readModule = reader.readModule ?? parseReferenceModule;
   const resolveModule = (fromFile: string, specifier: string) => {
     const filePath = resolveFileOrUndefined(reader.resolver, fromFile, specifier);

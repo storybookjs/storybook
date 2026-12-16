@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { SourceEditor } from '../../csf-tools/estree/editor.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import { jsTsSourceExtensions } from '../../shared/constants/extensions.ts';
-import { type ExportReader, createExportIndex, followExport } from './follow-export.ts';
+import { asBatch } from './batch.ts';
+import {
+  type ExportReader,
+  createExportIndex,
+  exportIndexOf,
+  followExport,
+} from './follow-export.ts';
 import { createModuleResolver } from './module-resolver.ts';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
@@ -188,22 +194,84 @@ describe('createExportIndex', () => {
     expect(read.toSorted()).toEqual(['button', 'card', 'index', 'input'].map(file));
   });
 
-  it('follows a name only into the modules that export it', () => {
+  // `index.ts` forwards the barrel `parts.ts`, which forwards two components, and then `other.ts`.
+  const nested = () => {
+    const { reader, file, read } = library({
+      parts: "export * from './button';\nexport * from './card';",
+      other: 'export const Other = 1;',
+    });
+    const sources: Record<string, string> = {
+      [file('button')]: 'export const Button = 1;',
+      [file('card')]: 'export const Card = 1;',
+    };
+    const index = createExportIndex({
+      ...reader,
+      readModule: (filePath) =>
+        filePath in sources
+          ? (read.push(filePath),
+            { filePath, editor: new SourceEditor(sources[filePath], filePath) })
+          : reader.readModule?.(filePath),
+    });
+    // The modules that following `name` goes into, whether it reads them or has read them.
+    const entered = (name: string) => {
+      const modules: string[] = [];
+      const readModule = (filePath: string) => {
+        modules.push(filePath);
+        return index.readModule?.(filePath);
+      };
+      followExport({ ...index, readModule }, file('index'), name);
+      return modules;
+    };
+    return { index, file, read, entered };
+  };
+
+  it('reads only the modules on the way to the first export followed', () => {
+    const { index, file, read } = nested();
+
+    followExport(index, file('index'), 'Button');
+
+    expect(read).toEqual([file('index'), file('parts'), file('button')]);
+  });
+
+  it('follows a name into a barrel that it read in part', () => {
+    const { index, file } = nested();
+    followExport(index, file('index'), 'Button');
+
+    expect(followExport(index, file('index'), 'Card')).toEqual(declaration(file('card'), 'Card'));
+  });
+
+  it('follows a name past a barrel once it read all that the barrel forwards', () => {
+    const { file, entered } = nested();
+
+    // Reads `button.ts`, then finds `card.ts` unread and goes into `parts.ts` to read it.
+    entered('Button');
+    expect(entered('Other')).toEqual([file('index'), file('parts'), file('card'), file('other')]);
+
+    expect(entered('Other')).toEqual([file('index'), file('other')]);
+  });
+
+  it('resolves the modules a barrel forwards once', () => {
     const { reader, file } = library({
       button: 'export const Button = 1;',
       card: 'export const Card = 1;',
-      input: 'export const Input = 1;',
     });
-    const index = createExportIndex(reader);
-    const followed: string[] = [];
-    const readModule = (filePath: string) => {
-      followed.push(filePath);
-      return index.readModule?.(filePath);
-    };
+    const resolved: string[] = [];
+    const index = createExportIndex({
+      ...reader,
+      resolver: {
+        ...reader.resolver,
+        resolveFileSync: (fromFile, specifier) => {
+          resolved.push(specifier);
+          return reader.resolver.resolveFileSync(fromFile, specifier);
+        },
+      },
+    });
 
-    followExport({ ...index, readModule }, file('index'), 'Input');
+    for (const name of ['Card', 'Button', 'Card', 'Nope']) {
+      followExport(index, file('index'), name);
+    }
 
-    expect(followed).toEqual([file('index'), file('input')]);
+    expect(resolved.toSorted()).toEqual(['./button', './card']);
   });
 
   it.each([
@@ -230,10 +298,79 @@ describe('createExportIndex', () => {
     const { reader, file } = library(modules);
     const index = createExportIndex(reader);
 
-    for (const name of ['Button', 'default', 'Nope']) {
+    // The second time around, the index has read the modules and lists them.
+    for (const name of ['Button', 'default', 'Nope', 'Button', 'default', 'Nope']) {
       expect(followExport(index, file('index'), name)).toEqual(
         followExport(reader, file('index'), name)
       );
     }
+  });
+});
+
+describe('exportIndexOf in a batch', () => {
+  const reader = (): ExportReader => ({ ...plainReader });
+  const afterATurn = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('gives everything in the batch one index of a reader, and each reader its own', async () => {
+    const [buttons, icons] = [reader(), reader()];
+
+    const indexes = await asBatch(async () => {
+      const first = exportIndexOf(buttons);
+      await afterATurn();
+      return [first, ...(await Promise.all([buttons, icons].map(async (r) => exportIndexOf(r))))];
+    });
+
+    expect(indexes[1]).toBe(indexes[0]);
+    expect(indexes[2]).not.toBe(indexes[0]);
+  });
+
+  it('gives each batch its own index, and a batch inside a batch the index of that batch', async () => {
+    const buttons = reader();
+
+    const [outer, inner, next] = [
+      ...(await asBatch(async () => [
+        exportIndexOf(buttons),
+        await asBatch(() => exportIndexOf(buttons)),
+      ])),
+      await asBatch(() => exportIndexOf(buttons)),
+    ];
+
+    expect(inner).toBe(outer);
+    expect(next).not.toBe(outer);
+  });
+
+  it('gives what runs on after the batch an index of its own', async () => {
+    const buttons = reader();
+    let late: Promise<ExportReader> | undefined;
+
+    const inBatch = await asBatch(() => {
+      late = afterATurn().then(() => exportIndexOf(buttons));
+      return exportIndexOf(buttons);
+    });
+
+    expect(await late).not.toBe(inBatch);
+    expect(exportIndexOf(buttons)).not.toBe(exportIndexOf(buttons));
+  });
+
+  it('ends the batch when its work fails', async () => {
+    const buttons = reader();
+    let late: Promise<ExportReader> | undefined;
+    let inBatch: ExportReader | undefined;
+
+    await expect(
+      asBatch(async () => {
+        inBatch = exportIndexOf(buttons);
+        late = afterATurn().then(() => exportIndexOf(buttons));
+        throw new Error('The story file cannot be read');
+      })
+    ).rejects.toThrow('The story file cannot be read');
+
+    expect(await late).not.toBe(inBatch);
+  });
+
+  it('takes an index as the index it is', async () => {
+    const index = createExportIndex(reader());
+
+    expect(await asBatch(() => exportIndexOf(index))).toBe(index);
   });
 });

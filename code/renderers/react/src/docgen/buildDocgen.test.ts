@@ -753,16 +753,6 @@ describe('buildDocgenPayloads', () => {
     }
   );
 
-  it('follows the components of a batch with one reader', { timeout: 30_000 }, async () => {
-    const { inputs, context } = setup(['Button', 'Card']);
-
-    await buildDocgenPayloads(inputs, context);
-
-    const readers = vi.mocked(resolveStoryFileComponents).mock.calls.map(([{ reader }]) => reader);
-    expect(readers[0]).toBeDefined();
-    expect(new Set(readers).size).toBe(1);
-  });
-
   it('parses the story file of a single input once', { timeout: 30_000 }, async () => {
     const { inputs, context } = setup(['Button', 'Card']);
 

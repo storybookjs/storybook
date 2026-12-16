@@ -13,7 +13,11 @@ import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
+import {
+  buildBasicDocgen,
+  buildDocgenPayload,
+  componentFilesOf,
+} from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
 
 export type VueDocgenOptions = DocgenProgramOptions;
@@ -45,14 +49,18 @@ export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMidd
       }
     },
     extractBasic: (input) => buildBasicDocgen(input),
+    // The components of a batch join their programs together, which builds each program once.
+    beforeBatch: async (manager, inputs) =>
+      manager.ensureFiles(
+        (await Promise.all(inputs.map((input) => componentFilesOf(input)))).flat()
+      ),
     extract: async (manager, input) => {
       const ours = await buildDocgenPayload(input, {
         getChecker: (componentPath, storyPath) =>
           manager.getCheckerForFile(componentPath, storyPath),
         typescript: manager.typeScriptModule,
       });
-      // Volar programs hold large type caches; check heap pressure after each extraction since Vue
-      // has no batch surface to hang this on.
+      // Volar programs hold large type caches, so check heap pressure after each extraction.
       manager.recycleIfHeapPressured();
       return ours;
     },

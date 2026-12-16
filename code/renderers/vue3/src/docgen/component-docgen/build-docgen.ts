@@ -340,6 +340,28 @@ export async function describeStoryComponent(
   };
 }
 
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta declares. Empty when the story file documents none it can follow.
+ */
+export async function componentFilesOf(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<string[]> {
+  const described = await describeStoryComponent(input, context).catch(() => undefined);
+  if (!described || 'error' in described) {
+    return [];
+  }
+  const { csf, storyPath, component } = described;
+  return [
+    component.path,
+    ...extractDeclaredSubcomponents(csf).flatMap(({ node }) => {
+      const resolved = resolveMetaComponent(csf, storyPath, node);
+      return 'reason' in resolved ? [] : [resolved.component.path];
+    }),
+  ];
+}
+
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
   context: DescribeContext = {}

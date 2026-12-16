@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import { dirname, join } from 'pathe';
 
+import { asBatch } from '../../common/utils/batch.ts';
+
 import { toMerged } from 'es-toolkit/object';
 
 import type { ServerCoreServices, TypedGetService } from './core-service-types.ts';
@@ -63,7 +65,13 @@ export function registerService<
  * Cross-service `ctx.getService(...)` lookups inside a load resolve through the live registry,
  * matching dev-server behavior.
  */
-export async function buildStaticFiles(): Promise<StaticStore> {
+export function buildStaticFiles(): Promise<StaticStore> {
+  // The static build is one batch: its loads see the files as they are now, so what they read on
+  // this thread, such as the barrel that every story of a library imports, they read once.
+  return asBatch(buildStaticFilesAsOneBatch);
+}
+
+async function buildStaticFilesAsOneBatch(): Promise<StaticStore> {
   const store: StaticStore = {};
   const buildTasks: Promise<BuildTaskResult[]>[] = [];
 

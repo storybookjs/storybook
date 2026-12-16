@@ -9,7 +9,6 @@ import type {
 
 import {
   type DocgenResult,
-  type ExportReader,
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
 } from 'storybook/internal/common';
@@ -36,7 +35,6 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
-  createStoryReader,
   resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
@@ -48,8 +46,6 @@ export interface BuildDocgenContext {
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
   batchFiles?: ReturnType<ComponentMetaManager['groupFilesByProject']>;
-  /** What the story files of one batch share, from `createStoryReader`. */
-  reader?: ExportReader;
 }
 
 type ReactDocgenPayload = DocgenPayload & {
@@ -149,7 +145,7 @@ export function toStoryRefs(
 
 async function resolveStory(
   { entry }: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath' | 'reader'>
+  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
   if (!storyFilePath) {
@@ -162,7 +158,6 @@ async function resolveStory(
       title: entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
-      reader: context.reader,
     });
     return { storyFilePath, storyPath, resolved };
   } catch {
@@ -192,13 +187,11 @@ async function extractEach(
 
 export async function buildDocgenPayloads(
   inputs: DocgenProviderInput[],
-  batchContext: BuildDocgenContext
+  context: BuildDocgenContext
 ): Promise<DocgenResult[]> {
   if (inputs.length === 1) {
-    return extractEach(inputs, (input) => buildDocgenPayload(input, batchContext));
+    return extractEach(inputs, (input) => buildDocgenPayload(input, context));
   }
-  // The story files of a batch import the same barrels, which one reader reads once for all.
-  const context = { ...batchContext, reader: createStoryReader('react-component-meta') };
   const refs = (
     await Promise.all(
       inputs.map(async (input) => {
@@ -225,7 +218,7 @@ export async function buildDocgenPayloads(
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'resolvePath' | 'reader'> = {}
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
 ): Promise<DocgenPayload | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
@@ -234,7 +227,6 @@ export async function buildBasicDocgen(
   const resolved = await resolvePrimaryComponent({
     storyPath: resolveStoryPath(storyFilePath, context),
     title: input.entry.title,
-    reader: context.reader,
   }).catch(() => undefined);
   return (
     resolved && {
@@ -243,12 +235,6 @@ export async function buildBasicDocgen(
       ...describeComponent({ entry: input.entry, ...resolved }),
     }
   );
-}
-
-/** `buildBasicDocgen` for the requests of one batch, which share what they read. */
-export function buildBasicDocgens(inputs: DocgenProviderInput[]): Promise<DocgenResult[]> {
-  const reader = createStoryReader('react-component-meta');
-  return extractEach(inputs, (input) => buildBasicDocgen(input, { reader }));
 }
 
 /**

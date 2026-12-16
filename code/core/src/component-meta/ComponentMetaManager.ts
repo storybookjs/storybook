@@ -142,6 +142,34 @@ export class ComponentMetaManager<
   }
 
   /**
+   * Gives every project the files of a batch that it will extract, each picked as
+   * {@link getProjectForFile} picks it, before the first is extracted. A project then builds its
+   * program once for them all, where a file that joins at its own extraction builds a new one.
+   */
+  ensureFiles(fileNames: string[]): void {
+    const files = [...new Set(fileNames)];
+    this.discoverTsConfigsAbove(files);
+    const filesByProject = new Map<P, string[]>();
+    const inferredFiles: string[] = [];
+    for (const fileName of files) {
+      const tsconfig = this.findMatchTSConfig(fileName);
+      const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
+      if (project) {
+        filesByProject.set(project, [...(filesByProject.get(project) ?? []), fileName]);
+      } else {
+        inferredFiles.push(fileName);
+      }
+    }
+    if (inferredFiles.length > 0) {
+      this.inferredProject ??= this.factory.createInferredProject();
+      filesByProject.set(this.inferredProject, [...inferredFiles, ...this.previewFiles]);
+    }
+    for (const [project, projectFiles] of filesByProject) {
+      project.ensureFiles(projectFiles);
+    }
+  }
+
+  /**
    * Group the files of a batch by the project that extracts them: the project of each group's
    * `projectFiles`, picked as {@link getProjectForFiles} does.
    *

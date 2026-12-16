@@ -37,6 +37,22 @@ async function describeStoryComponent(input: DocgenProviderInput) {
   );
 }
 
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta lists. Empty when the story file documents none it can follow.
+ */
+export async function componentFilesOf(input: DocgenProviderInput): Promise<string[]> {
+  try {
+    const component = await resolveStoryComponent(input.entry);
+    const subcomponents = component ? await resolveStorySubcomponents(input.entry) : {};
+    return [component, ...Object.values(subcomponents)].flatMap(
+      (each) => each?.componentPath ?? []
+    );
+  } catch {
+    return [];
+  }
+}
+
 const titleName = ({ entry }: DocgenProviderInput) => entry.title.split('/').at(-1) ?? entry.title;
 
 const failure = (error: unknown) => ({

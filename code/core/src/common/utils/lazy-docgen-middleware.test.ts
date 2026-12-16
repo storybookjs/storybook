@@ -4,7 +4,9 @@ import type {
   DocgenPayload,
   DocgenProviderInput,
 } from '../../shared/open-service/services/docgen/types.ts';
+import { type ExportReader, exportIndexOf } from './follow-export.ts';
 import { type DocgenResult, createLazyDocgenMiddleware } from './lazy-docgen-middleware.ts';
+import { createModuleResolver } from './module-resolver.ts';
 
 const DOWNSTREAM: DocgenPayload = {
   id: 'button',
@@ -121,32 +123,29 @@ describe('createLazyDocgenMiddleware', () => {
       );
     });
 
-    it('answers the basic requests that arrive together in one call, without creating the manager', async () => {
-      const createManager = vi.fn(async () => ({}));
-      const extractBasicBatch = vi.fn(async (inputs: DocgenProviderInput[]) =>
-        inputs.map(({ entry }): DocgenResult =>
-          entry.title === 'Broken'
-            ? { status: 'rejected', reason: new Error('The story file cannot be read') }
-            : { status: 'fulfilled', value: { ...OURS, name: entry.title } }
-        )
-      );
-      const provider = createLazyDocgenMiddleware({
-        createManager,
-        extractBasicBatch,
-        extract: async () => WITH_PROPS,
-      })(async () => DOWNSTREAM);
-      const basic = (title: string) => provider({ entry: { ...entry, title }, detail: 'basic' });
+    it.each(['basic', 'full'] as const)(
+      'extracts the %s requests that arrive together as one batch of reads, and later ones as the next',
+      async (detail) => {
+        const reader: ExportReader = { resolver: createModuleResolver() };
+        const indexes: ExportReader[] = [];
+        const extractOne = async () => {
+          indexes.push(exportIndexOf(reader));
+          return OURS;
+        };
+        const provider = createLazyDocgenMiddleware({
+          createManager: async () => ({}),
+          extractBasic: extractOne,
+          extract: extractOne,
+        })(async () => DOWNSTREAM);
+        const request = (title: string) => provider({ entry: { ...entry, title }, detail });
 
-      const results = await Promise.allSettled(['Button', 'Broken', 'Card'].map(basic));
+        await Promise.all(['Button', 'Card'].map(request));
+        await request('Input');
 
-      expect(extractBasicBatch).toHaveBeenCalledOnce();
-      expect(results).toMatchObject([
-        { status: 'fulfilled', value: { ...MERGED, name: 'Button' } },
-        { status: 'rejected', reason: new Error('The story file cannot be read') },
-        { status: 'fulfilled', value: { ...MERGED, name: 'Card' } },
-      ]);
-      expect(createManager).not.toHaveBeenCalled();
-    });
+        expect(indexes[1]).toBe(indexes[0]);
+        expect(indexes[2]).not.toBe(indexes[0]);
+      }
+    );
 
     it.each(['basic', 'full'] as const)(
       'lets a middleware above it change a %s payload',

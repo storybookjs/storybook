@@ -130,14 +130,15 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
   /** Push files the program does not know yet into the checker (inferred-project inclusion). */
   ensureFiles(fileNames: string[]): void {
-    for (const fileName of fileNames) {
-      const normalized = slash(fileName);
-      if (this.hasSourceFile(normalized)) {
+    // One program answers for them all: asking again after a file joined builds a new program.
+    const program = this.program();
+    for (const fileName of new Set(fileNames.map(slash))) {
+      if (program?.getSourceFile(fileName)) {
         continue;
       }
-      const text = tryReadFile(normalized);
+      const text = tryReadFile(fileName);
       if (text !== undefined) {
-        this.checker.updateFile(normalized, text);
+        this.checker.updateFile(fileName, text);
       }
     }
   }
@@ -181,7 +182,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       retry: () => this.recreate(fileName),
       refused: this.refusedImports,
     };
-    refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)]);
+    refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)], this);
   }
 
   private recreate(componentPath: string): void {

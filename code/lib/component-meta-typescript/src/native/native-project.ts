@@ -158,7 +158,8 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,
       },
-      entryFileNames
+      entryFileNames,
+      this
     );
   }
 

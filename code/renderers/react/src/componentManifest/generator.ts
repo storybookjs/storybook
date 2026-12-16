@@ -1,6 +1,7 @@
 import {
   getStoryImportPathFromEntry,
   getDocgenTypeScriptOptions,
+  asBatch,
   selectComponentEntriesByComponentId,
 } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
@@ -15,7 +16,7 @@ import {
 import { getSharedComponentMetaManager } from './componentMetaManagerSingleton.ts';
 import { type ComponentRef, type TypescriptOptions } from './getComponentImports.ts';
 import { invalidateParser } from './reactDocgenTypescript.ts';
-import { createStoryReader, resolveStoryFileComponents } from './resolveComponents.ts';
+import { resolveStoryFileComponents } from './resolveComponents.ts';
 import { invalidateCache } from './utils.ts';
 
 export const manifests: PresetPropertyFn<
@@ -62,24 +63,25 @@ export const manifests: PresetPropertyFn<
     ...selectComponentEntriesByComponentId(manifestEntries).values(),
   ];
 
-  // Step 1: Resolve components for all entries (one CSF file each).
-  const reader = createStoryReader(docgenEngine);
-  const resolvedEntries = await Promise.all(
-    entriesByUniqueComponent.map(async (entry) => {
-      const storyFilePath = getStoryImportPathFromEntry(entry);
-      if (!storyFilePath) {
-        throw new Error(`No story file path for index entry ${entry.id}`);
-      }
-      const storyPath = path.join(process.cwd(), storyFilePath);
-      const resolved = await resolveStoryFileComponents({
-        storyPath,
-        title: entry.title,
-        typescriptOptions,
-        docgenEngine,
-        reader,
-      });
-      return { entry, storyFilePath, ...resolved };
-    })
+  // Step 1: Resolve components for all entries (one CSF file each), as one batch, so that they
+  // read the barrels they share once.
+  const resolvedEntries = await asBatch(() =>
+    Promise.all(
+      entriesByUniqueComponent.map(async (entry) => {
+        const storyFilePath = getStoryImportPathFromEntry(entry);
+        if (!storyFilePath) {
+          throw new Error(`No story file path for index entry ${entry.id}`);
+        }
+        const storyPath = path.join(process.cwd(), storyFilePath);
+        const resolved = await resolveStoryFileComponents({
+          storyPath,
+          title: entry.title,
+          typescriptOptions,
+          docgenEngine,
+        });
+        return { entry, storyFilePath, ...resolved };
+      })
+    )
   );
 
   // Step 2: Batch extract rcm props (one TS program build per tsconfig project)

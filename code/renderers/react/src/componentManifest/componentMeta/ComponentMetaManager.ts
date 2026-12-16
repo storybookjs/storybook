@@ -118,12 +118,6 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
 
   private readonly keepParsedFilesOnRecycle: boolean;
 
-  /** The files a project compared with the disk in the last batch that it extracted for. */
-  private readonly compared = new WeakMap<ManagedProject, { batch: object; files: Set<string> }>();
-
-  /** The batch in which heap pressure last replaced the projects by new ones. */
-  private recycledIn?: object;
-
   /**
    * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s)
    * are recycled; the memory regression gate passes `Infinity` to disable recycling and assert the
@@ -173,23 +167,9 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     );
 
     for (const [project, projectEntries] of byProject) {
-      // A project compares the files of a batch with the disk once: at its first extraction, which
-      // gets every file of the batch. The rest of the batch reads the program as that left it.
-      const filesOfBatch = batchFiles?.get(project) ?? [];
-      const files = [...projectEntries.flatMap(filesOf), ...filesOfBatch];
-      const comparedWithDisk = !!batchFiles && this.hasCompared(project, batchFiles, files);
-      const holdsBatchFiles = this.addBatchFiles(project, batchFiles);
+      this.addBatchFiles(project, batchFiles);
       try {
-        project.extractPropsFromStories(
-          projectEntries,
-          [...this.requestFiles(), ...filesOfBatch],
-          comparedWithDisk
-        );
-        if (batchFiles && !comparedWithDisk) {
-          // A file that did not join the program was not compared.
-          const compared = holdsBatchFiles ? files : projectEntries.flatMap(filesOf);
-          this.addCompared(project, batchFiles, compared);
-        }
+        project.extractPropsFromStories(projectEntries, this.requestFiles());
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }
@@ -199,49 +179,23 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
       this.recycleProjectsIfHeapPressured(this.keepParsedFilesOnRecycle ? byProject.keys() : [])
     ) {
       batchFiles?.clear();
-      this.recycledIn = batchFiles;
     }
-  }
-
-  private addCompared(project: ManagedProject, batch: object, files: string[]): void {
-    const compared = this.compared.get(project);
-    if (compared?.batch === batch) {
-      files.forEach((file) => compared.files.add(file));
-    } else {
-      this.compared.set(project, { batch, files: new Set(files) });
-    }
-  }
-
-  // Whether `project` holds `files` as they were on disk when `batch` started or later.
-  private hasCompared(project: ManagedProject, batch: object, files: string[]): boolean {
-    // A project made during the batch read every file it holds from the disk since.
-    if (this.recycledIn === batch) {
-      return true;
-    }
-    const compared = this.compared.get(project);
-    return compared?.batch === batch && files.every((file) => compared.files.has(file));
   }
 
   private addBatchFiles(
     project: ManagedProject,
     batchFiles: Map<ManagedProject, string[]> | undefined
-  ): boolean {
+  ): void {
     const files = batchFiles?.get(project) ?? [];
     batchFiles?.delete(project);
     try {
       project.ensureFiles(files);
-      return true;
     } catch (err) {
       // The native TypeScript backend can throw here. The extraction then adds its own files.
       logger.debug(`[reactComponentMeta] Adding the batch files failed: ${err}`);
-      return false;
     }
   }
 }
-
-// The files of a story that its project reads: the ones `extractPropsFromStories` adds to it.
-const filesOf = ({ storyPath, component }: StoryRef): string[] =>
-  component?.path ? [storyPath, component.path] : [storyPath];
 
 export const isExtractable = (
   storyRef: StoryRef

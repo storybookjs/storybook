@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { asBatch } from 'storybook/internal/common';
 import { ProjectFileTracker } from 'storybook/internal/component-meta';
 import { once } from 'storybook/internal/node-logger';
 
@@ -158,25 +159,28 @@ describe('freshness without onFilesChanged', () => {
           isPackage: false,
         },
       });
-      // One story after another with the files of `listed`, as the docgen worker extracts a batch.
-      const extractBatch = (entries: StoryRef[], listed = entries, afterFirst = () => {}) => {
+      // One story after another in one batch, as the docgen worker extracts the requests that
+      // arrived together. `compared` counts the files compared with the disk so far.
+      const extractBatch = (entries: StoryRef[], afterFirst = () => {}) => {
         const batchFiles = manager.groupFilesByProject(
-          listed.map((listedEntry) => ({
-            projectFiles: projectFilesOf(listedEntry),
-            files: [listedEntry.storyPath, listedEntry.component!.path!],
+          entries.map((batchEntry) => ({
+            projectFiles: projectFilesOf(batchEntry),
+            files: [batchEntry.storyPath, batchEntry.component!.path!],
           }))
         );
         ensureFresh.mockClear();
-        return entries.map((batchEntry, index) => {
-          manager.batchExtract([batchEntry], batchFiles);
-          if (index === 0) {
-            afterFirst();
-          }
-          return {
-            props: Object.keys(batchEntry.component?.reactComponentMeta?.props ?? {}),
-            comparisons: ensureFresh.mock.calls.length,
-          };
-        });
+        return asBatch(() =>
+          entries.map((batchEntry, index) => {
+            manager.batchExtract([batchEntry], batchFiles);
+            if (index === 0) {
+              afterFirst();
+            }
+            return {
+              props: Object.keys(batchEntry.component?.reactComponentMeta?.props ?? {}),
+              compared: ensureFresh.mock.calls.flat(2).length,
+            };
+          })
+        );
       };
       const edit = (file: string, content: string) => {
         fs.writeFileSync(files[file], content);
@@ -189,22 +193,32 @@ describe('freshness without onFilesChanged', () => {
     };
 
     it(
-      'compares the files of the batch with the disk once, for every story of the batch',
+      'compares the files that the stories of a batch share with the disk once',
       { timeout: 30_000 },
       async () => {
-        const { entry, extractBatch, addCardProp } = await setup();
+        const names = ['Button', 'Card', 'Icon'];
+        // Every story imports its component through one barrel, as the stories of a library do.
+        const { entry, extractBatch, addCardProp } = await setup({
+          'index.ts': names.map((name) => `export * from './${name}';`).join('\n'),
+          ...Object.fromEntries(
+            names.map((name) => [
+              `${name}.stories.tsx`,
+              `import { ${name} } from './index';\nexport default { component: ${name} };`,
+            ])
+          ),
+        });
         const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
-        extractBatch(entries());
+        await extractBatch(entries());
 
         addCardProp();
-        const [button, card, icon] = extractBatch(entries());
+        const [button, card, icon] = await extractBatch(entries());
 
         expect(card.props).toEqual(['label', 'elevated']);
-        expect(button.comparisons).toBeGreaterThan(0);
-        expect([card.comparisons, icon.comparisons]).toEqual([
-          button.comparisons,
-          button.comparisons,
-        ]);
+        // The first story compares the barrel and all it forwards. A later one compares its own
+        // story and component, and nothing of that again.
+        expect(button.compared).toBeGreaterThanOrEqual(8);
+        expect(card.compared - button.compared).toBeLessThanOrEqual(3);
+        expect(icon.compared - card.compared).toBeLessThanOrEqual(3);
       }
     );
 
@@ -219,24 +233,24 @@ describe('freshness without onFilesChanged', () => {
           'Card.stories.tsx': `import { Card } from 'cards';\nexport default { component: Card };`,
         });
         const entries = () => [entry('Button'), entry('Card', 'node_modules/cards/index.d.ts')];
-        extractBatch(entries());
+        await extractBatch(entries());
 
         edit(
           'node_modules/cards/index.d.ts',
           'export declare const Card: (props: { label: string; elevated?: boolean }) => null;'
         );
-        const [, card] = extractBatch(entries());
+        const [, card] = await extractBatch(entries());
 
         expect(card.props).toEqual(['label', 'elevated']);
       }
     );
 
     it(
-      'compares for a later story when the extraction that compares for the batch fails',
+      'compares for a later story what an extraction that failed did not',
       { timeout: 30_000 },
       async () => {
         const { entry, extractBatch, addCardProp, files } = await setup();
-        extractBatch([entry('Card')]);
+        await extractBatch([entry('Card')]);
         addCardProp();
         const project = manager.getProjectForFile(files['Card.stories.tsx']);
         const extract = project.extractPropsFromStories.bind(project);
@@ -247,68 +261,44 @@ describe('freshness without onFilesChanged', () => {
           extract(entries, ...rest);
         });
 
-        const [, card] = extractBatch([entry('Button'), entry('Card')]);
+        const [, card] = await extractBatch([entry('Button'), entry('Card')]);
 
         expect(card.props).toEqual(['label', 'elevated']);
       }
     );
 
-    it('compares for a story that the batch did not list', { timeout: 30_000 }, async () => {
-      const { entry, extractBatch, addCardProp } = await setup();
-      extractBatch([entry('Button'), entry('Card')]);
-
-      addCardProp();
-      const [, card] = extractBatch([entry('Button'), entry('Card')], [entry('Button')]);
-
-      expect(card.props).toEqual(['label', 'elevated']);
-    });
-
     it(
-      'compares for a later story when the files of the batch did not join the program',
-      { timeout: 30_000 },
-      async () => {
-        const { entry, extractBatch, files } = await setup();
-        const entries = () => [entry('Button'), entry('Card')];
-        extractBatch(entries());
-        const project = manager.getProjectForFile(files['Button.stories.tsx']);
-        const ensureFiles = project.ensureFiles.bind(project);
-        vi.spyOn(project, 'ensureFiles').mockImplementation((given) => {
-          const isBatchCall =
-            given.includes(files['Card.tsx']) && given.includes(files['Button.tsx']);
-          if (isBatchCall) {
-            throw new Error('TypeScript dropped the program');
-          }
-          ensureFiles(given);
-        });
-
-        const [button, card] = extractBatch(entries());
-
-        expect(card.comparisons).toBeGreaterThan(button.comparisons);
-      }
-    );
-
-    it(
-      'compares nothing more after heap pressure replaced the projects, which read the disk anew',
+      'reads the disk anew after heap pressure replaced the projects in the middle of a batch',
       { timeout: 30_000 },
       async () => {
         const { entry, extractBatch, addCardProp } = await setup();
         const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
-        extractBatch(entries());
+        await extractBatch(entries());
         vi.spyOn(once, 'warn').mockImplementation(() => undefined);
         vi.spyOn(process, 'memoryUsage').mockReturnValueOnce({
           heapUsed: Number.POSITIVE_INFINITY,
         } as NodeJS.MemoryUsage);
 
-        // The edit comes after the comparison of the batch, and before the new projects read.
-        const [button, card, icon] = extractBatch(entries(), entries(), addCardProp);
+        // The edit comes after the first extraction compared, and before the new projects read.
+        const [, card] = await extractBatch(entries(), addCardProp);
 
         expect(card.props).toEqual(['label', 'elevated']);
-        expect([card.comparisons, icon.comparisons]).toEqual([
-          button.comparisons,
-          button.comparisons,
-        ]);
       }
     );
+
+    it('compares for every request outside a batch', { timeout: 30_000 }, async () => {
+      const { entry, addCardProp } = await setup();
+      const cardProps = () => {
+        const card = entry('Card');
+        manager.batchExtract([card]);
+        return Object.keys(card.component?.reactComponentMeta?.props ?? {});
+      };
+      expect(cardProps()).toEqual(['label']);
+
+      addCardProp();
+
+      expect(cardProps()).toEqual(['label', 'elevated']);
+    });
   });
 
   it('reads a tsconfig as edited since the last request', { timeout: 30_000 }, () => {

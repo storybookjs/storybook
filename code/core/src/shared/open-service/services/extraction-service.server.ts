@@ -3,6 +3,7 @@ import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 
 import invariant from 'tiny-invariant';
 
+import { asBatch } from '../../../common/utils/batch.ts';
 import { getComponentIdFromEntry } from '../../../common/utils/component-id.ts';
 import {
   getStoryImportPathFromEntry,
@@ -172,6 +173,13 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     return extract(basic ? { id, detail: 'basic' } : { id }).catch(() => undefined);
   };
 
+  // The components that one change refreshes are one batch: what their providers read here, they
+  // read once between them.
+  const refreshComponents = (
+    ids: string[],
+    storedDetails: ReadonlyMap<string, ExtractionDetail | undefined>
+  ) => asBatch(() => Promise.all(ids.map((id) => refreshComponent(id, storedDetails.get(id)))));
+
   const refreshExtracted = async (componentIds: Iterable<string>) => {
     const ids = Array.from(componentIds);
     if (ids.length === 0) {
@@ -185,7 +193,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     if (idsToRefresh.length === 0) {
       return;
     }
-    await Promise.all(idsToRefresh.map((id) => refreshComponent(id, storedDetails.get(id))));
+    await refreshComponents(idsToRefresh, storedDetails);
   };
 
   moduleGraph.queries.latestStoryChanges.subscribe(undefined, async ({ data }) => {
@@ -243,10 +251,9 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     }
     previousSignatures = signatures;
 
-    await Promise.all(
-      [...idsToExtractAgain.keys()]
-        .filter((id) => signatures.has(id) || storedDetails.has(id))
-        .map((id) => refreshComponent(id, storedDetails.get(id)))
+    await refreshComponents(
+      [...idsToExtractAgain.keys()].filter((id) => signatures.has(id) || storedDetails.has(id)),
+      storedDetails
     );
   });
 }
@@ -430,19 +437,22 @@ export function registerExtractionService<
     ctx: CommandCtx<TState>,
     isLatestRun: (id: string) => boolean
   ) => {
-    const results = await Promise.all(
-      Array.from(inputs, async ([id, input]) => {
-        try {
-          return [id, await provider({ ...input, detail })] as const;
-        } catch (error) {
-          // A provider is not required to be total, so one component's failure must not
-          // discard every other component's payload.
-          return [
-            id,
-            buildErrorPayload({ id, entry: input.entry, error: toExtractionError(error) }),
-          ] as const;
-        }
-      })
+    // The components are one batch, as in `refreshComponents`.
+    const results = await asBatch(() =>
+      Promise.all(
+        Array.from(inputs, async ([id, input]) => {
+          try {
+            return [id, await provider({ ...input, detail })] as const;
+          } catch (error) {
+            // A provider is not required to be total, so one component's failure must not
+            // discard every other component's payload.
+            return [
+              id,
+              buildErrorPayload({ id, entry: input.entry, error: toExtractionError(error) }),
+            ] as const;
+          }
+        })
+      )
     );
     // A component that left the index while the providers ran does not get its payload back.
     const current = await resolveInputs().catch(() => inputs);

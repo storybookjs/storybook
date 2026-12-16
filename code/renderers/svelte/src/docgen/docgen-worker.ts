@@ -17,13 +17,14 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
     createManager: async () => {
       try {
         await loadTypeScriptCompilerApi(() => import('typescript'));
-        const [{ SvelteComponentMetaManager }, { buildDocgenPayload }] = await Promise.all([
-          import('./component-docgen/component-meta/svelte-project-manager.ts'),
-          import('./component-docgen/build-docgen.ts'),
-        ]);
+        const [{ SvelteComponentMetaManager }, { buildDocgenPayload, componentFilesOf }] =
+          await Promise.all([
+            import('./component-docgen/component-meta/svelte-project-manager.ts'),
+            import('./component-docgen/build-docgen.ts'),
+          ]);
         const componentMetaManager = new SvelteComponentMetaManager(options);
         componentMetaManager.startWatching();
-        return { componentMetaManager, buildDocgenPayload };
+        return { componentMetaManager, buildDocgenPayload, componentFilesOf };
       } catch (error) {
         logger.warn(
           `Svelte docgen is unavailable: its engine could not be loaded. ${
@@ -37,5 +38,8 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
       const { buildBasicDocgen } = await import('./component-docgen/build-docgen.ts');
       return buildBasicDocgen(input);
     },
+    // The components of a batch join their programs together, which builds each program once.
+    beforeBatch: async ({ componentMetaManager, componentFilesOf }, inputs) =>
+      componentMetaManager.ensureFiles((await Promise.all(inputs.map(componentFilesOf))).flat()),
     extract: async (context, input) => context.buildDocgenPayload(input, context),
   });

@@ -1,17 +1,16 @@
-import { getStoryImportPathFromEntry, STORY_FILE_TEST_REGEXP } from 'storybook/internal/common';
+import {
+  createLazyDocgenMiddleware,
+  getStoryImportPathFromEntry,
+  STORY_FILE_TEST_REGEXP,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type {
-  DocgenMiddleware,
-  DocgenPayload,
-  DocgenProvider,
-  DocgenProviderInput,
-} from 'storybook/internal/types';
+import type { DocgenMiddleware, DocgenProvider } from 'storybook/internal/types';
 
 import type { ParsingLogger } from '@storybook/angular-cm';
 import { AngularComponentMetaManager } from '@storybook/angular-cm';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import type { AngularDocgenOptions } from './build-docgen.ts';
-import { buildBasicDocgen, buildDocgenPayload } from './build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload, componentFilesOf } from './build-docgen.ts';
 
 const workerLogger: ParsingLogger = {
   warn: (message) => logger.warn(`[storybook-angular-vite] ${message}`),
@@ -47,17 +46,22 @@ const createManager = async ({
  * language services stay warm across components.
  */
 export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware => {
-  let managerPromise: Promise<AngularComponentMetaManager | undefined> | undefined;
-  const extractFull = async (input: DocgenProviderInput): Promise<DocgenPayload | undefined> => {
-    const manager = await (managerPromise ??= createManager(options));
-    if (!manager) {
-      return undefined;
-    }
-    const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
-    // There is no batch surface to hang this on, so heap pressure is checked once per extraction.
-    manager.recycleIfHeapPressured();
-    return ours;
-  };
+  // What this provider has for a request. The requests that arrive close together are one batch,
+  // so they read the barrels they share once.
+  const extract = createLazyDocgenMiddleware({
+    createManager: () => createManager(options),
+    // Basic docgen comes from source, so it never creates the analyzer.
+    extractBasic: (input) => buildBasicDocgen(input, { logger: workerLogger }),
+    // The components of a batch join their programs together, which builds each program once.
+    beforeBatch: (manager, inputs) =>
+      manager.ensureFiles(inputs.flatMap((input) => componentFilesOf(input))),
+    extract: async (manager, input) => {
+      const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
+      // Heap pressure is checked once per extraction.
+      manager.recycleIfHeapPressured();
+      return ours;
+    },
+  })(async () => undefined);
 
   return (nextDocgen: DocgenProvider): DocgenProvider =>
     async (input) => {
@@ -66,11 +70,7 @@ export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddl
         return nextDocgen(input);
       }
 
-      // Basic docgen comes from source, so it never creates the analyzer.
-      const ours =
-        input.detail === 'basic'
-          ? buildBasicDocgen(input, { logger: workerLogger })
-          : await extractFull(input);
+      const ours = await extract(input);
       if (!ours) {
         return nextDocgen(input);
       }

@@ -367,6 +367,26 @@ export const describeStoryComponent = (
   };
 };
 
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta declares. Empty when the story file documents none it can follow.
+ */
+export const componentFilesOf = (
+  input: DocgenProviderInput,
+  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
+): string[] => {
+  const described = describeStoryComponent(input, context);
+  if (!described || 'error' in described) {
+    return [];
+  }
+  return [
+    described.component,
+    ...described.subcomponents.flatMap(({ resolution }) =>
+      'reason' in resolution ? [] : [resolution.component]
+    ),
+  ].flatMap(({ path }) => path ?? []);
+};
+
 export const buildBasicDocgen = (
   input: DocgenProviderInput,
   context: Pick<BuildDocgenContext, 'resolvePath'> &

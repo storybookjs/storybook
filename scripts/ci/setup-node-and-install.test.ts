@@ -12,17 +12,13 @@ const PACKAGE_MANAGERS = `${ACTION}/package-managers`;
 const read = (file: string) => readFileSync(join(repoRoot, file), 'utf8');
 const readJson = (file: string) => JSON.parse(read(file));
 
-type Step = { name?: string; uses?: string; if?: string };
+type Step = { uses?: string };
 
 describe(ACTION, () => {
-  it('restores and saves a cache only for Yarn checkouts', () => {
+  it('caches no installs', () => {
     const steps: Step[] = parse(read(`${ACTION}/action.yml`)).runs.steps;
-    const cacheSteps = steps.filter(({ uses }) => uses?.startsWith('actions/cache'));
 
-    expect(cacheSteps.length).toBeGreaterThan(0);
-    for (const step of cacheSteps) {
-      expect(step.if, step.name).toMatch(/steps\.package-manager\.outputs\.name == 'yarn'/);
-    }
+    expect(steps.filter(({ uses }) => uses?.startsWith('actions/cache'))).toEqual([]);
   });
 });
 

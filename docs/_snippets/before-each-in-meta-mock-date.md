@@ -30,10 +30,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -55,7 +55,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -76,10 +76,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -99,7 +99,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -120,10 +120,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -167,10 +167,10 @@ export const Basic = meta.story({
     // 👇 Set the value of Date for every story in the file
     async beforeEach() {
       mockDate('2024-02-14T00:00:00.000Z');
-    },
-    // 👇 Restore the original Date after each story finishes
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+      // 👇 Restore the original Date after each story finishes
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -216,10 +216,10 @@ export const Basic = meta.story({
     // 👇 Set the value of Date for every story in the file
     async beforeEach() {
       mockDate('2024-02-14T00:00:00.000Z');
-    },
-    // 👇 Restore the original Date after each story finishes
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+      // 👇 Restore the original Date after each story finishes
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -260,10 +260,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -286,7 +286,7 @@ export const Basic = meta.story({
     const fixedTime = new OriginalDate(isoDate).getTime();
 
     class MockedDate extends OriginalDate {
-      constructor(...args: ConstructorParameters<typeof Date>) {
+      constructor(...args: [] | ConstructorParameters<typeof Date>) {
         if (args.length === 0) {
           super(fixedTime);
         } else {
@@ -307,10 +307,10 @@ export const Basic = meta.story({
     // 👇 Set the value of Date for every story in the file
     async beforeEach() {
       mockDate('2024-02-14T00:00:00.000Z');
-    },
-    // 👇 Restore the original Date after each story finishes
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+      // 👇 Restore the original Date after each story finishes
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -356,10 +356,10 @@ export const Basic = meta.story({
     // 👇 Set the value of Date for every story in the file
     async beforeEach() {
       mockDate('2024-02-14T00:00:00.000Z');
-    },
-    // 👇 Restore the original Date after each story finishes
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+      // 👇 Restore the original Date after each story finishes
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -381,7 +381,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -402,10 +402,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -448,10 +448,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -473,7 +473,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -494,10 +494,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -540,10 +540,10 @@ const meta = preview.meta({
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -566,7 +566,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -587,10 +587,10 @@ const meta: Meta<Page> = {
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 export default meta;
@@ -617,7 +617,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -638,10 +638,10 @@ const meta = {
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 } satisfies Meta<typeof Page>;
 export default meta;
@@ -686,10 +686,10 @@ export default {
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 
@@ -710,7 +710,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -731,10 +731,10 @@ const meta: Meta = {
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 export default meta;
@@ -745,7 +745,7 @@ export const Basic: Story = {
   async play({ canvas }) {
     // ... This will run with the mocked Date
   },
-});
+};
 ```
 
 ```js filename="Page.stories.js" renderer="web-components" language="js" tabTitle="CSF 3"
@@ -777,10 +777,10 @@ export default {
   // 👇 Set the value of Date for every story in the file
   async beforeEach() {
     mockDate('2024-02-14T00:00:00.000Z');
-  },
-  // 👇 Restore the original Date after each story finishes
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+    // 👇 Restore the original Date after each story finishes
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 

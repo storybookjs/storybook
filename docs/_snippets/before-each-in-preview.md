@@ -6,9 +6,11 @@ const OriginalDate = globalThis.Date;
 
 export default definePreview({
   addons: [/* ... */],
-  async afterEach() {
+  async beforeEach() {
     // 👇 Restore the original Date after each story finishes
-    globalThis.Date = OriginalDate;
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 ```
@@ -21,9 +23,11 @@ const OriginalDate = globalThis.Date;
 
 export default definePreview({
   addons: [/* ... */],
-  async afterEach() {
+  async beforeEach() {
     // 👇 Restore the original Date after each story finishes
-    globalThis.Date = OriginalDate;
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 ```
@@ -36,9 +40,11 @@ import type { Preview } from '@storybook/your-framework';
 const OriginalDate = globalThis.Date;
 
 const preview: Preview = {
-  async afterEach() {
+  async beforeEach() {
     // 👇 Restore the original Date after each story finishes
-    globalThis.Date = OriginalDate;
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 
@@ -50,9 +56,11 @@ export default preview;
 const OriginalDate = globalThis.Date;
 
 export default {
-  async afterEach() {
+  async beforeEach() {
     // 👇 Restore the original Date after each story finishes
-    globalThis.Date = OriginalDate;
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 };
 ```

@@ -204,7 +204,7 @@ You can return a cleanup function from the `beforeEach` function, which runs whe
 
 <Callout variant="info">
 
-Generally, you should reset component and module state in the [preview file's `beforeAll` or `beforeEach` functions](#set-up-or-reset-state-for-all-tests), to ensure it applies to your entire project. If you override global state such as `Date` and run tests with `isolate: false`, restoring it in `afterEach` ensures the original global is back in place right after the story finishes instead of waiting until the next story's teardown.
+Generally, you should reset component and module state in the [preview file's `beforeAll` or `beforeEach` functions](#set-up-or-reset-state-for-all-tests), to ensure it applies to your entire project. If you override global state such as `Date`, returning a cleanup function from `beforeEach` restores the original global when Storybook tears down the story, including when running tests with `isolate: false`.
 
 </Callout>
 

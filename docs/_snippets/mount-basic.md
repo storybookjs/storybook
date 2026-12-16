@@ -27,8 +27,10 @@ function mockDate(isoDate) {
 
 const meta = preview.meta({
   component: Page,
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -53,7 +55,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -71,8 +73,10 @@ function mockDate(isoDate: string) {
 
 const meta = preview.meta({
   component: Page,
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -97,7 +101,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -115,8 +119,10 @@ function mockDate(isoDate: string) {
 
 const meta = preview.meta({
   component: Page,
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -142,7 +148,7 @@ export const ChristmasUI = meta.story({
     const fixedTime = new OriginalDate(isoDate).getTime();
 
     class MockedDate extends OriginalDate {
-      constructor(...args: ConstructorParameters<typeof Date>) {
+      constructor(...args: [] | ConstructorParameters<typeof Date>) {
         if (args.length === 0) {
           super(fixedTime);
         } else {
@@ -160,8 +166,10 @@ export const ChristmasUI = meta.story({
 
   const { Story } = preview.meta({
     component: Page,
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+    async beforeEach() {
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -207,8 +215,10 @@ export const ChristmasUI = meta.story({
 
   const { Story } = defineMeta({
     component: Page,
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+    async beforeEach() {
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -252,8 +262,10 @@ export const ChristmasUI = meta.story({
 
   const { Story } = preview.meta({
     component: Page,
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+    async beforeEach() {
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -299,8 +311,10 @@ export const ChristmasUI = meta.story({
 
   const { Story } = defineMeta({
     component: Page,
-    async afterEach() {
-      globalThis.Date = OriginalDate;
+    async beforeEach() {
+      return () => {
+        globalThis.Date = OriginalDate;
+      };
     },
   });
 </script>
@@ -325,7 +339,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -343,8 +357,10 @@ function mockDate(isoDate: string) {
 
 const meta = preview.meta({
   component: Page,
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -387,8 +403,10 @@ function mockDate(isoDate) {
 
 const meta = preview.meta({
   component: Page,
-  async afterEach() {
-    globalThis.Date = OriginalDate;
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
   },
 });
 
@@ -410,7 +428,7 @@ function mockDate(isoDate: string) {
   const fixedTime = new OriginalDate(isoDate).getTime();
 
   class MockedDate extends OriginalDate {
-    constructor(...args: ConstructorParameters<typeof Date>) {
+    constructor(...args: [] | ConstructorParameters<typeof Date>) {
       if (args.length === 0) {
         super(fixedTime);
       } else {
@@ -429,6 +447,11 @@ function mockDate(isoDate: string) {
 // ...rest of story file
 
 export const ChristmasUI: Story = {
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
+  },
   async play({ mount }) {
     mockDate('2024-12-25T00:00:00.000Z');
     // 👇 Render the component with the mocked date
@@ -465,6 +488,11 @@ function mockDate(isoDate) {
 // ...rest of story file
 
 export const ChristmasUI = {
+  async beforeEach() {
+    return () => {
+      globalThis.Date = OriginalDate;
+    };
+  },
   async play({ mount }) {
     mockDate('2024-12-25T00:00:00.000Z');
     // 👇 Render the component with the mocked date

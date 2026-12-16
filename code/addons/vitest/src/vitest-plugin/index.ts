@@ -16,6 +16,8 @@ import {
 import type {
   experimental_loadStorybook as ExperimentalLoadStorybookType,
   mapStaticDir as MapStaticDirType,
+  observeProject as ObserveProjectType,
+  ProjectObservation,
   StoryIndexGenerator as StoryIndexGeneratorType,
 } from 'storybook/internal/core-server';
 import { readConfig, vitestTransform } from 'storybook/internal/csf-tools';
@@ -38,11 +40,12 @@ const require = createRequire(import.meta.url);
 
 // we need to require core-server here, because its ESM output is not valid
 
-const { StoryIndexGenerator, experimental_loadStorybook, mapStaticDir } =
+const { StoryIndexGenerator, experimental_loadStorybook, mapStaticDir, observeProject } =
   require('storybook/internal/core-server') as {
     StoryIndexGenerator: typeof StoryIndexGeneratorType;
     experimental_loadStorybook: typeof ExperimentalLoadStorybookType;
     mapStaticDir: typeof MapStaticDirType;
+    observeProject: typeof ObserveProjectType;
   };
 
 const WORKING_DIR = process.cwd();
@@ -191,6 +194,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     plugins.push(mdxStubPlugin);
   }
 
+  let observation: Promise<ProjectObservation | undefined> | undefined;
+
   const storybookTestPlugin: Plugin = {
     name: 'vite-plugin-storybook-test',
     async transformIndexHtml(html) {
@@ -204,6 +209,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         .replace('<body>', `<body>${bodyHtmlSnippet ?? ''}`);
     },
     async config(nonMutableInputConfig) {
+      // Awaited only by the test-run event and on close, so it never delays the tests.
+      observation = observeProject(finalOptions.configDir);
+
       // ! We're not mutating the input config, instead we're returning a new partial config
       // ! see https://vite.dev/guide/api-plugin.html#config
       try {
@@ -391,20 +399,29 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     configureVitest(context) {
       context.vitest.config.coverage.exclude.push('storybook-static');
 
+      // Vitest can end the process before the observation writes, so closing waits for it.
+      context.vitest.onClose(async () => {
+        await observation;
+      });
+
       if (
         !core?.disableTelemetry &&
         !optionalEnvToBoolean(process.env.STORYBOOK_DISABLE_TELEMETRY)
       ) {
         // NOTE: we start telemetry immediately but do not wait on it. Typically it should complete
         // before the tests do. If not we may miss the event, we are OK with that.
-        telemetry(
-          'test-run',
-          {
-            runner: 'vitest',
-            watch: context.vitest.config.watch,
-            coverage: !!context.vitest.config.coverage?.enabled,
-          },
-          { configDir: finalOptions.configDir }
+        const { watch, coverage } = context.vitest.config;
+        Promise.resolve(observation).then((projectObservation) =>
+          telemetry(
+            'test-run',
+            {
+              runner: 'vitest',
+              watch,
+              coverage: !!coverage?.enabled,
+              projectObservation,
+            },
+            { configDir: finalOptions.configDir }
+          )
         );
       }
     },

@@ -7,6 +7,7 @@ import invariant from 'tiny-invariant';
 import { sendTelemetryError } from '../withTelemetry';
 import type { StoryIndexGenerator } from './StoryIndexGenerator';
 import { useStorybookMetadata } from './metadata';
+import { getProjectObservation } from './observe-project';
 import { summarizeIndex } from './summarizeIndex';
 import { versionStatus } from './versionStatus';
 
@@ -40,6 +41,7 @@ export async function doTelemetry(
       );
       const payload = {
         precedingUpgrade: await getPrecedingUpgrade(),
+        projectObservation: await getProjectObservation(options.configDir),
       };
       if (indexAndStats) {
         Object.assign(payload, {

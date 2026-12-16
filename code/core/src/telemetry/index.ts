@@ -18,6 +18,8 @@ export { getPrecedingUpgrade } from './event-cache';
 
 export { addToGlobalContext } from './telemetry';
 
+export { detectRunEnvironment, type RunEnvironment } from './run-environment';
+
 /** Is this story part of the CLI generated examples, including user-created stories in those files */
 export const isExampleStoryId = (storyId: string) =>
   storyId.startsWith('example-button--') ||

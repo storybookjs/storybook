@@ -95,9 +95,19 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     }
     const program = this.getProgram();
     const missing = candidates.filter((fileName) => !program.getSourceFile(fileName));
-    if (missing.length > 0) {
-      this.extraRoots.push(...missing);
-      this.stale = true;
+    if (missing.length === 0) {
+      return;
+    }
+    this.extraRoots.push(...missing);
+    this.stale = true;
+    if (missing.length > 1) {
+      // The files of a batch. One that does not compile would fail the program for them all, so
+      // they then join at their own extraction, where it fails only its own.
+      try {
+        this.getProgram();
+      } catch {
+        this.extraRoots = this.extraRoots.filter((root) => !missing.includes(root));
+      }
     }
   }
 

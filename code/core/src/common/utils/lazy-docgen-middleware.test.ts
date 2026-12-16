@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   DocgenPayload,
+  DocgenProvider,
   DocgenProviderInput,
 } from '../../shared/open-service/services/docgen/types.ts';
 import { type ExportReader, exportIndexOf } from './follow-export.ts';
@@ -166,6 +167,68 @@ describe('createLazyDocgenMiddleware', () => {
         });
       }
     );
+  });
+
+  describe('extract', () => {
+    const entry = {
+      id: 'button--primary',
+      name: 'Primary',
+      title: 'Button',
+      type: 'story',
+      subtype: 'story',
+      importPath: './Button.stories.ts',
+    } as const;
+    const request = (provider: DocgenProvider, title: string) =>
+      provider({ entry: { ...entry, title } });
+
+    it('answers a request without waiting for a slower one that arrived with it', async () => {
+      let finishSlow = () => {};
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extract: async (_manager, input) => {
+          if (input.entry.title === 'Slow') {
+            await new Promise<void>((resolve) => (finishSlow = resolve));
+          }
+          return { ...OURS, name: input.entry.title };
+        },
+      })(async () => undefined);
+
+      const slow = request(provider, 'Slow');
+      await expect(request(provider, 'Fast')).resolves.toMatchObject({ name: 'Fast' });
+
+      finishSlow();
+      await expect(slow).resolves.toMatchObject({ name: 'Slow' });
+    });
+
+    it('prepares the requests that arrive together once, before it extracts any', async () => {
+      const steps: string[] = [];
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        beforeBatch: async (_manager, inputs) => {
+          steps.push(`before ${inputs.map((input) => input.entry.title).join(' and ')}`);
+        },
+        extract: async (_manager, input) => {
+          steps.push(`extract ${input.entry.title}`);
+          return OURS;
+        },
+      })(async () => undefined);
+
+      await Promise.all(['Button', 'Card'].map((title) => request(provider, title)));
+
+      expect(steps).toEqual(['before Button and Card', 'extract Button', 'extract Card']);
+    });
+
+    it('extracts the requests when preparing them fails', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        beforeBatch: () => {
+          throw new Error('TypeScript dropped the program');
+        },
+        extract: async () => OURS,
+      })(async () => undefined);
+
+      await expect(request(provider, 'Button')).resolves.toEqual(OURS);
+    });
   });
 
   describe('extractBatch', () => {

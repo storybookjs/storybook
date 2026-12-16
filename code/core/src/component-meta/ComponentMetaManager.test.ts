@@ -597,3 +597,86 @@ describe('watchingIsCheap', () => {
     expect(watchingIsCheap(platform, nodeVersion)).toBe(cheap);
   });
 });
+
+describe('ComponentMetaManager.ensureFiles', () => {
+  let root: string;
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // A tsconfig that includes `src`, and files in `outside` that no tsconfig includes.
+  const setup = () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-batch-'));
+    const file = (path: string) => {
+      const filePath = join(root, path);
+      mkdirSync(join(filePath, '..'), { recursive: true });
+      writeFileSync(filePath, '');
+      return normalize(filePath);
+    };
+    writeFileSync(join(root, 'tsconfig.json'), '{}');
+    const [button, card, icon, badge] = [
+      file('src/Button.ts'),
+      file('src/Card.ts'),
+      file('outside/Icon.ts'),
+      file('outside/Badge.ts'),
+    ];
+    const project = (fileNames: string[]) => ({
+      ...createProject(fileNames[0]),
+      getCommandLine: () => ({ fileNames }),
+    });
+    const configured = project([button, card]);
+    const inferred = project([]);
+    const manager = new ComponentMetaManager<ReturnType<typeof project>>(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => configured.getCommandLine(),
+        createConfiguredProject: () => configured,
+        createInferredProject: () => inferred,
+      }
+    );
+    return { manager, configured, inferred, button, card, icon, badge };
+  };
+
+  it('gives a project the files of a batch together, when the project is next asked for', () => {
+    const { manager, configured, button, card, icon } = setup();
+
+    manager.ensureFiles([button, card, icon]);
+    expect(configured.ensureFiles).not.toHaveBeenCalled();
+
+    expect(manager.getProjectForFile(card)).toBe(configured);
+    manager.getProjectForFile(button);
+    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
+  });
+
+  it('gives the inferred project the files that no tsconfig includes, before the file that asks', () => {
+    const { manager, inferred, button, icon, badge } = setup();
+
+    manager.ensureFiles([button, icon, badge]);
+    expect(inferred.ensureFiles).not.toHaveBeenCalled();
+
+    expect(manager.getProjectForFile(badge)).toBe(inferred);
+    expect(inferred.ensureFiles.mock.calls).toEqual([[[icon, badge]], [[badge]]]);
+  });
+
+  it('hands out the files of the last batch only', () => {
+    const { manager, configured, button, card } = setup();
+
+    manager.ensureFiles([button]);
+    manager.ensureFiles([card]);
+    manager.getProjectForFile(button);
+
+    expect(configured.ensureFiles.mock.calls).toEqual([[[card]]]);
+  });
+
+  it('still gives a project its file when the files of the batch do not join', () => {
+    const { manager, configured, button, card } = setup();
+    configured.ensureFiles.mockImplementationOnce(() => {
+      throw new Error('TypeScript dropped the program');
+    });
+
+    manager.ensureFiles([button, card]);
+
+    expect(manager.getProjectForFile(button)).toBe(configured);
+  });
+});

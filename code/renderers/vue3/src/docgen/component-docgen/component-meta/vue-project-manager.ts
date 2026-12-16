@@ -136,9 +136,13 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       if (program?.getSourceFile(fileName)) {
         continue;
       }
+      // Stat before read, so that an edit after this is seen as one: the next program may be built
+      // only later, and would take the modification time of then for this text.
+      const mtime = statMtime(fileName);
       const text = tryReadFile(fileName);
       if (text !== undefined) {
         this.checker.updateFile(fileName, text);
+        this.mtimes.set(fileName, mtime);
       }
     }
   }

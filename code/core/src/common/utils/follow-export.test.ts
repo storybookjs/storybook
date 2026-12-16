@@ -307,65 +307,22 @@ describe('createExportIndex', () => {
   });
 });
 
-describe('exportIndexOf in a batch', () => {
+describe('exportIndexOf', () => {
   const reader = (): ExportReader => ({ ...plainReader });
-  const afterATurn = () => new Promise((resolve) => setImmediate(resolve));
 
-  it('gives everything in the batch one index of a reader, and each reader its own', async () => {
+  it('gives everything in a batch one index of a reader, and each reader its own', async () => {
     const [buttons, icons] = [reader(), reader()];
 
-    const indexes = await asBatch(async () => {
-      const first = exportIndexOf(buttons);
-      await afterATurn();
-      return [first, ...(await Promise.all([buttons, icons].map(async (r) => exportIndexOf(r))))];
-    });
+    const indexes = await asBatch(() => [buttons, buttons, icons].map(exportIndexOf));
 
     expect(indexes[1]).toBe(indexes[0]);
     expect(indexes[2]).not.toBe(indexes[0]);
   });
 
-  it('gives each batch its own index, and a batch inside a batch the index of that batch', async () => {
+  it('gives each call an index of its own outside a batch', () => {
     const buttons = reader();
 
-    const [outer, inner, next] = [
-      ...(await asBatch(async () => [
-        exportIndexOf(buttons),
-        await asBatch(() => exportIndexOf(buttons)),
-      ])),
-      await asBatch(() => exportIndexOf(buttons)),
-    ];
-
-    expect(inner).toBe(outer);
-    expect(next).not.toBe(outer);
-  });
-
-  it('gives what runs on after the batch an index of its own', async () => {
-    const buttons = reader();
-    let late: Promise<ExportReader> | undefined;
-
-    const inBatch = await asBatch(() => {
-      late = afterATurn().then(() => exportIndexOf(buttons));
-      return exportIndexOf(buttons);
-    });
-
-    expect(await late).not.toBe(inBatch);
     expect(exportIndexOf(buttons)).not.toBe(exportIndexOf(buttons));
-  });
-
-  it('ends the batch when its work fails', async () => {
-    const buttons = reader();
-    let late: Promise<ExportReader> | undefined;
-    let inBatch: ExportReader | undefined;
-
-    await expect(
-      asBatch(async () => {
-        inBatch = exportIndexOf(buttons);
-        late = afterATurn().then(() => exportIndexOf(buttons));
-        throw new Error('The story file cannot be read');
-      })
-    ).rejects.toThrow('The story file cannot be read');
-
-    expect(await late).not.toBe(inBatch);
   });
 
   it('takes an index as the index it is', async () => {

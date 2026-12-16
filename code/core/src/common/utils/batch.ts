@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import invariant from 'tiny-invariant';
+
 // What the batch that the caller runs in keeps, by the `batchLocal` that keeps it.
 const batches = new AsyncLocalStorage<{ kept: Map<object, Map<object, unknown>> | undefined }>();
 
@@ -50,7 +52,7 @@ export function batchLocal<TKey extends object, TValue>(create: (key: TKey) => T
 
 interface Queued<TInput, TOutput> {
   input: TInput;
-  resolve: (output: TOutput) => void;
+  resolve: (output: TOutput | PromiseLike<TOutput>) => void;
   reject: (reason: unknown) => void;
 }
 
@@ -64,34 +66,30 @@ const startAfterThisEventLoopTurn = (start: () => void) => setImmediate(start);
  * call in it. It therefore runs as a batch of its own, as {@link asBatch} starts one: the stories of
  * a library that are extracted together read the barrels of that library once.
  *
+ * `runBatch` gives one promise per input, in the same order. Each call settles with its own, so one
+ * that takes long does not hold up the others of its batch, and the batch lasts until the last.
+ *
  * With `oneAtATime`, a batch waits for the one before it and takes every call that arrived until
  * then, for work that cannot run twice at once. Without it, a batch that takes long does not hold
  * up the calls after it.
- *
- * `runBatch` settles one result per input, in the same order.
  */
 export function createBatcher<TInput, TOutput>(
-  runBatch: (inputs: TInput[]) => Promise<PromiseSettledResult<TOutput>[]>,
+  runBatch: (inputs: TInput[]) => Promise<TOutput>[] | Promise<Promise<TOutput>[]>,
   { oneAtATime = false }: { oneAtATime?: boolean } = {}
 ) {
   let queue: Queued<TInput, TOutput>[] = [];
   let starting = false;
 
-  const run = async (batch: Queued<TInput, TOutput>[]) => {
-    try {
-      const results = await asNewBatch(() => runBatch(batch.map(({ input }) => input)));
-      batch.forEach(({ resolve, reject }, index) => {
-        const result = results[index];
-        if (result.status === 'fulfilled') {
-          resolve(result.value);
-        } else {
-          reject(result.reason);
-        }
-      });
-    } catch (error) {
-      batch.forEach(({ reject }) => reject(error));
-    }
-  };
+  const run = (batch: Queued<TInput, TOutput>[]) =>
+    asNewBatch(async () => {
+      const outputs = await runBatch(batch.map(({ input }) => input));
+      invariant(
+        outputs.length === batch.length,
+        `A batch of ${batch.length} got ${outputs.length} results.`
+      );
+      batch.forEach(({ resolve }, index) => resolve(outputs[index]));
+      await Promise.allSettled(outputs);
+    }).catch((error) => batch.forEach(({ reject }) => reject(error)));
 
   const runQueuedBatches = async () => {
     while (queue.length > 0) {

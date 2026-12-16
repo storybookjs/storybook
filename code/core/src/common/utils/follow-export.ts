@@ -54,7 +54,7 @@ export function createExportIndex(reader: ExportReader): ExportReader {
   const readModule = reader.readModule ?? parseReferenceModule;
   const modules = new Map<string, ReferenceModule | undefined>();
   const names = new Map<string, ReadonlySet<string> | undefined>();
-  const resolutions = new Map<string, string | Error>();
+  const resolutions = new Map<string, { filePath: string } | { thrown: unknown }>();
   // The modules whose names are being listed. One that forwards to itself through others may
   // export more than is listed so far.
   const listing = new Set<string>();
@@ -89,18 +89,18 @@ export function createExportIndex(reader: ExportReader): ExportReader {
       resolveFileSync: (fromFile, specifier) => {
         const key = `${fromFile}\0${specifier}`;
         let resolution = resolutions.get(key);
-        if (resolution === undefined) {
+        if (!resolution) {
           try {
-            resolution = reader.resolver.resolveFileSync(fromFile, specifier);
-          } catch (error) {
-            resolution = error instanceof Error ? error : new Error(String(error));
+            resolution = { filePath: reader.resolver.resolveFileSync(fromFile, specifier) };
+          } catch (thrown) {
+            resolution = { thrown };
           }
           resolutions.set(key, resolution);
         }
-        if (typeof resolution !== 'string') {
-          throw resolution;
+        if ('thrown' in resolution) {
+          throw resolution.thrown;
         }
-        return resolution;
+        return resolution.filePath;
       },
     },
     readModule: (filePath) => {

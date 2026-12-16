@@ -12,6 +12,7 @@ const { analyzer } = vi.hoisted(() => {
     startWatching = vi.fn();
     recycleIfHeapPressured = vi.fn();
     extractComponentMeta = vi.fn();
+    ensureFiles = vi.fn();
     typescript: unknown;
 
     constructor(typescript: unknown) {
@@ -37,7 +38,10 @@ vi.mock('@storybook/angular-cm', () => ({
   AngularComponentMetaManager: analyzer.FakeAngularComponentMetaManager,
 }));
 // These tests cover the middleware chain, not payload building.
-vi.mock('./build-docgen.ts', () => ({ buildDocgenPayload: vi.fn() }));
+vi.mock('./build-docgen.ts', () => ({
+  buildDocgenPayload: vi.fn(),
+  componentFilesOf: vi.fn((input: { entry: IndexEntry }) => [`/src/${input.entry.title}.ts`]),
+}));
 vi.mock(import('storybook/internal/node-logger'), { spy: true });
 
 beforeEach(() => {
@@ -225,5 +229,17 @@ describe('createDocgenProvider', () => {
         ],
       ]
     `);
+  });
+
+  it('gives the analyzer the component files of the requests that arrive together, once', async () => {
+    vi.mocked(buildDocgenPayload).mockReturnValue(ours);
+    const provider = createDocgenProvider({ propsTable: 'api' })(passthrough);
+
+    await Promise.all(['Button', 'Card'].map((title) => provider({ entry: { ...entry, title } })));
+
+    expect(analyzer.instances[0].ensureFiles.mock.calls).toEqual([
+      [['/src/Button.ts', '/src/Card.ts']],
+    ]);
+    expect(logger.debug).not.toHaveBeenCalled();
   });
 });

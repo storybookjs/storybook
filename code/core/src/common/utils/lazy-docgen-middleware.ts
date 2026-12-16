@@ -80,8 +80,7 @@ export function createLazyDocgenMiddleware<TManager>({
 
   type Batcher = (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
   const extractBasicInBatch: Batcher | undefined =
-    extractBasic &&
-    createBatcher((inputs) => Promise.allSettled(inputs.map(async (input) => extractBasic(input))));
+    extractBasic && createBatcher((inputs) => inputs.map(async (input) => extractBasic(input)));
   let extractInBatch: Batcher | undefined;
 
   const extractFull = async (input: DocgenProviderInput) => {
@@ -96,10 +95,22 @@ export function createLazyDocgenMiddleware<TManager>({
           } catch (error) {
             logger.debug(`Docgen could not prepare a batch of ${inputs.length}: ${error}`);
           }
-          return Promise.allSettled(inputs.map(async (each) => extract(manager, each)));
+          return inputs.map(async (each) => extract(manager, each));
         })
       : // One call extracts a whole batch with the manager, which the next batch must not disturb.
-        createBatcher((inputs) => extractBatch(manager, inputs), { oneAtATime: true });
+        createBatcher(
+          (inputs) => {
+            const results = extractBatch(manager, inputs);
+            return inputs.map(async (_, index) => {
+              const result = (await results)[index];
+              if (result.status === 'rejected') {
+                throw result.reason;
+              }
+              return result.value;
+            });
+          },
+          { oneAtATime: true }
+        );
     return extractInBatch(input);
   };
 

@@ -116,7 +116,10 @@ export const getTsconfigCustomConditions = (configPath: string): string[] => {
       return own.filter((value): value is string => typeof value === 'string');
     }
     let inherited: string[] | undefined;
-    for (const extendsPath of config ? getExtendsPaths(normalizedPath, config) : []) {
+    const extendsPaths = config
+      ? getExtendsPaths(normalizedPath, config, { inPackages: true })
+      : [];
+    for (const extendsPath of extendsPaths) {
       inherited = read(extendsPath, seen) ?? inherited;
     }
     return inherited;
@@ -285,7 +288,16 @@ function resolveOwnershipSpec(
   return mergeOwnershipSpec(ownership, ownOwnershipSpec(config));
 }
 
-function getExtendsPaths(configPath: string, config: TsconfigConfig) {
+function getExtendsPaths(
+  configPath: string,
+  config: TsconfigConfig,
+  /**
+   * Whether to find a config in a package, as in `"extends": "@repo/tsconfig/base.json"`. Only the
+   * options that are read as they are written ask for it. A config in a package writes its paths
+   * and files with `${configDir}`, which is not filled in here.
+   */
+  { inPackages = false }: { inPackages?: boolean } = {}
+) {
   const rawExtends =
     typeof config.extends === 'string'
       ? [config.extends]
@@ -293,19 +305,19 @@ function getExtendsPaths(configPath: string, config: TsconfigConfig) {
         ? config.extends.filter((value): value is string => typeof value === 'string')
         : [];
 
-  return rawExtends.map((extendsPath) => resolveExtendsPath(configPath, extendsPath));
+  return rawExtends.map((extendsPath) => resolveExtendsPath(configPath, extendsPath, inPackages));
 }
 
 // As `tsc` finds a config in a package: by the path in it, by the `tsconfig` field of its
 // `package.json`, or as its `tsconfig.json`.
-const packageConfigResolver = createModuleResolver({
-  extensions: ['.json'],
-  mainFields: ['tsconfig'],
-});
+let packageConfigResolver: ReturnType<typeof createModuleResolver> | undefined;
 
-function resolveExtendsPath(configPath: string, extendsPath: string) {
-  // A config in a package, as in `"extends": "@repo/tsconfig/base.json"`.
-  if (!extendsPath.startsWith('.') && !isAbsolute(extendsPath)) {
+function resolveExtendsPath(configPath: string, extendsPath: string, inPackages: boolean) {
+  if (inPackages && !extendsPath.startsWith('.') && !isAbsolute(extendsPath)) {
+    packageConfigResolver ??= createModuleResolver({
+      extensions: ['.json'],
+      mainFields: ['tsconfig'],
+    });
     for (const specifier of [extendsPath, `${extendsPath}/tsconfig.json`]) {
       try {
         return packageConfigResolver.resolveSync(dirname(configPath), specifier);

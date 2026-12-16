@@ -358,6 +358,23 @@ describe('getTsconfigCustomConditions', () => {
     expect(getTsconfigCustomConditions(join(dir, 'app/tsconfig.json'))).toEqual(['source']);
   });
 
+  it('leaves the files a tsconfig owns as they were when it extends a config in a package', () => {
+    const dir = createTempProject({
+      'node_modules/@repo/tsconfig/base.json': JSON.stringify({
+        compilerOptions: { customConditions: ['source'] },
+        include: ['${configDir}/src'],
+      }),
+      'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }),
+      'tsconfig.app.json': JSON.stringify({ extends: '@repo/tsconfig/base.json' }),
+      'src/Button.tsx': '',
+    });
+
+    expect(findTsconfigPathForFile(dir, join(dir, 'src/Button.tsx'))).toBe(
+      join(dir, 'tsconfig.app.json')
+    );
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.app.json'))).toEqual(['source']);
+  });
+
   it('lets a leaf override the customConditions it extends', () => {
     const dir = createTempProject({
       'tsconfig.base.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),

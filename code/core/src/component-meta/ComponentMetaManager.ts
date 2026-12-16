@@ -54,6 +54,8 @@ export class ComponentMetaManager<
   private configProjects = new Map<string, P>();
   private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
+  // The files that `ensureFiles` has for each project, until the project takes them.
+  private filesOfBatch = new Map<P, string[]>();
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
@@ -135,38 +137,48 @@ export class ComponentMetaManager<
       // Always go through getOrCreateConfiguredProject — never raw map lookup.
       const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
       if (project) {
-        return project;
+        return this.withFilesOfBatch(project);
       }
+    }
+    // The files of a batch join first, so that this file joins with them.
+    if (this.inferredProject) {
+      this.withFilesOfBatch(this.inferredProject);
     }
     return this.getOrCreateInferredProject(fileNames[0]);
   }
 
   /**
    * Gives every project the files of a batch that it will extract, each picked as
-   * {@link getProjectForFile} picks it, before the first is extracted. A project then builds its
-   * program once for them all, where a file that joins at its own extraction builds a new one.
+   * {@link getProjectForFile} picks it. A project takes them when it is next asked for, and then
+   * builds its program once for them all, where a file that joins at its own extraction builds a
+   * new program. A project that the batch never asks for builds none.
    */
   ensureFiles(fileNames: string[]): void {
     const files = [...new Set(fileNames)];
     this.discoverTsConfigsAbove(files);
-    const filesByProject = new Map<P, string[]>();
-    const inferredFiles: string[] = [];
+    this.filesOfBatch = new Map();
     for (const fileName of files) {
       const tsconfig = this.findMatchTSConfig(fileName);
-      const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
-      if (project) {
-        filesByProject.set(project, [...(filesByProject.get(project) ?? []), fileName]);
-      } else {
-        inferredFiles.push(fileName);
+      const project =
+        (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
+        (this.inferredProject ??= this.factory.createInferredProject());
+      this.filesOfBatch.set(project, [...(this.filesOfBatch.get(project) ?? []), fileName]);
+    }
+  }
+
+  // Hands `project` the files that `ensureFiles` has for it.
+  private withFilesOfBatch(project: P): P {
+    const files = this.filesOfBatch.get(project);
+    if (files) {
+      this.filesOfBatch.delete(project);
+      try {
+        project.ensureFiles(files);
+      } catch (error) {
+        // Each file then joins at its own extraction.
+        logger.debug(`[component-meta] Could not add the files of a batch together: ${error}`);
       }
     }
-    if (inferredFiles.length > 0) {
-      this.inferredProject ??= this.factory.createInferredProject();
-      filesByProject.set(this.inferredProject, [...inferredFiles, ...this.previewFiles]);
-    }
-    for (const [project, projectFiles] of filesByProject) {
-      project.ensureFiles(projectFiles);
-    }
+    return project;
   }
 
   /**

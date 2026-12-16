@@ -72,6 +72,8 @@ type PossibleRender<TRenderer extends Renderer> =
   | CsfDocsRender<TRenderer>
   | MdxDocsRender<TRenderer>;
 
+type TeardownOptions = { viewModeChanged?: boolean; keepRenderedDom?: boolean };
+
 function isStoryRender<TRenderer extends Renderer>(
   r: PossibleRender<TRenderer>
 ): r is StoryRender<TRenderer> {
@@ -381,8 +383,9 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }
 
     const lastRender = this.mounted?.render;
-    const storyIdChanged = lastRender?.id !== storyId;
-    const viewModeChanged = lastRender?.type !== entry.type;
+    const lastSelection = this.currentSelection;
+    const storyIdChanged = (lastRender?.id ?? lastSelection?.storyId) !== storyId;
+    const viewModeChanged = (lastRender?.type ?? lastSelection?.viewMode) !== entry.type;
 
     // Show a spinner while we load the next story, but only when actually changing story or
     // view mode. On a same-story re-render (e.g. after an HMR update) the previous content
@@ -424,7 +427,6 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }
 
     const previous = this.currentRender;
-    const lastSelection = this.currentSelection;
     this.currentSelection = selection;
     this.currentRender = render;
 
@@ -469,19 +471,13 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
-    // Wait for the previous render to leave the page. NOTE: this will wait to ensure anything async
-    // is properly aborted, which (in some cases) can lead to the whole screen being refreshed.
-    if (this.mounted) {
-      this.mounted.teardown ??= this.teardownRender(this.mounted.render, {
-        viewModeChanged,
-        // On a same-story re-render, the previous DOM stays mounted until the new render
-        // replaces it in place, so the document never collapses and scroll is preserved.
-        keepRenderedDom: !storyIdChanged && !viewModeChanged,
-      });
-      await this.mounted.teardown;
-      if (this.currentRender !== render) {
-        return;
-      }
+    await this.teardownMountedRender({
+      viewModeChanged,
+      // Keep the DOM in place on same-story updates to preserve the scroll position.
+      keepRenderedDom: !storyIdChanged && !viewModeChanged,
+    });
+    if (this.currentRender !== render) {
+      return;
     }
 
     this.mounted = { render };
@@ -560,26 +556,33 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }
   }
 
-  private async showSelectionError(storyId: StoryId, error: Error) {
-    const { mounted, currentRender } = this;
-    if (mounted) {
-      mounted.teardown ??= this.teardownRender(mounted.render);
-      await mounted.teardown;
-      if (this.currentRender !== currentRender) {
-        return;
-      }
-      this.mounted = undefined;
+  private teardownMountedRender(options?: TeardownOptions) {
+    const { mounted } = this;
+    if (!mounted) {
+      return;
     }
+
+    // A failed cleanup must not leave every following selection awaiting a rejected promise.
+    mounted.teardown ??= this.teardownRender(mounted.render, options).catch((err) => {
+      logger.error(err);
+    });
+    return mounted.teardown;
+  }
+
+  private async showSelectionError(storyId: StoryId, error: Error) {
+    const { currentRender } = this;
+    await this.teardownMountedRender();
+    if (this.currentRender !== currentRender) {
+      return;
+    }
+    this.mounted = undefined;
     this.currentRender = undefined;
     this.renderStoryLoadingException(storyId, error);
   }
 
   async teardownRender(
     render: PossibleRender<TRenderer>,
-    {
-      viewModeChanged = false,
-      keepRenderedDom = false,
-    }: { viewModeChanged?: boolean; keepRenderedDom?: boolean } = {}
+    { viewModeChanged = false, keepRenderedDom = false }: TeardownOptions = {}
   ) {
     this.storyRenders = this.storyRenders.filter((r) => r !== render);
     await render?.teardown?.({ viewModeChanged, keepRenderedDom });

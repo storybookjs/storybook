@@ -1800,6 +1800,26 @@ describe('PreviewWeb', () => {
   });
 
   describe('concurrent renderSelection calls', () => {
+    it('reports a failed unmount and lets subsequent selections render', async () => {
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      const error = new Error('unmount failed');
+      teardownrenderToCanvas.mockImplementationOnce(async () => {
+        throw error;
+      });
+
+      mockChannel.emit.mockClear();
+      await preview.onSetCurrentStory({ storyId: 'component-one--b' });
+      await waitForRender();
+      expect(logger.error).toHaveBeenCalledWith(error);
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-one--b');
+
+      mockChannel.emit.mockClear();
+      await preview.onSetCurrentStory({ storyId: 'component-two--c' });
+      await waitForRender();
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-two--c');
+    });
+
     it.each([
       { storyId: 'component-one--b', viewMode: 'story', event: STORY_PREPARED },
       { storyId: 'component-one--docs', viewMode: 'docs', event: DOCS_PREPARED },
@@ -3244,6 +3264,11 @@ describe('PreviewWeb', () => {
 
         expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
         expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
+        expect(mockChannel.emit).not.toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
+        expect(preview.view.prepareForStory).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id: 'component-one--b' }),
+          { scrollReset: false }
+        );
       });
     });
 

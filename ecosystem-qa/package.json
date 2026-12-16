@@ -1,6 +1,6 @@
 {
   "name": "ecosystem-qa",
-  "version": "11.0.6",
+  "version": "11.0.7",
   "private": true,
   "type": "module",
   "scripts": {

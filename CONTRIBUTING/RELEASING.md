@@ -137,9 +137,9 @@ Until a release brings pnpm to `main`, `main` still uses Yarn while `next` uses 
 1. Run the `git cherry-pick -m1 -x <merge-commit>` command that the release pull request lists.
 2. Drop the pnpm files from the pick with `git rm pnpm-lock.yaml`, and `git rm pnpm-workspace.yaml` if the conflict lists it too.
 3. If the pull request added or changed an entry in `overrides` in `pnpm-workspace.yaml`, add it to `resolutions` in the root `package.json`. Yarn writes `parent>child` as `parent/child` and `pkg@range` as `pkg@npm:range`.
-4. Run `yarn install` from the repository root to update `yarn.lock`, stage `yarn.lock` and the root `package.json`, and run `git cherry-pick --continue`.
+4. Run `yarn install --mode=update-lockfile` from the repository root to update `yarn.lock`, stage `yarn.lock` and the root `package.json`, and run `git cherry-pick --continue`. That mode leaves `node_modules` alone, so the checkout still works with pnpm when you switch back to `next`. To build or test the pick, use a separate worktree (`git worktree add ../storybook-main <branch>`) instead of switching your `next` checkout.
 
-Keep pull requests that change the repository's tooling (`scripts/`, `.github/` or CI config) at "**patch:no**" until `main` uses pnpm. They rely on pnpm, so picking them breaks CI on `main`.
+Keep pull requests at "**patch:no**" until `main` uses pnpm if their tooling changes rely on pnpm, for example pnpm commands in `scripts/`, `.github/` or CI config, or changes to `pnpm-workspace.yaml`. Picking them breaks CI on `main`. A fix whose changes under `scripts/` or `.github/` also work with Yarn can still be picked; `main`'s CI checks it.
 
 Similar to the non-patch release flow, the preparation workflow for patches will create a new branch from `main` called `version-patch-from-<CURRENT-STABLE-VERSION>`, and open a pull request that targets `latest-release`. When the pull request is merged by the Releaser, the [publish workflow](#publishing) will eventually merge `latest-release` into `main`.
 

@@ -8,7 +8,7 @@ alwaysApply: false
 
 These notes apply only when running inside a Cursor Cloud agent VM. For architecture, commands, testing, lint, and formatting, follow `AGENTS.md`.
 
-The cloud VM boots from a snapshot with dependencies already installed; the startup update script only installs (`bash .github/actions/setup-node-and-install/package-managers/install.sh pnpm && pnpm install`).
+The cloud VM boots from a snapshot with dependencies already installed; the startup update script only installs. It runs on every branch, including branches from before the switch to pnpm, so it picks the package manager from the lockfile: `if [ -f pnpm-lock.yaml ]; then bash .github/actions/setup-node-and-install/package-managers/install.sh pnpm && pnpm install; else yarn install; fi`.
 
 - **Node is fixed in the VM snapshot, not in this repo.** `/exec-daemon/node` (Node 22.14) is injected ahead of nvm in `PATH`, and `nvm use` does not override it. That breaks anything running a `.ts` file directly through `node` (`pnpm task check`, `pnpm exec nx run-many -t check`). The snapshot's `~/.bashrc` already prepends the nvm-managed Node (`.nvmrc` / `22.22.3`), so normally you do nothing. Because that fix lives in the VM image rather than in git, it is not reproducible from this repo alone — if `node --version` reports below 22.18, the snapshot was rebuilt without it and you should restore it:
   ```bash

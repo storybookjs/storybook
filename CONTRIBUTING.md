@@ -177,7 +177,8 @@ To check which pnpm you run, run `pnpm --version` outside the repository. If it 
 # Navigate to the root directory of the Storybook repository 
 cd path/to/your/storybook/fork 
 
-# Install pnpm (once per Node.js installation)
+# Install pnpm once per Node.js installation. Skip this if `pnpm --version`,
+# run outside the repository, already prints 10 or later, for example through Corepack.
 npm install --global pnpm@latest-10
 # Install the required dependencies
 pnpm install
@@ -270,16 +271,28 @@ Publishing to the local registry, for example in a `pnpm task` run with `--no-li
 
 ### My branch or checkout is from before the switch to pnpm
 
-Storybook's own tooling moved from Yarn to pnpm. If you installed your checkout with Yarn, delete every `node_modules` folder before your first `pnpm install`, for example with `find . -name node_modules -type d -prune -exec rm -rf {} +` from the repository root. Packages that Yarn hoisted can otherwise stay behind and hide missing dependencies that CI catches. A sandbox in `../storybook-sandboxes` that was created with Yarn pins Yarn in its `package.json`, so the pnpm commands that `pnpm task` runs in it fail with `This project is configured to use yarn`. Delete the sandbox folder and create it again with `pnpm task --task dev --template <your template> --start-from=auto`.
+Storybook's own tooling moved from Yarn to pnpm. If you installed your checkout with Yarn, delete every `node_modules` folder before your first `pnpm install`, for example with `find . -name node_modules -type d -prune -exec rm -rf {} +` from the repository root. Packages that Yarn hoisted would otherwise stay behind and hide missing dependencies that CI catches, so `pnpm install` stops with `node_modules was installed by Yarn` until you do. A sandbox in `../storybook-sandboxes` that was created with Yarn pins Yarn in its `package.json`, so the pnpm commands that `pnpm task` runs in it fail with `This project is configured to use yarn`. Delete the sandbox folder and create it again with `pnpm task --task dev --template <your template> --start-from=auto`.
 
-When you merge `next` into a branch from before the switch:
+Don't run Yarn in the repository. Corepack's Yarn and Yarn 1 refuse to, but a Yarn 2 or later binary from outside Corepack, such as one from Volta or mise, ignores the `packageManager` pin, installs Plug'n'Play and edits `code/renderers/react/package.json`. If that happened, run `git checkout -- code/renderers/react/package.json`, delete `.pnp.cjs`, `.pnp.loader.mjs`, `yarn.lock` and `.yarn/`, then run `pnpm install`.
 
-- If Git reports a conflict on `yarn.lock`, delete the file with `git rm yarn.lock`. Also delete any leftover `.yarn/` folder and `.yarnrc.yml`.
-- Move any entries you added to `resolutions` in the root `package.json` to `overrides` in `pnpm-workspace.yaml`. pnpm selectors use `parent>child` instead of `parent/child` and `pkg@range` instead of `pkg@npm:range` (see [RESOLUTIONS.md](./RESOLUTIONS.md)).
-- Recreate any patch you added under `.yarn/patches` with `pnpm patch <pkg>@<version>` and `pnpm patch-commit <dir>`, which adds it to `patches/` and `patchedDependencies`.
-- Run `pnpm install` from the root and commit the updated `pnpm-lock.yaml`. CI installs with `--frozen-lockfile`, so it fails when the lockfile does not match the `package.json` files. If the dedupe check fails, run `pnpm dedupe` and commit the result.
+When you merge `next` into a branch from before the switch, resolve the conflicts first, then install, dedupe and commit the merge. The pre-commit hook runs through pnpm, so committing fails until `pnpm install` has run.
+
+- If Git reports a conflict on a `yarn.lock`, at the root or in `agent-eval/`, `ecosystem-qa/`, `scripts/eval/` or a `test-storybooks/` project, delete it with `git rm <path>`. Also delete any leftover `.yarn/` folder.
+- If `.yarnrc.yml` conflicts, run `git rm .yarnrc.yml`. Move the entries your branch added under `npmPreapprovedPackages` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, in the same `name` or `name@version` form.
+- Move the entries you added or changed in `resolutions` in the root `package.json` to `overrides` in `pnpm-workspace.yaml`. pnpm selectors use `parent>child` instead of `parent/child` and `pkg@range` instead of `pkg@npm:range` (see [RESOLUTIONS.md](./RESOLUTIONS.md)).
+- If you added a `dependenciesMeta` entry to `code/package.json`, list the package in `pnpm-workspace.yaml` instead: in `ignoredBuiltDependencies` for `built: false`, or in `onlyBuiltDependencies` if its install script has to run.
+- A patch under `.yarn/patches` belongs in `patches/`, where Git usually moves it for you. Replace its `patch:` specifier in `package.json` with the plain version range and register the patch under `patchedDependencies` in `pnpm-workspace.yaml`, keyed by `<package>@<version>`, or recreate it with `pnpm patch <pkg>@<version>` and `pnpm patch-commit <dir>`. pnpm installs a leftover `patch:` specifier without an error, as a link to a folder that does not exist.
+- Changes to `scripts/utils/yarn.ts`, which is gone, belong in `scripts/utils/pnpm.ts`.
+- Run `pnpm install`, then `pnpm dedupe`, from the root, and commit the merge together with `pnpm-lock.yaml`. CI installs with `--frozen-lockfile` and runs `pnpm dedupe --check` on pull requests that change the lockfile, and a plain `pnpm install` after a merge usually fails that check.
+- `agent-eval/`, `ecosystem-qa/` and `scripts/eval/` are pnpm projects of their own, which the root install does not update. If your branch changed one of their `package.json` files, run `pnpm install` and `pnpm dedupe` in that folder as well and commit its `pnpm-lock.yaml`, which CI installs with `--frozen-lockfile`.
 
 If `pnpm-lock.yaml` itself has a merge conflict, run `pnpm install`, which resolves the conflict markers, then `pnpm dedupe`.
+
+To bisect a regression across the switch, run `git bisect start --first-parent`, so Git only tests commits of `next` and skips the commits of the pnpm branch, and delete every `node_modules` folder when a step crosses the switch.
+
+### `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`
+
+pnpm runs install scripts only for the packages that `onlyBuiltDependencies` in `pnpm-workspace.yaml` lists, and fails when a dependency has an install script that neither `onlyBuiltDependencies` nor `ignoredBuiltDependencies` lists. `pnpm add` fails only after it has written `package.json` and `pnpm-lock.yaml`. Instead of running `pnpm approve-builds`, which the error suggests, add the package to `ignoredBuiltDependencies`, or to `onlyBuiltDependencies` only when its script builds or fetches a native binary that the repository uses, then run `pnpm install` again.
 
 ## Contributing to Storybook 
 

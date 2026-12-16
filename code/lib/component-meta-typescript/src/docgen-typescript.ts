@@ -118,7 +118,7 @@ export interface DocgenTypeScript extends DocgenNodeGuards {
   readonly JsxEmit: Pick<typeof ts.JsxEmit, 'ReactJSX'>;
   readonly ModuleKind: Pick<typeof ts.ModuleKind, 'ESNext'>;
   readonly ModuleResolutionKind: Pick<typeof ts.ModuleResolutionKind, 'Bundler'>;
-  readonly ObjectFlags: Pick<typeof ts.ObjectFlags, 'Reference'>;
+  readonly ObjectFlags: Pick<typeof ts.ObjectFlags, 'Mapped' | 'Reference'>;
   readonly ScriptTarget: Pick<typeof ts.ScriptTarget, 'Latest'>;
   readonly SymbolFlags: Pick<
     typeof ts.SymbolFlags,

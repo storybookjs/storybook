@@ -73,6 +73,10 @@ const withoutOwnSnapshots = (
 const readFixtureFile = (fixtureCase: string, fileName: string): string =>
   readFileSync(join(fixturesDir, fixtureCase, fileName), 'utf8');
 
+// The baselines name svelte's types by their hoisted path, which stays the same across its versions.
+const withHoistedPaths = (text: string) =>
+  text.replaceAll(/node_modules\/\.pnpm\/[^/]+\/node_modules\//g, 'node_modules/');
+
 // The provider's first request builds its program; pay that once, outside the per-case timeout.
 beforeAll(async () => {
   vi.spyOn(process, 'cwd').mockReturnValue(join(fixturesDir, fixtureCases[0]));
@@ -110,7 +114,7 @@ describe('svelte server-side docgen baselines', () => {
     await expect(payload?.description ?? '').toMatchFileSnapshot(
       join(testDir, 'osa-description.snapshot')
     );
-    await expect(payload?.apiDescription ?? '').toMatchFileSnapshot(
+    await expect(withHoistedPaths(payload?.apiDescription ?? '')).toMatchFileSnapshot(
       join(testDir, 'osa-api-description.snapshot')
     );
   });

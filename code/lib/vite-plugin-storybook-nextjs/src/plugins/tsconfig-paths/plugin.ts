@@ -1,3 +1,5 @@
+import { isAbsolute } from 'pathe';
+
 import type { Plugin } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
@@ -13,10 +15,10 @@ export function vitePluginTsconfigPaths(root: string, jsConfigPath?: string): Pl
   return {
     ...plugin,
     resolveId(id, importer, options) {
-      // A "*" mapping can remap an absolute id on every nested this.resolve() call.
-      // Vite's skipSelf only skips one instance. Mark this resolution chain so other
-      // Storybook copies skip it without disabling unrelated project aliases.
-      if (options.custom?.[resolving]) {
+      // Vite's skipSelf only skips the same id and importer. A "*" mapping creates a
+      // new absolute id each time. Stop remapping those paths, but let a redirect
+      // to another alias in the same chain resolve normally.
+      if (options.custom?.[resolving] && isAbsolute(id)) {
         return;
       }
 

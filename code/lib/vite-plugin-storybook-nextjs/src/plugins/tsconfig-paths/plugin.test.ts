@@ -63,6 +63,31 @@ it('keeps Next.js aliases when the project plugin targets a different tsconfig',
   expect(result?.id).toBe(join(root, 'src/Button.ts'));
 });
 
+it.each(['alias', 'plugin'])(
+  'resolves a second Next.js path after redirecting via %s',
+  async (kind) => {
+    const config = join(root, 'tsconfig.json');
+    await writeFile(config, JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } }));
+    const target = join(root, 'src/redirect');
+    const redirect: Plugin = {
+      name: 'redirect',
+      config() {
+        if (kind === 'alias') {
+          return { resolve: { alias: { [target]: '@/Button' } } };
+        }
+      },
+      resolveId(id, importer, options) {
+        if (kind === 'plugin' && id === target) {
+          return this.resolve('@/Button', importer, { ...options });
+        }
+      },
+    };
+
+    const result = await resolve([vitePluginTsconfigPaths(root, config), redirect], '@/redirect');
+    expect(result?.id).toBe(join(root, 'src/Button.ts'));
+  }
+);
+
 it.each(['project', 'storybook'])(
   'stops recursive wildcard mappings with another %s plugin',
   async (kind) => {

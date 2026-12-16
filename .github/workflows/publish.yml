@@ -317,6 +317,7 @@ jobs:
           git add ./CHANGELOG.md
           git commit -m "Update CHANGELOG.md for v$CURRENT_VERSION [skip ci]" --no-verify --allow-empty
           git push origin next
+          git checkout -
 
       - name: Create Sentry release
         continue-on-error: true

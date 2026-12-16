@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, extname, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path';
 
 import * as find from 'empathic/find';
 import picomatch from 'picomatch';
 import stripJsonComments from 'strip-json-comments';
 
+import { createModuleResolver } from './module-resolver.ts';
 import { getProjectRoot } from './paths.ts';
 
 const TSCONFIG_CANDIDATES = ['tsconfig.json', 'tsconfig.base.json', 'tsconfig.app.json'] as const;
@@ -295,7 +296,25 @@ function getExtendsPaths(configPath: string, config: TsconfigConfig) {
   return rawExtends.map((extendsPath) => resolveExtendsPath(configPath, extendsPath));
 }
 
+// As `tsc` finds a config in a package: by the path in it, by the `tsconfig` field of its
+// `package.json`, or as its `tsconfig.json`.
+const packageConfigResolver = createModuleResolver({
+  extensions: ['.json'],
+  mainFields: ['tsconfig'],
+});
+
 function resolveExtendsPath(configPath: string, extendsPath: string) {
+  // A config in a package, as in `"extends": "@repo/tsconfig/base.json"`.
+  if (!extendsPath.startsWith('.') && !isAbsolute(extendsPath)) {
+    for (const specifier of [extendsPath, `${extendsPath}/tsconfig.json`]) {
+      try {
+        return packageConfigResolver.resolveSync(dirname(configPath), specifier);
+      } catch {
+        // The next way to find it, and then the path lookup below.
+      }
+    }
+  }
+
   const resolved = resolve(dirname(configPath), extendsPath);
   if (existsSync(resolved)) {
     return resolved;

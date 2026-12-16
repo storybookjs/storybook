@@ -449,6 +449,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       await render.prepare();
     } catch (err) {
       if (!render.torndown) {
+        this.replacedRender = undefined;
         if (lastRender) {
           await this.teardownRender(lastRender);
         }

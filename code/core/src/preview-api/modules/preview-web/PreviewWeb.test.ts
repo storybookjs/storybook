@@ -3269,6 +3269,30 @@ describe('PreviewWeb', () => {
       });
     });
 
+    describe('if the selected story failed to load', () => {
+      it('renders it on the next update and tears the previous story down only once', async () => {
+        location.search = '?id=component-one--a';
+        const preview = await createAndRenderPreview();
+        mockChannel.emit.mockClear();
+        projectAnnotations.renderToCanvas.mockClear();
+
+        importFn
+          // @ts-expect-error (mock)
+          .mockImplementationOnce(async () => {
+            throw new Error('import failed');
+          });
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+        await waitForEvents([STORY_MISSING]);
+
+        mockChannel.emit.mockClear();
+        preview.onStoriesChanged({ importFn });
+        await waitForRender();
+
+        expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
+        expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('when the current story changes', () => {
       const newComponentOneExports = toMerged(componentOneExports, {
         a: { args: { foo: 'edited' } },

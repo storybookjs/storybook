@@ -22,7 +22,7 @@
     "fmt:write": "oxfmt .",
     "get-sandbox-dir": "pnpm --dir scripts run get-sandbox-dir",
     "i": "pnpm install",
-    "preinstall": "node -e \"const pin = require('./package.json').packageManager.replace(/^pnpm@/, '').split('+')[0]; if (!(process.env.npm_config_user_agent ?? '').startsWith('pnpm/' + pin + ' ')) { console.error('This repository uses pnpm ' + pin + ': install pnpm 10 or later (https://pnpm.io/installation), which switches to that version, then run pnpm install.'); process.exit(1); }\"",
+    "preinstall": "node -e \"if (require('fs').existsSync('node_modules/.yarn-state.yml')) { console.error('node_modules was installed by Yarn: delete every node_modules folder, then run pnpm install again (CONTRIBUTING.md, My branch or checkout is from before the switch to pnpm).'); process.exit(1); } const pin = require('./package.json').packageManager.replace(/^pnpm@/, '').split('+')[0]; if (!(process.env.npm_config_user_agent ?? '').startsWith('pnpm/' + pin + ' ')) { console.error('This repository uses pnpm ' + pin + ': install pnpm 10 or later (https://pnpm.io/installation), which switches to that version, then run pnpm install.'); process.exit(1); }\"",
     "postinstall": "husky",
     "knip": "pnpm --dir code run knip",
     "lint": "pnpm --dir code run lint",

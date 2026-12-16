@@ -205,7 +205,7 @@ describe('probeConfigGit', () => {
 
   // Windows: a hanging fake git would be a `.cmd` shim, and stopping it leaves its child running.
   it.skipIf(process.platform === 'win32')(
-    'reports timeout and stops git after 3 seconds',
+    'reports timeout and stops git when the time is up',
     async () => {
       // A fake git that hangs. `exec` makes it one process, as git is, so killing it ends it.
       const bin = join(root, 'bin');
@@ -216,8 +216,8 @@ describe('probeConfigGit', () => {
       addFile('.storybook/main.ts');
 
       const started = Date.now();
-      expect(await probe()).toEqual({ state: 'timeout' });
-      expect(Date.now() - started).toBeLessThan(5000);
+      expect(await probeConfigGit(join(root, '.storybook'), 1000)).toEqual({ state: 'timeout' });
+      expect(Date.now() - started).toBeLessThan(3000);
     },
     10_000
   );

@@ -78,7 +78,12 @@ export const getConfigId = (configDir: string): string | undefined => {
         args: ['config', '--get', 'remote.origin.url'],
         timeout: 1000,
       });
-    const relativeConfigDir = relative(realpathSync(getProjectRoot()), realpathSync(configDir));
+    // The native realpath returns the case on disk. The JS one keeps the case that was typed, so on
+    // Windows `-c .Storybook` and `-c .storybook` would give two ids.
+    const relativeConfigDir = relative(
+      realpathSync.native(getProjectRoot()),
+      realpathSync.native(configDir)
+    );
     configId = oneWayHash(unhashedProjectId(remoteUrl, relativeConfigDir));
   } catch (_) {
     //

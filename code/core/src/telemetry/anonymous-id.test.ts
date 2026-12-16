@@ -178,8 +178,8 @@ describe('getConfigId', () => {
 
   it('hashes the origin remote with the real path of the config dir from the project root', () => {
     // A symlinked project root, as /var is on macOS.
-    vi.mocked(realpathSync).mockImplementation(((path: string) =>
-      path.replace(/^\/var\//, '/private/var/')) as unknown as typeof realpathSync);
+    vi.spyOn(realpathSync, 'native').mockImplementation(((path: string) =>
+      path.replace(/^\/var\//, '/private/var/')) as unknown as typeof realpathSync.native);
     vi.mocked(getProjectRoot).mockReturnValue('/private/var/repo');
     vi.mocked(executeCommandSync).mockReturnValue(remoteUrl);
 
@@ -192,8 +192,8 @@ describe('getConfigId', () => {
   });
 
   it('gives a Windows project the same id as the same project on macOS or Linux', () => {
-    vi.mocked(realpathSync).mockImplementation(
-      ((path: string) => path) as unknown as typeof realpathSync
+    vi.spyOn(realpathSync, 'native').mockImplementation(
+      ((path: string) => path) as unknown as typeof realpathSync.native
     );
     vi.mocked(getProjectRoot).mockReturnValue('C:\\Users\\dev\\repo');
     vi.mocked(executeCommandSync).mockReturnValue(remoteUrl);
@@ -203,9 +203,23 @@ describe('getConfigId', () => {
     );
   });
 
+  it('gives one id for two spellings of the same config dir', () => {
+    // Stands in for Windows, where the native realpath returns the case on disk.
+    vi.spyOn(realpathSync, 'native').mockImplementation(((path: string) =>
+      path.replace(/\.storybook$/i, '.storybook')) as unknown as typeof realpathSync.native);
+    vi.mocked(getProjectRoot).mockReturnValue('C:\\repo');
+    vi.mocked(executeCommandSync).mockReturnValue(remoteUrl);
+
+    const typedUpper = getConfigId('C:\\repo\\apps\\web\\.Storybook');
+    const typedLower = getConfigId('C:\\repo\\apps\\web\\.storybook');
+
+    expect(typedUpper).toBe(typedLower);
+    expect(typedUpper).toBe(oneWayHash(unhashedProjectId(remoteUrl, 'apps/web/.storybook')));
+  });
+
   it('uses the origin url from .git/config without spawning git', () => {
-    vi.mocked(realpathSync).mockImplementation(
-      ((path: string) => path) as unknown as typeof realpathSync
+    vi.spyOn(realpathSync, 'native').mockImplementation(
+      ((path: string) => path) as unknown as typeof realpathSync.native
     );
     vi.mocked(getProjectRoot).mockReturnValue('/repo');
     vi.mocked(readOriginUrlFromGitConfig).mockReturnValue(remoteUrl);

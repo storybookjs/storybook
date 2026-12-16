@@ -43,6 +43,7 @@ export * from './utils/readTemplate.ts';
 export {
   type ExportOrigin,
   type ExportReader,
+  createExportIndex,
   followBinding,
   followExport,
   resolveFileOrUndefined,

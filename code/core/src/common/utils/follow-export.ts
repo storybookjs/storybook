@@ -24,6 +24,88 @@ export interface ExportReader {
   readModule?: (filePath: string) => ReferenceModule | undefined;
   /** Whether a file owns an export that its JS does not write, as a `.svelte` file owns `default`. */
   ownsExport?: (filePath: string, exportName: string) => boolean;
+  /**
+   * The names the JS of a module exports, through `export *` too, or `undefined` when the module may
+   * export more than can be listed. With it, `followExport` skips the modules an `export *` forwards
+   * that do not export the name. See {@link createExportIndex}.
+   */
+  exportNames?: (filePath: string) => ReadonlySet<string> | undefined;
+}
+
+/**
+ * A reader that reads each module once and remembers the names each exports. Following an export
+ * through a barrel then goes straight to the module that exports it, where `reader` alone reads
+ * every module the barrel forwards before that one, again for every export followed.
+ *
+ * It never reads a file a second time, so it is for work that sees the files as they are at one
+ * moment, such as the stories extracted in one batch.
+ *
+ * It lists the names that the JS of a module writes. A name that a file owns without writing it
+ * (`ownsExport`) is found in that file and in a module that forwards the file itself, but not
+ * through a second `export *` above that. The files that own a name today own `default`, which
+ * `export *` never forwards.
+ */
+export function createExportIndex(reader: ExportReader): ExportReader {
+  const readModule = reader.readModule ?? parseReferenceModule;
+  const modules = new Map<string, ReferenceModule | undefined>();
+  const names = new Map<string, ReadonlySet<string> | undefined>();
+  // The modules whose names are being listed. One that forwards to itself through others may
+  // export more than is listed so far.
+  const listing = new Set<string>();
+  const index: ExportReader = {
+    ...reader,
+    readModule: (filePath) => {
+      if (!modules.has(filePath)) {
+        modules.set(filePath, readModule(filePath));
+      }
+      return modules.get(filePath);
+    },
+    exportNames: (filePath) => {
+      if (listing.has(filePath)) {
+        return undefined;
+      }
+      if (!names.has(filePath)) {
+        listing.add(filePath);
+        try {
+          names.set(filePath, listExportNames(index, filePath));
+        } finally {
+          listing.delete(filePath);
+        }
+      }
+      return names.get(filePath);
+    },
+  };
+  return index;
+}
+
+// The names the module at `filePath` exports, type-only ones too. `undefined` when the module, or
+// one it forwards with `export *`, cannot be read, so it may export any name.
+function listExportNames(reader: ExportReader, filePath: string): ReadonlySet<string> | undefined {
+  const body = (reader.readModule ?? parseReferenceModule)(filePath)?.editor.program.body;
+  // A module with no ES export syntax, such as CommonJS, may still export a name.
+  if (!body?.some((statement) => statement.type.startsWith('Export'))) {
+    return undefined;
+  }
+  const names = new Set<string>();
+  for (const statement of body) {
+    if (statement.type === 'ExportDefaultDeclaration') {
+      names.add('default');
+    } else if (statement.type === 'ExportNamedDeclaration') {
+      statement.specifiers.forEach((specifier) => names.add(moduleExportName(specifier.exported)));
+      declaredNames(statement.declaration).forEach((name) => names.add(name));
+    } else if (statement.type === 'ExportAllDeclaration' && statement.exported) {
+      names.add(moduleExportName(statement.exported));
+    } else if (statement.type === 'ExportAllDeclaration') {
+      const target = resolveFileOrUndefined(reader.resolver, filePath, statement.source.value);
+      const forwarded = target && reader.exportNames?.(target);
+      if (!forwarded) {
+        return undefined;
+      }
+      // `export *` forwards every name but `default`.
+      forwarded.forEach((name) => name !== 'default' && names.add(name));
+    }
+  }
+  return names;
 }
 
 /**
@@ -115,7 +197,16 @@ export function followExport(
   }
   let unknown = false;
   for (const specifier of stars) {
-    const found = forward(specifier, exportName);
+    const target = resolveFileOrUndefined(reader.resolver, filePath, specifier);
+    // A module that lists its names without this one is known not to export it.
+    if (
+      target &&
+      !reader.ownsExport?.(target, exportName) &&
+      reader.exportNames?.(target)?.has(exportName) === false
+    ) {
+      continue;
+    }
+    const found = target ? followExport(reader, target, exportName, seen) : undefined;
     if (found === undefined) {
       unknown = true;
     } else if (found.kind !== 'missing') {
@@ -228,18 +319,22 @@ function isAmbientValue(declaration: Node | null | undefined): boolean {
   );
 }
 
-export function declares(declaration: Node, name: string): boolean {
-  if (declaration.type === 'VariableDeclaration') {
-    // A destructuring pattern can bind the name anywhere inside it.
-    return declaration.declarations.some((declarator) =>
-      patternIdentifiers(declarator.id).some((identifier) => identifier.name === name)
+// The names a declaration binds.
+function declaredNames(declaration: Node | null | undefined): string[] {
+  if (declaration?.type === 'VariableDeclaration') {
+    // A destructuring pattern can bind a name anywhere inside it.
+    return declaration.declarations.flatMap((declarator) =>
+      patternIdentifiers(declarator.id).map((identifier) => identifier.name)
     );
   }
   // Functions, classes, enums and TS namespaces name themselves in `id`.
-  return (
-    'id' in declaration && declaration.id?.type === 'Identifier' && declaration.id.name === name
-  );
+  return declaration && 'id' in declaration && declaration.id?.type === 'Identifier'
+    ? [declaration.id.name]
+    : [];
 }
+
+export const declares = (declaration: Node, name: string): boolean =>
+  declaredNames(declaration).includes(name);
 
 // A specifier can write the name as a string, as in `export { a as 'b' }`.
 export function moduleExportName(node: E.ModuleExportName): string {

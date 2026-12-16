@@ -6,18 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { SourceEditor } from '../../csf-tools/estree/editor.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import { jsTsSourceExtensions } from '../../shared/constants/extensions.ts';
-import { type ExportReader, followExport } from './follow-export.ts';
+import { type ExportReader, createExportIndex, followExport } from './follow-export.ts';
 import { createModuleResolver } from './module-resolver.ts';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__testfixtures__');
 const BARREL = join(FIXTURES, 'barrel');
 const BUTTON = join(FIXTURES, 'button.component.ts');
 
-const reader: ExportReader = {
+const plainReader: ExportReader = {
   resolver: createModuleResolver({ extensions: [...jsTsSourceExtensions] }),
 };
 
-describe('followExport', () => {
+describe.each([
+  ['a reader', plainReader],
+  ['an export index', createExportIndex(plainReader)],
+])('followExport with %s', (_, reader) => {
   it('follows a re-export to the declaration it comes from', () => {
     expect(followExport(reader, join(BARREL, 'ui', 'index.ts'), 'Button')).toEqual({
       kind: 'declaration',
@@ -127,5 +130,110 @@ describe('followExport', () => {
     expect(followExport(kitReader, filePath, 'Button')).toEqual(declaration('Button'));
     expect(followExport(kitReader, filePath, 'Link')).toEqual(declaration('Link'));
     expect(followExport(kitReader, filePath, 'kit')).toEqual({ kind: 'missing' });
+  });
+});
+
+describe('createExportIndex', () => {
+  // A library in memory: `index.ts` forwards every module in `modules` with `export *`.
+  const library = (modules: Record<string, string>) => {
+    const sources: Record<string, string> = {
+      index: Object.keys(modules)
+        .map((name) => `export * from './${name}';`)
+        .join('\n'),
+      ...modules,
+    };
+    const file = (name: string) => join(FIXTURES, 'library', `${name}.ts`);
+    const read: string[] = [];
+    const reader: ExportReader = {
+      resolver: {
+        resolveFileSync: (fromFile, specifier) => {
+          if (specifier === './missing') {
+            throw new Error(`Cannot find ${specifier}`);
+          }
+          return join(dirname(fromFile), `${specifier}.ts`);
+        },
+        resolveSync: (fromDirectory, specifier) => join(fromDirectory, `${specifier}.ts`),
+      },
+      readModule: (filePath) => {
+        read.push(filePath);
+        const name = Object.keys(sources).find((candidate) => file(candidate) === filePath);
+        return name === undefined
+          ? undefined
+          : { filePath, editor: new SourceEditor(sources[name], filePath) };
+      },
+    };
+    return { reader, file, read };
+  };
+  const declaration = (filePath: string, name: string) => ({
+    kind: 'declaration',
+    filePath,
+    exportName: name,
+    localName: name,
+  });
+
+  it('reads each module once for all the exports followed through a barrel', () => {
+    const { reader, file, read } = library({
+      button: 'export const Button = 1;',
+      card: 'export function Card() {}',
+      input: 'export class Input {}',
+    });
+    const index = createExportIndex(reader);
+
+    expect(followExport(index, file('index'), 'Input')).toEqual(
+      declaration(file('input'), 'Input')
+    );
+    expect(followExport(index, file('index'), 'Card')).toEqual(declaration(file('card'), 'Card'));
+    expect(followExport(index, file('index'), 'Nope')).toEqual({ kind: 'missing' });
+
+    expect(read.toSorted()).toEqual(['button', 'card', 'index', 'input'].map(file));
+  });
+
+  it('follows a name only into the modules that export it', () => {
+    const { reader, file } = library({
+      button: 'export const Button = 1;',
+      card: 'export const Card = 1;',
+      input: 'export const Input = 1;',
+    });
+    const index = createExportIndex(reader);
+    const followed: string[] = [];
+    const readModule = (filePath: string) => {
+      followed.push(filePath);
+      return index.readModule?.(filePath);
+    };
+
+    followExport({ ...index, readModule }, file('index'), 'Input');
+
+    expect(followed).toEqual([file('index'), file('input')]);
+  });
+
+  it.each([
+    ['a nested barrel', { parts: "export * from './button';", button: 'export const Button = 1;' }],
+    ['a renamed export', { button: 'const Impl = 1; export { Impl as Button };' }],
+    ['a destructured export', { button: 'export const { Button } = {};' }],
+    ['a default export', { button: 'export default 1;' }],
+    ['a namespace export', { parts: "export * as Button from './button';", button: '' }],
+    ['a module it cannot read', { parts: "export * from './unreadable';" }],
+    ['a specifier that does not resolve', { parts: "export * from './missing';" }],
+    [
+      'a type-only `export *`',
+      { parts: "export type * from './button';", button: 'export const Button = 1;' },
+    ],
+    ['a type-only export', { button: 'const Impl = 1; export type { Impl as Button };' }],
+    ['a string name', { button: "const Impl = 1; export { Impl as 'Button' };" }],
+    ['a module with no export syntax', { legacy: 'exports.Button = 1;' }],
+    ['a barrel that forwards itself', { parts: "export * from './index';" }],
+    [
+      'a module after one that may export any name',
+      { legacy: '', button: 'export const Button = 1;' },
+    ],
+  ])('follows an export through %s as a reader without an index does', (_, modules) => {
+    const { reader, file } = library(modules);
+    const index = createExportIndex(reader);
+
+    for (const name of ['Button', 'default', 'Nope']) {
+      expect(followExport(index, file('index'), name)).toEqual(
+        followExport(reader, file('index'), name)
+      );
+    }
   });
 });

@@ -10,7 +10,11 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
   private warmupTimer?: ReturnType<typeof setTimeout>;
   private entries: StoryRef[] = [];
 
-  extractPropsFromStories(entries: StoryRef[], requestFiles: string[] = []): void {
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles: string[] = [],
+    comparedWithDisk = false
+  ): void {
     if (this.disposed) {
       return;
     }
@@ -19,9 +23,12 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
       entry.component?.path ? [entry.storyPath, entry.component.path] : [entry.storyPath]
     );
     this.ensureFiles(allFiles);
-    this.ensureFresh(allFiles);
-    // Prop types can live in any file reachable through imports, not just the component file.
-    this.refreshImports([...allFiles, ...requestFiles]);
+    if (!comparedWithDisk) {
+      const files = [...new Set([...allFiles, ...requestFiles])];
+      this.ensureFresh(files);
+      // Prop types can live in any file reachable through imports, not just the component file.
+      this.refreshImports(files);
+    }
 
     try {
       extractEntries(

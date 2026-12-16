@@ -121,6 +121,33 @@ describe('createLazyDocgenMiddleware', () => {
       );
     });
 
+    it('answers the basic requests that arrive together in one call, without creating the manager', async () => {
+      const createManager = vi.fn(async () => ({}));
+      const extractBasicBatch = vi.fn(async (inputs: DocgenProviderInput[]) =>
+        inputs.map(({ entry }): DocgenResult =>
+          entry.title === 'Broken'
+            ? { status: 'rejected', reason: new Error('The story file cannot be read') }
+            : { status: 'fulfilled', value: { ...OURS, name: entry.title } }
+        )
+      );
+      const provider = createLazyDocgenMiddleware({
+        createManager,
+        extractBasicBatch,
+        extract: async () => WITH_PROPS,
+      })(async () => DOWNSTREAM);
+      const basic = (title: string) => provider({ entry: { ...entry, title }, detail: 'basic' });
+
+      const results = await Promise.allSettled(['Button', 'Broken', 'Card'].map(basic));
+
+      expect(extractBasicBatch).toHaveBeenCalledOnce();
+      expect(results).toMatchObject([
+        { status: 'fulfilled', value: { ...MERGED, name: 'Button' } },
+        { status: 'rejected', reason: new Error('The story file cannot be read') },
+        { status: 'fulfilled', value: { ...MERGED, name: 'Card' } },
+      ]);
+      expect(createManager).not.toHaveBeenCalled();
+    });
+
     it.each(['basic', 'full'] as const)(
       'lets a middleware above it change a %s payload',
       async (detail) => {

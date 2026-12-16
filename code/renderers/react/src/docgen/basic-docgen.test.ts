@@ -31,6 +31,16 @@ const stories = {
     export default { component: Tooltip };
     export const Default = {};
   `,
+  KitInput: dedent`
+    import { Input } from './kit';
+    export default { component: Input };
+    export const Default = {};
+  `,
+  KitPlain: dedent`
+    import { Plain } from './kit';
+    export default { component: Plain };
+    export const Default = {};
+  `,
   Card: dedent`
     import Card from './Card';
     /** Cards as the dashboard uses them. */
@@ -208,6 +218,7 @@ beforeAll(() => {
       );
     `,
     'barrel.ts': `export { RTooltip as Tooltip } from './Tooltip';`,
+    'kit.ts': `export * from './Button';\nexport * from './Input';\nexport * from './Plain';`,
     'Card.tsx': dedent`
       import React from 'react';
       /** A card that groups related content. */
@@ -359,6 +370,16 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
         "summary": undefined,
       },
       {
+        "description": "A text input.",
+        "name": "Input",
+        "summary": undefined,
+      },
+      {
+        "description": undefined,
+        "name": "Plain",
+        "summary": undefined,
+      },
+      {
         "description": "Cards as the dashboard uses them.",
         "name": "Card",
         "summary": undefined,
@@ -474,6 +495,23 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
     ]
   `);
 });
+
+it.each(['basic', 'full'] as const)(
+  'describes the components requested together at %s detail as it describes each alone',
+  { timeout: 60_000 },
+  async (detail) => {
+    const provider = createDocgenProvider()(async () => undefined);
+    const together = await Promise.all(
+      Object.values(entries).map((entry) => provider({ entry, detail }))
+    );
+    const alone: (DocgenPayload | undefined)[] = [];
+    for (const entry of Object.values(entries)) {
+      alone.push(await createDocgenProvider()(async () => undefined)({ entry, detail }));
+    }
+
+    expect(together).toEqual(alone);
+  }
+);
 
 it('reads the docs again after the component file changes, in a provider that stays up', async () => {
   const files = writeFiles(tempDir, {

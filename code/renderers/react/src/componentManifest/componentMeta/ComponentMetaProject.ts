@@ -30,8 +30,16 @@ import {
 import { extractEntries } from './extract-entries.ts';
 
 export interface ReactComponentMetaProject {
-  /** `requestFiles` are the other files the request reads: the preview. */
-  extractPropsFromStories(entries: StoryRef[], requestFiles?: string[]): void;
+  /**
+   * `requestFiles` are the other files the request reads: the preview, and the files of its batch.
+   * `comparedWithDisk` says an earlier request of the batch compared the files of this one with the
+   * disk, so this one reads the program as it is.
+   */
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles?: string[],
+    comparedWithDisk?: boolean
+  ): void;
 }
 
 export class ComponentMetaProject
@@ -182,17 +190,23 @@ export class ComponentMetaProject
     }
   }
 
-  extractPropsFromStories(entries: StoryRef[], requestFiles: string[] = []): void {
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles: string[] = [],
+    comparedWithDisk = false
+  ): void {
     this.entries = entries;
 
     const allFiles = entries.flatMap((entry) =>
       entry.component?.path ? [entry.storyPath, entry.component.path] : [entry.storyPath]
     );
     this.ensureFiles(allFiles);
-    this.files.ensureFresh(allFiles);
-
-    // Prop types can live in any file reachable through imports, not just the component file.
-    refreshImports(this.docgenTypeScript, this.refreshHost, [...allFiles, ...requestFiles]);
+    if (!comparedWithDisk) {
+      const files = [...new Set([...allFiles, ...requestFiles])];
+      this.files.ensureFresh(files);
+      // Prop types can live in any file reachable through imports, not just the component file.
+      refreshImports(this.docgenTypeScript, this.refreshHost, files);
+    }
     const program = this.service.getProgram();
     if (!program) {
       return;

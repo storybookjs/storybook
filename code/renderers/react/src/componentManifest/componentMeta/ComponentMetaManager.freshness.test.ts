@@ -3,12 +3,14 @@ import * as fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProjectFileTracker } from 'storybook/internal/component-meta';
+import { once } from 'storybook/internal/node-logger';
 
 import { dedent } from 'ts-dedent';
 
 import type { StoryRef } from '../getComponentImports.ts';
-import { ComponentMetaManager } from './ComponentMetaManager.ts';
+import { ComponentMetaManager, projectFilesOf } from './ComponentMetaManager.ts';
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './test-helpers.ts';
+import { NativeProject } from '@storybook/component-meta-typescript';
 import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 const typescript = await loadTestTypeScript();
@@ -18,6 +20,7 @@ describe('freshness without onFilesChanged', () => {
   let manager: ComponentMetaManager;
 
   afterEach(() => {
+    vi.restoreAllMocks();
     manager?.dispose();
     if (tempDir) {
       cleanup(tempDir);
@@ -113,6 +116,200 @@ describe('freshness without onFilesChanged', () => {
       expect(invalidate).toHaveBeenCalledOnce();
     }
   );
+
+  // What compares the files of a project with the disk, for each TypeScript API. The native
+  // project keeps its comparison to itself.
+  type Comparer = { ensureFresh(fileNames: string[]): boolean };
+  describe.each([
+    ['compiler', ProjectFileTracker.prototype as Comparer],
+    ['native', NativeProject.prototype as unknown as Comparer],
+  ] as const)('in a batch, with the %s API', (api, comparer) => {
+    const setup = async (extraFiles: Record<string, string> = {}) => {
+      tempDir = createTempDir();
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON(),
+        ...Object.fromEntries(
+          ['Button', 'Card', 'Icon'].flatMap((name) => [
+            [`${name}.props.ts`, `export interface ${name}Props { label: string }`],
+            [
+              `${name}.tsx`,
+              dedent`
+                import React from 'react';
+                import type { ${name}Props } from './${name}.props';
+                export const ${name} = (_props: ${name}Props) => <div />;
+              `,
+            ],
+            [
+              `${name}.stories.tsx`,
+              `import { ${name} } from './${name}';\nexport default { component: ${name} };`,
+            ],
+          ])
+        ),
+        ...extraFiles,
+      });
+      manager = new ComponentMetaManager(await loadTestTypeScript(api));
+      const ensureFresh = vi.spyOn(comparer, 'ensureFresh');
+      const entry = (name: string, componentFile = `${name}.tsx`): StoryRef => ({
+        storyPath: files[`${name}.stories.tsx`],
+        component: {
+          componentName: name,
+          importName: name,
+          path: files[componentFile],
+          isPackage: false,
+        },
+      });
+      // One story after another with the files of `listed`, as the docgen worker extracts a batch.
+      const extractBatch = (entries: StoryRef[], listed = entries, afterFirst = () => {}) => {
+        const batchFiles = manager.groupFilesByProject(
+          listed.map((listedEntry) => ({
+            projectFiles: projectFilesOf(listedEntry),
+            files: [listedEntry.storyPath, listedEntry.component!.path!],
+          }))
+        );
+        ensureFresh.mockClear();
+        return entries.map((batchEntry, index) => {
+          manager.batchExtract([batchEntry], batchFiles);
+          if (index === 0) {
+            afterFirst();
+          }
+          return {
+            props: Object.keys(batchEntry.component?.reactComponentMeta?.props ?? {}),
+            comparisons: ensureFresh.mock.calls.length,
+          };
+        });
+      };
+      const edit = (file: string, content: string) => {
+        fs.writeFileSync(files[file], content);
+        const later = new Date(Date.now() + 10_000);
+        fs.utimesSync(files[file], later, later);
+      };
+      const addCardProp = () =>
+        edit('Card.props.ts', 'export interface CardProps { label: string; elevated?: boolean }');
+      return { entry, extractBatch, edit, addCardProp, files };
+    };
+
+    it(
+      'compares the files of the batch with the disk once, for every story of the batch',
+      { timeout: 30_000 },
+      async () => {
+        const { entry, extractBatch, addCardProp } = await setup();
+        const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
+        extractBatch(entries());
+
+        addCardProp();
+        const [button, card, icon] = extractBatch(entries());
+
+        expect(card.props).toEqual(['label', 'elevated']);
+        expect(button.comparisons).toBeGreaterThan(0);
+        expect([card.comparisons, icon.comparisons]).toEqual([
+          button.comparisons,
+          button.comparisons,
+        ]);
+      }
+    );
+
+    it(
+      'reads an edit to the component of a later story that is in node_modules',
+      { timeout: 30_000 },
+      async () => {
+        const { entry, extractBatch, edit } = await setup({
+          'node_modules/cards/package.json': '{ "name": "cards", "types": "index.d.ts" }',
+          'node_modules/cards/index.d.ts':
+            'export declare const Card: (props: { label: string }) => null;',
+          'Card.stories.tsx': `import { Card } from 'cards';\nexport default { component: Card };`,
+        });
+        const entries = () => [entry('Button'), entry('Card', 'node_modules/cards/index.d.ts')];
+        extractBatch(entries());
+
+        edit(
+          'node_modules/cards/index.d.ts',
+          'export declare const Card: (props: { label: string; elevated?: boolean }) => null;'
+        );
+        const [, card] = extractBatch(entries());
+
+        expect(card.props).toEqual(['label', 'elevated']);
+      }
+    );
+
+    it(
+      'compares for a later story when the extraction that compares for the batch fails',
+      { timeout: 30_000 },
+      async () => {
+        const { entry, extractBatch, addCardProp, files } = await setup();
+        extractBatch([entry('Card')]);
+        addCardProp();
+        const project = manager.getProjectForFile(files['Card.stories.tsx']);
+        const extract = project.extractPropsFromStories.bind(project);
+        vi.spyOn(project, 'extractPropsFromStories').mockImplementation((entries, ...rest) => {
+          if (entries[0].component?.importName === 'Button') {
+            throw new Error('TypeScript dropped the program');
+          }
+          extract(entries, ...rest);
+        });
+
+        const [, card] = extractBatch([entry('Button'), entry('Card')]);
+
+        expect(card.props).toEqual(['label', 'elevated']);
+      }
+    );
+
+    it('compares for a story that the batch did not list', { timeout: 30_000 }, async () => {
+      const { entry, extractBatch, addCardProp } = await setup();
+      extractBatch([entry('Button'), entry('Card')]);
+
+      addCardProp();
+      const [, card] = extractBatch([entry('Button'), entry('Card')], [entry('Button')]);
+
+      expect(card.props).toEqual(['label', 'elevated']);
+    });
+
+    it(
+      'compares for a later story when the files of the batch did not join the program',
+      { timeout: 30_000 },
+      async () => {
+        const { entry, extractBatch, files } = await setup();
+        const entries = () => [entry('Button'), entry('Card')];
+        extractBatch(entries());
+        const project = manager.getProjectForFile(files['Button.stories.tsx']);
+        const ensureFiles = project.ensureFiles.bind(project);
+        vi.spyOn(project, 'ensureFiles').mockImplementation((given) => {
+          const isBatchCall =
+            given.includes(files['Card.tsx']) && given.includes(files['Button.tsx']);
+          if (isBatchCall) {
+            throw new Error('TypeScript dropped the program');
+          }
+          ensureFiles(given);
+        });
+
+        const [button, card] = extractBatch(entries());
+
+        expect(card.comparisons).toBeGreaterThan(button.comparisons);
+      }
+    );
+
+    it(
+      'compares nothing more after heap pressure replaced the projects, which read the disk anew',
+      { timeout: 30_000 },
+      async () => {
+        const { entry, extractBatch, addCardProp } = await setup();
+        const entries = () => [entry('Button'), entry('Card'), entry('Icon')];
+        extractBatch(entries());
+        vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(process, 'memoryUsage').mockReturnValueOnce({
+          heapUsed: Number.POSITIVE_INFINITY,
+        } as NodeJS.MemoryUsage);
+
+        // The edit comes after the comparison of the batch, and before the new projects read.
+        const [button, card, icon] = extractBatch(entries(), entries(), addCardProp);
+
+        expect(card.props).toEqual(['label', 'elevated']);
+        expect([card.comparisons, icon.comparisons]).toEqual([
+          button.comparisons,
+          button.comparisons,
+        ]);
+      }
+    );
+  });
 
   it('reads a tsconfig as edited since the last request', { timeout: 30_000 }, () => {
     tempDir = createTempDir();

@@ -724,6 +724,45 @@ describe('buildDocgenPayloads', () => {
     ]);
   });
 
+  it(
+    'documents the components that the stories of a batch import through one barrel as it documents each alone',
+    { timeout: 30_000 },
+    async () => {
+      const names = ['Button', 'Card', 'Icon'];
+      const { inputs, context, file } = setup(names);
+      writeFiles(path.dirname(file('ui.ts')), {
+        'ui.ts': names.map((name) => `export * from './${name}';`).join('\n'),
+        ...Object.fromEntries(
+          names.map((name) => [
+            `${name}.stories.tsx`,
+            `import { ${name} } from './ui';\nexport default { component: ${name}, title: '${name}' };\nexport const Primary = {};`,
+          ])
+        ),
+      });
+
+      const together = await buildDocgenPayloads(inputs, context);
+      const alone = [];
+      for (const input of inputs) {
+        alone.push(...(await buildDocgenPayloads([input], context)));
+      }
+
+      expect(together).toMatchObject(
+        names.map((name) => ({ value: { name, argTypes: { label: { name: 'label' } } } }))
+      );
+      expect(together).toEqual(alone);
+    }
+  );
+
+  it('follows the components of a batch with one reader', { timeout: 30_000 }, async () => {
+    const { inputs, context } = setup(['Button', 'Card']);
+
+    await buildDocgenPayloads(inputs, context);
+
+    const readers = vi.mocked(resolveStoryFileComponents).mock.calls.map(([{ reader }]) => reader);
+    expect(readers[0]).toBeDefined();
+    expect(new Set(readers).size).toBe(1);
+  });
+
   it('parses the story file of a single input once', { timeout: 30_000 }, async () => {
     const { inputs, context } = setup(['Button', 'Card']);
 

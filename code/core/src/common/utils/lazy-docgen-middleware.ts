@@ -27,6 +27,11 @@ interface BaseOptions<TManager> {
   extractBasic?: (
     input: DocgenProviderInput
   ) => DocgenPayload | undefined | Promise<DocgenPayload | undefined>;
+  /**
+   * As `extractBasic`, for the requests that arrived close together in one call, so that a listing
+   * reads what its components share once. Settles one result per input, in the same order.
+   */
+  extractBasicBatch?: (inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>;
 }
 
 interface ExtractOption<TManager> {
@@ -53,16 +58,23 @@ export type LazyDocgenMiddlewareOptions<TManager> = BaseOptions<TManager> &
 
 export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
 
-interface Queued {
-  input: DocgenProviderInput;
-  resolve: (payload: DocgenPayload | undefined) => void;
+interface Queued<TInput, TOutput> {
+  input: TInput;
+  resolve: (output: TOutput) => void;
   reject: (reason: unknown) => void;
 }
 
 const startAfterThisEventLoopTurn = (start: () => void) => setImmediate(start);
 
-function createBatcher(extractBatch: (inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>) {
-  let queue: Queued[] = [];
+/**
+ * Collects the calls that arrive close together and runs them as one batch, which starts after the
+ * turn of the event loop in which the first arrived. A batch reads the disk after its last call
+ * arrived, so what it reads once is current for every call in it.
+ */
+export function createBatcher<TInput, TOutput>(
+  extractBatch: (inputs: TInput[]) => Promise<PromiseSettledResult<TOutput>[]>
+) {
+  let queue: Queued<TInput, TOutput>[] = [];
   let running = false;
 
   const runBatchesUntilQueueIsEmpty = async () => {
@@ -86,8 +98,8 @@ function createBatcher(extractBatch: (inputs: DocgenProviderInput[]) => Promise<
     running = false;
   };
 
-  return (input: DocgenProviderInput) =>
-    new Promise<DocgenPayload | undefined>((resolve, reject) => {
+  return (input: TInput) =>
+    new Promise<TOutput>((resolve, reject) => {
       queue.push({ input, resolve, reject });
       if (!running) {
         running = true;
@@ -100,12 +112,14 @@ export function createLazyDocgenMiddleware<TManager>({
   storyFileTest = STORY_FILE_TEST_REGEXP,
   createManager,
   extractBasic,
+  extractBasicBatch,
   extract,
   extractBatch,
 }: LazyDocgenMiddlewareOptions<TManager>): DocgenMiddleware {
   let managerPromise: Promise<TManager | undefined> | undefined;
   const getManager = () => (managerPromise ??= createManager());
-  let batcher: ReturnType<typeof createBatcher> | undefined;
+  let batcher: ((input: DocgenProviderInput) => Promise<DocgenPayload | undefined>) | undefined;
+  const basic = extractBasicBatch ? createBatcher(extractBasicBatch) : extractBasic;
 
   const extractOne = (manager: TManager, input: DocgenProviderInput) => {
     if (extract) {
@@ -128,9 +142,7 @@ export function createLazyDocgenMiddleware<TManager>({
       }
 
       const ours =
-        input.detail === 'basic' && extractBasic
-          ? await extractBasic(input)
-          : await extractFull(input);
+        input.detail === 'basic' && basic ? await basic(input) : await extractFull(input);
       if (!ours) {
         return nextDocgen(input);
       }

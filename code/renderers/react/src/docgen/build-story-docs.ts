@@ -1,6 +1,6 @@
 import type { StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
 
-import { getStoryImportPathFromEntry } from 'storybook/internal/common';
+import { type ExportReader, getStoryImportPathFromEntry } from 'storybook/internal/common';
 import path from 'pathe';
 
 import { buildStoryDocsFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
@@ -11,6 +11,8 @@ export interface BuildStoryDocsContext {
   typescriptOptions?: Partial<TypescriptOptions>;
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
+  /** What the story files of one batch share, from `createStoryReader`. */
+  reader?: ExportReader;
 }
 
 /**
@@ -39,6 +41,7 @@ export async function buildStoryDocsPayload(
       title: input.entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
+      reader: context.reader,
     });
   } catch {
     return undefined;

@@ -15,7 +15,7 @@ import {
 import { getSharedComponentMetaManager } from './componentMetaManagerSingleton.ts';
 import { type ComponentRef, type TypescriptOptions } from './getComponentImports.ts';
 import { invalidateParser } from './reactDocgenTypescript.ts';
-import { resolveStoryFileComponents } from './resolveComponents.ts';
+import { createStoryReader, resolveStoryFileComponents } from './resolveComponents.ts';
 import { invalidateCache } from './utils.ts';
 
 export const manifests: PresetPropertyFn<
@@ -63,6 +63,7 @@ export const manifests: PresetPropertyFn<
   ];
 
   // Step 1: Resolve components for all entries (one CSF file each).
+  const reader = createStoryReader(docgenEngine);
   const resolvedEntries = await Promise.all(
     entriesByUniqueComponent.map(async (entry) => {
       const storyFilePath = getStoryImportPathFromEntry(entry);
@@ -75,6 +76,7 @@ export const manifests: PresetPropertyFn<
         title: entry.title,
         typescriptOptions,
         docgenEngine,
+        reader,
       });
       return { entry, storyFilePath, ...resolved };
     })

@@ -1,7 +1,16 @@
 import { fileURLToPath } from 'node:url';
 
-import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from 'storybook/internal/common';
-import type { StoryDocsProvider, StoryDocsProviderPreset } from 'storybook/internal/types';
+import {
+  STORY_FILE_TEST_REGEXP,
+  createBatcher,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
+import type {
+  StoryDocsPayload,
+  StoryDocsProvider,
+  StoryDocsProviderInput,
+  StoryDocsProviderPreset,
+} from 'storybook/internal/types';
 
 import type { TypescriptOptions } from '../componentManifest/getComponentImports.ts';
 
@@ -28,17 +37,30 @@ export const experimental_storyDocsProvider: StoryDocsProviderPreset = async (
     {}
   ) ?? Promise.resolve({})) as Promise<Partial<TypescriptOptions>>;
 
+  // The story files extracted together import the same barrels, which one reader reads once.
+  const build = createBatcher<StoryDocsProviderInput, StoryDocsPayload | undefined>(
+    async (inputs) => {
+      // Loaded here, as registering the services applies this hook on every `storybook tools` call.
+      const [{ buildStoryDocsPayload }, { createStoryReader }, typescriptOptions] =
+        await Promise.all([
+          import('./build-story-docs.ts'),
+          import('../componentManifest/resolveComponents.ts'),
+          typescriptOptionsPromise,
+        ]);
+      const reader = createStoryReader('react-component-meta');
+      return Promise.allSettled(
+        inputs.map((input) => buildStoryDocsPayload(input, { typescriptOptions, reader }))
+      );
+    }
+  );
+
   const extract: StoryDocsProvider['extract'] = async (input) => {
     const storyImportPath = getStoryImportPathFromEntry(input.entry);
     if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
       return nextStoryDocs.extract(input);
     }
 
-    // Loaded here, as registering the services applies this hook on every `storybook tools` call.
-    const { buildStoryDocsPayload } = await import('./build-story-docs.ts');
-    const ours = await buildStoryDocsPayload(input, {
-      typescriptOptions: await typescriptOptionsPromise,
-    });
+    const ours = await build(input);
     if (!ours) {
       return nextStoryDocs.extract(input);
     }

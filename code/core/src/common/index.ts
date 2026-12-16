@@ -29,6 +29,8 @@ export * from './utils/log-config.ts';
 export * from './utils/module-resolver.ts';
 export * from './utils/normalize-stories.ts';
 export * from './utils/paths.ts';
+export * from './utils/project-record/project-record.ts';
+export * from './utils/project-record/probe-config-git.ts';
 export * from './utils/read-dependency-manifest.ts';
 export * from './utils/readTemplate.ts';
 export * from './utils/resolve-meta-component.ts';

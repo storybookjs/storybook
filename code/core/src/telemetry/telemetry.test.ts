@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { getConfigId } from './anonymous-id.ts';
 import { fetch } from './fetch.ts';
 import { sendTelemetry } from './telemetry.ts';
+
+vi.mock('./anonymous-id.ts', { spy: true });
 
 vi.mock('./fetch');
 vi.mock('./event-cache', () => {
@@ -20,6 +23,7 @@ const fetchMock = vi.mocked(fetch);
 
 beforeEach(() => {
   fetchMock.mockResolvedValue({ status: 200 } as any);
+  vi.mocked(getConfigId).mockImplementation((configDir) => `id of ${configDir}`);
 });
 
 afterEach(() => {
@@ -35,6 +39,17 @@ it('makes a fetch request with name and data', async () => {
     eventType: 'dev',
     payload: { foo: 'bar' },
   });
+});
+
+it('adds the configId of the config dir to the context of an event that has one', async () => {
+  await sendTelemetry({ eventType: 'dev', payload: {} }, { configDir: '/project/.storybook' });
+  await sendTelemetry({ eventType: 'build', payload: {} });
+
+  const [withConfigDir, withoutConfigDir] = fetchMock.mock.calls.map(([, init]) =>
+    JSON.parse((init as RequestInit).body as string)
+  );
+  expect(withConfigDir.context.configId).toBe('id of /project/.storybook');
+  expect(withoutConfigDir.context).not.toHaveProperty('configId');
 });
 
 it('abandons a request that never responds, instead of hanging the process', async () => {

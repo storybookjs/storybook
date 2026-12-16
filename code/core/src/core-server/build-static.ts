@@ -30,6 +30,7 @@ import { getBuilders } from './utils/get-builders.ts';
 import { writeIndexJson } from './utils/index-json.ts';
 import { writeManifests } from './utils/manifests/manifests.ts';
 import { extractStorybookMetadata } from './utils/metadata.ts';
+import { observeProject } from './utils/observe-project.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
 
@@ -46,6 +47,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+
+  // Runs next to the build. The end of the build waits for it, so the file is written before exit.
+  const observation = observeProject(options.configDir);
 
   logger.step(`Cleaning outputDir: ${picocolors.cyan(relative(process.cwd(), options.outputDir))}`);
   if (options.outputDir === '/') {
@@ -120,7 +124,11 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   if (invokedBy) {
     // NOTE: we don't await this event to avoid slowing things down.
     // This could result in telemetry events being lost.
-    telemetry('test-run', { runner: invokedBy, watch: false }, { configDir: options.configDir });
+    telemetry(
+      'test-run',
+      async () => ({ runner: invokedBy, watch: false, projectObservation: await observation }),
+      { configDir: options.configDir }
+    );
   }
 
   const fullOptions: Options = {
@@ -236,6 +244,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
       const storyIndex = await generator?.getIndex();
       const payload: any = {
         precedingUpgrade: await getPrecedingUpgrade(),
+        projectObservation: await observation,
       };
       if (storyIndex) {
         Object.assign(payload, {
@@ -249,6 +258,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
       logger.debug?.(`Build telemetry failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+
+  // The CLI exits right after the build, and no event awaits the observation without telemetry.
+  await observation;
 
   logger.step(`Output directory: ${options.outputDir}`);
 }

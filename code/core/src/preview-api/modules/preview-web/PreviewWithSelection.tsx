@@ -97,6 +97,9 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
   private mountedRender?: PossibleRender<TRenderer>;
 
+  // The render on the page, unless a story that failed to load replaced it.
+  private shownRender?: PossibleRender<TRenderer>;
+
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
   private preloadsDrained: Promise<void> | null = null;
@@ -377,8 +380,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
-    const storyIdChanged = this.currentSelection?.storyId !== storyId;
-    const viewModeChanged = this.currentRender?.type !== entry.type;
+    // Compare against the page, not against a selection that a newer one replaced before it mounted.
+    const { shownRender } = this;
+    const storyIdChanged = (shownRender?.id ?? this.currentSelection?.storyId) !== storyId;
+    const viewModeChanged = (shownRender?.type ?? this.currentRender?.type) !== entry.type;
 
     // Show a spinner while we load the next story, but only when actually changing story or
     // view mode. On a same-story re-render (e.g. after an HMR update) the previous content
@@ -448,6 +453,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       if (isSuperseded()) {
         return;
       }
+      this.shownRender = undefined;
       this.renderStoryLoadingException(storyId, err as Error);
       return;
     }
@@ -481,7 +487,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
         // On a same-story re-render, the previous DOM stays mounted until the new render
         // replaces it in place, so the document never collapses and scroll is preserved.
         keepRenderedDom: !storyIdChanged && !viewModeChanged,
-      });
+      }).catch((error) => logger.error(error));
     }
 
     const { mountedRender } = this;
@@ -556,6 +562,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     }
 
     this.mountedRender = render;
+    this.shownRender = render;
     if (isStoryRender(render)) {
       invariant(!!render.story);
       this.storyRenders.push(render as StoryRender<TRenderer>);
@@ -585,7 +592,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   }
 
   private async teardownBeforeError(render?: PossibleRender<TRenderer>) {
-    if (render) {
+    if (render && render !== this.mountedRender) {
       await this.teardownRender(render);
     }
     if (this.mountedRender) {

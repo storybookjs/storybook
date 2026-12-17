@@ -2298,6 +2298,138 @@ describe('PreviewWeb', () => {
       );
       expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
     });
+
+    it('changes story when an update overtakes a selection that still loads', async () => {
+      const [importGate, openImportGate] = createGate();
+      const [importedGate, openImportedGate] = createGate();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+
+      vi.mocked(importFn).mockImplementationOnce(async (path) => {
+        openImportedGate();
+        await importGate;
+        return importFn(path);
+      });
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      const selectionB = preview.renderSelection();
+      await importedGate;
+      await preview.onStoriesChanged({ importFn });
+      await waitForRender();
+      openImportGate();
+      await selectionB;
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas).toHaveBeenCalledBefore(projectAnnotations.renderToCanvas);
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
+      expect(preview.view.prepareForStory).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'component-one--b' }),
+        { scrollReset: true }
+      );
+    });
+
+    it('changes story when an update arrives while the story on screen tears down', async () => {
+      const [teardownGate, openTeardownGate] = createGate();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      teardownrenderToCanvas.mockImplementationOnce(async () => teardownGate);
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      const selectionB = preview.renderSelection();
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledOnce());
+
+      const updatedImportFn = vi.fn((path: string) => importFn(path));
+      const update = preview.onStoriesChanged({ importFn: updatedImportFn });
+      await vi.waitFor(() => expect(updatedImportFn).toHaveBeenCalled());
+      expect(projectAnnotations.renderToCanvas).not.toHaveBeenCalled();
+
+      openTeardownGate();
+      await Promise.all([selectionB, update]);
+      await waitForRender();
+
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
+      expect(preview.view.prepareForStory).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'component-one--b' }),
+        { scrollReset: true }
+      );
+    });
+
+    it('keeps the story and scroll position when an update retries a story that failed to load', async () => {
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+
+      vi.mocked(importFn).mockImplementationOnce(async () => {
+        throw new Error('import failed');
+      });
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await waitForEvents([STORY_MISSING]);
+
+      mockChannel.emit.mockClear();
+      preview.onStoriesChanged({ importFn });
+      await waitForRender();
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledOnce();
+      expect(teardownrenderToCanvas).toHaveBeenCalledOnce();
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(STORY_CHANGED, 'component-one--b');
+      expect(preview.view.prepareForStory).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'component-one--b' }),
+        { scrollReset: false }
+      );
+    });
+
+    it('mounts the next story and the one after it when unmounting the story on screen fails', async () => {
+      const error = new Error('unmount failed');
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      teardownrenderToCanvas.mockImplementationOnce(async () => {
+        throw error;
+      });
+
+      mockChannel.emit.mockClear();
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      await preview.renderSelection();
+      await waitForRender();
+      expect(logger.error).toHaveBeenCalledWith(error);
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-one--b');
+
+      mockChannel.emit.mockClear();
+      preview.selectionStore.setSelection({ storyId: 'component-two--c', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      await preview.renderSelection();
+      await waitForRender();
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-two--c');
+    });
+
+    it('shows a load error when unmounting the story on screen fails', async () => {
+      const error = new Error('unmount failed');
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      teardownrenderToCanvas.mockImplementationOnce(async () => {
+        throw error;
+      });
+      vi.mocked(importFn).mockImplementationOnce(async () => {
+        throw new Error('import failed');
+      });
+
+      mockChannel.emit.mockClear();
+      preview.selectionStore.setSelection({ storyId: 'component-one--b', viewMode: 'story' });
+      // @ts-expect-error Ignore protected method
+      await preview.renderSelection();
+
+      expect(logger.error).toHaveBeenCalledWith(error);
+      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_MISSING, 'component-one--b');
+    });
   });
 
   describe('onSetCurrentStory', () => {

@@ -1386,6 +1386,61 @@ describe('stories API', () => {
 
   describe('selectStory', () => {
     it.each([
+      ['component-a--docs', '/docs/component-a--docs'],
+      ['component-a', '/docs/component-a--docs'],
+      ['component-a--story-2', '/story/component-a--story-2'],
+    ])('carries globals, filters and addon parameters to %s', async (target, path) => {
+      const moduleArgs = createMockModuleArgs({
+        initialState: {
+          storyId: 'component-a--story-1',
+          customQueryParams: {
+            args: 'label:Edited',
+            globals: 'theme:dark',
+            tags: 'a11y',
+            statuses: 'new',
+            addon: 'enabled',
+          },
+        },
+      });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      await api.setIndex({ v: 5, entries: mockEntries });
+
+      api.selectStory(target);
+
+      expect(moduleArgs.navigate).toHaveBeenCalledWith(
+        `${path}&addon=enabled&globals=theme:dark&statuses=new&tags=a11y`,
+        undefined
+      );
+    });
+
+    it.each([
+      {
+        name: 'keeps args when reselecting the current story',
+        refId: undefined,
+        expected: '/story/a--1&args=label:Edited&globals=theme:dark',
+      },
+      {
+        name: 'scopes args to their Storybook when story IDs match',
+        refId: 'external',
+        expected: '/story/a--1&globals=theme:dark',
+      },
+    ])('$name', async ({ refId, expected }) => {
+      const moduleArgs = createMockModuleArgs({
+        initialState: {
+          storyId: 'a--1',
+          refId,
+          customQueryParams: { args: 'label:Edited', globals: 'theme:dark' },
+        },
+      });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      await api.setIndex({ v: 5, entries: navigationEntries });
+
+      api.selectStory('a--1');
+
+      expect(moduleArgs.navigate).toHaveBeenCalledWith(expected, undefined);
+    });
+
+    it.each([
       {
         name: 'its docs before a nested component',
         filter: () => true,

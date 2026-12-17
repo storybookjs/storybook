@@ -822,4 +822,26 @@ describe('ComponentMetaManager getOwnedFileNames', () => {
     expect(appProject.getCommandLine().getOwnedFileNames?.()).toEqual([appOnlyStory]);
     expect(createConfiguredProject).toHaveBeenCalledTimes(createdBeforeOwnershipCheck);
   });
+
+  it('recomputes cached getOwnedFileNames when a nested tsconfig changes via onConfigChanged', () => {
+    const rootTsconfig = '/repo/tsconfig.json';
+    const nestedTsconfig = '/repo/packages/sub/tsconfig.json';
+    const rootStory = '/repo/src/Root.stories.tsx';
+    const subStory = '/repo/packages/sub/Sub.stories.tsx';
+    const configs: Record<string, { fileNames: string[] }> = {
+      [rootTsconfig]: { fileNames: [rootStory, subStory] },
+      [nestedTsconfig]: { fileNames: [subStory] },
+    };
+
+    const { manager } = createVirtualManager({ configs });
+    const rootProject = manager.getProjectForFile(rootStory);
+    expect(rootProject.getCommandLine().getOwnedFileNames?.()).toEqual([rootStory]);
+
+    // Nested tsconfig now excludes Sub.stories.tsx; onConfigChanged bumps configGeneration so
+    // the parent project's cached owned-file list recomputes instead of staying stale.
+    configs[nestedTsconfig] = { fileNames: [] };
+    manager.onConfigChanged(nestedTsconfig, 'changed');
+
+    expect(rootProject.getCommandLine().getOwnedFileNames?.()).toEqual([rootStory, subStory]);
+  });
 });

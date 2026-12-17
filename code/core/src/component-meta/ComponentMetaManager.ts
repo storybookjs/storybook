@@ -58,6 +58,8 @@ export class ComponentMetaManager<
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
+  /** Bumped on every tsconfig create/edit/delete so cached `getOwnedFileNames` results recompute. */
+  private configGeneration = 0;
 
   // Our own file watching layer
   private watching = false;
@@ -466,9 +468,12 @@ export class ComponentMetaManager<
   }
 
   /**
-   * Filters `commandLine.fileNames` to the files this manager assigns to `tsconfig`, following the
-   * exact discovery, sorting, and project-reference precedence of {@link findMatchTSConfig}
-   * without instantiating TypeScript programs for any other tsconfig.
+   * Best-effort static filter of `commandLine.fileNames` to the files this manager assigns to
+   * `tsconfig` for dev-mode background sweeps, following {@link findMatchTSConfig}'s discovery,
+   * sorting, and project-reference precedence without instantiating TypeScript programs for nested
+   * or sibling tsconfigs (important in monorepos like Chromatic where a broad root tsconfig
+   * overlaps package tsconfigs). Any edge-case mismatch is harmless: omitted stories extract lazily
+   * on click.
    */
   private computeOwnedFileNames(tsconfig: string, commandLine: ProjectCommandLine): string[] {
     const target = slash(tsconfig);
@@ -609,11 +614,17 @@ export class ComponentMetaManager<
         const getCommandLine = () => {
           const commandLine = this.factory.parseCommandLine(tsconfig);
           let ownedFileNames: string[] | undefined;
+          let ownedGeneration = -1;
           return {
             ...commandLine,
             rootFileNames: this.rootsOf(commandLine.fileNames),
-            getOwnedFileNames: () =>
-              (ownedFileNames ??= this.computeOwnedFileNames(tsconfig, commandLine)),
+            getOwnedFileNames: () => {
+              if (!ownedFileNames || ownedGeneration !== this.configGeneration) {
+                ownedGeneration = this.configGeneration;
+                ownedFileNames = this.computeOwnedFileNames(tsconfig, commandLine);
+              }
+              return ownedFileNames;
+            },
           };
         };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
@@ -699,6 +710,7 @@ export class ComponentMetaManager<
     }
     // Clear searchedDirs so findMatchTSConfig re-scans directories.
     // Without this, new tsconfigs in previously-scanned dirs would be invisible.
+    this.configGeneration += 1;
     this.searchedDirs.clear();
     this.referencedTsConfigs.clear();
   }
@@ -957,7 +969,7 @@ export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
     ? matchStories(storyFiles)
     : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
   return (fileName: string): boolean =>
-    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+    isStory(fileName) || (/\.d\.[cm]?ts$/i.test(fileName) && !isInNodeModules(fileName));
 }
 
 function matchStories({ workingDir, patterns }: StoryFilePatterns) {

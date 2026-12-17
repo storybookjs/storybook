@@ -13,6 +13,10 @@ export const fixtureState = {
   mtimeMs: 100,
   tsconfig: '/repo/tsconfig.json',
   projectFiles: ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
+  fileMtimes: {} as Record<string, number>,
+  importsByFile: {} as Record<string, string[]>,
+  description: undefined as string | undefined,
+  onExtract: undefined as ((inputs: readonly DocgenProviderInput[]) => void) | undefined,
 };
 
 export interface FixtureProviderOptions {
@@ -38,6 +42,7 @@ export const createDocgenProvider = (options?: FixtureProviderOptions): DocgenMi
       );
     }
     calls.push(inputs);
+    fixtureState.onExtract?.(inputs);
     if (options?.traced) {
       return Promise.allSettled(
         inputs.map((input) =>
@@ -51,22 +56,31 @@ export const createDocgenProvider = (options?: FixtureProviderOptions): DocgenMi
                 projectTrace = {
                   tsconfig,
                   fileNames: [...fixtureState.projectFiles],
+                  sharedRoots: new Set([tsconfig]),
                   files: new Map(),
                 };
                 trace.batch.projects.set(FIXTURE_PROJECT, projectTrace);
               }
-              projectTrace.files.set(tsconfig, {
-                mtimeMs: fixtureState.mtimeMs,
-                size: 10,
-                imports: [],
-              });
-              projectTrace.files.set(storyPath, {
-                mtimeMs: fixtureState.mtimeMs,
-                size: 20,
-                imports: [],
-              });
+              const recordGraph = (filePath: string, defaultSize: number) => {
+                const queue = [filePath];
+                while (queue.length > 0) {
+                  const current = queue.pop()!;
+                  if (projectTrace!.files.has(current)) {
+                    continue;
+                  }
+                  const imports = fixtureState.importsByFile[current] ?? [];
+                  projectTrace!.files.set(current, {
+                    mtimeMs: fixtureState.fileMtimes[current] ?? fixtureState.mtimeMs,
+                    size: defaultSize,
+                    imports,
+                  });
+                  queue.push(...imports);
+                }
+              };
+              recordGraph(tsconfig, 10);
+              recordGraph(storyPath, 20);
               trace.input.tsconfigs.add(tsconfig);
-              trace.input.rootsByProject.set(FIXTURE_PROJECT, new Set([tsconfig, storyPath]));
+              trace.input.rootsByProject.set(FIXTURE_PROJECT, new Set([storyPath]));
               if (options.uncacheable) {
                 trace.input.uncacheable = true;
               }
@@ -75,6 +89,7 @@ export const createDocgenProvider = (options?: FixtureProviderOptions): DocgenMi
               id: input.entry.id,
               name: input.entry.id,
               path: `./${input.entry.id}.stories.tsx`,
+              ...(fixtureState.description ? { description: fixtureState.description } : {}),
               jsDocTags: {},
             };
           })

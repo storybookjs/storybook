@@ -373,7 +373,10 @@ export const refreshImports = (
     const walk = walkImportClosure(
       typescript,
       program,
-      walkRoots.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      walkRoots.flatMap(
+        (fileName) =>
+          program.getSourceFile(fileName) ?? program.getSourceFile(slash(fileName)) ?? []
+      ),
       comparedForProject,
       host
     );

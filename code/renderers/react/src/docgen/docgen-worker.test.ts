@@ -191,7 +191,10 @@ it(
       `,
       'Card.tsx': dedent`
         import React from 'react';
-        export const Card = ({ title }: { title: string }) => <div>{title}</div>;
+        import type { Size } from './types';
+        export const Card = ({ title, size }: { title: string; size?: Size }) => (
+          <div>{title}{size}</div>
+        );
       `,
       'Card.stories.tsx': dedent`
         import { Card } from './Card';
@@ -223,10 +226,13 @@ it(
       const beforeInputTrace = before.trace.inputs.get(buttonInput);
       expect(beforeInputTrace?.uncacheable).toBe(true);
       expect([...(beforeInputTrace?.tsconfigs ?? [])]).toEqual([tsconfigPath]);
-      const [[, beforeRoots]] = [...(beforeInputTrace?.rootsByProject ?? [])];
-      expect(beforeRoots.has(baseTsconfigPath)).toBe(true);
-      expect(beforeRoots.has(globalDtsPath)).toBe(true);
       const beforeProject = [...before.trace.projects.values()][0];
+      const [[, beforeRoots]] = [...(beforeInputTrace?.rootsByProject ?? [])];
+      // Project-wide tsconfig chain and ambient `.d.ts` files are recorded once on `sharedRoots`,
+      // never duplicated onto every component's per-input roots.
+      expect(beforeProject?.sharedRoots?.has(baseTsconfigPath)).toBe(true);
+      expect(beforeProject?.sharedRoots?.has(globalDtsPath)).toBe(true);
+      expect(beforeRoots.has(globalDtsPath)).toBe(false);
       expect(beforeProject?.getOwnedFileNames?.()).toContain(slash(written['Card.stories.tsx']));
 
       // Once `size.ts` is created, all imports (including `import('./inline-types').Variant`)
@@ -250,6 +256,30 @@ it(
       if (after.value[0].status === 'fulfilled') {
         expect(after.value[0].value?.argTypes?.size?.type).toMatchObject(sizeEnum);
       }
+
+      // Multi-component batch sharing a barrel exercises the `compared` skip on Card while keeping
+      // both components' subgraphs complete in the project snapshot.
+      const cardInput = {
+        entry: {
+          type: 'story',
+          subtype: 'story',
+          id: 'forms-card--primary',
+          name: 'Primary',
+          title: 'Forms/Card',
+          importPath: `./${path.relative(dir, written['Card.stories.tsx'])}`,
+        } as IndexEntry,
+      };
+      const sharedBatch = await runWithDocgenBatchTrace(() => provider([buttonInput, cardInput]));
+      expect(sharedBatch.trace.inputs.get(buttonInput)?.uncacheable).toBe(false);
+      expect(sharedBatch.trace.inputs.get(cardInput)?.uncacheable).toBe(false);
+      const sharedProject = [...sharedBatch.trace.projects.values()][0];
+      expect(sharedProject?.sharedRoots?.has(globalDtsPath)).toBe(true);
+      expect(sharedProject?.files.has(slash(written['Button.stories.tsx']))).toBe(true);
+      expect(sharedProject?.files.has(slash(written['Card.stories.tsx']))).toBe(true);
+      expect(sharedProject?.files.get(slash(written['Card.tsx']))?.imports).toContain(
+        slash(written['types.ts'])
+      );
+      expect(sharedProject?.files.get(slash(written['types.ts']))?.imports).toContain(sizePath);
     } finally {
       cwd.mockRestore();
     }

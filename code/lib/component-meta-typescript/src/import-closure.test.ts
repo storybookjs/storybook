@@ -486,4 +486,25 @@ describe('refreshImports and recordImportTrace edge cases', () => {
       unionMembers(project.readInterfacePropType(paths['src/Button.ts'], 'ButtonProps', 'color'))
     ).toEqual(['"blue"', '"green"', '"red"']);
   });
+
+  it('marks an input uncacheable when a TypeScript entry file is missing from the program', async () => {
+    const { dir, paths } = createTempProject({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, module: 'esnext', moduleResolution: 'bundler' },
+        include: ['src/**/*'],
+      }),
+      'src/Button.ts': 'export interface ButtonProps { label: string }\n',
+    });
+    const project = createCompilerProject(dir, paths['tsconfig.json']);
+    const missingTsEntry = join(dir, 'outside/Ghost.ts');
+    const input = { id: 'button' };
+
+    const { trace } = await runWithDocgenBatchTrace(async () => {
+      await traceDocgenInput(input, () =>
+        project.refresh([paths['src/Button.ts'], missingTsEntry])
+      );
+    });
+
+    expect(trace.inputs.get(input)?.uncacheable).toBe(true);
+  });
 });

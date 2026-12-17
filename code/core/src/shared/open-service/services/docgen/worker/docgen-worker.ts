@@ -8,9 +8,11 @@
  * `extract` it runs that chain for the components of the request, collects per-project append-only
  * dependency snapshots when the entire chain is traced, and posts the results back.
  */
+import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
+import { resolve } from 'pathe';
 
 import {
   type DocgenSnapshotFileNode,
@@ -19,11 +21,13 @@ import {
   runWithDocgenBatchTrace,
 } from '../../../../../common/utils/docgen-trace.ts';
 import { settleList } from '../../../../../common/utils/provider-list.ts';
+import { getStoryImportPathFromEntry } from '../../../../../common/utils/select-component-entry.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenMiddleware,
   DocgenProvider,
   DocgenProviderDescriptor,
+  DocgenProviderInput,
   DocgenResult,
   DocgenWorkerModule,
 } from '../types.ts';
@@ -113,7 +117,18 @@ interface ProjectSnapshotState {
   snapshotId: number;
   /** Signatures of every file already transmitted under `snapshotId`. */
   sentSignatures: Map<string, string>;
+  /** Canonical signature of `sharedRoots` transmitted under `snapshotId`. */
+  sharedRootsSignature: string;
 }
+
+const statDiskSafe = (filePath: string): { mtimeMs: number | undefined; size?: number } => {
+  try {
+    const stats = statSync(filePath, { throwIfNoEntry: false });
+    return stats ? { mtimeMs: stats.mtimeMs, size: stats.size } : { mtimeMs: undefined };
+  } catch {
+    return { mtimeMs: undefined };
+  }
+};
 
 let nextSnapshotId = 1;
 let projectSnapshots = new WeakMap<object, ProjectSnapshotState>();
@@ -198,6 +213,22 @@ async function handleExtract(
   { id, inputs, knownProjects }: DocgenWorkerExtractRequest,
   send: (msg: DocgenWorkerResponse) => void
 ): Promise<void> {
+  // Stamp each input's story file BEFORE the provider runs: renderers like React read CSF story
+  // files straight from disk up front (before TypeScript `refreshImports`), so a mid-batch edit
+  // could otherwise pair old CSF metadata with a new TypeScript stamp.
+  const preStoryStamps = new Map<
+    DocgenProviderInput,
+    { absPath: string; mtimeMs: number | undefined; size?: number }
+  >();
+  for (const input of inputs) {
+    const storyImportPath = getStoryImportPathFromEntry(input.entry);
+    if (storyImportPath) {
+      const absPath = resolve(storyImportPath);
+      const stamp = statDiskSafe(absPath);
+      preStoryStamps.set(input, { absPath, mtimeMs: stamp.mtimeMs, size: stamp.size });
+    }
+  }
+
   let chainCacheable = false;
   const { value: settled, trace } = await runWithDocgenBatchTrace(() =>
     settleList(inputs, async (all) => {
@@ -210,19 +241,81 @@ async function handleExtract(
     })
   );
 
+  // Detect any barrel/module read directly from disk during story resolution that changed before
+  // the batch finished (e.g. edited between up-front CSF resolution and TypeScript extraction).
+  let batchPreReadChanged = false;
+  if (chainCacheable && trace.preReadStamps.size > 0) {
+    for (const [diskPath, preStamp] of trace.preReadStamps) {
+      const postStamp = statDiskSafe(diskPath);
+      if (postStamp.mtimeMs !== preStamp.mtimeMs || postStamp.size !== preStamp.size) {
+        batchPreReadChanged = true;
+        break;
+      }
+      if (preStamp.mtimeMs !== undefined) {
+        const normalizedPath = normalizeDocgenPathKey(diskPath);
+        for (const projectTrace of trace.projects.values()) {
+          const recorded =
+            projectTrace.files.get(diskPath) ?? projectTrace.files.get(normalizedPath);
+          if (
+            recorded &&
+            (recorded.mtimeMs !== preStamp.mtimeMs ||
+              (recorded.size !== undefined && recorded.size !== preStamp.size))
+          ) {
+            batchPreReadChanged = true;
+            break;
+          }
+        }
+        if (batchPreReadChanged) {
+          break;
+        }
+      }
+    }
+  }
+
   // Determine which projects are referenced by at least one cacheable result in this batch.
   const cacheableByIndex = settled.map((result, index) => {
-    if (!chainCacheable || result.status === 'rejected' || !result.value || result.value.error) {
+    if (
+      !chainCacheable ||
+      batchPreReadChanged ||
+      result.status === 'rejected' ||
+      !result.value ||
+      result.value.error
+    ) {
       return false;
     }
     const input = inputs[index];
     const inputTrace = trace.inputs.get(input);
-    return (
-      input.detail !== 'basic' &&
-      inputTrace !== undefined &&
-      !inputTrace.uncacheable &&
-      inputTrace.rootsByProject.size > 0
-    );
+    if (
+      input.detail === 'basic' ||
+      inputTrace === undefined ||
+      inputTrace.uncacheable ||
+      inputTrace.rootsByProject.size === 0
+    ) {
+      return false;
+    }
+    const preStory = preStoryStamps.get(input);
+    if (preStory) {
+      const postStory = statDiskSafe(preStory.absPath);
+      if (postStory.mtimeMs !== preStory.mtimeMs || postStory.size !== preStory.size) {
+        return false;
+      }
+      if (preStory.mtimeMs !== undefined) {
+        const normalizedStory = normalizeDocgenPathKey(preStory.absPath);
+        for (const project of inputTrace.rootsByProject.keys()) {
+          const projectTrace = trace.projects.get(project);
+          const recorded =
+            projectTrace?.files.get(preStory.absPath) ?? projectTrace?.files.get(normalizedStory);
+          if (
+            recorded &&
+            (recorded.mtimeMs !== preStory.mtimeMs ||
+              (recorded.size !== undefined && recorded.size !== preStory.size))
+          ) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   });
 
   const referencedProjects = new Set<object>();
@@ -237,9 +330,10 @@ async function handleExtract(
   }
 
   // For each referenced project, either append new files to its active append-only snapshot OR
-  // allocate a fresh snapshotId when any previously sent file changed its stamp or imports.
+  // allocate a fresh snapshotId when any previously sent file or shared root set changed.
   const snapshotIdByProject = new Map<object, number>();
   const snapshots: Record<number, Record<string, DocgenSnapshotFileNode>> = {};
+  const snapshotRoots: Record<number, string[]> = {};
   const retiredSnapshots = pendingRetiredSnapshots.splice(0);
   const knownProjectSet = new Set(knownProjects?.map(normalizeDocgenPathKey));
   const projects: Record<string, string[]> = {};
@@ -249,14 +343,18 @@ async function handleExtract(
     if (!projectTrace) {
       continue;
     }
+    const sharedRoots = projectTrace.sharedRoots ? [...projectTrace.sharedRoots].sort() : [];
+    const sharedRootsSig = sharedRoots.join('\0');
     let state = projectSnapshots.get(project);
     if (state) {
-      let mutated = false;
-      for (const [filePath, node] of projectTrace.files) {
-        const prevSig = state.sentSignatures.get(filePath);
-        if (prevSig !== undefined && prevSig !== nodeSignature(node)) {
-          mutated = true;
-          break;
+      let mutated = state.sharedRootsSignature !== sharedRootsSig;
+      if (!mutated) {
+        for (const [filePath, node] of projectTrace.files) {
+          const prevSig = state.sentSignatures.get(filePath);
+          if (prevSig !== undefined && prevSig !== nodeSignature(node)) {
+            mutated = true;
+            break;
+          }
         }
       }
       if (mutated) {
@@ -266,9 +364,16 @@ async function handleExtract(
       }
     }
     if (!state) {
-      state = { snapshotId: nextSnapshotId++, sentSignatures: new Map() };
+      state = {
+        snapshotId: nextSnapshotId++,
+        sentSignatures: new Map(),
+        sharedRootsSignature: sharedRootsSig,
+      };
       projectSnapshots.set(project, state);
       projectSnapshotFinalizer.register(project, state.snapshotId, state);
+      if (sharedRoots.length > 0) {
+        snapshotRoots[state.snapshotId] = sharedRoots;
+      }
     }
 
     const delta: Record<string, DocgenSnapshotFileNode> = {};
@@ -327,6 +432,7 @@ async function handleExtract(
   });
 
   const hasSnapshots = Object.keys(snapshots).length > 0;
+  const hasSnapshotRoots = Object.keys(snapshotRoots).length > 0;
   const hasRetiredSnapshots = retiredSnapshots.length > 0;
   const hasProjects = Object.keys(projects).length > 0;
   const response: DocgenWorkerExtractResponse = {
@@ -334,6 +440,7 @@ async function handleExtract(
     id,
     results,
     ...(hasSnapshots ? { snapshots } : {}),
+    ...(hasSnapshotRoots ? { snapshotRoots } : {}),
     ...(hasRetiredSnapshots ? { retiredSnapshots } : {}),
     ...(hasProjects ? { projects } : {}),
   };

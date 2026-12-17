@@ -24,6 +24,7 @@ import {
 } from './import-closure.ts';
 
 const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
+const TYPESCRIPT_SOURCE_FILE = /\.([cm]?ts|tsx)$/i;
 
 interface DiskStatInfo {
   mtimeMs: number | undefined;
@@ -138,6 +139,8 @@ export const recordImportTrace = (
   };
   const toDisk = (fileName: string) =>
     slash(host.toDiskPath ? host.toDiskPath(fileName) : fileName);
+  const resolveProgramFile = (fileName: string): ts.SourceFile | undefined =>
+    program.getSourceFile(fileName) ?? program.getSourceFile(slash(fileName));
 
   let projectTrace = trace.batch.projects.get(project);
   if (!projectTrace) {
@@ -149,10 +152,12 @@ export const recordImportTrace = (
     projectTrace = {
       ...(tsconfig ? { tsconfig } : {}),
       ...(getOwnedFileNames ? { getOwnedFileNames } : {}),
+      sharedRoots: new Set(),
       files: new Map(),
     };
     trace.batch.projects.set(project, projectTrace);
   }
+  const sharedRoots = (projectTrace.sharedRoots ??= new Set<string>());
 
   let inputRoots = trace.input.rootsByProject.get(project);
   if (!inputRoots) {
@@ -160,11 +165,15 @@ export const recordImportTrace = (
     trace.input.rootsByProject.set(project, inputRoots);
   }
 
-  const recordLeafRoot = (diskPath: string, programFileName?: string): void => {
+  const recordLeafRoot = (
+    diskPath: string,
+    targetRoots: Set<string>,
+    programFileName?: string
+  ): void => {
     if (isInNodeModules(diskPath)) {
       return;
     }
-    inputRoots.add(diskPath);
+    targetRoots.add(diskPath);
     const info = getStat(diskPath);
     if (programFileName && host.getTrackedMtime) {
       const tracked = host.getTrackedMtime(programFileName);
@@ -193,21 +202,14 @@ export const recordImportTrace = (
       trace.batch.tsconfigChains.set(tsconfig, chain);
     }
     for (const configFile of chain) {
-      recordLeafRoot(configFile);
+      recordLeafRoot(configFile, sharedRoots);
     }
   }
 
-  // Include local ambient declaration files (`.d.ts` outside `node_modules`) in the project's
-  // roots so edits to global types or module augmentations invalidate cached payloads.
+  // Record local ambient declaration files (`.d.ts` outside `node_modules`) once on the project's
+  // shared snapshot roots instead of duplicating them onto every component's entry roots.
   const ambientFiles = getLocalAmbientDeclarationFiles(host.projectInfo?.getFileNames());
-
   const allEntryFiles = [...entryFileNames, ...ambientFiles];
-  for (const entryFile of allEntryFiles) {
-    const diskPath = toDisk(entryFile);
-    if (!isInNodeModules(diskPath)) {
-      inputRoots.add(diskPath);
-    }
-  }
 
   let uncacheableProjects = batchUncacheableProjects.get(trace.batch);
   if (!uncacheableProjects) {
@@ -294,20 +296,18 @@ export const recordImportTrace = (
     }
   }
 
-  // Record any unvisited ambient `.d.ts` roots (and, when a previously walked file in this project
-  // was uncacheable, re-walk entry and ambient roots so subsequent inputs in the batch inherit
-  // `uncacheable` when they reach an uncacheable file or ambient `.d.ts` root).
-  for (const ambientFile of ambientFiles) {
-    if (!walk.edges.has(ambientFile) && !projectTrace.files.has(toDisk(ambientFile))) {
-      const file = program.getSourceFile(ambientFile);
-      if (file) {
-        enqueueExtra(file);
-      }
+  // Record any unvisited entry or ambient `.d.ts` roots (and, when a previously walked file in
+  // this project was uncacheable, re-walk entry and ambient roots so subsequent inputs in the
+  // batch inherit `uncacheable` when they reach an uncacheable file or ambient `.d.ts` root).
+  for (const entryFile of allEntryFiles) {
+    const file = resolveProgramFile(entryFile);
+    if (file && !walk.edges.has(file.fileName) && !projectTrace.files.has(toDisk(file.fileName))) {
+      enqueueExtra(file);
     }
   }
   if (uncacheableProjects.has(project) && !trace.input.uncacheable) {
     for (const entryFile of allEntryFiles) {
-      const file = program.getSourceFile(entryFile);
+      const file = resolveProgramFile(entryFile);
       if (file) {
         enqueueExtra(file);
       }
@@ -334,7 +334,40 @@ export const recordImportTrace = (
     }
   }
 
-  for (const entryFile of allEntryFiles) {
-    recordLeafRoot(toDisk(entryFile), entryFile);
+  // Any TS source/declaration entry that was never recorded into `projectTrace.files` could not be
+  // resolved by `program.getSourceFile()` (so its imports were not walked) — refuse to cache it
+  // instead of silently storing an empty import list. Non-TS files (e.g. `.storybook/preview.js`
+  // when `allowJs` is off) are ignored by TypeScript and safe to record as leaf stamps.
+  const finalizeRoot = (entryFile: string, targetRoots: Set<string>): void => {
+    const sf = resolveProgramFile(entryFile);
+    const programFileName = sf?.fileName ?? entryFile;
+    const diskPath = toDisk(programFileName);
+    if (isInNodeModules(diskPath)) {
+      return;
+    }
+    if (!projectTrace.files.has(diskPath)) {
+      if (TYPESCRIPT_SOURCE_FILE.test(programFileName)) {
+        trace.input.uncacheable = true;
+        uncacheableProjects.add(project);
+        return;
+      }
+      recordLeafRoot(diskPath, targetRoots, programFileName);
+      return;
+    }
+    targetRoots.add(diskPath);
+    if (host.getTrackedMtime) {
+      const tracked = host.getTrackedMtime(programFileName);
+      if (tracked !== undefined && !mtimeMatches(tracked, getStat(diskPath))) {
+        trace.input.uncacheable = true;
+        uncacheableProjects.add(project);
+      }
+    }
+  };
+
+  for (const entryFile of entryFileNames) {
+    finalizeRoot(entryFile, inputRoots);
+  }
+  for (const ambientFile of ambientFiles) {
+    finalizeRoot(ambientFile, sharedRoots);
   }
 };

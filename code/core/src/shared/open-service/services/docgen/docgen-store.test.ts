@@ -202,6 +202,7 @@ function createStoreHarness({
           projects[normalizedCfg] = files.map(normalizeDocgenPathKey);
         }
       }
+      const sharedRoots = [...(tsconfig ? [tsconfig] : []), ...extraRoots];
       const retiredSnapshots = state.pendingRetired.splice(0);
       const normalizedTsconfig = tsconfig ? normalizeDocgenPathKey(tsconfig) : undefined;
 
@@ -218,7 +219,7 @@ function createStoreHarness({
           refs: [
             {
               snapshotId: state.snapshotId,
-              roots: [storyPathOf(entry), ...(tsconfig ? [tsconfig] : []), ...extraRoots],
+              roots: [storyPathOf(entry)],
             },
           ],
           ...(normalizedTsconfig ? { tsconfig: normalizedTsconfig } : {}),
@@ -226,6 +227,7 @@ function createStoreHarness({
         chainCacheable: true,
         workerGeneration: 1,
         snapshots: { [state.snapshotId]: snapshotFiles },
+        ...(sharedRoots.length > 0 ? { snapshotRoots: { [state.snapshotId]: sharedRoots } } : {}),
         ...(retiredSnapshots.length > 0 ? { retiredSnapshots } : {}),
         ...(Object.keys(projects).length > 0 ? { projects } : {}),
       };
@@ -649,6 +651,102 @@ describe('createDocgenStore', () => {
       expect(store.getStats().sweptTsconfigs).toEqual([DEFAULT_TSCONFIG]);
       expect(store.getStats().cachedCount).toBe(2);
       expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it('caps consecutive background sweep failures so a crashing tsconfig does not loop forever', async () => {
+      const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+      const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
+
+      const { store, extractWithMeta } = createStoreHarness({
+        entries: [button, card],
+        devMode: true,
+        onExtract: ({ inputs, defaultBatch }) => {
+          if (inputs.some((i) => i.entry.title === 'Card')) {
+            throw new Error('persistent sweep crash');
+          }
+          return defaultBatch();
+        },
+      });
+
+      // Attempt 1 + Attempt 2 each trigger one failed sweep chunk for Card.
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await store.waitForIdle();
+      store.invalidate(['button']);
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await store.waitForIdle();
+      expect(extractWithMeta).toHaveBeenCalledTimes(4);
+
+      // Attempt 3: cap reached, so no further background sweep is scheduled until full invalidation.
+      store.invalidate(['button']);
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await store.waitForIdle();
+      expect(extractWithMeta).toHaveBeenCalledTimes(5);
+    });
+
+    it('survives transient statFile errors during a background sweep without unhandled rejections', async () => {
+      const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+      const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
+      let failStats = false;
+
+      const { extractWithMeta } = createStoreHarness({
+        entries: [button, card],
+        devMode: true,
+      });
+      const throwingStore = createDocgenStore({
+        worker: { extractWithMeta, terminate: vi.fn(async () => undefined) },
+        getIndex: async () => makeIndex([button, card]),
+        workingDir: ROOT,
+        mode: 'dev',
+        statFile: () => {
+          if (failStats) {
+            throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+          }
+          return { mtimeMs: 100, size: 20 };
+        },
+      });
+
+      await throwingStore.extract([{ entry: button, detail: 'full' }]);
+      failStats = true;
+      await throwingStore.waitForIdle();
+
+      // Sweep completes safely without throwing an unhandled rejection; throwing stat reads as stale.
+      expect(extractWithMeta).toHaveBeenCalledTimes(2);
+    });
+
+    it('re-sweeps immediately after invalidate() even while old sweep chunks are still queued', async () => {
+      const entries = [
+        makeEntry('a', 'A', './app/A.stories.tsx'),
+        makeEntry('b', 'B', './app/B.stories.tsx'),
+        makeEntry('c', 'C', './app/C.stories.tsx'),
+      ];
+      const chunkGate = Promise.withResolvers<void>();
+
+      const { store, calls } = createStoreHarness({
+        entries,
+        devMode: true,
+        sweepChunkSize: 1,
+        onExtract: async ({ call, defaultBatch }) => {
+          const batch = defaultBatch();
+          if (call === 2) {
+            await chunkGate.promise;
+          }
+          return batch;
+        },
+      });
+
+      await store.extract([{ entry: entries[0], detail: 'full' }]);
+      await vi.waitFor(() => expect(calls).toEqual([['A'], ['B']]));
+
+      // Invalidate while chunk B is in flight AND chunk C is still queued.
+      store.invalidate();
+      const nextExtract = store.extract([{ entry: entries[0], detail: 'full' }]);
+      chunkGate.resolve();
+      await nextExtract;
+      await store.waitForIdle();
+
+      // The next extract immediately scheduled a fresh sweep instead of being blocked by stale activeSweeps.
+      expect(store.getStats().sweptTsconfigs).toEqual([DEFAULT_TSCONFIG]);
+      expect(store.getStats().cachedCount).toBe(3);
     });
 
     it('prioritizes interactive clicks ahead of remaining background sweep chunks', async () => {

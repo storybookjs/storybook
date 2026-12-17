@@ -313,6 +313,13 @@ describe('DocgenWorkerClient.extract', () => {
       'docgen worker is no longer running: worker ran out of memory'
     );
     expect(fakeWorkers).toHaveLength(1);
+
+    // An idle terminate() after a pre-serve crash must preserve the dead-worker guard too.
+    await client.terminate();
+    await expect(client.extract([{ entry: { id: 'z' } as any }])).rejects.toThrow(
+      'docgen worker is no longer running: worker ran out of memory'
+    );
+    expect(fakeWorkers).toHaveLength(1);
   });
 
   it('spawns a replacement once a dead worker had served requests', async () => {

@@ -63,6 +63,8 @@ export interface DocgenWorkerBatchResult {
   workerGeneration: number;
   /** Append-only file-node deltas per `snapshotId`. */
   snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
+  /** Project-wide shared roots per `snapshotId` (tsconfig chain + local ambient `.d.ts`). */
+  snapshotRoots?: Record<number, string[]>;
   /** Superseded snapshot ids that will never receive further deltas or references. */
   retiredSnapshots?: number[];
   projects?: Record<string, string[]>;
@@ -192,6 +194,11 @@ class DocgenWorker implements DocgenWorkerClient {
     return this.death !== undefined && this.served;
   }
 
+  /** True when the worker died without ever answering a request and must not be respawned. */
+  get permanentlyDead(): boolean {
+    return this.death !== undefined && !this.served;
+  }
+
   get busy(): boolean {
     return this.inFlight > 0;
   }
@@ -300,6 +307,7 @@ class DocgenWorker implements DocgenWorkerClient {
       chainCacheable: this.chainCacheable,
       workerGeneration: this.workerGeneration,
       snapshots: msg.snapshots,
+      snapshotRoots: msg.snapshotRoots,
       retiredSnapshots: msg.retiredSnapshots,
       projects: msg.projects,
     });
@@ -374,7 +382,9 @@ export function createDocgenWorkerClient(
       return ensureWorker().extractWithMeta(inputs, options);
     },
     async terminate() {
-      if (!worker || worker.busy) {
+      // Keep a permanently dead worker in place so the `replaceable` guard still blocks respawns
+      // after an idle timer fires following an init/startup crash.
+      if (!worker || worker.busy || worker.permanentlyDead) {
         return;
       }
       const current = worker;

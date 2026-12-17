@@ -57,7 +57,7 @@ export type DocgenWorkerInitResponse = DocgenWorkerInitSuccess | DocgenWorkerIni
 export interface DocgenResultSnapshotRef {
   /** Worker-scoped immutable-until-change snapshot id. */
   snapshotId: number;
-  /** Entry root paths within that snapshot (story, component, tsconfigs, local ambient `.d.ts`). */
+  /** Per-component entry root paths within that snapshot (story, component, preview). */
   roots: string[];
 }
 
@@ -91,6 +91,11 @@ export interface DocgenWorkerExtractResponse {
    * sends a fresh self-contained graph under that id so older snapshots remain immutable.
    */
   snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
+  /**
+   * Project-wide roots per `snapshotId` (tsconfig, its `extends` chain, and local ambient `.d.ts`
+   * files), transmitted once when a `snapshotId` is created instead of repeated on every result.
+   */
+  snapshotRoots?: Record<number, string[]>;
   /**
    * Snapshot ids superseded by a newer snapshot (or whose project was collected) that will never
    * receive further deltas or references from this worker. The store removes them from its active

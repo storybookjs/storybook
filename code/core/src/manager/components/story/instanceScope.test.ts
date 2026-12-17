@@ -142,11 +142,31 @@ describe('a preview instance scope', () => {
 
     receive(A, STORY_PREPARED, PREPARED);
 
-    expect(scoped.getCurrentStoryData()).toEqual({ ...CANVAS_ENTRY, ...PREPARED, prepared: true });
+    expect(scoped.getCurrentStoryData()).toEqual({
+      ...CANVAS_ENTRY,
+      ...PREPARED,
+      parameters: { layout: 'centered', controls: { disableSaveFromUI: true } },
+      prepared: true,
+    });
     expect(scoped.getData(STORY_ID)).toBe(scoped.getCurrentStoryData());
     expect(scoped.getCurrentParameter('layout')).toBe('centered');
     expect(scoped.getParameters(STORY_ID, 'layout')).toBe('centered');
     expect(scoped.isPrepared(STORY_ID)).toBe(true);
+  });
+
+  it('turns saving from the Controls panel off, and keeps what else the story says of controls', () => {
+    const { api } = createHost();
+    const scope = createInstanceScope();
+    const scoped = createScopedApi(api, scope);
+    scope.attach(connect(A));
+
+    receive(A, STORY_PREPARED, { ...PREPARED, parameters: { controls: { expanded: true } } });
+
+    const controls = { expanded: true, disableSaveFromUI: true };
+    expect(scoped.getCurrentParameter('controls')).toEqual(controls);
+    expect(scoped.getParameters(STORY_ID, 'controls')).toEqual(controls);
+    expect(scoped.getCurrentStoryData().parameters).toEqual({ controls });
+    expect(scoped.getCurrentParameter('controls')).toBe(scoped.getCurrentParameter('controls'));
   });
 
   it('keeps the args of the page out of a frame that has not prepared its story', () => {
@@ -354,6 +374,24 @@ describe('a preview instance scope', () => {
       storyGlobals: {},
       globalTypes: { theme: {} },
       layout: { showNav: true },
+    });
+  });
+
+  it('says a composed Storybook has initialized when the frame that shows it has', () => {
+    const scope = createInstanceScope();
+    scope.attach(connect(A), { refId: 'docs' });
+    const other = { id: 'other', previewInitialized: false };
+    const host = {
+      refs: { docs: { id: 'docs', title: 'Docs', previewInitialized: false }, other },
+    } as unknown as State;
+
+    expect(createScopedState(host, scope.getSnapshot()).refs.docs.previewInitialized).toBe(false);
+
+    receive(A, SET_GLOBALS, { globals: {}, globalTypes: {} });
+
+    expect(createScopedState(host, scope.getSnapshot()).refs).toEqual({
+      docs: { id: 'docs', title: 'Docs', previewInitialized: true },
+      other,
     });
   });
 });

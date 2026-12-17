@@ -24,11 +24,15 @@ import {
   useStorybookApi,
   useStorybookState,
 } from 'storybook/manager-api';
+import type { DocgenService } from 'storybook/open-service';
+import { getService } from 'storybook/preview-api';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
 import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
 import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
+import { ControlsPanel } from '../../../controls/components/ControlsPanel.tsx';
+import { buildQueryState } from '../../../shared/open-service/query-state.ts';
 import { PreviewInstanceScope } from './PreviewInstanceScope.tsx';
 import { Story } from './Story.tsx';
 import { getMockPreviewUrl } from './mockPreview.ts';
@@ -188,6 +192,7 @@ const meta = preview.meta({
   beforeEach: () => {
     onGlobalChannel.mockClear();
     Object.values(hostApi).forEach((member) => 'mockClear' in member && member.mockClear());
+    [saveStory, createStory].forEach((mock) => mock.mockClear());
     return watchGlobalChannel();
   },
   parameters: {
@@ -306,6 +311,166 @@ const playProbes =
     });
   };
 
+const DOCGEN = {
+  id: 'button-component',
+  name: 'Button',
+  path: './Button.stories.tsx',
+  jsDocTags: {},
+  stories: [],
+  argTypes: {
+    children: { name: 'children', type: { name: 'string' } },
+    size: { name: 'size', type: { name: 'string' } },
+  },
+};
+
+const queryDocgen = fn(() => DOCGEN).mockName('docgenService::docgen');
+
+// Answers at once, as the service does for a component it has extracted before.
+const mockDocgenService = {
+  queries: {
+    docgen: Object.assign(queryDocgen, {
+      get: () => undefined,
+      subscribe: (_input: unknown, callback: (state: unknown) => void) => {
+        callback(
+          buildQueryState(queryDocgen(), {
+            status: 'success',
+            error: undefined,
+            loadStatus: 'idle',
+          })
+        );
+        return () => {};
+      },
+      loaded: async () => DOCGEN,
+    }),
+  },
+} as unknown as DocgenService;
+
+const saveStory = fn(async () => {}).mockName('saveStory');
+const createStory = fn(async () => {}).mockName('createStory');
+
+interface ControlledProps {
+  name: string;
+  docgenService: () => DocgenService;
+  // The panel is opened by hand, as a tab that was not the active one.
+  late?: boolean;
+}
+
+// The Controls panel as the manager registers it, next to the frame it should edit.
+const Controlled: FC<ControlledProps> = ({ name, docgenService, late = false }) => {
+  const [isOpen, setOpen] = useState(!late);
+
+  return (
+    <section data-testid={`instance-${name}`}>
+      <PreviewInstanceScope>
+        <Story id={STORY_ID} args={{ children: `Instance ${name}` }} height={80} />
+        {isOpen ? (
+          <div data-testid={`controls-${name}`}>
+            <ControlsPanel
+              saveStory={saveStory}
+              createStory={createStory}
+              docgenService={docgenService()}
+            />
+          </div>
+        ) : (
+          <button type="button" onClick={() => setOpen(true)}>
+            Open controls {name}
+          </button>
+        )}
+        <Probe name={name} globalKey="theme" parameterKey="controls" />
+      </PreviewInstanceScope>
+    </section>
+  );
+};
+
+const ControlsBench: FC<Pick<ControlledProps, 'docgenService'>> = ({ docgenService }) => (
+  <>
+    <Controlled name="A" docgenService={docgenService} />
+    <Controlled name="B" docgenService={docgenService} late />
+    <Probe name="page" globalKey="theme" parameterKey="controls" />
+  </>
+);
+
+const playControls = async ({
+  canvasElement,
+  step,
+}: {
+  canvasElement: HTMLElement;
+  step: StepFunction;
+}) => {
+  const canvas = within(canvasElement);
+  const read = (name: string) => readProbe(canvasElement, name);
+  const getControl = (name: string) =>
+    canvas
+      .getByTestId(`controls-${name}`)
+      .querySelector('textarea[name="children"]') as HTMLTextAreaElement;
+  const a = getFrame(canvasElement, 'A');
+  const b = getFrame(canvasElement, 'B');
+
+  await step('the panel of a frame shows the args of that frame', async () => {
+    await waitFor(() => expect(getControl('A')).toHaveValue('Instance A'), { timeout: 10_000 });
+    await waitFor(() => expect(read('B')).toMatchObject({ children: 'Instance B', rendered: 1 }), {
+      timeout: 20_000,
+    });
+    await expect(getRoot(a)).toHaveTextContent('Instance A');
+    await expect(getRoot(b)).toHaveTextContent('Instance B');
+  });
+
+  await step('a panel that opens after its frame rendered shows them as well', async () => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Open controls B' }));
+
+    await waitFor(() => expect(getControl('B')).toHaveValue('Instance B'));
+  });
+
+  const aWindow = a.contentWindow;
+  const beforeB = read('B');
+
+  await step('editing a control changes that frame, which keeps its document', async () => {
+    await userEvent.clear(getControl('A'));
+    await userEvent.type(getControl('A'), 'Edited in A');
+
+    await waitFor(() => expect(read('A').children).toBe('Edited in A'));
+    await waitFor(() => expect(getRoot(a)).toHaveTextContent('Edited in A'));
+    await expect(a.contentWindow).toBe(aWindow);
+  });
+
+  await step('the changed args cannot be saved from the panel of a frame', async () => {
+    await expect(canvas.queryByText('Update story')).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /Create new story/ })).toBeNull();
+    await expect(read('A').parameter).toMatchObject({ disableSaveFromUI: true });
+  });
+
+  await step('the other frame, its panel and the page stay as they were', async () => {
+    await expect(getRoot(b)).toHaveTextContent('Instance B');
+    await expect(getControl('B')).toHaveValue('Instance B');
+    await expect(read('B')).toEqual(beforeB);
+    await expect(read('page')).toMatchObject({ children: 'Canvas', rendered: 0 });
+    await expect(CANVAS_ENTRY.args).toEqual({ children: 'Canvas' });
+  });
+
+  await step('resetting the controls takes that frame back to its initial args', async () => {
+    await userEvent.click(
+      within(canvas.getByTestId('controls-A')).getByRole('button', { name: 'Reset controls' })
+    );
+
+    await waitFor(() => expect(read('A').children).toBe('Button'));
+    await waitFor(() => expect(getRoot(a)).toHaveTextContent('Button'));
+    await expect(getRoot(a)).not.toHaveTextContent('Edited in A');
+    await waitFor(() => expect(getControl('A')).toHaveValue('Button'));
+    await expect(a.contentWindow).toBe(aWindow);
+  });
+
+  await step('nothing went through the page', async () => {
+    await expect(getRoot(b)).toHaveTextContent('Instance B');
+    await expect(getControl('B')).toHaveValue('Instance B');
+    await expect(hostApi.updateStoryArgs).not.toHaveBeenCalled();
+    await expect(hostApi.resetStoryArgs).not.toHaveBeenCalled();
+    await expect(hostApi.emit).not.toHaveBeenCalled();
+    await expect(onGlobalChannel).not.toHaveBeenCalled();
+    await expect(saveStory).not.toHaveBeenCalled();
+    await expect(createStory).not.toHaveBeenCalled();
+  });
+};
+
 /** Two scopes over two live instances of one story: hook-based panel code talks to its own frame. */
 export const TwoScopesOverOneStory = meta.story({
   render: () => <Bench globalKey="theme" parameterKey="layout" />,
@@ -330,4 +495,32 @@ export const TwoScopesOverRealPreviews = meta.story({
   },
   // The arg types of this Storybook come from its docgen service, not from the preview.
   play: playProbes({ argTypes: [], parameter: true }),
+});
+
+/** The stock Controls panel in two scopes over one story: each edits and resets its own frame. */
+export const ControlsOfTwoFrames = meta.story({
+  render: () => <ControlsBench docgenService={() => mockDocgenService} />,
+  beforeEach: () => {
+    queryDocgen.mockClear();
+    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
+      managerHref: '',
+      previewHref: `${getMockPreviewUrl()}#id=${id}${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
+    }));
+  },
+  play: playControls,
+});
+
+/** The same, over real previews and the docgen service of the Storybook this story is shown in. */
+export const ControlsOfTwoRealPreviews = meta.story({
+  tags: ['!vitest'],
+  render: () => (
+    <ControlsBench docgenService={() => getService('core/docgen', { internal: true })} />
+  ),
+  beforeEach: () => {
+    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
+      managerHref: '',
+      previewHref: `iframe.html?id=${id}&viewMode=story${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
+    }));
+  },
+  play: playControls,
 });

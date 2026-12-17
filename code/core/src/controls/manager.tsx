@@ -12,7 +12,13 @@ import type { Args } from 'storybook/internal/csf';
 import { FailedIcon, PassedIcon } from '@storybook/icons';
 
 import { dequal as deepEqual } from 'dequal';
-import { addons, experimental_requestResponse, getService, types } from 'storybook/manager-api';
+import {
+  addons,
+  experimental_requestResponse,
+  getService,
+  types,
+  useStorybookApi,
+} from 'storybook/manager-api';
 import { color } from 'storybook/theming/emotion';
 
 import { ControlsPanel, trackDocgenGate } from './components/ControlsPanel.tsx';
@@ -20,6 +26,10 @@ import { Title } from './components/Title.tsx';
 import { ADDON_ID, PARAM_KEY } from './constants.ts';
 import { trySelectStory } from '../manager/utils/trySelectStory.ts';
 import { stringifyArgs } from './stringifyArgs.tsx';
+
+// Reads the story through the context, so the panel follows the frame it is bound to.
+const HasStory = ({ children }: { children: React.ReactNode }) =>
+  useStorybookApi().getCurrentStoryData() ? <>{children}</> : null;
 
 export default addons.register(ADDON_ID, (api) => {
   if (globalThis?.FEATURES?.controls) {
@@ -129,18 +139,20 @@ export default addons.register(ADDON_ID, (api) => {
       type: types.PANEL,
       paramKey: PARAM_KEY,
       render: ({ active }) => {
-        if (!active || !api.getCurrentStoryData()) {
+        if (!active) {
           return null;
         }
         return (
-          <AddonPanel active={active} hasHorizontalScrollbar hasScrollbar>
-            <ControlsPanel
-              saveStory={saveStory}
-              createStory={createStory}
-              docgenService={docgenService}
-              docgenGate={docgenGate}
-            />
-          </AddonPanel>
+          <HasStory>
+            <AddonPanel active={active} hasHorizontalScrollbar hasScrollbar>
+              <ControlsPanel
+                saveStory={saveStory}
+                createStory={createStory}
+                docgenService={docgenService}
+                docgenGate={docgenGate}
+              />
+            </AddonPanel>
+          </HasStory>
         );
       },
     });

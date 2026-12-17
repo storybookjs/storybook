@@ -62,6 +62,7 @@ const SCRIPT = `(() => {
     if (!isLegacy) {
       phase(storyId, 'afterEach');
       phase(storyId, 'finished');
+      emit('storyFinished', { storyId, status: 'success', reporters: [] });
     }
   };
 
@@ -125,7 +126,7 @@ const SCRIPT = `(() => {
       initialArgs: INITIAL_ARGS,
       args: argsByStory[storyId],
       argTypes: { children: { name: 'children' }, size: { name: 'size' } },
-      parameters: { layout: 'centered' },
+      parameters: { layout: 'centered', __isArgsStory: true },
     });
     render(storyId);
   };
@@ -167,7 +168,9 @@ const SCRIPT = `(() => {
       }
     } else if (type === 'resetStoryArgs') {
       const args = load(payload.storyId);
-      const names = payload.argNames ?? Object.keys({ ...INITIAL_ARGS, ...args });
+      const names = Array.isArray(payload.argNames)
+        ? payload.argNames
+        : Object.keys({ ...INITIAL_ARGS, ...args });
       const reset = Object.fromEntries(names.map((name) => [name, INITIAL_ARGS[name]]));
       updateArgs(payload.storyId, reset);
     } else if (type === 'updateStoryArgs' && argsByStory[payload.storyId]) {

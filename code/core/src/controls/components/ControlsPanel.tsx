@@ -11,6 +11,7 @@ import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types'
 import { dequal as deepEqual } from 'dequal';
 import { mergeServiceArgTypes } from '../../docs-tools/argTypes/docgenServiceArgTypes.ts';
 import {
+  addons,
   useArgTypes,
   useArgs,
   useChannel,
@@ -79,16 +80,32 @@ const isDocgenRequestedAtStoryPrepared = () => globalThis.DOCGEN_STORY_PREPARED 
 
 const noGate: DocgenGate = { subscribe: () => () => {}, isReached: () => false };
 
-/** Follows which story each preview frame has brought to the docgen gate, panel or no panel. */
-export function trackDocgenGate(channel: {
+interface DocgenGateChannel {
   on: (type: string, listener: (...args: any[]) => void) => void;
-}): DocgenGate {
+  last?: (type: string) => { id?: StoryId; storyId?: StoryId }[] | undefined;
+}
+
+/**
+ * Follows which story each preview frame has brought to the docgen gate, panel or no panel. With
+ * `oneFrame`, the channel is that of a single frame, whichever Storybook it shows.
+ */
+export function trackDocgenGate(
+  channel: DocgenGateChannel,
+  { oneFrame = false }: { oneFrame?: boolean } = {}
+): DocgenGate {
   const reached = new Map<string, StoryId | undefined>();
   const listeners = new Set<() => void>();
+  const keyOf = (refId?: string) => (oneFrame ? '' : (refId ?? ''));
   const set = (frame: { refId?: string } | undefined, storyId?: StoryId) => {
-    reached.set(frame?.refId ?? '', storyId);
+    reached.set(keyOf(frame?.refId), storyId);
     listeners.forEach((listener) => listener());
   };
+  if (oneFrame) {
+    // Followed late, the channel still knows what its frame last brought to the gate.
+    const [last] =
+      channel.last?.(isDocgenRequestedAtStoryPrepared() ? STORY_PREPARED : STORY_FINISHED) ?? [];
+    reached.set('', isDocgenRequestedAtStoryPrepared() ? last?.id : last?.storyId);
+  }
   channel.on(STORY_PREPARED, function onPrepared(this: { refId?: string }, payload) {
     if (isDocgenRequestedAtStoryPrepared()) {
       set(this, payload?.id);
@@ -110,8 +127,25 @@ export function trackDocgenGate(channel: {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
     },
-    isReached: (storyId, refId) => reached.get(refId ?? '') === storyId,
+    isReached: (storyId, refId) => reached.get(keyOf(refId)) === storyId,
   };
+}
+
+const frameGates = new WeakMap<DocgenGateChannel, DocgenGate>();
+
+// The gate of the page follows the channel of the page: a panel that is bound to one preview frame
+// hears that frame only.
+function useDocgenGate(pageGate: DocgenGate | undefined): DocgenGate | undefined {
+  const channel = useStorybookApi().getChannel?.();
+  if (!channel || channel === addons.getChannel()) {
+    return pageGate;
+  }
+  let gate = frameGates.get(channel);
+  if (!gate) {
+    gate = trackDocgenGate(channel, { oneFrame: true });
+    frameGates.set(channel, gate);
+  }
+  return gate;
 }
 
 function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
@@ -291,7 +325,11 @@ function ServiceControlsPanel({
   const isStoryPrepared = !isDevelopment || (isStory ? storyData.prepared : true);
   // Docs entries don't emit the story lifecycle events the gate listens for, so it only applies to
   // actual stories; everything else queries docgen right away.
-  const gateReady = useStoryDocgenGateReady(storyData.id, storyData.refId, docgenGate);
+  const gateReady = useStoryDocgenGateReady(
+    storyData.id,
+    storyData.refId,
+    useDocgenGate(docgenGate)
+  );
   const queryReady = !isStory || gateReady;
 
   const [docgen, setDocgen] = useState<{

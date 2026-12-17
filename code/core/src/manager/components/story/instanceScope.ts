@@ -1,9 +1,10 @@
 import type { Listener } from 'storybook/internal/channels';
 import { logger } from 'storybook/internal/client-logger';
-import type { API_LeafEntry, API_StoryEntry, StoryId } from 'storybook/internal/types';
+import type { API_LeafEntry, API_StoryEntry, Parameters, StoryId } from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 
+import { PARAM_KEY as CONTROLS_PARAM_KEY } from '../../../controls/constants.ts';
 import type { StoryInstance, StoryInstanceState } from './storyInstance.ts';
 
 export interface InstanceScopeSnapshot {
@@ -99,6 +100,12 @@ export function createInstanceScope(): InstanceScope {
   };
 }
 
+// Saving from the Controls panel writes the story of the page, not the one of a frame.
+const withoutSaveFromUI = (parameters: Parameters): Parameters => ({
+  ...parameters,
+  [CONTROLS_PARAM_KEY]: { ...parameters[CONTROLS_PARAM_KEY], disableSaveFromUI: true },
+});
+
 const getStoryPath = ({ storyId, refId }: InstanceScopeSnapshot) =>
   storyId ? `/story/${refId ? `${refId}_` : ''}${storyId}` : '';
 
@@ -107,6 +114,18 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
   let cached:
     | { entry?: API_LeafEntry; snapshot: InstanceScopeSnapshot; data: API_LeafEntry }
     | undefined;
+  let ownParameters: { reported: Parameters; served: Parameters } | undefined;
+
+  const getOwnParameters = (): Parameters | undefined => {
+    const reported = scope.getSnapshot().state?.parameters;
+    if (!reported) {
+      return undefined;
+    }
+    if (ownParameters?.reported !== reported) {
+      ownParameters = { reported, served: withoutSaveFromUI(reported) };
+    }
+    return ownParameters.served;
+  };
 
   const isOwn = (storyId: StoryId, refId?: string) => {
     const snapshot = scope.getSnapshot();
@@ -131,15 +150,15 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
         args: state?.args,
         initialArgs: state?.initialArgs,
         argTypes: state?.argTypes,
-        parameters: state?.parameters,
+        parameters: getOwnParameters(),
       } as API_LeafEntry;
       cached = { entry, snapshot, data };
     }
     return cached.data;
   };
 
-  const getOwnParameters = (parameterName?: string) => {
-    const parameters = scope.getSnapshot().state?.parameters;
+  const getOwnParameter = (parameterName?: string) => {
+    const parameters = getOwnParameters();
     if (!parameters) {
       return null;
     }
@@ -166,10 +185,10 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
           ? { storyId: storyIdOrCombo, refId: undefined }
           : storyIdOrCombo;
       return isOwn(storyId, refId)
-        ? getOwnParameters(parameterName)
+        ? getOwnParameter(parameterName)
         : host.getParameters(storyIdOrCombo, parameterName);
     },
-    getCurrentParameter: (parameterName) => getOwnParameters(parameterName) || undefined,
+    getCurrentParameter: (parameterName) => getOwnParameter(parameterName) || undefined,
     updateStoryArgs: (story, updatedArgs) =>
       isOwn(story.id, story.refId)
         ? scope.getSnapshot().instance?.updateArgs(updatedArgs)
@@ -204,8 +223,14 @@ export function createScopedState(host: State, snapshot: InstanceScopeSnapshot):
   const userGlobals = state?.globals ?? {};
   const storyGlobals = state?.storyGlobals ?? {};
 
+  const ref = refId ? host.refs?.[refId] : undefined;
+
   return {
     ...host,
+    // A frame of a composed Storybook has initialized when it says so, whatever the page loaded.
+    ...(ref && {
+      refs: { ...host.refs, [ref.id]: { ...ref, previewInitialized: !!state?.globals } },
+    }),
     storyId: storyId as StoryId,
     refId,
     viewMode: 'story',

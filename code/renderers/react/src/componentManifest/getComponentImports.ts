@@ -133,7 +133,7 @@ export function resolveStoryImports(
   if (docgenEngine !== 'react-component-meta') {
     return { resolver: moduleResolvers.source, conditions: [] };
   }
-  const tsconfigPath = docgenTsconfig ?? findTsconfigPathForFile(dirname(storyPath), storyPath);
+  const tsconfigPath = findTsconfigPathForFile(dirname(storyPath), storyPath, docgenTsconfig);
   const conditions = tsconfigPath ? getTsconfigCustomConditions(tsconfigPath) : [];
   return { resolver: docsResolverFor(conditions), conditions };
 }

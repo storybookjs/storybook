@@ -524,6 +524,24 @@ describe('a workspace package that exports its source under a custom condition',
     expect(component?.jsDoc?.description).toBe('A button, documented in the build.');
   });
 
+  it('follows references of a solution-style typescript.docgenTsconfig to read customConditions', async () => {
+    const files = givenProject([], {
+      'tsconfig.solution.json': JSON.stringify({
+        files: [],
+        references: [{ path: './tsconfig.app.json' }],
+      }),
+      'tsconfig.app.json': tsconfig(['source']),
+    });
+
+    const { component } = await resolve(
+      files['Button.stories.tsx'],
+      files['tsconfig.solution.json']
+    );
+
+    expect(component?.path).toBe(files['node_modules/@acme/ui/src/index.ts']);
+    expect(component?.jsDoc?.description).toBe('A button, documented in the source.');
+  });
+
   it('follows an edited tsconfig for the same story file', async () => {
     const files = givenProject(['source']);
     // Keep one mtime across the edit, as a coarse filesystem clock can.

@@ -63,8 +63,11 @@ export const findTsconfigPath = (cwd: string): string | undefined => {
  * discover. Ownership also resolves `extends` so inherited `include` / `exclude` / `files` participate
  * (patterns from a base config stay relative to that base, matching `tsc`).
  */
-export const findTsconfigPathForFile = (cwd: string, filePath: string): string | undefined => {
-  const rootTsconfigPath = findTsconfigPath(cwd);
+export const findTsconfigPathForFile = (
+  cwd: string,
+  filePath: string,
+  rootTsconfigPath: string | undefined = findTsconfigPath(cwd)
+): string | undefined => {
   if (!rootTsconfigPath) {
     return undefined;
   }

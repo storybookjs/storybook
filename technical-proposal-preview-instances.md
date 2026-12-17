@@ -1,6 +1,6 @@
 # Technical proposal: preview instances
 
-Status: draft for review, revision 2 (after four verification reviews). Read-only research; nothing was built or run.
+Status: draft for review, revision 2 (after four verification reviews). The design text was written from read-only research on `next`. A prototype has since been built on this branch: `next` at `a16910194d04` plus commits `f554525f2261`, `952380632e97` and `e516b97e4e89` (72 files under `code/`). The section "Prototype status" after section 0 says what it built, what was measured and what is open. A section whose design differs from what was built starts with a "Prototype status" note.
 
 Conventions used below:
 
@@ -12,7 +12,7 @@ Conventions used below:
   - `mprev/` = `manager/components/preview/` (so `mprev/Preview.tsx` is the manager component)
   - `ct/` = `component-testing/components/` (so `ct/Panel.tsx` is not `manager/container/Panel.tsx`)
   - `review/` = `manager/components/review/components/`
-- All line numbers are on `next` (`code/core/package.json` is at `11.1.0-alpha.1`, so "minor" means 11.x and "major" means 12.0).
+- All line numbers in the design text are on `next` as it was when each section was written (`code/core/package.json` was at `11.1.0-alpha.1`; it is `11.1.0-alpha.2` in this tree; "minor" means 11.x and "major" means 12.0). `next` has moved since (merged PR storybookjs/storybook#37871) and the prototype changed some cited files, so line numbers in `pm/index.ts`, `pw/PreviewWithSelection.tsx`, `pw/render/StoryRender.ts`, `mprev/Preview.tsx`, `mprev/FramesRenderer.tsx` and `mapi/globals.ts` no longer match this tree. Section 17 lists the anchors that moved. "Prototype status" notes cite files and symbol names in this tree.
 - Every `path:line` was opened either while writing or by one of the verification reviews. Section 17 says which.
 - "(map)" marks a claim taken from the subsystem maps and not re-checked. "(gh)" marks GitHub history checked with `gh`. "(branch)" marks something read on an integration branch, not on `next`.
 - `spike:<path>` refers to commit c9452b3ded7.
@@ -26,21 +26,105 @@ The end state this proposal works towards is that **every preview the manager re
 
 How the sections below map onto that goal:
 
-- `PreviewInstanceFrame` (section 9.2) is that component. `<Story>` is its public name.
+- Section 9.2 designs that component under the name `PreviewInstanceFrame`. In the prototype it is `Story` in `manager/components/story/Story.tsx`, with `PreviewFrameSurface.tsx` as its pool host. No file named `PreviewInstanceFrame` exists.
 - The preview instance (sections 3 to 8) is the layer underneath it.
-- Phases 0 to 5 are unchanged. Phase 4.1 already moves the review grid onto the component.
+- Phases 0 to 5 are unchanged as a plan. Phase 4.1 plans to move the review grid onto the component. In the prototype the grid is not on the component: its cells only register as muted frames (`usePreviewFrame('muted')` in `review/usePreviewThumbnail.ts`).
 
 What the goal adds that the sections below do **not** design, because they were written and verified before this framing:
 
-- **Composed refs rendered through the component.** Today `mprev/FramesRenderer.tsx` renders them.
-- **The main canvas rendered through the component**, after which `FramesRenderer` is removed. This conflicts with a choice made below: the main role is pinned to the fixed iframe `storybook-preview-iframe`. It has to become assignable to a record. Open question 3 already raises this for draft PR #36971, and open question 5 (a session with no primary mounted) is the same problem from the other side.
-- **A custom canvas supplied through `renderPreview`** must keep working when the canvas is a component.
+- **Composed refs rendered through the component.** Today `mprev/FramesRenderer.tsx` renders them. That is still so in the prototype; `<Story refId>` exists for embedding a ref story.
+- **The main canvas rendered through the component**, after which `FramesRenderer` is removed. This conflicts with a choice made below: the main role is pinned to the fixed iframe `storybook-preview-iframe`. It has to become assignable to a record. Open question 3 already raises this for draft PR #36971, and open question 5 (a session with no primary mounted) is the same problem from the other side. In the prototype the role is assignable: registering another element under the main frame id moves the record, with its window and play turns (`pm/frames.ts`), and `mprev/utils/canvasSeat.ts` does that when the canvas takes a warm frame (section 19.14). The canvas itself is still rendered by `FramesRenderer` and `IFrame`, not by the component.
+- **A custom canvas supplied through `renderPreview`** must keep working when the canvas is a component. The prototype does not touch `renderPreview`.
 
 These three are designed in section 19 and delivered as Phase 7.
 
 Section 20 (Phase 8) then inverts state ownership: a manager-side session owns args and globals, one route binding writes the URL, and the main role is "which session is bound". It replaces parts of sections 5, 11 and 19; section 20.9 and 20.10 say which. Where section 19 and section 20 disagree, section 20 is the later decision.
 
-**Reading guide.** Sections 1 to 17 are the first verified design (transport, state, instrumenter, addon API, Phases 0 to 6). Section 18 is play control. Section 19 is refs and the canvas through the component (Phase 7). Section 20 is the state-owning story and the route binding (Phase 8). Each of 18, 19 and 20 ends with its own open questions and verification notes.
+**Reading guide.** Sections 1 to 17 are the first verified design (transport, state, instrumenter, addon API, Phases 0 to 6). Section 18 is play control; 18.0 is the play-turn protocol that was built. Section 19 is refs and the canvas through the component (Phase 7); 19.14 is the canvas adoption that was built. Section 20 is the state-owning story and the route binding (Phase 8). Each of 18, 19 and 20 ends with its own open questions and verification notes.
+
+---
+
+## Prototype status (added after the prototype was built)
+
+The sections after this one were written by reading `next`, before anything was built. This section says where the prototype stands. Where it and a later section disagree about what exists, this section and the code are right; the later section is the design.
+
+### Built and switched on
+
+- **Frame registry** (`pm/frames.ts`). A record is `{ id, element, kind: 'main' | 'ref' | 'instance', mode: 'live' | 'muted', refId? }`. The sender of a message is resolved by window. Events of an `instance` frame go only to that frame's subscribers. Sections 3 and 4.
+- **`<Story>`** (`manager/components/story/Story.tsx`), with per-instance args and user globals (`storyInstance.ts`). It is not exported from `storybook/manager-api`. Its one caller is the demo page `code/.storybook/preview-instances-demo.tsx`. Sections 5.5 and 9.
+- **Frame pool** (`framePool.ts`, `frameHost.ts`, `framePositioner.ts`, `PreviewFrameSurface.tsx`, all in `manager/components/story/`). One pool per `PreviewFrameSurface`. A warm frame is re-used for another story of the same partition (`host` or `ref:<refId>`) without a reload. Sections 8 and 9.
+- **Play turns.** One preview instance on the manager page plays at a time, by a tokenised request, grant and end. Section 18.0.
+- **Canvas adoption.** The main canvas can take a warm pooled frame as its own document, on "Open in canvas" and on navigation. Section 19.14.
+- **Composition.** Globals the user picked on the host reach the shown ref; the host is the single writer of the manager's user globals and of the URL, and while a ref story is shown `state.storyGlobals` and `state.globals` show that ref story's story globals (section 5.3). Controls load on a direct load of a ref story. A switch between a host story and a ref story with the same id selects the story. Save from UI is off for ref stories.
+- **Review thumbnails** are muted registered frames. `data-is-storybook-thumbnail` and its transport branch are gone. The grid is not rendered by `<Story>` and is not pooled.
+- **Instrumenter.** An instance frame keeps its state to itself (section 7).
+- **Preview-side code:** play turns, `UNSELECT_STORY`, `remountPromise`, and an `aborted` report for a cycle that a remount replaces while it completes (section 6).
+
+Not built at `e516b97e4e89`: capabilities and the handshake, scopes (a first one is in progress, see below), any public `experimental_` export, sessions and the route binding (section 20), the seat components of section 19, on-demand play control (18.1 to 18.11), bus hygiene and the sender-role gate (4.3, 4.7), per-ref `globalTypes` in the toolbar, and every `features.*` flag named in this document.
+
+In progress, not committed: a scope. `PreviewInstanceScope`, `useHostApi` and `useInstanceScope` (`manager/components/story/PreviewInstanceScope.tsx`) and `createInstanceScope`, `createScopedApi` and `createScopedState` (`instanceScope.ts`). A `<Story>` attaches its instance to the scope it is rendered in. `StoryInstance` gains `id`, its own `channel`, `updateArgs`, `resetArgs` and `updateGlobals`; `StoryInstanceState` gains `initialArgs`, `argTypes`, `parameters`, `storyGlobals` and `globalTypes`. Nothing is exported from `storybook/manager-api`, nothing outside that folder renders the scope, and the name `experimental_PreviewInstanceScope` does not exist. That the stock toolbar and panels work inside it has not been shown. The "Prototype status" notes in sections 4.6, 5.4 and 9 and in the phase list describe `e516b97e4e89`, without this work.
+
+### Switches
+
+All are module constants read at import. No `features` flag exists yet.
+
+| Constant | Value | File | Meaning |
+| --- | --- | --- | --- |
+| `REGISTER_CANVAS_FRAMES` | `true` | `mprev/utils/canvasFrames.ts` | canvas and ref frames are in the registry |
+| `STORY_USES_FRAME_POOL` | `true` | `manager/components/story/Story.tsx` | a `<Story>` inside a surface takes pooled frames |
+| `CANVAS_TAKES_WARM_FRAMES` | `true` | `mprev/utils/canvasSeat.ts` | the canvas takes the frame of a `<Story>` that is opened in it |
+| `CANVAS_KEEPS_ITS_FRAME` | `false` | `mprev/utils/canvasSeat.ts` | keep an idle canvas document aside on a page without a canvas |
+| `MAX_SPARE_CANVAS_FRAMES` | `2` | `mprev/utils/canvasSeat.ts` | frames that wait for the canvas |
+
+Pool and scheduling numbers: `DEFAULT_MAX_FRAMES = 8`, `DEFAULT_MAX_PARKED = 3`, `BUSY_RELEASE_TIMEOUT_MS = 2000` (`framePool.ts`); boots go through the review scheduler, `MAX_CONCURRENT_PREVIEWS = 3` (`review/previewScheduler.ts`); `PLAY_TURN_LIMIT_MS = 10_000`, `PLAY_TURN_WAITING_LIMIT = 8` (`pm/frames.ts`). These are defaults chosen in the prototype, not measured limits.
+
+### Measured
+
+On the prototype rebased onto `next` at `a16910194d04`. The runs were not recorded against a commit, so it is not known whether they include the last commit, `e516b97e4e89`; they were not repeated for this document.
+
+- Full compile passes.
+- Unit suites pass: channels, manager-api, manager/components, instrumenter, shared, preview-api, controls, renderers/react.
+- The core type check is clean. Lint reports 0 errors.
+- Chromium smokes pass, each run twice: canvas (85 checks), composed ref (105), pool (53), isolation (46), limits (26), promotion (58), review (15).
+- Remount burst probe: 0 stories left unmounted, on the canvas and in pooled frames.
+
+### Not verified
+
+- Firefox was not run on the rebased prototype. An earlier stage saw, in Firefox 142, the first frame to play after a click type nothing.
+- A full side-by-side against clean `next`.
+- A production build after the latest changes.
+- Everything the design sections mark UNVERIFIED and the prototype does not build.
+
+### The remount bug on `next`, fixed upstream
+
+Building the pool surfaced a bug that is not the prototype's. A pool makes bursts of remounts routine. Under overlapping `FORCE_REMOUNT`s, `next` left the canvas blank: overlapping renderer teardowns led to overlapping React `act()` scopes.
+
+- Measured on `next` at `013902790bd4` with a browser probe: the story was left unmounted in 115 of 300 rounds per story, with "overlapping act() calls" warnings.
+- Fixed by merged PR storybookjs/storybook#37871 (the base of this branch). The same probe then shows 0 unmounted in 1000 rounds.
+- The prototype carries no fix of its own. Its remaining delta in `pw/render/StoryRender.ts` has three parts: the play-turn lines, `remountPromise`, and one `checkIfAborted` call in `render()`. The last two keep the manager's count of open renders for a frame correct.
+  - `remountPromise`: remounts that share a teardown share one render. Without it a superseded render emits `loading` with no end phase, the count never returns to zero, and the pool cannot park the frame.
+  - `checkIfAborted` after `cancelRender()` on a forced remount: a cycle that a remount replaces while it completes reports `aborted`. The commit (`e516b97e4e89`) reports that without it the manager kept seven renders open after a burst of remounts 25 ms apart, and a story change on that frame took about four seconds instead of 130 ms. Those figures are from the commit message and were not re-run for this document.
+- In `pw/PreviewWithSelection.tsx`, `onUnselectStory` (a spare frame) tears down the mounted render as well as the current one.
+
+### Limits that remain, and why
+
+| Limit | Why this design cannot remove it |
+| --- | --- |
+| No `Element.prototype.moveBefore`: the pool uses `layer` placement (one positioned layer, frames clipped with `clip-path`), and the canvas cannot adopt a warm frame | Removing and re-inserting an iframe loads its document again. `moveBefore` is the only DOM operation that moves it and keeps the document. The code feature-detects (`canMoveFrames`). Reported missing in Safari and in Firefox before 144; the versions were not checked here |
+| A React keyed reorder of an ancestor reloads the frame | React reorders with `insertBefore`, which removes and re-inserts. The consumer's tree is outside the pool's control. Not covered by a test here |
+| A hidden live document cannot be paused | The browser has no way to suspend one iframe of a page. A parked frame is hidden, inert and told to unmount its story (`UNSELECT_STORY`), and `maxParked` caps how many stay warm |
+| No ref frame can become the canvas | The code excludes every frame with a `refId`. For a cross-origin ref this is final: the manager cannot read that document to check what it shows |
+| An older published preview takes no play turns and cannot be parked | Both are preview code. A build without it plays at once and ignores `UNSELECT_STORY` |
+| The review grid is not pooled | Not a limit of the design; the work is not done |
+
+Known narrow race: an unselect is dropped if a remount starts between the manager's idle check and the park message. The preview ignores `UNSELECT_STORY` while its render is pending (`onUnselectStory`), and the manager has already recorded the frame as showing nothing (`unselect` in `storyInstance.ts`).
+
+### Open decisions
+
+1. Keep the canvas document alive across the settings and review pages (`CANVAS_KEEPS_ITS_FRAME`, off).
+2. One pool with one cap, or one pool per surface (today: one per `PreviewFrameSurface`).
+3. Whether globals that only a ref declares appear in the toolbar (today: no).
+4. Play-turn rules: the 10 second limit, that it passes the turn on without stopping the play, and that the canvas is exempt.
 
 ---
 
@@ -48,7 +132,7 @@ Section 20 (Phase 8) then inverts state ownership: a manager-side session owns a
 
 The manager hosts more than one preview iframe in three ways today (composition, review thumbnails, the manager-docs prototype), each with its own identity scheme. This proposal replaces them with one primitive:
 
-> A **preview instance** is an iframe the manager rendered and registered. The manager owns its identity. Messages are posted to that one window, and the sender of an inbound message is resolved from `event.source`. The preview needs to know nothing about it.
+> A **preview instance** is an iframe the manager rendered and registered. The manager owns its identity. Messages are posted to that one window, and the sender of an inbound message is resolved from `event.source`. An unchanged preview can be hosted this way without knowing about it. Play turns and parking a spare frame need preview code (section 6).
 
 The proposal takes the registry-based transport as its spine, delivers it in small steps, and applies the security rules that survived review. Three choices shape everything else:
 
@@ -71,14 +155,14 @@ Corrections to the draft RFC that come out of the code:
 
 ## 2. Design principles
 
-1. **Manager-assigned identity.** Identity is the iframe element the manager rendered. It is never a URL and never something the preview says about itself.
-2. **No cooperation required.** An unmodified, older, cross-origin ref keeps working with only what it does today: post `{key, event, refId}` to `window.parent` (`pm/index.ts:160-169`, `:225-228`) and obey what reaches its window.
-3. **The manager accepts no more than today.** The sender rule from PR #36726 stays: a frame the manager rendered, matched by `event.source`, plus the origin check in dev (`pm/index.ts:333-359`). No new attribute widens the allow-list, and the registration functions are not reachable from addon code (section 4.2). Today the rule is a convention too: any manager addon can add `data-is-storybook` to an iframe.
-4. **The wire envelope does not change.** No new envelope field. New information is stamped by the manager on receipt.
+1. **Manager-assigned identity.** Identity is the iframe element the manager rendered. It is never a URL and never something the preview says about itself. Prototype: the manager still assigns identity and routes by `event.source`. The preview now reads a marker the manager set: a window name that starts with `storybook-instance-` (`isPreviewInstanceWindow`) makes it ask for play turns and obey `UNSELECT_STORY`, and the instrumenter reads `frameElement.id`. The manager trusts neither for routing.
+2. **No cooperation required.** An unmodified, older, cross-origin ref keeps working with only what it does today: post `{key, event, refId}` to `window.parent` (`pm/index.ts:160-169`, `:225-228`) and obey what reaches its window. Prototype: holds for hosting and addressing; play turns and parking are the exceptions.
+3. **The manager accepts no more than today.** The sender rule from PR #36726 stays: a frame the manager rendered, matched by `event.source`, plus the origin check in dev (`pm/index.ts:333-359`). No new attribute widens the allow-list, and the registration functions are not reachable from addon code (section 4.2). Today the rule is a convention too: any manager addon can add `data-is-storybook` to an iframe. Prototype: the last point is not met. The registry sits on `globalThis` under `Symbol.for('storybook.channels.preview-frames')` and exposes register, send and broadcast, so any manager code can reach it. `pm/frames.ts` is not exported from `channels/index.ts`.
+4. **The wire envelope does not change.** No new envelope field. New information is stamped by the manager on receipt. Prototype: holds. `instanceId` is stamped on receipt for instance frames and removed from the events of every other frame.
 5. **Existing addresses keep resolving.** `storybook-preview-iframe`, `storybook-ref-<id>`, a bare `refId`, `storybook_internal`, and no target at all.
 6. **Unaware addons see exactly today's population of events and state.** New surfaces are opt-in. The reverse direction has a stated limit: an untargeted manager emit reaches the active primary only, so an addon that syncs preview state through its own events does not reach secondary instances (section 4.4).
 7. **Cooperation is additive and acknowledged.** A capability counts only after the preview has confirmed it can hear the manager.
-8. **No addon is named in core, and no core path exists without a monorepo caller.** Thumbnails are the second consumer. That holds only with the frame contract in section 9.2; the first draft's contract could not carry them.
+8. **No addon is named in core, and no core path exists without a monorepo caller.** Thumbnails are the second consumer. That holds only with the frame contract in section 9.2; the first draft's contract could not carry them. Prototype: the second half is not met yet. `<Story>` has no caller in core, only the demo page in `code/.storybook`. Thumbnails use the registry, not the component.
 9. **Per-instance data stays out of the flat manager store** unless it is low-frequency. Every `store.setState` runs a deep compare of the whole state (`manager-api/root.tsx:240-244`).
 10. **Tests before transport changes.** Composition has thin coverage, has no e2e spec at all (section 12), and regressed once via #33416 (map).
 11. **Input from a foreign frame is data.** It is parsed with stricter options, validated before it is stored, and never rendered as a React node (section 4.7).
@@ -86,6 +170,16 @@ Corrections to the draft RFC that come out of the code:
 ---
 
 ## 3. Core model
+
+> **Prototype status.** The model below is the design. The prototype's model is smaller (`pm/frames.ts`, `channels/types.ts`, `manager/components/story/storyInstance.ts`):
+>
+> - `PreviewFrameKind = 'main' | 'ref' | 'instance'` (no `legacy`). `PreviewFrameMode = 'live' | 'muted'`. `PreviewFrameRecord = { id, element, kind, mode, refId? }`. There is no `trust`, `routing`, `aliases`, `assignedUrl`, `originPolicy`, `expectedOrigin`, `sourceUrl`, `document` or `outbox` field. Routing is derived: kind `instance` is scoped (`isScopedPreviewFrame`).
+> - The registry is a `Map` keyed by id. Instance ids are `storybook-instance-<counter>` (`createPreviewFrameId`), not `ownerId--key`.
+> - `ChannelEvent` gained `instanceId` only. There is no `via`.
+> - There is no `PreviewCapability`, `DegradedReason` or `PreviewInstanceSnapshot`, and no handshake. What a `<Story>` reports is `StoryInstanceState`, with status `'booting' | 'prepared' | 'rendered' | 'error'`.
+> - Reserved names: nothing warns. In `api.emit` a ref whose id is an instance id wins over the instance (`mapi/channel.ts`), the opposite of "an exact instance id wins".
+> - Ref globals are not four keys on `refs[id]`. They are in a module-local `Map` in `mapi/globals.ts` (`refFrames`), see 5.3.
+> - There is no tenancy counter. A pooled frame is given another story with `StoryInstance.setStory` and brought to the wanted state by convergence steps (5.5).
 
 ```ts
 /** Existing DOM ids are instance ids. New instances get a prefixed id. */
@@ -226,6 +320,16 @@ Presets, not types:
 
 ### 4.2 The registry
 
+> **Prototype status.** The module exists, with a different surface.
+>
+> - Exports of `pm/frames.ts`: `createPreviewFrameId`, `registerPreviewFrame(element, { id, kind, mode, refId? })`, `unregisterPreviewFrame`, `getPreviewFrame`, `listPreviewFrames`, `getPreviewFrameByWindow`, `isRetiredPreviewFrameWindow`, `subscribeToPreviewFrame`, `deliverToPreviewFrame`, `setPreviewFrameSender`, `hasPreviewFrameSender`, `sendToPreviewFrame`, `broadcastToPreviewFrames`, `createInstanceChannel`. There is no `updatePreviewFrame`, `setDefaultRecipient`, `setInstanceHandler` or `onDocumentChange`.
+> - One registry per realm is settled: it is one object on `globalThis` under `Symbol.for('storybook.channels.preview-frames')`. The same choice makes it reachable from addon code, so the export rule below is not met.
+> - Idempotence per `MessageEvent` exists (a `WeakSet` of delivered messages).
+> - Core's `IFrame` registers in a layout effect keyed on `id`, not in a ref callback, and does not track `src` (`mprev/Iframe.tsx`). The main frame goes through `mountCanvasSeat`; other canvas frames through `getCanvasFrameInit`, which derives the kind from the id string.
+> - The default recipient is still chosen from the DOM (`[data-is-storybook="true"]`), and the transport still reads `data-is-storybook` for registered canvas and ref frames.
+> - Live instance frames carry `id` and `name` equal to the instance id; muted ones (thumbnails, a static `<Story>`) carry the id only. Pooled frames also carry `data-preview-frame` and `data-frame-state` (`frameHost.ts`). There is no `data-storybook-instance` attribute. Registering an element that has `data-is-storybook` as an instance throws.
+> - Legacy adoption is the unchanged DOM path, with no deprecation warning.
+
 New module `channels/postmessage/frames.ts`, a manager-realm singleton.
 
 ```ts
@@ -243,7 +347,7 @@ onDocumentChange(listener: (record: FrameRecord) => void): () => void;
 
 - `registerPreviewFrame`, `updatePreviewFrame` and `setDefaultRecipient` are **not** part of that package's exports. Core reaches them through a non-globalised internal module (or through the transport instance held by `manager/runtime.tsx:34`). Otherwise any manager addon could register an element with `trust: 'host'` and any URL.
 - A second manager-realm `PostMessageTransport` can exist, because addons can call `createBrowserChannel`. Registry side effects (document tracking, outbox flush) are therefore idempotent per `MessageEvent` (a `WeakSet` of handled events).
-- The same globalisation settles, for addons, the question whether the registry is one instance. UNVERIFIED: that core manager code and the globals runtime share one copy of the module in the built bundle.
+- The same globalisation settles, for addons, the question whether the registry is one instance. UNVERIFIED: that core manager code and the globals runtime share one copy of the module in the built bundle. (The prototype does not depend on it: the registry is one object on `globalThis`.)
 
 **Registration and the default recipient.**
 
@@ -266,6 +370,18 @@ onDocumentChange(listener: (record: FrameRecord) => void): () => void;
 Addons never register an element or a URL. They get a frame only through the API in section 9, whose `src` core computes from `(storyId, refId)`. The set of origins that can speak on the channel stays {own origin, configured ref origins}.
 
 ### 4.3 Inbound path (manager), in order
+
+> **Prototype status.** The prototype implements a shorter path and none of the bus-hygiene rules. Actual order in `handleEvent` (`pm/index.ts`):
+>
+> 1. `getPreviewFrameByWindow(event.source)`: a scan over the records. There is no `WeakMap` cache.
+> 2. A scoped (`instance`) record: dropped if muted or off its assigned origin; parsed with `allowSymbol: false`; stamped with `instanceId` and `source`; delivered to that frame's subscribers only.
+> 3. A window of an instance frame that was unregistered (a retired window) is dropped silently.
+> 4. A registered main or ref frame that still has `data-is-storybook`: accepted under `insecureIframeMessaging` or on its assigned origin. Everything else takes the old `isAllowedSender` DOM path.
+> 5. Main and ref frames are parsed with plain `CHANNEL_OPTIONS`. So "foreign records parse with `allowSymbol: false`" is not what is built: the strict parse applies to instance frames of any origin and not to ref canvas frames.
+> 6. For a registered ref frame `refId` comes from the record, whatever the message states. There is no dev warning on a mismatch.
+> 7. Main-frame events are also delivered to the subscribers of the main frame id. Play-turn events from it stop there and never reach the global channel.
+>
+> Not built: raw `iframe.resize` handling in the registry (the review grid still matches it itself), document tracking in the transport, the namespace drops (`UNIVERSAL_STORE:*`, `services:*`), the sender-role gate, the `NAVIGATE_URL` guard, the `via` stamp. The thumbnail branch is removed, as step 4 below says.
 
 1. **Dedupe.** If this `MessageEvent` was already handled by another transport instance, skip registry side effects.
 2. **Record.** `record = registry.bySource(rawEvent.source)`: compare `record.element.contentWindow === rawEvent.source` over the records, with a `WeakMap<Window, FrameRecord>` cache validated on hit. No DOM query on the hot path.
@@ -310,6 +426,14 @@ What a ref can still do after this: send `SHARED_STATE_*-client-<id>` and overwr
 
 ### 4.4 Outbound path (manager)
 
+> **Prototype status.** Per-record outboxes, gates, alias resolution in the transport and the staged unknown-target rules are not built. Actual send (`pm/index.ts`):
+>
+> - A target that is a registered instance frame is posted to that window only, with the pinned origin in dev. If the frame has no window, or is still on the initial blank document, the message is dropped, not queued.
+> - A `storybook-instance-*` target with no record is dropped silently.
+> - Everything else takes the old `getFrames` path, with the shared buffer and its fallback to the active frame.
+> - `api.emit` lets the instance prefix through, as this section asks, unless a ref has that very id (`mapi/channel.ts`).
+> - Page-wide state: `MANAGER_INERT_ATTRIBUTE_CHANGED` is also broadcast to every live instance frame (`manager/App.tsx`, `broadcastToPreviewFrames`). The registry replays nothing at connect; the `StoryInstance` re-sends it for a frame that boots or is taken over while the manager is inert.
+
 Three delivery classes:
 
 | Class | Rule | Core members |
@@ -352,6 +476,8 @@ Core never puts args or globals in the outbox. They are sent from `pending` when
 
 ### 4.5 Document tracking
 
+> **Prototype status.** Not built in the transport. Document tracking exists only above it, in `manager/components/story/frameFacts.ts` (a documents counter, and the frame's `SET_GLOBALS` announcement).
+
 Every `Channel` has a random sender id that travels as `event.from` (`channels/main.ts:25`, `:63`). A new `from` on the same window means a new document. This costs nothing and needs no cooperation. Combined with the element's `load` event it gives one bump per navigation:
 
 | State | Signal | Result | `link` |
@@ -387,7 +513,15 @@ export function createInstanceChannel(id: PreviewInstanceId): Channel;
 
 The manager's `PostMessageTransport` is a local inside `createBrowserChannel` today (`channels/index.ts:38-50`), so this needs a new internal accessor and a per-id send method, plus an accessor for the websocket transport. It is not "just the existing seam".
 
+Prototype: `createInstanceChannel(id)` exists and returns `{ channel, dispose }` (`pm/frames.ts`). No accessor was needed: the transport installs itself as the registry's sender in its constructor (`setPreviewFrameSender`). The websocket leg and the scope layer are not built at `e516b97e4e89` (for the scope in progress, see "Prototype status" after section 0).
+
 ### 4.7 Security summary
+
+> **Prototype status.** The "After" column below is the target. In the prototype:
+>
+> - Built: sender by `event.source` for registered frames; ref identity from the registry for registered ref frames; `allowSymbol: false` for instance frames; muted thumbnails, also under `insecureIframeMessaging` (tests in `pm/index.test.ts`).
+> - Not built: the origin stored at assignment (it is still read from `src` per message), the server-only and manager-only event gate, the `NAVIGATE_URL` restriction, the store and service drops, the keystroke rule, per-frame queueing, the drop of unregistered windows under `insecureIframeMessaging`.
+> - Ref `globalTypes` are not stored and not rendered by the host toolbar, so the sanitiser does not exist and the prototype's globals rule does not need one. There is no `features` flag.
 
 | Rule | Today | After |
 | --- | --- | --- |
@@ -458,6 +592,12 @@ The sidebar checklist has a one-second fallback and is fine (`manager/components
 
 ### 5.2 Handlers
 
+> **Prototype status.** Of the table below:
+>
+> - Built: the `GLOBALS_UPDATED` URL writer ignores refs (`mapi/url.ts`); `SET_GLOBALS` from a ref returns before the host re-apply (`mapi/globals.ts`).
+> - Built differently: a ref's `SET_GLOBALS` and `GLOBALS_UPDATED` are kept in a module-local map, not on the ref, with no sanitising. Both "not currently supported" warnings still exist, now conditional.
+> - Not built: `getEventMetadata` reading `instanceId` (`manager-api/lib/events.ts` is unchanged), sibling preload for refs, interactions matching by `instanceId` (`component-testing` is unchanged).
+
 Reducers stay on `provider.channel`. The manager-api test suites mock `getEventMetadata` and drive every reducer by emitting on a transport-less channel (map), and that keeps working. `getEventMetadata` (`manager-api/lib/events.ts:17-50`) gains `instanceId` and resolves `ref` from it when present; events without one (tests, websocket, manager-local emits) take today's path.
 
 Scoped routing means secondary-instance events never reach these handlers, so `STORY_SPECIFIED`, `STORY_CHANGED`, `STORY_FINISHED`, `SET_INDEX` and `SELECT_STORY` need no new guard. The changes are:
@@ -471,6 +611,24 @@ Scoped routing means secondary-instance events never reach these handlers, so `S
 | Interactions lifecycle (`ct/renderLifecycle.ts:172-176`) and `SYNC`/`CALL` (`ct/Panel.tsx:199-203`) | matched by `this.instanceId` against the active primary, instead of self-declared `refId` plus URL story id |
 
 ### 5.3 Globals: the active-primary rule with per-key ownership
+
+> **Prototype status.** The rule in this section (per-ref state on `refs[id]`, merged getters, `getGlobalTypes` returning the ref's types, `updateGlobals` split by declared keys, the not-writable timeout, `features.experimentalRefGlobals`) is not built. The prototype has a simpler rule, unflagged.
+
+#### As built: the host is the single writer
+
+Code: `mapi/globals.ts` (`refFrames`, `getChosenGlobals`, `syncShownRefFrame`, `handleRefGlobalsReport`), `mapi/url.ts`. Tests: `manager-api/tests/globals.test.ts`, `url.test.js`.
+
+- `api.updateGlobals` is unchanged and targets `storybook-preview-iframe`. Only the host writes manager `userGlobals`, and only the host's `GLOBALS_UPDATED` writes the URL. What a shown ref adds to `globals` and `storyGlobals` is in the sixth point below.
+- **What the user chose** is the set of host user globals whose value differs from the host's `initialGlobals`. Before those are known, it is the keys named in the URL `globals` param.
+- **What a ref declares** is the set of keys in its `SET_GLOBALS`. The manager stores the key names and the ref's initial and reported values per ref, never its `globalTypes`.
+- After the host reports globals, after a ref's `SET_GLOBALS`, and on `SET_CURRENT_STORY`, the manager sends the shown ref `UPDATE_GLOBALS` with `options.target: 'storybook-ref-<id>'`. The payload is the chosen globals, limited to keys the ref declares.
+- A key that was pushed and is no longer chosen is sent back as the ref's own initial value. All other keys keep the ref's defaults.
+- A ref's reports are never written to manager `userGlobals`. While a ref is shown, `state.storyGlobals` are the ref story's, and `state.globals` are the host's user globals with those on top.
+- `getGlobalTypes` still returns the host's types. The toolbar does not show items only a ref declares, so #17759 is not addressed. Whether it should is an open decision.
+- A ref that declares keys the host lacks still logs the old "not currently supported" warning, once.
+- No flag, no memoised merge, no not-writable state, no `refs[id]` keys, no `changeRefVersion` change.
+
+#### The design (not built)
 
 `refs[id]` gains `globals`, `userGlobals`, `storyGlobals`, `globalTypes`. A ref **declares** a key when it appears in the `globals` or `globalTypes` of its `SET_GLOBALS`. That mirrors what the preview itself accepts (`pstore/GlobalsStore.ts:37-48`).
 
@@ -490,7 +648,7 @@ Why per-key ownership:
 
 - **Manager-applied tools keep working on older refs.** Viewport is applied by the manager from `useGlobals()` (`viewport/useViewport.ts:41-58`) and only uses the preview's globals store as storage. A ref that predates the viewport global (`viewport/preview.ts:6-8`) would drop the key (`pstore/GlobalsStore.ts:61-63`) and the tool would go dead. With ownership the write still goes to the host frame, as it does today.
 - **A lazy ref does not blank the toolbar.** Until the ref's first `SET_GLOBALS`, everything reads as the host's, which is today's behaviour.
-- **#17759, #15805, #30058, #21510** are answered: once a ref reports, the toolbar shows the ref's own items and writes reach the ref.
+- **#17759, #15805, #30058, #21510** are answered: once a ref reports, the toolbar shows the ref's own items and writes reach the ref. (This is the design. In the prototype writes reach the ref for keys host and ref both declare; the toolbar still shows the host's items.)
 
 Further rules:
 
@@ -505,6 +663,8 @@ Further rules:
 
 ### 5.4 Existing API and hooks
 
+> **Prototype status.** Rows below that the prototype did not change: `updateStoryArgs` and `resetStoryArgs` still emit with a bare `refId`; `useSharedState` and `useAddonState` are not scope-aware; the globals getters are as on `next` (5.3). The panel container still caches the story. It additionally refreshes on `STORY_UNCHANGED` and when a prepared entry appears (`manager/container/Panel.tsx`).
+
 | API | Behaviour |
 | --- | --- |
 | `getGlobals`, `getUserGlobals`, `getStoryGlobals`, `getGlobalTypes`, `updateGlobals` | section 5.3. Getters compute from `store.getState()` (`manager-api/store.ts:112-118`), memoised, so they are consistent with the route in the same snapshot |
@@ -518,6 +678,15 @@ Further rules:
 | `useSharedState`, `useAddonState` | global per state id at page level. Made scope-aware in core: inside a scope the addon-state slot and the `STORYBOOK_ADDON_STATE` cache (`manager-api/root.tsx:393-403`, `:418-425`) are keyed by instance id and tenancy |
 
 ### 5.5 Secondary instances: pending and reported
+
+> **Prototype status.** The pending and reported model is not the mechanism in the code. As built (`manager/components/story/storyInstance.ts`, `Story.tsx`):
+>
+> - Each `<Story>` has a `StoryInstance`. It brings a frame to the wanted story, args and globals through convergence steps: `'globals' | 'stray-globals' | 'reset' | 'args' | 'quiet' | 'render'`.
+> - It uses existing events: `SET_CURRENT_STORY`, `FORCE_REMOUNT`, `UPDATE_STORY_ARGS`, `RESET_STORY_ARGS`, `UPDATE_GLOBALS`.
+> - Timeouts: `CONVERGE_STEP_TIMEOUT_MS = 2000`, `CONVERGE_TIMEOUT_MS = 5000`, `BOOT_ANSWER_TIMEOUT_MS = 10_000`, `COMPLETED_GRACE_MS = 100`, `MAX_CONVERGE_RESTARTS = 2`.
+> - A composed Storybook whose preview leaves a convergence step unanswered is remembered (`refsWithoutReuse`) and gets a new document per story from then on.
+> - The frame's URL is not kept current. A live frame keeps the URL it booted with; later args and globals reach it over its channel. No `UPDATE_QUERY_PARAMS` is sent to instances.
+> - `PREVIEW_KEYDOWN` is forwarded for host instances only (`forwardKeydown.ts`). `SELECT_STORY` from an instance is not forwarded to the manager.
 
 The instance layer owns one external store per instance (`useSyncExternalStore`), outside the flat manager state.
 
@@ -567,7 +736,17 @@ Shortcut actions that target "the preview" (remount, viewport cycling, `focusIfr
 
 ### 6.1 Required
 
-None. The preview has no notion of identity and applies whatever reaches its window (`pw/Preview.tsx:156-165`, `pw/PreviewWithSelection.tsx:146-149`). Isolation comes from which window the manager posts to; attribution comes from `event.source`.
+None for hosting and addressing. The preview has no notion of identity and applies whatever reaches its window (`pw/Preview.tsx:156-165`, `pw/PreviewWithSelection.tsx:146-149`). Isolation comes from which window the manager posts to; attribution comes from `event.source`.
+
+The prototype adds five preview-side changes. None is needed to be hosted; an older preview simply lacks them.
+
+1. **Play turns** (`pw/playTurn.ts`, the `takePlayTurn` render option in `types/modules/docs.ts`, used in `pw/render/StoryRender.ts` and `pw/PreviewWithSelection.tsx`). Section 18.0.
+2. **`UNSELECT_STORY`** (`'previewInstanceUnselectStory'`, `shared/constants/preview-instance.ts`). Handled only in a preview instance window with no pending render (`onUnselectStory`). It tears down the mounted render as well as the current one, so a parked frame runs no story.
+3. **Remounts that share a teardown share one render** (`remountPromise` in `StoryRender.ts`).
+4. **A cycle that a remount replaces while it completes reports `aborted`** (`checkIfAborted` after `cancelRender()` in `render()`, before the new `AbortController`). Without it the manager keeps that render counted as open.
+5. **Instrumenter isolation for instance frames** (section 7).
+
+An older preview is hosted and addressed. It takes no play turns and ignores `UNSELECT_STORY`.
 
 What an unmodified older ref gets, with the manager changes alone:
 
@@ -583,6 +762,8 @@ What an unmodified older ref gets, with the manager changes alone:
 | Server-only and manager-only core events it sends | dropped |
 
 ### 6.2 Additive, each separately shippable
+
+> **Prototype status.** None of the changes in this table exists in the prototype: no `autoplay=false` param, no content size for non-embed frames, no handshake, no reload notice, no `state-replace`, no `await-state`. A live `<Story>` boots without `embed` and autoplays, one at a time through play turns. A static one (`embed=true&freeze=true`, `storySrc.ts`) does not play.
 
 | Change | Detail | With an old manager |
 | --- | --- | --- |
@@ -617,9 +798,11 @@ Without the child-frame exception, docs stories with `inline: false` stop reachi
 | `autoplay=false`, content size | work; they are URL contracts | work | work |
 | Parent-only acceptance | the integration branch's rules | needs its own-frame exception | the integration branch's top-level rule |
 
-Every new core event needs an entry in `CORE_EVENT_SENDERS`, which is a total `Record` (`core-server/utils/event-senders.ts:8`). None of `PREVIEW_HELLO`, `MANAGER_HELLO`, `PREVIEW_HELLO_ACK`, `PREVIEW_RELOADING`, `PREVIEW_STATE_SET` exists in core-events today. In dev the preview-sent ones also arrive at the server over the websocket leg, where the table lets them pass as `'preview'`.
+Every new core event needs an entry in `CORE_EVENT_SENDERS`, which is a total `Record` (`core-server/utils/event-senders.ts:8`). None of `PREVIEW_HELLO`, `MANAGER_HELLO`, `PREVIEW_HELLO_ACK`, `PREVIEW_RELOADING`, `PREVIEW_STATE_SET` exists in core-events today. In dev the preview-sent ones also arrive at the server over the websocket leg, where the table lets them pass as `'preview'`. The prototype's four events (`PLAY_TURN_REQUESTED`, `PLAY_TURN_GRANTED`, `PLAY_TURN_ENDED`, `UNSELECT_STORY`) are not core events: they live in `shared/constants/preview-instance.ts` and have no `CORE_EVENT_SENDERS` entry.
 
 ### 6.3 Retarget and stale events
+
+> **Prototype status.** The barrier below is not built. Retarget in the prototype is `SET_CURRENT_STORY` to the same document, followed by convergence (5.5). `src` changes only when the pool creates a new frame.
 
 Counting `CURRENT_STORY_WAS_SET` acknowledgements does not work, for reasons in the code:
 
@@ -654,10 +837,17 @@ Addon preview code still needs a way to know it runs in an instance frame; the s
 
 - One object, `Record<StoryId, State>`, is read in the constructor and assigned by reference on every `setState` (`instrumenter/instrumenter.ts:101-103`, `:286-303`, `:309-316`). Cross-origin the access throws and sets `detached` (`:290-293`, `:299-302`).
 - **All same-origin frames under one parent overwrite one parent property with their whole state object on every `setState`; the last writer wins for all stories.** This is worse than "two frames of one story share a slot". By reading, it includes review thumbnails today, because the phase listener calls `setState` regardless of autoplay (`:215-255`, `:266`).
-- Its only purpose is surviving a reload, and that reload is the **normal** path for stepping back, not an edge. By reading: `start` emits `FORCE_REMOUNT` (`:131-160`); the listener resets state to the initial resolvers map without resolving the pending ones (`:106-129`, `:263`), so the play stays suspended in `intercept` (`:463-489`); remount awaits teardown (`pw/Preview.tsx:438-440`, `pw/render/StoryRender.ts:457-460`); the pending check holds for three ticks and the frame reloads (`pw/render/StoryRender.ts:160-164`, `:490-508`). Every Back, go-to-earlier and Restart while paused therefore serialises the debug state and reloads. Not executed.
+- Its only purpose is surviving a reload, and that reload is the **normal** path for stepping back, not an edge. By reading: `start` emits `FORCE_REMOUNT` (`:131-160`); the listener resets state to the initial resolvers map without resolving the pending ones (`:106-129`, `:263`), so the play stays suspended in `intercept` (`:463-489`); remount awaits teardown (`pw/Preview.tsx:438-440`, `pw/render/StoryRender.ts:457-460`); the pending check holds for three ticks and the frame reloads (`pw/render/StoryRender.ts:160-164`, `:490-508`). Every Back, go-to-earlier and Restart while paused therefore serialises the debug state and reloads. Not executed. (Line numbers predate #37871: `remount` is now `remountPromise` plus `joinTeardown`, and the three-tick wait and the reload are in `runTeardown`. The behaviour described is unchanged.)
 - The instrumenter also runs where the parent is not a manager. In Vitest browser mode the tester iframe's parent is the Vitest orchestrator page, same-origin, so today the state object is stored on Vitest's page and shared by every tester iframe (`code/addons/vitest/src/vitest-plugin/setup-file.browser.4.ts:10`). In a nested docs story frame the parent is the docs preview.
 
 ### 7.2 Design: state stays in the frame
+
+> **Prototype status.** The envelope design below is not built. Built instead (`instrumenter/instrumenter.ts`, `isPreviewInstanceFrame`):
+>
+> - A frame whose iframe element id starts with `storybook-instance-` neither loads nor writes the parent-window state. That covers pooled frames, inline `<Story>` frames and review thumbnails, so thumbnails no longer overwrite the parent slot.
+> - The state of such a frame does not survive the debugger's reload. A debugger reload inside an instance loses the session.
+> - Main, ref and all other frames are unchanged, so the cross-origin ref failure remains. A cross-origin instance frame cannot read `frameElement` and stays on the old path (detached).
+> - `window.name` is now taken: for a live instance frame it carries the instance id, the preview reads it (`isPreviewInstanceWindow`), and the canvas seat clears it on adoption and sets it again on parking. An envelope in `window.name` would have to keep that prefix, or the marker must move.
 
 - State lives in module memory. `window.parent` is neither read nor written.
 - On the local `PREVIEW_RELOADING` event the instrumenter writes an envelope into `window.name`. `Channel.emit` runs local listeners synchronously (`channels/main.ts:69-74`), so the write happens before the reload.
@@ -668,7 +858,7 @@ Because step-back always reloads, this is a hard gate for Phase 3, not a detail.
 - **Format.** A namespaced prefix, then plain JSON: `{ v, storyId, isDebugging, playUntil, callIds?, prev? }`. Written with `JSON.stringify`, read with `JSON.parse`, never telejson. `State` holds a `Set`, a `Map`, functions and an `Error` (`instrumenter/types.ts:74-89`), none of which go in.
 - **Minimal content.** Only what the debugger needs to stop at the same call after the rerun. Whether the stepping UI also needs `shadowCalls` in the frame is UNVERIFIED and is a question for prototype 4. They hold serialised call args, and `serializeValues` passes primitives through unchanged (`instrumenter/instrumenter.ts:498-551`), so a BigInt arg would break `JSON.stringify`. If they are needed they are included under a size cap, and the leak described below applies to them.
 - **Validation on read.** Strict schema, size cap, and every call id must be prefixed by the document's own story id (ids are `${storyId} [cursor] method`, `:454`). Anything else is ignored.
-- **A foreign `window.name` is preserved.** An iframe's `window.name` starts as the embedder's `name` attribute. The instrumenter reads only a value with its own prefix and never clears another one. At write time an existing foreign value is wrapped in `prev` and put back on read. Going `detached` for a named iframe, as the first draft proposed, would be a regression for embedders that name their frame: a same-origin parent always works today. Core's own frames set no `name` (`mprev/Iframe.tsx:34-44`).
+- **A foreign `window.name` is preserved.** An iframe's `window.name` starts as the embedder's `name` attribute. The instrumenter reads only a value with its own prefix and never clears another one. At write time an existing foreign value is wrapped in `prev` and put back on read. Going `detached` for a named iframe, as the first draft proposed, would be a regression for embedders that name their frame: a same-origin parent always works today. On `next`, core's own frames set no `name` (`mprev/Iframe.tsx:34-44`). In the prototype instance frames do (see the note above).
 
 Threats that remain, stated plainly:
 
@@ -691,6 +881,8 @@ UNVERIFIED: `window.name` survives `location.reload()` in an iframe in all suppo
 
 ### 7.3 Manager side
 
+> **Prototype status.** Not built. `component-testing/components` is untouched.
+
 - `detached: !!refId || detached` (`ct/Panel.tsx:277`) cannot simply become "what the preview reports". An old instrumenter in a same-origin ref reads and writes `window.parent` without throwing, so it reports `detached: false` (`instrumenter/instrumenter.ts:286-294`), and the panel would enable debugger controls on a path that has been off for all refs. The rule: controls are enabled for a ref only when the ref shows it runs the frame-local instrumenter, through a field in the `SYNC` payload's control states (for example `persistence: 'frame'`) or the Phase 5 hello. Otherwise `detached` stays forced.
 - Why refs were forced detached is not recorded: commit bdad370adf3, "Show warning in interactions panel when viewing composed story interactions" (2025-06-06), has no body (gh). Open question 13 must be answered before PR 3.2.
 - Debugger events and rerun (`ct/Panel.tsx:254-266`) are sent with the active primary as target. Today they are untargeted.
@@ -701,6 +893,8 @@ UNVERIFIED: `window.name` survives `location.reload()` in an iframe in all suppo
 ---
 
 ## 8. Other cross-frame stores
+
+> **Prototype status.** The `UNIVERSAL_STORE:*` and `services:*` drops and the `via` stamp are not built. A budget exists, see the last cost below.
 
 | Mechanism | Rule with N instances |
 | --- | --- |
@@ -724,12 +918,19 @@ Costs stated plainly:
 - N instances are N websocket clients and N index refetches per `STORY_INDEX_INVALIDATED` (`pw/Preview.tsx:157`).
 - **Open-service sync is quadratic in dev.** Each preview that registers a service emits a sync-request at registration (`shared/open-service/service-transport.ts:198-219`). The server is a relay hub (`shared/open-service/server.ts:41-53`) and answers with the full snapshot through `channel.emit` (`service-transport.ts:231-251`), and the server transport sends every emit to every connected client (`core-server/utils/get-server-channel.ts:171-177`). So N booting instances produce N full-snapshot replies, each delivered to N+1 clients, and the manager hub re-emits each reply it installs (`service-transport.ts:285-288`). This applies when previews register services: `core/story-docs` when the snippet runtime is `'server'`, `core/docgen` under `FEATURES.docgenServer` (`shared/open-service/services/story-docs/preview.ts:14-23`, `services/docgen/preview.ts:10-16`). Review thumbnails pay this today. A mitigation must be chosen before Phase 4: skip preview service registration for muted or embed frames, an opt-out URL contract, or sync replies addressed to the requesting runtime.
 - **Reload storms.** The shared boot scheduler bounds concurrent **creation**. It does not bound frames reloading themselves, and that is not only a Vite full reload: a frozen preview reloads on every `STORY_HOT_UPDATED`, which the Vite builder emits on every `vite:afterUpdate` (`code/builders/builder-vite/src/codegen-modern-iframe-script.ts:34-37`). Every frozen instance, which is all thumbnails today, reboots on each file save, outside the scheduler. The scheduler exists because booting many embeds at once can fail with `net::ERR_INSUFFICIENT_RESOURCES` (`review/previewScheduler.ts:1-9`). Two options: accept it with a ceiling measured in prototype 6, or have core own the re-boot (the manager hears the hot update once and re-queues frozen frames through the scheduler by changing `src`). Open question 11.
-- **No budget yet.** The proposal sets a mechanism and leaves the number to prototype 6: a cap on live instances per owner, with instances over the cap held in `created` and marked `degraded: 'resource-limit'`. Memory per preview runtime is unmeasured. UNVERIFIED: timers and `requestAnimationFrame` throttling in frames hidden with `display: none` (the mechanism `FramesRenderer` uses, `mprev/FramesRenderer.tsx:44-51`) could stall the retarget barrier and gate timeouts.
+- **A budget exists in the prototype, with unmeasured numbers.** Per `PreviewFrameSurface`: `maxFrames` (default 8) documents, of which at most `maxParked` (default 3) idle ones stay warm; a busy frame is waited for up to `BUSY_RELEASE_TIMEOUT_MS = 2000`; at most 2 frames wait for the canvas; boots go through the review scheduler (3 at a time), which gained `prioritizePreview`. A `<Story>` over the cap waits; it is not marked degraded. With `slot` placement parked frames sit in a zero-size parking element on `document.body`; with `layer` placement they stay in the layer. In both they are `visibility: hidden`, `inert` and `aria-hidden`, not `display: none`. The original text follows. The proposal sets a mechanism and leaves the number to prototype 6: a cap on live instances per owner, with instances over the cap held in `created` and marked `degraded: 'resource-limit'`. Memory per preview runtime is unmeasured. UNVERIFIED: timers and `requestAnimationFrame` throttling in frames hidden with `display: none` (the mechanism `FramesRenderer` uses, `mprev/FramesRenderer.tsx:44-51`) could stall the retarget barrier and gate timeouts.
 - Preview code must not implement side-effecting service commands, because every implementer runs an invoke (map).
 
 ---
 
 ## 9. Addon API
+
+> **Prototype status.** The API in this section (`experimental_createPreviewInstance`, `experimental_usePreviewInstance`, `experimental_PreviewInstanceFrame`, `experimental_PreviewInstanceScope`, `PreviewInstanceOptions`, `PreviewInstance`) does not exist. What exists, none of it exported from `storybook/manager-api`:
+>
+> - `<Story>` with props `id`, `args`, `globals`, `refId`, `mode` (`'live' | 'static'`), `height`, `title`, `onStateChange`, `experimental_openInCanvas`, and `StoryHandle.experimental_openInCanvas` (`manager/components/story/Story.tsx`).
+> - `<PreviewFrameSurface maxFrames maxParked placement>` and `useFrameSurface` (`PreviewFrameSurface.tsx`). Viewport-based acquire and release (root margins `100% 0px` and `200% 0px`) and the boot limit apply only inside a surface.
+> - `usePreviewFrame(mode, id?, refId?)`, `createStoryInstance`, and `getStorySrc`, which builds on `api.getStoryHrefs`.
+> - No scope, no per-instance channel handed to addons, no autoplay option, no content size. This is the state at `e516b97e4e89`; a scope and a per-instance channel are in progress and not committed ("Prototype status" after section 0).
 
 All exports are `experimental_`, from `storybook/manager-api`. No addon type is added. Where an addon's UI is mounted belongs to discussion #38251, which is an open RFC (gh).
 
@@ -830,7 +1031,7 @@ Other rules:
 - **One URL builder.** There are three builders already: `getStoryHrefs` in the manager, `getStoryHref` in docs blocks (`code/addons/docs/src/blocks/getStoryHref.ts:5-14`), and the agent toolset, which builds a manager URL that the MCP app rewrites into an `iframe.html` URL by string replace (`shared/open-service/toolsets/stories/preview-stories.ts:37-46`; `code/addons/mcp/src/tools/preview-stories/preview-stories-app-script.ts:214-218`). The instance frame must not be a fourth. One internal builder in manager-api serves both `getStoryHrefs` and the instance frame. Agent deep links keep meaning "main canvas with host globals"; per-instance state is deliberately not URL-addressable.
 - **`globals: 'inherit'` must equal today's thumbnails.** Thumbnails are built with `api.getStoryHrefs(storyId, { embed: true, freeze: true })` (`manager/components/review/screens/ReviewSummaryHost.tsx:29`) and so inherit the manager URL's `globals` (`inheritGlobals = true`, `mapi/url.ts:257`, `:284-286`). `'inherit'` uses the same source, and PR 4.1 has a test that a thumbnail URL is unchanged. `getStoryHrefs` drops globals for refs (`mapi/url.ts:309`); a foreign instance inherits nothing.
 - The review grid's scheduler (cap of 3, slot deadline, hover bypass, `review/previewScheduler.ts:1-9`) becomes shared, so two consumers cannot exhaust connections together. Eviction policy stays with the owner.
-- **Pooling needs a layout the prototype never had.** The spike creates iframes with `document.createElement` and re-parents them into per-occurrence placeholders (spike:`code/addons/manager-docs/src/manager/ManagerDocsCanvas.tsx`). A React-rendered frame cannot move between placeholders without a remount, and a remount reloads. UNVERIFIED: that re-parenting an iframe reloads it (standard browser behaviour, not executed; the spike's own reuse path re-parents after emitting `SET_CURRENT_STORY`, which suggests reload-free reuse was never real there). So seats must live in one stable overlay layer and be positioned over placeholders, tracking scroll, clipping and resize. Whether core ships that (a `PreviewInstanceSlot` placeholder plus one core-owned layer) or leaves it to each owner is decided by prototype 10.
+- **Pooling needs a layout the prototype never had.** The spike creates iframes with `document.createElement` and re-parents them into per-occurrence placeholders (spike:`code/addons/manager-docs/src/manager/ManagerDocsCanvas.tsx`). A React-rendered frame cannot move between placeholders without a remount, and a remount reloads. UNVERIFIED: that re-parenting an iframe reloads it (standard browser behaviour, not executed; the spike's own reuse path re-parents after emitting `SET_CURRENT_STORY`, which suggests reload-free reuse was never real there). So seats must live in one stable overlay layer and be positioned over placeholders, tracking scroll, clipping and resize. Whether core ships that (a `PreviewInstanceSlot` placeholder plus one core-owned layer) or leaves it to each owner is decided by prototype 10. **Settled in the prototype built for this proposal.** Pool iframes are created with `document.createElement` (`frameHost.ts`). Where `Element.prototype.moveBefore` exists, placement defaults to `slot`: the iframe is moved into its story's element without loading again. Elsewhere placement is `layer`: frames stay in one absolutely positioned layer and are placed over their slots with a `clip-path` (`framePositioner.ts`). Core ships both. Any other re-parenting is treated as a reload.
 
 ### 9.3 Scope
 
@@ -872,7 +1073,7 @@ Not decided anywhere before this revision; these are proposed defaults, to be co
 - **Tab stops.** A live instance is a tab stop by default; a muted one is not (`tabIndex={-1}`, as thumbnails do). The owner can override.
 - **Off-screen and pooled frames.** A frame that is not seated or not visible gets `inert` and `aria-hidden` from the owner or from the core overlay, if core ships one.
 - **Landmarks.** The `focusIframe` shortcut and the F6 replay address one preview landmark by id (`mapi/shortcuts.ts:380-382`, `:613-625`). They keep addressing the active primary. With no primary mounted the shortcut does nothing. An instance's F6 is replayed on the landmark that contains it.
-- **Shortcuts inside frames can be intermittently dead.** A preview stops forwarding keys while any of its renders is playing (`disableKeyListeners`, `pw/PreviewWithSelection.tsx:261-264`, `pw/render/StoryRender.ts:336`, `:377`). With many autoplaying instances this is noticeable. `autoplay: false` avoids it; otherwise it is accepted and documented.
+- **Shortcuts inside frames can be intermittently dead.** A preview stops forwarding keys while any of its renders is playing (`disableKeyListeners`, `pw/PreviewWithSelection.tsx:261-264`, `pw/render/StoryRender.ts:336`, `:377`). With many autoplaying instances this is noticeable. `autoplay: false` avoids it; otherwise it is accepted and documented. With play turns only one instance plays at a time, so this case is bounded.
 
 ---
 
@@ -880,13 +1081,13 @@ Not decided anywhere before this revision; these are proposed defaults, to be co
 
 | Consumer | Instance | Capabilities | What changes |
 | --- | --- | --- | --- |
-| **Main canvas** | `storybook-preview-iframe`; main, host, live, routing main | all | Nothing observable. Untargeted sends before the first envelope are queued in order instead of posted immediately |
+| **Main canvas** | `storybook-preview-iframe`; main, host, live, routing main | all | Nothing observable. Untargeted sends before the first envelope are queued in order instead of posted immediately. Prototype: registered as kind `main`; nothing is queued per record; the element in the seat can be replaced by an adopted pooled frame (19.14) |
 | **Ref, same origin, current version** | `storybook-ref-<id>`; ref, foreign, live, routing main | baseline, plus what it acknowledges | Attributed by window, so the bug class of #26304, #34100, #34105 (map) cannot recur. Args really addressed. Own toolbar and globals (flag). Debugger controls once it runs the frame-local instrumenter |
 | **Ref, cross origin or older version** | same | baseline only | Attribution, addressing and globals work without cooperation. Debugger stays detached. No reload-free retarget, no autoplay control. A dev-mode ref composed by a manager that is not on a loopback host, and not on the ref's own origin, still needs `security.insecureIframeMessaging` in the ref's config (`pm/index.ts:54-69`, `:316-331`; `shared/utils/local-hosts.ts:2`) |
-| **Review thumbnail** | `storybook-instance-…`; instance, host, **muted**, scoped | `embed`, `freeze`, `content-size` (URL contracts only; a muted frame cannot negotiate) | `data-is-storybook-thumbnail` and its transport branch go. The scheduler becomes shared; the raw resize matching moves into the registry; observers, eviction and freeze stay. Ref stories as thumbnails stay out of scope |
+| **Review thumbnail** | `storybook-instance-…`; instance, host, **muted**, scoped | `embed`, `freeze`, `content-size` (URL contracts only; a muted frame cannot negotiate) | `data-is-storybook-thumbnail` and its transport branch go. The scheduler becomes shared; the raw resize matching moves into the registry; observers, eviction and freeze stay. Ref stories as thumbnails stay out of scope. Prototype: the attribute and the branch are gone and the frame is a muted instance; the pool boots through the same scheduler; the raw resize matching did not move into the registry; the grid is not pooled |
 | **Manager-docs** | one live scoped instance per **seat**; occurrences are the addon's (`storyId#occurrence`, spike:`runtime/page-model.ts:179-182`) | all, on a current preview | Stock toolbar tools in a scope (frameless for unseated occurrences); actions and interactions from `instance.channel`. Keeps its page model and play scheduler. The overlay layout is new work (prototype 10). See the milestones in section 12 for what is and is not reachable |
 | **Many-story canvas** | N live scoped instances; local and ref stories mixed | per source | Per-tile toolbar and panels through a scope. Page-level panels follow the route, not the clicked tile. That limit is deliberate (section 14) |
-| **Frame pool, draft #36971** | UNVERIFIED mapping: pool frames as registered frames with a `held` mode | — | Its private attributes, URL param and pool-only `event.source` lookup should reduce to the registry. Known from the PR title and description only; its code was not read |
+| **Frame pool** (the prototype's own; draft #36971 is prior work) | pool frames are registered frames of kind `instance`, mode `live`. There is no `held` mode: a parked frame is hidden, inert and told `UNSELECT_STORY` | — | Built in `manager/components/story/`. For #36971: its private attributes, URL param and pool-only `event.source` lookup should reduce to the registry |
 | **`kasper/live-editing`** | not a consumer; a parallel rewrite of the same transport code | — | Section 4.7. Must be ordered against PR 1.1 |
 
 Hosts that are not the manager (section 6.2 gives the per-change outcome):
@@ -904,6 +1105,8 @@ Hosts that are not the manager (section 6.2 gives the per-change outcome):
 
 ## 11. URL persistence
 
+> **Prototype status.** Built: the `globals` writer ignores a ref's `GLOBALS_UPDATED`. Not built: `UPDATE_QUERY_PARAMS` is still untargeted, and no `refGlobals` param exists. Core does not keep an instance frame's own URL current (5.5).
+
 - **Main instance.** One `args` and one `globals` param, same serialisation and inheritance (`mapi/url.ts:249-311`, `:357-402`). The `globals` writer is guarded to the main instance.
 - **Refs.** `args` already describes the route's story (`mapi/url.ts:357-374`). Ref globals are **not** persisted in the first release: URLs are permanent, and the inheritance question is open. Planned follow-up: one `refGlobals` param that is present only on a ref route and holds that ref's user globals. No keying by ref id, so a ref id with a dot cannot be split by the `js` nesting syntax (`mapi/url.ts:290-297`).
 - **`UPDATE_QUERY_PARAMS`.** Today it is sent untargeted with all custom params (`mapi/url.ts:337-340`), so an active ref receives the host's `globals` string and would boot from it after a self-reload. It becomes addressed. The main frame gets everything, as today. An active ref gets everything **except** the host's `globals`; `args` (which describes the ref's story on a ref route) and addon custom params still reach it, as today. UNVERIFIED: the reload consequence was read, not reproduced.
@@ -914,6 +1117,21 @@ Hosts that are not the manager (section 6.2 gives the per-change outcome):
 ---
 
 ## 12. Phased delivery plan
+
+> **Prototype status.** The plan below stands as a plan. The prototype is not this PR sequence, but it covers parts of it:
+>
+> - PR 0.1: not built. There is no characterisation suite and no composition spec in `code/e2e-internal`.
+> - PR 0.2: the sender guard on the `GLOBALS_UPDATED` URL writer and the local-only `SET_GLOBALS` re-apply are built. The bare-`refId` call sites in `mapi/stories.ts` are unchanged.
+> - PR 1.1: in part. `pm/frames.ts`, sender resolution by window, the `instanceId` stamp, `refId` from the record, idempotence per event.
+> - PR 1.3: in full. Thumbnails are muted registered frames; the attribute and the transport branch are deleted (tests in `pm/index.test.ts`).
+> - PR 1.2, 1.4, 2.1 as written, 3.1 and 3.2: not built. Globals for refs follow the rule in 5.3 ("As built"). The instrumenter change is the one in the note of 7.2.
+> - Phase 4: PR 4.1 is built under other names and without a public export (note there). PR 4.2 and 4.3 are not built at `e516b97e4e89`; a scope is in progress and not committed ("Prototype status" after section 0).
+> - Phase 5: not built. Play turns were built instead (18.0).
+> - Phase 6: the pool exists as the prototype's own (section 9, 19.14). Manager-docs is not rebuilt.
+> - Phase 7: canvas and ref frames are registered. The seat components are not built.
+> - Phase 8: promotion by state and a re-seat are built in simpler forms (20.6 notes, 19.14), plus three small items (note there). Sessions and the route binding are not built.
+>
+> Tests that exist for the prototype's modules: `pm/frames.test.ts`, `mprev/utils/canvasSeat.test.ts`, `pw/playTurn.test.ts`, `manager-api/tests/{globals,channel}.test.ts`, `manager-api/tests/url.test.js`, and in `manager/components/story/`: `framePool.test.ts`, `storyInstance.test.ts`, `frameFacts.test.ts`, `frameHost.test.ts`, `framePositioner.test.ts`, `openInCanvas.test.ts`, `storySrc.test.ts`, `forwardKeydown.test.ts`.
 
 Each PR is shippable alone. "Minor" means safe for 11.x. Phase numbers are kept from the first draft; the dependency list at the end gives the real order.
 
@@ -1002,6 +1220,15 @@ Precondition for the whole phase: the ordering against `kasper/live-editing` and
 
 ### Phase 4: experimental instance API
 
+> **Prototype status.** PR 4.1 is built under other names and without a public export. There is no `experimental_createPreviewInstance`, no `mapi/instances.ts` and no `mprev/PreviewInstanceFrame.tsx`.
+>
+> - The registry and `createInstanceChannel` are in `pm/frames.ts`.
+> - The component is `Story` in `manager/components/story/Story.tsx`, with `storyInstance.ts` (`createStoryInstance`), `usePreviewFrame.ts`, `storySrc.ts`, `frameFacts.ts` and `forwardKeydown.ts`.
+> - `api.emit` passes `storybook-instance-*` targets through (`mapi/channel.ts`).
+> - The scheduler was not moved. It stays at `review/previewScheduler.ts` and gained `prioritizePreview`; the pool boots through it.
+> - Thumbnails did not move onto the component. They are registered as muted instance frames and get `id={frameId}` (`review/CollectionGrid.tsx`).
+> - The "live-instance ceiling" is the pool cap per surface (`DEFAULT_MAX_FRAMES = 8`, `DEFAULT_MAX_PARKED = 3`).
+
 **PR 4.1 Instances (baseline only)**
 - Scope: scoped routing, `createInstanceChannel`, instance store with pending/reported, `experimental_createPreviewInstance` and the hook, `PreviewInstanceFrame` with the extended contract, content size in the registry, shared scheduler with `boot`, one URL builder, keyboard and navigation forwarding, `api.emit` passes `storybook-instance-*` through, the live-instance ceiling. Thumbnails move onto the component.
 - Files: `pm/*`, `mapi/channel.ts`, new `mapi/instances.ts`, new `mprev/PreviewInstanceFrame.tsx`, `review/previewScheduler.ts` (moved), `review/{CollectionGrid.tsx,usePreviewThumbnail.ts}`, `mapi/{shortcuts.ts,url.ts}`, API docs.
@@ -1023,6 +1250,8 @@ Precondition for the whole phase: the ordering against `kasper/live-editing` and
 - Minor: yes.
 
 ### Phase 5: cooperative preview protocol
+
+> **Prototype status.** Not built. There is no `autoplay` param; `pw/embedMode.ts` is unchanged. A live instance boots without `embed` and plays, one at a time through play turns (18.0). A static instance (`embed=true&freeze=true`) does not play.
 
 **PR 5.1** `autoplay=false` param, and the content-size opt-in for non-embed frames. Files: `pw/embedMode.ts`, `pw/PreviewWithSelection.tsx`, `pw/setupContentResizeBroadcast.ts`. Minor: yes. **Ships before PR 4.1.** Reconcile with PR #36893 on its integration branch.
 
@@ -1097,9 +1326,11 @@ PR 5.4 is split into six PRs. The design behind them is section 18.
   - 5.4b → 5.4e; 5.4b's Hunk H commit merges with 5.4e
 - Milestone table: the row "+ PR 5.4 or the play-control proposal" becomes two rows. "+ PR 5.4c": play scheduling with one extra render per scheduled play and reload-on-cancel; no debugger in held seats. "+ PR 5.4d": debugger stepping in held seats, continuing by itself after its reload.
 - Section 13, last row: "`StoryRender` deferred play, `runInstancePlay`/`cancelInstancePlay`/`hasDeferredPlay`, the `torndown` reset" are dropped from the spike's core diff at PR 5.4b and not replaced one for one; the addon drops the pause latch and its play transport at PR 5.4c, and `runDebuggedPlay` at PR 5.4d.
-- Documentation: API docs for `play()`, `cancelPlay()`, `reported.play` and `onPlayRequest`, including that a play which never returns keeps the promise open (PR 5.4c); a `MIGRATION.md` note for the three visible preview changes of PR 5.4b (a remount no longer renders a story its owner already tore down; a debugging remount plays on a held render; a held mount-in-play story no longer shows the preparing spinner).
+- Documentation: API docs for `play()`, `cancelPlay()`, `reported.play` and `onPlayRequest`, including that a play which never returns keeps the promise open (PR 5.4c); a `MIGRATION.md` note for the three visible preview changes of PR 5.4b (a remount no longer renders a story its owner already tore down; a debugging remount plays on a held render; a held mount-in-play story no longer shows the preparing spinner). (The first of those three is already on `next` through #37871.)
 
 ### Phase 6: consumers and removals
+
+> **Prototype status.** The first bullet is overtaken. The prototype has its own pool on the registry (section 9, 19.14), not a rebuild of #36971, and no `held` mode. Manager-docs is not rebuilt on it.
 
 - Frame pool (#36971) rebuilt on the registry; `held` mode added only if it needs it.
 - **Manager-docs transport, state, toolbar and panels rebuilt on the public API.** Not "manager-docs as a labs package": that needs two things outside this plan (below).
@@ -1113,6 +1344,8 @@ PR 5.4 is split into six PRs. The design behind them is section 18.
 | + PR 5.3 | reload-free reuse on current previews; non-URL-safe initial state | play scheduling; mount point |
 | + PR 5.4 or the play-control proposal | play scheduling | mount point |
 | + hosting (#38251, or an interim core-internal mount behind a feature flag) | parity with the spike | — |
+
+Prototype: "every seat reuse reloads" in the first row did not hold. A pooled frame is re-used without a reload on a baseline preview, with existing events plus `UNSELECT_STORY` (5.5, 6.1). The limits: a preview without the `UNSELECT_STORY` handler cannot be parked idle; a composed Storybook whose preview leaves a convergence step unanswered gets no warm frames; args that are not URL-safe arrive after the first render. And plays are not "all or none": live instances play one at a time.
 
 The spike's play scheduler drives `hasDeferredPlay`, `runInstancePlay` and `cancelInstancePlay` on `__STORYBOOK_PREVIEW__`, backed by a `deferredPlay` hunk in `StoryRender` (spike:`code/addons/manager-docs/src/preview.ts`, `runtime/iframe-plays.ts`). It mounts through `types.experimental_MANAGER_DOCS` plus a manager `Preview.tsx` hunk (spike:`code/addons/manager-docs/src/manager.tsx`). On `next`, `types/modules/addons.ts:496` has only `experimental_PAGE`, and the only canvas replacement is `provider.renderPreview`, which an addon cannot set.
 
@@ -1146,16 +1379,23 @@ Phases 0, 2.1 and 3 close the composition issues without any new public API.
 
 ### Phase 7: refs and the main canvas through the component
 
+> **Prototype status.** `useCanvasSeatSet`, `CanvasChrome`, `useCanvasSelection`, `CanvasStory`, `CanvasSeats`, `claimHostPrimary`, the `Viewport` `frame` slot and a `<Story>` core shared with the canvas do not exist. The canvas and ref frames are still rendered by `FramesRenderer` and `IFrame`.
+>
+> - Built, under other names: `IFrame` registers every canvas frame in a layout effect (`registerPreviewFrame` through `getCanvasFrameInit` for refs, `mountCanvasSeat` for the main id). `FramesRenderer` provides `CanvasSeatContext`. A registered canvas or ref frame is recognised by its window, and a ref's `refId` comes from its record.
+> - Not built: role claims and claim stacks, the bounded addressed buffer, removal of the DOM scans (`isAllowedSender` and `getFrames` remain for unregistered senders).
+> - PR 7.3a and 7.3b (`pendingHostGlobals`, the `globalTypes` seed, per-key ownership): not built. The globals rule that is built is in 5.3.
+> - So "one `<Story>` for every preview" is not yet true. What is true: one registry and one pool for every preview, and a canvas that can adopt a `<Story>` frame.
+
 The design behind these PRs is section 19.
 
 Refs and the main canvas through the component. The design is section 19.
 
-**Flags.** Two booleans, because every `features` key is a boolean today: `features.experimentalStoryCanvasRefs` (step 3) and `features.experimentalStoryCanvas` (step 4, implies the first). After the default flips, `features.legacyFramesRenderer` is the kill switch and wins over both. Names to be confirmed.
+**Flags.** Two booleans, because every `features` key is a boolean today: `features.experimentalStoryCanvasRefs` (step 3) and `features.experimentalStoryCanvas` (step 4, implies the first). After the default flips, `features.legacyFramesRenderer` is the kill switch and wins over both. Names to be confirmed. None of these flags exists in the prototype, which is switched by module constants (Prototype status). The names stay as the proposed shipping form.
 
 - The value is read once into a module constant in `mprev/`, so a session never mixes paths. That is safe in the manager: the template sets `FEATURES` before the module script (review). It is also required: nothing passed to `Canvas` as a prop can select the renderer after first mount (19.3).
 - A story-only override (a module-level setter read at call time inside `Canvas`'s render function) lets one Storybook run the ledgers on both paths. In a story `globalThis.FEATURES` is the internal Storybook preview's value and a constant cannot differ between stories.
 
-**What Phase 7 does not deliver** (19.12, items A and B): a role move between booted records, and a host preview for no-canvas surfaces.
+**What Phase 7 does not deliver** (19.12, items A and B): a role move between booted records, and a host preview for no-canvas surfaces. The prototype does deliver a role move between two booted host documents, where `moveBefore` exists (19.14).
 
 **PR 7.0 Canvas characterisation**
 - Scope: the four ledgers of section 19.10 against `next`, scenarios 1 to 30 where a baseline exists. No source change. Split in two:
@@ -1260,12 +1500,12 @@ Refs and the main canvas through the component. The design is section 19.
 - Depends on: PR 7.8.
 
 **Follow-ups, not in this phase and independent of each other:**
-- the host-role move (19.12, item A), then the pool on the registry (Phase 6);
+- the host-role move (19.12, item A), then the pool on the registry (Phase 6) (both prototyped, 19.14);
 - a surface beside a mounted `CanvasSeats` (19.12, item B);
 - a readiness-driven canvas loader;
 - one `Viewport` owner for all seats;
-- a selection tracker keyed on `(refId, storyId)`;
-- a kept-alive canvas under pages;
+- a selection tracker keyed on `(refId, storyId)` (built in the prototype, `mprev/Preview.tsx`);
+- a kept-alive canvas under pages (exists behind `CANVAS_KEEPS_ITS_FRAME`, off);
 - a supported way for a custom canvas to render a core seat, or the deprecation of `renderPreview`.
 
 **Dependencies:**
@@ -1292,17 +1532,26 @@ If 3 or 4 cannot be met, the legacy path stays for another cycle. It costs one f
 
 ### Phase 8: a state-owning story and the route binding
 
+> **Prototype status.** Sessions, the route binding and W1 to W5 are not built; `mapi/stories.ts` and `mapi/refs.ts` are untouched. Built from this phase:
+>
+> - Promotion by state (PR 8.8), as `StoryHandle.experimental_openInCanvas` and `openStoryInCanvas`, with other rules (20.6 note).
+> - A re-seat between two booted host documents (PR 8.9), without the view lease of #36971 and without `state-replace` (19.14). It depends on the `channel.receive` replay that PR 8.10 plans to remove.
+> - From PR 8.1: Save and Create throw for a ref story (`controls/manager.tsx`) and the Save bar is hidden; the docgen gate is tracked per ref (`trackDocgenGate` in `controls/components/ControlsPanel.tsx`); the panel refreshes on `STORY_UNCHANGED` and when a ref story was prepared before its index entry (`manager/container/Panel.tsx`).
+> - From PR 8.2: the selection effect compares `{ storyId, refId }`, so a switch between a host story and a ref story with the same id selects the story.
+>
+> The other PR 8.1 items (the `STORY_ARGS_UPDATED` sender guard, `changeRefVersion`, `STORY_SPECIFIED`, the settings `refId`, `parseSerializedParam`) are not built.
+
 The design behind these PRs is section 20.
 
 Phase 8: the route binding, sessions, and moving the main role. The design is section 20.
 
-**Flags.** Booleans, as every `features` key is today.
+**Flags.** Booleans, as every `features` key is today. None of the flags below exists in the prototype.
 - `features.experimentalRouteBinding` gates PR 8.2 and PR 8.4. `experimental_promoteToCanvas` (PR 8.8) resolves `unsupported` without it.
 - PR 8.5 uses Phase 7's `experimentalStoryCanvasRefs` and `experimentalStoryCanvas` if it merges before PR 7.7; otherwise it needs its own flag and kill switch (below).
 - `features.experimentalMovableCanvas` gates PR 8.9 and PR 8.10. It implies `experimentalRouteBinding` and `experimentalStoryCanvas`, or their flipped defaults.
 - Names to be confirmed.
 
-**What Phase 8 does not deliver** (20.13, items A to F): re-seating without the pool as its caller, or on a preview without `state-replace`; in-frame state and addon-pushed state across a re-seat; re-seating for frames outside the canvas frame layer, for frames with another boot contract, for records that seat an instance session and for ref seats; liveness with nothing bound; state beyond the URL across a new document on a baseline preview.
+**What Phase 8 does not deliver** (20.13, items A to F): re-seating without the pool as its caller, or on a preview without `state-replace`; in-frame state and addon-pushed state across a re-seat; re-seating for frames outside the canvas frame layer, for frames with another boot contract, for records that seat an instance session and for ref seats; liveness with nothing bound; state beyond the URL across a new document on a baseline preview. Prototype: a re-seat without `state-replace` is built, and its caller is the canvas, not the pool (19.14). Ref seats and browsers without `moveBefore` stay excluded.
 
 **PR 8.0 Binding characterisation**
 - Scope: the URL ledger and the provider ledger, and the eighteen cases of section 20.11, against `next`. No source change. Split in two:
@@ -1451,11 +1700,13 @@ Phase 8: the route binding, sessions, and moving the main role. The design is se
 | 7.5, 7.6 | unchanged in scope: "`CanvasStory` uses no instance machinery" stays true for them. Changed afterwards by PR 8.5, which merges `CanvasStory` and `PreviewInstanceFrame` into one core. They are not built as PR 8.5: that would pull PR 4.1 onto Phase 7's path |
 | 7.7, 7.8, 7.9 | unchanged. PR 7.7's dogfood also turns on `experimentalRouteBinding` once PR 8.2 has merged, and covers PR 8.5 only if that has merged by then |
 
-**Superseded:** no Phase 7 PR is dropped. Three of Phase 7's follow-up bullets are: "the host-role move (19.12, item A), then the pool on the registry (Phase 6)" is PR 8.8, PR 8.9 and PR 8.10; "a selection tracker keyed on `(refId, storyId)`" is part of PR 8.2. The Phase 6 bullet "Frame pool (#36971) rebuilt on the registry; `held` mode added only if it needs it" becomes PR 8.9 and PR 8.10, and `held` is not added. The other follow-ups (a surface beside a mounted `CanvasSeats`, a readiness-driven loader, one `Viewport` owner, a kept-alive canvas, `renderPreview`) stay as they are.
+**Superseded:** no Phase 7 PR is dropped. Three of Phase 7's follow-up bullets are: "the host-role move (19.12, item A), then the pool on the registry (Phase 6)" is PR 8.8, PR 8.9 and PR 8.10; "a selection tracker keyed on `(refId, storyId)`" is part of PR 8.2. The Phase 6 bullet "Frame pool (#36971) rebuilt on the registry; `held` mode added only if it needs it" becomes PR 8.9 and PR 8.10, and `held` is not added. The other follow-ups (a surface beside a mounted `CanvasSeats`, a readiness-driven loader, one `Viewport` owner, a kept-alive canvas, `renderPreview`) stay as they are. (In the prototype the pool was built new on the registry, not from #36971; see 19.14.)
 
 ---
 
 ## 13. What the manager-docs addon can drop from its core diff
+
+> **Prototype status.** Two rows changed meaning. Phase 3: an instance frame does not use the parent global at all, and there is no envelope (7.2 note), so a debugger reload inside an instance loses the session. Last row: the pool is core code with `slot` or `layer` placement (section 9), not an addon-side overlay.
 
 The spike's core diff is 908 insertions over 23 files.
 
@@ -1474,6 +1725,13 @@ The spike's core diff is 908 insertions over 23 files.
 ---
 
 ## 14. Decisions and rejected alternatives
+
+> **Prototype status.** Four rows below were decided differently in the prototype, or only in part:
+>
+> - **Registry not exported to addons.** The registry exists and is not a package export, but it is reachable through a `globalThis` symbol. The DOM scans and the `data-is-storybook` admission remain for unregistered senders. It stores no origin, outbox or document state.
+> - **Foreign envelopes parsed with stricter options.** Implemented by frame kind, not by trust: every instance frame, same-origin included, is parsed with `allowSymbol: false`; main and ref frames still use `CHANNEL_OPTIONS`.
+> - **Instrumenter state in a `window.name` envelope.** Not built. `window.name` is the instance marker now (7.2 note), so the two designs collide.
+> - **Owner owns eviction; core-owned pool rejected.** The prototype chose the rejected alternative: the pool is core code, one per `PreviewFrameSurface`, with eviction in `framePool.ts`, caps of 8 frames and 3 parked, and boot slots from the review scheduler. Core ships both placements (`slot` and `layer`).
 
 | Decision | Rejected alternative | Reason |
 | --- | --- | --- |
@@ -1513,7 +1771,7 @@ Reviewer findings that are accepted rather than solved:
 - Page-level Controls, Actions and Interactions never follow a secondary instance.
 - An unaware addon's untargeted events do not reach secondary instances.
 - A baseline preview whose initial args are not URL-safe renders once with defaults, and its play runs on them, before the pending send corrects it.
-- A baseline preview retargets by reload.
+- A baseline preview retargets by reload. (Not so in the prototype: a pooled frame is given another story with `SET_CURRENT_STORY` and convergence, see 5.5.)
 - Scoped instances have no service hub in static builds.
 - A debug session does not survive a reload the debugger did not cause.
 - A ref can still write host shared addon state and select a story.
@@ -1524,6 +1782,8 @@ Reviewer findings that are accepted rather than solved:
 ---
 
 ## 15. Open questions, ranked by risk
+
+> **Prototype status.** Question 3: the main role is assignable to a record in the prototype (19.14). Question 4: `window.name` is also the instance marker now (7.2 note). Question 6: the prototype's answer is no flag, with the host pushing the user's picks for keys the ref declares (5.3); whether ref-only globals appear in the toolbar stays open. New open decisions are listed in Prototype status near the top.
 
 **Blockers that this proposal does not design away:**
 
@@ -1555,6 +1815,8 @@ Reviewer findings that are accepted rather than solved:
 
 ## 16. Prototypes worth building next
 
+> **Prototype status.** Prototype 10 is answered by the build: frames are moved only with `Element.prototype.moveBefore` (`slot` placement), and stay in one positioned layer where it is missing; core ships both. Prototype 4 is not built and now has to share `window.name` with the instance marker. Prototype 6 was not run; the pool caps are defaults, not measurements. The others are open.
+
 1. **Transport registry in a real browser.** Two same-origin frames, a cross-origin ref, a navigated frame, `insecureIframeMessaging` with a parent window and a same-origin non-frame window, and the document-tracking table including hello-before-load, the rollback case and a two-channel document. Re-express the spike's two transport scenarios. De-risks Phase 1.
 2. **Composition matrix sandbox.** Host on `next` with a same-origin ref, a cross-origin ref, and static builds of 8.6, 9.1 and 10.x as refs. Run PR 0.1's cases, then bus hygiene and the role gate. Record what telejson revives from a ref and decide the foreign parse options. Answers open question 7.
 3. **Ref globals with real addons.** Themes, viewport, backgrounds, measure, outline and a11y on a host and ref with equal, different and missing `globalTypes`, including a lazy ref and a ref that rejects the manager's origin. Repeat with the 8.6, 9.1 and 10.x refs from prototype 2 for version-skewed value shapes. Include a ref with a React-element-shaped title and with shortcuts.
@@ -1570,6 +1832,38 @@ Reviewer findings that are accepted rather than solved:
 
 ## 17. Verification notes
 
+> **After the prototype.** The notes below describe a read-only review of `next` and predate the prototype, #37871 and the removal of the thumbnail attribute. What the prototype measured, and what it did not, is in "Prototype status" near the top. This pass over the document was itself read-only: the measured figures there are reported by the prototype work and were not re-run.
+>
+> Anchors that moved, old line (as cited in this document) to line in this tree:
+>
+> | File | Anchor | Cited | Now |
+> | --- | --- | --- | --- |
+> | `pw/render/StoryRender.ts` | `renderId` | 94 | 102 |
+> | | `runPhase` | 106 | 114 |
+> | | `isPending` | 160 | 167 |
+> | | autoplay gate | 333 | 342 |
+> | | `disableKeyListeners` set and cleared | 336, 377 | 351, 394 |
+> | | `rerender` | 449 | 466 |
+> | | `remount` | 457 | 474 |
+> | | three-tick wait and reload | in `teardown`, 479-508 | in `runTeardown`, from 525 |
+> | `pw/PreviewWithSelection.tsx` | channel listeners | 146-149 | 162-166 |
+> | | `onStoriesChanged` | 244 | 261 |
+> | | `onKeydown` | 261 | 278 |
+> | | `onSetCurrentStory` | 291 | 302 |
+> | | `new StoryRender` | 404 | 446 |
+> | | `STORY_UNCHANGED` emit | 458-469 | 516 |
+> | | `storyRenders.push` | 547 | 607 |
+> | `pm/index.ts` | `getFrames` | 205 | 241 |
+> | | `getCurrentFrames` | 233 | 272 |
+> | | `isAllowedSender` | 333 | 339 |
+> | | envelope parse in `handleEvent` | 389-390 | 474 |
+> | | handler call | 433 | 530 |
+> | | thumbnail branch | 360-362 | removed |
+> | `mprev/FramesRenderer.tsx` | `getActive` | 13 | 14 |
+> | `mprev/Preview.tsx` | selection effect | 58-78 | from 60; compares `{ storyId, refId }` |
+> | `instrumenter/instrumenter.ts` | `loadParentWindowState`, `updateParentWindowState` | 286-303 | 299, 312 |
+> | `code/.storybook/main.ts` | `refs` | 151 | 158 |
+
 **Re-read on `next` for this revision** (and the proposal changed to match):
 
 - `mapi/url.ts:327-350`, `:357-406`: `setQueryParams` deletes null keys; `navigateUrl` passes any URL and options; `:376` is an unconditional listener; the `NAVIGATE_URL` handler has no check.
@@ -1580,7 +1874,7 @@ Reviewer findings that are accepted rather than solved:
 - `manager/runtime.tsx:28-77`; `channels/websocket/index.ts:50-82`.
 - `components/components/Zoom/ZoomIFrame.tsx:18-36`.
 - `pw/embedMode.ts:1-6`; `shouldAutoplay` call sites by grep.
-- By grep: the `addons.register` call sites (20; 8 take `api`); core preview-side listeners of manager-sent events; `MANAGER_INERT_ATTRIBUTE_CHANGED` emit and listen sites; reload sites in the freezer and the web-components renderer; thumbnail attributes in `review/CollectionGrid.tsx:254-262`; toolbar render sites; ref id lowercasing; `last()` uses in themes and docs; the three symbols formerly exported from `ct/Panel.tsx`; `renderPreview` wiring; `ReviewSummaryHost.tsx:29`; the contents of `code/e2e-internal`.
+- By grep: the `addons.register` call sites (20; 8 take `api`); core preview-side listeners of manager-sent events; `MANAGER_INERT_ATTRIBUTE_CHANGED` emit and listen sites; reload sites in the freezer and the web-components renderer; thumbnail attributes in `review/CollectionGrid.tsx:254-262` (removed in the prototype); toolbar render sites; ref id lowercasing; `last()` uses in themes and docs; the three symbols formerly exported from `ct/Panel.tsx`; `renderPreview` wiring; `ReviewSummaryHost.tsx:29`; the contents of `code/e2e-internal`.
 - On `origin/kasper/live-editing` by grep: `REF_FRAME_ID_PREFIX` (line 64), the built-mode prefix test (line 275), the parent-only check in `isAllowedToContactPreview` (line 356), frame-derived `refId` (lines 443-447), `framedPreview` (test file), and the two `MIGRATION.md` lines (684, 689).
 
 **One place where the code and a review disagreed, resolved for the code.** The security review asked for a sender-role gate that drops `'server'` and `'manager'` rows, and named a forged `CHANNEL_WS_DISCONNECT` as the motivating case. The table marks that event `'any'` (`event-senders.ts:9`), because the websocket transport synthesises it locally. The gate as proposed would not have dropped it, so section 4.3 adds an explicit local-only set.
@@ -1597,14 +1891,14 @@ Reviewer findings that are accepted rather than solved:
 
 **Still UNVERIFIED:**
 
-- Browser behaviour: `window.name` across `location.reload()` and across cross-origin navigation in a child frame; iframe reload on re-parenting; timer and rAF throttling in `display: none` frames.
+- Browser behaviour: `window.name` across `location.reload()` and across cross-origin navigation in a child frame; iframe reload on re-parenting (still not measured; the prototype moves frames only with `moveBefore`); timer and rAF throttling in `display: none` frames.
 - Neither exploit path (forged React element in `globalTypes`; forged `CHANNEL_WS_DISCONNECT` reload loop) was executed.
 - Whether ref-supplied `argTypes`/`parameters` reach a React or persistence sink today.
 - Whether any first-party preview code emits manager-only core events the manager depends on; the preview-listener search covered core preview code, not `code/addons`.
 - Whether the stepping UI needs `shadowCalls` restored in the frame.
 - Whether every preview version treats an empty `args`/`globals` param as "none".
 - Older refs: one `Channel` per document; store events from previews; which release added `userGlobals`/`storyGlobals`; value-shape changes of built-in globals across majors.
-- Whether core manager code and the globals runtime share one copy of the channels module in the built bundle.
+- Whether core manager code and the globals runtime share one copy of the channels module in the built bundle. (No longer matters for the registry, which is one object on `globalThis`.)
 - Whether the manager has a usable version for every ref.
 - Whether Vitest or Playwright name tester frames.
 - React Native and on-device channel wiring (external packages).
@@ -1617,7 +1911,47 @@ Reviewer findings that are accepted rather than solved:
 
 ## 18. Play control
 
-Nothing was executed. Every behavioural statement is from reading `next`, the spike diff `0094cfda49f..c9452b3ded7`, and the diff of PR #36893. "(map)" marks a fact taken from the research maps that I did not re-read; "(review)" marks a fact one of the three verification reviews read and I did not. Paths follow the proposal's conventions (relative to `code/core/src`, with `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, `pm/`). Short forms: `SR` = `pw/render/StoryRender.ts`, `instr` = `instrumenter/instrumenter.ts`, `prop` = `technical-proposal-preview-instances.md`.
+Subsection 18.0 specifies what was built: play turns. Subsections 18.1 to 18.11 are the earlier design for play on demand; none of it is built, and for it nothing was executed. Every behavioural statement there is from reading `next`, the spike diff `0094cfda49f..c9452b3ded7`, and the diff of PR #36893. "(map)" marks a fact taken from the research maps that I did not re-read; "(review)" marks a fact one of the three verification reviews read and I did not. Paths follow the proposal's conventions (relative to `code/core/src`, with `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, `pm/`). Short forms: `SR` = `pw/render/StoryRender.ts`, `instr` = `instrumenter/instrumenter.ts`, `prop` = `technical-proposal-preview-instances.md`.
+
+### 18.0 What was built: play turns
+
+The on-demand play control of 18.1 to 18.11 is not built. None of `PLAY_STORY`, `CANCEL_STORY_PLAY`, `STORY_PLAY_STATE_CHANGED`, `MountCycle`, the `play-control` capability, `iframe.play` or `core-events/data/play.ts` exists. The prototype built a smaller mechanism that answers a different question: not "run this play now", but "which instance may play now". This subsection is its specification.
+
+**Rule.** One preview instance on a manager page plays at a time. The main canvas is exempt.
+
+**Events** (`shared/constants/preview-instance.ts`). They are not core events and have no `CORE_EVENT_SENDERS` entry.
+
+| Constant | Value | Direction | Payload |
+| --- | --- | --- | --- |
+| `PLAY_TURN_REQUESTED` | `'previewInstancePlayTurnRequested'` | preview to manager | `{ storyId, token }` |
+| `PLAY_TURN_GRANTED` | `'previewInstancePlayTurnGranted'` | manager to preview | `{ token }` |
+| `PLAY_TURN_ENDED` | `'previewInstancePlayTurnEnded'` | preview to manager | `{ storyId, token }` when a request's play ends; `{ token }` when a document gives back a grant it does not wait for |
+
+**Token.** `PlayTurnToken = string | number`. The preview builds it as `<documentKey>-<n>`: a random key per document and a counter per request (`pw/playTurn.ts`). The manager accepts a non-empty string of at most 64 characters or a safe integer (`getPlayTurnToken`), and drops a turn event without one. A turn is matched by frame id and token. The reason for tokens: a late `PLAY_TURN_ENDED` from an earlier document, or from an earlier request of the same frame, must not release a turn that now belongs to another request.
+
+**Preview side** (`takePlayTurn` and `listenForPlayTurns` in `pw/playTurn.ts`).
+
+- Who asks: a window that is framed and whose name starts with `storybook-instance-` (`isPreviewInstanceWindow`), on any origin. A pooled frame of a composed Storybook also asks, if its preview has this code. A preview without it never asks and plays at once.
+- Where: `StoryRender` awaits the render option `takePlayTurn` right before the play step, for every pass that plays (`autoplay && forceRemount && playFunction`), debugger remounts included. It ends the turn when the play throws and when it finishes. If the render was aborted while it waited, it gives the turn back and returns.
+- `PreviewWithSelection` always passes the option. Outside an instance window it resolves to `undefined` at once. So every playing story render of a selection preview, the main canvas included, has one extra `await` before its play. Renders created without the option (docs renders through `Preview.renderStoryToElement`) are unchanged.
+- A grant for a token nobody waits for is answered with `PLAY_TURN_ENDED { token }`.
+
+**Manager side** (`createPlayTurns` in `pm/frames.ts`).
+
+- Requests are granted in order, one at a time per manager page.
+- A turn ends on `PLAY_TURN_ENDED` with the same frame id and token, when the frame is unregistered, or `PLAY_TURN_LIMIT_MS = 10_000` after the grant. The timer passes the turn on. It does not stop the play that is running.
+- One frame can have `PLAY_TURN_WAITING_LIMIT = 8` requests waiting. One more drops that frame's oldest waiting request.
+- A frame that is re-registered under another id keeps what it plays and waits for (`move`). A different element under the same id releases them.
+- `SET_GLOBALS` from the holder re-sends its grant, and so does a new request from it. A new document in that frame then gives the turn back, because it does not wait for that token.
+- Turn events from an instance frame or from the main frame never reach the global channel. The transport does not filter them from ref canvas frames, which do not send them unless the ref's page forges one.
+
+**The canvas.** It is exempt by window name. The canvas seat clears the name of a frame it adopts and sets the instance id again on a frame it parks (`mprev/utils/canvasSeat.ts`). A frame that becomes the canvas keeps a turn it already holds and asks for no further ones.
+
+**The component.** The manager side of `<Story>` only observes turns. It reveals a story that waits for its turn (`storyInstance.ts`), and a frame that is playing when its `<Story>` leaves is not kept warm, because a play function takes the focus of the page (`Story.tsx`).
+
+**Tests.** `pw/playTurn.test.ts`, `pm/frames.test.ts`, and the story `PlaysOneAtATime` in `manager/components/story/PreviewFrameSurface.stories.tsx`.
+
+**Open.** The 10 second limit and whether it should stop the play; whether the canvas stays exempt; older published previews, which play without a turn. Any later `PLAY_STORY` design has to say how a commanded play passes the turn gate.
 
 ### 18.1 Decision in one paragraph
 
@@ -1991,6 +2325,14 @@ Dropped from the spike: `runInstancePlay` and `cancelInstancePlay` (gated on `ma
 
 #### Why the autoplay path is observably unchanged
 
+> **Prototype status.** Written before play turns and before #37871; it does not hold against the current file as written.
+>
+> - The play block is no longer unchanged against the cited lines: after the gate comes the turn request and an abort check, and the turn is ended on both exits.
+> - "No new await" holds only for renders created without `takePlayTurn` (docs renders). For `PreviewWithSelection` renders there is one added `await` at the gate.
+> - `remount()` no longer has a single await. It joins the shared teardown (`joinTeardown`) inside `remountPromise`.
+> - `render()` on a forced remount calls `checkIfAborted` on the replaced cycle's signal after `cancelRender()`, so a cycle that is replaced while it completes reports `aborted`.
+> - The preview-api unit suite passes with these changes; the prototype edited tests in `StoryRender.test.ts` and `PreviewWeb.test.ts`. A PR 5.4b would have to restate this argument against the current file.
+
 For a render with `renderOptions.autoplay === true`, no `PLAY_STORY` or `CANCEL_STORY_PLAY` received, and no grant. Two preconditions: `report()`, `playReport`, `startCycle` and `dispose` are synchronous and cannot throw, and Hunk H fires only for a held render.
 
 1. **Gate.** `released` is `true`, so `plays` is `forceRemount && !!playFunction && this.phase !== 'errored'`, the truth value of `SR:333`. All operands are side-effect-free reads, and no `await` sits between `SR:313` and `SR:333`.
@@ -2005,7 +2347,7 @@ No existing test in `pw/render/StoryRender.test.ts` or `pw/PreviewWeb.test.ts` i
 
 Three deliberate differences on existing paths, each its own commit with its own test. They reach held renders that exist on `next` (embed frames, inline docs stories) when PR 5.4b merges, not when PR 5.1 does:
 
-- **`remount()` does not render if the render was disposed by its owner before the remount's teardown resolved.** This is the only one of the three that changes an autoplay render with no command. Today the old story is rendered into the shared canvas again and its play runs with no owner able to tear it down (`SR:217-223`, `:457-460`; `pw/PreviewWithSelection.tsx:473-480`, `:562-571`). No test pins today's behaviour (review: the only `FORCE_REMOUNT` tests are `pw/PreviewWeb.test.ts:1745-1799`, and neither changes selection).
+- **`remount()` does not render if the render was disposed by its owner before the remount's teardown resolved.** This is the only one of the three that changes an autoplay render with no command. Today the old story is rendered into the shared canvas again and its play runs with no owner able to tear it down (`SR:217-223`, `:457-460`; `pw/PreviewWithSelection.tsx:473-480`, `:562-571`). No test pins today's behaviour (review: the only `FORCE_REMOUNT` tests are `pw/PreviewWeb.test.ts:1745-1799`, and neither changes selection). (Since written: `next` has this through #37871. `teardown()` sets `torndownForGood`, and `remount()` returns without rendering when it is set. It is no longer a change PR 5.4b makes, it needs no `MIGRATION.md` line, and #37871 added tests that pin it.)
 - **`FORCE_REMOUNT { isDebugging: true }` on a held render plays.** Today it renders, stops, and leaves the instrumenter with `playUntil` set (`instr:131-160`; `SR:333`).
 - **Hunk H: a held, non-errored mount-in-play story calls `showMain` at its gate.** By reading, nothing else clears the preparing mode in that case: renderers call `showMain` (`code/renderers/html/src/render.ts:45`, `code/renderers/vue3/src/render.ts:57`, `code/renderers/react/src/renderToCanvas.tsx:24-26`) and this story's renderer never runs (`SR:307-309`); `showPreparingStory` arms a 100 ms timer that only `showMode` clears (`pw/WebView.ts:160-162`, `:198-209`). UNVERIFIED: not executed. It also changes what a review thumbnail of such a story measures (18.7), so this commit merges together with PR 5.4e or is held back until then.
 
@@ -2015,7 +2357,7 @@ Three deliberate differences on existing paths, each its own commit with its own
 
 - The spike needed it only because `runDeferredPlay` refused when `torndown` was set, and `remount()` leaves it set for good (`SR:457-460`, `:479`; spike hunks `@@ -220`, `@@ -466`).
 - Its side effect is real: `renderSelection` re-renders instead of emitting `STORY_UNCHANGED` when `lastRender.torndown` is set (`pw/PreviewWithSelection.tsx:458-469`), so the reset flips that for every remounted story.
-- `torndown` cannot be the liveness guard either, because `remount()`'s own teardown sets it. Liveness here is the new private `disposed` (set only by a teardown that is not a remount) plus membership of `storyRenders`.
+- `torndown` cannot be the liveness guard either, because `remount()`'s own teardown sets it. Liveness here is the new private `disposed` (set only by a teardown that is not a remount) plus membership of `storyRenders`. (On `next` after #37871, `torndownForGood` already plays the role proposed for `disposed`, and a remounting teardown has to go through `joinTeardown`. `torndown` is still never reset after a remount, so the consequence below still holds.)
 - Known consequence, accepted in 18.9: every played held render has been remounted, so any `onStoriesChanged` that reaches `renderSelection` replaces it with a new unplayed render. Making `remount()` not mark the render torn down is a separate PR (Part B, PR 5.4f), because it changes the `STORY_UNCHANGED` decision for all users.
 
 #### How the review's blockers and majors are closed
@@ -2038,7 +2380,7 @@ Three deliberate differences on existing paths, each its own commit with its own
 | Pre-gate throw with a pending request loops forever | `pendingRun` is consumed at the gate or in `failBeforeGate`; it never starts a cycle by existing |
 | `STORY_FINISHED` of an overlapping rerender read as the play's result | The outcome comes from `runPhase(signal, 'played' \| 'errored')`, keyed by the mount's signal |
 | Cancel after a rerender during play leaves the play running on the new mount | `restart()` waits on `cycle.settled`, not on `phase`, and reloads if the play has not returned |
-| Old render resurrected after a story switch | `disposed` guard in `remount()` and `restart()` |
+| Old render resurrected after a story switch | `disposed` guard in `remount()` and `restart()` (for `remount()` this is `torndownForGood` on `next` since #37871) |
 | Cancel on an autoplay instance reloads into another play | Cancel is refused `autoplay` on a render that is not held |
 | Reporting never enabled for renders created after the grant | `observePlay` reads a level at every join; test 49 |
 | Handshake dependency pushes play control to 12.0 | The hello triple is split out of PR 5.3 (Part B, PR 5.3a) |
@@ -2046,6 +2388,8 @@ Three deliberate differences on existing paths, each its own commit with its own
 ### 18.4 Protocol
 
 #### Events
+
+> **Prototype status.** Not built. The events that exist are the three play-turn events of 18.0, which are not core events.
 
 Three new core events, each with an entry in `CORE_EVENT_SENDERS`, a total `Record` (`core-server/utils/event-senders.ts:8`), so the build fails without them. `token` follows the name `state-replace` uses (`prop:570`). Payload types go in `core-events/data/play.ts`, beside `core-events/data/phases.ts`, which is where `StoryRender` imports `StoryFinishedPayload` from (`SR:7`).
 
@@ -2104,6 +2448,8 @@ type StoryPlayStatePayload =
 
 #### Capability
 
+> **Prototype status.** Not built: there are no hello events and no `play-control`. In the prototype nothing is negotiated. A preview asks for a turn whenever its window name marks it as an instance, and the main canvas does not ask (18.0).
+
 - **Name:** `play-control`, as reserved (`prop:128`). It means: both commands are honoured and play state is reported.
 - **Offered** by the preview in `PREVIEW_HELLO.capabilities` unless `shouldFreeze({ search })` is true, which needs `freeze=finished` **and** `viewMode=story` (default when absent, `pw/setupStoryFreezer.ts:30-34`). The same test answers `frozen` to a command. A docs-mode URL with `freeze=finished` is not frozen; it is only `inert`, which keys on the raw param alone (`preview/runtime.ts:45-52`), so it offers the capability.
 - **Granted** in `MANAGER_HELLO.granted` to records with routing `scoped` and mode `live`. Not to the main canvas or a ref frame in the first release, so an ordinary session sees no new event.
@@ -2131,6 +2477,8 @@ type StoryPlayStatePayload =
 A muted instance has no channel and cannot negotiate (`prop:740-741`, `:862`), and a thumbnail document freezes at its first `finished`. `play()` and `cancelPlay()` resolve `unsupported, reason: 'muted'` without posting. Muted frames get one raw message and nothing else (18.7).
 
 ### 18.5 Manager and addon API
+
+> **Prototype status.** Not built: there is no `instance.play()` or `cancelPlay()`. Unlike "No timer is used" below, the turn scheduling that was built uses a timer (`PLAY_TURN_LIMIT_MS`) and a queue bound (`PLAY_TURN_WAITING_LIMIT`), see 18.0.
 
 ```ts
 type PreviewPlayState = StoryPlayState;
@@ -2231,7 +2579,7 @@ Rules of the instance layer:
 - **Back while paused reloads the frame** (`prop:633`; `SR:487-508`). The new document is held by its URL, so nothing plays. With PR 5.4b alone the debugger is not usable there. After the reload all calls are waiting again; Start and Back are off because no call is done (`instr:726-733`, review); Next overwrites the restored `playUntil` with the first waiting call (`instr:200-203`, `:146-148`), so the user lands at step 1 and not where Back pointed; End clears the debug state and plays nothing. Only Go to reaches an intended call. If the PR 3.1 envelope leaves out `shadowCalls`, the log is empty and every control is off (`instr:709-720`, review).
 - **So scoped debugger controls stay off for a held instance until PR 5.4d.** Held instances are host-trust in the first release (`prop:783`), so manager and preview are the same build and the panel change can ship in PR 5.4d itself. No marker beyond the frame-local one of `prop:670` is needed.
 - **Automatic continue (PR 5.4d, after PR 3.1).** When the instrumenter restores a session from its frame-local envelope (`prop:636-647`), it emits one tokenless local `PLAY_STORY { storyId, isDebugging: true }` at that story's first `loading` phase. In the selection path the render has joined by then (`pw/PreviewWithSelection.tsx:547-548`), local listeners run synchronously (`channels/main.ts:62-81`), and the request is served at the first gate with no second render. It must not ship on the shared parent slot (`instr:286-303`), where a restored `isDebugging` can belong to another frame. UNVERIFIED end to end; it belongs to prototype 4.
-- A debugger play has no `run` token and bypasses the consumer's scheduler. It is reported as `playing`; a scheduler counts it as running.
+- A debugger play has no `run` token and bypasses the consumer's scheduler. It is reported as `playing`; a scheduler counts it as running. In the prototype nothing bypasses the turn gate: a debugger remount in an instance window takes a turn like any other play (18.0). An instance frame also no longer shares the instrumenter's parent slot (7.2 note).
 
 **Rerun.**
 
@@ -2256,6 +2604,8 @@ Rules of the instance layer:
 
 #### Review thumbnails
 
+> **Prototype status.** Thumbnails are muted registered frames (`usePreviewFrame('muted')`; `id={frameId}` in `review/CollectionGrid.tsx` replaces `data-is-storybook-thumbnail`), and a muted record is dropped before parsing. `iframe.play` is not built. The boot scheduler is no longer the grid's alone: the frame pool boots through the same queue, so the cap of three is shared by the grid and every pooled surface. Line cites into the review files below have moved.
+
 **Play control does not serve them.** They are muted, so they have no channel, and the document strips its scripts and timers one microtask after the first `finished` (`pw/setupStoryFreezer.ts:299-315`). Nothing in PR 5.4a to 5.4d changes what a thumbnail shows for a story whose play opens a dialog. What they get:
 
 1. **A "nothing mounted" signal as its own raw message (PR 5.4e).**
@@ -2273,6 +2623,8 @@ Rules of the instance layer:
 Scheduling stays in the grid.
 
 #### Manager-docs play scheduler
+
+> **Prototype status.** In the prototype the order of plays is core code (play turns in the registry), and there is no manager-side run or cancel API for the reducer's ports to map onto. Deferred play, run on demand and cancel remain design.
 
 The reducer stays addon code; its ports map onto public API only:
 
@@ -2307,6 +2659,8 @@ The reducer stays addon code; its ports map onto public API only:
 - **Nested frames.** A nested story frame posts its local emits to its parent, the docs preview, which accepts on origin alone (`prop:873`). A `PLAY_STORY` from the child's instrumenter (PR 5.4d) would therefore play the parent's inline copies of that story id, as a `FORCE_REMOUNT` from the child's instrumenter remounts them today. Pre-existing exposure, now with one more event. Not verified beyond the proposal's own statement.
 
 ### 18.8 Test plan
+
+> **Prototype status.** Items 15, 35 and 48 describe behaviour `next` has had since #37871 (`torndownForGood`), so they characterise `next`, not a new guard. #37871 also added tests to `StoryRender.test.ts` and `PreviewWeb.test.ts`, so the test line numbers cited in this section are no longer valid. No item here covers play turns; their tests are listed in 18.0.
 
 **PR 5.4a, characterisation only** (`pw/render/StoryRender.test.ts`, `pw/PreviewWeb.test.ts`). Each item records what `next` does; where two reviews disagreed the test decides.
 
@@ -2397,7 +2751,7 @@ The reducer stays addon code; its ports map onto public API only:
   - `played` can follow `aborted` (`SR:351-357`); this design does not depend on that order;
   - a cut-off play that later throws still emits `PLAY_FUNCTION_THREW_EXCEPTION`, `showException` and `STORY_FINISHED error` into the next cycle (`SR:358-368`, `:423-434`). Consumers must read the play state, which stays `aborted`;
   - the same late write sets `this.phase` with no cycle check (`SR:106-112`), so it can make the next cycle's gate skip its play. `restart()` avoids it by waiting on `settled`; the public `remount()` path (Rerun, debugger, args on mount-in-play) does not. The report is truthful (`closed: 'stale-error'`), the play is not rescued;
-  - a `remount()` racing an owner teardown runs `cleanupStory` twice concurrently. `restart()` inherits this;
+  - a `remount()` racing an owner teardown runs `cleanupStory` twice concurrently. `restart()` inherits this; (Fixed on `next` by #37871: remount and teardown join one teardown promise, `joinTeardown`.)
   - a held mount-in-play story reports `STORY_RENDERED` and `STORY_FINISHED success` with nothing mounted, and a11y audits the empty canvas;
   - the instrumenter attributes calls to the selection, not the played story, in docs documents (`instr:449-451`).
 - **Traffic.** State reports from N instances also go out on the dev websocket, as every preview event does (`channels/main.ts:69-73`). No server listener exists for them.
@@ -2454,7 +2808,7 @@ The reducer stays addon code; its ports map onto public API only:
 
 ## 19. Refs and the main canvas through the component
 
-Nothing was built or run. Paths and prefixes follow this proposal (`pm/`, `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, relative to `code/core/src`). The baseline for every "today" statement is `next`. Evidence marks used in this section:
+Nothing was built or run when this section was written. A prototype exists now. It registers the canvas and ref frames and lets the canvas adopt a pooled frame (19.14). It does not build the seat components, claims, role addressing, `pendingHostGlobals` or the `globalTypes` seed described below. Where the prototype differs, the subsection says so. Paths and prefixes follow this proposal (`pm/`, `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, relative to `code/core/src`). The baseline for every "today" statement is `next`. Evidence marks used in this section:
 
 - A plain `path:line` was opened on `next` while writing or revising this section (19.13 lists the ranges).
 - "(review)" was opened by one of the four reviews of this section and not re-opened by the author.
@@ -2463,6 +2817,15 @@ Nothing was built or run. Paths and prefixes follow this proposal (`pm/`, `pw/`,
 - "By reading" means read, not executed. "UNVERIFIED:" means nobody checked it.
 
 ### 19.1 Decision in one paragraph
+
+> **Prototype status.** The prototype built the role move that this paragraph leaves undesigned, in a narrow form: the canvas takes a warm frame at mount and on a selection change (19.14). Against the text below:
+>
+> - Reason 1 is worked around. `canvasSeat.ts` writes the DOM contract imperatively, and `Iframe.tsx` points `Zoom.IFrame` at the adopted element.
+> - Reason 2 still holds and is worked around. The preview is not asked to announce itself again; the manager replays what it recorded from that frame.
+> - Reason 3 still holds. Adoption is used only when a warm frame already shows the selection; otherwise `SET_CURRENT_STORY` is sent as today.
+> - Rejected items 2, 4 and 5 are what the prototype does: a separate record id plus an imperative writer; parking and keep-alive; a kept canvas frame under pages (behind `CANVAS_KEEPS_ITS_FRAME`, off, parked on `body` outside the `main` landmark).
+> - Rejected item 3: the tracker now compares `{ storyId, refId }`. After a successful re-seat the emit is replaced by a local `channel.receive` of `SET_CURRENT_STORY`, so the URL `args` echo still runs and nothing is posted to a preview.
+> - Rejected item 6: when the manager has heard no host `SET_GLOBALS` yet, an adopted frame's recorded `SET_GLOBALS` is replayed with that frame's user globals. Globals are seeded in that one case.
 
 **The main role becomes a pointer in the registry that a record claims. In 11.x the only claimant is the canvas host seat. The canvas becomes a core-owned set of seats (one host seat, one per ref), each rendered through one shared element module at the exact seam where `FramesRenderer` sits today. The canvas shell (`mprev/Preview.tsx`) and its one selection effect do not move.**
 
@@ -2490,6 +2853,14 @@ Rejected, with the reason each was shown wrong or unsafe:
 Two things could not be designed away and are listed first in 19.12: moving the role between two booted records, and a session with no host preview, which still has no readiness, no layout options from parameters, no preview-implemented services and no visible host-globals writes.
 
 ### 19.2 The main role and host-level state
+
+> **Prototype status.** R1 to R9 are design. None of `hostPrimary`, `activePrimary`, `claimHostPrimary`, `claimDefaultRecipient`, a registry keyed by element, kind `legacy`, `trust` or aliases exists.
+>
+> - The built registry is a `Map` keyed by id with records `{ id, element, kind, mode, refId? }`. One element has one record. Re-registering it under another id moves the record and its play turns.
+> - Main and ref records still take the DOM path for outbound sends. There is no default-recipient or host-role pointer.
+> - R6 and R7: the registry writes nothing to the DOM, but `canvasSeat.ts` does, on an adopted frame. A frame that booted as an instance can take the main role.
+> - R9 lists five things a role move needs. The prototype has four and no counterpart for the fifth (19.14).
+> - Host-level state: the sender guard on the URL `globals` writer is built. `pendingHostGlobals`, the `globalTypes` seed and role-addressed `services:*` are not. The globals rule built for composed Storybooks is in 5.3.
 
 **"Main" is four things today.**
 
@@ -2572,7 +2943,7 @@ Rule 2 runs ahead of `prop §4.4` step 3 ("known ref without a frame"), so a tar
 Writers that are not tied to the holder, corrected from the first draft:
 
 - The URL `args` writer runs on the manager's own `SET_CURRENT_STORY` echo and needs no preview (`mapi/url.ts:376`; `channels/main.ts:73`). It also runs on `STORY_ARGS_UPDATED` from any frame (`mapi/url.ts:379-391`).
-- The URL `globals` writer runs on `GLOBALS_UPDATED` from any frame until PR 0.2 adds the sender guard (`mapi/url.ts:393-402`).
+- The URL `globals` writer runs on `GLOBALS_UPDATED` from any frame until PR 0.2 adds the sender guard (`mapi/url.ts:393-402`). The prototype has the guard.
 - `globals: 'inherit'` reads the manager URL's `globals` param (`mapi/url.ts:257`, `:284-286`). That param changes only on an echo, so a pending write is invisible to new inheriting instances and thumbnails until a host preview echoes.
 - The host index is fetched by the manager (`mapi/stories.ts:1402-1404`).
 - `SET_INDEX` has a listener (`mapi/stories.ts:1294-1304`) but no emitter in `code/` (by grep: only the constant, tests and that listener). It serves only refs that run an older Storybook. A current-version `auto-inject` ref never delivers an index through its frame; only its readiness depends on the mounted canvas (`mapi/stories.ts:1220-1223`, `:1333-1341`; `manager/components/sidebar/Refs.tsx:106-107`).
@@ -2605,7 +2976,7 @@ Three rules follow.
 | Canvas route, host story | canvas host seat, active | today's |
 | Ref route | canvas host seat, hidden; the ref seat is active | today's; `services:*` now reach the host seat |
 | Canvas mounted but `display: none` (non-pages route outside the regex, `MainAreaContainer.tsx:56-60`, `:89-91`) | as on a canvas route | today's |
-| Page, or review summary, after a canvas existed | none | facts and intent kept; liveness frozen; a global write is deferred; returning boots a fresh document, as today |
+| Page, or review summary, after a canvas existed | none | facts and intent kept; liveness frozen; a global write is deferred; returning boots a fresh document, as today. Prototype: not when a `<Story>` on the page gave its frame to the canvas; the canvas then mounts with that document and boots nothing (19.14) |
 | Never mounted (first load on a page or the review summary) | none | `globalTypes` is `{}` until a live host-trust instance seeds it; `previewInitialized` is false |
 | Unregistered frames only (`renderPreview` with its own connected iframe; #36971 pool frames) | none; rules 2 and 3 | today's, `services:*` included |
 | `renderPreview` with no connected frame | none | today's: the loader stays until something calls `api.setPreviewInitialized()` (map) |
@@ -2618,6 +2989,13 @@ Three rules follow.
 The addon panel is only shown for `viewMode === 'story'` (`manager/components/layout/Layout.tsx:114`), so no core panel waits on liveness on a docs route.
 
 ### 19.3 The canvas component tree
+
+> **Prototype status.** `CanvasSeats`, `CanvasChrome`, `CanvasStory`, `useCanvasSeatSet`, `useCanvasSelection`, the `frame` prop on `Viewport`, `updatePreviewFrame`, `claimHostPrimary`, `claimDefaultRecipient` and the `WeakMap` restore do not exist. `Viewport.tsx` is unchanged. The built shape:
+>
+> - `FramesRenderer` stays and provides `CanvasSeatContext`.
+> - `IFrame` registers in a layout effect keyed on `id`: the main id through `mountCanvasSeat`, any other canvas id through `getCanvasFrameInit`, which takes the kind from the id string, not from a `seat` prop.
+> - The selection effect emits when `storyId` or `refId` differs. A successful `reseatCanvas` replaces the emit with a local `receive`.
+> - A canvas frame is also removed when a warm frame takes its place.
 
 Nothing replaces `mprev/Preview.tsx`. It stays the canvas shell. Only the else-branch at `mprev/Preview.tsx:176-186` changes.
 
@@ -2731,7 +3109,7 @@ claimDefaultRecipient(owner: object, id: CanvasSeatId | null): () => void;
 
 ### 19.5 Refs through the component
 
-A canvas ref is `<CanvasStory seat={{ refId }}>`: record `storybook-ref-<id>`, `kind: 'ref'`, `trust: 'foreign'`, alias the bare `refId`, routing main.
+A canvas ref is `<CanvasStory seat={{ refId }}>`: record `storybook-ref-<id>`, `kind: 'ref'`, `trust: 'foreign'`, alias the bare `refId`, routing main. Prototype: a canvas ref frame is registered by `IFrame` as `{ id: 'storybook-ref-<id>', kind: 'ref', mode: 'live', refId }`, with no trust or alias field.
 
 | Aspect | Today | Through the component |
 | --- | --- | --- |
@@ -2758,7 +3136,7 @@ Preserved although they look accidental:
 - The host seat boots with a ref story's id on a ref deep link (`:70-80`). This one is load-bearing. The preview then shows a loading exception and emits `STORY_MISSING`, not `STORY_SPECIFIED` (`pw/PreviewWithSelection.tsx:206-217`, `:588-598`). If the host seat booted with `*` instead, its `STORY_SPECIFIED` would reach the non-leaf branch and navigate the manager to the host's first story (`mapi/stories.ts:1165-1168`, `:1207-1210`).
 - The selected ref's `version` goes into every URL built at that moment (`mprev/FramesRenderer.tsx:62`, `:76`, `:86`).
 
-The visible gain of RFC step 3, globals and toolbar addons for refs, comes from PR 2.1. Rendering refs through the component is meant to be invisible, apart from the differences listed in 19.7.
+The visible gain of RFC step 3, globals and toolbar addons for refs, comes from PR 2.1. Rendering refs through the component is meant to be invisible, apart from the differences listed in 19.7. In the prototype part of that gain is built without PR 2.1: picked globals reach the shown ref (5.3), Controls load on a direct load of a ref story, and a switch between a host story and a ref story with the same id selects it.
 
 ### 19.6 Custom canvases, wrappers, non-iframe previews
 
@@ -2778,6 +3156,8 @@ The visible gain of RFC step 3, globals and toolbar addons for refs, comes from 
 - `API_Provider.channel` is optional and every core emit uses `provider.channel?.`. Phase 7 code keeps supporting a provider without a channel, and adds no manager-api decision keyed on the registry.
 
 ### 19.7 Compatibility contracts kept
+
+> **Prototype status.** After an adoption the id, title, `data-is-storybook` and `data-is-loaded` sit on a different iframe element than the one React rendered, written by `canvasSeat.ts`. React's own iframe is taken out of the DOM and put back at unmount. Selectors by id or title still match; code that holds the element reference does not see the new element. Difference 7 as built: the manager also sends `MANAGER_INERT_ATTRIBUTE_CHANGED` to every live instance frame; main and ref frames get it as before.
 
 | Contract | Read or written by | Outcome | Earliest removal |
 | --- | --- | --- | --- |
@@ -2818,6 +3198,16 @@ Checked and found to need nothing (review, by grep, so it is not re-checked):
 | 10 | Two canvases in one manager document: both are heard, only the most recent is addressed | PR 1.1 and PR 7.2 |
 
 ### 19.8 Relationship to PR #36971 and the integration branch
+
+> **Prototype status,** against the "This design" column below. The prototype does four things the table declines and not the one it adopts:
+>
+> - The id is moved between live elements imperatively (`canvasSeat.ts`).
+> - Events of a frame are held and replayed in filtered form (`frameFacts.ts`). The replay carries the frame's `GLOBALS_UPDATED` and, when no host document was heard, its `SET_GLOBALS`. It does not carry `STORY_SPECIFIED`.
+> - Keeping the canvas under pages exists behind `CANVAS_KEEPS_ITS_FRAME` (off).
+> - After a successful re-seat the `SET_CURRENT_STORY` emit is skipped and re-injected with `channel.receive`.
+> - `Viewport` did not gain a `frame` prop. The swap happens inside `IFrame`.
+>
+> Refs are still excluded from adoption.
 
 #36971 was read at head `771f7a496ca` (draft, base `kasper/dev-server-cache-headers`).
 
@@ -2968,7 +3358,7 @@ Every quoted sentence below exists verbatim in the proposal (review, and re-read
 - §18.5: add "Canvas seats are never granted `play-control` and have no `play()`; this matches PR 5.4c."
 - "**A primary can never be held.**": append "'Primary' here means a canvas seat. Whether a promoted pool record may have been held is a Phase 6 question."
 
-**`rfc-preview-instances.md`.**
+**`rfc-preview-instances.md`.** (The RFC has been rewritten since this list was made. The line numbers and several of the quoted sentences below no longer exist in it. Treat the list as history, to be derived again against the current RFC if this phase goes ahead.)
 - Line 71, "Each `<Story>` owns its args and globals.": add "Canvas seats are the exception: their args and globals stay in the manager store."
 - Step table, step 3: "Globals and toolbar addons work for refs" is delivered by per-ref globals (deliverable 3), not by rendering refs through the component. Step 3 becomes "Nothing visible; ref frames move onto the shared element module."
 - Step table, step 4: "the story route is one full-size `<Story>`" becomes "the canvas renders its seats through the same element module as `<Story>`".
@@ -3043,22 +3433,22 @@ A stub preview inside a story cannot serve: it would post to the internal Storyb
 - Existing specs that already pin canvas behaviour and are named gates: `code/e2e-sandbox/addon-controls.spec.ts:68-78` (scenario 6); `code/e2e-internal/addon-pseudo-states.spec.ts:22-51` (globals across navigation); `code/e2e-internal/navigation.spec.ts:9-36` (partial-id redirect through `STORY_SPECIFIED`); `code/e2e-sandbox/preview-api.spec.ts:86-88` (remount); `code/e2e-sandbox/manager.spec.ts:322-327` (settings round trip, URL only) (all review).
 - New: the composition spec of PR 0.1 in `code/e2e-internal`; a ref-route case for `open-service-sync` (none exists: its 13 tests are all on host routes, and no spec under `code/e2e-internal` or `code/e2e-sandbox` touches a ref, review).
 - Gaps to close before PR 7.6 and PR 7.8: no spec covers zoom, F6 or shortcuts pressed inside the preview, Escape leaving fullscreen from the preview (`mapi/shortcuts.ts:597-607`), an in-place preview reload, or a settings round trip that checks globals or the loader.
-- Fixtures: the internal Storybook has one ref, `icons`, cross-origin (`code/.storybook/main.ts:151-157`). Scenarios 5, 8, 9, 27 and a same-origin ref have no real fixture. Until PR 0.1 or prototype 2 provides them, they are covered by stories with synthetic refs and by unit ledgers only.
+- Fixtures: the internal Storybook has one ref, `icons`, cross-origin (`code/.storybook/main.ts:151-157`). Scenarios 5, 8, 9, 27 and a same-origin ref have no real fixture. Until PR 0.1 or prototype 2 provides them, they are covered by stories with synthetic refs and by unit ledgers only. The prototype adds opt-in refs from the environment for local runs: `STORYBOOK_DEMO_REFS` (a JSON object of ref id to URL or `{ title, url }`) and `STORYBOOK_DEMO_REF_URL` (ref `demo`), in `code/.storybook/main.ts`. They are not wired into CI.
 - `features` is fixed when the manager is built or started, so a second flag value needs a second run of the internal Storybook. PR 7.5 owns adding that job. UNVERIFIED: how CI adds it. Sandboxes on the daily pipeline only.
 
 ### 19.11 Accepted limitations
 
-- **The role does not move between booted records.** No promotion of a docs or pool frame to the canvas without reload (19.12, item A).
+- **The role does not move between booted records.** No promotion of a docs or pool frame to the canvas without reload (19.12, item A). Prototype: promotion without reload is built for a same-origin, idle, pooled frame of this Storybook where `moveBefore` exists (19.14). What remains: without `moveBefore` there is no adoption, and no ref frame becomes the canvas.
 - **A session with no host preview has no liveness.** No readiness, no layout options from parameters, no preview-implemented services, and refs that wait on readiness stay loading in the sidebar. This is `next` today.
 - **Host globals are write-deferred without a host preview.** A write changes nothing in `getGlobals()`, the URL or new `'inherit'` instances until a host preview boots and echoes. Today the same write is buffered and equally invisible.
 - **A review-summary-only session has no `globalTypes`.** Its frames are muted and cannot seed.
-- **The canvas is not kept alive** under pages or the review summary. Returning boots a fresh document.
+- **The canvas is not kept alive** under pages or the review summary. Returning boots a fresh document. Still the default in the prototype; now a switch (`CANVAS_KEEPS_ITS_FRAME`, off) and an open decision.
 - **A surface that replaces the seats inside the canvas shell** loses the one-document story ↔ docs navigation. The supported shape, beside a mounted `CanvasSeats`, is not delivered here (19.2).
 - **A canvas seat is a hosting component, not a per-instance state owner.** Args and globals for primaries stay in the manager store. Selection is driven by the shell's effect, not by the seat's props.
 - **The seat policy survives `FramesRenderer`.** The seat set, the active selection, the CSS and the skip link stay canvas code, because ref mounting cannot be derived from where a `<Story>` is rendered. What is removed is the frame hosting.
 - **One `Viewport` and one shortcut registration per seat.**
 - **Sticky `previewInitialized`.** No loader on a remounted canvas. By reading: `mprev/Preview.tsx:153-160` with `mapi/stories.ts:946-952` and `:1391`.
-- **Parity quirks kept:** the auto-inject boot id, the host seat's id on a ref deep link (load-bearing, 19.5), the `version` source, and no retarget between a host story and a ref story with the same id (`mprev/Preview.tsx:63`).
+- **Parity quirks kept:** the auto-inject boot id, the host seat's id on a ref deep link (load-bearing, 19.5), the `version` source. A fourth quirk, no retarget between a host story and a ref story with the same id (`mprev/Preview.tsx:63` on `next`), is gone in the prototype: the effect compares `{ storyId, refId }`.
 - **Refs under a custom canvas** stay unrendered.
 - **`services:*` on a ref route** go to a hidden host frame that shows another story, or an error page.
 - **Seeded `globalTypes` do not run `SET_GLOBALS` listeners** and never register toolbar shortcuts. Those run when a real host reports.
@@ -3070,7 +3460,7 @@ A stub preview inside a story cannot serve: it would post to the internal Storyb
 
 **Not designed away.** These two limit what Phase 7 and Phase 6 can promise.
 
-A. **Moving the host role between booted records.** The pointer exists; a move additionally needs the five items of R9: an imperative writer of the DOM contract (or an element outside `Zoom.IFrame`), a record id distinct from the role address, `held` with a filtered replay, an idle gate, and grant revocation. Until that is designed, #36971's "every frame is equal" maps onto the registry only as unregistered legacy frames (19.8), and RFC step 4 delivers "the canvas host seat is a registry record", not "any `<Story>` can become the canvas". Effect on PART B: the Phase 6 pool bullet depends on this item and on prototype 12.
+A. **Moving the host role between booted records.** The pointer exists; a move additionally needs the five items of R9: an imperative writer of the DOM contract (or an element outside `Zoom.IFrame`), a record id distinct from the role address, `held` with a filtered replay, an idle gate, and grant revocation. Until that is designed, #36971's "every frame is equal" maps onto the registry only as unregistered legacy frames (19.8), and RFC step 4 delivers "the canvas host seat is a registry record", not "any `<Story>` can become the canvas". Effect on PART B: the Phase 6 pool bullet depends on this item and on prototype 12. Prototype: built for host frames (19.14). Pooled frames are registered `instance` records, and a pooled host `<Story>` can become the canvas. Still open: browsers without `moveBefore`, ref frames, and the decisions listed in Prototype status.
 
 B. **A session with no host preview (open question 5).** Scoped, not solved: facts are kept or seeded, but readiness, services and visible host-globals writes need a host preview. A docs-in-manager surface therefore either renders beside a mounted `CanvasSeats` (19.2; a hosting decision for #38251, with a hidden preview that renders the docs entry too), or accepts those limits as a page. Effect on PART B: nothing in Phase 7 delivers either; both are follow-ups.
 
@@ -3085,7 +3475,7 @@ B. **A session with no host preview (open question 5).** Scoped, not solved: fac
 7. **May the default flip ship in a minor?** Nothing observable beyond 19.7 is intended and a kill switch exists, but every user changes code path.
 8. **Deprecate `renderPreview` in 12.0 together with legacy adoption?** It has no reachable consumer on `next` (19.6). The alternative is a supported way for a custom canvas to return a core seat.
 9. **Flag shape.** Every member of `StorybookFeatures` is a boolean today (`types/modules/core-common.ts`, for example `:640`, `:647`, `:729`). PART B uses two booleans. Type, docs and telemetry shape need confirming.
-10. **Pool promotion details beyond item A:** focus when the role moves, service resync for a re-promoted record, play state of a held record (`prop §18`).
+10. **Pool promotion details beyond item A:** focus when the role moves, service resync for a re-promoted record, play state of a held record (`prop §18`). Prototype: a re-seat moves focus to the new frame if the previous canvas frame had it, a hidden spare that takes focus is evicted, and a re-registered frame keeps its play turn. Service resync is not handled.
 11. **Readiness-driven loader** to replace the sticky flag: a visible change, own flag.
 12. **Where the shared element module lives.** No file under `manager-api/` imports from `manager/` or from `storybook/internal/components` today (review, by grep). `CanvasStory` lives in `mprev/` and is unaffected. Exporting `PreviewInstanceFrame` from `storybook/manager-api` (PR 4.1) introduces a new dependency direction for that entry (`code/core/build-config.ts:239`, review). UNVERIFIED: that it builds.
 13. **The layout-effect window.** UNVERIFIED: that no core or addon code emits to "the preview" from a layout effect or `componentDidUpdate` on a route switch.
@@ -3129,13 +3519,58 @@ B. **A session with no host preview (open question 5).** Scoped, not solved: fac
 
 **Taken from the maps, not re-opened:** `framedPreview()` on `kasper/live-editing`; `mapi/refs.ts:375-393`; `components/index.ts:51`; `api.setPreviewInitialized()` in `manager/index.stories.tsx`; `mprev/Toolbar.tsx` and the tools; the open-service README; the instrumenter.
 
-**Still UNVERIFIED:** every item marked so above; anything on `kasper/live-editing`; the #38245 diff beyond one grep; external consumers of the DOM contract and of websocket bridges; old refs receiving `SET_CURRENT_STORY` before init; services answered by a hidden frame; React's layout-effect behaviour under hidden boundaries; how CI runs a second flag value; all browser behaviour. Nothing was executed.
+**Still UNVERIFIED:** every item marked so above; anything on `kasper/live-editing`; the #38245 diff beyond one grep; external consumers of the DOM contract and of websocket bridges; old refs receiving `SET_CURRENT_STORY` before init; services answered by a hidden frame; React's layout-effect behaviour under hidden boundaries; how CI runs a second flag value; all browser behaviour. Nothing was executed. The prototype's measured results (Prototype status) cover the adoption path of 19.14, not the seat design of this section.
+
+### 19.14 As built: the canvas takes a warm frame
+
+This is what the prototype does in place of the role move that 19.1 leaves undesigned. Code: `mprev/utils/canvasSeat.ts`, `mprev/utils/canvasFrames.ts`, `mprev/Iframe.tsx`, `mprev/Preview.tsx`, `manager/components/story/frameFacts.ts`. Tests: `mprev/utils/canvasSeat.test.ts`, `manager/components/story/openInCanvas.test.ts`. Measured in Chromium only.
+
+**What it does.** A warm frame that already shows the wanted story becomes the main preview. The same iframe element is moved into the canvas seat with `Element.prototype.moveBefore`. Its document does not load again, so component state and scroll position stay.
+
+**Two entry points.**
+
+- At canvas mount: `mountCanvasSeat`, from the layout effect in `Iframe.tsx`. Example: "Open in canvas" from a page. React's own iframe gets no `src`, is taken out of the DOM, and is put back at unmount.
+- On a selection change: `reseatCanvas`, from the selection effect in `mprev/Preview.tsx`. When it succeeds, `SET_CURRENT_STORY` is not posted to a preview. It is delivered locally with `channel.receive`, so manager listeners still run, the URL `args` echo among them.
+
+**Where the frames come from.** A pooled live `<Story>` of this Storybook offers its frame when it is opened in the canvas (`StoryHandle.experimental_openInCanvas`, then `offerFrameToCanvas`). With `CANVAS_KEEPS_ITS_FRAME` on, an idle canvas document is also kept aside. At most `MAX_SPARE_CANVAS_FRAMES = 2` wait, in a hidden parking element appended to `document.body`.
+
+**Conditions.**
+
+- The browser has `moveBefore` (`canMoveFrames`), and `REGISTER_CANVAS_FRAMES` and `CANVAS_TAKES_WARM_FRAMES` are on (`canCanvasTakeFrames`).
+- The frame is connected, same-origin, on its current document and idle, a replay is available, and its record log did not overflow (`canWait`; `FACTS_LOG_LIMIT = 2000`).
+- It shows the selection, and the selection is not a ref story (`pickForMount`, `reseatCanvas`).
+- For a swap on navigation it also holds the manager's user globals and, for a prepared entry, the entry's args (`isBindable`).
+- A `<Story>` gives its frame only when it is revealed and idle, shows that story in `story` view mode, and is not a ref instance. A frame that still renders or plays is not given, so a running play does not move.
+- An inline `<Story>` (not pooled) gives its state, not its frame.
+
+**What the swap writes.** On the adopted element: `id` and `title` `storybook-preview-iframe`, `data-is-storybook`, `data-is-loaded`, and an empty window name, so the document stops asking for play turns. The element is re-registered as kind `main`, which moves its record and any play turn it holds. The previous canvas frame is unregistered and removed; with `CANVAS_KEEPS_ITS_FRAME` on, a resting one is parked instead as an `instance` frame under a new id. On a re-seat, if the previous canvas frame had the focus, focus moves to the new frame. At canvas mount focus is not moved.
+
+**How the manager learns what the frame shows.** The preview is not asked to announce itself again. The manager recorded the frame's events while it was an instance (`frameFacts.ts`) and replays them into the global channel with `channel.receive`, one macrotask after the swap:
+
+- `SET_GLOBALS`, only if the manager has not heard a host document yet;
+- `CURRENT_STORY_WAS_SET`, and `STORY_CHANGED` on navigation;
+- `STORY_PREPARED` or `DOCS_PREPARED` with current args, `STORY_ARGS_UPDATED`, the last `GLOBALS_UPDATED`;
+- the kept render events of the last render and the last played render, including events prefixed `storybook/instrumenter/` and `storybook/a11y/`, and `SNIPPET_RENDERED`.
+
+If a replay is not possible, the frame is reloaded. When a frame given by a `<Story>` is taken, other stories it edited are reset with `RESET_STORY_ARGS` after the replay.
+
+**Against R9's five items** (19.2).
+
+| R9 item | Prototype |
+| --- | --- |
+| An imperative writer of the DOM contract | yes, `canvasSeat.ts` |
+| A record id distinct from the role address | yes; a parked frame is `storybook-instance-<n>` |
+| Hold with a filtered replay | yes, `frameFacts.ts` |
+| An idle gate | yes (`canWait`, `isBindable`), weaker than 20.6 asks: no quiet interval, no layout check, no check for a command outstanding on the losing frame |
+| Grant revocation | no counterpart; there is no `play-control` grant |
+
+**Limits.** Without `moveBefore` there is no adoption, and navigation falls back to state only. No ref frame is adopted. Not exercised: a re-seat while a command is outstanding on the losing frame, the service hand-over in a static build, the Interactions tracker reset, and any browser other than Chromium.
 
 ---
 
 ## 20. A state-owning story and the route binding
 
-Nothing was built or run. Paths and prefixes follow this proposal (`pm/`, `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, relative to `code/core/src`); `prop §n` is this document. The baseline for every "today" statement is `next`. Evidence marks used in this section:
+Nothing was built or run when this section was written. The prototype builds none of the session and route-binding design. It does build promotion by state and a re-seat, both in simpler forms (notes in 20.1 and 20.6, and 19.14). Paths and prefixes follow this proposal (`pm/`, `pw/`, `pstore/`, `mapi/`, `mprev/`, `ct/`, `review/`, relative to `code/core/src`); `prop §n` is this document. The baseline for every "today" statement is `next`. Evidence marks used in this section:
 
 - A plain `path:line` was opened on `next` while writing or revising this section (20.15 lists the ranges).
 - "(review)" was opened by one of the four reviews of this section and not re-opened for the revision.
@@ -3144,6 +3579,11 @@ Nothing was built or run. Paths and prefixes follow this proposal (`pm/`, `pw/`,
 - "By reading" means read, not executed. "UNVERIFIED:" means nobody checked it.
 
 ### 20.1 Verdict and decision in one paragraph
+
+> **Prototype status.** Two statements below are overtaken.
+>
+> - Re-seating does not depend on `state-replace` and has callers: `mountCanvasSeat` at canvas mount and `reseatCanvas` on navigation (19.14). No `state-replace` capability exists. A warm pooled frame is converged with `UPDATE_GLOBALS`, `RESET_STORY_ARGS`, `UPDATE_STORY_ARGS`, `FORCE_REMOUNT` or `SET_CURRENT_STORY`.
+> - Rejection 4 (sending args at `STORY_PREPARED`) and rule B7 are not what the prototype's promotion does. `openStoryInCanvas` sends the missing args with `api.updateStoryArgs` at the canvas's first `STORY_PREPARED` for the story, with no idle gate, and stops waiting after `OPEN_IN_CANVAS_TIMEOUT_MS = 15_000`. The reload risk that rejection 4 describes for a mount-in-play story (prototype 15) is therefore open for the prototype's path. Either B7 gets built or this text changes; the document does not present B7 as built.
 
 **The inversion is sound for state and for the URL. It is not sound, as first drafted, for moving a document.** Its sound form: the owner of args and globals is a manager-side *session* that mirrors one preview document lineage and outlives every frame; `<Story>` is a view of a session; the story route binds the session of the route's origin to the URL through one explicit writer; a composed ref is the same session type with a trust and capability profile; "main" is the seat of the bound session. That part can ship in small steps, and two of them fix defects that exist on `next`.
 
@@ -3431,7 +3871,7 @@ Order on a host navigation A to B:
 
 - **The key is recorded only while the entry is resolved.** Today `previousStoryId` is updated only inside `entry && viewMode` (`mprev/Preview.tsx:61-67`). The (origin, storyId) key keeps that, or a late-resolving entry would change the emit count on deep links.
 - **Emit counts do not change**, with two exceptions.
-  - Host `a--b` to a loaded ref's `a--b` now emits. Today it does not (`mprev/Preview.tsx:63`); `prop §19.11` kept that as a quirk. Sessions are keyed by origin, so the key is too.
+  - Host `a--b` to a loaded ref's `a--b` now emits. Today it does not (`mprev/Preview.tsx:63`); `prop §19.11` kept that as a quirk. Sessions are keyed by origin, so the key is too. (Built in the prototype: `previousSelection = { storyId, refId }`.)
   - At a re-seat (PR 8.9) the selection is delivered to manager listeners and not posted (20.6).
 - Host A to ref B to host A still emits on the return (scenario 3 of `prop §19.10`). That send is not free to drop: every `SET_CURRENT_STORY` after a document's first makes the preview-side instrumenter trash non-retained state and sync an empty log (`instrumenter/instrumenter.ts:269-275`, `:319-343`). The count is preview-visible behaviour.
 - **Guards kept:** `entry && viewMode` (the leaf guard, `mprev/Preview.tsx:61`), and the `isLeaf` test before the `STORY_SPECIFIED` handler's own emit (`mapi/stories.ts:1167-1168`, `:1201-1206`). A comparison of what a record shows against the desired selection is used in two places only: the boot-selection filter (`shows.requested`) and bindability (`shows.acknowledged`, 20.6).
@@ -3440,6 +3880,11 @@ Order on a host navigation A to B:
 - **A selection before init** takes the preview's already-selected branch and skips the URL's args (`pw/PreviewWithSelection.tsx:193-196` against `:219-225`). The boot-selection rule keeps a deep link's args.
 
 ### 20.5 Refs: the same, and where not
+
+> **Prototype status.**
+>
+> - No `features.experimentalRefGlobals` exists. A ref's globals are neither "entirely the host's" nor dropped: the built rule is in 5.3 (the host is the single writer; the shown ref gets the user's picks for keys it declares). The URL sender guard is built.
+> - Row 10: Save is off for a ref story (the Save bar is hidden; `saveStory` and `createStory` throw). The docgen query is not turned off for refs. Its gate is tracked per ref instead (`trackDocgenGate`, `useStoryDocgenGateReady`).
 
 A composed ref story is a view of `binding.designated('ref:<id>')`: the same class, the same binding rule, the same writer for `args`, the same adopt and reset rules, the same plain retarget. Old and cross-origin refs need nothing new: every command used is in the baseline set a 7.6.18 preview listens to (map).
 
@@ -3452,7 +3897,7 @@ A composed ref story is a view of `binding.designated('ref:<id>')`: the same cla
 | A ref's `GLOBALS_UPDATED` rewrites the host `globals` param; a ref's `SET_GLOBALS` re-pushes host globals | `mapi/url.ts:393-402`; `mapi/globals.ts:129-149` | W5 and PR 0.2 |
 | Any frame's `STORY_ARGS_UPDATED` triggers the URL writer | `mapi/url.ts:379-391` | W3's sender guard |
 | Args writes use a bare `refId` target and arrive by fallback | `mapi/stories.ts:798-813`; `pm/index.ts:209-222` | PR 0.2 |
-| No retarget between a host and a ref story with one id | `mprev/Preview.tsx:63` | the (origin, storyId) key |
+| No retarget between a host and a ref story with one id | `mprev/Preview.tsx:63` | the (origin, storyId) key. Built in the prototype as a `{ storyId, refId }` comparison |
 | A host `STORY_SPECIFIED` can navigate the manager away from a ref story | below | the guard of PR 8.1 |
 | The close button of settings does nothing after a ref story | `mapi/settings.ts:41-51`; `mapi/stories.ts:688-707` | PR 8.1 |
 | Ref story updates survive a version switch | `mapi/refs.ts:201-215`, `:356` | B9 |
@@ -3490,6 +3935,13 @@ The `STORY_SPECIFIED` row is an existing defect, not one this design avoids by a
 
 #### Promotion
 
+> **Prototype status.** Built, under another name and with other rules.
+>
+> - API: the `<Story>` prop `experimental_openInCanvas` and `StoryHandle.experimental_openInCanvas(options?: { globals?: boolean })`, implemented by `openStoryInCanvas` (`manager/components/story/openInCanvas.ts`). There is no feature flag and no `unsupported` result.
+> - Globals are copied by default (`options?.globals !== false`). That contradicts "Proposed: none" in open question 7. They are never taken from a ref instance.
+> - Mechanism: `setQueryParams({ args, globals })`, then `selectStory`, then the args and globals the canvas still lacks after `STORY_PREPARED` and `GLOBALS_UPDATED`, bounded by 15 seconds. There is no `state-replace` path and no B7 gate (20.1 note).
+> - A pooled host instance also offers its frame to the canvas (19.14).
+
 `experimental_promoteToCanvas(instance, { globals?: boolean })`. It resolves `unsupported` unless `features.experimentalRouteBinding` is on: with the flag off, `selectStory` re-appends the previous custom params and the echo rewrites `args` from the slot, so the pushed delta would not survive.
 
 1. Read the instance session's state for the story.
@@ -3512,6 +3964,16 @@ Globals are not copied by default: a `globals` prop on an embed is authoring int
 - **a foreign-trust instance is refused.** Its values are chosen by a foreign frame and are not validated (`pstore/GlobalsStore.ts:61-69` filters keys only); through `api.updateGlobals` they would be posted to the host frame (`mapi/globals.ts:68-76`), enter `pendingHostGlobals` and reach the host URL. Today a ref's `SET_GLOBALS` and `GLOBALS_UPDATED` are dropped for the host (`mapi/globals.ts:118-125`, `:137-139`), and rejection 6 of `prop §19.1` forbids seeding host globals from an instance.
 
 #### Re-seating: what it takes
+
+> **Prototype status.** A re-seat is built, in a simpler form than this subsection designs. 19.14 describes it. Differences, by paragraph below:
+>
+> - **The layer record.** There is no `canvas-layer` kind, no `logged` routing, no `storybook-canvas-<n>` id, no `documentSeq` or `via: 'replay'` stamp, and no `play-control` grant. A frame that waits for the canvas is an ordinary `instance` record.
+> - **The frame layer and the DOM contract.** There is no `features.experimentalMovableCanvas`. React still renders the host iframe under `Zoom.IFrame`. A warm frame is re-parented with `moveBefore` into the place of React's iframe, so "frames are never re-parented" does not describe it. At mount the swap runs in a layout effect; on navigation it runs from the shell's passive effect. A pooled `<Story>` frame from any surface, a page included, can become the canvas. Waiting frames sit in a parking element on `document.body`, not in the preview wrapper.
+> - **The intent copy, bindable, convergence.** There is no intent copy; `mapi/stories.ts` is unchanged. Bindable is `canWait` plus `isBindable` (19.14). Convergence of a pooled frame does patch with `UPDATE_STORY_ARGS`, `RESET_STORY_ARGS` and `UPDATE_GLOBALS` (5.5).
+> - **The procedure.** Steps 5 (outbox triage), 7 (the frame-URL job) and 8 (services hand-over) do not exist. The replay has no pinned entries: when the log overflows the frame is not adoptable. `SET_GLOBALS` is replayed in one case (19.14).
+> - **The losing seat.** With the default switches the previous canvas frame is unregistered and removed. It is parked only with `CANVAS_KEEPS_ITS_FRAME` on.
+> - **R9 and its preconditions.** Both preconditions are built for the frames concerned: senders are resolved by window, and an instance frame's instrumenter keeps its state to itself.
+> - **Resources.** Pool frames are capped by `maxFrames` and `maxParked` per surface. A frame handed to the canvas leaves the pool and frees its place. Frames that wait for the canvas are capped separately by `MAX_SPARE_CANVAS_FRAMES`.
 
 The draft treated a re-seat as a pointer move with a replay. Three findings changed that, all by reading.
 
@@ -3785,7 +4247,7 @@ Every sentence quoted here was read in this proposal or the RFC while writing or
 
 **§16.** Prototype list: the amendments and additions of 20.14.
 
-**§18.4.** The sentence "**Granted** in `MANAGER_HELLO.granted` to records with routing `scoped` and mode `live`." becomes, finally (supersedes 19.9's edit, including "A grant is revoked when a record is assigned the host role (Phase 6)."): "… to records of kind `instance` with mode `live`. A canvas seat and a canvas-layer record are never granted it, so no grant is ever revoked."
+**§18.4.** The sentence "**Granted** in `MANAGER_HELLO.granted` to records with routing `scoped` and mode `live`." becomes, finally (supersedes 19.9's edit, including "A grant is revoked when a record is assigned the host role (Phase 6)."): "… to records of kind `instance` with mode `live`. A canvas seat and a canvas-layer record are never granted it, so no grant is ever revoked." (Neither `MANAGER_HELLO` nor `play-control` exists in the prototype. Play is settled by play turns, 18.0.)
 
 **§18.5.** 19.9's addition gains "nor are canvas-layer records". "**Args re-armed after a document change** … are held until the state leaves `playing`." gains "This is the idle gate of B7."
 
@@ -3828,7 +4290,7 @@ Every sentence quoted here was read in this proposal or the RFC while writing or
 
 **§19.12.** Item A becomes: "Designed in 20.6 for promotion and for layer seats. Not designed or not solved: 20.13." The Phase 7 follow-up bullets "the host-role move", "the pool on the registry" and "a selection tracker keyed on `(refId, storyId)`" point to Phase 8.
 
-**`rfc-preview-instances.md`.**
+**`rfc-preview-instances.md`.** (The RFC has been rewritten since this list was made. The line numbers and several of the quoted sentences below no longer exist in it. Treat the list as history, to be derived again against the current RFC if this phase goes ahead.)
 - Line 9, "with its own args and globals": add "held by a manager-side session that the frame shows".
 - Line 71: "Each `<Story>` owns its args and globals." becomes "Each `<Story>` shows a session that owns its args and globals. The canvas shows the route's session."
 - Line 83 (step 4), final text: "Nothing visible beyond the differences listed in the technical proposal; the story route is one full-size `<Story>` that shows the route's session." This supersedes 19.9's weaker wording, from PR 8.5 on.
@@ -3892,6 +4354,8 @@ Verified as unaffected by reading (review): `url.test.js:253-279`; `stories.test
 
 ### 20.12 Accepted limitations
 
+> **Prototype status.** For the re-seat that was built, the limits are those of 19.14, not the first three bullets below. It needs `moveBefore`. The frame must be a live, same-origin, idle, non-ref instance frame with a complete replay. An inline `<Story>` gives its state, not its frame. "Open in canvas" from a pooled `<Story>` moves the very document the user was looking at, so its component state and scroll position are kept.
+
 - **A non-URL-safe edit does not survive a new preview document**, on any preview without `await-state`. A string is URL-safe only if it matches `[a-zA-Z0-9 _-]*`, a number, a hex colour or an rgb or hsl colour (`router/utils.ts:80-84`, `:107-113`). This is today's behaviour, kept on purpose (B5, rejection 4).
 - **Other stories' edits do not survive a new preview document.** They are reset in the manager at once, where today they looked alive until the next visit.
 - **After a route without the canvas, the story opened first gets its URL-safe edits back and the others do not.**
@@ -3911,13 +4375,13 @@ Verified as unaffected by reading (review): `url.test.js:253-279`; `stories.test
 
 **Not designed away.** These limit what Phase 8 can promise.
 
-A. **Re-seating is designed, not proven, and cannot ship alone.** It needs the intent copy, record facts and a listener-only selection (20.6); it has no caller before the pool, so PR 8.9 carries the pool's view lease; it depends on PR 5.3; prototype 12 decides whether the replay satisfies the panels. If prototype 12 fails, "every frame is equal" stays true by state only.
+A. **Re-seating is designed, not proven, and cannot ship alone.** It needs the intent copy, record facts and a listener-only selection (20.6); it has no caller before the pool, so PR 8.9 carries the pool's view lease; it depends on PR 5.3; prototype 12 decides whether the replay satisfies the panels. If prototype 12 fails, "every frame is equal" stays true by state only. Prototype: a re-seat is built without PR 5.3 and has callers (19.14). It is proven by Chromium smokes only.
 
 B. **What does not move with a document.** In-frame state, a running play, and manager-to-preview state with no level in the manager (R9, item 6). No manager-side design can move them.
 
 C. **External holders of frame handles** (20.12). The contract is de facto, so this cannot be reduced from inside the repo.
 
-D. **Re-seating beyond the layer.** A frame on a page, a frame created with `embed`, `freeze` or `autoplay=false`, a record that seats an instance session, and a ref seat cannot become the canvas without a new document. The first depends on browser facts nobody checked (re-parenting, `moveBefore`) and on the hosting decision (#38251); the second on play control (`prop §18`).
+D. **Re-seating beyond the layer.** A frame on a page, a frame created with `embed`, `freeze` or `autoplay=false`, a record that seats an instance session, and a ref seat cannot become the canvas without a new document. The first depends on browser facts nobody checked (re-parenting, `moveBefore`) and on the hosting decision (#38251); the second on play control (`prop §18`). Prototype: a pooled `<Story>` frame on a page can become the canvas where `moveBefore` exists. What remains: browsers without it, ref frames, muted and static frames, and inline `<Story>` frames.
 
 E. **Liveness with nothing bound** (19.12, item B). Unchanged.
 
@@ -3934,8 +4398,8 @@ F. **State across a new document beyond the URL.** Carrying other stories' edits
 7. **Which globals does promotion copy by default?** Proposed: none; never from a foreign instance.
 8. **Document identity for B5** comes from PR 1.2. An interim built on `event.from` alone can alternate between two senders and reset on every event (critique); not offered.
 9. **How core resets the Interactions tracker at a re-seat** without naming the addon, and whether the pinned log is enough for the panels.
-10. **`title` on a re-seat.** #36971 uses one fixed title, `storybook-preview` (PR, review); the composition e2e selects ref frames by title (`prop §19.7`). Proposed: the title moves with the id.
-11. **A `name` attribute on layer frames**, so name-based lookups never resolve to a stale holder. It sets `window.name` in the frame, which `prop §7` plans to use for instrumenter persistence.
+10. **`title` on a re-seat.** #36971 uses one fixed title, `storybook-preview` (PR, review); the composition e2e selects ref frames by title (`prop §19.7`). Proposed: the title moves with the id. Prototype: the adopted frame gets the title `storybook-preview-iframe`; a parked one gets its instance id.
+11. **A `name` attribute on layer frames**, so name-based lookups never resolve to a stale holder. It sets `window.name` in the frame, which `prop §7` plans to use for instrumenter persistence. Prototype: live instance frames carry `name` equal to their id (muted ones carry the id only), the preview reads `window.name` to know it is an instance, and an adopted frame's name is cleared. The instrumenter keys on `frameElement.id`, not on the name.
 12. **Can a pool frame serve a docs slot and the view in turn?** It would need a hand-back between an instance session and a layer record. PR 8.10.
 13. **Unbound layer frames on a ref route have no layout.** Is "not bindable until shown again" enough, and what does throttling do to their convergence?
 14. **Should a session-scoped "reset all controls" exist?** Not needed while B5 resets on every new document.
@@ -3948,12 +4412,12 @@ F. **State across a new document beyond the URL.** Carrying other stories' edits
 
 Numbering continues from `prop §16` and 19.9.
 
-- **Prototype 12 (amended). A re-seat between two booted host records** in a frame layer in the host seat's `Viewport`: the writer in a layout effect, the hold, the ordered replay with pins, the listener-only selection, with Controls (development, docgen service on), Actions, a11y, Interactions and a parameter-driven tool listening. Also: a warm frame with different globals and different args for the story; a re-seat right after a toolbar write; one while the incoming seat's selection is unacknowledged; an in-place reload of a re-seated seat (the debugger's step back) with URL-safe args; an acknowledged service command in flight in a static build; Interactions after story to docs to story across two seats; a host to ref to host switch with the id on the hidden host seat; focus. Replaces "with `held`" in the 19.9 wording. Gates PR 8.9.
+- **Prototype 12 (amended). A re-seat between two booted host records** in a frame layer in the host seat's `Viewport`: the writer in a layout effect, the hold, the ordered replay with pins, the listener-only selection, with Controls (development, docgen service on), Actions, a11y, Interactions and a parameter-driven tool listening. Also: a warm frame with different globals and different args for the story; a re-seat right after a toolbar write; one while the incoming seat's selection is unacknowledged; an in-place reload of a re-seated seat (the debugger's step back) with URL-safe args; an acknowledged service command in flight in a static build; Interactions after story to docs to story across two seats; a host to ref to host switch with the id on the hidden host seat; focus. Replaces "with `held`" in the 19.9 wording. Gates PR 8.9. Status: a re-seat between two booted host documents is built, by `moveBefore` and not in a frame layer (19.14). Not covered: the service hand-over in a static build, the Interactions tracker reset, a re-seat while a command is outstanding on the losing seat, and host to ref to host.
 - **Prototype 13** (`services:*` answered by a hidden host seat) now also gates PR 8.9, through PR 7.2b.
 - **Prototype 14. The binding's URL ledger.** The eighteen characterisation cases of 20.11 in a real browser, on `next` and with W1 to W5 and the frame-URL job, including a self-reload after A (edited) to B, a reload forced by navigating away mid-play, the `globals` re-attach, and a browser without `requestIdleCallback`. Gates PR 8.2 and decides the contents of PR 8.1.
 - **Prototype 15. Deliveries against mount-in-play.** `UPDATE_STORY_ARGS` sent at `STORY_PREPARED`, during `playing`, at `played`, `completed`, `afterEach` and after `finished` plus the quiet interval, to a story whose play destructures `mount` and does not abort within three ticks; with a nested-object and an array arg; count `load` events. Then the same after an instrumenter reload with the debugger paused. Confirms rejection 4 and B7, and measures #36971's `syncArgs` at `STORY_PREPARED`. Gates PR 8.8.
 - **Prototype 16. Promotion end to end.** A docs `<Story>` with a non-URL-safe, a nested-object and an array arg promoted into a mounted canvas on a baseline preview and on a `state-replace` preview, and into an unmounted canvas; render counts and the final URL. Gates PR 8.8.
-- **Prototype 10 (amended).** Add: whether remove-and-insert reloads an iframe and whether `Node.moveBefore` keeps the document on the supported browsers (map: `shared/constants/environments-support.ts:4-10`). Decides item D of 20.13.
+- **Prototype 10 (amended).** Add: whether remove-and-insert reloads an iframe and whether `Node.moveBefore` keeps the document on the supported browsers (map: `shared/constants/environments-support.ts:4-10`). Decides item D of 20.13. Status: the code moves a frame only with `moveBefore` and treats any other re-parenting as a reload. Neither was measured across browsers.
 - **Prototype 2 (amended).** Add 7.6.18 and 8.0.0 to the 8.6, 9.1 and 10.x refs. Add: an empty `args` and `globals` in `UPDATE_QUERY_PARAMS`; a ref `STORY_PREPARED` carrying a React-element-shaped `argTypes[x].name`, a `refId` and an `importPath` under the pinned telejson; the phases each version reports. Gates PR 8.6, and the part of PR 8.2 that sends explicit empties to foreign seats.
 
 ### 20.15 Verification notes
@@ -3992,7 +4456,7 @@ Numbering continues from `prop §16` and 19.9.
 
 **Taken from the maps, not re-opened:** old-ref behaviour at release tags; `ArgRow.tsx:119`; the call-site counts; `isEqual` timings; `shared/constants/environments-support.ts`.
 
-**Files named here that do not exist on `next`:** `mprev/useCanvasSelection.ts`, `CanvasStory.tsx`, `CanvasSeats.tsx`, `PreviewInstanceFrame.tsx`, `CanvasContract.stories.tsx`, `CanvasFrameLayer.tsx`, `pm/frames.ts`, `mapi/sessions.ts`, `mapi/instances.ts`. They belong to Phases 1, 4, 7 and 8.
+**Files named here that do not exist on `next`:** `mprev/useCanvasSelection.ts`, `CanvasStory.tsx`, `CanvasSeats.tsx`, `PreviewInstanceFrame.tsx`, `CanvasContract.stories.tsx`, `CanvasFrameLayer.tsx`, `pm/frames.ts`, `mapi/sessions.ts`, `mapi/instances.ts`. They belong to Phases 1, 4, 7 and 8. Of these only `pm/frames.ts` exists in the prototype. The prototype's own files are `mprev/utils/canvasSeat.ts` and `canvasFrames.ts`, and in `manager/components/story/`: `Story.tsx`, `PreviewFrameSurface.tsx`, `framePool.ts`, `frameHost.ts`, `framePositioner.ts`, `frameFacts.ts`, `storyInstance.ts`, `openInCanvas.ts`, `storySrc.ts`, `usePreviewFrame.ts`, `forwardKeydown.ts`.
 
 **Claims of the first draft of this section that the reviews showed wrong, corrected here:**
 - "An ordinary user sees the same behaviour apart from seven differences": twenty-four.
@@ -4022,4 +4486,4 @@ Numbering continues from `prop §16` and 19.9.
 - "`closeSettings` selects by host id": it throws.
 - "W4 adds a replace per navigation": the count goes down.
 
-**Still UNVERIFIED:** every item marked so above; all browser and React scheduling behaviour; old refs; Playwright's frame naming; hidden-frame throttling; third-party consumers of the intermediate URL, of the DOM contract and of direct state reads; whether the dev server relays a service command's result to the manager; how often a Date reaches the URL. Nothing was executed.
+**Still UNVERIFIED:** every item marked so above; all browser and React scheduling behaviour; old refs; Playwright's frame naming; hidden-frame throttling; third-party consumers of the intermediate URL, of the DOM contract and of direct state reads; whether the dev server relays a service command's result to the manager; how often a Date reaches the URL. Nothing was executed. For what the prototype built and ran, see Prototype status near the top; the design of this section was not executed.

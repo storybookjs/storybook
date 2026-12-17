@@ -7,6 +7,7 @@ import {
   RESET_STORY_ARGS,
   SET_GLOBALS,
   STORY_ARGS_UPDATED,
+  STORY_CHANGED,
   STORY_PREPARED,
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
@@ -305,6 +306,42 @@ describe('a preview instance scope', () => {
     receive(B, 'addon/event', 'second');
 
     expect(heard.mock.calls).toEqual([['first'], ['second']]);
+  });
+
+  it('tells its listeners that the story changed when another instance or story takes over', () => {
+    const scope = createInstanceScope();
+    const scoped = createScopedApi(createHost().api, scope);
+    const changed = vi.fn();
+    scoped.on(STORY_CHANGED, changed);
+    const first = connect(A);
+
+    const detach = scope.attach(first);
+    detach();
+    scope.attach(first)();
+    expect(changed).not.toHaveBeenCalled();
+
+    const second = connect(B);
+    scope.attach(second);
+    expect(changed.mock.calls).toEqual([[STORY_ID]]);
+
+    second.setStory(OTHER_STORY_ID);
+    receive(B, STORY_PREPARED, { ...PREPARED, id: OTHER_STORY_ID });
+    expect(changed.mock.calls).toEqual([[STORY_ID], [OTHER_STORY_ID]]);
+  });
+
+  it('has a channel of its own for each instance, and one that reaches nothing without one', () => {
+    const scope = createInstanceScope();
+    const scoped = createScopedApi(createHost().api, scope);
+    const idle = scoped.getChannel();
+    const first = connect(A);
+
+    idle?.emit(UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: {} });
+    expect(sent()).toEqual([]);
+
+    const detach = scope.attach(first);
+    expect(scoped.getChannel()).toBe(first.channel);
+    detach();
+    expect(scoped.getChannel()).toBe(idle);
   });
 
   it('reads the globals and global types of its frame', () => {

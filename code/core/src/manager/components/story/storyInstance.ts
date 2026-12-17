@@ -186,9 +186,15 @@ export function createStoryInstance({
   storyId: StoryId;
   /**
    * The frame is warm: `shows` is the story it rendered for its previous holder, `globals` and
-   * `initialGlobals` are what its document last reported, when that is known.
+   * `initialGlobals` are what its document last reported, when that is known. `getPrepared` gives
+   * what the document said when it prepared a story: it does not say it again for one it has.
    */
-  adopt?: { shows: StoryId | undefined; globals?: Globals; initialGlobals?: Globals };
+  adopt?: {
+    shows: StoryId | undefined;
+    globals?: Globals;
+    initialGlobals?: Globals;
+    getPrepared?: (storyId: StoryId) => unknown;
+  };
   /** Called with what the preview reports about a key pressed in a revealed frame. */
   onKeydown?: (payload: unknown) => void;
 }): StoryInstance {
@@ -441,6 +447,23 @@ export function createStoryInstance({
     }, 0);
   };
 
+  const readPrepared = (payload: Record<string, unknown>) => ({
+    initialArgs: isRecord(payload.initialArgs) ? payload.initialArgs : undefined,
+    argTypes: isRecord(payload.argTypes) ? (payload.argTypes as ArgTypes) : undefined,
+    parameters: isRecord(payload.parameters) ? payload.parameters : undefined,
+  });
+
+  // A warm frame that has the story already does not prepare it for its new holder.
+  const recallPrepared = (): Partial<StoryInstanceState> => {
+    const payload = adopt?.getPrepared?.(storyId);
+    if (!isRecord(payload) || payload.id !== storyId) {
+      return {};
+    }
+    const known = readPrepared(payload);
+    reportedInitialArgs = known.initialArgs ?? {};
+    return known;
+  };
+
   const select = () => {
     if (!convergence) {
       return;
@@ -451,7 +474,7 @@ export function createStoryInstance({
     convergence.sawRenderStart = false;
     if (shows === storyId && syncedArgs) {
       isPrepared = true;
-      setState({ status: 'prepared' });
+      setState({ status: 'prepared', ...recallPrepared() });
       emit?.(FORCE_REMOUNT, { storyId });
       sendArgs(syncedArgs, Object.keys(syncedArgs));
     } else {
@@ -706,14 +729,7 @@ export function createStoryInstance({
         reportedInitialArgs = initialArgs;
         isPrepared = true;
         stateBeforePreparing = undefined;
-        setState({
-          status: 'prepared',
-          args,
-          initialArgs: isRecord(payload.initialArgs) ? payload.initialArgs : undefined,
-          argTypes: isRecord(payload.argTypes) ? (payload.argTypes as ArgTypes) : undefined,
-          parameters: isRecord(payload.parameters) ? payload.parameters : undefined,
-          error: undefined,
-        });
+        setState({ status: 'prepared', args, ...readPrepared(payload), error: undefined });
         // A foreign document can carry args of an earlier holder, in its URL or in its store.
         const candidates = isForeignDocument ? Object.keys(args) : Array.from(everWanted);
         sendArgs(
@@ -739,7 +755,7 @@ export function createStoryInstance({
         // The frame had the story selected already: only a remount shows how it renders now.
         if (convergence?.step === 'render') {
           convergence.sawRenderStart = false;
-          setState({ status: 'prepared', error: undefined });
+          setState({ status: 'prepared', ...recallPrepared(), error: undefined });
           emit?.(FORCE_REMOUNT, { storyId });
         }
       });

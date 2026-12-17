@@ -1,3 +1,4 @@
+import type { Listener } from 'storybook/internal/channels';
 import {
   FORCE_REMOUNT,
   PLAY_FUNCTION_THREW_EXCEPTION,
@@ -6,7 +7,7 @@ import {
 } from 'storybook/internal/core-events';
 import { parsePath } from 'storybook/internal/router';
 
-import type { API } from 'storybook/manager-api';
+import { type API, addons } from 'storybook/manager-api';
 
 import { type Call, CallStates, type LogItem, type RenderPhase } from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
@@ -129,7 +130,12 @@ export const getInternalRenderLogItem = (status: CallStates): LogItem => ({
   ancestors: [],
 });
 
-type SessionApi = Pick<API, 'on'> & { getUrlState: () => { storyId?: string; path: string } };
+type FrameChannel = Record<'on' | 'off', (type: string, listener: Listener) => void>;
+
+type SessionApi = Pick<API, 'on'> & {
+  getUrlState: () => { storyId?: string; path: string };
+  getChannel?: () => FrameChannel | undefined;
+};
 
 export interface InteractionsSession {
   store: PanelStore<PanelState>;
@@ -239,15 +245,28 @@ export const createInteractionsSession = (): InteractionsSession => {
   };
 };
 
-const sessions = new WeakMap<SessionApi, InteractionsSession>();
+const sessions = new WeakMap<object, InteractionsSession>();
 
-// One session per manager API: the one of the page, and one for each scope that binds its own.
+// The channel of one preview frame, if `api` is bound to one instead of to the page.
+const getFrameChannel = (api: SessionApi) => {
+  const channel = api.getChannel?.();
+  return channel && channel !== addons.getChannel() ? channel : undefined;
+};
+
+// One session for the page, and one for each frame a scope binds its API to: a story that is given
+// another frame starts with an empty session.
 export const getInteractionsSession = (api: SessionApi): InteractionsSession => {
-  let session = sessions.get(api);
+  const frame = getFrameChannel(api);
+  const key = frame ?? api;
+  let session = sessions.get(key);
   if (!session) {
     session = createInteractionsSession();
-    session.listen(api);
-    sessions.set(api, session);
+    const on: SessionApi['on'] = (type, listener) => {
+      frame?.on(type, listener);
+      return () => frame?.off(type, listener);
+    };
+    session.listen(frame ? { on, getUrlState: api.getUrlState } : api);
+    sessions.set(key, session);
   }
   return session;
 };

@@ -77,6 +77,8 @@ export interface FrameFactsTracker {
   isIdle: () => boolean;
   /** Stories other than the shown one whose args differ from their initial ones in this document. */
   getEditedStories: () => StoryId[];
+  /** What the document said of a story when it last prepared it. */
+  getPrepared: (storyId: StoryId) => unknown;
   /** The announcement a new document makes, with the globals the document has now. */
   getAnnouncement: () => ChannelEvent | undefined;
   /**
@@ -329,6 +331,10 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         (storyId) =>
           storyId !== shows?.storyId && !isEqual(args.get(storyId), initialArgs.get(storyId))
       ),
+    getPrepared: (storyId) => {
+      const event = prepared.get(storyId);
+      return event?.type === STORY_PREPARED ? event.args?.[0] : undefined;
+    },
     getAnnouncement,
     getReplay: (mode, { announce = false } = {}) => {
       const preparedEvent = shows && prepared.get(shows.storyId);

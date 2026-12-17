@@ -404,6 +404,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
                 shows: lease.shows,
                 globals: known?.userGlobals,
                 initialGlobals: known?.initialGlobals,
+                getPrepared: (storyId) => surface.getFacts(lease.frame.id)?.getPrepared(storyId),
               },
             }),
             onKeydown: getKeydownHandler(latestApi, lease.frame.id, refId),

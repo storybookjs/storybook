@@ -240,6 +240,23 @@ describe('createFrameFacts', () => {
     expect(facts.getEditedStories()).toEqual([STORY]);
   });
 
+  it('gives what the document said when it prepared a story, until another document comes', () => {
+    const facts = track([
+      ...boot(),
+      event(CURRENT_STORY_WAS_SET, { storyId: OTHER, viewMode: 'story' }),
+      prepared(OTHER),
+      event(DOCS_PREPARED, { id: 'button--docs', parameters: {} }),
+    ]);
+
+    expect(facts.getPrepared(STORY)).toEqual(prepared(STORY).args[0]);
+    expect(facts.getPrepared(OTHER)).toEqual(prepared(OTHER).args[0]);
+    expect(facts.getPrepared('button--docs')).toBeUndefined();
+
+    facts.record(event(SET_GLOBALS, { globals: {} }));
+
+    expect(facts.getPrepared(STORY)).toBeUndefined();
+  });
+
   describe('getReplay', () => {
     it('repeats a boot as the document would announce a selection it loaded with', () => {
       const facts = track([...boot(), ...render()]);

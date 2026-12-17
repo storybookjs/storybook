@@ -6,8 +6,9 @@
  * story when told to unselect it, and play without asking for a turn. `play=<ms>` gives every story
  * a play function that takes that long. `deaf=<event>` makes it ignore that event. `steps=<n>` gives
  * every story a play function of that many instrumented calls, which the debugger events `start`,
- * `next` and `end` step through without loading the document again. A click on its root is logged
- * as an action, and its `theme` global has a toolbar menu.
+ * `next` and `end` step through without loading the document again. `only=<story>` leaves every
+ * other story without a play function. A click on its root is logged as an action, and its `theme`
+ * global has a toolbar menu.
  */
 const SCRIPT = `(() => {
   const KEY = 'storybook-channel';
@@ -27,6 +28,7 @@ const SCRIPT = `(() => {
   const steps = Number(params.get('steps') ?? 0);
   const play = Number(params.get('play') ?? 0) || (steps ? 1 : 0);
   const deaf = params.get('deaf');
+  const only = params.get('only');
   const isLegacy = params.get('legacy') === '1';
   const urlGlobals = Object.entries(parseParam(params.get('globals'))).filter(
     ([key]) => !isLegacy || key in INITIAL_GLOBALS
@@ -125,7 +127,7 @@ const SCRIPT = `(() => {
     root.dataset.mounts = String(mounts);
     root.dataset.renders = String(renders);
     root.textContent = storyId + ': ' + String(argsByStory[storyId].children);
-    if (play) {
+    if (play && (!only || only === storyId)) {
       startPlay = () => {
         startPlay = undefined;
         phase(storyId, 'playing');

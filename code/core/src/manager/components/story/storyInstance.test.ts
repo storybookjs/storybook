@@ -380,6 +380,7 @@ describe('createStoryInstance in a re-used frame', () => {
     shows = OTHER as string | undefined,
     args = {},
     globals = undefined as object | undefined,
+    getPrepared = undefined as ((storyId: string) => unknown) | undefined,
   } = {}) => {
     registerPreviewFrame(document.createElement('iframe'), {
       id: A,
@@ -389,7 +390,7 @@ describe('createStoryInstance in a re-used frame', () => {
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
-      adopt: { shows },
+      adopt: { shows, getPrepared },
     });
     instance.setArgs(args);
     instance.setGlobals(globals);
@@ -536,6 +537,61 @@ describe('createStoryInstance in a re-used frame', () => {
       UPDATE_STORY_ARGS,
       { storyId: STORY_ID, updatedArgs: { children: 'Typed' } },
     ]);
+  });
+
+  describe('in a frame that does not prepare the story again', () => {
+    const PREPARED = {
+      id: STORY_ID,
+      args: { children: 'Theirs' },
+      initialArgs: { children: 'Button' },
+      argTypes: { children: { name: 'children' } },
+      parameters: { layout: 'centered' },
+    };
+    const getPrepared = (storyId: string) => (storyId === STORY_ID ? PREPARED : undefined);
+    const known = {
+      status: 'prepared',
+      args: { children: 'Mine' },
+      initialArgs: PREPARED.initialArgs,
+      argTypes: PREPARED.argTypes,
+      parameters: PREPARED.parameters,
+    };
+
+    it('knows what the frame said of the story it remounts', () => {
+      const { instance } = adopt({ shows: STORY_ID, args: { children: 'Mine' }, getPrepared });
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+
+      expect(sent().at(-1)).toEqual([FORCE_REMOUNT, { storyId: STORY_ID }]);
+      expect(instance.getState()).toMatchObject(known);
+      expect(instance.getInitialArgs()).toEqual(PREPARED.initialArgs);
+    });
+
+    it('knows what the frame said of the story it selects and the frame still has', () => {
+      const { instance } = adopt({ shows: undefined, args: { children: 'Mine' }, getPrepared });
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+      expect(sent().at(-1)).toEqual([SET_CURRENT_STORY, { storyId: STORY_ID, viewMode: 'story' }]);
+      phase(STORY_ID, 'preparing');
+      receive(A, STORY_UNCHANGED, STORY_ID);
+
+      expect(instance.getState()).toMatchObject(known);
+      expect(instance.getInitialArgs()).toEqual(PREPARED.initialArgs);
+    });
+
+    it('knows nothing of a story the frame said nothing of', () => {
+      const { instance } = adopt({
+        shows: STORY_ID,
+        args: { children: 'Mine' },
+        getPrepared: () => ({ ...PREPARED, id: OTHER }),
+      });
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+
+      expect(instance.getState()).toEqual({ status: 'prepared', args: { children: 'Mine' } });
+    });
   });
 
   it('never sends the args of the earlier holder', () => {

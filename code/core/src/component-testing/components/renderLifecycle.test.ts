@@ -383,4 +383,29 @@ describe('getInteractionsSession', () => {
     expect(getInteractionsSession(page)).not.toBe(getInteractionsSession(scope));
     expect(getInteractionsSession(page).store.getState()).toEqual(INITIAL_PANEL_STATE);
   });
+
+  it('gives an API that is bound to one frame a session for each frame it is bound to', () => {
+    const first = new Channel({});
+    const second = new Channel({});
+    let frame = first;
+    const scope = { ...createApi(), getChannel: () => frame };
+
+    const played = getInteractionsSession(scope);
+    first.receive(phase('rendering'));
+    first.receive(phase('playing'));
+    frame = second;
+    const fresh = getInteractionsSession(scope);
+    first.receive(phase('completed'));
+
+    expect(fresh).not.toBe(played);
+    expect(fresh.store.getState()).toEqual(INITIAL_PANEL_STATE);
+    expect(played.store.getState().status).toBe('completed');
+
+    second.receive(phase('rendering'));
+    second.receive(phase('playing'));
+    frame = first;
+
+    expect(getInteractionsSession(scope)).toBe(played);
+    expect(played.store.getState().status).toBe('completed');
+  });
 });

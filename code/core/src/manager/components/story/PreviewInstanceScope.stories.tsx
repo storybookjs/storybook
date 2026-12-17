@@ -1,4 +1,4 @@
-import React, { type FC, useState } from 'react';
+import React, { type FC, useCallback, useState, useSyncExternalStore } from 'react';
 
 import { getChannel } from 'storybook/internal/channels';
 import {
@@ -37,8 +37,10 @@ import { Panel as InteractionsPanel } from '../../../component-testing/component
 import { PanelTitle as InteractionsTitle } from '../../../component-testing/components/PanelTitle.tsx';
 import { ControlsPanel } from '../../../controls/components/ControlsPanel.tsx';
 import { EVENTS as INSTRUMENTER_EVENTS } from '../../../instrumenter/EVENTS.ts';
+import { UNSELECT_STORY } from '../../../shared/constants/preview-instance.ts';
 import { buildQueryState } from '../../../shared/open-service/query-state.ts';
 import { FrameToolbar } from './FrameToolbar.tsx';
+import { PreviewFrameSurface, useFrameSurface } from './PreviewFrameSurface.tsx';
 import { PreviewInstanceScope } from './PreviewInstanceScope.tsx';
 import { Story } from './Story.tsx';
 import { getMockPreviewUrl, readMockPreview } from './mockPreview.ts';
@@ -850,6 +852,229 @@ const playTools =
     });
   };
 
+// One after the other, each in the frame the one before it left warm.
+const HOLDERS = [
+  { name: 'first', id: STORY_ID, args: { children: 'First' } },
+  { name: 'second', id: STORY_ID, args: { children: 'Second' } },
+  { name: 'third', id: PLAY_STORY_ID, args: undefined },
+  { name: 'fourth', id: STORY_ID, args: { children: 'Fourth' } },
+];
+
+interface ReuseBenchProps {
+  docgenService: () => DocgenService;
+  previewHref: (id: string, args?: string) => string;
+  // One scope and one set of panels for every holder, instead of one for each.
+  shared: boolean;
+}
+
+const reusePageContext = (previewHref: ReuseBenchProps['previewHref']) =>
+  ({
+    state: { path: '/settings/about' },
+    api: {
+      ...hostApi,
+      // A warm frame takes the globals of the toolbar: it has none here.
+      getUserGlobals: () => ({}),
+      getStoryHrefs: (id: string, { queryParams }: HrefOptions = {}) => ({
+        managerHref: '',
+        previewHref: previewHref(id, queryParams?.args),
+      }),
+    },
+  }) as unknown as Combo;
+
+const StockPanels: FC<Pick<ReuseBenchProps, 'docgenService'>> = ({ docgenService }) => (
+  <>
+    <div data-testid="controls-held">
+      <ControlsPanel
+        saveStory={saveStory}
+        createStory={createStory}
+        docgenService={docgenService()}
+      />
+    </div>
+    <StockInteractions name="held" />
+    <StockActions name="held" />
+  </>
+);
+
+const PoolStats: FC = () => {
+  const surface = useFrameSurface();
+  const subscribe = useCallback(
+    (listener: () => void) => surface?.pool.subscribe(listener) ?? (() => {}),
+    [surface]
+  );
+  const stats = useSyncExternalStore(subscribe, () => surface?.pool.getStats());
+
+  return <output data-testid="pool-stats">{JSON.stringify(stats)}</output>;
+};
+
+const ReuseBench: FC<ReuseBenchProps> = ({ docgenService, previewHref, shared }) => {
+  const [page] = useState(() => reusePageContext(previewHref));
+  const [index, setIndex] = useState(0);
+  const [isMounted, setMounted] = useState(true);
+  const holder = HOLDERS[index];
+  const story = isMounted && (
+    <div data-testid="holder" data-holder={holder.name}>
+      <Story key={holder.name} id={holder.id} args={holder.args} height={80} />
+    </div>
+  );
+  const panels = <StockPanels docgenService={docgenService} />;
+
+  return (
+    <ManagerContext.Provider value={page}>
+      <button type="button" onClick={() => setMounted(false)}>
+        Unmount
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setIndex((current) => current + 1);
+          setMounted(true);
+        }}
+      >
+        Mount next
+      </button>
+      <PreviewFrameSurface>
+        <PoolStats />
+        {shared ? (
+          <PreviewInstanceScope>
+            {story}
+            {panels}
+          </PreviewInstanceScope>
+        ) : (
+          isMounted && (
+            <PreviewInstanceScope key={holder.name}>
+              {story}
+              {panels}
+            </PreviewInstanceScope>
+          )
+        )}
+      </PreviewFrameSurface>
+    </ManagerContext.Provider>
+  );
+};
+
+const playReuse =
+  ({ shared }: { shared: boolean }) =>
+  async ({ canvasElement, step }: { canvasElement: HTMLElement; step: StepFunction }) => {
+    const canvas = within(canvasElement);
+    const controls = () => canvas.getByTestId('controls-held');
+    const getControl = () =>
+      controls().querySelector('textarea[name="children"]') as HTMLTextAreaElement | null;
+    const actions = () => within(canvas.getByTestId('actions-held'));
+    const readSteps = () => {
+      const panel = within(canvas.getByTestId('interactions-held'));
+      return {
+        done: panel.queryAllByTestId('icon-done').length,
+        waiting: panel.queryAllByTestId('icon-waiting').length,
+        hasPassed: panel.queryByRole('img', { name: /Story status/ })?.textContent === 'Pass',
+      };
+    };
+    const noSteps = { done: 0, waiting: 0 };
+    // The frame the holder shows, once it is revealed for the story of that holder.
+    const getShownFrame = (name: string) =>
+      waitFor(
+        () => {
+          const slot = canvasElement.querySelector<HTMLElement>(
+            `[data-holder="${name}"] [data-preview-frame-slot]`
+          );
+          expect(slot).toHaveAttribute('data-frame-state', 'shown');
+          return document.getElementById(slot?.dataset.frameId ?? '') as HTMLIFrameElement;
+        },
+        { timeout: 20_000 }
+      );
+    const first = await getShownFrame('first');
+    await waitFor(() => expect(getRoot(first)).toHaveTextContent('First'), { timeout: 20_000 });
+    const firstDocument = first.contentDocument;
+
+    const expectTheSameFrame = async (name: string) => {
+      await expect(await getShownFrame(name)).toBe(first);
+      await expect(first.contentDocument).toBe(firstDocument);
+    };
+    const handOver = async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Unmount' }));
+      // A frame is warm for the next holder once its last render ended.
+      await waitFor(
+        () =>
+          expect(JSON.parse(canvas.getByTestId('pool-stats').textContent ?? '{}')).toMatchObject({
+            total: 1,
+            parked: 1,
+          }),
+        { timeout: 20_000 }
+      );
+      if (shared) {
+        // The panels stay, bound to no frame.
+        await waitFor(() => expect(getControl()).toBeNull());
+        await expect(readSteps()).toEqual({ ...noSteps, hasPassed: false });
+        await expect(canvas.getByTestId('interactions-title-held')).toHaveTextContent(
+          /^Interactions$/
+        );
+      }
+      await userEvent.click(canvas.getByRole('button', { name: 'Mount next' }));
+    };
+
+    await step('the first holder edits its story and logs an action', async () => {
+      await waitFor(() => expect(getControl()).toHaveValue('First'), { timeout: 20_000 });
+      await userEvent.clear(getControl() as HTMLElement);
+      await userEvent.type(getControl() as HTMLElement, 'Edited by first');
+      await waitFor(() => expect(getRoot(first)).toHaveTextContent('Edited by first'));
+
+      const root = getRoot(first);
+      (root.querySelector('button') ?? root).click();
+      await waitFor(() => expect(actions().getByText('onClick')).toBeInTheDocument());
+      await expect(canvas.getByTestId('actions-title-held')).toHaveTextContent('Actions1');
+    });
+
+    await step('a second holder of that story has its own args and an empty log', async () => {
+      await handOver();
+      await expectTheSameFrame('second');
+
+      await waitFor(() => expect(getControl()).toHaveValue('Second'));
+      await waitFor(() => expect(getRoot(first)).toHaveTextContent('Second'));
+      await expect(getRoot(first)).not.toHaveTextContent('Edited by first');
+      await expect(actions().queryByText('onClick')).toBeNull();
+      await expect(canvas.getByTestId('actions-title-held')).toHaveTextContent(/^Actions$/);
+      await expect(readSteps()).toMatchObject(noSteps);
+    });
+
+    await step('a holder of a story that plays lists that play', async () => {
+      await handOver();
+      await expectTheSameFrame('third');
+
+      await waitFor(
+        () => expect(readSteps()).toEqual({ done: PLAY_STEPS, waiting: 0, hasPassed: true }),
+        { timeout: 20_000 }
+      );
+      await expect(canvas.getByTestId('interactions-title-held')).toHaveTextContent(
+        String(PLAY_STEPS)
+      );
+      await expect(within(controls()).queryByDisplayValue(/Second|Edited by first/)).toBeNull();
+    });
+
+    await step('the holder after it lists nothing of that play', async () => {
+      await handOver();
+      await expectTheSameFrame('fourth');
+
+      await waitFor(() => expect(getControl()).toHaveValue('Fourth'));
+      await waitFor(() => expect(getRoot(first)).toHaveTextContent('Fourth'));
+      await expect(readSteps()).toMatchObject(noSteps);
+      await expect(canvas.getByTestId('interactions-title-held')).toHaveTextContent(
+        /^Interactions$/
+      );
+      await expect(actions().queryByText('onClick')).toBeNull();
+    });
+
+    await step('nothing went through the page', async () => {
+      await expect(hostApi.updateStoryArgs).not.toHaveBeenCalled();
+      await expect(hostApi.resetStoryArgs).not.toHaveBeenCalled();
+      await expect(hostApi.emit).not.toHaveBeenCalled();
+      await expect(onGlobalChannel).not.toHaveBeenCalled();
+    });
+  };
+
+const mockReuseHref = (id: string, args?: string) =>
+  `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}&only=${PLAY_STORY_ID}${args ? `&args=${args}` : ''}`;
+const realReuseHref = (id: string, args?: string) =>
+  `iframe.html?id=${id}&viewMode=story${args ? `&args=${args}` : ''}`;
+
 /** Two scopes over two live instances of one story: hook-based panel code talks to its own frame. */
 export const TwoScopesOverOneStory = meta.story({
   render: () => <Bench globalKey="theme" parameterKey="layout" />,
@@ -970,4 +1195,61 @@ export const ToolsAndActionsOfTwoRealPreviews = meta.story({
     hasTheme: (frame) => !!frame.contentDocument?.querySelector('[data-side="right"]'),
     hasOutline: (frame) => !!frame.contentDocument?.getElementById('addon-outline'),
   }),
+});
+
+/** Holders that follow each other in one warm frame, each in a scope: none sees the one before. */
+export const PanelsOfAReusedFrame = meta.story({
+  render: () => (
+    <ReuseBench
+      docgenService={() => mockDocgenService}
+      previewHref={mockReuseHref}
+      shared={false}
+    />
+  ),
+  play: playReuse({ shared: false }),
+});
+
+/** The same with one scope and one set of panels, which start over with every holder. */
+export const PanelsFollowAReusedFrame = meta.story({
+  render: () => (
+    <ReuseBench docgenService={() => mockDocgenService} previewHref={mockReuseHref} shared />
+  ),
+  play: playReuse({ shared: true }),
+});
+
+/** A frame that still has the story of the holder before does not prepare it for the next one. */
+export const PanelsOfAFrameThatKeptItsStory = meta.story({
+  render: () => (
+    <ReuseBench
+      docgenService={() => mockDocgenService}
+      previewHref={(id, args) => `${mockReuseHref(id, args)}&deaf=${UNSELECT_STORY}`}
+      shared={false}
+    />
+  ),
+  play: playReuse({ shared: false }),
+});
+
+/** Both, over real previews and the docgen service of the Storybook this story is shown in. */
+export const PanelsOfAReusedRealPreview = meta.story({
+  tags: ['!vitest'],
+  render: () => (
+    <ReuseBench
+      docgenService={() => getService('core/docgen', { internal: true })}
+      previewHref={realReuseHref}
+      shared={false}
+    />
+  ),
+  play: playReuse({ shared: false }),
+});
+
+export const PanelsFollowAReusedRealPreview = meta.story({
+  tags: ['!vitest'],
+  render: () => (
+    <ReuseBench
+      docgenService={() => getService('core/docgen', { internal: true })}
+      previewHref={realReuseHref}
+      shared
+    />
+  ),
+  play: playReuse({ shared: true }),
 });

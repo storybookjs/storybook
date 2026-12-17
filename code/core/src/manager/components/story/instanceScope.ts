@@ -1,9 +1,11 @@
 import type { Listener } from 'storybook/internal/channels';
 import { logger } from 'storybook/internal/client-logger';
+import { STORY_CHANGED } from 'storybook/internal/core-events';
 import type { API_LeafEntry, API_StoryEntry, Parameters, StoryId } from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 
+import { Channel } from '../../../channels/main.ts';
 import { PARAM_KEY as CONTROLS_PARAM_KEY } from '../../../controls/constants.ts';
 import type { StoryInstance, StoryInstanceState } from './storyInstance.ts';
 
@@ -33,10 +35,23 @@ export function createInstanceScope(): InstanceScope {
   const listeners: [type: string, listener: Listener][] = [];
   let snapshot = UNBOUND;
   let unbind: (() => void) | undefined;
+  let shown: { instance: StoryInstance; storyId: StoryId } | undefined;
 
   const publish = (next: InstanceScopeSnapshot) => {
     snapshot = next;
     Array.from(subscribers).forEach((subscriber) => subscriber());
+  };
+
+  // A preview says so when its story changes, but not when a frame that shows it gets a new holder.
+  const announce = (instance: StoryInstance, storyId: StoryId) => {
+    const isChange = !!shown && (shown.instance !== instance || shown.storyId !== storyId);
+    shown = { instance, storyId };
+    if (isChange) {
+      const event = { type: STORY_CHANGED, args: [storyId] };
+      listeners
+        .filter(([type]) => type === STORY_CHANGED)
+        .forEach(([, listener]) => listener.apply(event, event.args));
+    }
   };
 
   const off: InstanceScope['off'] = (type, listener) => {
@@ -64,11 +79,13 @@ export function createInstanceScope(): InstanceScope {
         const storyId = instance.getStoryId();
         if (state !== snapshot.state || storyId !== snapshot.storyId) {
           publish({ instance, storyId, refId, state });
+          announce(instance, storyId);
         }
       };
       const unsubscribe = instance.subscribe(read);
       listeners.forEach(([type, listener]) => instance.channel.on(type, listener));
       publish({ instance, storyId: instance.getStoryId(), refId, state: instance.getState() });
+      announce(instance, instance.getStoryId());
 
       const detach = () => {
         if (unbind !== detach) {
@@ -115,6 +132,8 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
     | { entry?: API_LeafEntry; snapshot: InstanceScopeSnapshot; data: API_LeafEntry }
     | undefined;
   let ownParameters: { reported: Parameters; served: Parameters } | undefined;
+  // What a scope without a frame has for a channel: it hears nothing and reaches no preview.
+  const idleChannel = new Channel({});
 
   const getOwnParameters = (): Parameters | undefined => {
     const reported = scope.getSnapshot().state?.parameters;
@@ -169,7 +188,7 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
   const getStoryGlobals = () => scope.getSnapshot().state?.storyGlobals ?? {};
 
   const scoped: Partial<API> = {
-    getChannel: () => scope.getSnapshot().instance?.channel,
+    getChannel: () => scope.getSnapshot().instance?.channel ?? idleChannel,
     on: scope.on,
     off: scope.off,
     once: scope.once,

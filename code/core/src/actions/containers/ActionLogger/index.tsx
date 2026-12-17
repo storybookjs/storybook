@@ -3,8 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { STORY_CHANGED } from 'storybook/internal/core-events';
 
 import { dequal as deepEqual } from 'dequal';
-import type { API } from 'storybook/manager-api';
-import { useParameter } from 'storybook/manager-api';
+import { useParameter, useStorybookApi } from 'storybook/manager-api';
 
 import { ActionLogger as ActionLoggerComponent } from '../../components/ActionLogger/index.tsx';
 import { CLEAR_ID, EVENT_ID, PARAM_KEY } from '../../constants.ts';
@@ -13,7 +12,6 @@ import type { ActionsParameters } from '../../types.ts';
 
 interface ActionLoggerProps {
   active: boolean;
-  api: API;
 }
 
 const safeDeepEqual = (a: any, b: any): boolean => {
@@ -24,7 +22,8 @@ const safeDeepEqual = (a: any, b: any): boolean => {
   }
 };
 
-export default function ActionLogger({ active, api }: ActionLoggerProps) {
+export default function ActionLogger({ active }: ActionLoggerProps) {
+  const api = useStorybookApi();
   const [actions, setActions] = useState<ActionDisplay[]>([]);
   const parameter = useParameter<ActionsParameters['actions']>(PARAM_KEY);
   const expandLevel = parameter?.expandLevel ?? 1;

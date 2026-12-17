@@ -26,9 +26,11 @@ import {
 } from 'storybook/manager-api';
 import type { DocgenService } from 'storybook/open-service';
 import { getService } from 'storybook/preview-api';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
+import { Title as ActionsTitle } from '../../../actions/components/Title.tsx';
+import ActionLogger from '../../../actions/containers/ActionLogger/index.tsx';
 import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
 import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
 import { Panel as InteractionsPanel } from '../../../component-testing/components/Panel.tsx';
@@ -36,9 +38,10 @@ import { PanelTitle as InteractionsTitle } from '../../../component-testing/comp
 import { ControlsPanel } from '../../../controls/components/ControlsPanel.tsx';
 import { EVENTS as INSTRUMENTER_EVENTS } from '../../../instrumenter/EVENTS.ts';
 import { buildQueryState } from '../../../shared/open-service/query-state.ts';
+import { FrameToolbar } from './FrameToolbar.tsx';
 import { PreviewInstanceScope } from './PreviewInstanceScope.tsx';
 import { Story } from './Story.tsx';
-import { getMockPreviewUrl } from './mockPreview.ts';
+import { getMockPreviewUrl, readMockPreview } from './mockPreview.ts';
 
 const STORY_ID = 'button-component--base';
 const PLAY_STORY_ID = 'core-component-test-basics--type-and-clear';
@@ -676,6 +679,177 @@ const playInteractions =
     );
   };
 
+const THEME_MENU = 'Global theme for components';
+
+interface ToolsBenchProps {
+  globalKey: string;
+  items: { value: string; title: string }[];
+  previewHref: (id: string) => string;
+}
+
+// The page has the globals and the menus of the frames, each at its first value.
+const toolPageContext = ({ globalKey, items, previewHref }: ToolsBenchProps) => {
+  const globals = { [globalKey]: items[0].value, outline: false, measureEnabled: false };
+  const channel = getChannel();
+
+  return {
+    state: { storyId: STORY_ID, path: `/story/${STORY_ID}` },
+    api: {
+      ...hostApi,
+      getGlobals: () => globals,
+      getUserGlobals: () => globals,
+      getGlobalTypes: () => ({
+        [globalKey]: { description: THEME_MENU, toolbar: { title: 'Theme', items } },
+      }),
+      setAddonShortcut: async () => {},
+      // The panel of the page hears what every addon hears, the calls of a named mock included.
+      getStoryHrefs: (id: string) => ({ managerHref: '', previewHref: previewHref(id) }),
+      getData: () => CANVAS_ENTRY,
+      getCurrentStoryData: () => CANVAS_ENTRY,
+      getCurrentParameter: () => undefined,
+      on: (type: string, listener: () => void) => channel?.on(type, listener),
+      off: (type: string, listener: () => void) => channel?.off(type, listener),
+    },
+  } as unknown as Combo;
+};
+
+const StockActions: FC<{ name: string }> = ({ name }) => (
+  <>
+    <div data-testid={`actions-title-${name}`}>
+      <ActionsTitle />
+    </div>
+    <div data-testid={`actions-${name}`}>
+      <ActionLogger active />
+    </div>
+  </>
+);
+
+const Tooled: FC<{ name: string; globalKey: string }> = ({ name, globalKey }) => (
+  <section data-testid={`instance-${name}`}>
+    <PreviewInstanceScope>
+      <div data-testid={`toolbar-${name}`}>
+        <FrameToolbar aria-label={`Tools of ${name}`} />
+      </div>
+      <Story id={STORY_ID} height={80} />
+      <StockActions name={name} />
+      <Probe name={name} globalKey={globalKey} parameterKey="layout" />
+    </PreviewInstanceScope>
+  </section>
+);
+
+const ToolsBench: FC<ToolsBenchProps> = (props) => {
+  const { globalKey } = props;
+  const [page] = useState(() => toolPageContext(props));
+
+  return (
+    <ManagerContext.Provider value={page}>
+      <Tooled name="A" globalKey={globalKey} />
+      <Tooled name="B" globalKey={globalKey} />
+      <div data-testid="toolbar-page">
+        <FrameToolbar aria-label="Tools of the page" />
+      </div>
+      <StockActions name="page" />
+      <Probe name="page" globalKey={globalKey} parameterKey="layout" />
+    </ManagerContext.Provider>
+  );
+};
+
+interface ToolsPlayOptions {
+  // The menu item to pick and the global it sets; every frame and the page start at `initial`.
+  pick: string;
+  picked: string;
+  initial: string;
+  hasTheme: (frame: HTMLIFrameElement) => boolean;
+  hasOutline: (frame: HTMLIFrameElement) => boolean;
+}
+
+const playTools =
+  ({ pick, picked, initial, hasTheme, hasOutline }: ToolsPlayOptions) =>
+  async ({ canvasElement, step }: { canvasElement: HTMLElement; step: StepFunction }) => {
+    const canvas = within(canvasElement);
+    const read = (name: string) => readProbe(canvasElement, name);
+    const toolbar = (name: string) => within(canvas.getByTestId(`toolbar-${name}`));
+    const menu = (name: string) =>
+      toolbar(name).getByRole('button', { name: new RegExp(THEME_MENU) });
+    const outline = (name: string) => toolbar(name).getByRole('switch', { name: 'Outline tool' });
+    const measure = (name: string) => toolbar(name).getByRole('switch', { name: 'Measure tool' });
+    const actions = (name: string) => within(canvas.getByTestId(`actions-${name}`));
+    const a = getFrame(canvasElement, 'A');
+    const b = getFrame(canvasElement, 'B');
+    const address = window.location.href;
+
+    await step('the toolbar of a frame has the menus that frame declares', async () => {
+      await waitFor(
+        () => {
+          expect(read('A')).toMatchObject({ global: initial, rendered: 1 });
+          expect(read('B')).toMatchObject({ global: initial, rendered: 1 });
+        },
+        { timeout: 20_000 }
+      );
+      await expect(menu('A')).toHaveTextContent(initial);
+      await expect(menu('B')).toHaveTextContent(initial);
+      await expect(menu('page')).toHaveTextContent(initial);
+      await expect(hasTheme(a)).toBe(false);
+    });
+
+    const aDocument = a.contentDocument;
+    const bDocument = b.contentDocument;
+    const beforeB = read('B');
+    const beforePage = read('page');
+
+    await step('picking a theme in it changes that frame, which keeps its document', async () => {
+      await userEvent.click(menu('A'));
+      const listbox = await screen.findByRole('listbox');
+      await userEvent.click(within(listbox).getByRole('option', { name: pick }));
+
+      await waitFor(() => expect(read('A')).toMatchObject({ global: picked, userGlobal: picked }));
+      await waitFor(() => expect(hasTheme(a)).toBe(true));
+      await expect(menu('A')).toHaveTextContent(pick);
+      await expect(a.contentDocument).toBe(aDocument);
+    });
+
+    await step('its outline and measure tools switch that frame only', async () => {
+      await userEvent.click(outline('A'));
+      await userEvent.click(measure('A'));
+
+      await waitFor(() => expect(outline('A')).toBeChecked());
+      await waitFor(() => expect(measure('A')).toBeChecked());
+      await waitFor(() => expect(hasOutline(a)).toBe(true));
+      await expect(outline('B')).not.toBeChecked();
+      await expect(measure('B')).not.toBeChecked();
+      await expect(hasOutline(b)).toBe(false);
+    });
+
+    await step('an action in a frame is logged in the panel of that frame', async () => {
+      const root = getRoot(a);
+      (root.querySelector('button') ?? root).click();
+
+      await waitFor(() => expect(actions('A').getByText('onClick')).toBeInTheDocument());
+      await expect(canvas.getByTestId('actions-title-A')).toHaveTextContent('Actions1');
+    });
+
+    await step('the other frame, its tools and its panel stay as they were', async () => {
+      await expect(menu('B')).toHaveTextContent(initial);
+      await expect(hasTheme(b)).toBe(false);
+      await expect(read('B')).toEqual(beforeB);
+      await expect(b.contentDocument).toBe(bDocument);
+      await expect(actions('B').queryByText('onClick')).toBeNull();
+      await expect(canvas.getByTestId('actions-title-B')).toHaveTextContent(/^Actions$/);
+    });
+
+    await step('the toolbar, the panel and the address of the page did not move', async () => {
+      await expect(menu('page')).toHaveTextContent(initial);
+      await expect(outline('page')).not.toBeChecked();
+      await expect(measure('page')).not.toBeChecked();
+      await expect(read('page')).toEqual(beforePage);
+      await expect(actions('page').queryByText('onClick')).toBeNull();
+      await expect(hostApi.updateGlobals).not.toHaveBeenCalled();
+      await expect(hostApi.emit).not.toHaveBeenCalled();
+      await expect(onGlobalChannel).not.toHaveBeenCalled();
+      await expect(window.location.href).toBe(address);
+    });
+  };
+
 /** Two scopes over two live instances of one story: hook-based panel code talks to its own frame. */
 export const TwoScopesOverOneStory = meta.story({
   render: () => <Bench globalKey="theme" parameterKey="layout" />,
@@ -753,4 +927,47 @@ export const InteractionsOfTwoRealPreviews = meta.story({
     }));
   },
   play: playInteractions({ isReal: true }),
+});
+
+/** The stock toolbar tools and Actions panel in two scopes: each sets and logs its own frame. */
+export const ToolsAndActionsOfTwoFrames = meta.story({
+  render: () => (
+    <ToolsBench
+      globalKey="theme"
+      items={[
+        { value: 'light', title: 'light' },
+        { value: 'dark', title: 'dark' },
+      ]}
+      previewHref={(id) => `${getMockPreviewUrl()}#id=${id}`}
+    />
+  ),
+  play: playTools({
+    pick: 'dark',
+    picked: 'dark',
+    initial: 'light',
+    hasTheme: (frame) => readMockPreview(frame).globals?.theme === 'dark',
+    hasOutline: (frame) => readMockPreview(frame).globals?.outline === true,
+  }),
+});
+
+/** The same over real previews: the theme decorator and the outline styles of one document. */
+export const ToolsAndActionsOfTwoRealPreviews = meta.story({
+  tags: ['!vitest'],
+  render: () => (
+    <ToolsBench
+      globalKey="sb_theme"
+      items={[
+        { value: 'light', title: 'light' },
+        { value: 'side-by-side', title: 'side by side' },
+      ]}
+      previewHref={(id) => `iframe.html?id=${id}&viewMode=story`}
+    />
+  ),
+  play: playTools({
+    pick: 'side by side',
+    picked: 'side-by-side',
+    initial: 'light',
+    hasTheme: (frame) => !!frame.contentDocument?.querySelector('[data-side="right"]'),
+    hasOutline: (frame) => !!frame.contentDocument?.getElementById('addon-outline'),
+  }),
 });

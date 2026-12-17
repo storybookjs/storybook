@@ -85,7 +85,7 @@ const meta = {
     return (
       <ManagerContext.Provider value={managerContext}>
         <StyledWrapper id="panel-tab-content">
-          <ActionLogger {...args} api={api} />
+          <ActionLogger {...args} />
         </StyledWrapper>
       </ManagerContext.Provider>
     );

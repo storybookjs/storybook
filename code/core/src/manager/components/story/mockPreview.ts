@@ -6,7 +6,8 @@
  * story when told to unselect it, and play without asking for a turn. `play=<ms>` gives every story
  * a play function that takes that long. `deaf=<event>` makes it ignore that event. `steps=<n>` gives
  * every story a play function of that many instrumented calls, which the debugger events `start`,
- * `next` and `end` step through without loading the document again.
+ * `next` and `end` step through without loading the document again. A click on its root is logged
+ * as an action, and its `theme` global has a toolbar menu.
  */
 const SCRIPT = `(() => {
   const KEY = 'storybook-channel';
@@ -39,6 +40,7 @@ const SCRIPT = `(() => {
   let startPlay;
   let turn;
   let turns = 0;
+  let clicks = 0;
   // How many calls the paused play has made, while the debugger steps through it.
   let stepped;
   // Gives up the turn it has or waits for, as a preview does when a render is replaced.
@@ -260,6 +262,16 @@ const SCRIPT = `(() => {
     }
   });
 
+  document.getElementById('storybook-root').addEventListener('click', () => {
+    clicks += 1;
+    emit('storybook/actions/action-event', {
+      id: 'click-' + clicks,
+      count: 0,
+      data: { name: 'onClick', args: [clicks] },
+      options: { clearOnStoryChange: true, limit: 50 },
+    });
+  });
+
   document.addEventListener('keydown', (event) => {
     const { altKey, ctrlKey, metaKey, shiftKey, key, code, keyCode } = event;
     emit('previewKeydown', { event: { altKey, ctrlKey, metaKey, shiftKey, key, code, keyCode } });
@@ -267,7 +279,14 @@ const SCRIPT = `(() => {
 
   emit('setGlobals', {
     globals: userGlobals,
-    globalTypes: { theme: { name: 'Theme' }, locale: { name: 'Locale' } },
+    globalTypes: {
+      theme: {
+        name: 'Theme',
+        description: 'Global theme for components',
+        toolbar: { title: 'Theme', items: ['light', 'dark'] },
+      },
+      locale: { name: 'Locale' },
+    },
   });
   emit('currentStoryWasSet', { storyId: params.get('id') ?? 'missing', viewMode: 'story' });
   select(params.get('id') ?? 'missing', parseParam(params.get('args')));

@@ -31,14 +31,24 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../../.storybook/preview.tsx';
 import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
 import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
+import { Panel as InteractionsPanel } from '../../../component-testing/components/Panel.tsx';
+import { PanelTitle as InteractionsTitle } from '../../../component-testing/components/PanelTitle.tsx';
 import { ControlsPanel } from '../../../controls/components/ControlsPanel.tsx';
+import { EVENTS as INSTRUMENTER_EVENTS } from '../../../instrumenter/EVENTS.ts';
 import { buildQueryState } from '../../../shared/open-service/query-state.ts';
 import { PreviewInstanceScope } from './PreviewInstanceScope.tsx';
 import { Story } from './Story.tsx';
 import { getMockPreviewUrl } from './mockPreview.ts';
 
 const STORY_ID = 'button-component--base';
+const PLAY_STORY_ID = 'core-component-test-basics--type-and-clear';
+const PLAY_STEPS = 3;
 const WATCHED_EVENTS = [
+  INSTRUMENTER_EVENTS.START,
+  INSTRUMENTER_EVENTS.BACK,
+  INSTRUMENTER_EVENTS.GOTO,
+  INSTRUMENTER_EVENTS.NEXT,
+  INSTRUMENTER_EVENTS.END,
   UPDATE_STORY_ARGS,
   RESET_STORY_ARGS,
   STORY_ARGS_UPDATED,
@@ -73,6 +83,8 @@ const hostApi = {
   getGlobalTypes: () => ({}),
   getUrlState: () => ({ viewMode: 'settings' }),
   getRefs: () => ({}),
+  getSelectedPanel: () => 'storybook/interactions/panel',
+  getDocsUrl: () => '',
   on: fn().mockName('api::on'),
   off: fn().mockName('api::off'),
   emit: fn().mockName('api::emit'),
@@ -471,6 +483,199 @@ const playControls = async ({
   });
 };
 
+// The canvas of the page shows the same story as the frames, and has not played it.
+const playPageContext = {
+  state: { storyId: PLAY_STORY_ID, path: `/story/${PLAY_STORY_ID}` },
+  api: {
+    ...hostApi,
+    getUrlState: () => ({ storyId: PLAY_STORY_ID, path: `/story/${PLAY_STORY_ID}` }),
+  },
+} as unknown as Combo;
+
+// The Interactions panel and its tab title as the manager registers them.
+const StockInteractions: FC<{ name: string }> = ({ name }) => {
+  const { storyId, refId } = useStorybookState();
+
+  return (
+    <>
+      <div data-testid={`interactions-title-${name}`}>
+        <InteractionsTitle />
+      </div>
+      <div data-testid={`interactions-${name}`}>
+        <InteractionsPanel storyId={storyId} refId={refId} storyUrl="" />
+      </div>
+    </>
+  );
+};
+
+const Debugged: FC<{ name: string }> = ({ name }) => (
+  <section data-testid={`instance-${name}`}>
+    <PreviewInstanceScope>
+      <Story id={PLAY_STORY_ID} height={60} />
+      <StockInteractions name={name} />
+      <Probe name={name} globalKey="theme" parameterKey="layout" />
+    </PreviewInstanceScope>
+  </section>
+);
+
+const InteractionsBench: FC = () => (
+  <>
+    <Debugged name="A" />
+    <Debugged name="B" />
+    <ManagerContext.Provider value={playPageContext}>
+      <StockInteractions name="page" />
+    </ManagerContext.Provider>
+  </>
+);
+
+// The stand-in preview has no input to type in, and steps back without loading its document again.
+const playInteractions =
+  ({ isReal }: { isReal: boolean }) =>
+  async ({ canvasElement, step }: { canvasElement: HTMLElement; step: StepFunction }) => {
+    const canvas = within(canvasElement);
+    const panel = (name: string) => canvas.getByTestId(`interactions-${name}`);
+    const count = (name: string, status: string) =>
+      within(panel(name)).queryAllByTestId(`icon-${status}`).length;
+    const readSteps = (name: string) => ({
+      done: count(name, 'done'),
+      waiting: count(name, 'waiting'),
+      badge: within(panel(name)).queryByRole('img', { name: /Story status/ })?.textContent,
+    });
+    // A control is off while its frame plays up to the step it pauses at.
+    const press = async (name: string, control: string | RegExp, index = 0) => {
+      const getControl = () => within(panel(name)).getAllByRole('button', { name: control })[index];
+      await waitFor(() => expect(getControl()).not.toHaveAttribute('aria-disabled', 'true'), {
+        timeout: 15_000,
+      });
+      await userEvent.click(getControl());
+    };
+    const getValue = (frame: HTMLIFrameElement) =>
+      (frame.contentDocument?.querySelector('[data-testid="value"]') as HTMLInputElement | null)
+        ?.value;
+    const expectValue = async (frame: HTMLIFrameElement, value: string) => {
+      if (isReal) {
+        await waitFor(() => expect(getValue(frame)).toBe(value));
+      }
+    };
+    const played = { done: PLAY_STEPS, waiting: 0, badge: 'Pass' };
+    const a = getFrame(canvasElement, 'A');
+    const b = getFrame(canvasElement, 'B');
+
+    await step('the panel of a frame lists the play of that frame', async () => {
+      await waitFor(
+        () => {
+          expect(readSteps('A')).toEqual(played);
+          expect(readSteps('B')).toEqual(played);
+        },
+        { timeout: 30_000 }
+      );
+      await expect(canvas.getByTestId('interactions-title-A')).toHaveTextContent(
+        String(PLAY_STEPS)
+      );
+      await expect(canvas.getByTestId('interactions-title-B')).toHaveTextContent(
+        String(PLAY_STEPS)
+      );
+      await expectValue(a, 'final value');
+    });
+
+    const bDocument = b.contentDocument;
+    const beforeB = readProbe(canvasElement, 'B');
+
+    await step('going to the start pauses that frame before its first step', async () => {
+      await press('A', 'Go to start');
+
+      await waitFor(() => expect(readSteps('A')).toMatchObject({ done: 0, waiting: PLAY_STEPS }));
+      await expect(readSteps('B')).toEqual(played);
+    });
+
+    await step('going forward plays one step of that frame at a time', async () => {
+      await press('A', 'Go forward');
+      await waitFor(() => expect(readSteps('A')).toMatchObject({ done: 1, waiting: 2 }));
+      await expectValue(a, 'initial value');
+      await press('A', 'Go forward');
+      await waitFor(() => expect(readSteps('A')).toMatchObject({ done: 2, waiting: 1 }));
+
+      await expectValue(a, '');
+      await expectValue(b, 'final value');
+      await expect(readSteps('B')).toEqual(played);
+    });
+
+    if (isReal) {
+      // A paused play cannot be stopped, so its frame loads its document again to replay it.
+      const pressAndReload = async (control: string | RegExp) => {
+        const before = a.contentDocument;
+        await press('A', control);
+        await waitFor(
+          () => {
+            expect(a.contentDocument).not.toBe(before);
+            expect(getValue(a)).toBeDefined();
+          },
+          { timeout: 20_000 }
+        );
+      };
+
+      await step(
+        'going to an earlier step replays that frame up to the end of that step',
+        async () => {
+          await pressAndReload(/Go to interaction row/);
+
+          await waitFor(() => expect(readSteps('A')).toMatchObject({ done: 1, waiting: 2 }), {
+            timeout: 20_000,
+          });
+          await expectValue(a, 'initial value');
+        }
+      );
+
+      await step('going back replays that frame up to the step before', async () => {
+        await pressAndReload('Go back');
+
+        await waitFor(
+          () => expect(readSteps('A')).toMatchObject({ done: 0, waiting: PLAY_STEPS }),
+          {
+            timeout: 20_000,
+          }
+        );
+        await expect(getValue(a)).not.toBe('initial value');
+      });
+    }
+
+    await step('going to the end plays the rest of that frame', async () => {
+      await press('A', 'Go to end');
+
+      await waitFor(() => expect(readSteps('A')).toEqual(played), { timeout: 20_000 });
+      await expectValue(a, 'final value');
+    });
+
+    await step('rerunning plays that frame again', async () => {
+      const { rendered } = readProbe(canvasElement, 'A');
+      await press('A', 'Rerun');
+
+      await waitFor(
+        () => expect(readProbe(canvasElement, 'A').rendered).toBeGreaterThan(rendered),
+        {
+          timeout: 20_000,
+        }
+      );
+      await waitFor(() => expect(readSteps('A')).toEqual(played));
+    });
+
+    await step(
+      'the other frame, its panel and the panel of the page stay as they were',
+      async () => {
+        await expect(readSteps('B')).toEqual(played);
+        await expect(readProbe(canvasElement, 'B')).toEqual(beforeB);
+        await expect(b.contentDocument).toBe(bDocument);
+        await expectValue(b, 'final value');
+        await expect(readSteps('page')).toMatchObject({ done: 0, waiting: 0 });
+        await expect(canvas.getByTestId('interactions-title-page')).toHaveTextContent(
+          /^Interactions$/
+        );
+        await expect(hostApi.emit).not.toHaveBeenCalled();
+        await expect(onGlobalChannel).not.toHaveBeenCalled();
+      }
+    );
+  };
+
 /** Two scopes over two live instances of one story: hook-based panel code talks to its own frame. */
 export const TwoScopesOverOneStory = meta.story({
   render: () => <Bench globalKey="theme" parameterKey="layout" />,
@@ -523,4 +728,29 @@ export const ControlsOfTwoRealPreviews = meta.story({
     }));
   },
   play: playControls,
+});
+
+/** The stock Interactions panel in two scopes over one story: each debugs its own frame. */
+export const InteractionsOfTwoFrames = meta.story({
+  render: () => <InteractionsBench />,
+  beforeEach: () => {
+    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
+      managerHref: '',
+      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
+    }));
+  },
+  play: playInteractions({ isReal: false }),
+});
+
+/** The same over real previews, where stepping back makes the frame load its document again. */
+export const InteractionsOfTwoRealPreviews = meta.story({
+  tags: ['!vitest'],
+  render: () => <InteractionsBench />,
+  beforeEach: () => {
+    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
+      managerHref: '',
+      previewHref: `iframe.html?id=${id}&viewMode=story`,
+    }));
+  },
+  play: playInteractions({ isReal: true }),
 });

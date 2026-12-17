@@ -812,16 +812,31 @@ describe('Instrumenter', () => {
       expect(created.detached).toBe(false);
     });
 
-    it('does not write the shared state in a preview instance frame', () => {
-      const { created, parent, sharedState } = createIn({ id: 'storybook-instance-1' });
+    it('keeps its state on the frame element in a preview instance frame', () => {
+      const frameElement: Record<string, unknown> = { id: 'storybook-instance-1' };
+      const { created, parent, sharedState } = createIn(frameElement);
 
       created.setState(storyId, { isDebugging: false, cursor: 3 });
 
-      expect(created.getState(storyId)).toMatchObject({ isDebugging: false, cursor: 3 });
+      expect(frameElement[STATE_KEY]).toBe(created.state);
       expect(parent[STATE_KEY]).toBe(sharedState);
       expect(sharedState[storyId]).toMatchObject({ ...debugState, cursor: 0 });
       expect(Object.keys(parent)).toEqual([STATE_KEY]);
       expect(created.detached).toBe(false);
+    });
+
+    it('restores the state of its own frame when the document of an instance loads again', () => {
+      const frameElement = { id: 'storybook-instance-1' };
+      const { created } = createIn(frameElement);
+      created.setState(storyId, debugState);
+      vi.stubGlobal('frameElement', { id: 'storybook-instance-2' });
+      const other = new Instrumenter();
+      vi.stubGlobal('frameElement', frameElement);
+
+      const reloaded = new Instrumenter();
+
+      expect(reloaded.getState(storyId)).toMatchObject(debugState);
+      expect(other.getState(storyId)).toMatchObject({ isDebugging: false, playUntil: undefined });
     });
 
     it('shares its state once its frame becomes the main preview', () => {
@@ -835,6 +850,7 @@ describe('Instrumenter', () => {
 
       expect(parent[STATE_KEY]).toBe(created.state);
       expect(parent[STATE_KEY][storyId]).toMatchObject({ isDebugging: false, cursor: 4 });
+      expect(frameElement).toEqual({ id: 'storybook-preview-iframe' });
     });
 
     it('keeps its state to itself once its frame becomes a preview instance', () => {

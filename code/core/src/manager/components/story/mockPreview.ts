@@ -4,7 +4,9 @@
  * `hold=<ms>` in its URL keeps every render in its rendering phase that long; `legacy=1` makes it
  * report globals as previews did before they told the user's apart, drop globals it lacks, keep its
  * story when told to unselect it, and play without asking for a turn. `play=<ms>` gives every story
- * a play function that takes that long. `deaf=<event>` makes it ignore that event.
+ * a play function that takes that long. `deaf=<event>` makes it ignore that event. `steps=<n>` gives
+ * every story a play function of that many instrumented calls, which the debugger events `start`,
+ * `next` and `end` step through without loading the document again.
  */
 const SCRIPT = `(() => {
   const KEY = 'storybook-channel';
@@ -21,7 +23,8 @@ const SCRIPT = `(() => {
 
   const params = new URLSearchParams(window.location.hash.slice(1));
   const hold = Number(params.get('hold') ?? 0);
-  const play = Number(params.get('play') ?? 0);
+  const steps = Number(params.get('steps') ?? 0);
+  const play = Number(params.get('play') ?? 0) || (steps ? 1 : 0);
   const deaf = params.get('deaf');
   const isLegacy = params.get('legacy') === '1';
   const urlGlobals = Object.entries(parseParam(params.get('globals'))).filter(
@@ -36,6 +39,8 @@ const SCRIPT = `(() => {
   let startPlay;
   let turn;
   let turns = 0;
+  // How many calls the paused play has made, while the debugger steps through it.
+  let stepped;
   // Gives up the turn it has or waits for, as a preview does when a render is replaced.
   const endTurn = () => {
     if (turn !== undefined) {
@@ -68,6 +73,38 @@ const SCRIPT = `(() => {
 
   let pending;
 
+  const callId = (storyId, index) => storyId + ' [' + index + '] click';
+  const sync = (storyId, done, isPaused) =>
+    emit('storybook/instrumenter/sync', {
+      storyId,
+      logItems: Array.from({ length: steps }, (_, index) => ({
+        callId: callId(storyId, index),
+        status: index < done ? 'done' : 'waiting',
+        ancestors: [],
+      })),
+      controlStates: {
+        detached: false,
+        start: !isPaused || done > 0,
+        back: !isPaused || done > 0,
+        goto: true,
+        next: isPaused,
+        end: isPaused,
+      },
+      pausedAt: isPaused ? callId(storyId, done) : undefined,
+    });
+  const endPlay = (storyId) => {
+    stepped = undefined;
+    if (steps) {
+      sync(storyId, steps, false);
+    }
+    document.getElementById('storybook-root').dataset.playEnded = String(
+      performance.timeOrigin + performance.now()
+    );
+    phase(storyId, 'played');
+    endTurn();
+    finish(storyId);
+  };
+
   const render = (storyId) => {
     renders += 1;
     // A render that is replaced ends, as every render of a preview does.
@@ -91,12 +128,24 @@ const SCRIPT = `(() => {
         startPlay = undefined;
         phase(storyId, 'playing');
         root.dataset.playStarted = String(performance.timeOrigin + performance.now());
-        held = setTimeout(() => {
-          root.dataset.playEnded = String(performance.timeOrigin + performance.now());
-          phase(storyId, 'played');
-          endTurn();
-          finish(storyId);
-        }, play);
+        for (let index = 0; index < steps; index += 1) {
+          emit('storybook/instrumenter/call', {
+            id: callId(storyId, index),
+            cursor: index,
+            storyId,
+            ancestors: [],
+            path: [],
+            method: 'click',
+            args: [],
+            interceptable: true,
+            retain: false,
+          });
+        }
+        if (stepped === undefined) {
+          held = setTimeout(() => endPlay(storyId), play);
+        } else {
+          sync(storyId, stepped, true);
+        }
       };
       if (isLegacy) {
         startPlay();
@@ -179,8 +228,22 @@ const SCRIPT = `(() => {
       emit('currentStoryWasSet', payload);
       select(payload.storyId);
     } else if (type === 'forceRemount' && current === payload.storyId) {
+      stepped = undefined;
       mounts += 1;
       render(payload.storyId);
+    } else if (type === 'storybook/instrumenter/start' && current === payload.storyId) {
+      stepped = 0;
+      mounts += 1;
+      render(payload.storyId);
+    } else if (type === 'storybook/instrumenter/next' && stepped !== undefined) {
+      stepped += 1;
+      if (stepped < steps) {
+        sync(payload.storyId, stepped, true);
+      } else {
+        endPlay(payload.storyId);
+      }
+    } else if (type === 'storybook/instrumenter/end' && stepped !== undefined) {
+      endPlay(payload.storyId);
     } else if (type === 'previewInstancePlayTurnGranted') {
       if (payload.token === turn) {
         startPlay?.();

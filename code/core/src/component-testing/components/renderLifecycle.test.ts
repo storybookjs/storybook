@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Channel } from 'storybook/internal/channels';
+import { Channel, type Listener } from 'storybook/internal/channels';
 import {
   FORCE_REMOUNT,
   PLAY_FUNCTION_THREW_EXCEPTION,
@@ -10,14 +10,13 @@ import {
 
 import type { Call, RenderPhase } from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
-import { INITIAL_PANEL_STATE, type PanelState, panelStore } from './panelStore.ts';
+import { INITIAL_PANEL_STATE, type PanelState } from './panelStore.ts';
 import {
+  type InteractionsSession,
   type RenderTracker,
-  getCalls,
+  createInteractionsSession,
+  getInteractionsSession,
   getRenderPhaseState,
-  listenForRenderLifecycle,
-  recordCall,
-  resetRenderLifecycle,
   trackRenderPhase,
 } from './renderLifecycle.ts';
 
@@ -158,14 +157,14 @@ describe('getRenderPhaseState', () => {
   });
 });
 
-describe('listenForRenderLifecycle', () => {
+describe('createInteractionsSession', () => {
   const error = { name: 'Error', message: 'argTypes is gone' } as Error;
+  let session: InteractionsSession;
   const listen = (storyId: string, refId?: string) => {
-    resetRenderLifecycle();
-    panelStore.setState(INITIAL_PANEL_STATE);
+    session = createInteractionsSession();
     const channel = new Channel({});
     const selection = { storyId, refId };
-    listenForRenderLifecycle({
+    session.listen({
       on: (type, handler) => {
         channel.on(type, handler);
         return () => channel.off(type, handler);
@@ -197,7 +196,7 @@ describe('listenForRenderLifecycle', () => {
     emit(PLAY_FUNCTION_THREW_EXCEPTION, error);
     phases(['completing', 'completed', 'loading', 'rendering', 'completing', 'completed']);
 
-    expect(panelStore.getState()).toMatchObject({ status: 'errored', caughtException: error });
+    expect(session.store.getState()).toMatchObject({ status: 'errored', caughtException: error });
   });
 
   it("ignores play errors that arrive outside the current render's errored phase", () => {
@@ -209,7 +208,7 @@ describe('listenForRenderLifecycle', () => {
     emit(UNHANDLED_ERRORS_WHILE_PLAYING, [error]);
     phases(['loading', 'rendering', 'completing', 'completed']);
 
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'completed',
       caughtException: undefined,
       unhandledErrors: undefined,
@@ -229,7 +228,7 @@ describe('listenForRenderLifecycle', () => {
     emit(UNHANDLED_ERRORS_WHILE_PLAYING, [error], 'first');
     phases(['loading', 'rendering', 'completed']);
 
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'completed',
       caughtException: undefined,
       unhandledErrors: undefined,
@@ -248,7 +247,7 @@ describe('listenForRenderLifecycle', () => {
     emit(PLAY_FUNCTION_THREW_EXCEPTION, hiddenError, 'first');
     emit(UNHANDLED_ERRORS_WHILE_PLAYING, [hiddenError], 'first');
 
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'errored',
       caughtException: error,
       unhandledErrors: [error],
@@ -265,7 +264,7 @@ describe('listenForRenderLifecycle', () => {
     phases(['errored'], { storyId, renderId: 2 }, 'first');
     phases(['played', 'completed']);
 
-    expect(panelStore.getState()).toMatchObject({ status: 'completed' });
+    expect(session.store.getState()).toMatchObject({ status: 'completed' });
   });
 
   it('keeps a legacy preview failure through a rerender and clears it on a successful play', () => {
@@ -275,20 +274,20 @@ describe('listenForRenderLifecycle', () => {
     emit(PLAY_FUNCTION_THREW_EXCEPTION, error);
     emit(UNHANDLED_ERRORS_WHILE_PLAYING, [error]);
 
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'errored',
       caughtException: error,
       unhandledErrors: [error],
       hasException: true,
     });
     phases(['completing', 'completed', 'loading', 'rendering', 'completed'], legacyRender);
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'errored',
       caughtException: error,
       unhandledErrors: [error],
     });
     phases(['loading', 'rendering', 'playing', 'played', 'completed'], legacyRender);
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       status: 'completed',
       caughtException: undefined,
       unhandledErrors: undefined,
@@ -300,13 +299,13 @@ describe('listenForRenderLifecycle', () => {
 
     phases(['preparing', 'loading', 'rendering', 'playing', 'errored']);
     emit(PLAY_FUNCTION_THREW_EXCEPTION, error);
-    expect(panelStore.getState()).toMatchObject({ caughtException: error, hasException: true });
+    expect(session.store.getState()).toMatchObject({ caughtException: error, hasException: true });
 
     emit(FORCE_REMOUNT, { storyId: 'other--story' });
-    expect(panelStore.getState().caughtException).toBe(error);
+    expect(session.store.getState().caughtException).toBe(error);
 
     emit(FORCE_REMOUNT, { storyId: 'story--id' });
-    expect(panelStore.getState()).toMatchObject({
+    expect(session.store.getState()).toMatchObject({
       caughtException: undefined,
       hasException: false,
     });
@@ -325,13 +324,63 @@ describe('listenForRenderLifecycle', () => {
       interceptable: false,
       retain,
     });
-    recordCall(previousCall('previous--story [0] action', true));
-    recordCall(previousCall('previous--story [1] click', false));
+    session.recordCall(previousCall('previous--story [0] action', true));
+    session.recordCall(previousCall('previous--story [1] click', false));
 
     phases(['preparing', 'loading', 'rendering']);
 
-    expect(new Set(getCalls().keys())).toEqual(
+    expect(new Set(session.getCalls().keys())).toEqual(
       new Set([INTERNAL_RENDER_CALL_ID, 'previous--story [0] action'])
     );
+  });
+
+  it('keeps the play of its own frame when another session hears the same story', () => {
+    const first = listen('same--story');
+    const firstSession = session;
+    const second = listen('same--story');
+    const call = { id: 'same--story [0] click', storyId: 'same--story' } as Call;
+
+    first.phases(['preparing', 'loading', 'rendering', 'playing']);
+    firstSession.recordCall({ ...call, args: ['first'] });
+    second.phases(['preparing', 'loading', 'rendering', 'playing', 'completed']);
+    session.recordCall({ ...call, args: ['second'] });
+
+    expect(firstSession.store.getState().status).toBe('playing');
+    expect(firstSession.getCalls().get(call.id)?.args).toEqual(['first']);
+    expect(session.store.getState().status).toBe('completed');
+    expect(session.getCalls().get(call.id)?.args).toEqual(['second']);
+  });
+});
+
+describe('getInteractionsSession', () => {
+  const createApi = () => {
+    const channel = new Channel({});
+    return {
+      channel,
+      on: (type: string, handler: Listener) => {
+        channel.on(type, handler);
+        return () => channel.off(type, handler);
+      },
+      getUrlState: () => ({ storyId: 'a--story', path: '/story/a--story' }),
+    };
+  };
+  const render = { type: STORY_RENDER_PHASE_CHANGED, from: 'local' };
+  const phase = (newPhase: RenderPhase) => ({
+    ...render,
+    args: [{ storyId: 'a--story', renderId: 1, newPhase }],
+  });
+
+  it('gives each API one session that listens to it', () => {
+    const page = createApi();
+    const scope = createApi();
+
+    scope.channel.receive(phase('rendering'));
+    getInteractionsSession(scope);
+    scope.channel.receive(phase('playing'));
+
+    expect(getInteractionsSession(scope)).toBe(getInteractionsSession(scope));
+    expect(getInteractionsSession(scope).store.getState().status).toBe('playing');
+    expect(getInteractionsSession(page)).not.toBe(getInteractionsSession(scope));
+    expect(getInteractionsSession(page).store.getState()).toEqual(INITIAL_PANEL_STATE);
   });
 });

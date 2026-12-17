@@ -24,16 +24,12 @@ import {
   INITIAL_CONTROL_STATES,
   type Interaction,
   type PanelState,
-  panelStore,
   usePanelState,
 } from './panelStore.ts';
 import {
-  getCalls,
+  getInteractionsSession,
   getInternalRenderCall,
   getInternalRenderLogItem,
-  getLog,
-  recordCall,
-  setLog,
 } from './renderLifecycle.ts';
 
 const storyStatusMap: Record<CallStates, StatusValue> = {
@@ -159,8 +155,9 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
     const importPath = data?.importPath as string | undefined;
     const canOpenInEditor = globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !state.refId;
 
-    const panelState = usePanelState();
-    const set = panelStore.setState;
+    const { store, getLog, setLog, getCalls, recordCall } = getInteractionsSession(api);
+    const panelState = usePanelState(store);
+    const set = store.setState;
 
     // local state
     const [scrollTarget, setScrollTarget] = useState<HTMLElement | undefined>(undefined);
@@ -184,7 +181,7 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       if (globalThis.IntersectionObserver) {
         observer = new globalThis.IntersectionObserver(
           ([end]: any) => setScrollTarget(end.isIntersecting ? undefined : end.target),
-          { root: globalThis.document.querySelector('#storybook-panel-root [role="tabpanel"]') }
+          { root: endRef.current?.closest('[role="tabpanel"]') }
         );
 
         if (endRef.current) {
@@ -235,10 +232,10 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
           );
         },
       },
-      [collapsed, storyId]
+      [collapsed, storyId, set, getCalls, recordCall, setLog]
     );
 
-    // listenForRenderLifecycle sets the status of each render phase; list the steps for it.
+    // The session sets the status of each render phase; list the steps for it.
     useEffect(() => {
       set((state) =>
         getPanelState(state, {
@@ -249,7 +246,7 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
           toggles,
         })
       );
-    }, [set, collapsed, toggles, status]);
+    }, [set, getLog, getCalls, collapsed, toggles, status]);
 
     const controls = useMemo(
       () => ({

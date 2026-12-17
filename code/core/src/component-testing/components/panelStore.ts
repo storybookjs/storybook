@@ -93,8 +93,5 @@ export const createPanelStore = <T>(initialState: T): PanelStore<T> => {
   };
 };
 
-/** The state of the interactions panel, shared by the panel and its tab title. */
-export const panelStore = createPanelStore<PanelState>(INITIAL_PANEL_STATE);
-
-export const usePanelState = () =>
-  useSyncExternalStore(panelStore.subscribe, panelStore.getState, panelStore.getState);
+export const usePanelState = (store: PanelStore<PanelState>) =>
+  useSyncExternalStore(store.subscribe, store.getState, store.getState);

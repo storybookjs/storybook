@@ -186,6 +186,10 @@ export class SignatureFacade {
     return this.native.declaration?.resolve() as ts.SignatureDeclaration | undefined;
   }
 
+  getTypeParameters(): ts.Type[] {
+    return this.native.getTypeParameters().map((type) => this.facades.type(type));
+  }
+
   getParameters(): ts.Symbol[] {
     this.resolvedParameters ??= this.native
       .getParameters()

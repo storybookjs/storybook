@@ -633,25 +633,6 @@ describe('MCP Endpoint E2E Tests', () => {
 				If you do not already have story file context, prefer the storyId shape instead of searching files.",
 				                    "type": "string",
 				                  },
-				                  "globals": {
-				                    "additionalProperties": {},
-				                    "description": "Optional Storybook globals to set for the story preview. Globals are used for things like theme, locale, viewport, and other cross-cutting concerns.
-				Common globals include 'theme' (e.g., 'dark', 'light'), 'locale' (e.g., 'en', 'fr'), and 'backgrounds' (e.g., { value: '#000' }).",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
-				                  "props": {
-				                    "additionalProperties": {},
-				                    "description": "Optional custom props to pass to the story for rendering. Use this when you don't want to render the default story,
-				but you want to customize some args or other props.
-				The component's documentation lists the props it takes.",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
 				                },
 				                "required": [
 				                  "exportName",
@@ -661,25 +642,6 @@ describe('MCP Endpoint E2E Tests', () => {
 				              },
 				              {
 				                "properties": {
-				                  "globals": {
-				                    "additionalProperties": {},
-				                    "description": "Optional Storybook globals to set for the story preview. Globals are used for things like theme, locale, viewport, and other cross-cutting concerns.
-				Common globals include 'theme' (e.g., 'dark', 'light'), 'locale' (e.g., 'en', 'fr'), and 'backgrounds' (e.g., { value: '#000' }).",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
-				                  "props": {
-				                    "additionalProperties": {},
-				                    "description": "Optional custom props to pass to the story for rendering. Use this when you don't want to render the default story,
-				but you want to customize some args or other props.
-				The component's documentation lists the props it takes.",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
 				                  "storyId": {
 				                    "description": "The full Storybook story ID (for example "button--primary").
 				Prefer this shape whenever you are not already working in a specific story file.
@@ -901,7 +863,7 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('### Primary');
 			expect(text).toContain('### Secondary');
 			expect(text).toContain('## Props');
-			expect(text).toContain('export type Props =');
+			expect(text).toContain('export interface Props {');
 			expect(text).toContain('## Docs');
 			expect(text).toContain('### Additional Information');
 			expect(text).toContain(

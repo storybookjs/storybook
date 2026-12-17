@@ -35,6 +35,8 @@ export * from './utils/log-config.ts';
 export * from './utils/module-resolver.ts';
 export * from './utils/normalize-stories.ts';
 export * from './utils/paths.ts';
+export * from './utils/project-record/project-record.ts';
+export * from './utils/project-record/probe-config-git.ts';
 export * as effects from './utils/effects.ts';
 export * from './utils/read-dependency-manifest.ts';
 export * from './utils/readTemplate.ts';
@@ -81,6 +83,7 @@ export * from './utils/command.ts';
 export * from './utils/file-lock.ts';
 export * from './utils/process-ancestry.ts';
 export * from './node-version.ts';
+export * from './package-issues/index.ts';
 
 export { storybookPeerDependencies, versions };
 

@@ -2,16 +2,13 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { JsPackageManager } from 'storybook/internal/common';
+import { type JsPackageManager, getIncompatibleStorybookPackages } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { getIncompatibleStorybookPackages } from '../../../../lib/cli-storybook/src/doctor/getIncompatibleStorybookPackages.ts';
 import { warnOnIncompatibleAddons } from './warnOnIncompatibleAddons.ts';
 
+vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
-vi.mock('../../../../lib/cli-storybook/src/doctor/getIncompatibleStorybookPackages.ts', {
-  spy: true,
-});
 
 const packageManager = {} as JsPackageManager;
 

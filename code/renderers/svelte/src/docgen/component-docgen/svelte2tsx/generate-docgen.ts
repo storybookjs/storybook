@@ -5,12 +5,14 @@ import svelte2tsx, { internalHelpers } from 'svelte2tsx';
 import { VERSION } from 'svelte/compiler';
 import ts from 'typescript';
 
+import { type HiddenProps, hideBulkProps } from '@storybook/component-meta-typescript';
+
 export type Docgen = {
   name?: string;
   /** The `generics` attribute of the instance script, such as `Value extends string`. */
   typeParams?: string;
-  /** The library types the props extend whose members `props` leaves out, such as `HTMLInputAttributes`. */
-  omittedTypes?: string[];
+  /** The library types whose members `props` leaves out, such as `HTMLInputAttributes`. */
+  hiddenProps?: HiddenProps;
   props: PropInfo[];
   events?: PropInfo[];
   slots?: PropInfo[];
@@ -315,112 +317,15 @@ export function createDocgenCache(): DocgenCache {
   };
 }
 
-// Like React's server docgen, so that extending `HTMLButtonAttributes` lists no native attributes.
-const LARGE_DECLARATION_FILE_THRESHOLD = 30;
-
-function declarationFile(prop: ts.Symbol): string | undefined {
-  return declaration(prop)?.getSourceFile().fileName;
-}
-
-// A prop that went through `Omit` points back to the prop it copies. Through `Omit<Omit<...>>`, as in
-// bits-ui's props, that prop is a copy too.
-function declaration(prop: ts.Symbol | undefined): ts.Declaration | undefined {
+// A prop that went through `Omit` keeps the declarations of the prop it copies, and a prop of a union
+// has one declaration per member.
+function isSvelteElementsProp(prop: ts.Symbol): boolean {
+  const declarations = prop.getDeclarations() ?? [];
   return (
-    prop &&
-    (prop.valueDeclaration ??
-      declaration((prop as any).links?.syntheticOrigin) ??
-      unionDeclaration(prop))
-  );
-}
-
-// A prop of a union of `Omit`s, as `WithoutChild<CalendarRootProps>` gives for bits-ui's single and
-// multiple calendar, has one declaration per member and no value declaration. It counts as a library
-// prop only when every member declares it in the same library file.
-function unionDeclaration(prop: ts.Symbol): ts.Declaration | undefined {
-  if (!(prop as any).links?.containingType?.isUnion()) {
-    return undefined;
-  }
-  const [first, ...rest] = prop.declarations ?? [];
-  const file = first?.getSourceFile().fileName;
-  return first && rest.every((other) => other.getSourceFile().fileName === file)
-    ? first
-    : undefined;
-}
-
-function isLibraryFile(file: string | undefined): boolean {
-  return !!file && (file.endsWith('.d.ts') || file.includes('/node_modules/'));
-}
-
-// Walks the props type down to the library types it extends, such as `HTMLInputAttributes` in
-// `interface Props extends HTMLInputAttributes` or `Omit<HTMLInputAttributes, 'type'>` in an
-// intersection, and keeps those that brought a left-out prop.
-function libraryTypesWithOmittedProps(
-  type: ts.Type,
-  omitted: Set<string>,
-  checker: ts.TypeChecker
-): string[] {
-  const alias = type.aliasSymbol?.declarations?.[0];
-  // `type Props = Omit<HTMLLabelAttributes, 'id'>` gives the library's `Omit` the local alias.
-  const localAlias =
-    alias && ts.isTypeAliasDeclaration(alias) && !isLibraryFile(alias.getSourceFile().fileName)
-      ? alias
-      : undefined;
-  const symbol = localAlias ? type.getSymbol() : (type.aliasSymbol ?? type.getSymbol());
-  if (isLibraryFile(symbol?.declarations?.[0]?.getSourceFile().fileName)) {
-    if (!type.getProperties().some((prop) => omitted.has(prop.getName()))) {
-      return [];
-    }
-    // The alias name means nothing outside the component, so print what it stands for.
-    return [
-      localAlias && !type.aliasTypeArguments
-        ? localAlias.type.getText()
-        : checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation),
-    ];
-  }
-  // In a union, such as bits-ui's single and multiple calendar, each variant can extend its own library
-  // type. Joined with `&`, they would ask for the props of both variants at once.
-  if (type.isUnion()) {
-    const variants = [
-      ...new Set(
-        type.types
-          .map((member) => libraryTypesWithOmittedProps(member, omitted, checker).join(' & '))
-          .filter(Boolean)
-      ),
-    ];
-    return variants.length > 1 ? [`(${variants.join(' | ')})`] : variants;
-  }
-  if (type.isIntersection()) {
-    return type.types.flatMap((member) => libraryTypesWithOmittedProps(member, omitted, checker));
-  }
-  if (type.isClassOrInterface()) {
-    return (checker.getBaseTypes(type) ?? []).flatMap((base) =>
-      libraryTypesWithOmittedProps(base, omitted, checker)
-    );
-  }
-  return [];
-}
-
-// The props a mapped type such as `Pick<HTMLButtonAttributes, 'type'>` selects count apart from the
-// props the declaration file brings by inheritance, so a few picked props stay. Within a mapped type
-// each file counts apart, so `Omit<CheckboxRootProps, 'child'>` keeps bits-ui's own props.
-function bulkLibraryProps(props: ts.Symbol[]): Set<ts.Symbol> {
-  const groups = new Map<string, Map<object | string, ts.Symbol[]>>();
-  for (const prop of props) {
-    const file = declarationFile(prop);
-    if (file && isLibraryFile(file)) {
-      const mappedType = (prop as any).links?.mappedType ?? file;
-      const byMappedType = groups.get(file) ?? new Map<object | string, ts.Symbol[]>();
-      groups.set(file, byMappedType);
-      const group = byMappedType.get(mappedType) ?? [];
-      byMappedType.set(mappedType, group);
-      group.push(prop);
-    }
-  }
-  return new Set(
-    [...groups.values()]
-      .flatMap((byMappedType) => [...byMappedType.values()])
-      .filter((group) => group.length > LARGE_DECLARATION_FILE_THRESHOLD)
-      .flat()
+    declarations.length > 0 &&
+    declarations.every((declaration) =>
+      declaration.getSourceFile().fileName.includes('node_modules/svelte/elements.d.ts')
+    )
   );
 }
 
@@ -625,7 +530,7 @@ export function extractDocgen(
   }
 
   const propMap: Map<string, PropInfo> = new Map();
-  const omitted = new Set<string>();
+  let hiddenProps: HiddenProps = [];
   const events: PropInfo[] = [];
   const slots: PropInfo[] = [];
 
@@ -679,9 +584,17 @@ export function extractDocgen(
         const decl = signature.getDeclaration();
         propsType = checker.getTypeOfSymbolAtLocation(retObjProp, decl);
         const props = propsType.getProperties();
-        const bulkProps = bulkLibraryProps(props);
         // `value = $bindable()` makes the `value` of `HTMLInputAttributes` part of the component's API.
         const bindable = bindableNames(renderFunction);
+        const bulk = options.server
+          ? hideBulkProps(
+              ts,
+              checker,
+              props.filter((prop) => !bindable.has(prop.getName())),
+              propsType
+            )
+          : undefined;
+        hiddenProps = bulk?.hiddenProps ?? [];
         props.forEach((prop) => {
           const name = prop.getName();
           let description =
@@ -700,13 +613,7 @@ export function extractDocgen(
 
           // Ignore props from svelte/elements.d.ts (HTMLAttributes, AriaAttributes and DOMAttributes).
           // Some libraries use these for {...$$restProps}
-          if (
-            !bindable.has(name) &&
-            (options.server
-              ? bulkProps.has(prop)
-              : declarationFile(prop)?.includes('node_modules/svelte/elements.d.ts'))
-          ) {
-            omitted.add(name);
+          if (bulk ? bulk.hidden.has(name) : !bindable.has(name) && isSvelteElementsProp(prop)) {
             return;
           }
 
@@ -795,15 +702,11 @@ export function extractDocgen(
   // svelte2tsx gives the render function the type params of both the `generics` attribute and
   // Svelte 4's `type T = $$Generic<string>`.
   const typeParams = renderFunction.typeParameters?.map((param) => param.getText()).join(', ');
-  const omittedTypes =
-    propsType && omitted.size
-      ? [...new Set(libraryTypesWithOmittedProps(propsType, omitted, checker))]
-      : [];
   return {
     props: Array.from(propMap.values()),
     events,
     slots,
     ...(typeParams ? { typeParams } : {}),
-    ...(omittedTypes.length ? { omittedTypes } : {}),
+    ...(hiddenProps.length ? { hiddenProps } : {}),
   };
 }

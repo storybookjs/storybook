@@ -13,6 +13,7 @@ export {
   importClosure,
   refreshImports,
 } from './import-closure.ts';
+export { type HiddenProps, getParentDeclaration, hideBulkProps } from './hidden-props.ts';
 export { NativeFacades } from './native/native-facades.ts';
 export {
   createNativeDocgenTypeScript,

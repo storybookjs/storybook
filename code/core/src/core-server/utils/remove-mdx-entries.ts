@@ -39,7 +39,7 @@ export async function removeMDXEntries(
       })
     )
   ).flatMap<StoriesEntry>(({ directory, files, titlePrefix }, i) => {
-    const filteredEntries = files.filter((s) => !s.endsWith('.mdx'));
+    const filteredEntries = files.filter((s) => !/\.mdx?$/i.test(s));
     // only return the filtered entries when there is something to filter
     // as webpack is faster with unexpanded globs
     let items = [];

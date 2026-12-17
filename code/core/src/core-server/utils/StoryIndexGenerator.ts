@@ -44,7 +44,7 @@ import { isMdxEntry } from '../../shared/utils/story-index-filters.ts';
 import { StorybookError } from '../../storybook-error.ts';
 import { IndexingError, MultipleIndexingError } from './IndexingError.ts';
 import { autoName } from './autoName.ts';
-import { type MdxAnalysisResult, analyzeMdx } from './analyze-mdx.ts';
+import { type MdxAnalysisResult, analyzeMarkdown, analyzeMdx } from './analyze-mdx.ts';
 import { type IndexStatsSummary, addStats } from './summarizeStats.ts';
 
 // Extended type to keep track of the csf meta id so we know the component id when resolving docs
@@ -291,7 +291,7 @@ export class StoryIndexGenerator {
     getTsconfigPaths: () => TsconfigPathsResult
   ): Promise<Extracted> {
     try {
-      return this.isDocsMdx(absolutePath)
+      return this.isDocsFile(absolutePath)
         ? await this.extractDocs(absolutePath)
         : await this.extractStories(specifier, absolutePath, projectTags, getTsconfigPaths());
     } catch (err) {
@@ -321,8 +321,8 @@ export class StoryIndexGenerator {
     );
   }
 
-  isDocsMdx(absolutePath: Path) {
-    return /(?<!\.stories)\.mdx$/i.test(absolutePath);
+  isDocsFile(absolutePath: Path) {
+    return /\.md$/i.test(absolutePath) || /(?<!\.stories)\.mdx$/i.test(absolutePath);
   }
 
   /**
@@ -508,7 +508,7 @@ export class StoryIndexGenerator {
   private async extractDocs(absolutePath: Path): Promise<DocsFile | undefined> {
     try {
       const content = await readFile(absolutePath, { encoding: 'utf8' });
-      const analysis = await analyzeMdx(content);
+      const analysis = await (/\.md$/i.test(absolutePath) ? analyzeMarkdown : analyzeMdx)(content);
 
       // Templates are not indexed
       return analysis.isTemplate ? undefined : { type: 'docs', analysis };

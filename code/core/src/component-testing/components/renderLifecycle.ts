@@ -265,7 +265,9 @@ export const getInteractionsSession = (api: SessionApi): InteractionsSession => 
       frame?.on(type, listener);
       return () => frame?.off(type, listener);
     };
-    session.listen(frame ? { on, getUrlState: api.getUrlState } : api);
+    // The events of one frame name no ref: whichever Storybook it shows, they are its own.
+    const getUrlState = () => ({ storyId: api.getUrlState().storyId, path: '' });
+    session.listen(frame ? { on, getUrlState } : api);
     sessions.set(key, session);
   }
   return session;

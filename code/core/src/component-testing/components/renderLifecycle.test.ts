@@ -408,4 +408,22 @@ describe('getInteractionsSession', () => {
     expect(getInteractionsSession(scope)).toBe(played);
     expect(played.store.getState().status).toBe('completed');
   });
+
+  it('follows the frame of a composed Storybook, whose events name no ref', () => {
+    const frame = new Channel({});
+    const scope = {
+      ...createApi(),
+      getUrlState: () => ({ storyId: 'a--story', path: '/story/composed_a--story' }),
+      getChannel: () => frame,
+    };
+
+    const session = getInteractionsSession(scope);
+    frame.receive(phase('rendering'));
+    frame.receive(phase('playing'));
+    frame.receive(phase('errored'));
+    const error = { name: 'Error', message: 'Broken' };
+    frame.receive({ type: PLAY_FUNCTION_THREW_EXCEPTION, from: 'local', args: [error] });
+
+    expect(session.store.getState()).toMatchObject({ status: 'errored', caughtException: error });
+  });
 });

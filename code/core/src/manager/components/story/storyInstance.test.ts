@@ -397,6 +397,13 @@ describe('createStoryInstance in a re-used frame', () => {
     const disconnect = instance.connect();
     return { instance, disconnect };
   };
+  const heardOnChannel = (instance: ReturnType<typeof createStoryInstance>, type: string) => {
+    const heard: unknown[] = [];
+    instance.channel.on(type, (payload: unknown) =>
+      heard.push({ payload, parameters: instance.getState().parameters })
+    );
+    return heard;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -580,6 +587,48 @@ describe('createStoryInstance in a re-used frame', () => {
       expect(instance.getInitialArgs()).toEqual(PREPARED.initialArgs);
     });
 
+    it('tells its channel that the story it remounts is prepared, with the args it has now', () => {
+      const { instance } = adopt({ shows: STORY_ID, args: { children: 'Mine' }, getPrepared });
+      const heard = heardOnChannel(instance, STORY_PREPARED);
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+
+      expect(heard).toEqual([
+        {
+          payload: { ...PREPARED, args: { children: 'Mine' } },
+          parameters: PREPARED.parameters,
+        },
+      ]);
+    });
+
+    it('tells its channel that a story the frame still has is prepared', () => {
+      const { instance } = adopt({ shows: undefined, args: { children: 'Mine' }, getPrepared });
+      const heard = heardOnChannel(instance, STORY_PREPARED);
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+      phase(STORY_ID, 'preparing');
+      receive(A, STORY_UNCHANGED, STORY_ID);
+
+      expect(heard).toEqual([
+        {
+          payload: { ...PREPARED, args: { children: 'Mine' } },
+          parameters: PREPARED.parameters,
+        },
+      ]);
+    });
+
+    it('tells its channel nothing of a story the frame said nothing of', () => {
+      const { instance } = adopt({ shows: STORY_ID, args: { children: 'Mine' } });
+      const heard = heardOnChannel(instance, STORY_PREPARED);
+
+      argsUpdated(STORY_ID, { children: 'Button' });
+      argsUpdated(STORY_ID, { children: 'Mine' });
+
+      expect(heard).toEqual([]);
+    });
+
     it('knows nothing of a story the frame said nothing of', () => {
       const { instance } = adopt({
         shows: STORY_ID,
@@ -740,6 +789,35 @@ describe('createStoryInstance in a re-used frame', () => {
     instance.connect();
 
     expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: STORY_ID }]]);
+  });
+
+  it('has the globals and the global types its document announced, from the start to the end', () => {
+    const globalTypes = { theme: { name: 'Theme', defaultValue: 'light' } };
+    registerPreviewFrame(document.createElement('iframe'), {
+      id: A,
+      kind: 'instance',
+      mode: 'live',
+    });
+    const instance = createStoryInstance({
+      instanceId: A,
+      storyId: STORY_ID,
+      adopt: {
+        shows: STORY_ID,
+        globals: INITIAL_GLOBALS,
+        initialGlobals: INITIAL_GLOBALS,
+        globalTypes,
+      },
+    });
+    const known = { globals: INITIAL_GLOBALS, globalTypes };
+    expect(instance.getState()).toEqual({ status: 'booting', ...known });
+    instance.setGlobals({});
+    instance.connect();
+    expect(instance.getState()).toEqual({ status: 'booting', ...known });
+
+    argsUpdated(STORY_ID, {});
+
+    expect(sent().at(-1)).toEqual([FORCE_REMOUNT, { storyId: STORY_ID }]);
+    expect(instance.getState()).toEqual({ status: 'prepared', args: {}, ...known });
   });
 
   it('sends its globals to a warm frame whose document has globals of another holder', () => {
@@ -1811,6 +1889,24 @@ describe('what a story instance tells a panel', () => {
 
     expect(instance.getState().args).toEqual({ children: 'Button', size: 'small' });
     expect(instance.getArgs()).toEqual({ children: 'Panel', size: 'small' });
+  });
+
+  it('has the value the preview reported for an arg it was given another value for', () => {
+    const { instance } = setup();
+    instance.setArgs({ checked: false });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { checked: false } });
+
+    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: { checked: true } });
+
+    expect(instance.getArgs()).toEqual({ checked: true });
+  });
+
+  it('has the args it was given before the story is prepared', () => {
+    const { instance } = setup();
+
+    instance.setArgs({ checked: false });
+
+    expect(instance.getArgs()).toEqual({ checked: false });
   });
 
   it('sends an updated arg again when the story prepares anew', () => {

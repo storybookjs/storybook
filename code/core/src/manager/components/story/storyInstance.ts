@@ -189,12 +189,14 @@ export function createStoryInstance({
   /**
    * The frame is warm: `shows` is the story it rendered for its previous holder, `globals` and
    * `initialGlobals` are what its document last reported, when that is known. `getPrepared` gives
-   * what the document said when it prepared a story: it does not say it again for one it has.
+   * what the document said when it prepared a story, and `globalTypes` what it announced: it says
+   * neither again.
    */
   adopt?: {
     shows: StoryId | undefined;
     globals?: Globals;
     initialGlobals?: Globals;
+    globalTypes?: GlobalTypes;
     getPrepared?: (storyId: StoryId) => unknown;
   };
   /** Called with what the preview reports about a key pressed in a revealed frame. */
@@ -209,7 +211,11 @@ export function createStoryInstance({
   // The wanted globals as last sent to the current document.
   let syncedGlobals: Globals | undefined;
   let storyId = initialStoryId;
-  let state = INITIAL_STATE;
+  let state: StoryInstanceState = {
+    ...INITIAL_STATE,
+    ...(adopt?.globals && { globals: adopt.globals }),
+    ...(adopt?.globalTypes && { globalTypes: adopt.globalTypes }),
+  };
   let wantedArgs: Args = {};
   let wantedGlobals: Globals | undefined;
   // What `setArgs` and `setGlobals` asked for; the wanted values add the patches of the updates.
@@ -231,6 +237,8 @@ export function createStoryInstance({
   let convergence: Convergence | undefined;
   // The wanted args as last sent to the current document.
   let syncedArgs: Args | undefined;
+  // Args were sent that the preview did not report back yet.
+  let hasUnreportedArgs = false;
   // Restored when a re-selected story turns out to be unchanged.
   let stateBeforePreparing: StoryInstanceState | undefined;
   let isPrepared = false;
@@ -278,6 +286,7 @@ export function createStoryInstance({
     if (removed.length) {
       emit?.(RESET_STORY_ARGS, { storyId, argNames: removed });
     }
+    hasUnreportedArgs ||= !!emit && changed.length + removed.length > 0;
     syncedArgs = wantedArgs;
   };
 
@@ -455,15 +464,23 @@ export function createStoryInstance({
     parameters: isRecord(payload.parameters) ? payload.parameters : undefined,
   });
 
-  // A warm frame that has the story already does not prepare it for its new holder.
-  const recallPrepared = (): Partial<StoryInstanceState> => {
+  // A warm frame that has the story already does not prepare it for its new holder: the listeners
+  // of the channel hear what it said when it did.
+  const showPrepared = (patch: Partial<StoryInstanceState> = {}) => {
     const payload = adopt?.getPrepared?.(storyId);
-    if (!isRecord(payload) || payload.id !== storyId) {
-      return {};
+    const recalled = isRecord(payload) && payload.id === storyId ? payload : undefined;
+    const known = recalled && readPrepared(recalled);
+    if (known) {
+      reportedInitialArgs = known.initialArgs ?? {};
     }
-    const known = readPrepared(payload);
-    reportedInitialArgs = known.initialArgs ?? {};
-    return known;
+    setState({ status: 'prepared', ...known, ...patch });
+    if (recalled) {
+      receive?.({
+        type: STORY_PREPARED,
+        from: instanceId,
+        args: [{ ...recalled, args: state.args ?? recalled.args }],
+      });
+    }
   };
 
   const select = () => {
@@ -476,7 +493,7 @@ export function createStoryInstance({
     convergence.sawRenderStart = false;
     if (shows === storyId && syncedArgs) {
       isPrepared = true;
-      setState({ status: 'prepared', ...recallPrepared() });
+      showPrepared();
       emit?.(FORCE_REMOUNT, { storyId });
       sendArgs(syncedArgs, Object.keys(syncedArgs));
     } else {
@@ -501,11 +518,13 @@ export function createStoryInstance({
       storyId,
       updatedArgs: Object.fromEntries(changed.map((key) => [key, wantedArgs[key]])),
     });
+    hasUnreportedArgs = true;
     waitFor('args', selectWhenQuiet);
   };
 
   const resetArgs = () => {
     emit?.(RESET_STORY_ARGS, { storyId });
+    hasUnreportedArgs = true;
     waitFor('reset', selectWhenQuiet);
   };
 
@@ -563,6 +582,7 @@ export function createStoryInstance({
     revealed = false;
     isPrepared = false;
     syncedArgs = undefined;
+    hasUnreportedArgs = false;
     syncedGlobals = wantedGlobals;
     stateBeforePreparing = undefined;
     state = {
@@ -655,6 +675,7 @@ export function createStoryInstance({
       wantedArgs = composeArgs();
       if (isPrepared) {
         emit?.(RESET_STORY_ARGS, { storyId, argNames });
+        hasUnreportedArgs ||= !!emit;
         syncedArgs = wantedArgs;
       }
     },
@@ -677,7 +698,8 @@ export function createStoryInstance({
       }
     },
     getStoryId: () => storyId,
-    getArgs: () => ({ ...state.args, ...wantedArgs }),
+    getArgs: () =>
+      state.args && !hasUnreportedArgs ? state.args : { ...state.args, ...wantedArgs },
     getInitialArgs: () => reportedInitialArgs,
     setGlobals: (globals) => {
       changedKeys(globals, ownerGlobals).forEach((key) => delete patchedGlobals[key]);
@@ -731,6 +753,7 @@ export function createStoryInstance({
         const initialArgs = isRecord(payload.initialArgs) ? payload.initialArgs : {};
         reportedInitialArgs = initialArgs;
         isPrepared = true;
+        hasUnreportedArgs = false;
         stateBeforePreparing = undefined;
         setState({ status: 'prepared', args, ...readPrepared(payload), error: undefined });
         // A foreign document can carry args of an earlier holder, in its URL or in its store.
@@ -758,12 +781,13 @@ export function createStoryInstance({
         // The frame had the story selected already: only a remount shows how it renders now.
         if (convergence?.step === 'render') {
           convergence.sawRenderStart = false;
-          setState({ status: 'prepared', ...recallPrepared(), error: undefined });
+          showPrepared({ error: undefined });
           emit?.(FORCE_REMOUNT, { storyId });
         }
       });
       channel.on(STORY_ARGS_UPDATED, (payload: unknown) => {
         if (isRecord(payload) && payload.storyId === storyId && isRecord(payload.args)) {
+          hasUnreportedArgs = false;
           setState({ args: payload.args });
           answered('reset', 'args');
           if (convergence?.step === 'reset') {
@@ -913,6 +937,7 @@ export function createStoryInstance({
         emit = undefined;
         isPrepared = false;
         syncedArgs = undefined;
+        hasUnreportedArgs = false;
         syncedGlobals = undefined;
         stateBeforePreparing = undefined;
       };

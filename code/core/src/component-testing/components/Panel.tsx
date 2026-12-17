@@ -5,6 +5,7 @@ import { FORCE_REMOUNT, STORY_THREW_EXCEPTION } from 'storybook/internal/core-ev
 import type { StatusValue } from 'storybook/internal/types';
 
 import {
+  addons,
   experimental_useStatusStore,
   useChannel,
   useParameter,
@@ -299,7 +300,8 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
           () =>
             setResultMismatch((currentValue) => {
               if (!currentValue) {
-                emit(STORYBOOK_ADDON_TEST_CHANNEL, {
+                // The server takes this report: the channel of the panel can be that of one frame.
+                addons.getChannel().emit(STORYBOOK_ADDON_TEST_CHANNEL, {
                   type: 'test-discrepancy',
                   payload: {
                     browserStatus: browserTestStatus === CallStates.DONE ? 'PASS' : 'FAIL',
@@ -317,7 +319,7 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       } else {
         setResultMismatch(false);
       }
-    }, [emit, browserTestStatus, statusValue, storyId, testRunId]);
+    }, [browserTestStatus, statusValue, storyId, testRunId]);
 
     return (
       <Fragment key="component-tests">

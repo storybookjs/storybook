@@ -15,6 +15,8 @@ import type { StepFunction } from 'storybook/internal/csf';
 import {
   type Combo,
   ManagerContext,
+  addons,
+  internal_fullStatusStore,
   useArgTypes,
   useArgs,
   useChannel,
@@ -29,6 +31,10 @@ import { getService } from 'storybook/preview-api';
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
+import {
+  STATUS_TYPE_ID_COMPONENT_TEST,
+  STORYBOOK_ADDON_TEST_CHANNEL,
+} from '../../../../../addons/vitest/src/constants.ts';
 import { Title as ActionsTitle } from '../../../actions/components/Title.tsx';
 import ActionLogger from '../../../actions/containers/ActionLogger/index.tsx';
 import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
@@ -865,6 +871,8 @@ interface ReuseBenchProps {
   previewHref: (id: string, args?: string) => string;
   // One scope and one set of panels for every holder, instead of one for each.
   shared: boolean;
+  // A global the previews declare a toolbar menu for.
+  globalKey?: string;
 }
 
 const reusePageContext = (previewHref: ReuseBenchProps['previewHref']) =>
@@ -874,6 +882,7 @@ const reusePageContext = (previewHref: ReuseBenchProps['previewHref']) =>
       ...hostApi,
       // A warm frame takes the globals of the toolbar: it has none here.
       getUserGlobals: () => ({}),
+      setAddonShortcut: async () => {},
       getStoryHrefs: (id: string, { queryParams }: HrefOptions = {}) => ({
         managerHref: '',
         previewHref: previewHref(id, queryParams?.args),
@@ -881,8 +890,15 @@ const reusePageContext = (previewHref: ReuseBenchProps['previewHref']) =>
     },
   }) as unknown as Combo;
 
-const StockPanels: FC<Pick<ReuseBenchProps, 'docgenService'>> = ({ docgenService }) => (
+const StockPanels: FC<Pick<ReuseBenchProps, 'docgenService' | 'globalKey'>> = ({
+  docgenService,
+  globalKey = 'theme',
+}) => (
   <>
+    <div data-testid="toolbar-held">
+      <FrameToolbar aria-label="Tools of the holder" />
+    </div>
+    <Probe name="held" globalKey={globalKey} parameterKey="__isArgsStory" />
     <div data-testid="controls-held">
       <ControlsPanel
         saveStory={saveStory}
@@ -906,7 +922,7 @@ const PoolStats: FC = () => {
   return <output data-testid="pool-stats">{JSON.stringify(stats)}</output>;
 };
 
-const ReuseBench: FC<ReuseBenchProps> = ({ docgenService, previewHref, shared }) => {
+const ReuseBench: FC<ReuseBenchProps> = ({ docgenService, previewHref, shared, globalKey }) => {
   const [page] = useState(() => reusePageContext(previewHref));
   const [index, setIndex] = useState(0);
   const [isMounted, setMounted] = useState(true);
@@ -916,7 +932,7 @@ const ReuseBench: FC<ReuseBenchProps> = ({ docgenService, previewHref, shared })
       <Story key={holder.name} id={holder.id} args={holder.args} height={80} />
     </div>
   );
-  const panels = <StockPanels docgenService={docgenService} />;
+  const panels = <StockPanels docgenService={docgenService} globalKey={globalKey} />;
 
   return (
     <ManagerContext.Provider value={page}>
@@ -989,6 +1005,20 @@ const playReuse =
       await expect(await getShownFrame(name)).toBe(first);
       await expect(first.contentDocument).toBe(firstDocument);
     };
+    // What the document said once, when it booted and when it prepared the story.
+    const expectWhatTheFrameDeclares = async () => {
+      await waitFor(() =>
+        expect(readProbe(canvasElement, 'held')).toMatchObject({
+          hasGlobalType: true,
+          parameter: true,
+        })
+      );
+      await expect(
+        within(canvas.getByTestId('toolbar-held')).getByRole('button', {
+          name: new RegExp(THEME_MENU),
+        })
+      ).toBeInTheDocument();
+    };
     const handOver = async () => {
       await userEvent.click(canvas.getByRole('button', { name: 'Unmount' }));
       // A frame is warm for the next holder once its last render ended.
@@ -1013,6 +1043,7 @@ const playReuse =
 
     await step('the first holder edits its story and logs an action', async () => {
       await waitFor(() => expect(getControl()).toHaveValue('First'), { timeout: 20_000 });
+      await expectWhatTheFrameDeclares();
       await userEvent.clear(getControl() as HTMLElement);
       await userEvent.type(getControl() as HTMLElement, 'Edited by first');
       await waitFor(() => expect(getRoot(first)).toHaveTextContent('Edited by first'));
@@ -1028,6 +1059,7 @@ const playReuse =
       await expectTheSameFrame('second');
 
       await waitFor(() => expect(getControl()).toHaveValue('Second'));
+      await expectWhatTheFrameDeclares();
       await waitFor(() => expect(getRoot(first)).toHaveTextContent('Second'));
       await expect(getRoot(first)).not.toHaveTextContent('Edited by first');
       await expect(actions().queryByText('onClick')).toBeNull();
@@ -1054,6 +1086,7 @@ const playReuse =
       await expectTheSameFrame('fourth');
 
       await waitFor(() => expect(getControl()).toHaveValue('Fourth'));
+      await expectWhatTheFrameDeclares();
       await waitFor(() => expect(getRoot(first)).toHaveTextContent('Fourth'));
       await expect(readSteps()).toMatchObject(noSteps);
       await expect(canvas.getByTestId('interactions-title-held')).toHaveTextContent(
@@ -1139,6 +1172,50 @@ export const InteractionsOfTwoFrames = meta.story({
     }));
   },
   play: playInteractions({ isReal: false }),
+});
+
+const onTestChannel = fn().mockName('test channel of the page');
+
+/** A play that ends unlike the test run of its story is reported on the channel of the page. */
+export const InteractionsUnlikeTheTestRun = meta.story({
+  render: () => <Debugged name="A" />,
+  beforeEach: () => {
+    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
+      managerHref: '',
+      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
+    }));
+    onTestChannel.mockClear();
+    addons.getChannel().on(STORYBOOK_ADDON_TEST_CHANNEL, onTestChannel);
+    internal_fullStatusStore.set([
+      {
+        storyId: PLAY_STORY_ID,
+        typeId: STATUS_TYPE_ID_COMPONENT_TEST,
+        value: 'status-value:error',
+        title: 'Component tests',
+        description: '',
+        data: { testRunId: 'run' },
+      },
+    ]);
+    return () => {
+      internal_fullStatusStore.unset([PLAY_STORY_ID]);
+      addons.getChannel().off(STORYBOOK_ADDON_TEST_CHANNEL, onTestChannel);
+    };
+  },
+  play: async () => {
+    await waitFor(
+      () =>
+        expect(onTestChannel).toHaveBeenCalledWith({
+          type: 'test-discrepancy',
+          payload: {
+            browserStatus: 'PASS',
+            cliStatus: 'FAIL',
+            storyId: PLAY_STORY_ID,
+            testRunId: 'run',
+          },
+        }),
+      { timeout: 20_000 }
+    );
+  },
 });
 
 /** The same over real previews, where stepping back makes the frame load its document again. */
@@ -1237,6 +1314,7 @@ export const PanelsOfAReusedRealPreview = meta.story({
       docgenService={() => getService('core/docgen', { internal: true })}
       previewHref={realReuseHref}
       shared={false}
+      globalKey="sb_theme"
     />
   ),
   play: playReuse({ shared: false }),
@@ -1249,6 +1327,7 @@ export const PanelsFollowAReusedRealPreview = meta.story({
       docgenService={() => getService('core/docgen', { internal: true })}
       previewHref={realReuseHref}
       shared
+      globalKey="sb_theme"
     />
   ),
   play: playReuse({ shared: true }),

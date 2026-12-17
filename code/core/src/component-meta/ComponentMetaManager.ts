@@ -142,6 +142,40 @@ export class ComponentMetaManager<
   }
 
   /**
+   * Gives every project the files that a call will extract from it, each picked as
+   * {@link getProjectForFile} picks it. A project then builds its program once for them all, where
+   * a file that joins at its own extraction builds a new program. It never throws: a file that
+   * could not join here joins at its own extraction.
+   */
+  ensureFiles(fileNames: string[]): void {
+    try {
+      const files = [...new Set(fileNames)];
+      this.discoverTsConfigsAbove(files);
+      const filesByProject = Map.groupBy(files, (fileName) => {
+        const tsconfig = this.findMatchTSConfig(fileName);
+        return (
+          (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
+          (this.inferredProject ??= this.factory.createInferredProject())
+        );
+      });
+      for (const [project, filesOfProject] of filesByProject) {
+        try {
+          // The inferred project has the preview files too, as when a file joins it alone.
+          project.ensureFiles(
+            project === this.inferredProject
+              ? [...filesOfProject, ...this.previewFiles]
+              : filesOfProject
+          );
+        } catch (error) {
+          logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
+        }
+      }
+    } catch (error) {
+      logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
+    }
+  }
+
+  /**
    * Group the files of a batch by the project that extracts them: the project of each group's
    * `projectFiles`, picked as {@link getProjectForFiles} does.
    *

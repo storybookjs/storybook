@@ -13,6 +13,7 @@ import {
 
 import ts from 'typescript';
 import {
+  type ComparedFiles,
   type RefreshHost,
   createCompilerDocgenTypeScript,
   refreshImports,
@@ -95,9 +96,19 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     }
     const program = this.getProgram();
     const missing = candidates.filter((fileName) => !program.getSourceFile(fileName));
-    if (missing.length > 0) {
-      this.extraRoots.push(...missing);
-      this.stale = true;
+    if (missing.length === 0) {
+      return;
+    }
+    this.extraRoots.push(...missing);
+    this.stale = true;
+    if (missing.length > 1) {
+      // The files of a call. One that does not compile would fail the program for them all, so
+      // they then join at their own extraction, where it fails only its own.
+      try {
+        this.getProgram();
+      } catch {
+        this.extraRoots = this.extraRoots.filter((root) => !missing.includes(root));
+      }
     }
   }
 
@@ -127,15 +138,22 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   }
 
   /** `requestFiles` are the other files the request reads: the story that asks and the preview. */
-  docgen(componentPath: string, options: DocgenOptions, requestFiles: string[] = []): Docgen {
+  docgen(
+    componentPath: string,
+    options: DocgenOptions,
+    requestFiles: string[] = [],
+    compared?: ComparedFiles
+  ): Docgen {
     const fileName = virtualFileName(slash(componentPath));
     this.ensureFiles([componentPath]);
     this.ensureFresh([fileName]);
     // Types can live in any file the component, the story or the preview imports.
-    refreshImports(docgenTypeScript, this.refreshHost, [
-      fileName,
-      ...requestFiles.map((file) => virtualFileName(slash(file))),
-    ]);
+    refreshImports(
+      docgenTypeScript,
+      this.refreshHost,
+      [fileName, ...requestFiles.map((file) => virtualFileName(slash(file)))],
+      compared
+    );
     const program = this.getProgram();
     return extractDocgen(program, program.getTypeChecker(), fileName, options);
   }
@@ -224,12 +242,21 @@ export class SvelteComponentMetaManager extends ComponentMetaManager<
     super(ts, createSvelteProjectFactory(createDocgenCache()), options);
   }
 
-  /** `storyPath` is the story that asks: the files it imports are compared with the disk too. */
-  generateDocgen(componentPath: string, options: DocgenOptions, storyPath?: string): Docgen {
+  /**
+   * `storyPath` is the story that asks: the files it imports are compared with the disk too.
+   * `compared` is what the call that asks compared already.
+   */
+  generateDocgen(
+    componentPath: string,
+    options: DocgenOptions,
+    storyPath?: string,
+    compared?: ComparedFiles
+  ): Docgen {
     const docgen = this.getProjectForFile(componentPath).docgen(
       componentPath,
       options,
-      this.requestFiles(storyPath)
+      this.requestFiles(storyPath),
+      compared
     );
     this.recycleProjectsIfHeapPressured();
     return docgen;

@@ -128,6 +128,11 @@ running for the same id, so a manager and a preview that load a component at onc
 Renderers contribute payloads through the `experimental_storyDocsProvider` preset chain. Its value
 is `{ extract, printHole? }`: each preset receives the next provider and returns it with its own
 `extract`, which may delegate to the next one, as `{ ...next, extract }`.
+`extract` takes the story files that a caller asks for together, as a list, and gives one settled
+result per file in the same order. A static build asks for every story file in one call, so a
+provider reads once what the files share, such as the barrel their components are imported from.
+A provider that shares nothing between files wraps a function for one file in `forEachInput` from
+`storybook/internal/common`. The docgen provider (`experimental_docgenProvider`) has the same shape.
 A renderer whose snippets depend on its own docgen worker builds that preset with `createWorkerGatedStoryDocsProvider` from `storybook/internal/core-server`.
 The helper skips the renderer when its worker is not registered, reads only matching story files, logs a file it cannot read at debug level and hands it to the next provider, and merges its payload over the next provider's.
 Vue, Svelte, Web Components and Angular use it; React has no worker gate and keeps its own preset.

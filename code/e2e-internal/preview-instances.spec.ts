@@ -108,7 +108,7 @@ async function recordPageEvents(page: Page) {
 
 const pageEvents = (page: Page) => page.evaluate(() => window.__pageEvents);
 
-/** Opens the demo page and waits until the three frames rendered and both plays ended. */
+/** Opens the demo page and waits until the three frames rendered to their end and both plays ended. */
 async function openDemo(page: Page) {
   await recordPageEvents(page);
   await page.goto(`${storybookUrl}${DEMO_PATH}`);
@@ -120,6 +120,12 @@ async function openDemo(page: Page) {
       timeout: FRAMES_TIMEOUT,
     });
     await expect(doneSteps(panelsOf(page, name))).toHaveCount(3, { timeout: FRAMES_TIMEOUT });
+  }
+  // The steps show done before the render ends, and the canvas takes only a frame whose render ended.
+  for (const name of ['A', 'B', 'C'] as const) {
+    await expect
+      .poll(() => renderPhase(iframeOf(page, name)), { timeout: FRAMES_TIMEOUT })
+      .toBe('finished');
   }
   await expect(pageEvents(page)).resolves.toStrictEqual([]);
 }

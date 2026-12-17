@@ -1389,7 +1389,7 @@ describe('stories API', () => {
       ['component-a--docs', '/docs/component-a--docs'],
       ['component-a', '/docs/component-a--docs'],
       ['component-a--story-2', '/story/component-a--story-2'],
-    ])('carries globals, filters and addon parameters to %s', async (target, path) => {
+    ])('drops args and keeps globals, filters and addon params for %s', async (target, path) => {
       const moduleArgs = createMockModuleArgs({
         initialState: {
           storyId: 'component-a--story-1',

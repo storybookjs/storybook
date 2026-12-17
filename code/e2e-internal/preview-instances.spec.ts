@@ -51,10 +51,16 @@ declare global {
   }
 }
 
-const frameOf = (page: Page, name: FrameName): FrameLocator =>
-  page.getByTestId(`frame-story-${name}`).frameLocator('iframe');
-const iframeOf = (page: Page, name: FrameName): Locator =>
-  page.getByTestId(`frame-story-${name}`).locator('iframe');
+/** The iframe the story in `container` shows: with `layer` placement it is not inside the story. */
+async function iframeIn(container: Locator): Promise<Locator> {
+  const slot = container.locator('[data-preview-frame-slot]');
+  await expect(slot).toHaveAttribute('data-frame-id', /.+/, { timeout: FRAMES_TIMEOUT });
+  const id = await slot.getAttribute('data-frame-id');
+  return container.page().locator(`iframe[id="${id}"]`);
+}
+
+const storyOf = (page: Page, name: FrameName): Locator => page.getByTestId(`frame-story-${name}`);
+const iframeOf = (page: Page, name: FrameName) => iframeIn(storyOf(page, name));
 const toolbarOf = (page: Page, name: FrameName): Locator =>
   page.getByTestId(`frame-toolbar-${name}`);
 const panelsOf = (page: Page, name: FrameName): Locator => page.getByTestId(`frame-panels-${name}`);
@@ -108,15 +114,51 @@ async function recordPageEvents(page: Page) {
 
 const pageEvents = (page: Page) => page.evaluate(() => window.__pageEvents);
 
+/** Without `moveBefore` the canvas cannot take the document of a frame, and boots its own. */
+const canMoveFrames = (page: Page) => page.evaluate(() => 'moveBefore' in Element.prototype);
+/** The mark the canvas shows once it opened a frame marked with `value`. */
+const markInCanvas = async (page: Page, value: string) =>
+  (await canMoveFrames(page)) ? value : null;
+
+/**
+ * Whether `focus()` in a frame focuses the element while an element of the page has the focus.
+ * Firefox 142 focuses only the frame, so a play replayed from a panel of the page types nothing.
+ */
+const canFocusIntoFrame = (page: Page) =>
+  page.evaluate(async () => {
+    const button = document.createElement('button');
+    const frame = document.createElement('iframe');
+    frame.srcdoc = '<input>';
+    const loaded = new Promise((resolve) =>
+      frame.addEventListener('load', resolve, { once: true })
+    );
+    document.body.append(button, frame);
+    await loaded;
+    button.focus();
+    const input = frame.contentDocument?.querySelector('input');
+    input?.focus();
+    const isFocused = !!input && frame.contentDocument?.activeElement === input;
+    button.remove();
+    frame.remove();
+    return isFocused;
+  });
+
 /** Opens the demo page and waits until the three frames rendered to their end and both plays ended. */
 async function openDemo(page: Page) {
   await recordPageEvents(page);
   await page.goto(`${storybookUrl}${DEMO_PATH}`);
-  await expect(frameOf(page, 'C').getByRole('button', { name: 'Button' })).toBeVisible({
+  const names = ['A', 'B', 'C'] as const;
+  const iframe = {} as Record<FrameName, Locator>;
+  const frame = {} as Record<FrameName, FrameLocator>;
+  for (const name of names) {
+    iframe[name] = await iframeOf(page, name);
+    frame[name] = iframe[name].contentFrame();
+  }
+  await expect(frame.C.getByRole('button', { name: 'Button' })).toBeVisible({
     timeout: FRAMES_TIMEOUT,
   });
   for (const name of ['A', 'B'] as const) {
-    await expect(frameOf(page, name).getByTestId('value')).toHaveValue('final value', {
+    await expect(frame[name].getByTestId('value')).toHaveValue('final value', {
       timeout: FRAMES_TIMEOUT,
     });
     await expect(tabOf(page, name, 'Interactions')).toContainText('3', {
@@ -124,12 +166,13 @@ async function openDemo(page: Page) {
     });
   }
   // The steps show done before the render ends, and the canvas takes only a frame whose render ended.
-  for (const name of ['A', 'B', 'C'] as const) {
+  for (const name of names) {
     await expect
-      .poll(() => renderPhase(iframeOf(page, name)), { timeout: FRAMES_TIMEOUT })
+      .poll(() => renderPhase(iframe[name]), { timeout: FRAMES_TIMEOUT })
       .toBe('finished');
   }
   await expect(pageEvents(page)).resolves.toStrictEqual([]);
+  return { iframe, frame };
 }
 
 async function press(panels: Locator, control: string) {
@@ -169,72 +212,95 @@ test.describe('preview instances', () => {
   test.describe.configure({ timeout: 120_000 });
 
   test('Controls of a frame change that frame only', async ({ page }) => {
-    await openDemo(page);
-    const before = { A: await rootHtml(frameOf(page, 'A')), B: await rootHtml(frameOf(page, 'B')) };
-    await mark(iframeOf(page, 'C'), 'C');
+    const { frame, iframe } = await openDemo(page);
+    const before = { A: await rootHtml(frame.A), B: await rootHtml(frame.B) };
+    await mark(iframe.C, 'C');
 
     await expect(panelsOf(page, 'A').getByText('This story has no controls')).toBeVisible();
     const label = panelsOf(page, 'C').locator('#control-label');
     await expect(label).toHaveValue('Button', { timeout: PREVIEW_STORY_TIMEOUT });
     await label.fill('Edited in C');
 
-    await expect(frameOf(page, 'C').getByRole('button')).toHaveText('Edited in C');
-    expect(await readMark(iframeOf(page, 'C'))).toBe('C');
-    expect(await rootHtml(frameOf(page, 'A'))).toBe(before.A);
-    expect(await rootHtml(frameOf(page, 'B'))).toBe(before.B);
+    await expect(frame.C.getByRole('button')).toHaveText('Edited in C');
+    expect(await readMark(iframe.C)).toBe('C');
+    expect(await rootHtml(frame.A)).toBe(before.A);
+    expect(await rootHtml(frame.B)).toBe(before.B);
     // Another frame of the same story on the page keeps its own args.
     const other = page.getByTestId('pooled-first');
     await other.scrollIntoViewIfNeeded();
-    await expect(other.frameLocator('iframe').getByRole('button')).toHaveText('First holder', {
+    const otherFrame = (await iframeIn(other)).contentFrame();
+    await expect(otherFrame.getByRole('button')).toHaveText('First holder', {
       timeout: FRAMES_TIMEOUT,
     });
-    await expect(frameOf(page, 'C').getByRole('button')).toHaveText('Edited in C');
+    await expect(frame.C.getByRole('button')).toHaveText('Edited in C');
     await expect(panelsOf(page, 'C').getByText('Update story')).toHaveCount(0);
     expect(page.url()).not.toContain('args=');
     expect(await pageEvents(page)).toStrictEqual([]);
 
     await panelsOf(page, 'C').getByRole('button', { name: 'Reset controls' }).click();
-    await expect(frameOf(page, 'C').getByRole('button')).toHaveText('Button');
-    expect(await readMark(iframeOf(page, 'C'))).toBe('C');
+    await expect(frame.C.getByRole('button')).toHaveText('Button');
+    expect(await readMark(iframe.C)).toBe('C');
     expect(await pageEvents(page)).toStrictEqual([]);
   });
 
   test('stepping through the play of a frame leaves the other frame finished', async ({ page }) => {
-    await openDemo(page);
+    const { frame, iframe } = await openDemo(page);
     const a = panelsOf(page, 'A');
     const b = panelsOf(page, 'B');
-    const valueOf = (name: FrameName) => frameOf(page, name).getByTestId('value');
+    const valueOf = (name: FrameName) => frame[name].getByTestId('value');
     await tabOf(page, 'A', 'Interactions').click();
     await tabOf(page, 'B', 'Interactions').click();
     await expect(tabOf(page, 'A', 'Interactions')).toContainText('3');
-    await mark(iframeOf(page, 'B'), 'B');
+    await mark(iframe.B, 'B');
 
     await press(a, 'Go to start');
     await expect(doneSteps(a)).toHaveCount(0);
     await expect(valueOf('A')).toHaveValue('');
     await press(a, 'Go forward');
     await expect(doneSteps(a)).toHaveCount(1);
-    await expect(valueOf('A')).toHaveValue('initial value');
     await press(a, 'Go forward');
     await expect(doneSteps(a)).toHaveCount(2);
     await expect(valueOf('A')).toHaveValue('');
     await press(a, 'Go back');
     await expect(doneSteps(a)).toHaveCount(1);
-    await expect(valueOf('A')).toHaveValue('initial value');
 
     // B played to the end and stays there while A is paused.
     await expect(doneSteps(b)).toHaveCount(3);
     await expect(valueOf('B')).toHaveValue('final value');
     await expect(tabOf(page, 'B', 'Interactions')).toContainText('3');
-    expect(await readMark(iframeOf(page, 'B'))).toBe('B');
+    expect(await readMark(iframe.B)).toBe('B');
     await expect(doneSteps(panelsOf(page, 'C'))).toHaveCount(0);
 
     await press(a, 'Go to end');
     await expect(doneSteps(a)).toHaveCount(3);
-    await expect(valueOf('A')).toHaveValue('final value');
     await expect(doneSteps(b)).toHaveCount(3);
-    expect(await readMark(iframeOf(page, 'B'))).toBe('B');
+    expect(await readMark(iframe.B)).toBe('B');
     expect(await pageEvents(page)).toStrictEqual([]);
+  });
+
+  test('a step replayed from the Interactions panel of a frame types into that frame', async ({
+    page,
+  }) => {
+    const { frame } = await openDemo(page);
+    // The click on a step control leaves the focus of the page on that control.
+    test.skip(
+      !(await canFocusIntoFrame(page)),
+      'needs focus() in a frame to focus its element while the page holds the focus'
+    );
+    const a = panelsOf(page, 'A');
+    const value = frame.A.getByTestId('value');
+    await tabOf(page, 'A', 'Interactions').click();
+
+    await press(a, 'Go to start');
+    await expect(value).toHaveValue('');
+    await press(a, 'Go forward');
+    await expect(value).toHaveValue('initial value');
+    await press(a, 'Go forward');
+    await expect(value).toHaveValue('');
+    await press(a, 'Go back');
+    await expect(value).toHaveValue('initial value');
+    await press(a, 'Go to end');
+    await expect(value).toHaveValue('final value');
   });
 
   test('the Interactions panel of a frame opened after its play lists the whole play', async ({
@@ -256,14 +322,14 @@ test.describe('preview instances', () => {
   });
 
   test('the toolbar of a frame sets the globals of that frame only', async ({ page }) => {
-    await openDemo(page);
+    const { frame, iframe } = await openDemo(page);
     const themeOf = (name: FrameName) =>
       toolbarOf(page, name).locator('[aria-label^="Global theme"]');
-    const sidesOf = (name: FrameName) => frameOf(page, name).locator('[data-side="right"]');
-    const outlineOf = (name: FrameName) => frameOf(page, name).locator('#addon-outline');
+    const sidesOf = (name: FrameName) => frame[name].locator('[data-side="right"]');
+    const outlineOf = (name: FrameName) => frame[name].locator('#addon-outline');
     const outlineSwitch = (name: FrameName) =>
       toolbarOf(page, name).getByRole('switch', { name: 'Outline tool' });
-    await mark(iframeOf(page, 'C'), 'C');
+    await mark(iframe.C, 'C');
     await expect(themeOf('C')).toContainText('light');
     // The play story sets the theme itself, so its frames cannot choose one.
     await expect(themeOf('A')).toBeDisabled();
@@ -272,7 +338,7 @@ test.describe('preview instances', () => {
     await page.getByRole('listbox').getByRole('option', { name: 'side by side' }).click();
     await expect(sidesOf('C')).toHaveCount(1);
     await expect(themeOf('C')).toContainText('side by side');
-    expect(await readMark(iframeOf(page, 'C'))).toBe('C');
+    expect(await readMark(iframe.C)).toBe('C');
     await expect(sidesOf('A')).toHaveCount(0);
     await expect(sidesOf('B')).toHaveCount(0);
     await expect(themeOf('B')).toContainText('light');
@@ -311,18 +377,18 @@ test.describe('preview instances', () => {
   test('an action in a frame is logged in the Actions panel of that frame only', async ({
     page,
   }) => {
-    await openDemo(page);
+    const { frame } = await openDemo(page);
     const logOf = (name: FrameName, action: string) =>
       panelsOf(page, name).getByRole('treeitem', { name: new RegExp(`${action}:`) });
     for (const name of ['A', 'B', 'C'] as const) {
       await tabOf(page, name, 'Actions').click();
     }
 
-    await frameOf(page, 'C').getByRole('button').click();
+    await frame.C.getByRole('button').click();
     await expect(logOf('C', 'onClick')).toHaveCount(1);
     await expect(tabOf(page, 'C', 'Actions')).toHaveText(/Actions\s*1/);
 
-    await frameOf(page, 'A').getByRole('button', { name: 'Submit' }).click();
+    await frame.A.getByRole('button', { name: 'Submit' }).click();
     await expect(logOf('A', 'onSuccess')).toHaveCount(1);
     await expect(tabOf(page, 'A', 'Actions')).toHaveText(/Actions\s*1/);
 
@@ -341,14 +407,16 @@ test.describe('preview instances', () => {
   test('open in canvas gives the canvas the document of the frame, with its args', async ({
     page,
   }) => {
-    await openDemo(page);
+    const { frame, iframe } = await openDemo(page);
     const label = panelsOf(page, 'C').locator('#control-label');
     await expect(label).toHaveValue('Button', { timeout: PREVIEW_STORY_TIMEOUT });
     await label.fill('Edited in C');
-    await expect(frameOf(page, 'C').getByRole('button')).toHaveText('Edited in C');
+    await expect(frame.C.getByRole('button')).toHaveText('Edited in C');
     // The canvas takes the frame itself only once the render of the edit ended.
-    await expect.poll(() => renderPhase(iframeOf(page, 'C'))).toBe('finished');
-    await mark(iframeOf(page, 'C'), 'C');
+    await expect.poll(() => renderPhase(iframe.C)).toBe('finished');
+    await mark(iframe.C, 'C');
+    const takesDocument = await canMoveFrames(page);
+    const expectedMark = await markInCanvas(page, 'C');
 
     const boots: string[] = [];
     page.on('request', (request) => {
@@ -356,13 +424,14 @@ test.describe('preview instances', () => {
         boots.push(request.url());
       }
     });
-    await page.getByTestId('frame-story-C').getByRole('button', { name: 'Open in canvas' }).click();
+    await storyOf(page, 'C').getByRole('button', { name: 'Open in canvas' }).click();
 
     await expect(page).toHaveURL(new RegExp(`path=/story/${BUTTON_STORY_ID}`));
     await waitForPreviewReady(page);
     await expect(page.frameLocator(CANVAS).getByRole('button')).toHaveText('Edited in C');
-    expect(await readMark(page.locator(CANVAS))).toBe('C');
-    expect(boots).toStrictEqual([]);
+    expect(await readMark(page.locator(CANVAS))).toBe(expectedMark);
+    expect(boots.length === 0).toBe(takesDocument);
+    const bootsBefore = boots.length;
     expect(page.url()).toMatch(EDITED_ARGS_PARAM);
 
     // The panels of the page show what the frame had, and act on the canvas from here on.
@@ -370,8 +439,8 @@ test.describe('preview instances', () => {
     await expect(pageLabel).toHaveValue('Edited in C', { timeout: PREVIEW_STORY_TIMEOUT });
     await pageLabel.fill('Edited on the page');
     await expect(page.frameLocator(CANVAS).getByRole('button')).toHaveText('Edited on the page');
-    expect(await readMark(page.locator(CANVAS))).toBe('C');
-    expect(boots).toStrictEqual([]);
+    expect(await readMark(page.locator(CANVAS))).toBe(expectedMark);
+    expect(boots).toHaveLength(bootsBefore);
   });
 
   test('open in canvas right after an edit, while the frame still renders it, keeps the edit', async ({
@@ -381,7 +450,7 @@ test.describe('preview instances', () => {
     const label = panelsOf(page, 'C').locator('#control-label');
     await expect(label).toHaveValue('Button', { timeout: PREVIEW_STORY_TIMEOUT });
     await label.fill('Edited in C');
-    await page.getByTestId('frame-story-C').getByRole('button', { name: 'Open in canvas' }).click();
+    await storyOf(page, 'C').getByRole('button', { name: 'Open in canvas' }).click();
 
     await expect(page).toHaveURL(new RegExp(`path=/story/${BUTTON_STORY_ID}`));
     await waitForPreviewReady(page);
@@ -397,14 +466,15 @@ test.describe('preview instances', () => {
   test('open in canvas from a frame that played shows its steps in the Interactions panel of the page', async ({
     page,
   }) => {
-    await openDemo(page);
-    await mark(iframeOf(page, 'A'), 'A');
-    await page.getByTestId('frame-story-A').getByRole('button', { name: 'Open in canvas' }).click();
+    const { iframe } = await openDemo(page);
+    await mark(iframe.A, 'A');
+    const expectedMark = await markInCanvas(page, 'A');
+    await storyOf(page, 'A').getByRole('button', { name: 'Open in canvas' }).click();
 
     await expect(page).toHaveURL(new RegExp(`path=/story/${STEPS_STORY_ID}`));
     await waitForPreviewReady(page);
     await expect(page.frameLocator(CANVAS).getByTestId('value')).toHaveValue('final value');
-    expect(await readMark(page.locator(CANVAS))).toBe('A');
+    expect(await readMark(page.locator(CANVAS))).toBe(expectedMark);
 
     const panel = page.locator('#storybook-panel-root');
     await panel.getByRole('tab', { name: /^Interactions/ }).click();
@@ -412,7 +482,7 @@ test.describe('preview instances', () => {
     await press(panel, 'Rerun');
     await expect(page.frameLocator(CANVAS).getByTestId('value')).toHaveValue('final value');
     await expect(doneSteps(panel)).toHaveCount(3);
-    expect(await readMark(page.locator(CANVAS))).toBe('A');
+    expect(await readMark(page.locator(CANVAS))).toBe(expectedMark);
   });
 
   test('a story on the canvas has its Controls, toolbar and Interactions', async ({ page }) => {

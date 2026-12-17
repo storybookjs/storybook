@@ -64,7 +64,6 @@ export type UsePreviewThumbnailOptions = {
 
 export type UsePreviewThumbnailResult = {
   cellRef: RefObject<HTMLDivElement>;
-  /** The element the thumbnail's frame shows in, once the surface's pool leases it one. */
   slotRef: RefCallback<HTMLDivElement>;
   /** True until iframe.resize arrives and the measured scale has painted. */
   isPreviewLoading: boolean;
@@ -72,11 +71,7 @@ export type UsePreviewThumbnailResult = {
   forceStartCurrent: () => void;
 };
 
-/**
- * Shows the frozen preview of a story in a frame of the enclosing static `PreviewFrameSurface`. The
- * frame is a muted one: the manager does not listen to it. A frame released with its document
- * loaded stays warm, and comes back as it is when the same preview is asked for again.
- */
+// Shows a frozen preview in a muted frame of the enclosing static `PreviewFrameSurface`.
 export const usePreviewThumbnail = ({
   storyId,
   title,
@@ -175,8 +170,7 @@ export const usePreviewThumbnail = ({
     });
   }, []);
 
-  // Ask for a frame per (visible cell × preview href). The pool caps how many frames exist, and
-  // its scheduler how many documents load at once; a slot frees on load or on its deadline.
+  // One frame per visible cell and preview href.
   useEffect(() => {
     const holder = cellRef.current;
     if (!isInView || !surface || !holder || !slot) {

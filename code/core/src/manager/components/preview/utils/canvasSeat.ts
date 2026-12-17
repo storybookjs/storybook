@@ -23,32 +23,23 @@ import {
 import { canMoveFrames } from '../../story/frameHost.ts';
 import { REGISTER_CANVAS_FRAMES } from './canvasFrames.ts';
 
-/**
- * Set to `false` and the main preview never takes the frame of a `<Story>`. With `true` a `<Story>`
- * that is opened in the canvas gives its frame, and the canvas shows that very document.
- */
+// With `true` a `<Story>` opened in the canvas gives the canvas its frame and document.
 export const CANVAS_TAKES_WARM_FRAMES: boolean = true;
 
-/**
- * With `false` the iframe of the main preview is removed with it, on a page without a canvas. Set
- * to `true` and an idle one is kept aside, and the canvas takes it back when it returns to the same
- * entry. A kept document stays alive while it is hidden.
- */
+// With `true` an idle canvas frame is kept, alive and hidden, while a page without a canvas shows.
 export const CANVAS_KEEPS_ITS_FRAME: boolean = false;
 
-/** How many frames wait for the canvas at most. The one that waits longest goes first. */
+// The frame that waited longest goes first.
 export const MAX_SPARE_CANVAS_FRAMES = 2;
 
 export interface CanvasSelection {
   storyId?: StoryId;
   viewMode?: string;
-  /** The composed Storybook of the selected story, when it is not one of this Storybook. */
   refId?: string;
 }
 
 type SeatApi = Pick<API, 'emit' | 'getChannel' | 'getUserGlobals' | 'getData'>;
 
-/** What `FramesRenderer` tells the iframe of the main preview about the canvas it mounts in. */
 export interface CanvasSeatMount {
   api: SeatApi;
   selection: CanvasSelection;
@@ -59,27 +50,23 @@ export const CanvasSeatContext = createContext<CanvasSeatMount | undefined>(unde
 export type SpareOrigin = 'canvas' | 'story';
 
 export interface SpareFrameOffer {
-  /** The id the frame is registered under as a preview instance. */
   id: string;
   element: HTMLIFrameElement;
   facts: FrameFactsTracker;
 }
 
 export interface CanvasSeatOptions extends CanvasSeatMount {
-  /** Whether the main preview is the one on screen, and not a composed Storybook. */
+  // False while a composed Storybook is on screen.
   active: boolean;
-  /** The URL the iframe React made boots with, if no frame takes its place. */
   src: string;
-  /** Whether the frame of the canvas waits for the next canvas when this one unmounts. */
   keep: boolean;
-  /** Called when another iframe becomes the main preview. */
   onElement: (element: HTMLIFrameElement) => void;
 }
 
 export interface CanvasSeatHandle {
-  /** Call once effects ran: tells the manager what a frame that was taken shows. */
+  // Call once effects ran.
   afterMount: () => void;
-  /** The canvas unmounts. Call before React removes its elements. */
+  // Call before React removes the canvas's elements.
   unmount: () => void;
 }
 
@@ -100,16 +87,14 @@ interface Seat {
   facts: FrameFactsTracker;
   options: CanvasSeatOptions;
   className: string;
-  /** Set while the frame is the canvas in the page but its events are not passed on yet. */
+  // Set while the frame is the canvas but its events are not passed on yet.
   heldAs?: string;
-  /** What the manager hears once the frame's events are passed on. */
   replay?: ReplayMode;
   resets: StoryId[];
   stop: () => void;
   timer?: ReturnType<typeof setTimeout>;
 }
 
-/** The realm's one canvas seat. Its state is closed over, so only these functions reach it. */
 interface CanvasSeatStore {
   hasSpare: (mount: CanvasSeatMount) => boolean;
   mount: (element: HTMLIFrameElement, options: CanvasSeatOptions) => CanvasSeatHandle;
@@ -174,7 +159,6 @@ function createStore(): CanvasSeatStore {
   let spares: SpareFrame[] = [];
   let seat: Seat | undefined;
   let parking: HTMLElement | undefined;
-  // Whether the manager heard a document of this Storybook announce its globals and their types.
   let announced = false;
 
   const getParking = (element: HTMLIFrameElement): HTMLElement => {
@@ -286,7 +270,6 @@ function createStore(): CanvasSeatStore {
     return true;
   };
 
-  // Puts a spare frame where `reference` is and makes it the main preview of the page.
   const show = (
     spare: SpareFrame,
     reference: HTMLIFrameElement,
@@ -311,7 +294,6 @@ function createStore(): CanvasSeatStore {
     return true;
   };
 
-  // From here on the frame's events reach the global channel.
   const feed = (current: Seat) => {
     current.stop();
     current.heldAs = undefined;
@@ -322,7 +304,7 @@ function createStore(): CanvasSeatStore {
     });
   };
 
-  // The spare becomes the seat's frame. Its events are kept, not passed on, until `release`.
+  // The spare's events are kept, not passed on, until `release`.
   const hold = (current: Seat, spare: SpareFrame) => {
     spares = spares.filter((other) => other !== spare);
     spare.stop();
@@ -369,7 +351,6 @@ function createStore(): CanvasSeatStore {
 
   const getUsable = () => spares.filter((spare) => canWait(spare.element, spare.facts)).reverse();
 
-  // The canvas takes a frame only if it shows the selection: the manager is told what it shows.
   const pickForMount = ({ api, selection }: CanvasSeatMount): SpareFrame | undefined =>
     selection.storyId && !selection.refId && canReplay(api)
       ? getUsable().find((spare) => showsSelection(spare.facts, selection))
@@ -536,15 +517,11 @@ function getStore(): CanvasSeatStore {
   return storeGlobal[STORE_SYMBOL];
 }
 
-/** Whether the canvas, mounting with `mount`, takes a frame that waits for it. */
 export function hasSpareCanvasFrame(mount: CanvasSeatMount): boolean {
   return getStore().hasSpare(mount);
 }
 
-/**
- * Makes `element`, the iframe React rendered for the main preview, the canvas, or puts a frame
- * that waited for the canvas in its place.
- */
+// Makes `element` the canvas, or puts a frame that waited for the canvas in its place.
 export function mountCanvasSeat(
   element: HTMLIFrameElement,
   options: Omit<CanvasSeatOptions, 'keep'> & { keep?: boolean }
@@ -552,32 +529,24 @@ export function mountCanvasSeat(
   return getStore().mount(element, { keep: CANVAS_KEEPS_ITS_FRAME, ...options });
 }
 
-/**
- * The canvas is about to select `selection`. If a frame that waits for the canvas shows exactly
- * that, with the manager's globals and args, it becomes the main preview. The frame that was is
- * removed, or waits in its place if the canvas keeps its frame and it rests. Returns whether that
- * happened: then nothing has to be sent.
- */
+// True when a waiting frame that shows `selection` became the canvas: nothing has to be sent.
 export function reseatCanvas(selection: CanvasSelection): boolean {
   return CANVAS_TAKES_WARM_FRAMES && getStore().reseat(selection);
 }
 
-/** Whether a `<Story>` can give its frame to the canvas. */
 export function canCanvasTakeFrames(): boolean {
   return REGISTER_CANVAS_FRAMES && CANVAS_TAKES_WARM_FRAMES && canMoveFrames();
 }
 
-/** Hands a live frame of this Storybook to the canvas. Returns whether the canvas keeps it. */
+// Returns whether the canvas keeps the frame.
 export function offerFrameToCanvas(offer: SpareFrameOffer): boolean {
   return canCanvasTakeFrames() && getStore().offer(offer);
 }
 
-/** The frames that wait for the canvas. */
 export function listSpareCanvasFrames(): SpareFrameInfo[] {
   return getStore().list();
 }
 
-/** Removes every frame that waits for the canvas. */
 export function clearSpareCanvasFrames(): void {
   getStore().clear();
 }

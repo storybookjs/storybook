@@ -85,10 +85,7 @@ interface DocgenGateChannel {
   last?: (type: string) => { id?: StoryId; storyId?: StoryId }[] | undefined;
 }
 
-/**
- * Follows which story each preview frame has brought to the docgen gate, panel or no panel. With
- * `oneFrame`, the channel is that of a single frame, whichever Storybook it shows.
- */
+// With `oneFrame`, the channel is that of a single frame, whichever Storybook it shows.
 export function trackDocgenGate(
   channel: DocgenGateChannel,
   { oneFrame = false }: { oneFrame?: boolean } = {}
@@ -133,8 +130,7 @@ export function trackDocgenGate(
 
 const frameGates = new WeakMap<DocgenGateChannel, DocgenGate>();
 
-// The gate of the page follows the channel of the page: a panel that is bound to one preview frame
-// hears that frame only.
+// A panel bound to one preview frame follows that frame's gate, not the page's.
 function useDocgenGate(pageGate: DocgenGate | undefined): DocgenGate | undefined {
   const channel = useStorybookApi().getChannel?.();
   if (!channel || channel === addons.getChannel()) {
@@ -281,8 +277,7 @@ function useStoryDocgenGateReady(
   // story switch this is immediately false for the new id, so we never render one frame with a stale
   // `ready=true` that would mount the query before the new story emits its gate event.
   const [readyStoryId, setReadyStoryId] = useState<StoryId | null>(null);
-  // The frame can have reached the gate without this panel: before the entry of a composed story
-  // was there, or before the selection came back to a frame that still shows the story.
+  // The frame can reach the gate before this panel mounts, e.g. before a composed entry loads.
   const reachedWithoutPanel = useSyncExternalStore(docgenGate.subscribe, () =>
     docgenGate.isReached(storyId, refId)
   );

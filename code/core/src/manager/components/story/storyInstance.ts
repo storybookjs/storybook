@@ -41,13 +41,13 @@ import { PLAY_TURN_REQUESTED, UNSELECT_STORY } from '../../../shared/constants/p
 
 export type StoryInstanceStatus = 'booting' | 'prepared' | 'rendered' | 'error';
 
-/** How long one step of a convergence waits for the preview to answer before it moves on. */
+// One convergence step waits this long for an answer, then moves on.
 export const CONVERGE_STEP_TIMEOUT_MS = 2000;
-/** How long a re-used frame stays hidden at most. */
+// How long a re-used frame stays hidden at most.
 export const CONVERGE_TIMEOUT_MS = 5000;
-/** How long a loaded document may take to send its first event before the instance reports an error. */
+// A loaded document that sends no event by then is reported as an error.
 export const BOOT_ANSWER_TIMEOUT_MS = 10_000;
-/** How long after `completed` a preview may take to start its `afterEach` phase. */
+// How long after `completed` a preview may take to start `afterEach`.
 export const COMPLETED_GRACE_MS = 100;
 const MAX_CONVERGE_RESTARTS = 2;
 const NO_ANSWER_ERROR = 'The preview did not answer';
@@ -71,11 +71,8 @@ interface Convergence {
   step: ConvergenceStep;
   restarts: number;
   sawRenderStart: boolean;
-  /** The preview acknowledged the selection of the story. */
   sawSelection: boolean;
-  /** Steps the preview left without an answer so far. */
   unanswered: Set<ConvergenceStep>;
-  /** What follows once no render of the frame is pending. */
   onQuiet?: () => void;
   quietTimer?: ReturnType<typeof setTimeout>;
   stepTimer?: ReturnType<typeof setTimeout>;
@@ -84,13 +81,9 @@ interface Convergence {
 
 export interface StoryInstanceState {
   status: StoryInstanceStatus;
-  /** The render phase the preview last reported. */
   phase?: string;
-  /** The args the preview last reported. */
   args?: Args;
-  /** The user globals the preview last reported. */
   globals?: Globals;
-  /** What the preview last reported of the story it prepared, and of its document's globals. */
   initialArgs?: Args;
   argTypes?: ArgTypes;
   parameters?: Parameters;
@@ -100,54 +93,42 @@ export interface StoryInstanceState {
 }
 
 export interface StoryInstance {
-  /** The id of the frame this instance talks to. */
   id: string;
-  /** Hears the events of the frame after the instance took them in, and sends to that frame only. */
+  // Hears the frame's events after the instance took them in, and sends to that frame only.
   channel: Channel;
   getState: () => StoryInstanceState;
   subscribe: (listener: () => void) => () => void;
-  /** The args this instance should have. Sent to its preview once the story is prepared. */
+  // Sent to the preview once the story is prepared.
   setArgs: (args: Args) => void;
-  /** Changes some args and keeps the others. Stands until `setArgs` changes the same arg. */
+  // A patch stands until `setArgs` changes the same arg.
   updateArgs: (patch: Args) => void;
-  /** Takes the named args, or all of them, back to the initial args of the story. */
   resetArgs: (argNames?: string[]) => void;
-  /** Shows another story in the same document. */
   setStory: (storyId: StoryId) => void;
   getStoryId: () => StoryId;
-  /** The args the preview last reported, with the ones it was sent and did not report yet. */
+  // Includes args that were sent and not reported back yet.
   getArgs: () => Args;
-  /** The initial args of the story, as the preview last reported them. */
   getInitialArgs: () => Args | undefined;
-  /**
-   * The user globals this instance should have. A key that is no longer among them goes back to its
-   * initial value. `undefined` leaves the preview's globals alone.
-   */
+  // A key left out goes back to its initial value; `undefined` leaves the preview's globals alone.
   setGlobals: (globals: Globals | undefined) => void;
-  /** Changes some user globals and keeps the others. Stands until `setGlobals` changes the same one. */
+  // A patch stands until `setGlobals` changes the same global.
   updateGlobals: (patch: Globals) => void;
-  /** False while a re-used frame is being brought to this instance's story, args and globals. */
+  // False while a re-used frame is brought to this instance's story, args and globals.
   isRevealed: () => boolean;
-  /** True when the story's last render ended, so the frame can show another story. */
   isIdle: () => boolean;
-  /** True while a story in the frame runs its play function, or waits for its turn to. */
+  // Also true while a play waits for its turn.
   isPlaying: () => boolean;
-  /** The frame's document loaded: a preview that then stays silent is reported as an error. */
+  // A preview that stays silent after this is reported as an error.
   frameLoaded: () => void;
-  /** Tells an idle preview to unmount its story. Returns whether it was told. */
+  // Only an idle preview is told; returns whether it was.
   unselect: () => boolean;
-  /**
-   * True when the last convergence ended with a step the preview never answered, or without the
-   * preview acknowledging the story. A story that is missing or slow to load does not count.
-   */
+  // A story that is missing or slow to load does not count as a failure.
   didConvergeFail: () => boolean;
-  /** Starts listening to the registered frame. Returns the disconnect function. */
   connect: () => () => void;
 }
 
 const INITIAL_STATE: StoryInstanceState = { status: 'booting' };
 
-/** What a holder leaves with a pooled frame it releases, and takes up again if it gets it back. */
+// What a holder leaves with a pooled frame it releases, and takes up again if it gets it back.
 export interface StorySession {
   instance: StoryInstance;
   disconnect: () => void;
@@ -186,12 +167,7 @@ export function createStoryInstance({
 }: {
   instanceId: string;
   storyId: StoryId;
-  /**
-   * The frame is warm: `shows` is the story it rendered for its previous holder, `globals` and
-   * `initialGlobals` are what its document last reported, when that is known. `getPrepared` gives
-   * what the document said when it prepared a story, and `globalTypes` what it announced: it says
-   * neither again.
-   */
+  // A warm frame: its document will not prepare a story or announce its globals again.
   adopt?: {
     shows: StoryId | undefined;
     globals?: Globals;
@@ -199,16 +175,13 @@ export function createStoryInstance({
     globalTypes?: GlobalTypes;
     getPrepared?: (storyId: StoryId) => unknown;
   };
-  /** Called with what the preview reports about a key pressed in a revealed frame. */
   onKeydown?: (payload: unknown) => void;
 }): StoryInstance {
   const listeners = new Set<() => void>();
   const everWanted = new Set<string>();
   const everWantedGlobals = new Set<string>();
   let initialGlobals: Globals | undefined = adopt?.initialGlobals;
-  // The user globals of the document, as it last reported them.
   let documentGlobals: Globals | undefined = adopt?.globals;
-  // The wanted globals as last sent to the current document.
   let syncedGlobals: Globals | undefined;
   let storyId = initialStoryId;
   let state: StoryInstanceState = {
@@ -218,7 +191,7 @@ export function createStoryInstance({
   };
   let wantedArgs: Args = {};
   let wantedGlobals: Globals | undefined;
-  // What `setArgs` and `setGlobals` asked for; the wanted values add the patches of the updates.
+  // The wanted values add the update patches to these.
   let ownerArgs: Args = {};
   let ownerGlobals: Globals | undefined;
   let patchedArgs: Args = {};
@@ -228,22 +201,17 @@ export function createStoryInstance({
   let isForeignDocument = !!adopt;
   let shows = adopt?.shows;
   let revealed = !adopt;
-  // The last render phase of any story in the frame.
   let framePhase: string | undefined;
-  // Renders of the frame that started and did not end yet.
   let openRenders = 0;
   let isErrorCounted = false;
   let wantsToPlay = false;
   let convergence: Convergence | undefined;
-  // The wanted args as last sent to the current document.
   let syncedArgs: Args | undefined;
-  // Args were sent that the preview did not report back yet.
   let hasUnreportedArgs = false;
   // Restored when a re-selected story turns out to be unchanged.
   let stateBeforePreparing: StoryInstanceState | undefined;
   let isPrepared = false;
   let reportedInitialArgs: Args | undefined;
-  // The current document sent an event.
   let hasAnswered = false;
   let bootTimer: ReturnType<typeof setTimeout> | undefined;
   // A preview from before the `afterEach` and `finished` phases ends a render on `completed`.
@@ -354,8 +322,7 @@ export function createStoryInstance({
     }
   };
 
-  // The first globals for a document are measured against what it reported, later ones against
-  // what was sent: a preview does not report a global it does not know.
+  // A preview does not report a global it does not know, so later sends compare to what was sent.
   const sendGlobals = () => {
     const reference = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
     if (!wantedGlobals || !reference || convergence) {
@@ -424,7 +391,7 @@ export function createStoryInstance({
   const answered = (...steps: ConvergenceStep[]) =>
     steps.forEach((step) => convergence?.unanswered.delete(step));
 
-  // Runs `next` once no render of the frame is pending, or when that takes too long.
+  // Also runs `next` when waiting takes too long.
   const whenQuiet = (next: () => void) => {
     if (!convergence) {
       return;
@@ -464,8 +431,7 @@ export function createStoryInstance({
     parameters: isRecord(payload.parameters) ? payload.parameters : undefined,
   });
 
-  // A warm frame that has the story already does not prepare it for its new holder: the listeners
-  // of the channel hear what it said when it did.
+  // A warm frame does not prepare its story again, so listeners hear what it said when it did.
   const showPrepared = (patch: Partial<StoryInstanceState> = {}) => {
     const payload = adopt?.getPrepared?.(storyId);
     const recalled = isRecord(payload) && payload.id === storyId ? payload : undefined;
@@ -556,8 +522,7 @@ export function createStoryInstance({
     );
   };
 
-  // A preview renders its story again for every globals update, so it is sent to a resting frame,
-  // and not at all when it would change nothing.
+  // Every globals update re-renders the story: send to a resting frame, and only on a change.
   const convergeGlobals = () => {
     if (!wantedGlobals || hasWantedGlobals(wantedGlobals)) {
       resetArgs();
@@ -567,7 +532,7 @@ export function createStoryInstance({
     waitFor('globals', resetArgs);
   };
 
-  // Brings a warm frame to this instance's globals, args and story, in that order, then reveals it.
+  // Globals, then args, then the story; then the frame is revealed.
   const converge = (restarts = 0) => {
     stopConvergence();
     convergence = {

@@ -11,7 +11,6 @@ export interface StorySrcOptions {
   refId?: string;
 }
 
-/** The preview URL the frame of one story instance boots with. */
 export function getStorySrc(
   api: Pick<API, 'getStoryHrefs'>,
   id: StoryId,

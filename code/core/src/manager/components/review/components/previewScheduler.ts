@@ -76,10 +76,7 @@ export function enqueuePreview(start: () => void): PreviewHandle {
   return handle;
 }
 
-/**
- * Moves a still-queued preview ahead of the queued ones that were not moved ahead themselves, so
- * those keep the order they came in. The cap stays in force.
- */
+// Moves a queued preview ahead of the ones not moved ahead themselves; the cap stays in force.
 export function prioritizePreview(handle: PreviewHandle): void {
   const task = tasksByHandle.get(handle);
   if (task?.state === 'queued' && !task.isAhead) {

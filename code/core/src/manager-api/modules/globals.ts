@@ -56,16 +56,14 @@ export interface SubAPI {
   updateGlobals: (newGlobals: Globals) => void;
 }
 
-/** What the manager knows of the globals in the frame of one composed Storybook. */
 interface RefFrameGlobals {
   declared: Set<string>;
-  /** The values the document started with, which it goes back to when the host has no choice. */
+  // What the document goes back to when the host has no choice.
   initial: Globals;
   known: Globals;
   storyGlobals: Globals;
-  /** The values sent for each global, oldest first, that the frame did not report back yet. */
+  // Sent values not reported back yet, oldest first.
   pending: Map<string, unknown[]>;
-  /** The globals this document got from the host. */
   pushed: Set<string>;
   warnedAboutOwnGlobals: boolean;
 }
@@ -76,7 +74,6 @@ interface GlobalsReport {
   userGlobals: Globals;
 }
 
-/** The names of the globals a serialized `globals` URL param sets. */
 const getParamKeys = (param: unknown) =>
   typeof param === 'string'
     ? param
@@ -161,7 +158,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
     }
   };
 
-  // The globals the user chose on the host: the ones that differ from what the host started with.
+  // The ones that differ from what the host started with.
   const getChosenGlobals = (): Globals => {
     const { userGlobals = {}, customQueryParams } = store.getState() as SubState & {
       customQueryParams?: Record<string, unknown>;
@@ -194,8 +191,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
     }
   };
 
-  // The frame of the composed Storybook on screen takes what the user chose on the host, and
-  // keeps its own values for everything else.
+  // The shown ref frame takes the host user's choices and keeps its own values for the rest.
   const syncShownRefFrame = () => {
     showGlobalsOfShownFrame();
     const { refId } = store.getState();

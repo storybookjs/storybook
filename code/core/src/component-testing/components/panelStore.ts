@@ -166,7 +166,6 @@ export const getInteractions = ({
   return interactions;
 };
 
-/** Drops the cached collapse toggles of the calls that are no longer in the log. */
 export const pruneToggles = (toggles: Map<Call['id'], () => void>, log: LogItem[]) => {
   const live = new Set(log.map((item) => item.callId));
   toggles.forEach((_, id) => {

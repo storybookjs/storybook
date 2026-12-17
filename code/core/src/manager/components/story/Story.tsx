@@ -41,45 +41,31 @@ import { usePreviewFrame } from './usePreviewFrame.ts';
 
 export type { StoryMode };
 
-/** Set to `false` to give every live `<Story>` its own iframe, also inside a surface. */
+// Set to `false` to give every live `<Story>` its own iframe, also inside a surface.
 export const STORY_USES_FRAME_POOL: boolean = true;
 
 export interface StoryProps {
-  /** The id of a story of this Storybook, or of the composed Storybook named by `refId`. */
   id: StoryId;
-  /** Args of this instance only. A live instance takes a change without reloading. */
+  // A live instance takes a change without reloading.
   args?: Args;
-  /**
-   * User globals of this instance only. A live instance takes a change without reloading. Without
-   * them an instance has the toolbar's as they were when it got its frame, and does not follow it.
-   */
+  // Without them an instance keeps the toolbar's from when it got its frame.
   globals?: Globals;
-  /** The composed Storybook the story belongs to. */
   refId?: string;
-  /** `live` renders an interactive preview, `static` a frozen one that reports nothing. */
+  // `static` renders a frozen preview that reports nothing.
   mode?: StoryMode;
   height?: number;
   title?: string;
-  /** Called with what a live instance reports about itself. */
   onStateChange?: (state: StoryInstanceState) => void;
-  /** Shows a control that opens the story in the canvas, as this instance shows it. */
   experimental_openInCanvas?: boolean | OpenInCanvasOptions;
 }
 
 export interface OpenInCanvasOptions {
-  /**
-   * `false` leaves the toolbar's globals as they are. Otherwise the canvas, and with it the
-   * toolbar, takes the user globals of the instance. A composed Storybook never does.
-   */
+  // `false` leaves the toolbar's globals alone; a composed Storybook always does.
   globals?: boolean;
 }
 
 export interface StoryHandle {
-  /**
-   * Navigates the manager to the story, with the args and user globals the instance has now. A
-   * pooled instance of this Storybook gives the canvas its frame, so the canvas shows the very
-   * document the instance showed.
-   */
+  // A pooled instance of this Storybook gives the canvas its frame and document.
   experimental_openInCanvas: (options?: OpenInCanvasOptions) => void;
 }
 
@@ -352,8 +338,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
     };
   }, [pool]);
 
-  // A story out of the acquire range gives way to one that waits for a frame, and a story that is
-  // off screen to one that waits on screen.
+  // A story out of the acquire range gives way to any waiting one; off screen, to one on screen.
   useEffect(() => {
     if (!isNear) {
       return undefined;
@@ -446,7 +431,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
           detach?.();
           unsubscribe();
           surface.bind(lease.frame.id, null, 'shown');
-          // The instance stays connected until the pool gives the frame to someone else or drops it.
+          // Stays connected until the pool gives the frame to someone else or drops it.
           lease.release({
             idle: instance.isIdle(),
             storyId: instance.getStoryId(),

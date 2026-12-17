@@ -8,14 +8,10 @@ import {
 
 export interface PreviewFrame {
   instanceId: string;
-  /** Pass as the iframe's `ref`. Registers the element while it is mounted. */
   frameRef: RefCallback<HTMLIFrameElement>;
 }
 
-/**
- * Registers one preview iframe with the channel's frame registry under its own instance id. `id`
- * names a frame whose id was made elsewhere, such as a pooled one.
- */
+// Pass `id` for a frame whose id was made elsewhere, such as a pooled one.
 export function usePreviewFrame(mode: PreviewFrameMode, id?: string, refId?: string): PreviewFrame {
   const [instanceId] = useState(() => id ?? createPreviewFrameId());
   const unregisterRef = useRef<() => void>();

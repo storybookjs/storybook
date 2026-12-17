@@ -1,15 +1,7 @@
-/**
- * A stand-in for a preview document, for stories of the frame pool: it answers the channel events a
- * manager sends to a frame the way a preview does, and renders what it holds as data attributes.
- * `hold=<ms>` in its URL keeps every render in its rendering phase that long; `legacy=1` makes it
- * report globals as previews did before they told the user's apart, drop globals it lacks, keep its
- * story when told to unselect it, and play without asking for a turn. `play=<ms>` gives every story
- * a play function that takes that long. `deaf=<event>` makes it ignore that event. `steps=<n>` gives
- * every story a play function of that many instrumented calls, which the debugger events `start`,
- * `next` and `end` step through without loading the document again. `only=<story>` leaves every
- * other story without a play function. A click on its root is logged as an action, and its `theme`
- * global has a toolbar menu.
- */
+// A stand-in preview document. URL options: `hold=<ms>` keeps renders in their rendering phase,
+// `legacy=1` acts as an older preview (no user globals, unselect or play turns), `play=<ms>` adds
+// a play function, `deaf=<event>` ignores that event, `steps=<n>` adds a play of n steppable
+// calls, and `only=<story>` keeps play functions to that story.
 const SCRIPT = `(() => {
   const KEY = 'storybook-channel';
   const INITIAL_ARGS = { children: 'Button', size: 'medium' };
@@ -296,7 +288,7 @@ const SCRIPT = `(() => {
 
 let url: string | undefined;
 
-/** The URL of the stand-in document. Story, args and globals go in the hash, as in a query. */
+// Story, args and globals go in the hash, as in a query.
 export function getMockPreviewUrl(): string {
   url ??= URL.createObjectURL(
     new Blob(
@@ -308,20 +300,18 @@ export function getMockPreviewUrl(): string {
 }
 
 export interface MockPreviewRender {
-  /** Empty once the document was told to unselect its story. */
+  // Empty once the document was told to unselect its story.
   story?: string;
-  /** When the play function of the story started and ended, in ms since the epoch. */
+  // Epoch ms.
   playStarted?: number;
   playEnded?: number;
   args?: Record<string, unknown>;
   globals?: Record<string, unknown>;
   mounts?: number;
   renders?: number;
-  /** What the manager last said about being inert, if it said anything. */
   inert?: boolean;
 }
 
-/** What the stand-in document in `frame` last rendered. */
 export function readMockPreview(frame: HTMLIFrameElement): MockPreviewRender {
   const { story, args, globals, mounts, renders, inert, playStarted, playEnded } =
     frame.contentDocument?.getElementById('storybook-root')?.dataset ?? {};

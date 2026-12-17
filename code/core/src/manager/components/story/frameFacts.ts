@@ -23,7 +23,7 @@ import { isEqual } from 'es-toolkit/predicate';
 
 import { SNIPPET_RENDERED } from '../../../docs-tools/shared.ts';
 
-/** How many events of a story are kept for a replay. A story that sent more cannot be replayed. */
+// A story that sent more events than this cannot be replayed.
 export const FACTS_LOG_LIMIT = 2000;
 
 export interface FrameSelection {
@@ -31,61 +31,42 @@ export interface FrameSelection {
   viewMode: string;
 }
 
-/** What the document in a preview frame told about itself. */
 export interface FrameFacts {
-  /** The frame sent an event. */
   connected: boolean;
-  /** How many times a preview announced itself in the frame: each new document does. */
+  // Each new document announces itself once.
   documents: number;
-  /** The selection the document acknowledged last. */
   shows?: FrameSelection;
-  /** The last render phase of the shown story. */
   phase?: string;
-  /** The args of the shown story. */
   args?: Args;
-  /** The initial args of the shown story. */
   initialArgs?: Args;
   userGlobals?: Globals;
-  /** The globals the document started with, once it reported them. */
   initialGlobals?: Globals;
-  /** The shown story sent more events than a replay keeps. */
   overflowed: boolean;
 }
 
 export type ReplayMode = 'boot' | 'navigate';
 
 export interface ReplayOptions {
-  /** Starts with the announcement a new document makes: its globals and their types. */
+  // Starts with the announcement of a new document: its globals and their types.
   announce?: boolean;
 }
 
 export interface FrameFactsOptions {
-  /**
-   * The document the frame holds now, when it can be read. With it a preview that announces itself
-   * again in the same document is told apart from a new document.
-   */
+  // Tells a preview that announces itself again apart from a new document.
   getDocument?: () => unknown;
 }
 
 export interface FrameFactsTracker {
-  /** Takes one event the frame sent. */
   record: (event: ChannelEvent) => void;
   get: () => FrameFacts;
-  /** False once the frame holds another document than the one that announced itself. */
   isCurrentDocument: () => boolean;
-  /** The shown entry rendered to its end. */
   isIdle: () => boolean;
-  /** Stories other than the shown one whose args differ from their initial ones in this document. */
+  // Stories other than the shown one whose args differ from their initial ones.
   getEditedStories: () => StoryId[];
-  /** What the document said of a story when it last prepared it. */
   getPrepared: (storyId: StoryId) => unknown;
-  /** The announcement a new document makes, with the globals the document has now. */
+  // With the globals the document has now.
   getAnnouncement: () => ChannelEvent | undefined;
-  /**
-   * The events that tell a listener what the frame shows, as the document itself would send them:
-   * `boot` as a document that just loaded with the selection, `navigate` as one that was told to
-   * select it. `undefined` when the document did not say enough.
-   */
+  // The events the document would send on `boot` or `navigate`; `undefined` if it said too little.
   getReplay: (mode: ReplayMode, options?: ReplayOptions) => ChannelEvent[] | undefined;
 }
 
@@ -129,7 +110,6 @@ const normalize = (value: unknown): unknown => {
   return value;
 };
 
-/** Whether two reports of args or globals, from any two documents, say the same. */
 export const isSameState = (a: unknown, b: unknown): boolean =>
   isEqual(normalize(a ?? {}), normalize(b ?? {}));
 
@@ -369,7 +349,6 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
   };
 }
 
-/** Follows what the document in `element` tells, and whether the frame still holds that document. */
 export const trackFrameFacts = (element: HTMLIFrameElement): FrameFactsTracker =>
   createFrameFacts({
     getDocument: () => {

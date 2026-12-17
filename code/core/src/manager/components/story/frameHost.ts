@@ -7,11 +7,7 @@ import { type FrameFactsTracker, trackFrameFacts } from './frameFacts.ts';
 import type { PoolFrame } from './framePool.ts';
 import { type PositionTracker, createPositionTracker } from './framePositioner.ts';
 
-/**
- * Where a shown frame lives. `slot`: inside the element of its story, so the page clips, stacks,
- * focuses and reads it like any other content. `layer`: in a layer over the surface, placed over
- * the element of its story.
- */
+// `slot`: inside the element of its story; `layer`: in a layer over the surface, over that element.
 export type FramePlacement = 'slot' | 'layer';
 
 export type FrameBindingState = 'converging' | 'shown';
@@ -22,42 +18,35 @@ interface MovingParent {
   moveBefore: (node: Node, child: Node | null) => void;
 }
 
-/** Whether this browser moves an iframe to another parent without loading its document again. */
+// Whether this browser moves an iframe to another parent without reloading its document.
 export const canMoveFrames = (): boolean =>
   typeof Element !== 'undefined' && 'moveBefore' in Element.prototype;
 
 export interface FrameHostOptions {
-  /** Marks the element spare frames wait in, to tell the surfaces of a page apart. */
+  // Marks the element spare frames wait in.
   surfaceId: string;
   placement: FramePlacement;
-  /**
-   * `muted` frames hold documents the manager does not listen to: they take no pointer or focus,
-   * have no facts, and are registered only while an element shows them.
-   */
+  // `muted` frames take no pointer or focus, have no facts, and are registered only while shown.
   mode?: PreviewFrameMode;
-  /** The element of the surface. */
   getRoot: () => HTMLElement | null;
-  /** `layer` placement: the element every frame lives in. */
   getLayer: () => HTMLElement | null;
   background: string;
   onLoad: (frameId: string) => void;
 }
 
 export interface FrameHost {
-  /** Creates and removes iframes so that there is one for each of `frames`. */
   sync: (frames: readonly PoolFrame[]) => void;
-  /** Shows a frame in `slot`; `null` hides it again. */
+  // `null` hides the frame again.
   bind: (
     frameId: string,
     slot: HTMLElement | null,
     state: FrameBindingState,
     title?: string
   ) => void;
-  /** `slot` is in the document. Returns the function to call right before it leaves. */
+  // Call once `slot` is in the document; call the result right before it leaves.
   mount: (slot: HTMLElement) => () => void;
-  /** What the document in a frame told about itself. */
   getFacts: (frameId: string) => FrameFactsTracker | undefined;
-  /** Gives a frame away, as it is: it stays in the document and registered, and is forgotten here. */
+  // The frame stays in the document and registered, and is forgotten here.
   detach: (frameId: string) => DetachedFrame | undefined;
   setBackground: (background: string) => void;
   dispose: () => void;
@@ -87,7 +76,6 @@ interface Hosted {
 const PARKING_STYLE =
   'position:absolute;top:0;left:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
 
-/** Owns the iframe elements of one surface: they outlive the stories that show in them. */
 export function createFrameHost({
   surfaceId,
   placement,

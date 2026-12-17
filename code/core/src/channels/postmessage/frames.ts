@@ -36,7 +36,6 @@ export interface InstanceChannel {
   dispose: () => void;
 }
 
-/** The realm's one registry. Its state is closed over, so only these functions reach it. */
 interface FrameRegistry {
   createId: () => string;
   register: (element: HTMLIFrameElement, init: PreviewFrameInit) => () => void;
@@ -56,10 +55,9 @@ interface FrameRegistry {
 export const MAIN_FRAME_ID = 'storybook-preview-iframe';
 export const REF_FRAME_ID_PREFIX = 'storybook-ref-';
 
-/** How long one preview instance may keep the play turn while others wait. */
+// How long one preview instance may keep the play turn while others wait.
 export const PLAY_TURN_LIMIT_MS = 10_000;
 
-/** How many requests for the play turn one frame can have waiting. */
 export const PLAY_TURN_WAITING_LIMIT = 8;
 
 const REGISTRY_SYMBOL = Symbol.for('storybook.channels.preview-frames');
@@ -69,11 +67,11 @@ export function isPreviewFrameId(id: unknown): id is string {
   return typeof id === 'string' && id.startsWith(INSTANCE_ID_PREFIX);
 }
 
-/** Events that settle whose turn it is to play. They never reach the global channel. */
+// Play turn events never reach the global channel.
 export const isPlayTurnEvent = (type: unknown): boolean =>
   type === PLAY_TURN_REQUESTED || type === PLAY_TURN_ENDED;
 
-/** A scoped frame talks to its own subscribers only, never to the global channel. */
+// A scoped frame talks to its own subscribers only, never to the global channel.
 export const isScopedPreviewFrame = (record: PreviewFrameRecord): boolean =>
   record.kind === 'instance';
 
@@ -106,9 +104,9 @@ interface PlayTurns {
   end: (id: string, token: PlayTurnToken) => void;
   release: (id: string) => void;
   move: (from: string, to: string) => void;
-  /** Grants the turn of a frame again: a document that does not know it gives it back. */
+  // Grants a frame's turn again: a document that does not know it gives it back.
   confirm: (id: string) => void;
-  /** Grants the next turn if none is played, for when a frame can be told again. */
+  // Grants the next turn if none is played.
   resume: () => void;
 }
 
@@ -406,10 +404,7 @@ export function isRetiredPreviewFrameWindow(source: unknown): boolean {
   return getRegistry().isRetiredWindow(source);
 }
 
-/**
- * Hears what one frame sends: a preview instance by its id, or the main preview by `MAIN_FRAME_ID`,
- * whose events reach the global channel as well.
- */
+// The main preview, by `MAIN_FRAME_ID`, also reaches the global channel.
 export function subscribeToPreviewFrame(id: string, handler: ChannelHandler): () => void {
   return getRegistry().subscribe(id, handler);
 }
@@ -423,7 +418,6 @@ export function setPreviewFrameSender(sender: PreviewFrameSender | undefined): v
   getRegistry().setSender(sender);
 }
 
-/** Whether a transport is installed that sends to preview instances. */
 export function hasPreviewFrameSender(): boolean {
   return getRegistry().hasSender();
 }
@@ -432,7 +426,7 @@ export function sendToPreviewFrame(id: string, event: ChannelEvent, options?: un
   getRegistry().send(id, event, options);
 }
 
-/** Sends an event to every live preview instance. The main preview and refs are not among them. */
+// The main preview and refs are not preview instances.
 export function broadcastToPreviewFrames(type: string, ...args: unknown[]): void {
   getRegistry().broadcast({ type, args, from: 'manager' });
 }

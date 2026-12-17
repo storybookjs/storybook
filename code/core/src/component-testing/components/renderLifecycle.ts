@@ -313,8 +313,7 @@ const getFrameChannel = (api: SessionApi) => {
   return channel && channel !== addons.getChannel() ? channel : undefined;
 };
 
-// One session for the page, and one for each frame a scope binds its API to: a story that is given
-// another frame starts with an empty session.
+// One session for the page and one per scoped frame; a story given another frame starts empty.
 export const getInteractionsSession = (api: SessionApi): InteractionsSession => {
   const frame = getFrameChannel(api);
   const key = frame ?? api;

@@ -32,34 +32,23 @@ export type { FrameBindingState, FramePlacement };
 export interface FrameSurface {
   pool: FramePool<StorySession>;
   placement: FramePlacement;
-  /** Shows a leased frame in `slot`; `null` hides it again. */
+  // `null` hides the frame again.
   bind: FrameHost['bind'];
-  /**
-   * Call in a layout effect with the element of a story, and return the result as its cleanup: a
-   * frame has to leave an element before the element leaves the document.
-   */
+  // Call in a layout effect and return the result as its cleanup.
   mount: FrameHost['mount'];
   getFacts: FrameHost['getFacts'];
-  /** Takes a frame out of the surface and its pool, as it is, for another owner. */
+  // Hands a frame, as it is, to another owner.
   detach: (frameId: string) => DetachedFrame | undefined;
 }
 
 export interface PreviewFrameSurfaceProps {
   children: ReactNode;
-  /** How many frames the surface keeps at most, leased and parked together. */
+  // Leased and parked frames together.
   maxFrames?: number;
-  /** How many idle frames stay warm for the next story. */
   maxParked?: number;
-  /**
-   * Where a shown frame lives. Defaults to `slot` where the browser can move an iframe without
-   * loading it again, and to `layer` elsewhere.
-   */
+  // Defaults to `slot` where the browser moves an iframe without reloading it, else `layer`.
   placement?: FramePlacement;
-  /**
-   * `static` hosts frames for frozen documents, which the manager does not listen to: such a frame
-   * is always a child of the element that shows it, and none stays warm where that would load it
-   * again. A live `<Story>` takes no frame from it.
-   */
+  // `static` hosts frozen documents the manager does not listen to; a live `<Story>` takes none.
   mode?: StoryMode;
   className?: string;
   style?: CSSProperties;
@@ -70,7 +59,6 @@ const contexts: Record<StoryMode, Context<FrameSurface | undefined>> = {
   static: createContext<FrameSurface | undefined>(undefined),
 };
 
-/** The surface a live `<Story>`, or with `static` a frozen preview, takes its frame from. */
 export const useFrameSurface = (mode: StoryMode = 'live'): FrameSurface | undefined =>
   useContext(contexts[mode]);
 
@@ -86,16 +74,7 @@ const Layer = styled.div({
   },
 });
 
-/**
- * Hosts the preview frames of the live `<Story>` elements inside it, and re-uses a frame for the
- * next story when one is released.
- *
- * With `slot` placement a frame is a child of its story's element, and spare frames wait at the end
- * of the document. With `layer` placement, for browsers that reload an iframe when it moves, the
- * frames sit in one layer over the surface's content: wrap the surface around scroll content, not
- * around the scroll container. Such a frame is cut off where an element between its story and the
- * surface cuts the story off, but it paints above positioned content that has no `z-index`.
- */
+// With `layer` placement, wrap the surface around scroll content, not the scroll container.
 export const PreviewFrameSurface: FC<PreviewFrameSurfaceProps> = ({
   children,
   maxFrames,

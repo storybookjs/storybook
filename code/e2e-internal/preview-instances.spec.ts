@@ -7,13 +7,8 @@ import { type FrameLocator, type Locator, type Page, expect, test } from '@playw
 
 import { PREVIEW_STORY_TIMEOUT, waitForPreviewReady } from './helpers.ts';
 
-/**
- * Preview frames with their own panels, on real previews, against the demo page of the internal
- * Storybook UI (`code/.storybook/preview-instances-demo.tsx`, dev server only).
- *
- * Run locally (from `code/`) with the internal Storybook running:
- *   STORYBOOK_URL=http://localhost:6006 yarn playwright test -c e2e-internal/playwright.config.ts e2e-internal/preview-instances.spec.ts
- */
+// Needs the dev server of the internal Storybook UI, which serves the demo page. From `code/`:
+// STORYBOOK_URL=http://localhost:6006 yarn playwright test -c e2e-internal/playwright.config.ts e2e-internal/preview-instances.spec.ts
 
 const storybookUrl = (process.env.STORYBOOK_URL || 'http://localhost:6006').replace(/\/$/, '');
 const runsAgainstDevServer = !['build', 'static'].includes(process.env.STORYBOOK_TYPE || 'dev');
@@ -51,7 +46,7 @@ declare global {
   }
 }
 
-/** The iframe the story in `container` shows: with `layer` placement it is not inside the story. */
+// With `layer` placement the iframe is not inside the story.
 async function iframeIn(container: Locator): Promise<Locator> {
   const slot = container.locator('[data-preview-frame-slot]');
   await expect(slot).toHaveAttribute('data-frame-id', /.+/, { timeout: FRAMES_TIMEOUT });
@@ -114,16 +109,12 @@ async function recordPageEvents(page: Page) {
 
 const pageEvents = (page: Page) => page.evaluate(() => window.__pageEvents);
 
-/** Without `moveBefore` the canvas cannot take the document of a frame, and boots its own. */
+// Without `moveBefore` the canvas cannot take the document of a frame, and boots its own.
 const canMoveFrames = (page: Page) => page.evaluate(() => 'moveBefore' in Element.prototype);
-/** The mark the canvas shows once it opened a frame marked with `value`. */
 const markInCanvas = async (page: Page, value: string) =>
   (await canMoveFrames(page)) ? value : null;
 
-/**
- * Whether `focus()` in a frame focuses the element while an element of the page has the focus.
- * Firefox 142 focuses only the frame, so a play replayed from a panel of the page types nothing.
- */
+// Firefox 142 focuses only the frame while an element of the page has the focus.
 const canFocusIntoFrame = (page: Page) =>
   page.evaluate(async () => {
     const button = document.createElement('button');
@@ -143,7 +134,6 @@ const canFocusIntoFrame = (page: Page) =>
     return isFocused;
   });
 
-/** Opens the demo page and waits until the three frames rendered to their end and both plays ended. */
 async function openDemo(page: Page) {
   await recordPageEvents(page);
   await page.goto(`${storybookUrl}${DEMO_PATH}`);

@@ -11,7 +11,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isKeyName = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_KEY_LENGTH;
 
-/** Rebuilds the keydown a preview reported from the fields a shortcut needs, or rejects it. */
 export function readPreviewKeydown(payload: unknown): KeydownEvent | undefined {
   const event = isRecord(payload) ? payload.event : undefined;
   if (!isRecord(event)) {
@@ -29,10 +28,7 @@ export function readPreviewKeydown(payload: unknown): KeydownEvent | undefined {
   return { altKey, ctrlKey, metaKey, shiftKey, key, code, keyCode } as KeydownEvent;
 }
 
-/**
- * Runs the manager shortcut for a key pressed inside the preview instance in `frame`. The key goes
- * to the shortcut handler only, never onto the manager's channel.
- */
+// The key goes to the shortcut handler only, never onto the manager's channel.
 export function forwardPreviewKeydown(api: API, frame: HTMLIFrameElement, payload: unknown): void {
   if (frame.ownerDocument.activeElement !== frame) {
     return;

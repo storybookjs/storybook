@@ -284,7 +284,6 @@ export interface CollectionGridProps {
 }
 
 const REVIEW_MAX_FRAMES = 48;
-// A parked thumbnail still loads its document again on every hot update.
 const REVIEW_MAX_PARKED = 4;
 
 // Holds the frames of the thumbnails inside it. Grids inside one surface share its frames.

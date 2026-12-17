@@ -9,12 +9,12 @@ import {
 
 export const DEFAULT_MAX_FRAMES = 8;
 export const DEFAULT_MAX_PARKED = 3;
-/** How long a frame released while its story still renders may take to become idle. */
+// How long a frame released while its story still renders may take to become idle.
 export const BUSY_RELEASE_TIMEOUT_MS = 2000;
 
 export interface PoolFrame {
   readonly id: string;
-  /** Frames are only re-used within a partition: `host`, or `ref:<refId>`. */
+  // `host`, or `ref:<refId>`; frames are only re-used within one.
   readonly partition: string;
   readonly src: string;
   readonly title: string;
@@ -24,85 +24,70 @@ export interface PoolFrame {
 export interface FrameRequest {
   partition: string;
   storyId: StoryId;
-  /** The URL a new frame boots with. Not called when a warm frame is re-used. */
+  // Not called when a warm frame is re-used.
   getSrc: () => string;
   title: string;
   refId?: string;
-  /** `false` asks for a new frame, and evicts it on release instead of parking it. */
+  // `false` asks for a new frame, and evicts it on release instead of parking it.
   reusable?: boolean;
-  /** Takes a warm frame only if it shows `storyId`: for documents that cannot change story. */
+  // Takes a warm frame only if it shows `storyId`: for documents that cannot change story.
   exact?: boolean;
-  /** Identifies who asks. A holder that releases and asks again at once keeps its frame as it is. */
+  // A holder that releases and asks again at once keeps its frame as it is.
   holder?: unknown;
-  /** Whether the story is on screen now. Requests on screen are served before the others. */
+  // Requests on screen are served first.
   isVisible?: () => boolean;
-  /** Called instead of a grant when `getSrc` throws: the request is dropped. */
+  // Called instead of a grant when `getSrc` throws.
   onError?: (error: unknown) => void;
 }
 
 export interface FrameLease<TResume = unknown> {
   readonly frame: PoolFrame;
-  /** A warm frame: its holder must converge it to the wanted story, args and globals. */
+  // A warm frame: its holder must converge it to the wanted story, args and globals.
   readonly reused: boolean;
-  /** The story the frame showed, idle, when it was last released. */
   readonly shows: StoryId | undefined;
-  /** What this holder left with the frame when it released it a moment ago, if it gave any. */
   readonly resumed?: TResume;
   release: (report: FrameReleaseReport<TResume>) => void;
 }
 
 export interface FrameReleaseReport<TResume = unknown> {
-  /** The story's last render ended. A frame released busy is evicted unless `whenIdle` is given. */
+  // A frame released busy is evicted unless `whenIdle` is given.
   idle: boolean;
   storyId: StoryId;
-  /**
-   * Lets the pool wait for a busy frame: call `onIdle` once it is idle, or `onLost` when it will
-   * not be in time. Returns a stop function.
-   */
+  // Call `onIdle` once the frame is idle, or `onLost` when it will not be in time.
   whenIdle?: (onIdle: () => void, onLost: () => void) => () => void;
-  /** Handed back as `lease.resumed` when the same holder asks again before the frame is settled. */
+  // Handed back as `lease.resumed` when the same holder asks again before the frame settled.
   resume?: TResume;
-  /** Called once the frame is parked, evicted or leased to another holder; not when it is resumed. */
+  // Not called when the frame is resumed.
   onAbandon?: () => void;
-  /** Called before `onAbandon` when the frame is parked. Return `true` if it then shows no story. */
+  // Return `true` if the parked frame then shows no story.
   onPark?: () => boolean | void;
-  /** The frame is of no use to its holder or to another one: it is evicted. */
   discard?: boolean;
 }
 
 export interface FramePoolStats {
-  /** Frames that exist or wait for a boot slot. */
   total: number;
   leased: number;
   parked: number;
-  /** Frames waiting for a boot slot or for their document to load. */
   booting: number;
-  /** Requests waiting for a frame. */
   queued: number;
 }
 
 export interface FramePool<TResume = unknown> {
-  /** Calls `onGrant` once a frame is available. Returns a function that withdraws the request. */
   acquire: (request: FrameRequest, onGrant: (lease: FrameLease<TResume>) => void) => () => void;
-  /** A story came on screen or left it: serves the queue again, in its new order. */
+  // Call when a story came on screen or left it.
   refresh: () => void;
-  /**
-   * Whether `holder` should release its frame and ask again: its story is off screen, and a story
-   * on screen waits for a frame.
-   */
+  // True when the holder is off screen and a story on screen waits for a frame.
   shouldYield: (holder: unknown) => boolean;
-  /** The frames to render, in the order they started. */
   getFrames: () => readonly PoolFrame[];
   getStats: () => FramePoolStats;
   subscribe: (listener: () => void) => () => void;
-  /** The frame's document loaded: frees its boot slot. */
   reportLoad: (frameId: string) => void;
   isLoaded: (frameId: string) => boolean;
-  /** The frame left the pool for another owner: its place is free, its holder is abandoned. */
+  // The frame left the pool for another owner; its holder is abandoned.
   detach: (frameId: string) => void;
-  /** Boots the frame `holder` waits for now, past the limit on boots at a time. */
+  // Ignores the limit on boots at a time.
   bootNow: (holder: unknown) => void;
-  /** Drops every frame and request. The pool stays usable. */
+  // The pool stays usable.
   dispose: () => void;
 }
 
@@ -110,11 +95,9 @@ export interface FramePoolOptions {
   maxFrames?: number;
   maxParked?: number;
   enqueueBoot?: (start: () => void) => PreviewHandle;
-  /** Moves a boot that still waits for a slot ahead of the others. */
   prioritizeBoot?: (handle: PreviewHandle) => void;
   createId?: () => string;
   defer?: (fn: () => void) => void;
-  /** Runs `fn` after `ms`; returns a function that cancels it. */
   wait?: (fn: () => void, ms: number) => () => void;
 }
 
@@ -338,8 +321,7 @@ export function createFramePool<TResume = unknown>({
     return true;
   };
 
-  // Returns false when the request has to wait for a release or an eviction. A request whose URL
-  // cannot be made is dropped, which counts as served.
+  // False when the request has to wait; a request whose URL cannot be made counts as served.
   const serve = (request: FrameRequest, onGrant: (lease: Lease) => void): boolean => {
     const settling = settlingOf(request.partition);
     settling.forEach((entry) => {

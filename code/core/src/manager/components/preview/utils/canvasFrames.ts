@@ -4,7 +4,7 @@ import {
   REF_FRAME_ID_PREFIX,
 } from '../../../../channels/postmessage/frames.ts';
 
-/** Set to `false` to leave the canvas and ref frames out of the frame registry. */
+// Set to `false` to leave the canvas and ref frames out of the frame registry.
 export const REGISTER_CANVAS_FRAMES: boolean = true;
 
 export function getCanvasFrameInit(id: string): PreviewFrameInit | undefined {

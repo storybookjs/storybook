@@ -176,7 +176,6 @@ interface SlotInfo {
   state?: string;
 }
 
-/** A pooled live story with a readout of the frame it holds. */
 const PooledInstance: FC<{
   name: string;
   id: string;
@@ -299,7 +298,7 @@ const SwapBench: FC = () => {
   );
 };
 
-/** Shown when this Storybook composes one under the id `demo` (STORYBOOK_DEMO_REF_URL). */
+// Shown when this Storybook composes one under the id `demo` (STORYBOOK_DEMO_REF_URL).
 const RefBench: FC = () => {
   const { refs } = useStorybookState();
   const [mounted, setMounted] = useState({ ref: false, 'ref-other': false });
@@ -365,7 +364,7 @@ const Badge = styled.span(({ theme }) => ({
   color: theme.color.lightest,
 }));
 
-/** A story taller than the box that holds it, under a positioned badge without a z-index. */
+// A story taller than its box, under a positioned badge without a z-index.
 const ClippedStory: FC<{ name: string; placement?: FramePlacement }> = ({ name, placement }) => {
   const [isOpen, setIsOpen] = useState(true);
 
@@ -450,7 +449,6 @@ const ErrorBench: FC = () => {
   );
 };
 
-/** One story of a composed Storybook, inline and pooled, with args and globals typed as JSON. */
 const RefProbe: FC<{ refId: string }> = ({ refId }) => {
   const [mounted, setMounted] = useState({ inline: false, pooled: false });
   const [storyId, setStoryId] = useState('');
@@ -585,7 +583,6 @@ const ListBench: FC = () => (
   </ScrollBox>
 );
 
-/** An inline live story with a readout of what its own preview reports. */
 const IsolatedInstance: FC<{ name: string; id: string; globals?: Globals }> = ({
   name,
   id,
@@ -657,7 +654,6 @@ const IsolationBench: FC = () => {
 
 const UNSAFE_LABEL = 'Promoted <b>& kept</b>';
 
-/** A story with a control, and a button for each way to call the handle. */
 const PromotedInstance: FC<{
   name: string;
   id: string;
@@ -756,10 +752,7 @@ const PanelBox = styled.div(({ theme }) => ({
 
 const PanelBody = styled.div({ position: 'relative', height: '100%', overflow: 'auto' });
 
-/**
- * The panels the manager registered, rendered once more for the frame of the enclosing scope. A
- * panel mounts when its tab is first opened, so it shows what its frame did before.
- */
+// A panel mounts when its tab is first opened, so it shows what its frame did before.
 const FramePanels: FC<{ name: string }> = ({ name }) => {
   const registered = addons.getElements(types.PANEL);
   const panels = FRAME_PANEL_IDS.map((id) => registered[id]).filter(Boolean);

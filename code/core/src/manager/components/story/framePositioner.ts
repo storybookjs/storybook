@@ -11,7 +11,6 @@ export interface FrameBinding {
 }
 
 export interface PositionTracker {
-  /** Places every bound frame now and follows its slot from then on. */
   sync: () => void;
   dispose: () => void;
 }
@@ -32,10 +31,7 @@ export interface Inset {
 
 const UNSCALED: Scale = { x: 1, y: 1 };
 
-/**
- * Where a frame goes inside `root` to cover `slot`. `root` is the padding box of the root, and
- * `scale` how many viewport pixels one pixel of the root takes, under a transform or a zoom.
- */
+// `root` is the root's padding box; `scale` is viewport pixels per root pixel.
 export function computePlacement(
   slot: Box,
   root: Pick<Box, 'left' | 'top'>,
@@ -50,15 +46,11 @@ export function computePlacement(
   };
 }
 
-/** The scale of one axis of an element, from its size on screen and its layout size. */
 export function computeScale(rendered: number, layout: number): number {
   return !layout || Math.abs(rendered - layout) < 1 ? 1 : rendered / layout;
 }
 
-/**
- * How much of a frame over `slot` the boxes in `clips` cut off, in pixels of the frame. `undefined`
- * when nothing is cut off.
- */
+// In pixels of the frame; `undefined` when nothing is cut off.
 export function computeClip(
   slot: Box,
   clips: readonly Box[],
@@ -85,7 +77,6 @@ export function computeClip(
 }
 
 const COLLAPSED_ATTRIBUTE = 'data-slot-collapsed';
-/** How often a slot that is off screen is looked at again. */
 const OFF_SCREEN_RECHECK_MS = 1000;
 const CLIPPING_OVERFLOW = new Set(['hidden', 'clip', 'auto', 'scroll']);
 
@@ -110,8 +101,7 @@ const getClips = (slot: HTMLElement, root: HTMLElement): Box[] => {
   return clips;
 };
 
-// Calls `onMove` when `element` moves on screen without changing size: an observer whose root is
-// cut down to the element's own box sees every move as a change of intersection.
+// Calls `onMove` when `element` moves: a root margin cut down to its box sees every move.
 const observeMove = (element: HTMLElement, onMove: () => void): (() => void) => {
   let observer: IntersectionObserver | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -171,11 +161,7 @@ const observeMove = (element: HTMLElement, onMove: () => void): (() => void) => 
   return stop;
 };
 
-/**
- * Keeps frames that live in a layer inside `root` over their slots, and cut off where an element
- * between the slot and the root cuts the slot off. It reads layout only when an observer or a
- * scroll says something moved, and then once per animation frame until nothing moves anymore.
- */
+// Reads layout only after an observer or scroll saw a move, then each animation frame until still.
 export function createPositionTracker(
   root: HTMLElement,
   getBindings: () => Iterable<FrameBinding>

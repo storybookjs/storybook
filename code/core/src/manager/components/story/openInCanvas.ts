@@ -13,18 +13,16 @@ import type { API } from 'storybook/manager-api';
 
 import { MAIN_FRAME_ID, getPreviewFrame } from '../../../channels/postmessage/frames.ts';
 
-/** How long the canvas has to show the story before what it lacks is no longer sent. */
+// How long the canvas has to show the story before what it lacks is no longer sent.
 export const OPEN_IN_CANVAS_TIMEOUT_MS = 15_000;
 
 export interface CanvasPromotion {
   storyId: StoryId;
-  /** The composed Storybook the story belongs to. */
   refId?: string;
-  /** The args the canvas should show the story with. */
   args?: Args;
-  /** The initial args of the story, if known: the URL then only names the args that differ. */
+  // When known, the URL only names the args that differ.
   initialArgs?: Args;
-  /** The user globals the canvas, and with it the toolbar, should take. Never for a ref. */
+  // Never for a ref.
   globals?: Globals;
 }
 
@@ -56,18 +54,12 @@ const hasKeys = (value: object) => Object.keys(value).length > 0;
 
 let cancelPending: (() => void) | undefined;
 
-/** Whether the manager knows `storyId` as a story, so that it can be opened in the canvas. */
 export const canOpenStoryInCanvas = (
   api: Pick<API, 'getData'>,
   { storyId, refId }: Pick<CanvasPromotion, 'storyId' | 'refId'>
 ): boolean => api.getData(storyId, refId)?.type === 'story';
 
-/**
- * Shows a story in the canvas with the given args and globals: navigates the manager to it with
- * what a URL can carry, then sends the canvas the args and globals it still lacks once it prepared
- * the story. Returns the function that stops waiting for the canvas, or `undefined` when the story
- * is not known.
- */
+// Navigates with what a URL can carry, then sends what the canvas lacks once it prepared the story.
 export function openStoryInCanvas(
   api: PromotionApi,
   { storyId, refId, args, initialArgs, globals }: CanvasPromotion

@@ -12,7 +12,6 @@ import type { PlayTurnToken } from '../../../shared/constants/preview-instance.t
 type TurnChannel = Pick<Channel, 'on' | 'off' | 'emit'>;
 
 interface Requests {
-  /** The requests that wait, each with what to do once it is granted. */
   waiting: Map<PlayTurnToken, () => void>;
   holding: Set<PlayTurnToken>;
   onGranted: (payload: unknown) => void;
@@ -54,16 +53,12 @@ const getRequests = (channel: TurnChannel): Requests => {
   return requests;
 };
 
-/** Lets a document that just booted give back a turn that was granted to the one before it. */
+// Lets a document that just booted give back a turn granted to the one before it.
 export function listenForPlayTurns(channel: TurnChannel): void {
   getRequests(channel);
 }
 
-/**
- * A page has one focused element, so play functions of previews that share a page take turns.
- * Resolves once the manager grants the turn of this request, or the render is aborted, with the
- * function that ends the turn.
- */
+// Resolves, once granted or aborted, with the function that ends the turn.
 export function takePlayTurn(
   channel: TurnChannel,
   storyId: StoryId,

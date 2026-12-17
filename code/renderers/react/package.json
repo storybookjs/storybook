@@ -1,6 +1,6 @@
 {
   "name": "@storybook/react",
-  "version": "9.1.21",
+  "version": "9.1.22",
   "description": "Storybook React renderer",
   "keywords": [
     "storybook"

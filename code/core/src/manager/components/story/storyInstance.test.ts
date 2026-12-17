@@ -1803,6 +1803,16 @@ describe('what a story instance tells a panel', () => {
     ]);
   });
 
+  it('has an updated arg before the preview reports it', () => {
+    const { instance } = setup();
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+
+    instance.updateArgs({ children: 'Panel' });
+
+    expect(instance.getState().args).toEqual({ children: 'Button', size: 'small' });
+    expect(instance.getArgs()).toEqual({ children: 'Panel', size: 'small' });
+  });
+
   it('sends an updated arg again when the story prepares anew', () => {
     const { instance } = setup();
     instance.setArgs({ size: 'small' });

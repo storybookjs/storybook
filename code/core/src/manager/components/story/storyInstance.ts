@@ -115,6 +115,8 @@ export interface StoryInstance {
   /** Shows another story in the same document. */
   setStory: (storyId: StoryId) => void;
   getStoryId: () => StoryId;
+  /** The args the preview last reported, with the ones it was sent and did not report yet. */
+  getArgs: () => Args;
   /** The initial args of the story, as the preview last reported them. */
   getInitialArgs: () => Args | undefined;
   /**
@@ -675,6 +677,7 @@ export function createStoryInstance({
       }
     },
     getStoryId: () => storyId,
+    getArgs: () => ({ ...state.args, ...wantedArgs }),
     getInitialArgs: () => reportedInitialArgs,
     setGlobals: (globals) => {
       changedKeys(globals, ownerGlobals).forEach((key) => delete patchedGlobals[key]);

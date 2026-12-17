@@ -8,7 +8,14 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
-import { Button, Form } from 'storybook/internal/components';
+import {
+  Button,
+  Form,
+  StatelessTab,
+  StatelessTabList,
+  StatelessTabPanel,
+  StatelessTabsView,
+} from 'storybook/internal/components';
 import { Route } from 'storybook/internal/router';
 import type { Globals } from 'storybook/internal/types';
 
@@ -20,6 +27,8 @@ import {
   PreviewFrameSurface,
   useFrameSurface,
 } from '../core/src/manager/components/story/PreviewFrameSurface.tsx';
+import { FrameToolbar } from '../core/src/manager/components/story/FrameToolbar.tsx';
+import { PreviewInstanceScope } from '../core/src/manager/components/story/PreviewInstanceScope.tsx';
 import { Story, type StoryHandle } from '../core/src/manager/components/story/Story.tsx';
 import type { StoryInstanceState } from '../core/src/manager/components/story/storyInstance.ts';
 
@@ -38,6 +47,12 @@ const LIST_STORY_IDS = [
 ];
 const REF_ID = 'demo';
 const PLAY_STORY_ID = 'core-component-test-basics--type';
+const STEPS_STORY_ID = 'core-component-test-basics--type-and-clear';
+const FRAME_PANEL_IDS = [
+  'addon-controls',
+  'storybook/interactions/panel',
+  'storybook/actions/panel',
+];
 const THEME_GLOBAL = 'sb_theme';
 const THEMES = ['light', 'dark', 'side-by-side'];
 const LEAVE_GLOBALS = 'leave';
@@ -732,21 +747,98 @@ const PromotionBench: FC = () => {
   );
 };
 
+const PanelBox = styled.div(({ theme }) => ({
+  height: 280,
+  border: `1px solid ${theme.appBorderColor}`,
+  borderRadius: theme.appBorderRadius,
+  overflow: 'hidden',
+}));
+
+const PanelBody = styled.div({ position: 'relative', height: '100%', overflow: 'auto' });
+
+/** The panels the manager registered, rendered once more for the frame of the enclosing scope. */
+const FramePanels: FC<{ name: string }> = ({ name }) => {
+  const registered = addons.getElements(types.PANEL);
+  const panels = FRAME_PANEL_IDS.map((id) => registered[id]).filter(Boolean);
+
+  return (
+    <PanelBox data-testid={`frame-panels-${name}`}>
+      <StatelessTabsView id={`frame-panels-${name}`} defaultSelected={FRAME_PANEL_IDS[0]}>
+        <StatelessTabList aria-label={`Panels of frame ${name}`}>
+          {panels.map(({ id, title: Title }) => (
+            <StatelessTab key={id} name={id as string}>
+              {typeof Title === 'function' ? <Title /> : Title}
+            </StatelessTab>
+          ))}
+        </StatelessTabList>
+        {panels.map(({ id, render: Render }) => (
+          <StatelessTabPanel key={id} name={id as string} hasScrollbar={false}>
+            <PanelBody>
+              <Render active />
+            </PanelBody>
+          </StatelessTabPanel>
+        ))}
+      </StatelessTabsView>
+    </PanelBox>
+  );
+};
+
+const FrameWithPanels: FC<{ name: string; id: string }> = ({ name, id }) => (
+  <Column data-testid={`frame-${name}`}>
+    <h3>
+      Frame {name}: <code>{id}</code>
+    </h3>
+    <PreviewInstanceScope>
+      <div data-testid={`frame-toolbar-${name}`}>
+        <FrameToolbar aria-label={`Tools of frame ${name}`} />
+      </div>
+      <div data-testid={`frame-story-${name}`}>
+        <Story id={id} height={160} experimental_openInCanvas />
+      </div>
+      <FramePanels name={name} />
+    </PreviewInstanceScope>
+  </Column>
+);
+
+const PanelsBench: FC = () => (
+  <Section data-testid="panels-bench">
+    <h2>Frames with their own panels</h2>
+    <p>
+      Each frame has the toolbar and the Controls, Interactions and Actions panels of the canvas,
+      bound to that frame only. Edit a control, step through a play function, pick a theme or click
+      the button: the other frames, the canvas and the address stay as they are.
+    </p>
+    <PreviewFrameSurface>
+      <Columns>
+        <FrameWithPanels name="A" id={STEPS_STORY_ID} />
+        <FrameWithPanels name="B" id={STEPS_STORY_ID} />
+        <FrameWithPanels name="C" id={POOL_STORY_ID} />
+      </Columns>
+    </PreviewFrameSurface>
+  </Section>
+);
+
 const PreviewInstancesDemo: FC = () => (
   <Page>
     <h1>Preview instances</h1>
-    <p>
-      Three previews of <code>{STORY_ID}</code>, each in an iframe of its own. The two live ones
-      have their own args; the static one is frozen and muted.
-    </p>
-    <Columns>
-      <LiveInstance name="A" initialLabel="Instance A" />
-      <LiveInstance name="B" initialLabel="Instance B" />
-      <Column data-testid="instance-static">
-        <h2>Static instance</h2>
-        <Story id={STORY_ID} mode="static" args={{ children: 'Static' }} height={200} />
-      </Column>
-    </Columns>
+
+    <PanelsBench />
+
+    <Section>
+      <h2>An iframe each</h2>
+      <p>
+        Three previews of <code>{STORY_ID}</code>, each in an iframe of its own. The two live ones
+        have their own args; the static one is frozen and muted.
+      </p>
+      <Columns>
+        <LiveInstance name="A" initialLabel="Instance A" />
+        <LiveInstance name="B" initialLabel="Instance B" />
+        <Column data-testid="instance-static">
+          <h2>Static instance</h2>
+          <Story id={STORY_ID} mode="static" args={{ children: 'Static' }} height={200} />
+        </Column>
+      </Columns>
+    </Section>
 
     <Section data-testid="pool-bench">
       <h2>Frame pool</h2>

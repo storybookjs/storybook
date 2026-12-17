@@ -248,7 +248,7 @@ const InlineStory: FC<InnerProps> = ({
         openStoryInCanvas(latestApi.current, {
           storyId: current.id,
           refId: current.refId,
-          args: state?.args ?? current.args,
+          args: current.instance?.getArgs() ?? current.args,
           initialArgs: current.instance?.getInitialArgs(),
           ...(options?.globals !== false && { globals: state?.globals ?? current.globals }),
         });
@@ -547,7 +547,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
         const promotion = {
           storyId: current.id,
           refId,
-          args: state?.args ?? current.args,
+          args: latestHolding.current?.instance.getArgs() ?? current.args,
           initialArgs: latestHolding.current?.instance.getInitialArgs(),
           ...(carriesGlobals && { globals: state?.globals ?? current.globals }),
         };

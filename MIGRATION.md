@@ -113,6 +113,7 @@
   - [`storybook dev` now blocks remote iframe embedding](#storybook-dev-now-blocks-remote-iframe-embedding-1)
   - [Storybook now restricts iframe messaging](#storybook-now-restricts-iframe-messaging-1)
   - [Highlight: menu items emit a fixed event and require an `id`](#highlight-menu-items-emit-a-fixed-event-and-require-an-id)
+  - [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default-1)
 - [From version 10.5.x to 10.6.0](#from-version-105x-to-1060)
   - [Vue 3: `vue-docgen-api` is deprecated](#vue-3-vue-docgen-api-is-deprecated)
   - [Angular Vite: a new `propsTable` framework option](#angular-vite-a-new-propstable-framework-option)
@@ -173,6 +174,7 @@
   - [`storybook dev` now blocks remote iframe embedding](#storybook-dev-now-blocks-remote-iframe-embedding-2)
   - [Storybook now restricts iframe messaging](#storybook-now-restricts-iframe-messaging-2)
   - [Highlight: menu items emit a fixed event and require an `id`](#highlight-menu-items-emit-a-fixed-event-and-require-an-id-1)
+  - [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default-2)
 - [From version 8.x to 9.0.0](#from-version-8x-to-900)
   - [Core Changes and Removals](#core-changes-and-removals)
     - [Dropped support for legacy packages](#dropped-support-for-legacy-packages)
@@ -1692,11 +1694,11 @@ Calling `setProjectAnnotations` outside a Vitest setup file is unaffected. Porta
 
 ### Vitest Addon: browser write and exec operations are off by default
 
-`@storybook/addon-vitest` sets Vitest's [`allowWrite` and `allowExec`](https://vitest.dev/config/api) to `false` unless your Vitest config sets them. This limits what code running in the browser can do on your machine. Story tests that need these operations fail:
+`@storybook/addon-vitest` sets Vitest's [`allowWrite` and `allowExec`](https://vitest.dev/config/api) to `false` unless your Vitest config sets them. This limits what code running in the browser can do on your machine. Story tests that need these operations fail, depending on your Vitest version. Vitest 4.0 does not have these options, so nothing changes there.
 
-- `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled`. It needs both options.
-- `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally.
-- Saving screenshots with `page.screenshot()`, writing images with `toMatchScreenshot()`, and saving traces with `browser.trace` require only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
+- `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled` in Vitest 4.1.8 and later. It needs both options.
+- `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally. This applies to Vitest 4.1.0 and later.
+- Saving screenshots with `page.screenshot()`, writing images with `toMatchScreenshot()`, and saving traces with `browser.trace` fail with the same error in Vitest 4.1.10 and later. They require only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
 
 If your stories need these operations, for example to emulate a time zone through the Chrome DevTools Protocol, turn them on in your Storybook test project:
 
@@ -2998,6 +3000,12 @@ Storybook 10.6.2 changes the Highlight feature's channel API so that a `HIGHLIGH
 
 See [Highlight: menu items emit a fixed `HIGHLIGHT_MENU_CLICK` event with a mandatory `id`](#highlight-menu-items-emit-a-fixed-highlight_menu_click-event-with-a-mandatory-id) for the migration steps.
 
+### Vitest Addon: browser write and exec operations are off by default
+
+Storybook 10.6.2 changes `@storybook/addon-vitest` to set Vitest's `allowWrite` and `allowExec` options to `false` unless your Vitest config sets them. On Vitest 3, `cdp()`, `writeFile` and `removeFile` are affected from 3.2.5, and saving screenshots from 3.2.7.
+
+See [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default) for the affected Vitest 4 and 5 versions and how to turn these options on.
+
 ## From version 10.5.x to 10.6.0
 
 ### Vue 3: `vue-docgen-api` is deprecated
@@ -3623,6 +3631,12 @@ To restore the insecure default behavior prior to this patch, see [Storybook now
 Storybook 9.1.21 changes the Highlight feature's channel API so that a `HIGHLIGHT` payload can no longer make the preview emit arbitrary channel events. Menu items use `clickable: true` and emit `HIGHLIGHT_MENU_CLICK`, every highlight requires an `id`, and the click payload no longer carries the element's `outerHTML`.
 
 See [Highlight: menu items emit a fixed `HIGHLIGHT_MENU_CLICK` event with a mandatory `id`](#highlight-menu-items-emit-a-fixed-highlight_menu_click-event-with-a-mandatory-id) for the migration steps.
+
+### Vitest Addon: browser write and exec operations are off by default
+
+Storybook 9.1.21 changes `@storybook/addon-vitest` to set Vitest's `allowWrite` and `allowExec` options on `test.browser.api` to `false` unless your Vitest config sets them. On Vitest 3, `cdp()`, `writeFile` and `removeFile` are affected from 3.2.5, and saving screenshots from 3.2.7.
+
+See [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default) for the affected Vitest 4 versions. In Storybook 9, turn the options on under `test.browser.api` instead of `test.api`.
 
 ## From version 8.x to 9.0.0
 

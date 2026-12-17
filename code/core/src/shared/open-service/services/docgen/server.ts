@@ -8,10 +8,12 @@ import {
 } from '../../../../common/utils/select-component-entry.ts';
 import type { StoryIndex } from '../../../../types/modules/indexer.ts';
 import { Tag } from '../../../constants/tags.ts';
+import { isInNodeModules } from '../../../utils/paths.ts';
 import {
   registerExtractionService,
   subscribeExtractionServiceToModuleGraphChanges,
 } from '../extraction-service.server.ts';
+import { subscribeToBuilderFileChanges } from '../module-graph/server.ts';
 import { detailOf, docgenServiceDef, type ManifestIndex } from './definition.ts';
 import type { DocgenProvider } from './types.ts';
 
@@ -104,16 +106,30 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
   });
 }
 
+const LOCAL_AMBIENT_DECLARATION = /\.d\.[cm]?ts$/i;
+
 export function subscribeDocgenToModuleGraphChanges(options: {
   channel: ChannelLike;
   getIndex: () => Promise<StoryIndex>;
   workingDir: string;
-  onInvalidate?: (componentIds?: Iterable<string>) => void;
-}) {
+  onInvalidate?: (componentIds?: Iterable<string>, options?: { resetWorker?: boolean }) => void;
+}): () => void {
   subscribeExtractionServiceToModuleGraphChanges(docgenServiceDef, {
     ...options,
     allQueryName: 'docgenForAllComponents',
     allQueryInput: { detail: 'basic' },
     extractManyCommand: 'extractManyDocgen',
+  });
+  // Newly added or removed local `.d.ts` files are outside the bundler's import graph, so they
+  // bump no stories in `latestStoryChanges`. Piggyback on the builder's existing file watcher to
+  // evict cached payloads and reset any warm worker so fresh tsconfig parsing picks them up.
+  return subscribeToBuilderFileChanges((event) => {
+    if (
+      (event.kind === 'add' || event.kind === 'unlink') &&
+      LOCAL_AMBIENT_DECLARATION.test(event.path) &&
+      !isInNodeModules(event.path)
+    ) {
+      options.onInvalidate?.(undefined, { resetWorker: true });
+    }
   });
 }

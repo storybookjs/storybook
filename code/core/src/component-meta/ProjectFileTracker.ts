@@ -3,7 +3,7 @@ import type { FileChange, ProjectCommandLine, ProjectFileSystem } from './types.
 
 export type FileSnapshotCache<Snapshot> = Map<string, [number | undefined, Snapshot | undefined]>;
 
-type RootedFiles = Pick<ProjectCommandLine, 'fileNames' | 'rootFileNames'>;
+type RootedFiles = Pick<ProjectCommandLine, 'fileNames' | 'rootFileNames' | 'getOwnedFileNames'>;
 
 /** Normalize program file paths and drop node_modules, for the manager's directory watching. */
 export function filterSourceFilePaths(fileNames: readonly string[]): string[] {
@@ -165,11 +165,12 @@ export class ProjectFileTracker<Snapshot> {
     if (!this.getCommandLineFn) {
       return;
     }
-    const { fileNames, rootFileNames } = this.getCommandLineFn();
+    const { fileNames, rootFileNames, getOwnedFileNames } = this.getCommandLineFn();
     const newFileNames = fileNames.map(slash);
     if (!arrayItemsEqual(newFileNames, this.commandLine.fileNames)) {
       this.commandLine.fileNames = newFileNames;
       this.commandLine.rootFileNames = rootFileNames?.map(slash);
+      this.commandLine.getOwnedFileNames = getOwnedFileNames;
       this.projectVersion++;
     }
   }

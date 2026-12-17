@@ -141,13 +141,14 @@ export const recordImportTrace = (
 
   let projectTrace = trace.batch.projects.get(project);
   if (!projectTrace) {
-    const tsconfig = host.projectInfo?.configFileName
-      ? slash(host.projectInfo.configFileName)
+    const projectInfo = host.projectInfo;
+    const tsconfig = projectInfo?.configFileName ? slash(projectInfo.configFileName) : undefined;
+    const getOwnedFileNames = projectInfo
+      ? () => (projectInfo.getOwnedFileNames?.() ?? projectInfo.getFileNames()).map(slash)
       : undefined;
-    const fileNames = host.projectInfo?.getFileNames().map(slash);
     projectTrace = {
       ...(tsconfig ? { tsconfig } : {}),
-      ...(fileNames ? { fileNames } : {}),
+      ...(getOwnedFileNames ? { getOwnedFileNames } : {}),
       files: new Map(),
     };
     trace.batch.projects.set(project, projectTrace);
@@ -198,7 +199,7 @@ export const recordImportTrace = (
 
   // Include local ambient declaration files (`.d.ts` outside `node_modules`) in the project's
   // roots so edits to global types or module augmentations invalidate cached payloads.
-  const ambientFiles = getLocalAmbientDeclarationFiles(projectTrace.fileNames);
+  const ambientFiles = getLocalAmbientDeclarationFiles(host.projectInfo?.getFileNames());
 
   const allEntryFiles = [...entryFileNames, ...ambientFiles];
   for (const entryFile of allEntryFiles) {

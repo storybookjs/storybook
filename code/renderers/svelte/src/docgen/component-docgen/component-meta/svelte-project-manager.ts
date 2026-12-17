@@ -38,7 +38,8 @@ import {
 
 const docgenTypeScript = createCompilerDocgenTypeScript(ts);
 
-type SvelteCommandLine = ParsedSvelteCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
+type SvelteCommandLine = ParsedSvelteCommandLine &
+  Pick<ProjectCommandLine, 'rootFileNames' | 'getOwnedFileNames'>;
 
 export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private program: ts.Program | undefined;
@@ -217,6 +218,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     projectInfo: {
       configFileName: this.configFileName,
       getFileNames: () => this.commandLine.fileNames,
+      getOwnedFileNames: () => this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
     },
   };
 

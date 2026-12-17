@@ -20,7 +20,7 @@ import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
-import { relative } from 'pathe';
+import { dirname, join, relative } from 'pathe';
 
 import { normalizeStoryPath } from '../common/utils/paths.ts';
 import { posix } from '../common/utils/posix.ts';
@@ -354,13 +354,9 @@ export class ComponentMetaManager<
         if (project) {
           let referenced = this.referencedTsConfigs.get(rootTsConfig);
           if (!referenced) {
-            // This is to be consistent with tsserver behavior
-            const chains = getReferencesChains(
-              project.getCommandLine(),
-              rootTsConfig,
-              []
-            ).reverse();
-            referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
+            referenced = this.getReferenceOrder(rootTsConfig, (cfg) =>
+              cfg === rootTsConfig ? project.getCommandLine() : getCommandLine(cfg)
+            );
             this.referencedTsConfigs.set(rootTsConfig, referenced);
           }
 
@@ -378,52 +374,6 @@ export class ComponentMetaManager<
       }
 
       return null;
-    };
-
-    // Adapted from:
-    // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L189-L229
-    const getReferencesChains = (
-      commandLine: ProjectCommandLine,
-      tsConfig: string,
-      before: string[]
-    ): string[][] => {
-      if (commandLine.projectReferences?.length) {
-        const newChains: string[][] = [];
-
-        for (const projectReference of commandLine.projectReferences) {
-          let tsConfigPath = slash(projectReference.path);
-
-          // fix https://github.com/johnsoncodehk/volar/issues/712
-          if (this.typescript.sys.directoryExists(tsConfigPath)) {
-            const newTsConfigPath = path.join(tsConfigPath, 'tsconfig.json');
-            const newJsConfigPath = path.join(tsConfigPath, 'jsconfig.json');
-            if (this.typescript.sys.fileExists(newTsConfigPath)) {
-              tsConfigPath = newTsConfigPath;
-            } else if (this.typescript.sys.fileExists(newJsConfigPath)) {
-              tsConfigPath = newJsConfigPath;
-            }
-          }
-
-          const beforeIndex = before.indexOf(tsConfigPath); // cycle
-          if (beforeIndex >= 0) {
-            newChains.push(before.slice(0, Math.max(beforeIndex, 1)));
-          } else {
-            const referenceCommandLine = getCommandLine(tsConfigPath);
-            if (referenceCommandLine) {
-              for (const chain of getReferencesChains(referenceCommandLine, tsConfigPath, [
-                ...before,
-                tsConfig,
-              ])) {
-                newChains.push(chain);
-              }
-            }
-          }
-        }
-
-        return newChains;
-      } else {
-        return [[...before, tsConfig]];
-      }
     };
 
     // Adapted from:
@@ -457,6 +407,187 @@ export class ComponentMetaManager<
     return findDirectIncludeTsconfig() ?? findIndirectReferenceTsconfig();
   }
 
+  // Adapted from:
+  // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L189-L229
+  private getReferenceOrder(
+    rootTsConfig: string,
+    getCommandLine: (tsConfig: string) => ProjectCommandLine | undefined
+  ): string[] {
+    const rootCommandLine = getCommandLine(rootTsConfig);
+    if (!rootCommandLine) {
+      return [];
+    }
+    const getReferencesChains = (
+      commandLine: ProjectCommandLine,
+      tsConfig: string,
+      before: string[]
+    ): string[][] => {
+      if (commandLine.projectReferences?.length) {
+        const newChains: string[][] = [];
+
+        for (const projectReference of commandLine.projectReferences) {
+          let tsConfigPath = slash(projectReference.path);
+
+          // fix https://github.com/johnsoncodehk/volar/issues/712
+          if (this.typescript.sys.directoryExists(tsConfigPath)) {
+            const newTsConfigPath = join(tsConfigPath, 'tsconfig.json');
+            const newJsConfigPath = join(tsConfigPath, 'jsconfig.json');
+            if (this.typescript.sys.fileExists(newTsConfigPath)) {
+              tsConfigPath = newTsConfigPath;
+            } else if (this.typescript.sys.fileExists(newJsConfigPath)) {
+              tsConfigPath = newJsConfigPath;
+            }
+          }
+
+          const beforeIndex = before.indexOf(tsConfigPath); // cycle
+          if (beforeIndex >= 0) {
+            newChains.push(before.slice(0, Math.max(beforeIndex, 1)));
+          } else {
+            const referenceCommandLine = getCommandLine(tsConfigPath);
+            if (referenceCommandLine) {
+              for (const chain of getReferencesChains(referenceCommandLine, tsConfigPath, [
+                ...before,
+                tsConfig,
+              ])) {
+                newChains.push(chain);
+              }
+            }
+          }
+        }
+
+        return newChains;
+      }
+      return [[...before, tsConfig]];
+    };
+
+    // This is to be consistent with tsserver behavior
+    const chains = getReferencesChains(rootCommandLine, rootTsConfig, []).reverse();
+    return [...new Set(chains.flatMap((chain) => chain.toReversed()))];
+  }
+
+  /**
+   * Filters `commandLine.fileNames` to the files this manager assigns to `tsconfig`, following the
+   * exact discovery, sorting, and project-reference precedence of {@link findMatchTSConfig}
+   * without instantiating TypeScript programs for any other tsconfig.
+   */
+  private computeOwnedFileNames(tsconfig: string, commandLine: ProjectCommandLine): string[] {
+    const target = slash(tsconfig);
+    if (
+      this.docgenTsconfig &&
+      target === this.docgenTsconfig &&
+      !commandLine.projectReferences?.length
+    ) {
+      return commandLine.fileNames;
+    }
+
+    const parsedCache = new Map<
+      string,
+      { commandLine: ProjectCommandLine; fileSet: Set<string> } | null
+    >();
+    parsedCache.set(target, {
+      commandLine,
+      fileSet: new Set(commandLine.fileNames.map(slash)),
+    });
+
+    const getParsed = (cfg: string) => {
+      const normalized = slash(cfg);
+      if (parsedCache.has(normalized)) {
+        return parsedCache.get(normalized)!;
+      }
+      const existing = this.configProjects.get(normalized)?.getCommandLine();
+      if (existing) {
+        const entry = { commandLine: existing, fileSet: new Set(existing.fileNames.map(slash)) };
+        parsedCache.set(normalized, entry);
+        return entry;
+      }
+      try {
+        const parsed = this.factory.parseCommandLine(normalized);
+        const entry = { commandLine: parsed, fileSet: new Set(parsed.fileNames.map(slash)) };
+        parsedCache.set(normalized, entry);
+        return entry;
+      } catch {
+        parsedCache.set(normalized, null);
+        return null;
+      }
+    };
+
+    const refOrderCache = new Map<string, string[]>();
+    const getRefOrder = (rootCfg: string): string[] => {
+      let order = refOrderCache.get(rootCfg);
+      if (!order) {
+        order = this.getReferenceOrder(rootCfg, (cfg) => getParsed(cfg)?.commandLine);
+        refOrderCache.set(rootCfg, order);
+      }
+      return order;
+    };
+
+    const rootsAboveDirCache = new Map<string, string[]>();
+    const findRootsAboveDir = (dir: string): string[] => {
+      const cached = rootsAboveDirCache.get(dir);
+      if (cached) {
+        return cached;
+      }
+      const found: string[] = [];
+      for (const tsConfigName of rootTsConfigNames) {
+        const candidate = join(dir, tsConfigName);
+        if (this.typescript.sys.fileExists(candidate)) {
+          found.push(candidate);
+        }
+      }
+      const parent = dirname(dir);
+      const result = parent === dir ? found : [...found, ...findRootsAboveDir(parent)];
+      rootsAboveDirCache.set(dir, result);
+      return result;
+    };
+
+    // Every file in the same directory has the exact same `sortTSConfigs` order, so cache the
+    // tsconfigs that outrank `target` once per directory.
+    const higherPriorityByDir = new Map<string, string[]>();
+    const getHigherPriorityTsconfigs = (dir: string, sampleFile: string): string[] => {
+      let higher = higherPriorityByDir.get(dir);
+      if (higher) {
+        return higher;
+      }
+      const roots = this.docgenTsconfig
+        ? [this.docgenTsconfig]
+        : [...new Set([...this.rootTsConfigs, ...findRootsAboveDir(dir)])].sort((a, b) =>
+            sortTSConfigs(sampleFile, a, b)
+          );
+
+      const seen = new Set<string>();
+      higher = [];
+      for (const rootCfg of roots) {
+        if (rootCfg === target && !commandLine.projectReferences?.length) {
+          break;
+        }
+        for (const candidate of getRefOrder(rootCfg)) {
+          if (seen.has(candidate)) {
+            continue;
+          }
+          seen.add(candidate);
+          if (candidate === target) {
+            higherPriorityByDir.set(dir, higher);
+            return higher;
+          }
+          higher.push(candidate);
+        }
+      }
+      higherPriorityByDir.set(dir, higher);
+      return higher;
+    };
+
+    return commandLine.fileNames.filter((rawFile) => {
+      const fileName = slash(rawFile);
+      const dir = dirname(fileName);
+      for (const other of getHigherPriorityTsconfigs(dir, fileName)) {
+        if (getParsed(other)?.fileSet.has(fileName)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
   /** The files a docs request reads besides its component: the story that asks and the preview. */
   protected requestFiles(storyPath?: string): string[] {
     return [...(storyPath ? [slash(storyPath)] : []), ...this.previewFiles];
@@ -477,7 +608,13 @@ export class ComponentMetaManager<
         ].map((file) => ({ path: file, mtime: mtimeOf(file) }));
         const getCommandLine = () => {
           const commandLine = this.factory.parseCommandLine(tsconfig);
-          return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
+          let ownedFileNames: string[] | undefined;
+          return {
+            ...commandLine,
+            rootFileNames: this.rootsOf(commandLine.fileNames),
+            getOwnedFileNames: () =>
+              (ownedFileNames ??= this.computeOwnedFileNames(tsconfig, commandLine)),
+          };
         };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);

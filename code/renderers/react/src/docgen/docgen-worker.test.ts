@@ -227,7 +227,7 @@ it(
       expect(beforeRoots.has(baseTsconfigPath)).toBe(true);
       expect(beforeRoots.has(globalDtsPath)).toBe(true);
       const beforeProject = [...before.trace.projects.values()][0];
-      expect(beforeProject?.fileNames).toContain(slash(written['Card.stories.tsx']));
+      expect(beforeProject?.getOwnedFileNames?.()).toContain(slash(written['Card.stories.tsx']));
 
       // Once `size.ts` is created, all imports (including `import('./inline-types').Variant`)
       // resolve cleanly and are recorded in the project's dependency snapshot.

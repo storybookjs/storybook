@@ -1,6 +1,7 @@
 import { slash } from 'storybook/internal/common';
 import {
   type FileSnapshotCache,
+  type ProjectCommandLine,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -40,7 +41,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
 
   constructor(
     private typescript: typeof ts,
-    private commandLine: ts.ParsedCommandLine,
+    private commandLine: ts.ParsedCommandLine & Pick<ProjectCommandLine, 'getOwnedFileNames'>,
     public readonly configFileName: string | undefined,
     fsFileSnapshots: FsFileSnapshots = new Map(),
     getCommandLineFn?: () => ts.ParsedCommandLine,
@@ -89,6 +90,8 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       {
         configFileName: this.configFileName,
         getFileNames: () => this.commandLine.fileNames,
+        getOwnedFileNames: () =>
+          this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
       }
     );
   }

@@ -9,7 +9,6 @@ import {
   STORY_FILE_TEST_REGEXP,
   getBabelPresetEnvMajor,
   getDirectoryFromWorkingDir,
-  getDocgenTypeScriptOptions,
   getPreviewBodyTemplate,
   getPreviewHeadTemplate,
   loadEnvs,
@@ -462,10 +461,9 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   registerToolset(reviewToolset);
 
   if (features?.docgenServer) {
-    const [docgenDescriptors, storyDocsProvider, docgenTsOptions] = await Promise.all([
+    const [docgenDescriptors, storyDocsProvider] = await Promise.all([
       options.presets.apply<DocgenProviderDescriptor[]>('experimental_docgenProvider', []),
       options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
-      getDocgenTypeScriptOptions(options),
     ]);
 
     // Docgen extraction runs off the main thread in an ephemeral worker managed by `docgenStore`.
@@ -482,7 +480,6 @@ export const services = async (_value: void, options: Options): Promise<void> =>
           getIndex,
           workingDir: process.cwd(),
           mode: options.configType === 'PRODUCTION' ? 'build' : 'local',
-          docgenTsconfig: docgenTsOptions.tsconfig,
         })
       : undefined;
 
@@ -494,12 +491,13 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       });
       devServerSubscriptions.push(() => {
         docgenStore.enableDevMode();
-        subscribeDocgenToModuleGraphChanges({
+        const unsubscribeDeclarationWatch = subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
           getIndex,
           workingDir: process.cwd(),
-          onInvalidate: (ids) => docgenStore.invalidate(ids),
+          onInvalidate: (ids, invalidateOptions) => docgenStore.invalidate(ids, invalidateOptions),
         });
+        onServicesPresetReset(unsubscribeDeclarationWatch);
       });
     }
 

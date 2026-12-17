@@ -56,7 +56,8 @@ const INFERRED_COMPILER_OPTIONS = {
   jsx: 'preserve',
 };
 
-type VueCommandLine = ts.ParsedCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
+type VueCommandLine = ts.ParsedCommandLine &
+  Pick<ProjectCommandLine, 'rootFileNames' | 'getOwnedFileNames'>;
 
 /** One `vue-component-meta` checker per matched tsconfig. */
 export class VueComponentMetaProject implements ComponentMetaProjectBase {
@@ -190,6 +191,8 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       projectInfo: {
         configFileName: this.configFileName,
         getFileNames: () => this.commandLine.fileNames,
+        getOwnedFileNames: () =>
+          this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
       },
     };
     refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)], compared, this);

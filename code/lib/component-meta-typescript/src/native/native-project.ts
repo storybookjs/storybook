@@ -172,6 +172,8 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         projectInfo: {
           configFileName: this.configFileName,
           getFileNames: () => this.commandLine.fileNames,
+          getOwnedFileNames: () =>
+            this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
         },
       },
       entryFileNames,

@@ -90,6 +90,8 @@ describe('docgen worker extract', () => {
     );
     const { fixtureState } = await import('./docgen-worker.fixture-provider.ts');
     fixtureState.mtimeMs = 100;
+    fixtureState.tsconfig = '/repo/tsconfig.json';
+    fixtureState.projectFiles = ['/repo/button.stories.tsx', '/repo/card.stories.tsx'];
 
     emitWorkerMessage({
       type: 'init',
@@ -201,6 +203,7 @@ describe('docgen worker extract', () => {
             '/repo/button.stories.tsx': { mtimeMs: 200, size: 20, imports: [] },
           },
         },
+        retiredSnapshots: [1],
         projects: {
           '/repo/tsconfig.json': ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
         },
@@ -252,6 +255,35 @@ describe('docgen worker extract', () => {
           { payload: expect.objectContaining({ id: 'button', description: 'from outer' }) },
         ],
       })
+    );
+    // Normalizes Windows drive-letter paths once in the worker for both `cache.tsconfig` and `projects`.
+    fixtureState.tsconfig = 'C:\\repo\\tsconfig.json';
+    fixtureState.projectFiles = ['C:\\repo\\button.stories.tsx', 'C:\\repo\\card.stories.tsx'];
+    emitWorkerMessage({
+      type: 'init',
+      descriptors: [{ moduleSpecifier, options: { traced: true } }],
+      logLevel: 'info',
+    });
+    emitWorkerMessage({
+      type: 'extract',
+      id: 15,
+      inputs: [{ entry: { id: 'button' } as any }],
+    });
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'extract',
+          id: 15,
+          results: [
+            expect.objectContaining({
+              cache: expect.objectContaining({ tsconfig: 'c:/repo/tsconfig.json' }),
+            }),
+          ],
+          projects: {
+            'c:/repo/tsconfig.json': ['c:/repo/button.stories.tsx', 'c:/repo/card.stories.tsx'],
+          },
+        })
+      )
     );
   });
 });

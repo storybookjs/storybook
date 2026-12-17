@@ -17,7 +17,7 @@ import { once } from 'storybook/internal/node-logger';
 import { join, normalize } from 'pathe';
 
 import { ComponentMetaManager, watchingIsCheap } from './ComponentMetaManager.ts';
-import type { ComponentMetaProjectBase, FileChange } from './types.ts';
+import type { ComponentMetaProjectBase, FileChange, ProjectCommandLine } from './types.ts';
 
 const isWindows = process.platform === 'win32';
 
@@ -699,5 +699,127 @@ describe('ComponentMetaManager.ensureFiles', () => {
     expect(created).toHaveLength(2);
     expect(second).not.toBe(first);
     expect(first.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ComponentMetaManager getOwnedFileNames', () => {
+  const createVirtualManager = ({
+    configs,
+    docgenTsconfig,
+  }: {
+    configs: Record<
+      string,
+      { fileNames: string[]; projectReferences?: ReadonlyArray<{ path: string }> }
+    >;
+    docgenTsconfig?: string;
+  }) => {
+    const createConfiguredProject = vi.fn(
+      (commandLine: ProjectCommandLine): ComponentMetaProjectBase => ({
+        getCommandLine: () => commandLine,
+        hasSourceFile: () => false,
+        ensureFiles: vi.fn(),
+        onFilesChanged: vi.fn(),
+        getSourceFilePaths: () => commandLine.fileNames,
+        dispose: vi.fn(),
+      })
+    );
+    const manager = new ComponentMetaManager<ComponentMetaProjectBase>(
+      {
+        sys: {
+          fileExists: (p) => normalize(p) in configs,
+          directoryExists: () => false,
+        },
+      },
+      {
+        parseCommandLine: (tsconfig) => {
+          const cfg = configs[normalize(tsconfig)];
+          if (!cfg) {
+            throw new Error(`missing tsconfig ${tsconfig}`);
+          }
+          return { ...cfg };
+        },
+        createConfiguredProject,
+        createInferredProject: () => createProject(''),
+      },
+      docgenTsconfig ? { tsconfig: docgenTsconfig } : undefined
+    );
+    return { manager, createConfiguredProject };
+  };
+
+  it('excludes files claimed by a nested tsconfig without creating a project for it, while keeping files the nested tsconfig excludes', () => {
+    const rootTsconfig = '/repo/tsconfig.json';
+    const webappTsconfig = '/repo/services/webapp/tsconfig.json';
+    const emailStory = '/repo/lib/emails/Build.stories.tsx';
+    const webappStory = '/repo/services/webapp/Button.stories.tsx';
+    const excludedWebappStory = '/repo/services/webapp/Legacy.stories.tsx';
+
+    const { manager, createConfiguredProject } = createVirtualManager({
+      configs: {
+        [rootTsconfig]: {
+          fileNames: [emailStory, webappStory, excludedWebappStory],
+        },
+        [webappTsconfig]: {
+          // Includes Button.stories.tsx, excludes Legacy.stories.tsx (so ancestor root owns Legacy).
+          fileNames: [webappStory],
+        },
+      },
+    });
+
+    const rootProject = manager.getProjectForFile(emailStory);
+    expect(createConfiguredProject).toHaveBeenCalledTimes(1);
+
+    const owned = rootProject.getCommandLine().getOwnedFileNames?.();
+    expect(owned).toEqual([emailStory, excludedWebappStory]);
+    // Ownership filtering parses the nested tsconfig command line only; it never builds its program.
+    expect(createConfiguredProject).toHaveBeenCalledTimes(1);
+    // Matches `getProjectForFile` ownership for every file.
+    expect(manager.getProjectForFile(excludedWebappStory)).toBe(rootProject);
+  });
+
+  it('owns every file in an explicit docgenTsconfig even when standard tsconfig.json files exist', () => {
+    const rootTsconfig = '/repo/tsconfig.json';
+    const nestedTsconfig = '/repo/packages/a/tsconfig.json';
+    const docgenTsconfig = '/repo/tsconfig.docgen.json';
+    const buttonStory = '/repo/packages/a/Button.stories.tsx';
+    const cardStory = '/repo/packages/b/Card.stories.tsx';
+
+    const { manager, createConfiguredProject } = createVirtualManager({
+      configs: {
+        [rootTsconfig]: { fileNames: [buttonStory, cardStory] },
+        [nestedTsconfig]: { fileNames: [buttonStory] },
+        [docgenTsconfig]: { fileNames: [buttonStory, cardStory] },
+      },
+      docgenTsconfig,
+    });
+
+    const docgenProject = manager.getProjectForFile(buttonStory);
+    expect(docgenProject.getCommandLine().getOwnedFileNames?.()).toEqual([buttonStory, cardStory]);
+    expect(createConfiguredProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows project reference precedence for solution-style tsconfigs without creating sibling projects', () => {
+    const rootTsconfig = '/repo/tsconfig.json';
+    const appTsconfig = '/repo/tsconfig.app.json';
+    const nodeTsconfig = '/repo/tsconfig.node.json';
+    const sharedStory = '/repo/src/Shared.stories.tsx';
+    const appOnlyStory = '/repo/src/Button.stories.tsx';
+
+    const { manager, createConfiguredProject } = createVirtualManager({
+      configs: {
+        [rootTsconfig]: {
+          fileNames: [],
+          projectReferences: [{ path: appTsconfig }, { path: nodeTsconfig }],
+        },
+        [appTsconfig]: { fileNames: [appOnlyStory, sharedStory] },
+        // `findMatchTSConfig` walks references in reverse order, so `nodeTsconfig` outranks `appTsconfig`.
+        [nodeTsconfig]: { fileNames: [sharedStory] },
+      },
+    });
+
+    const appProject = manager.getProjectForFile(appOnlyStory);
+    const createdBeforeOwnershipCheck = createConfiguredProject.mock.calls.length;
+
+    expect(appProject.getCommandLine().getOwnedFileNames?.()).toEqual([appOnlyStory]);
+    expect(createConfiguredProject).toHaveBeenCalledTimes(createdBeforeOwnershipCheck);
   });
 });

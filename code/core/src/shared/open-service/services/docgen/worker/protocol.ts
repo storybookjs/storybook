@@ -65,7 +65,10 @@ export interface DocgenResultSnapshotRef {
 export interface DocgenResultCacheMeta {
   /** One entry per touched TypeScript project (almost always 1). */
   refs: DocgenResultSnapshotRef[];
-  /** Configured tsconfig path that extracted this component, when a single tsconfig handled it. */
+  /**
+   * Normalized tsconfig path (`normalizeDocgenPathKey`) that extracted this component, when a
+   * single tsconfig handled it.
+   */
   tsconfig?: string;
 }
 
@@ -88,7 +91,16 @@ export interface DocgenWorkerExtractResponse {
    * sends a fresh self-contained graph under that id so older snapshots remain immutable.
    */
   snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
-  /** File lists (`commandLine.fileNames`) for tsconfigs not listed in `request.knownProjects`. */
+  /**
+   * Snapshot ids superseded by a newer snapshot (or whose project was collected) that will never
+   * receive further deltas or references from this worker. The store removes them from its active
+   * lookup while existing cached entries retain direct references to older snapshots they still use.
+   */
+  retiredSnapshots?: number[];
+  /**
+   * Normalized owned file lists (`normalizeDocgenPathKey`) keyed by normalized tsconfig path for
+   * tsconfigs not listed in `request.knownProjects`.
+   */
   projects?: Record<string, string[]>;
 }
 

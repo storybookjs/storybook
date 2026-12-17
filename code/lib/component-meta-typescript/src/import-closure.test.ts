@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { runWithDocgenBatchTrace, slash, traceDocgenInput } from 'storybook/internal/common';
+import { runWithDocgenBatchTrace, traceDocgenInput } from 'storybook/internal/common';
 import { ProjectFileTracker } from 'storybook/internal/component-meta';
 
+import { dirname, join, normalize } from 'pathe';
 import ts from 'typescript';
 import type { RawCompilerOptions } from 'typescript-native/sync';
 
@@ -41,11 +41,11 @@ afterEach(() => {
 });
 
 const createTempProject = (files: Record<string, string>) => {
-  const dir = slash(mkdtempSync(join(tmpdir(), 'sb-import-closure-')));
+  const dir = normalize(mkdtempSync(join(tmpdir(), 'sb-import-closure-')));
   tempDirs.push(dir);
   const paths: Record<string, string> = {};
   for (const [rel, content] of Object.entries(files)) {
-    const abs = slash(join(dir, rel));
+    const abs = join(dir, rel);
     mkdirSync(dirname(abs), { recursive: true });
     writeFileSync(abs, content, 'utf8');
     paths[rel] = abs;
@@ -238,8 +238,8 @@ describe('refreshImports and recordImportTrace edge cases', () => {
 
     // Create `data.json` and `styles.d.css.ts` after the first extraction: `retryFailedImports`
     // must probe `.json` and `.css` specifiers, pull both into the program, and trace them.
-    const dataJson = slash(join(dir, 'src/data.json'));
-    const stylesDts = slash(join(dir, 'src/styles.d.css.ts'));
+    const dataJson = join(dir, 'src/data.json');
+    const stylesDts = join(dir, 'src/styles.d.css.ts');
     writeFileSync(dataJson, JSON.stringify({ label: 'hello' }), 'utf8');
     writeFileSync(stylesDts, 'export declare const root: string;\n', 'utf8');
 
@@ -345,6 +345,42 @@ describe('refreshImports and recordImportTrace edge cases', () => {
       size: statSync(paths['src/deep-types.ts']).size,
       imports: [],
     });
+  });
+
+  it('refreshes transitive /// <reference> dependencies of side-effect-imported scripts on a warm project', async () => {
+    const { dir, paths } = createTempProject({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, module: 'esnext', moduleResolution: 'bundler' },
+        include: ['src/**/*'],
+      }),
+      'src/global-types.ts': "type ScriptTone = 'primary' | 'secondary';\n",
+      'src/setup.ts': '/// <reference path="./global-types.ts" />\nconst init = true;\n',
+      'src/Button.ts': "import './setup';\nexport interface ButtonProps { tone: ScriptTone }\n",
+    });
+    const project = createCompilerProject(dir, paths['tsconfig.json']);
+    const input = { id: 'button' };
+
+    const first = await runWithDocgenBatchTrace(async () => {
+      await traceDocgenInput(input, () => project.refresh([paths['src/Button.ts']]));
+    });
+    expect(first.trace.inputs.get(input)?.uncacheable).toBe(false);
+    expect(
+      unionMembers(project.readInterfacePropType(paths['src/Button.ts'], 'ButtonProps', 'tone'))
+    ).toEqual(['"primary"', '"secondary"']);
+
+    // Edit `global-types.ts` reached only through the non-module script `setup.ts` without watcher notifications.
+    writeAndTouch(
+      paths['src/global-types.ts'],
+      "type ScriptTone = 'primary' | 'secondary' | 'danger';\n"
+    );
+
+    const second = await runWithDocgenBatchTrace(async () => {
+      await traceDocgenInput(input, () => project.refresh([paths['src/Button.ts']]));
+    });
+    expect(second.trace.inputs.get(input)?.uncacheable).toBe(false);
+    expect(
+      unionMembers(project.readInterfacePropType(paths['src/Button.ts'], 'ButtonProps', 'tone'))
+    ).toEqual(['"danger"', '"primary"', '"secondary"']);
   });
 
   it('propagates uncacheable status across a batch through non-module scripts with missing imports', async () => {

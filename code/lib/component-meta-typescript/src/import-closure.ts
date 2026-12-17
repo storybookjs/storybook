@@ -174,14 +174,21 @@ export const getFileImportEdges = (
 /**
  * Walks `entryFiles` and the local files they import, re-export, or reference, returning both the
  * visited file names and the resolved/unresolved edges of every visited file in one pass.
+ *
+ * When `host` is provided, also follows resolved in-program non-module scripts (e.g. side-effect
+ * `import './setup'` whose file has no exports and therefore no module symbol) so both warm-worker
+ * refreshes and trace recording see their transitive `/// <reference>` and import dependencies.
  */
 export const walkImportClosure = (
   typescript: DocgenTypeScript,
   program: RefreshedProgram,
   entryFiles: readonly ts.SourceFile[],
-  known?: ReadonlySet<string>
+  known?: ReadonlySet<string>,
+  host?: Pick<RefreshHost, 'resolve' | 'inProgram'>
 ): ImportClosureWalk => {
   const checker = program.getTypeChecker();
+  const inProgram =
+    host?.inProgram?.bind(host) ?? ((fileName: string) => !!program.getSourceFile(fileName));
   const edges = new Map<string, FileImportEdges>();
   const queue = [...entryFiles];
   while (queue.length > 0) {
@@ -194,6 +201,24 @@ export const walkImportClosure = (
     for (const target of fileEdges.targets) {
       if (!edges.has(target.fileName) && !known?.has(target.fileName)) {
         queue.push(target);
+      }
+    }
+    if (host && fileEdges.unresolved.length > 0) {
+      for (const specifier of fileEdges.unresolved) {
+        if (isBundlerResourceQuery(specifier.text)) {
+          continue;
+        }
+        const resolved = host.resolve(specifier, file);
+        if (resolved && !isInNodeModules(resolved) && inProgram(resolved)) {
+          const scriptTarget = program.getSourceFile(resolved);
+          if (
+            scriptTarget &&
+            !edges.has(scriptTarget.fileName) &&
+            !known?.has(scriptTarget.fileName)
+          ) {
+            queue.push(scriptTarget);
+          }
+        }
       }
     }
   }
@@ -239,6 +264,12 @@ export interface RefreshHostProjectInfo {
   readonly configFileName?: string;
   /** File names included by this project's tsconfig (`commandLine.fileNames`). */
   getFileNames(): readonly string[];
+  /**
+   * File names in this tsconfig that its owning manager actually assigns to this project
+   * (excluding files owned by a closer nested tsconfig or higher-priority project reference).
+   * Defaults to {@link getFileNames}.
+   */
+  getOwnedFileNames?(): readonly string[];
 }
 
 /** What {@link refreshImports} needs from a project. */
@@ -343,7 +374,8 @@ export const refreshImports = (
       typescript,
       program,
       walkRoots.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      comparedForProject
+      comparedForProject,
+      host
     );
     if (!host.ensureFresh(walk.files) && !retryFailedImports(typescript, host, program, walk)) {
       // Only now are they as on disk: a pass that changed something looks again.

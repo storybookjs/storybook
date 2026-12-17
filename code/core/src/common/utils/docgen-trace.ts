@@ -1,5 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { slash } from '../../shared/utils/paths.ts';
+
+/**
+ * Normalizes a filesystem path into a canonical cross-platform map key (POSIX slashes and
+ * lowercased Windows drive letter) shared across the docgen worker protocol and server store.
+ */
+export const normalizeDocgenPathKey = (filePath: string): string =>
+  slash(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+
 /** Serializable freshness node for one local file inside a project-scoped dependency snapshot. */
 export interface DocgenSnapshotFileNode {
   /** Disk modification time (`statSync().mtimeMs`) at extraction time; `undefined` if unreadable. */
@@ -14,8 +23,10 @@ export interface DocgenSnapshotFileNode {
 export interface DocgenProjectTrace {
   /** Configured tsconfig path, if any. */
   tsconfig?: string;
-  /** File list (`commandLine.fileNames`) for this tsconfig, when available. */
+  /** Owned file list for this tsconfig (used for dev sweeps), when supplied eagerly. */
   fileNames?: string[];
+  /** Lazy supplier for owned file names so ownership filtering only runs when the store needs it. */
+  getOwnedFileNames?: () => string[];
   /** Deduplicated local dependency graph walked inside this project during this batch. */
   files: Map<string, DocgenSnapshotFileNode>;
 }

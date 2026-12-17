@@ -63,6 +63,8 @@ export interface DocgenWorkerBatchResult {
   workerGeneration: number;
   /** Append-only file-node deltas per `snapshotId`. */
   snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
+  /** Superseded snapshot ids that will never receive further deltas or references. */
+  retiredSnapshots?: number[];
   projects?: Record<string, string[]>;
 }
 
@@ -298,6 +300,7 @@ class DocgenWorker implements DocgenWorkerClient {
       chainCacheable: this.chainCacheable,
       workerGeneration: this.workerGeneration,
       snapshots: msg.snapshots,
+      retiredSnapshots: msg.retiredSnapshots,
       projects: msg.projects,
     });
   }

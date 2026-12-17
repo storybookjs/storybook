@@ -15,10 +15,10 @@ import { logger } from 'storybook/internal/node-logger';
 import {
   type DocgenSnapshotFileNode,
   isDocgenMiddlewareTraced,
+  normalizeDocgenPathKey,
   runWithDocgenBatchTrace,
 } from '../../../../../common/utils/docgen-trace.ts';
 import { settleList } from '../../../../../common/utils/provider-list.ts';
-import { slash } from '../../../../utils/paths.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenMiddleware,
@@ -117,9 +117,10 @@ interface ProjectSnapshotState {
 
 let nextSnapshotId = 1;
 let projectSnapshots = new WeakMap<object, ProjectSnapshotState>();
-
-const normalizePathKey = (filePath: string): string =>
-  slash(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+let pendingRetiredSnapshots: number[] = [];
+let projectSnapshotFinalizer = new FinalizationRegistry<number>((snapshotId) => {
+  pendingRetiredSnapshots.push(snapshotId);
+});
 
 const nodeSignature = (node: DocgenSnapshotFileNode): string =>
   `${node.mtimeMs ?? ''}\0${node.size ?? ''}\0${node.imports.join('\0')}`;
@@ -157,6 +158,11 @@ async function handleInit(
   try {
     nextSnapshotId = 1;
     projectSnapshots = new WeakMap();
+    pendingRetiredSnapshots = [];
+    const retiredBucket = pendingRetiredSnapshots;
+    projectSnapshotFinalizer = new FinalizationRegistry<number>((snapshotId) => {
+      retiredBucket.push(snapshotId);
+    });
     // Provider modules share this logger instance, so set the forwarded level before importing them.
     logger.setLogLevel(logLevel);
     providerPromise = composeProvider(descriptors);
@@ -234,7 +240,8 @@ async function handleExtract(
   // allocate a fresh snapshotId when any previously sent file changed its stamp or imports.
   const snapshotIdByProject = new Map<object, number>();
   const snapshots: Record<number, Record<string, DocgenSnapshotFileNode>> = {};
-  const knownProjectSet = new Set(knownProjects?.map(normalizePathKey));
+  const retiredSnapshots = pendingRetiredSnapshots.splice(0);
+  const knownProjectSet = new Set(knownProjects?.map(normalizeDocgenPathKey));
   const projects: Record<string, string[]> = {};
 
   for (const project of referencedProjects) {
@@ -253,12 +260,15 @@ async function handleExtract(
         }
       }
       if (mutated) {
+        projectSnapshotFinalizer.unregister(state);
+        retiredSnapshots.push(state.snapshotId);
         state = undefined;
       }
     }
     if (!state) {
       state = { snapshotId: nextSnapshotId++, sentSignatures: new Map() };
       projectSnapshots.set(project, state);
+      projectSnapshotFinalizer.register(project, state.snapshotId, state);
     }
 
     const delta: Record<string, DocgenSnapshotFileNode> = {};
@@ -275,12 +285,14 @@ async function handleExtract(
     }
     snapshotIdByProject.set(project, state.snapshotId);
 
-    if (
-      projectTrace.tsconfig &&
-      projectTrace.fileNames &&
-      !knownProjectSet.has(normalizePathKey(projectTrace.tsconfig))
-    ) {
-      projects[projectTrace.tsconfig] = projectTrace.fileNames;
+    if (projectTrace.tsconfig) {
+      const normalizedTsconfig = normalizeDocgenPathKey(projectTrace.tsconfig);
+      if (!knownProjectSet.has(normalizedTsconfig)) {
+        const ownedFiles = projectTrace.getOwnedFileNames?.() ?? projectTrace.fileNames;
+        if (ownedFiles) {
+          projects[normalizedTsconfig] = ownedFiles.map(normalizeDocgenPathKey);
+        }
+      }
     }
   }
 
@@ -302,8 +314,9 @@ async function handleExtract(
     if (refs.length === 0) {
       return { payload: result.value };
     }
-    const tsconfig =
+    const rawTsconfig =
       inputTrace.tsconfigs.size === 1 ? inputTrace.tsconfigs.values().next().value : undefined;
+    const tsconfig = rawTsconfig ? normalizeDocgenPathKey(rawTsconfig) : undefined;
     return {
       payload: result.value,
       cache: {
@@ -314,12 +327,14 @@ async function handleExtract(
   });
 
   const hasSnapshots = Object.keys(snapshots).length > 0;
+  const hasRetiredSnapshots = retiredSnapshots.length > 0;
   const hasProjects = Object.keys(projects).length > 0;
   const response: DocgenWorkerExtractResponse = {
     type: 'extract',
     id,
     results,
     ...(hasSnapshots ? { snapshots } : {}),
+    ...(hasRetiredSnapshots ? { retiredSnapshots } : {}),
     ...(hasProjects ? { projects } : {}),
   };
   try {

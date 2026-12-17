@@ -11,6 +11,8 @@ export const calls: (readonly DocgenProviderInput[])[] = [];
 /** Mutable mtime knob for tests verifying snapshot mutation allocation. */
 export const fixtureState = {
   mtimeMs: 100,
+  tsconfig: '/repo/tsconfig.json',
+  projectFiles: ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
 };
 
 export interface FixtureProviderOptions {
@@ -42,13 +44,13 @@ export const createDocgenProvider = (options?: FixtureProviderOptions): DocgenMi
           traceDocgenInput(input, () => {
             const trace = getActiveDocgenTrace();
             if (trace) {
-              const tsconfig = '/repo/tsconfig.json';
+              const tsconfig = fixtureState.tsconfig;
               const storyPath = `/repo/${input.entry.id}.stories.tsx`;
               let projectTrace = trace.batch.projects.get(FIXTURE_PROJECT);
               if (!projectTrace) {
                 projectTrace = {
                   tsconfig,
-                  fileNames: ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
+                  fileNames: [...fixtureState.projectFiles],
                   files: new Map(),
                 };
                 trace.batch.projects.set(FIXTURE_PROJECT, projectTrace);

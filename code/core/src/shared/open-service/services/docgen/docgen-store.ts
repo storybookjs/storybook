@@ -1,17 +1,18 @@
 import { statSync } from 'node:fs';
 
 import { logger } from 'storybook/internal/node-logger';
-import { basename, dirname, resolve } from 'pathe';
+import { resolve } from 'pathe';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
-import type { DocgenSnapshotFileNode } from '../../../../common/utils/docgen-trace.ts';
+import {
+  type DocgenSnapshotFileNode,
+  normalizeDocgenPathKey,
+} from '../../../../common/utils/docgen-trace.ts';
 import {
   getStoryImportPathFromEntry,
   selectComponentEntriesByComponentId,
 } from '../../../../common/utils/select-component-entry.ts';
-import { findTsconfigPathForFile } from '../../../../common/utils/tsconfig.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
-import { slash } from '../../../utils/paths.ts';
 import { covers } from '../extraction-detail.ts';
 import type { DocgenPayload, DocgenProviderInput, DocgenResult } from './types.ts';
 import type { DocgenWorkerBatchResult, DocgenWorkerClient } from './worker/docgen-worker-client.ts';
@@ -69,9 +70,11 @@ export interface DocgenStore {
   enableDevMode: () => void;
   /**
    * Evicts cached payloads for the given component ids and fences any in-flight extraction started
-   * before this invalidation. Passing `undefined` clears the cache and sweep state.
+   * before this invalidation. Passing `undefined` clears the cache and sweep state; setting
+   * `resetWorker: true` also terminates any warm worker before the next extraction so newly added
+   * ambient declaration files (`.d.ts`) are picked up on fresh tsconfig parsing.
    */
-  invalidate: (componentIds?: Iterable<string>) => void;
+  invalidate: (componentIds?: Iterable<string>, options?: { resetWorker?: boolean }) => void;
   /** Resolves once all interactive and background worker tasks have drained. */
   waitForIdle: () => Promise<void>;
   /** Cancels timers/sweeps, rejects queued tasks, and terminates the worker if idle. */
@@ -80,7 +83,7 @@ export interface DocgenStore {
 }
 
 export interface DocgenStoreOptions {
-  worker: DocgenWorkerClient;
+  worker: Pick<DocgenWorkerClient, 'extractWithMeta' | 'terminate'>;
   getIndex: () => Promise<StoryIndex>;
   workingDir: string;
   /**
@@ -103,29 +106,12 @@ export interface DocgenStoreOptions {
   sweepChunkSize?: number;
   /** Override disk stat reads in tests. */
   statFile?: (filePath: string) => FileStamp;
-  /**
-   * Explicit `typescript.docgenTsconfig` configured in `.storybook/main`, when set.
-   * When present, the worker owns every file in that tsconfig's `commandLine.fileNames` without
-   * deferring to nested `tsconfig.json` files.
-   */
-  docgenTsconfig?: string;
-  /** Override tsconfig ownership resolution in tests; defaults to `findTsconfigPathForFile`. */
-  resolveTsconfigForFile?: (filePath: string) => string | undefined;
 }
-
-const AUTO_DISCOVERED_TSCONFIG_NAMES = new Set([
-  'tsconfig.json',
-  'tsconfig.base.json',
-  'tsconfig.app.json',
-]);
 
 const defaultStatFile = (filePath: string): FileStamp => {
   const stats = statSync(filePath, { throwIfNoEntry: false });
   return stats ? { mtimeMs: stats.mtimeMs, size: stats.size } : { mtimeMs: undefined };
 };
-
-const normalizePathKey = (filePath: string): string =>
-  slash(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
 
 const entrySignatureOf = (entry: IndexEntry): string =>
   `${getStoryImportPathFromEntry(entry) ?? entry.importPath}\0${entry.title}`;
@@ -149,8 +135,6 @@ export function createDocgenStore({
   buildIdleTimeoutMs = DEFAULT_BUILD_IDLE_TIMEOUT_MS,
   sweepChunkSize = DEFAULT_SWEEP_CHUNK_SIZE,
   statFile = defaultStatFile,
-  docgenTsconfig,
-  resolveTsconfigForFile = (filePath) => findTsconfigPathForFile(dirname(filePath), filePath),
 }: DocgenStoreOptions): DocgenStore {
   const cache = new Map<string, CachedEntry>();
   const tsconfigFiles = new Map<string, Set<string>>();
@@ -173,6 +157,7 @@ export function createDocgenStore({
   let disposed = false;
   let running = false;
   let terminateAfterDrain = false;
+  let resetWorkerPending = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let idleWaiters: Array<() => void> = [];
 
@@ -230,24 +215,50 @@ export function createDocgenStore({
     }
     running = true;
     clearIdleTimer();
+    let terminatedInDrain = false;
     try {
-      while (!disposed && (interactiveQueue.length > 0 || backgroundQueue.length > 0)) {
+      while (!disposed) {
+        if (resetWorkerPending) {
+          resetWorkerPending = false;
+          await terminateWorker();
+          terminatedInDrain = true;
+        }
         // Foreground story clicks / edits / MCP & CLI calls always run ahead of background chunks.
         const interactive = interactiveQueue.shift();
         if (interactive) {
+          terminatedInDrain = false;
           await interactive.run();
-        } else {
-          await backgroundQueue.shift()!();
+          continue;
         }
+        const background = backgroundQueue.shift();
+        if (background) {
+          terminatedInDrain = false;
+          await background();
+          continue;
+        }
+        if (terminateAfterDrain) {
+          terminateAfterDrain = false;
+          await terminateWorker();
+          terminatedInDrain = true;
+          // Re-check queues in case a request arrived while waiting for the worker to exit.
+          continue;
+        }
+        break;
+      }
+      if (disposed) {
+        terminateAfterDrain = false;
+        resetWorkerPending = false;
+        await terminateWorker();
+        terminatedInDrain = true;
       }
     } finally {
       running = false;
-      const shouldTerminateNow = terminateAfterDrain;
-      terminateAfterDrain = false;
-      if (disposed || shouldTerminateNow) {
-        await terminateWorker();
-      } else {
-        scheduleIdleTermination();
+      if (!disposed) {
+        if (interactiveQueue.length > 0 || backgroundQueue.length > 0 || resetWorkerPending) {
+          void drain();
+        } else if (!terminatedInDrain) {
+          scheduleIdleTermination();
+        }
       }
       if (!running && interactiveQueue.length === 0 && backgroundQueue.length === 0) {
         notifyIdleWaiters();
@@ -412,17 +423,23 @@ export function createDocgenStore({
       }
     }
 
+    if (batch.retiredSnapshots) {
+      for (const snapshotId of batch.retiredSnapshots) {
+        activeSnapshots.delete(snapshotId);
+      }
+    }
+
     if (globalInvalidatedGen > startGen) {
       return newTsconfigs;
     }
 
     if (batch.projects) {
       for (const [tsconfig, fileNames] of Object.entries(batch.projects)) {
-        const key = normalizePathKey(tsconfig);
+        const key = normalizeDocgenPathKey(tsconfig);
         if ((invalidatedGenByTsconfig.get(key) ?? 0) > startGen) {
           continue;
         }
-        tsconfigFiles.set(key, new Set(fileNames.map(normalizePathKey)));
+        tsconfigFiles.set(key, new Set(fileNames.map(normalizeDocgenPathKey)));
       }
     }
 
@@ -452,7 +469,9 @@ export function createDocgenStore({
         continue;
       }
 
-      const tsconfigKey = cacheMeta.tsconfig ? normalizePathKey(cacheMeta.tsconfig) : undefined;
+      const tsconfigKey = cacheMeta.tsconfig
+        ? normalizeDocgenPathKey(cacheMeta.tsconfig)
+        : undefined;
       cache.set(id, {
         payload: result.value,
         entrySignature: entrySignatureOf(input.entry),
@@ -510,19 +529,11 @@ export function createDocgenStore({
         if (!storyImportPath) {
           continue;
         }
+        // `filesInTsconfig` already reflects the worker manager's authoritative tsconfig ownership
+        // (respecting nested tsconfigs, project references, and explicit `docgenTsconfig`).
         const absStoryPath = resolve(workingDir, storyImportPath);
-        if (!filesInTsconfig.has(normalizePathKey(absStoryPath))) {
+        if (!filesInTsconfig.has(normalizeDocgenPathKey(absStoryPath))) {
           continue;
-        }
-        // When an explicit `typescript.docgenTsconfig` is set (or `tsconfigKey` uses a custom name
-        // outside auto-discovery, such as `tsconfig.docgen.json`), trust `filesInTsconfig` directly.
-        // Otherwise check per-story tsconfig ownership so a root `**/*.tsx` tsconfig does not sweep
-        // stories owned by a nested package tsconfig.
-        if (!docgenTsconfig && AUTO_DISCOVERED_TSCONFIG_NAMES.has(basename(tsconfigKey))) {
-          const owner = resolveTsconfigForFile(absStoryPath);
-          if (owner && normalizePathKey(owner) !== tsconfigKey) {
-            continue;
-          }
         }
         remaining.push({ entry, detail: 'full' });
       }
@@ -646,7 +657,7 @@ export function createDocgenStore({
       mode = 'dev';
     },
 
-    invalidate(componentIds) {
+    invalidate(componentIds, options) {
       invalidationGen += 1;
       if (!componentIds) {
         globalInvalidatedGen = invalidationGen;
@@ -655,11 +666,17 @@ export function createDocgenStore({
         cache.clear();
         sweptTsconfigs.clear();
         tsconfigFiles.clear();
-        return;
+      } else {
+        for (const id of componentIds) {
+          invalidatedGenById.set(id, invalidationGen);
+          cache.delete(id);
+        }
       }
-      for (const id of componentIds) {
-        invalidatedGenById.set(id, invalidationGen);
-        cache.delete(id);
+      if (options?.resetWorker && !disposed) {
+        resetWorkerPending = true;
+        if (!running) {
+          void drain();
+        }
       }
     },
 

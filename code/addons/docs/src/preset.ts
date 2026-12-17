@@ -120,7 +120,7 @@ async function webpack(webpackConfig: any = {}, options: DocsOptions) {
       rules: [
         ...(module.rules || []),
         {
-          test: /\.mdx$/,
+          test: /\.mdx?$/i,
           exclude: /(stories|story)\.mdx$/,
           use: [
             {

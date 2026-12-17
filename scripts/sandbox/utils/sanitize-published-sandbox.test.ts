@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'pathe';
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
@@ -260,6 +260,7 @@ describe('assertPublishedTree', () => {
 
   it('keeps the previous pair until generation finishes, even with a scaffold README', async () => {
     const published = await mkdtemp(join(tmpdir(), 'published-sandbox-'));
+    onTestFinished(() => rm(published, { recursive: true, force: true }));
     const readme = join(published, TEMPLATE, 'after-storybook/README.md');
     await mkdir(dirname(readme), { recursive: true });
     await writeFile(readme, 'previous');

@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs';
-import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, readFile, rm, writeFile } from 'node:fs/promises';
 
 // eslint-disable-next-line depend/ban-dependencies
 import { execa } from 'execa';
@@ -11,9 +10,15 @@ import { allTemplates } from '../../../code/lib/cli-storybook/src/sandbox-templa
 import { AFTER_DIR_NAME, BEFORE_DIR_NAME, GENERATED_MARKER } from '../../utils/constants.ts';
 
 export async function replaceGeneratedTemplates(source: string, destination: string) {
-  const templates = Object.keys(allTemplates).filter((template) =>
-    existsSync(join(source, template, GENERATED_MARKER))
+  const generated = await Promise.all(
+    Object.keys(allTemplates).map((template) =>
+      access(join(source, template, GENERATED_MARKER)).then(
+        () => template,
+        () => undefined
+      )
+    )
   );
+  const templates = generated.filter((template) => template !== undefined);
   for (const template of templates) {
     await rm(join(destination, template), { recursive: true, force: true });
     for (const dir of [BEFORE_DIR_NAME, AFTER_DIR_NAME]) {

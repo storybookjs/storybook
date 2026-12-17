@@ -251,7 +251,6 @@ const runGenerators = async (
           }
 
           console.log(`🧬 Generating ${name} (${dirName})`);
-          await rm(join(baseDir, GENERATED_MARKER), { force: true });
           await emptyDir(baseDir);
 
           createBaseDir = await temporaryDirectory();
@@ -369,7 +368,6 @@ const runGenerators = async (
             await rm(createBaseDir, { recursive: true, force: true });
           }
         }
-        // Scaffolders can supply a README even when copying or documenting the template fails.
         await writeFile(join(baseDir, GENERATED_MARKER), '');
         logger.info(
           `✅ Generated ${name} (${dirName}) in ./${relative(

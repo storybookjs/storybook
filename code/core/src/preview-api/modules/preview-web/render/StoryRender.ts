@@ -86,6 +86,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   private torndownForGood = false;
 
+  private remountPromise?: Promise<void>;
+
   constructor(
     public channel: Channel,
     public store: StoryStore<TRenderer>,
@@ -468,17 +470,22 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    try {
-      await this.joinTeardown();
-    } finally {
-      if (!this.torndownForGood) {
-        this.teardownPromise = undefined;
+    // Remounts that share one teardown share its render too.
+    this.remountPromise ??= (async () => {
+      try {
+        await this.joinTeardown();
+      } finally {
+        this.remountPromise = undefined;
+        if (!this.torndownForGood) {
+          this.teardownPromise = undefined;
+        }
       }
-    }
-    if (this.torndownForGood) {
-      return;
-    }
-    return this.render({ forceRemount: true });
+      if (this.torndownForGood) {
+        return;
+      }
+      return this.render({ forceRemount: true });
+    })();
+    return this.remountPromise;
   }
 
   // If the story is torn down (either a new story is rendered or the docs page removes it)

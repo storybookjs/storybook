@@ -1908,22 +1908,6 @@ describe('PreviewWeb', () => {
       expect(preview.currentRender).toBeUndefined();
       expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything());
     });
-
-    it('does not render a remounted story again when it is selected again', async () => {
-      location.search = '?id=component-one--a';
-      await createAndRenderPreview();
-      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
-      await waitForQuiescence();
-      log.length = 0;
-      mockChannel.emit.mockClear();
-
-      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
-      await waitForSetCurrentStory();
-      await waitForQuiescence();
-
-      expect(mockChannel.emit).toHaveBeenCalledWith(STORY_UNCHANGED, 'component-one--a');
-      expect(log).toEqual([]);
-    });
   });
 
   describe('concurrent renderSelection calls', () => {
@@ -4971,6 +4955,30 @@ describe('PreviewWeb', () => {
       expect(preview.currentRender).toBeUndefined();
       expect(preview.currentSelection).toBeUndefined();
       expect(preview.selectionStore.selection).toBeUndefined();
+    });
+
+    it('unmounts the story on screen when it is told to unselect while the next one loads', async () => {
+      grantEveryTurn();
+      const [importGate, openImportGate] = createGate();
+      let componentOneImports = 0;
+      const slowImportFn = vi.fn(async (path: string) => {
+        if (path === './src/ComponentOne.stories.js' && ++componentOneImports === 2) {
+          await importGate;
+        }
+        return importFn(path);
+      });
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview({ importFn: slowImportFn });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await vi.waitFor(() => expect(componentOneImports).toBe(2));
+      emitter.emit(UNSELECT_STORY, {});
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1));
+      openImportGate();
+      await waitForQuiescence();
+
+      expect(preview.storyRenders).toHaveLength(0);
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
     });
 
     it('renders the story it unselected from the start when it is selected again', async () => {

@@ -320,13 +320,18 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     if (!isPreviewInstanceWindow() || !render || (isStoryRender(render) && render.isPending())) {
       return;
     }
+    // The mounted render stays known, so the next selection waits for its teardown.
+    const { mountedRender } = this;
     this.isSpare = true;
     this.currentRender = undefined;
-    this.mountedRender = undefined;
     this.shownRender = undefined;
     this.currentSelection = undefined;
     this.selectionStore.selection = undefined;
-    await this.teardownRender(render);
+    const teardowns = [this.teardownRender(render)];
+    if (mountedRender && mountedRender !== render) {
+      teardowns.push(this.teardownRender(mountedRender));
+    }
+    await Promise.all(teardowns);
   }
 
   onUpdateQueryParams(queryParams: any) {

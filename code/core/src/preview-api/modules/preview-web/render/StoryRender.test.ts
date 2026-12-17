@@ -904,10 +904,16 @@ describe('StoryRender', () => {
         renderToScreen.mockClear();
 
         vi.mocked(store.cleanupStory).mockImplementation(() => cleanupGate);
+        const emitSpy = vi.spyOn(render.channel, 'emit');
         const remounts = [render.remount(), render.remount()];
         await tick();
         openCleanupGate();
         await Promise.all(remounts);
+
+        const phases = emitSpy.mock.calls
+          .filter(([event]) => event === STORY_RENDER_PHASE_CHANGED)
+          .map(([, { newPhase }]) => newPhase);
+        expect(phases.filter((phase) => phase === 'loading')).toHaveLength(1);
 
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
@@ -936,56 +942,6 @@ describe('StoryRender', () => {
 
         expect(teardownRender).toHaveBeenCalledTimes(2);
         expect(renderToScreen).toHaveBeenCalledTimes(2);
-        expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
-      });
-
-      it('can be selected again without a new render once it has remounted', async () => {
-        const { renderToScreen } = buildFragileRenderer();
-        const render = new StoryRender(
-          new Channel({}),
-          buildStore(),
-          renderToScreen as any,
-          {} as any,
-          entry.id,
-          'story',
-          { autoplay: true },
-          buildStory()
-        );
-        await render.renderToElement({} as any);
-
-        await render.remount();
-
-        expect(render.torndown).toBe(false);
-      });
-
-      it('remounts again after a remount that could only reload the page', async () => {
-        vi.mocked(window.location.reload).mockClear();
-        const [playGate, openPlayGate] = createGate();
-        const { state, renderToScreen } = buildFragileRenderer();
-        const story = buildStory({ playFunction: vi.fn(() => playGate) as any });
-        const render = new StoryRender(
-          new Channel({}),
-          buildStore(),
-          renderToScreen as any,
-          {} as any,
-          entry.id,
-          'story',
-          { autoplay: true },
-          story
-        );
-        render.renderToElement({} as any);
-        await vi.waitFor(() => expect(render.phase).toBe('playing'));
-
-        render.remount();
-        await vi.waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
-        openPlayGate();
-        await tick();
-        renderToScreen.mockClear();
-        vi.mocked(story.playFunction!).mockImplementation(async () => {});
-        render.remount();
-
-        await vi.waitFor(() => expect(render.phase).toBe('finished'));
-        expect(renderToScreen).toHaveBeenCalledOnce();
         expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
       });
     });

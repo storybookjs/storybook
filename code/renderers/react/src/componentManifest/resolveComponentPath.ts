@@ -29,6 +29,33 @@ export function matchPath(id: string, importerPath?: string) {
   return id;
 }
 
+// `matchPath` returns the original specifier when the mapped file is missing.
+export function matchesTsconfigPathKey(id: string, importerPath?: string): boolean {
+  importerPath ??= process.cwd();
+  const tsconfig = getTsConfig(importerPath);
+  if (tsconfig.resultType !== 'success') {
+    return false;
+  }
+
+  return Object.keys(tsconfig.paths).some((pattern) => pathKeyMatches(pattern, id));
+}
+
+function pathKeyMatches(pattern: string, id: string): boolean {
+  const star = pattern.indexOf('*');
+  if (star === -1) {
+    return pattern === id;
+  }
+
+  const prefix = pattern.slice(0, star);
+  const suffix = pattern.slice(star + 1);
+  const catchesEverySpecifier = prefix.length === 0 && suffix.length === 0;
+  if (catchesEverySpecifier) {
+    return false;
+  }
+  // A `*` has to consume one character.
+  return id.length > prefix.length + suffix.length && id.startsWith(prefix) && id.endsWith(suffix);
+}
+
 export const getTsConfig = cached(
   (path: string) => {
     // `path` may be a source file (export resolution) or a directory (makeFsImporter basedir).

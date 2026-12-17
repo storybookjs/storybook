@@ -1044,4 +1044,160 @@ describe('createDocgenStore', () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('fences stale batch.projects when invalidate() lands during an in-flight extraction', async () => {
+    const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+    const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
+    const tsconfigA = `${ROOT}/tsconfig.json`;
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
+    ]);
+
+    const gate = Promise.withResolvers<void>();
+    let call = 0;
+    const seenKnownProjects: string[][] = [];
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(
+      async (inputs, options?: DocgenWorkerExtractOptions) => {
+        seenKnownProjects.push([...(options?.knownProjects ?? [])]);
+        if (++call === 1) {
+          await gate.promise;
+        }
+        return {
+          results: inputs.map(({ entry }) => ({
+            status: 'fulfilled',
+            value: makePayload(entry.title.toLowerCase()),
+          })),
+          cache: inputs.map(({ entry }) => ({
+            refs: [{ snapshotId: 1, roots: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA] }],
+            tsconfig: tsconfigA,
+          })),
+          chainCacheable: true,
+          workerGeneration: 1,
+          snapshots: {
+            1: {
+              [tsconfigA]: node(stamps, tsconfigA),
+              [`${ROOT}/app/Button.stories.tsx`]: node(stamps, `${ROOT}/app/Button.stories.tsx`),
+              [`${ROOT}/app/Card.stories.tsx`]: node(stamps, `${ROOT}/app/Card.stories.tsx`),
+            },
+          },
+          projects: options?.knownProjects?.includes(tsconfigA)
+            ? undefined
+            : {
+                [tsconfigA]: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/Card.stories.tsx`],
+              },
+        };
+      }
+    );
+
+    const store = createDocgenStore({
+      worker: {
+        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+        extractWithMeta,
+        terminate: vi.fn(async () => undefined),
+      },
+      getIndex: async () => makeIndex([button, card]),
+      workingDir: ROOT,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
+    });
+    store.enableDevMode();
+
+    const first = store.extract([{ entry: button, detail: 'full' }]);
+    await vi.waitFor(() => expect(extractWithMeta).toHaveBeenCalledTimes(1));
+
+    // Full invalidation lands while batch 1 (carrying `projects`) is still in flight.
+    store.invalidate();
+    gate.resolve();
+    await first;
+    await store.waitForIdle();
+
+    // Neither cache entries nor `projects` from the fenced batch should be installed.
+    expect(store.getStats().cachedCount).toBe(0);
+    await store.extract([{ entry: button, detail: 'full' }]);
+    await store.waitForIdle();
+
+    // Call 2 must send empty `knownProjects` so the worker resends fresh project files and sweeps Card.
+    expect(seenKnownProjects[1]).toEqual([]);
+    expect(store.getStats().cachedCount).toBe(2);
+  });
+
+  it('sweeps all stories in an explicit docgenTsconfig even when standard tsconfig.json files exist', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const nodePath = await import('node:path');
+    const { slash } = await import('../../../utils/paths.ts');
+
+    const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'docgen-store-explicit-'));
+    try {
+      const rootTsconfig = slash(nodePath.join(tempDir, 'tsconfig.json'));
+      const docgenTsconfig = slash(nodePath.join(tempDir, 'tsconfig.docgen.json'));
+      const buttonStory = slash(nodePath.join(tempDir, 'src/Button.stories.tsx'));
+      const cardStory = slash(nodePath.join(tempDir, 'src/Card.stories.tsx'));
+
+      fs.mkdirSync(nodePath.dirname(buttonStory), { recursive: true });
+      fs.writeFileSync(rootTsconfig, JSON.stringify({ include: ['**/*.tsx'] }));
+      fs.writeFileSync(docgenTsconfig, JSON.stringify({ include: ['**/*.tsx'] }));
+      fs.writeFileSync(buttonStory, 'export default {};');
+      fs.writeFileSync(cardStory, 'export default {};');
+
+      const button = makeEntry('button', 'Button', './src/Button.stories.tsx');
+      const card = makeEntry('card', 'Card', './src/Card.stories.tsx');
+      const statNode = (filePath: string): DocgenSnapshotFileNode => {
+        const s = fs.statSync(filePath);
+        return { mtimeMs: s.mtimeMs, size: s.size, imports: [] };
+      };
+
+      const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
+        results: inputs.map(({ entry }) => ({
+          status: 'fulfilled',
+          value: makePayload(entry.title.toLowerCase()),
+        })),
+        cache: inputs.map(({ entry }) => ({
+          refs: [
+            {
+              snapshotId: 1,
+              roots: [entry.title === 'Button' ? buttonStory : cardStory, docgenTsconfig],
+            },
+          ],
+          tsconfig: docgenTsconfig,
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          1: {
+            [docgenTsconfig]: statNode(docgenTsconfig),
+            [buttonStory]: statNode(buttonStory),
+            [cardStory]: statNode(cardStory),
+          },
+        },
+        projects: {
+          [docgenTsconfig]: [buttonStory, cardStory],
+        },
+      }));
+
+      // Default resolver (no injected `resolveTsconfigForFile`) with `tsconfig.docgen.json`.
+      const store = createDocgenStore({
+        worker: {
+          extract: async (inputs) => (await extractWithMeta(inputs)).results,
+          extractWithMeta,
+          terminate: vi.fn(async () => undefined),
+        },
+        getIndex: async () => makeIndex([button, card]),
+        workingDir: tempDir,
+      });
+      store.enableDevMode();
+
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await store.waitForIdle();
+
+      expect(extractWithMeta).toHaveBeenCalledTimes(2);
+      expect(extractWithMeta.mock.calls[1][0].map((i) => i.entry.title)).toEqual(['Card']);
+      expect(store.getStats().cachedCount).toBe(2);
+      expect(store.getStats().sweptTsconfigs).toEqual([docgenTsconfig]);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

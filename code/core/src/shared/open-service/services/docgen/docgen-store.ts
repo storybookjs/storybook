@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 
 import { logger } from 'storybook/internal/node-logger';
-import { dirname, resolve } from 'pathe';
+import { basename, dirname, resolve } from 'pathe';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import type { DocgenSnapshotFileNode } from '../../../../common/utils/docgen-trace.ts';
@@ -103,9 +103,21 @@ export interface DocgenStoreOptions {
   sweepChunkSize?: number;
   /** Override disk stat reads in tests. */
   statFile?: (filePath: string) => FileStamp;
+  /**
+   * Explicit `typescript.docgenTsconfig` configured in `.storybook/main`, when set.
+   * When present, the worker owns every file in that tsconfig's `commandLine.fileNames` without
+   * deferring to nested `tsconfig.json` files.
+   */
+  docgenTsconfig?: string;
   /** Override tsconfig ownership resolution in tests; defaults to `findTsconfigPathForFile`. */
   resolveTsconfigForFile?: (filePath: string) => string | undefined;
 }
+
+const AUTO_DISCOVERED_TSCONFIG_NAMES = new Set([
+  'tsconfig.json',
+  'tsconfig.base.json',
+  'tsconfig.app.json',
+]);
 
 const defaultStatFile = (filePath: string): FileStamp => {
   const stats = statSync(filePath, { throwIfNoEntry: false });
@@ -137,6 +149,7 @@ export function createDocgenStore({
   buildIdleTimeoutMs = DEFAULT_BUILD_IDLE_TIMEOUT_MS,
   sweepChunkSize = DEFAULT_SWEEP_CHUNK_SIZE,
   statFile = defaultStatFile,
+  docgenTsconfig,
   resolveTsconfigForFile = (filePath) => findTsconfigPathForFile(dirname(filePath), filePath),
 }: DocgenStoreOptions): DocgenStore {
   const cache = new Map<string, CachedEntry>();
@@ -154,6 +167,7 @@ export function createDocgenStore({
   let invalidationGen = 0;
   let globalInvalidatedGen = 0;
   const invalidatedGenById = new Map<string, number>();
+  const invalidatedGenByTsconfig = new Map<string, number>();
 
   let mode: DocgenStoreMode = initialMode;
   let disposed = false;
@@ -398,14 +412,18 @@ export function createDocgenStore({
       }
     }
 
-    if (batch.projects) {
-      for (const [tsconfig, fileNames] of Object.entries(batch.projects)) {
-        tsconfigFiles.set(normalizePathKey(tsconfig), new Set(fileNames.map(normalizePathKey)));
-      }
-    }
-
     if (globalInvalidatedGen > startGen) {
       return newTsconfigs;
+    }
+
+    if (batch.projects) {
+      for (const [tsconfig, fileNames] of Object.entries(batch.projects)) {
+        const key = normalizePathKey(tsconfig);
+        if ((invalidatedGenByTsconfig.get(key) ?? 0) > startGen) {
+          continue;
+        }
+        tsconfigFiles.set(key, new Set(fileNames.map(normalizePathKey)));
+      }
     }
 
     for (let index = 0; index < inputs.length; index++) {
@@ -492,11 +510,15 @@ export function createDocgenStore({
         if (!filesInTsconfig.has(normalizePathKey(absStoryPath))) {
           continue;
         }
-        // Use the same tsconfig ownership resolver as `ComponentMetaManager` so solution-style
-        // `references` and nested `tsconfig*.json` files never pull another tsconfig into the sweep.
-        const owner = resolveTsconfigForFile(absStoryPath);
-        if (owner && normalizePathKey(owner) !== tsconfigKey) {
-          continue;
+        // When an explicit `typescript.docgenTsconfig` is set (or `tsconfigKey` uses a custom name
+        // outside auto-discovery, such as `tsconfig.docgen.json`), trust `filesInTsconfig` directly.
+        // Otherwise check per-story tsconfig ownership so a root `**/*.tsx` tsconfig does not sweep
+        // stories owned by a nested package tsconfig.
+        if (!docgenTsconfig && AUTO_DISCOVERED_TSCONFIG_NAMES.has(basename(tsconfigKey))) {
+          const owner = resolveTsconfigForFile(absStoryPath);
+          if (owner && normalizePathKey(owner) !== tsconfigKey) {
+            continue;
+          }
         }
         remaining.push({ entry, detail: 'full' });
       }
@@ -579,6 +601,8 @@ export function createDocgenStore({
           if (cached && !fresh) {
             cache.delete(id);
             if (cached.tsconfigKey && hasChangedTsconfigRoot(cached, statMemo)) {
+              invalidationGen += 1;
+              invalidatedGenByTsconfig.set(cached.tsconfigKey, invalidationGen);
               sweptTsconfigs.delete(cached.tsconfigKey);
               tsconfigFiles.delete(cached.tsconfigKey);
             }
@@ -621,6 +645,7 @@ export function createDocgenStore({
       if (!componentIds) {
         globalInvalidatedGen = invalidationGen;
         invalidatedGenById.clear();
+        invalidatedGenByTsconfig.clear();
         cache.clear();
         sweptTsconfigs.clear();
         tsconfigFiles.clear();

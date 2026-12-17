@@ -178,7 +178,8 @@ it(
           variant,
         }: {
           size: Size;
-          variant?: import('./inline-types').Variant;
+          // Spaced import (...) syntax is valid TypeScript and must still enter the import closure.
+          variant?: import ('./inline-types').Variant;
         }) => <button>{size}{variant}</button>;
       `,
       'Button.stories.tsx': dedent`

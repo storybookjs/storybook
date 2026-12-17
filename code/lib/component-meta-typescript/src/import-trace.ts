@@ -1,0 +1,294 @@
+import { statSync } from 'node:fs';
+
+import {
+  getActiveDocgenTrace,
+  getTsconfigExtendsChain,
+  isInNodeModules,
+  slash,
+} from 'storybook/internal/common';
+
+import type ts from 'typescript';
+
+import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts';
+import type {
+  FileImportEdges,
+  ImportClosureWalk,
+  RefreshHost,
+  RefreshedProgram,
+} from './import-closure.ts';
+import { getFileImportEdges, isNonCodeAssetSpecifier } from './import-closure.ts';
+
+const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
+
+const LOCAL_AMBIENT_DECLARATION = /\.d\.[cm]?ts$/i;
+
+interface DiskStatInfo {
+  mtimeMs: number | undefined;
+  size?: number;
+  mtimeDateMs?: number;
+}
+
+const statDisk = (fileName: string): DiskStatInfo => {
+  const stats = statSync(fileName, { throwIfNoEntry: false });
+  return stats
+    ? { mtimeMs: stats.mtimeMs, size: stats.size, mtimeDateMs: stats.mtime.valueOf() }
+    : { mtimeMs: undefined };
+};
+
+const mtimeMatches = (tracked: number, info: DiskStatInfo): boolean =>
+  tracked === info.mtimeMs || tracked === info.mtimeDateMs;
+
+const isMissingLocalCodeImport = (
+  specifier: ts.StringLiteral,
+  file: ts.SourceFile,
+  checker: DocgenTypeChecker,
+  host: RefreshHost
+): boolean => {
+  const text = specifier.text;
+  if (isNonCodeAssetSpecifier(text)) {
+    return false;
+  }
+  if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {
+    return false;
+  }
+  const resolved = host.resolve(specifier, file);
+  if (resolved && (isInNodeModules(resolved) || host.refused.has(resolved))) {
+    return false;
+  }
+  return true;
+};
+
+const batchDiskStatsCache = new WeakMap<object, Map<string, DiskStatInfo>>();
+// Tracks projects where at least one file in the current batch was uncacheable (missing import or
+// mid-extraction mtime change). When absent, any node already recorded in `projectTrace.files`
+// during this batch has a completely recorded, clean subgraph and needs no re-walk.
+const batchUncacheableProjects = new WeakMap<object, WeakSet<object>>();
+const fileMissingImportCache = new WeakMap<RefreshedProgram, Map<string, boolean>>();
+
+const fileHasMissingLocalCodeImport = (
+  program: RefreshedProgram,
+  checker: DocgenTypeChecker,
+  host: RefreshHost,
+  file: ts.SourceFile,
+  edges: FileImportEdges
+): boolean => {
+  let cache = fileMissingImportCache.get(program);
+  if (!cache) {
+    cache = new Map();
+    fileMissingImportCache.set(program, cache);
+  }
+  const cached = cache.get(file.fileName);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const missing = edges.unresolved.some((specifier) =>
+    isMissingLocalCodeImport(specifier, file, checker, host)
+  );
+  cache.set(file.fileName, missing);
+  return missing;
+};
+
+/**
+ * Records this input's project-scoped dependency graph into the active worker batch trace so the
+ * main-thread docgen store can check freshness without a live TypeScript program.
+ *
+ * Consumes the edges already computed by {@link walkImportClosure} during `refreshImports`, so
+ * shared barrels are never walked a second time.
+ */
+export const recordImportTrace = (
+  typescript: DocgenTypeScript,
+  host: RefreshHost,
+  program: RefreshedProgram,
+  entryFileNames: readonly string[],
+  project: object,
+  walk: ImportClosureWalk
+): void => {
+  const trace = getActiveDocgenTrace();
+  if (!trace) {
+    return;
+  }
+  let diskStats = batchDiskStatsCache.get(trace.batch);
+  if (!diskStats) {
+    diskStats = new Map();
+    batchDiskStatsCache.set(trace.batch, diskStats);
+  }
+  const getStat = (diskPath: string): DiskStatInfo => {
+    let info = diskStats.get(diskPath);
+    if (!info) {
+      info = statDisk(diskPath);
+      diskStats.set(diskPath, info);
+    }
+    return info;
+  };
+  const toDisk = (fileName: string) =>
+    slash(host.toDiskPath ? host.toDiskPath(fileName) : fileName);
+
+  let projectTrace = trace.batch.projects.get(project);
+  if (!projectTrace) {
+    const tsconfig = host.projectInfo?.configFileName
+      ? slash(host.projectInfo.configFileName)
+      : undefined;
+    const fileNames = host.projectInfo?.getFileNames().map(slash);
+    projectTrace = {
+      ...(tsconfig ? { tsconfig } : {}),
+      ...(fileNames ? { fileNames } : {}),
+      files: new Map(),
+    };
+    trace.batch.projects.set(project, projectTrace);
+  }
+
+  let inputRoots = trace.input.rootsByProject.get(project);
+  if (!inputRoots) {
+    inputRoots = new Set<string>();
+    trace.input.rootsByProject.set(project, inputRoots);
+  }
+
+  const recordLeafRoot = (diskPath: string, programFileName?: string): void => {
+    if (isInNodeModules(diskPath)) {
+      return;
+    }
+    inputRoots.add(diskPath);
+    const info = getStat(diskPath);
+    if (programFileName && host.getTrackedMtime) {
+      const tracked = host.getTrackedMtime(programFileName);
+      if (tracked !== undefined && !mtimeMatches(tracked, info)) {
+        trace.input.uncacheable = true;
+      }
+    }
+    if (!projectTrace.files.has(diskPath)) {
+      projectTrace.files.set(diskPath, {
+        mtimeMs: info.mtimeMs,
+        ...(info.size !== undefined ? { size: info.size } : {}),
+        imports: [],
+      });
+    }
+  };
+
+  if (projectTrace.tsconfig) {
+    const tsconfig = projectTrace.tsconfig;
+    trace.input.tsconfigs.add(tsconfig);
+    let chain = trace.batch.tsconfigChains.get(tsconfig);
+    if (!chain) {
+      chain = getTsconfigExtendsChain(tsconfig).map(slash);
+      if (!chain.includes(tsconfig)) {
+        chain.push(tsconfig);
+      }
+      trace.batch.tsconfigChains.set(tsconfig, chain);
+    }
+    for (const configFile of chain) {
+      recordLeafRoot(configFile);
+    }
+  }
+
+  // Include local ambient declaration files (`.d.ts` outside `node_modules`) in the project's
+  // roots so edits to global types or module augmentations invalidate cached payloads.
+  const ambientFiles = projectTrace.fileNames
+    ? projectTrace.fileNames.filter(
+        (fileName) => LOCAL_AMBIENT_DECLARATION.test(fileName) && !isInNodeModules(fileName)
+      )
+    : [];
+
+  const allEntryFiles = [...entryFileNames, ...ambientFiles];
+  for (const entryFile of allEntryFiles) {
+    const diskPath = toDisk(entryFile);
+    if (!isInNodeModules(diskPath)) {
+      inputRoots.add(diskPath);
+    }
+  }
+
+  let uncacheableProjects = batchUncacheableProjects.get(trace.batch);
+  if (!uncacheableProjects) {
+    uncacheableProjects = new WeakSet();
+    batchUncacheableProjects.set(trace.batch, uncacheableProjects);
+  }
+
+  const checker = program.getTypeChecker();
+  const recordFileNode = (file: ts.SourceFile, edges: FileImportEdges): void => {
+    const diskPath = toDisk(file.fileName);
+    if (isInNodeModules(diskPath)) {
+      return;
+    }
+    if (fileHasMissingLocalCodeImport(program, checker, host, file, edges)) {
+      trace.input.uncacheable = true;
+      uncacheableProjects.add(project);
+    }
+    const info = getStat(diskPath);
+    if (host.getTrackedMtime) {
+      const tracked = host.getTrackedMtime(file.fileName);
+      if (tracked !== undefined && !mtimeMatches(tracked, info)) {
+        trace.input.uncacheable = true;
+        uncacheableProjects.add(project);
+      }
+    }
+    if (!projectTrace.files.has(diskPath)) {
+      const imports = new Set<string>();
+      for (const target of edges.targets) {
+        const targetDisk = toDisk(target.fileName);
+        if (!isInNodeModules(targetDisk)) {
+          imports.add(targetDisk);
+        }
+      }
+      projectTrace.files.set(diskPath, {
+        mtimeMs: info.mtimeMs,
+        ...(info.size !== undefined ? { size: info.size } : {}),
+        imports: [...imports],
+      });
+    }
+  };
+
+  // Fast path: consume the files and edges already walked by `walkImportClosure` in `refreshImports`.
+  for (const [fileName, edges] of walk.edges) {
+    const file = program.getSourceFile(fileName);
+    if (file) {
+      recordFileNode(file, edges);
+    }
+  }
+
+  // Record any unvisited ambient `.d.ts` roots (and, only when a previously walked file in this
+  // project was uncacheable, check whether this input reaches it through already-compared files).
+  const extraQueue: ts.SourceFile[] = [];
+  for (const ambientFile of ambientFiles) {
+    if (!walk.edges.has(ambientFile) && !projectTrace.files.has(toDisk(ambientFile))) {
+      const file = program.getSourceFile(ambientFile);
+      if (file) {
+        extraQueue.push(file);
+      }
+    }
+  }
+  if (uncacheableProjects.has(project)) {
+    for (const entryFile of entryFileNames) {
+      const file = program.getSourceFile(entryFile);
+      if (file) {
+        extraQueue.push(file);
+      }
+    }
+  }
+
+  const seenExtra = new Set<string>();
+  while (extraQueue.length > 0) {
+    const file = extraQueue.pop()!;
+    const diskPath = toDisk(file.fileName);
+    if (seenExtra.has(diskPath) || isInNodeModules(diskPath)) {
+      continue;
+    }
+    seenExtra.add(diskPath);
+
+    const alreadyRecorded = projectTrace.files.has(diskPath);
+    if (alreadyRecorded && !uncacheableProjects.has(project)) {
+      continue;
+    }
+    const edges =
+      walk.edges.get(file.fileName) ?? getFileImportEdges(typescript, program, checker, file);
+    recordFileNode(file, edges);
+    for (const target of edges.targets) {
+      const targetDisk = toDisk(target.fileName);
+      if (!isInNodeModules(targetDisk) && !seenExtra.has(targetDisk)) {
+        extraQueue.push(target);
+      }
+    }
+  }
+
+  for (const entryFile of allEntryFiles) {
+    recordLeafRoot(toDisk(entryFile), entryFile);
+  }
+};

@@ -6,6 +6,8 @@ import type { CLIOptions } from 'storybook/internal/types';
 
 import prompts from 'prompts';
 
+import { getProjectObservation } from './utils/observe-project';
+
 type TelemetryOptions = {
   cliOptions: CLIOptions;
   presetOptions?: Parameters<typeof loadAllPresets>[0];
@@ -88,6 +90,10 @@ export async function sendTelemetryError(
   options: TelemetryOptions
 ) {
   try {
+    // Awaited also when no event is sent: the CLI exits after the error, and must not cut the write.
+    const configDir = options.cliOptions.configDir || options.presetOptions?.configDir;
+    const projectObservation = configDir ? await getProjectObservation(configDir) : undefined;
+
     let errorLevel = 'error';
     try {
       errorLevel = await getErrorLevel(options);
@@ -119,10 +125,11 @@ export async function sendTelemetryError(
           errorHash,
           // if we ever end up sending a non-error instance, we'd like to know
           isErrorInstance: error instanceof Error,
+          ...(projectObservation && { projectObservation }),
         },
         {
           immediate: true,
-          configDir: options.cliOptions.configDir || options.presetOptions?.configDir,
+          configDir,
           enableCrashReports: errorLevel === 'full',
         }
       );

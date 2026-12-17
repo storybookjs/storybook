@@ -28,6 +28,7 @@ import { storybookDevServer } from './dev-server';
 import { buildOrThrow } from './utils/build-or-throw';
 import { getManagerBuilder, getPreviewBuilder } from './utils/get-builders';
 import { warnOnDisabledHostValidation } from './utils/host-validation-warning';
+import { observeProject } from './utils/observe-project';
 import { outputStartupInformation } from './utils/output-startup-information';
 import { outputStats } from './utils/output-stats';
 import { getServerChannelUrl, getServerPort } from './utils/server-address';
@@ -46,6 +47,8 @@ export async function buildDevStandalone(
   const { packageJson, versionUpdates } = options;
   let { storybookVersion, previewConfigPath } = options;
   const configDir = resolve(options.configDir);
+  // Awaited only by the telemetry events and the smoke test exit, so it never delays the start.
+  const observation = observeProject(configDir);
   if (packageJson) {
     invariant(
       packageJson.version !== undefined,
@@ -250,6 +253,7 @@ export async function buildDevStandalone(
       );
 
     logger.log(problems.map((p) => p.stack).join('\n'));
+    await observation;
     process.exit(problems.length > 0 ? 1 : 0);
   } else {
     const name =

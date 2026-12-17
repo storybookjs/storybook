@@ -24,8 +24,13 @@ import type { JsPackageManager } from '../../../core/src/common/js-package-manag
 import { JsPackageManagerFactory } from '../../../core/src/common/js-package-manager/JsPackageManagerFactory';
 import { HandledError } from '../../../core/src/common/utils/HandledError';
 import { isCI } from '../../../core/src/common/utils/envs';
+import { findConfigFile } from '../../../core/src/common/utils/get-storybook-info';
 import { commandLog, paddedLog } from '../../../core/src/common/utils/log';
 import { getProjectRoot, invalidateProjectRootCache } from '../../../core/src/common/utils/paths';
+import {
+  type SemVer,
+  updateProjectRecord,
+} from '../../../core/src/common/utils/project-record/project-record';
 import versions from '../../../core/src/common/versions';
 import { withTelemetry } from '../../../core/src/core-server/withTelemetry';
 import { logger } from '../../../core/src/node-logger';
@@ -50,6 +55,7 @@ import vue3Generator from './generators/VUE3';
 import webComponentsGenerator from './generators/WEB-COMPONENTS';
 import webpackReactGenerator from './generators/WEBPACK_REACT';
 import type { CommandOptions, GeneratorFeature, GeneratorOptions } from './generators/types';
+import { getInitConfigDirs, getInitDecisions, getUserDecidedFeatures } from './init-decisions';
 import { packageVersions } from './ink/steps/checks/packageVersions';
 import { vitestConfigFiles } from './ink/steps/checks/vitestConfigFiles';
 import { currentDirectoryIsEmpty, scaffoldNewProject } from './scaffold-new-project';
@@ -478,6 +484,10 @@ export async function doInitiate(options: CommandOptions): Promise<
   const isInteractive = process.stdout.isTTY && !isCI();
 
   const settings = await globalSettings();
+  // Read before the prompt, which saves the answer.
+  const skippedOnboardingBefore = settings.value.init?.skipOnboarding;
+  // The `--features` flag decides every feature, as the install type prompt would.
+  const hasFeaturesFlag = !!options.features?.length;
   const promptOptions = {
     ...options,
     settings,
@@ -506,6 +516,16 @@ export async function doInitiate(options: CommandOptions): Promise<
     }
     installType = install;
   }
+
+  const userDecidedFeatures = getUserDecidedFeatures({
+    hasFeaturesFlag,
+    skipPrompt: !!promptOptions.skipPrompt,
+    skippedOnboardingBefore,
+    newUser,
+    // promptInstallType shows its prompt on these conditions.
+    installTypePrompted:
+      !promptOptions.skipPrompt && promptOptions.projectType !== ProjectType.REACT_NATIVE,
+  });
 
   let selectedFeatures = new Set<GeneratorFeature>(options.features || []);
   if (installType === 'recommended') {
@@ -598,6 +618,7 @@ export async function doInitiate(options: CommandOptions): Promise<
     }
   }
 
+  const unsupportedFeatures = new Set<GeneratorFeature>();
   if (selectedFeatures.has('test')) {
     const packageVersionsData = await packageVersions.condition({ packageManager }, {} as any);
     if (packageVersionsData.type === 'incompatible') {
@@ -615,6 +636,7 @@ export async function doInitiate(options: CommandOptions): Promise<
         : { ignorePackageVersions: true };
       if (ignorePackageVersions) {
         selectedFeatures.delete('test');
+        unsupportedFeatures.add('test');
       } else {
         process.exit(0);
       }
@@ -639,14 +661,16 @@ export async function doInitiate(options: CommandOptions): Promise<
         : { ignoreVitestConfigFiles: true };
       if (ignoreVitestConfigFiles) {
         selectedFeatures.delete('test');
+        unsupportedFeatures.add('test');
       } else {
         process.exit(0);
       }
     }
   }
 
-  if (selectedFeatures.has('onboarding') && !ONBOARDING_PROJECT_TYPES.includes(projectType)) {
+  if (!ONBOARDING_PROJECT_TYPES.includes(projectType)) {
     selectedFeatures.delete('onboarding');
+    unsupportedFeatures.add('onboarding');
   }
 
   // Update the options object with the selected features before passing it down to the generator
@@ -671,7 +695,31 @@ export async function doInitiate(options: CommandOptions): Promise<
     });
   }
 
+  const recordSetup = async () => {
+    const version = versions.storybook as SemVer;
+    for (const { configDir, skippedFeatures } of getInitConfigDirs(
+      projectType,
+      installResult?.configDir
+    )) {
+      // Without a main config, the generator set up no Storybook in this dir.
+      if (!findConfigFile('main', configDir)) {
+        continue;
+      }
+      const decisions = getInitDecisions({
+        version,
+        selectedFeatures: new Set(
+          [...selectedFeatures].filter((feature) => !skippedFeatures.includes(feature))
+        ),
+        userDecidedFeatures,
+        unsupportedFeatures: new Set([...unsupportedFeatures, ...skippedFeatures]),
+      });
+      await updateProjectRecord(configDir, { projectVersion: version, decisions });
+    }
+  };
+
   if ([ProjectType.REACT_NATIVE, ProjectType.REACT_NATIVE_AND_RNW].includes(projectType)) {
+    await recordSetup();
+
     logger.log(dedent`
       ${picocolors.yellow('React Native (RN) Storybook installation is not 100% automated.')}
 
@@ -747,6 +795,8 @@ export async function doInitiate(options: CommandOptions): Promise<
       { cwd: process.cwd(), stdio: 'inherit' }
     );
   }
+
+  await recordSetup();
 
   const printFeatures = (features: Set<GeneratorFeature>) =>
     Array.from(features).join(', ') || 'none';

@@ -20,6 +20,7 @@ const coreServer = {
   experimental_loadStorybook: vi.fn(),
   StoryIndexGenerator: { findMatchingFilesForSpecifiers: vi.fn(), storyFileNames: vi.fn() },
   mapStaticDir: vi.fn(),
+  observeProject: vi.fn(async () => undefined),
 };
 const require = createRequire(import.meta.url);
 const coreServerId = require.resolve('storybook/internal/core-server');

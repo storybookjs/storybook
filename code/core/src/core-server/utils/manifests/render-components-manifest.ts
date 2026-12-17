@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { groupBy } from 'storybook/internal/common';
 import {
-  formatPropJsDocTags,
+  formatPropDocLines,
   type ParsedDocgen,
   parseReactComponentMeta,
   parseReactDocgen,
@@ -1300,9 +1300,7 @@ function resolveComponentApi(component: ComponentManifestLikeWithDocgen): Compon
 function renderPropsCode(entries: [string, ParsedProp][]) {
   return entries
     .map(([propName, info]) => {
-      const description = (info?.description ?? '').trim();
-      const tagLines = formatPropJsDocTags(info?.jsDocTags);
-      const commentLines = [...(description ? description.split('\n') : []), ...tagLines];
+      const commentLines = formatPropDocLines(info);
       const type = (info?.type ?? 'any').trim();
       const optional = info?.required ? '' : '?';
       const defaultValue = (info?.defaultValue ?? '').trim();
@@ -1368,5 +1366,3 @@ function renderSubcomponentNote(
     </div>
   `;
 }
-
-export { parseReactComponentMeta, parseReactDocgenTypescript };

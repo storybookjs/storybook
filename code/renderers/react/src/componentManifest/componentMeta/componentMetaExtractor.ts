@@ -1428,7 +1428,6 @@ function getJSDocDefaultFromTags(
   return undefined;
 }
 
-/** Collects all per-prop JSDoc tags into a tag-name map matching `ComponentDoc.jsDocTags`. */
 function extractPropJsDocTags(
   typescript: DocgenTypeScript,
   tags: ts.JSDocTagInfo[]

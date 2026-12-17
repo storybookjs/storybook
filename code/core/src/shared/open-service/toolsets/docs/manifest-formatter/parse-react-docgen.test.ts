@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  formatPropDocLines,
   formatPropJsDocTags,
   parseReactComponentMeta as parseComponentMeta,
   parseReactDocgen as parseDocgen,
@@ -659,9 +660,11 @@ describe.each([
       }
     `);
   });
+});
 
+describe('parseReactComponentMeta', () => {
   test('preserves per-prop jsDocTags when present and omits when absent', () => {
-    const result = parseComponentDocLike({
+    const result = parseReactComponentMeta({
       displayName: 'Stack',
       filePath: 'src/Stack.tsx',
       description: '',
@@ -739,5 +742,29 @@ describe('formatPropJsDocTags', () => {
       '@deprecated Use spacing',
       '@readonly',
     ]);
+  });
+});
+
+describe('formatPropDocLines', () => {
+  test('combines trimmed multiline descriptions and formatted JSDoc tags', () => {
+    expect(
+      formatPropDocLines({
+        description: '  First line.\n\nSecond line.  ',
+        jsDocTags: {
+          example: ['"4"'],
+          default: ['"0"'],
+        },
+      })
+    ).toEqual(['First line.', '', 'Second line.', '@example "4"']);
+  });
+
+  test('omits empty descriptions while keeping associated JSDoc tags', () => {
+    expect(formatPropDocLines({ description: '   ' })).toEqual([]);
+    expect(
+      formatPropDocLines({
+        description: '',
+        jsDocTags: { example: ['"column"'] },
+      })
+    ).toEqual(['@example "column"']);
   });
 });

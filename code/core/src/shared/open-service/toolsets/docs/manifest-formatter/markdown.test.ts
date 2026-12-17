@@ -932,6 +932,75 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
   });
 
   describe('props section', () => {
+    it('should format multiline descriptions from reactDocgen with JSDoc line prefixes', () => {
+      const manifest: ComponentManifest = {
+        id: 'button',
+        name: 'Button',
+        path: 'src/components/Button.tsx',
+        reactDocgen: {
+          props: {
+            label: {
+              description: 'Primary button text.\nShown inside the button element.',
+              type: { name: 'string' },
+              required: true,
+            },
+          },
+        },
+      };
+
+      expect(formatComponentManifest(manifest)).toMatchInlineSnapshot(`
+        "# Button
+
+        ID: button
+
+        ## Props
+
+        \`\`\`
+        export interface Props {
+          /**
+           * Primary button text.
+           * Shown inside the button element.
+           */
+          label: string;
+        }
+        \`\`\`"
+      `);
+    });
+
+    it('should omit empty prop docblocks when reactDocgen description is empty', () => {
+      const manifest: ComponentManifest = {
+        id: 'button',
+        name: 'Button',
+        path: 'src/components/Button.tsx',
+        reactDocgen: {
+          props: {
+            label: {
+              description: '',
+              type: { name: 'string' },
+              required: false,
+            },
+          },
+        },
+      };
+
+      const result = formatComponentManifest(manifest);
+
+      expect(result).not.toContain('/**');
+      expect(result).toMatchInlineSnapshot(`
+        "# Button
+
+        ID: button
+
+        ## Props
+
+        \`\`\`
+        export interface Props {
+          label?: string;
+        }
+        \`\`\`"
+      `);
+    });
+
     it('should format props from reactDocgenTypescript', () => {
       const manifest: ComponentManifest = {
         id: 'button',

@@ -226,6 +226,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       // render could conceivably still be running after this call.
       // We might want to change that in the future.
       this.cancelRender();
+      // A cycle that is past rendering is not waited for, so it would end without reporting it.
+      this.checkIfAborted(this.abortController.signal);
       this.abortController = new AbortController();
     }
 

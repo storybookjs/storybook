@@ -74,7 +74,7 @@ export function registerDocgenService(options: RegisterDocgenServiceOptions) {
     queryName: 'docgen',
     toQueryInput: (id) => ({ id }),
     extractCommand: 'extractDocgen',
-    extractSomeCommand: 'extractSomeDocgen',
+    extractManyCommand: 'extractManyDocgen',
     extractAllCommand: 'extractAllDocgen',
     detailOf,
     // A listing asks for basic docgen on every call, so it reuses what is stored, which a refresh
@@ -113,6 +113,6 @@ export function subscribeDocgenToModuleGraphChanges(options: {
     ...options,
     allQueryName: 'docgenForAllComponents',
     allQueryInput: { detail: 'basic' },
-    extractSomeCommand: 'extractSomeDocgen',
+    extractManyCommand: 'extractManyDocgen',
   });
 }

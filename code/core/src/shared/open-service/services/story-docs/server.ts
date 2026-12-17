@@ -183,7 +183,7 @@ export function registerStoryDocsService(options: RegisterStoryDocsServiceOption
     }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
-    extractSomeCommand: 'extractSomeStoryDocs',
+    extractManyCommand: 'extractManyStoryDocs',
     extractAllCommand: 'extractAllStoryDocs',
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     writeComponent,
@@ -199,6 +199,6 @@ export function subscribeStoryDocsToModuleGraphChanges(options: {
   subscribeExtractionServiceToModuleGraphChanges(storyDocsServiceDef, {
     ...options,
     allQueryName: 'storyDocsForAllComponents',
-    extractSomeCommand: 'extractSomeStoryDocs',
+    extractManyCommand: 'extractManyStoryDocs',
   });
 }

@@ -17,7 +17,7 @@ async function extractMissingDocgen(inputs: readonly StoryDocsProviderInput[]): 
       (id) => !docgen.queries.docgen.get({ id })
     );
     if (ids.length > 0) {
-      await docgen.commands.extractSomeDocgen({ ids });
+      await docgen.commands.extractManyDocgen({ ids });
     }
   } catch {
     // Without the docgen service, each story file reports it.

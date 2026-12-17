@@ -104,7 +104,7 @@ export type RegisterExtractionServiceOptions<
    * Command that extracts the components it is given, each as the extract command does, in one
    * call of the provider. Keyed against the service's commands.
    */
-  extractSomeCommand: keyof TCommands & string;
+  extractManyCommand: keyof TCommands & string;
   /** Command that extracts every component in the story index. Keyed against the service's commands. */
   extractAllCommand: keyof TCommands & string;
   toQueryInput: (id: string) => InferSchemaInput<TQueries[TQueryName]['input']>;
@@ -152,7 +152,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     allQueryName: keyof TQueries & string;
     /** Input of the all-components query that returns the components stored at any detail. */
     allQueryInput?: unknown;
-    extractSomeCommand: keyof TCommands & string;
+    extractManyCommand: keyof TCommands & string;
   }
 ) {
   const runtime = getService<ServiceInstance<TState, TQueries, TCommands>>(definition.id, {
@@ -171,12 +171,12 @@ export function subscribeExtractionServiceToModuleGraphChanges<
         ([key, payload]) => [fromComponentStateKey(key), detailOf(payload)]
       )
     );
-  const extractSome = (
+  const extractMany = (
     runtime.commands as Record<
       string,
       (input: { ids: string[]; detail?: ExtractionDetail }) => Promise<unknown>
     >
-  )[options.extractSomeCommand];
+  )[options.extractManyCommand];
   // At the fullest detail that is stored, still being extracted, or was stored when the component
   // left the index, so that its payload replaces what those read before the change.
   const refreshDetail = (
@@ -197,7 +197,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     ids.forEach((id) => running.delete(id));
     return Promise.all(
       Array.from(idsByDetail, ([detail, idsAtDetail]) =>
-        extractSome(detail === 'basic' ? { ids: idsAtDetail, detail } : { ids: idsAtDetail }).catch(
+        extractMany(detail === 'basic' ? { ids: idsAtDetail, detail } : { ids: idsAtDetail }).catch(
           () => undefined
         )
       )
@@ -318,7 +318,7 @@ const getStorySignatureByComponent = (
  * Registers one component-id-keyed extraction service (`core/docgen` or `core/story-docs`).
  *
  * Both services share the same wiring: the static files of the eligible component entries, an
- * `extract` command that runs the provider chain and stores the payload, an `extractSome` command
+ * `extract` command that runs the provider chain and stores the payload, an `extractMany` command
  * that does so for the components it is given, and an `extractAll` command that asks the provider
  * for every component of the index. The provider takes the components that are asked for
  * together, so each of these is one call of it. The per-component pick and the static files both
@@ -340,7 +340,7 @@ export function registerExtractionService<
     buildErrorPayload,
     queryName,
     extractCommand,
-    extractSomeCommand,
+    extractManyCommand,
     extractAllCommand,
     toQueryInput,
     detailOf = () => 'full',
@@ -363,10 +363,10 @@ export function registerExtractionService<
     `Extraction service "${definition.id}" has no query named "${queryName}".`
   );
   invariant(
-    [extractCommand, extractSomeCommand, extractAllCommand].every(
+    [extractCommand, extractManyCommand, extractAllCommand].every(
       (command) => command in definition.commands
     ),
-    `Extraction service "${definition.id}" is missing command "${extractCommand}", "${extractSomeCommand}" or "${extractAllCommand}".`
+    `Extraction service "${definition.id}" is missing command "${extractCommand}", "${extractManyCommand}" or "${extractAllCommand}".`
   );
 
   const idsToExtractAgain = new Map<string, ExtractionDetail>();
@@ -521,7 +521,7 @@ export function registerExtractionService<
 
   // The extraction of each of `ids`: the one it joins, or a new one. The new ones start now, before
   // the index is read, and share one call of the provider.
-  const extractSome = (
+  const extractMany = (
     ids: readonly string[],
     detail: ExtractionDetail,
     ctx: CommandCtx<TState>
@@ -586,43 +586,33 @@ export function registerExtractionService<
     });
   };
 
-  // Results prefetched by `staticInputs` for the static build's per-component `load` calls.
-  // Consumed once per id by static-build runtimes (`ctx.self.queries !== service.queries`), so the
-  // static build asks the provider once while every snapshot still goes through `load`, command
-  // output validation, and `writeComponent`.
+  // Shared per-static-build extraction batch. `buildStaticFiles()` fans out one `load` per
+  // component in a `Promise.all` wave, all with `ctx.isStaticBuild === true`. The first call starts
+  // one provider call for every eligible component and subsequent static-build calls in the wave
+  // await the same promise, so the provider runs once per static build while each snapshot still
+  // flows through `load`, command output validation, and `writeComponent`.
   type StaticPrefetch = { input: ExtractionInput; result: ExtractionResult<TPayload> };
-  const staticPrefetched = new Map<string, StaticPrefetch[]>();
-  const takeStaticPrefetched = (id: string): StaticPrefetch | undefined => {
-    const queue = staticPrefetched.get(id);
-    const next = queue?.shift();
-    if (queue?.length === 0) {
-      staticPrefetched.delete(id);
-    }
-    return next;
+  let staticBuildBatch: Promise<ReadonlyMap<string, StaticPrefetch>> | undefined;
+  let staticBuildUsers = 0;
+
+  const prefetchStaticBuild = async (): Promise<ReadonlyMap<string, StaticPrefetch>> => {
+    const inputs = Array.from(await resolveInputs(), ([id, input]) => ({
+      id,
+      input: { ...input, detail: 'full' as const },
+    }));
+    const results = await settleList(
+      inputs.map(({ input }) => input),
+      provider
+    );
+    return new Map(
+      inputs.map(({ id, input }, index) => [id, { input, result: results[index] }] as const)
+    );
   };
 
   const service = registerService(definition, {
     queries: {
       [queryName]: {
-        // One call of the provider for every component; each static-build runtime's `load` reads
-        // its prefetched result instead of calling the provider again.
-        staticInputs: async () => {
-          const inputs = Array.from(await resolveInputs(), ([id, input]) => ({
-            id,
-            input: { ...input, detail: 'full' as const },
-          }));
-          const results = await settleList(
-            inputs.map(({ input }) => input),
-            provider
-          );
-          for (let index = 0; index < inputs.length; index++) {
-            const { id, input } = inputs[index];
-            const queue = staticPrefetched.get(id) ?? [];
-            queue.push({ input, result: results[index] });
-            staticPrefetched.set(id, queue);
-          }
-          return inputs.map(({ id }) => toQueryInput(id));
-        },
+        staticInputs: async () => Array.from(await resolveInputs(), ([id]) => toQueryInput(id)),
       },
     },
     commands: {
@@ -632,28 +622,37 @@ export function registerExtractionService<
           { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
           ctx: CommandCtx<TState>
         ) => {
-          if (detail === 'full' && ctx.self.queries !== service.queries) {
-            const prefetched = takeStaticPrefetched(id);
-            if (prefetched) {
-              if (prefetched.result.status === 'rejected') {
-                throw prefetched.result.reason;
+          if (detail === 'full' && ctx.isStaticBuild) {
+            staticBuildUsers += 1;
+            const batch = (staticBuildBatch ??= prefetchStaticBuild());
+            try {
+              const prefetched = (await batch).get(id);
+              if (prefetched) {
+                if (prefetched.result.status === 'rejected') {
+                  throw prefetched.result.reason;
+                }
+                const payload = prefetched.result.value;
+                ctx.self.setState((state) =>
+                  writePayload(state, id, payload && { payload, input: prefetched.input })
+                );
+                return payload;
               }
-              const payload = prefetched.result.value;
-              ctx.self.setState((state) =>
-                writePayload(state, id, payload && { payload, input: prefetched.input })
-              );
-              return payload;
+            } finally {
+              staticBuildUsers -= 1;
+              if (staticBuildUsers === 0) {
+                staticBuildBatch = undefined;
+              }
             }
           }
-          return extractSome([id], detail, ctx)[0];
+          return extractMany([id], detail, ctx)[0];
         },
       },
-      [extractSomeCommand]: {
+      [extractManyCommand]: {
         handler: async (
           { ids, detail = 'full' }: { ids: string[]; detail?: ExtractionDetail },
           ctx: CommandCtx<TState>
         ) => {
-          const extractions = await Promise.allSettled(extractSome(ids, detail, ctx));
+          const extractions = await Promise.allSettled(extractMany(ids, detail, ctx));
           // The payloads there are. A component that failed, as one that has none, is left out.
           return extractions.flatMap((extraction) =>
             extraction.status === 'fulfilled' && extraction.value ? [extraction.value] : []

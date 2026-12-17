@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { forEachInput } from '../../../common/utils/provider-list.ts';
 import type { IndexEntry } from '../../../types/modules/indexer.ts';
-import { buildStaticFiles, clearRegistry } from '../server.ts';
+import { buildStaticFiles, clearRegistry, getRegisteredServices } from '../server.ts';
+import { serviceRegistryApi } from '../service-registry.ts';
+import { createServiceRuntime } from '../service-runtime.ts';
 import { type ExtractionInput, registerExtractionService } from './extraction-service.server.ts';
 import { storyDocsServiceDef } from './story-docs/definition.ts';
 import {
@@ -37,7 +39,7 @@ const registerWith = (
     }),
     queryName: 'storyDocs',
     extractCommand: 'extractStoryDocs',
-    extractSomeCommand: 'extractSomeStoryDocs',
+    extractManyCommand: 'extractManyStoryDocs',
     extractAllCommand: 'extractAllStoryDocs',
     toQueryInput: (id) => ({ id, scope: 'all' as const }),
     ...options,
@@ -88,11 +90,11 @@ describe('the components that are asked for together', () => {
     });
   });
 
-  it('are the ones the extract-some command is given, in one call of the provider, each as the extract command extracts it', async () => {
+  it('are the ones the extract-many command is given, in one call of the provider, each as the extract command extracts it', async () => {
     const provider = vi.fn(forEachInput(async (input: ExtractionInput) => payloadOf(input)));
     const service = registerWith(provider);
 
-    const payloads = await service.commands.extractSomeStoryDocs({
+    const payloads = await service.commands.extractManyStoryDocs({
       ids: ['card', 'not-in-the-index', 'button'],
     });
 
@@ -113,11 +115,11 @@ describe('the components that are asked for together', () => {
     const service = registerWith(provider);
     const running = service.commands.extractStoryDocs({ id: 'button' });
 
-    const some = service.commands.extractSomeStoryDocs({ ids: ['button', 'card', 'card'] });
+    const many = service.commands.extractManyStoryDocs({ ids: ['button', 'card', 'card'] });
     button.resolve(makeStoryDocsPayload({ id: 'button', name: 'Button' }));
 
     // The extraction that was running is joined, and its payload is returned with the others.
-    expect((await some).map(({ id }) => id)).toEqual(['button', 'card']);
+    expect((await many).map(({ id }) => id)).toEqual(['button', 'card']);
     await running;
     expect(titlesOf(provider)).toEqual([['Button'], ['Card']]);
   });
@@ -140,6 +142,52 @@ describe('the components that are asked for together', () => {
     );
 
     await expect(buildStaticFiles()).rejects.toThrow(message);
+  });
+
+  it('does not treat a separate non-static runtime as a static build and runs fresh on subsequent static builds', async () => {
+    const gate = Promise.withResolvers<void>();
+    let call = 0;
+    const provider = vi.fn(async (inputs: readonly ExtractionInput[]) => {
+      const currentCall = ++call;
+      if (currentCall === 1) {
+        await gate.promise;
+      }
+      return inputs.map((input) => ({
+        status: 'fulfilled' as const,
+        value: makeStoryDocsPayload({
+          id: input.entry.title.toLowerCase(),
+          name: `${input.entry.title}#${currentCall}`,
+        }),
+      }));
+    });
+    registerWith(provider);
+
+    // Start a static build; its batch pauses on `gate`.
+    const firstBuild = buildStaticFiles();
+    await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(1));
+
+    // A separate runtime created without `isStaticBuild: true` runs its own extraction instead of
+    // consuming the static build's batch.
+    const registeredDef = getRegisteredServices().find((s) => s.id === storyDocsServiceDef.id)!;
+    const otherRuntime = createServiceRuntime(registeredDef as typeof storyDocsServiceDef, {
+      registryApi: serviceRegistryApi,
+    });
+    await expect(otherRuntime.commands.extractStoryDocs({ id: 'button' })).resolves.toMatchObject({
+      name: 'Button#2',
+    });
+
+    gate.resolve();
+    const firstStore = await firstBuild;
+    expect(firstStore['core/story-docs/button.json']).toMatchObject({
+      components: { button: { name: 'Button#1' } },
+    });
+
+    // A second static build starts a fresh provider batch instead of reusing the first one.
+    const secondStore = await buildStaticFiles();
+    expect(secondStore['core/story-docs/button.json']).toMatchObject({
+      components: { button: { name: 'Button#3' } },
+    });
+    expect(titlesOf(provider)).toEqual([['Button', 'Card'], ['Button'], ['Button', 'Card']]);
   });
 });
 

@@ -90,7 +90,7 @@ export async function extractDocgenOf(
   inputs: readonly StoryDocsProviderInput[]
 ): Promise<Map<string, DocgenPayload>> {
   const ids = [...new Set(inputs.map(({ entry }) => getComponentIdFromEntry(entry)))];
-  const payloads = await getService('core/docgen', { internal: true }).commands.extractSomeDocgen({
+  const payloads = await getService('core/docgen', { internal: true }).commands.extractManyDocgen({
     ids,
   });
   return new Map(payloads.map((payload) => [payload.id, payload]));

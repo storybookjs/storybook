@@ -24,6 +24,7 @@ import { relative } from 'pathe';
 
 import { normalizeStoryPath } from '../common/utils/paths.ts';
 import { posix } from '../common/utils/posix.ts';
+import { getTsconfigExtendsChain } from '../common/utils/tsconfig.ts';
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type {
   ComponentMetaFileSystem,
@@ -52,7 +53,7 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
-  private configMtimes = new Map<string, number | undefined>();
+  private configMtimes = new Map<string, Array<{ path: string; mtime: number | undefined }>>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
@@ -471,14 +472,16 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
-        const mtime = mtimeOf(tsconfig);
+        const configChain = [
+          ...new Set([tsconfig, ...getTsconfigExtendsChain(tsconfig).map(slash)]),
+        ].map((file) => ({ path: file, mtime: mtimeOf(file) }));
         const getCommandLine = () => {
           const commandLine = this.factory.parseCommandLine(tsconfig);
           return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
         };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
-        this.configMtimes.set(tsconfig, mtime);
+        this.configMtimes.set(tsconfig, configChain);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -494,13 +497,14 @@ export class ComponentMetaManager<
     return project;
   }
 
-  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
-  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  // A request compares each tsconfig and its `extends` chain with the disk, like the files it
+  // reads, so an edited or deleted config (or inherited base config) reloads the project without a
+  // watcher.
   private dropChangedConfigs(): void {
     for (const tsconfig of this.configProjects.keys()) {
-      const mtime = mtimeOf(tsconfig);
-      if (mtime !== this.configMtimes.get(tsconfig)) {
-        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      const chain = this.configMtimes.get(tsconfig) ?? [];
+      if (chain.some(({ path: file, mtime }) => mtimeOf(file) !== mtime)) {
+        this.onConfigChanged(tsconfig, mtimeOf(tsconfig) === undefined ? 'deleted' : 'changed');
       }
     }
   }
@@ -553,6 +557,7 @@ export class ComponentMetaManager<
       }
       const project = this.configProjects.get(configPath);
       this.configProjects.delete(configPath);
+      this.configMtimes.delete(configPath);
       project?.dispose();
     }
     // Clear searchedDirs so findMatchTSConfig re-scans directories.
@@ -777,6 +782,7 @@ export class ComponentMetaManager<
     }
     this.inferredProject?.dispose();
     this.configProjects.clear();
+    this.configMtimes.clear();
     this.inferredProject = undefined;
     this.factory.dispose?.();
     this.searchedDirs.clear();

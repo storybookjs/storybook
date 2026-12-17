@@ -435,6 +435,24 @@ describe('docgen worker heap limit', () => {
     expect(worker.options?.execArgv).toEqual(['--enable-source-maps', '--max-old-space-size=6144']);
   });
 
+  it('preserves --inspect-port and its separate value without stranding the port token', async () => {
+    vi.spyOn(process, 'execArgv', 'get').mockReturnValue([
+      '--inspect-port',
+      '9229',
+      '--inspect-brk=9229',
+      '--max-old-space-size=4096',
+    ]);
+    setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4096 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options?.execArgv).toEqual([
+      '--inspect-port',
+      '9229',
+      '--max-old-space-size=4096',
+    ]);
+  });
+
   it('respects an explicit --max-old-space-size in NODE_OPTIONS and strips pausing debugger/watch flags from child env', async () => {
     vi.stubEnv('NODE_OPTIONS', '--inspect-brk=9229 --watch --max-old-space-size=2048');
     setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2048 });

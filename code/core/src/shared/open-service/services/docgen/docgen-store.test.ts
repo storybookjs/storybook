@@ -1200,4 +1200,84 @@ describe('createDocgenStore', () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('does not mark a tsconfig swept when invalidate() lands during its final sweep chunk', async () => {
+    const button = makeEntry('button', 'Button', './src/Button.stories.tsx');
+    const card = makeEntry('card', 'Card', './src/Card.stories.tsx');
+    const buttonStory = `${ROOT}/src/Button.stories.tsx`;
+    const cardStory = `${ROOT}/src/Card.stories.tsx`;
+    const tsconfigA = `${ROOT}/tsconfig.json`;
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 1, size: 10 }],
+      [buttonStory, { mtimeMs: 1, size: 10 }],
+      [cardStory, { mtimeMs: 1, size: 10 }],
+    ]);
+
+    const sweepGate = Promise.withResolvers<void>();
+    let callCount = 0;
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
+      callCount += 1;
+      if (callCount === 2) {
+        await sweepGate.promise;
+      }
+      return {
+        results: inputs.map(({ entry }) => ({
+          status: 'fulfilled',
+          value: makePayload(entry.title.toLowerCase()),
+        })),
+        cache: inputs.map(({ entry }) => ({
+          refs: [
+            {
+              snapshotId: 1,
+              roots: [entry.title === 'Button' ? buttonStory : cardStory, tsconfigA],
+            },
+          ],
+          tsconfig: tsconfigA,
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          1: {
+            [tsconfigA]: { mtimeMs: 1, size: 10, imports: [] },
+            [buttonStory]: { mtimeMs: 1, size: 10, imports: [] },
+            [cardStory]: { mtimeMs: 1, size: 10, imports: [] },
+          },
+        },
+        projects: { [tsconfigA]: [buttonStory, cardStory] },
+      };
+    });
+    const terminate = vi.fn(async () => undefined);
+
+    const store = createDocgenStore({
+      worker: {
+        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+        extractWithMeta,
+        terminate,
+      },
+      getIndex: async () => makeIndex([button, card]),
+      workingDir: ROOT,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
+    });
+    store.enableDevMode();
+
+    await store.extract([{ entry: button, detail: 'full' }]);
+    await vi.waitFor(() => expect(extractWithMeta).toHaveBeenCalledTimes(2));
+
+    // Invalidate while the final sweep chunk (Card) is still in flight.
+    store.invalidate();
+    sweepGate.resolve();
+    await store.waitForIdle();
+
+    expect(store.getStats().sweptTsconfigs).toEqual([]);
+    expect(store.getStats().cachedCount).toBe(0);
+    expect(terminate).not.toHaveBeenCalled();
+
+    // A subsequent extract re-runs the sweep cleanly and caches both components.
+    await store.extract([{ entry: button, detail: 'full' }]);
+    await store.waitForIdle();
+    expect(store.getStats().sweptTsconfigs).toEqual([tsconfigA]);
+    expect(store.getStats().cachedCount).toBe(2);
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
 });

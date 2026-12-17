@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  utimesSync,
   watch,
   writeFileSync,
 } from 'node:fs';
@@ -658,5 +659,45 @@ describe('ComponentMetaManager.ensureFiles', () => {
     manager.ensureFiles([button, card]);
 
     expect(manager.getProjectForFile(button)).toBe(configured);
+  });
+
+  it('reloads a configured project when an extended base tsconfig changes on disk', () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-extends-'));
+    const baseConfigPath = join(root, 'tsconfig.base.json');
+    const leafConfigPath = join(root, 'tsconfig.json');
+    const buttonPath = join(root, 'src/Button.ts');
+    mkdirSync(join(buttonPath, '..'), { recursive: true });
+    writeFileSync(baseConfigPath, JSON.stringify({ compilerOptions: { strictNullChecks: true } }));
+    writeFileSync(leafConfigPath, JSON.stringify({ extends: './tsconfig.base.json' }));
+    writeFileSync(buttonPath, 'export const Button = () => null;');
+    const normalizedButton = normalize(buttonPath);
+
+    const created: Array<ReturnType<typeof createProject>> = [];
+    const manager = new ComponentMetaManager<ReturnType<typeof createProject>>(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => ({ fileNames: [normalizedButton] }),
+        createConfiguredProject: () => {
+          const project = createProject(normalizedButton);
+          created.push(project);
+          return project;
+        },
+        createInferredProject: () => createProject(''),
+      }
+    );
+
+    const first = manager.getProjectForFile(normalizedButton);
+    expect(created).toHaveLength(1);
+    expect(manager.getProjectForFile(normalizedButton)).toBe(first);
+
+    // Edit the extended base tsconfig without touching the leaf tsconfig.
+    writeFileSync(baseConfigPath, JSON.stringify({ compilerOptions: { strictNullChecks: false } }));
+    const future = new Date(Date.now() + 10_000);
+    utimesSync(baseConfigPath, future, future);
+
+    const second = manager.getProjectForFile(normalizedButton);
+    expect(created).toHaveLength(2);
+    expect(second).not.toBe(first);
+    expect(first.dispose).toHaveBeenCalledTimes(1);
   });
 });

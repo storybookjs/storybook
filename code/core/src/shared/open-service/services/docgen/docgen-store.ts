@@ -487,10 +487,14 @@ export function createDocgenStore({
       return;
     }
     activeSweeps.add(tsconfigKey);
+    const sweepGen = invalidationGen;
+    const isSweepInvalidated = () =>
+      globalInvalidatedGen > sweepGen ||
+      (invalidatedGenByTsconfig.get(tsconfigKey) ?? 0) > sweepGen;
 
     enqueueBackground(async () => {
       const index = await getIndex().catch(() => undefined);
-      if (!index || disposed) {
+      if (!index || disposed || isSweepInvalidated()) {
         activeSweeps.delete(tsconfigKey);
         return;
       }
@@ -525,9 +529,11 @@ export function createDocgenStore({
 
       if (remaining.length === 0) {
         activeSweeps.delete(tsconfigKey);
-        sweptTsconfigs.add(tsconfigKey);
-        // Nothing left to sweep in this tsconfig — release the worker once the queue drains.
-        terminateAfterDrain = true;
+        if (!isSweepInvalidated()) {
+          sweptTsconfigs.add(tsconfigKey);
+          // Nothing left to sweep in this tsconfig — release the worker once the queue drains.
+          terminateAfterDrain = true;
+        }
         return;
       }
 
@@ -536,7 +542,7 @@ export function createDocgenStore({
         const chunk = remaining.slice(offset, offset + sweepChunkSize);
         const isLastChunk = offset + sweepChunkSize >= remaining.length;
         enqueueBackground(async () => {
-          if (disposed) {
+          if (disposed || isSweepInvalidated()) {
             if (isLastChunk) {
               activeSweeps.delete(tsconfigKey);
             }
@@ -566,7 +572,7 @@ export function createDocgenStore({
           }
           if (isLastChunk) {
             activeSweeps.delete(tsconfigKey);
-            if (!disposed && !failed) {
+            if (!disposed && !failed && !isSweepInvalidated()) {
               sweptTsconfigs.add(tsconfigKey);
               // Sweep complete: terminate the worker as soon as any pending interactive calls finish.
               terminateAfterDrain = true;

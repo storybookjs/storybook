@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/node-logger';
 import type { Presets } from 'storybook/internal/types';
 
 declare global {
@@ -29,8 +30,10 @@ export function resetServicesPresetOnce(): void {
   globalThis.STORYBOOK_SERVICES_PRESET_PROMISE = undefined;
   const cleanups = globalThis.STORYBOOK_SERVICES_PRESET_CLEANUPS?.splice(0) ?? [];
   for (const cleanup of cleanups) {
-    try {
-      void cleanup();
-    } catch {}
+    Promise.resolve()
+      .then(cleanup)
+      .catch((error) => {
+        logger.debug(`[services] Preset reset cleanup failed: ${String(error)}`);
+      });
   }
 }

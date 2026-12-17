@@ -515,9 +515,10 @@ it.each(['basic', 'full'] as const)(
     const together = (await createDocgenProvider()(nothingBelow)(inputs)).map((result) =>
       result.status === 'fulfilled' ? result.value : result.reason
     );
+    const extractAlone = forOneInput(createDocgenProvider()(nothingBelow));
     const alone: (DocgenPayload | undefined)[] = [];
     for (const input of inputs) {
-      alone.push(await forOneInput(createDocgenProvider()(nothingBelow))(input));
+      alone.push(await extractAlone(input));
     }
 
     expect(together).toEqual(alone);

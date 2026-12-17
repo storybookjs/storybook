@@ -138,6 +138,34 @@ describe('buildApiDescription', () => {
     expect(result).toContain("sizes?: string[] = [ 'sm', 'https://x', ]; // bind:sizes={...}");
   });
 
+  it('keeps URLs and block comments inside defaults intact', () => {
+    const result = buildApiDescription(
+      'Link',
+      docgen({
+        props: [
+          prop({
+            name: 'href',
+            typeText: 'string | undefined',
+            optional: true,
+            defaultValue: { text: '"https://storybook.js.org"' },
+          }),
+          prop({
+            name: 'config',
+            typeText: '{ url: string } | undefined',
+            optional: true,
+            defaultValue: {
+              text: "{\n  /* // kept */\n  url: 'https://example.com', // trailing\n}",
+            },
+          }),
+        ],
+      })
+    );
+    expect(result).toContain('href?: string = "https://storybook.js.org";');
+    expect(result).toContain(
+      "config?: { url: string } = { /* // kept */ url: 'https://example.com', };"
+    );
+  });
+
   it('prints no `@default` when the extractor found a default it cannot print, as the props table does', () => {
     const result = buildApiDescription(
       'Field',

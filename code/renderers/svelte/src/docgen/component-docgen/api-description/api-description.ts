@@ -1,5 +1,3 @@
-import ts from 'typescript';
-
 import type { HiddenProps } from '@storybook/component-meta-typescript';
 
 import { type Docgen, type PropInfo, UNPRINTABLE_DEFAULT } from '../svelte2tsx/extract-docgen.ts';
@@ -115,18 +113,42 @@ function withoutComments(code: string): string {
   if (!code.includes('//')) {
     return code;
   }
-  const file = ts.createSourceFile('default.ts', `(${code})`, ts.ScriptTarget.Latest, true);
-  const [statement] = file.statements;
-  if (
-    file.statements.length !== 1 ||
-    !ts.isExpressionStatement(statement) ||
-    !ts.isParenthesizedExpression(statement.expression)
-  ) {
-    return code;
+  let result = '';
+  let quote: string | undefined;
+  let inBlockComment = false;
+  for (let index = 0; index < code.length; index++) {
+    const character = code[index];
+    if (inBlockComment) {
+      result += character;
+      if (character === '*' && code[index + 1] === '/') {
+        inBlockComment = false;
+        result += code[++index];
+      }
+    } else if (quote) {
+      result += character;
+      if (character === '\\' && index + 1 < code.length) {
+        result += code[++index];
+      } else if (character === quote) {
+        quote = undefined;
+      }
+    } else if (character === '/' && code[index + 1] === '/') {
+      const lineEnd = code.indexOf('\n', index + 2);
+      if (lineEnd === -1) {
+        break;
+      }
+      index = lineEnd - 1;
+    } else if (character === '/' && code[index + 1] === '*') {
+      inBlockComment = true;
+      result += '/*';
+      index++;
+    } else {
+      if (character === '"' || character === "'" || character === '`') {
+        quote = character;
+      }
+      result += character;
+    }
   }
-  return ts
-    .createPrinter({ removeComments: true })
-    .printNode(ts.EmitHint.Expression, statement.expression.expression, file);
+  return result.trimEnd();
 }
 
 function docComment(member: PropInfo): string[] {

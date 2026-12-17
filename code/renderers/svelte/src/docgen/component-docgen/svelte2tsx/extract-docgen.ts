@@ -179,8 +179,10 @@ function initializerToDefaultValue(
     const type = checker.getTypeAtLocation(expr);
     if (type.flags & typescript.TypeFlags.EnumLiteral) {
       return { text: checker.typeToString(type) };
-    } else if (type.isLiteral()) {
+    } else if (type.isStringLiteral() || type.isNumberLiteral()) {
       return { text: JSON.stringify(type.value) };
+    } else if (type.isLiteral()) {
+      return { text: checker.typeToString(type) };
     } else if (type.flags & typescript.TypeFlags.Null) {
       return { text: 'null' };
     } else if (type.flags & typescript.TypeFlags.BooleanLiteral) {

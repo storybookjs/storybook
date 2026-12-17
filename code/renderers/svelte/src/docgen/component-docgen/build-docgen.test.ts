@@ -4,8 +4,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { once } from 'storybook/internal/node-logger';
+import { SvelteContentMapperMissingError } from 'storybook/internal/server-errors';
+
 import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { buildDocgenPayload } from './build-docgen.ts';
 import { SvelteComponentMetaManager } from './component-meta/svelte-project-manager.ts';
@@ -69,4 +72,36 @@ it('gives a subcomponent a path inside a symlinked story folder', async () => {
   expect(payload?.subcomponents?.Icon?.path).toBe(
     join(linked, 'Icon.svelte').replaceAll('\\', '/')
   );
+});
+
+afterEach(() => {
+  once.clear();
+  vi.restoreAllMocks();
+});
+
+it('warns with one message per tsconfig when the Svelte content mapper is missing', async () => {
+  once.clear();
+  const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+  const componentMetaManager = new SvelteComponentMetaManager(typescript);
+  const tsconfig = '/app/tsconfig.json';
+  vi.spyOn(componentMetaManager, 'generateDocgen')
+    .mockImplementationOnce((componentPath) => {
+      throw new SvelteContentMapperMissingError({ componentPath, tsconfig });
+    })
+    .mockImplementationOnce(() => {
+      throw new SvelteContentMapperMissingError({
+        componentPath: '/app/src/Card.svelte',
+        tsconfig,
+      });
+    });
+
+  const story = join(fixtures, 'subcomponents/svelte-csf.stories.svelte');
+  const first = await payloadFor(story, componentMetaManager);
+  await payloadFor(story, componentMetaManager);
+
+  expect(first?.error?.message).toContain('@sveltejs/ts-content-mapper');
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(warn.mock.calls[0][0]).toContain('@sveltejs/ts-content-mapper');
+  expect(warn.mock.calls[0][0]).toContain(tsconfig);
+  expect(warn.mock.calls[1][0]).toBe(warn.mock.calls[0][0]);
 });

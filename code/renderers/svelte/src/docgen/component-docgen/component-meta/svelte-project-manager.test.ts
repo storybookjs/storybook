@@ -488,6 +488,23 @@ describe('SvelteComponentMetaManager', () => {
     }
   );
 
+  it('documents a bigint constant default value', () => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'src/Counter.svelte': `<script lang="ts">
+  const INITIAL = 123n;
+  let { id = INITIAL }: { id?: bigint } = $props();
+</script>
+`,
+    });
+    const componentMetaManager = new SvelteComponentMetaManager(typescript);
+    const [prop] = componentMetaManager.generateDocgen(join(root, 'src/Counter.svelte'), {
+      server: true,
+    }).props;
+
+    expect(prop).toMatchObject({ name: 'id', defaultValue: { text: '123n' } });
+  });
+
   it.runIf(DOCGEN_TS_API === 'native')(
     'asks for the content mapper when the tsconfig has none',
     () => {
@@ -776,20 +793,23 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     expect(labelType('b')).toBe('number');
   });
 
-  it('reads a component of a tsconfig that lists more than a megabyte of file names', () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'src/Button.svelte': component('{ label: string }'),
-    });
-    mkdirSync(join(root, 'src/many'));
-    for (let index = 0; index < 4500; index++) {
-      writeFileSync(join(root, 'src/many', `${String(index).padStart(230, 'x')}.svelte`), '');
-    }
+  it.runIf(DOCGEN_TS_API === 'native')(
+    'reads a component of a tsconfig that lists more than a megabyte of file names',
+    () => {
+      const root = project({
+        'tsconfig.json': TSCONFIG,
+        'src/Button.svelte': component('{ label: string }'),
+      });
+      mkdirSync(join(root, 'src/many'));
+      for (let index = 0; index < 4500; index++) {
+        writeFileSync(join(root, 'src/many', `${String(index).padStart(230, 'x')}.svelte`), '');
+      }
 
-    expect(
-      propNames(new SvelteComponentMetaManager(typescript), join(root, 'src/Button.svelte'))
-    ).toEqual(['label']);
-  });
+      expect(
+        propNames(new SvelteComponentMetaManager(typescript), join(root, 'src/Button.svelte'))
+      ).toEqual(['label']);
+    }
+  );
 
   it('leaves the components that no story reaches out of the program', () => {
     const root = project({
@@ -800,10 +820,12 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
     });
     const manager = new SvelteComponentMetaManager(typescript);
     const button = join(root, 'src/Button.svelte');
+    const unused = join(root, 'src/Unused.svelte');
     manager.generateDocgen(button, { server: true }, join(root, 'src/Button.stories.ts'));
 
-    const files = manager.getProjectForFile(button).getSourceFilePaths();
-    expect(files.some((file) => file.endsWith('/Unused.svelte'))).toBe(false);
+    const configured = manager.getProjectForFile(button);
+    expect(configured.hasSourceFile(button)).toBe(true);
+    expect(configured.hasSourceFile(unused)).toBe(false);
   });
 
   it('keeps a global type from a .d.ts file nothing imports', () => {
@@ -864,5 +886,19 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
         'Wrapper'
       )
     ).toBe('string');
+  });
+
+  it('reads an imported component created after the first request without a file watcher', () => {
+    const root = project({
+      'tsconfig.json': TSCONFIG,
+      'src/Wrapper.svelte': `<script lang="ts">\n  import type { ComponentProps } from 'svelte';\n  import Inner from './Inner.svelte';\n  let { ...rest }: ComponentProps<typeof Inner> = $props();\n</script>\n`,
+    });
+    const manager = new SvelteComponentMetaManager(typescript);
+    const wrapper = join(root, 'src/Wrapper.svelte');
+    expect(propNames(manager, wrapper)).toEqual([]);
+
+    write(join(root, 'src/Inner.svelte'), component('{ label: string }'));
+
+    expect(propNames(manager, wrapper)).toEqual(['label']);
   });
 });

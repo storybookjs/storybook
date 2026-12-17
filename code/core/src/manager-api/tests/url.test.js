@@ -8,12 +8,12 @@ import {
 
 import EventEmitter from 'events';
 
-import { getEventMetadata } from '../lib/events';
+import { getEventMetadata } from '../lib/events.ts';
 import { init as initURL } from '../modules/url';
 import { createCommitLaggingStore } from '../test-utils/store';
 
 vi.mock('storybook/internal/client-logger');
-vi.mock('../lib/events');
+vi.mock('../lib/events.ts');
 
 beforeEach(() => {
   vi.mocked(getEventMetadata).mockReset().mockReturnValue({ sourceType: 'local' });
@@ -324,7 +324,7 @@ describe('initModule', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(store.getState().customQueryParams).toEqual({ globals: 'a:2' });
 
-    // A preview older than `userGlobals` in this payload used to remove the param.
+    // A preview that predates `userGlobals` reports `globals` only.
     vi.mocked(getEventMetadata).mockReturnValueOnce({ sourceType: 'external', ref: { id: 'ref' } });
     channel.emit(GLOBALS_UPDATED, { globals: { a: 1 }, initialGlobals: { a: 1 } });
     expect(navigate).not.toHaveBeenCalled();

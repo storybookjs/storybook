@@ -605,7 +605,7 @@ describe('globals of a composed Storybook', () => {
     expect(sent.mock.calls[1]).toEqual([toRef({ theme: 'dark' }, 'second')]);
   });
 
-  it('still warns once that globals only the composed Storybook has are not supported', () => {
+  it('warns once that globals only the composed Storybook has are not supported', () => {
     const { fromRef, fromHost } = setup();
 
     fromRef(SET_GLOBALS, { globals: { theme: 'dark', density: 'compact' }, globalTypes: {} });
@@ -615,7 +615,7 @@ describe('globals of a composed Storybook', () => {
     expect(logger.warn).toHaveBeenCalledWith(REF_WARNING);
   });
 
-  it('still warns about a report from a frame that never announced itself', () => {
+  it('warns about a report from a frame that never announced itself', () => {
     const { store, sent, fromRef } = setup();
 
     fromRef(GLOBALS_UPDATED, { userGlobals: { theme: 'light' } });

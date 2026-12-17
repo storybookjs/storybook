@@ -1,5 +1,5 @@
 import { execFile } from 'child_process';
-import { join } from 'path';
+import { join } from 'node:path';
 import process from 'process';
 import { promisify } from 'util';
 
@@ -389,9 +389,7 @@ test.describe('preview instances', () => {
     expect(await readMark(page.locator(CANVAS))).toBe('A');
   });
 
-  test('a story on the canvas has its Controls, toolbar and Interactions as before', async ({
-    page,
-  }) => {
+  test('a story on the canvas has its Controls, toolbar and Interactions', async ({ page }) => {
     await page.goto(`${storybookUrl}/?path=/story/${BUTTON_STORY_ID}`);
     await waitForPreviewReady(page);
     const canvas = page.frameLocator(CANVAS);

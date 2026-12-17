@@ -699,7 +699,7 @@ describe('preview frame registry', () => {
       expect(granted()).toEqual([A, C]);
     });
 
-    it('still delivers the events of a turn to the subscribers of the frame', () => {
+    it('delivers the events of a turn to the subscribers of the frame', () => {
       register(A);
       const handler = vi.fn<ChannelHandler>();
       subscribeToPreviewFrame(A, handler);

@@ -538,7 +538,7 @@ describe('PostMessageTransport origin validation', () => {
         expect(a.postMessage).not.toHaveBeenCalled();
       });
 
-      it('sends a target that is not a registered id to the unregistered frame, as before', () => {
+      it('sends a target that is not a registered id to the unregistered frame', () => {
         const a = registerFrame(A);
         const main = renderUnregisteredFrame();
         const transport = createTransport('manager');
@@ -675,7 +675,7 @@ describe('PostMessageTransport origin validation', () => {
         expect(handler).not.toHaveBeenCalled();
       });
 
-      it('still accepts an unregistered data-is-storybook frame', () => {
+      it('accepts an unregistered data-is-storybook frame', () => {
         const a = registerFrame(A);
         const main = renderUnregisteredFrame();
         createTransport('manager');

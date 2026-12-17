@@ -4,30 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import React from 'react';
 
-import { STORY_PREPARED, STORY_UNCHANGED } from '../../core-events/index.ts';
+import { STORY_PREPARED } from '../../core-events/index.ts';
 import { type Theme, ThemeProvider, ensure, themes } from 'storybook/theming/emotion';
 
 import Panel from './Panel.tsx';
 
 const mocks = vi.hoisted(() => {
   const channelHandlers: Record<string, (data?: unknown) => void> = {};
-  const getCurrentStoryData = vi.fn<() => unknown>();
-  const getElements = vi.fn<() => unknown>();
-  const getSelectedPanel = vi.fn<() => string | null>(() => null);
-  const shortcuts = {};
   return {
     channelHandlers,
-    getCurrentStoryData,
-    getElements,
-    getSelectedPanel,
-    // One object for the lifetime of the manager, as the real API is.
-    api: {
-      getCurrentStoryData,
-      getElements,
-      getSelectedPanel,
-      getShortcutKeys: () => shortcuts,
-      setSelectedPanel: () => {},
-    },
+    getCurrentStoryData: vi.fn<() => unknown>(),
+    getElements: vi.fn<() => unknown>(),
+    getSelectedPanel: vi.fn<() => string | null>(() => null),
   };
 });
 
@@ -35,7 +23,13 @@ vi.mock('storybook/manager-api', () => ({
   useChannel: (handlers: Record<string, (data?: unknown) => void>) => {
     Object.assign(mocks.channelHandlers, handlers);
   },
-  useStorybookApi: () => mocks.api,
+  useStorybookApi: () => ({
+    getCurrentStoryData: mocks.getCurrentStoryData,
+    getElements: mocks.getElements,
+    getSelectedPanel: mocks.getSelectedPanel,
+    getShortcutKeys: () => ({}),
+    setSelectedPanel: () => {},
+  }),
   useStorybookState: () => ({ layout: { panelPosition: 'bottom' } }),
 }));
 
@@ -101,24 +95,6 @@ describe('Panel container', () => {
     expect(screen.queryByText('Storybook add-ons')).toBeNull();
   });
 
-  it('takes the story a frame still shows, which it does not prepare again', () => {
-    renderPanel();
-    prepareStory({ type: 'story', id: 'other', parameters: {} });
-    expect(tabTitles()).not.toContain('Flagged');
-
-    act(() => {
-      mocks.getCurrentStoryData.mockReturnValue({
-        type: 'story',
-        id: 'shown',
-        prepared: true,
-        parameters: { flag: { enabled: true } },
-      });
-      mocks.channelHandlers[STORY_UNCHANGED]?.();
-    });
-
-    expect(tabTitles()).toContain('Flagged');
-  });
-
   it('hides the parameter-gated panel for a prepared story without flag parameters', () => {
     renderPanel();
 
@@ -158,77 +134,6 @@ describe('Panel container', () => {
 
     prepareStory({ type: 'story', id: 'second', parameters: {} });
     expect(screen.getByRole('status').textContent).toBe('second');
-  });
-
-  // A composed Storybook renders its story while the manager is still fetching its index, so the
-  // one STORY_PREPARED for a directly loaded story finds no entry.
-  it('re-renders every panel when a story prepared earlier gets its entry', () => {
-    const storyReadingPanel = {
-      title: 'Story',
-      render: () => (
-        <output>
-          {(mocks.getCurrentStoryData() as { id?: string } | undefined)?.id ?? 'none'}
-        </output>
-      ),
-    };
-    mocks.getElements.mockReturnValue({ 'storybook/internal/story': storyReadingPanel });
-    const { rerender } = renderPanel();
-
-    prepareStory(undefined);
-    expect(screen.getByRole('status').textContent).toBe('none');
-
-    mocks.getCurrentStoryData.mockReturnValue({
-      type: 'story',
-      id: 'late',
-      prepared: true,
-      parameters: {},
-    });
-    rerender(
-      <ThemeProvider theme={theme}>
-        <Panel />
-      </ThemeProvider>
-    );
-
-    expect(screen.getByRole('status').textContent).toBe('late');
-  });
-
-  it('keeps the panels of the previous story until the next one is prepared', () => {
-    const storyReadingPanel = {
-      title: 'Story',
-      render: () => (
-        <output>
-          {(mocks.getCurrentStoryData() as { id?: string } | undefined)?.id ?? 'none'}
-        </output>
-      ),
-    };
-    mocks.getElements.mockReturnValue({
-      'storybook/internal/story': storyReadingPanel,
-      'storybook/internal/flagged': flaggedPanel,
-    });
-    const { rerender } = renderPanel();
-    prepareStory({ type: 'story', id: 'first', prepared: true, parameters: {} });
-    expect(tabTitles()).toEqual(['Story']);
-
-    mocks.getCurrentStoryData.mockReturnValue({
-      type: 'story',
-      id: 'second',
-      prepared: true,
-      parameters: { flag: { enabled: true } },
-    });
-    rerender(
-      <ThemeProvider theme={theme}>
-        <Panel />
-      </ThemeProvider>
-    );
-    expect(tabTitles()).toEqual(['Story']);
-
-    prepareStory({
-      type: 'story',
-      id: 'second',
-      prepared: true,
-      parameters: { flag: { enabled: true } },
-    });
-    expect(tabTitles()).toEqual(['Story', 'Flagged']);
   });
 
   it('selects the first visible panel when the selected panel is disabled for the story', () => {

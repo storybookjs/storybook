@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildImportStatements } from 'storybook/internal/csf-tools';
+
 import { dedent } from 'ts-dedent';
 
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './componentMeta/test-helpers.ts';
@@ -409,6 +411,118 @@ describe('the docs of a component with react-component-meta', () => {
       jsDoc: { description: 'The root of the tabs.', tags: {} },
       importOverride: "import { Tabs } from '@acme/tabs';",
     });
+  });
+
+  it('reads the import tag of a component a story renders but does not document', async () => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'Button.tsx': dedent`
+        import React from 'react';
+        /**
+         * A button.
+         *
+         * @import import { Button } from '@acme/ui/components';
+         */
+        export const Button = (_props: { children?: React.ReactNode }) => <button />;
+      `,
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><Button>Save</Button></Tabs> };
+      `,
+    });
+
+    const button = allComponents.find((ref) => ref.componentName === 'Button');
+    expect(button?.importOverride).toBe("import { Button } from '@acme/ui/components';");
+    // Only the documented components carry their docs into the manifest.
+    expect(button?.jsDoc).toBeUndefined();
+    // The story snippet's imports, as the manifest builds them for a package named `@acme/ui`.
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual([
+      "import { Button, Tabs } from '@acme/ui/components';",
+    ]);
+  });
+
+  it('reads the import tag of a rendered member of a namespace a barrel exports', async () => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'parts.tsx': dedent`
+        import React from 'react';
+        /** @import import { Button } from '@acme/ui/components'; */
+        export const Button = (_props: { children?: React.ReactNode }) => <button />;
+      `,
+      'lib.ts': `export * as UI from './parts';`,
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import { UI } from './lib';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><UI.Button>Save</UI.Button></Tabs> };
+      `,
+    });
+
+    const button = allComponents.find((ref) => ref.componentName === 'UI.Button');
+    expect(button?.importOverride).toBe("import { Button } from '@acme/ui/components';");
+    expect(button?.jsDoc).toBeUndefined();
+    // The story renders `UI.Button`, so the snippet keeps reading `Button` off `UI`.
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual([
+      "import * as UI from '@acme/ui/components';",
+      "import { Tabs } from '@acme/ui/components';",
+    ]);
+  });
+
+  it.each([
+    {
+      shape: 'when every member names the same source',
+      closeTag: "/** @import import { Close } from '@acme/icons'; */",
+      expected: [
+        "import * as Icons from '@acme/icons';",
+        "import { Tabs } from '@acme/ui/components';",
+      ],
+    },
+    {
+      shape: 'only when every member names one',
+      closeTag: '',
+      expected: [
+        "import { Check, Close } from '@acme/ui';",
+        "import { Tabs } from '@acme/ui/components';",
+      ],
+    },
+  ])('moves a rendered namespace to the source its members name, $shape', async (testCase) => {
+    const { allComponents } = await resolve({
+      'Tabs.tsx': dedent`
+        import React from 'react';
+        /** @import import { Tabs } from '@acme/ui/components'; */
+        export const Tabs = (_props: { children?: React.ReactNode }) => <div />;
+      `,
+      'icons.tsx': [
+        "import React from 'react';",
+        "/** @import import { Check } from '@acme/icons'; */",
+        'export const Check = () => <svg />;',
+        testCase.closeTag,
+        'export const Close = () => <svg />;',
+      ].join('\n'),
+      'Tabs.stories.tsx': dedent`
+        import React from 'react';
+        import * as Icons from './icons';
+        import { Tabs } from './Tabs';
+        export default { component: Tabs };
+        export const Default = { render: () => <Tabs><Icons.Check /><Icons.Close /></Tabs> };
+      `,
+    });
+
+    expect(buildImportStatements({ refs: allComponents, packageName: '@acme/ui' })).toEqual(
+      testCase.expected
+    );
   });
 });
 

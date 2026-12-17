@@ -134,7 +134,7 @@ export function isDeclaredInStoryFile(
  * - Member expressions like Foo.Bar are supported; namespace imports are represented accordingly.
  * - react-docgen and react-docgen-typescript populate `importOverride` for every component, from
  *   its `@import` tag. For react-component-meta, `resolveStoryFileComponents` reads it from the
- *   docblock of the components the story file documents.
+ *   docblock of every component the story file renders.
  */
 export const getComponents = async ({
   csf,

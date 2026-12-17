@@ -16,11 +16,14 @@ import type {
   RefreshHost,
   RefreshedProgram,
 } from './import-closure.ts';
-import { getFileImportEdges, isNonCodeAssetSpecifier } from './import-closure.ts';
+import {
+  getFileImportEdges,
+  getLocalAmbientDeclarationFiles,
+  isBundlerResourceQuery,
+  isNonCodeAssetSpecifier,
+} from './import-closure.ts';
 
 const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
-
-const LOCAL_AMBIENT_DECLARATION = /\.d\.[cm]?ts$/i;
 
 interface DiskStatInfo {
   mtimeMs: number | undefined;
@@ -73,7 +76,7 @@ const analyzeUnresolvedImports = (
   const inProgramTargets: string[] = [];
   for (const specifier of edges.unresolved) {
     const text = specifier.text;
-    if (isNonCodeAssetSpecifier(text)) {
+    if (isBundlerResourceQuery(text)) {
       continue;
     }
     if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {
@@ -81,13 +84,18 @@ const analyzeUnresolvedImports = (
     }
     const resolved = host.resolve(specifier, file);
     if (resolved) {
-      if (isInNodeModules(resolved) || host.refused.has(resolved)) {
+      if (isInNodeModules(resolved)) {
         continue;
       }
       if (inProgram(resolved)) {
         inProgramTargets.push(resolved);
         continue;
       }
+      if (host.refused.has(resolved)) {
+        continue;
+      }
+    } else if (isNonCodeAssetSpecifier(text)) {
+      continue;
     }
     missing = true;
   }
@@ -190,11 +198,7 @@ export const recordImportTrace = (
 
   // Include local ambient declaration files (`.d.ts` outside `node_modules`) in the project's
   // roots so edits to global types or module augmentations invalidate cached payloads.
-  const ambientFiles = projectTrace.fileNames
-    ? projectTrace.fileNames.filter(
-        (fileName) => LOCAL_AMBIENT_DECLARATION.test(fileName) && !isInNodeModules(fileName)
-      )
-    : [];
+  const ambientFiles = getLocalAmbientDeclarationFiles(projectTrace.fileNames);
 
   const allEntryFiles = [...entryFileNames, ...ambientFiles];
   for (const entryFile of allEntryFiles) {
@@ -209,6 +213,15 @@ export const recordImportTrace = (
     uncacheableProjects = new WeakSet();
     batchUncacheableProjects.set(trace.batch, uncacheableProjects);
   }
+
+  const extraQueue: ts.SourceFile[] = [];
+  const seenExtra = new Set<string>();
+  const enqueueExtra = (file: ts.SourceFile): void => {
+    const diskPath = toDisk(file.fileName);
+    if (!isInNodeModules(diskPath) && !seenExtra.has(diskPath)) {
+      extraQueue.push(file);
+    }
+  };
 
   const checker = program.getTypeChecker();
   const recordFileNode = (file: ts.SourceFile, edges: FileImportEdges): void => {
@@ -229,35 +242,41 @@ export const recordImportTrace = (
         uncacheableProjects.add(project);
       }
     }
-    if (!projectTrace.files.has(diskPath)) {
-      const imports = new Set<string>();
+    const imports = projectTrace.files.has(diskPath) ? undefined : new Set<string>();
+    if (imports) {
       for (const target of edges.targets) {
         const targetDisk = toDisk(target.fileName);
         if (!isInNodeModules(targetDisk)) {
           imports.add(targetDisk);
         }
       }
-      for (const scriptTarget of unresolved.inProgramTargets) {
-        const targetDisk = toDisk(scriptTarget);
-        if (!isInNodeModules(targetDisk)) {
-          imports.add(targetDisk);
-          if (!projectTrace.files.has(targetDisk)) {
-            const targetInfo = getStat(targetDisk);
-            if (host.getTrackedMtime) {
-              const tracked = host.getTrackedMtime(scriptTarget);
-              if (tracked !== undefined && !mtimeMatches(tracked, targetInfo)) {
-                trace.input.uncacheable = true;
-                uncacheableProjects.add(project);
-              }
-            }
-            projectTrace.files.set(targetDisk, {
-              mtimeMs: targetInfo.mtimeMs,
-              ...(targetInfo.size !== undefined ? { size: targetInfo.size } : {}),
-              imports: [],
-            });
+    }
+    for (const scriptTarget of unresolved.inProgramTargets) {
+      const targetDisk = toDisk(scriptTarget);
+      if (isInNodeModules(targetDisk)) {
+        continue;
+      }
+      imports?.add(targetDisk);
+      const targetFile = program.getSourceFile(scriptTarget);
+      if (targetFile) {
+        enqueueExtra(targetFile);
+      } else if (!projectTrace.files.has(targetDisk)) {
+        const targetInfo = getStat(targetDisk);
+        if (host.getTrackedMtime) {
+          const tracked = host.getTrackedMtime(scriptTarget);
+          if (tracked !== undefined && !mtimeMatches(tracked, targetInfo)) {
+            trace.input.uncacheable = true;
+            uncacheableProjects.add(project);
           }
         }
+        projectTrace.files.set(targetDisk, {
+          mtimeMs: targetInfo.mtimeMs,
+          ...(targetInfo.size !== undefined ? { size: targetInfo.size } : {}),
+          imports: [],
+        });
       }
+    }
+    if (imports) {
       projectTrace.files.set(diskPath, {
         mtimeMs: info.mtimeMs,
         ...(info.size !== undefined ? { size: info.size } : {}),
@@ -274,27 +293,26 @@ export const recordImportTrace = (
     }
   }
 
-  // Record any unvisited ambient `.d.ts` roots (and, only when a previously walked file in this
-  // project was uncacheable, check whether this input reaches it through already-compared files).
-  const extraQueue: ts.SourceFile[] = [];
+  // Record any unvisited ambient `.d.ts` roots (and, when a previously walked file in this project
+  // was uncacheable, re-walk entry and ambient roots so subsequent inputs in the batch inherit
+  // `uncacheable` when they reach an uncacheable file or ambient `.d.ts` root).
   for (const ambientFile of ambientFiles) {
     if (!walk.edges.has(ambientFile) && !projectTrace.files.has(toDisk(ambientFile))) {
       const file = program.getSourceFile(ambientFile);
       if (file) {
-        extraQueue.push(file);
+        enqueueExtra(file);
       }
     }
   }
-  if (uncacheableProjects.has(project)) {
-    for (const entryFile of entryFileNames) {
+  if (uncacheableProjects.has(project) && !trace.input.uncacheable) {
+    for (const entryFile of allEntryFiles) {
       const file = program.getSourceFile(entryFile);
       if (file) {
-        extraQueue.push(file);
+        enqueueExtra(file);
       }
     }
   }
 
-  const seenExtra = new Set<string>();
   while (extraQueue.length > 0) {
     const file = extraQueue.pop()!;
     const diskPath = toDisk(file.fileName);
@@ -304,17 +322,14 @@ export const recordImportTrace = (
     seenExtra.add(diskPath);
 
     const alreadyRecorded = projectTrace.files.has(diskPath);
-    if (alreadyRecorded && !uncacheableProjects.has(project)) {
+    if (alreadyRecorded && (!uncacheableProjects.has(project) || trace.input.uncacheable)) {
       continue;
     }
     const edges =
       walk.edges.get(file.fileName) ?? getFileImportEdges(typescript, program, checker, file);
     recordFileNode(file, edges);
     for (const target of edges.targets) {
-      const targetDisk = toDisk(target.fileName);
-      if (!isInNodeModules(targetDisk) && !seenExtra.has(targetDisk)) {
-        extraQueue.push(target);
-      }
+      enqueueExtra(target);
     }
   }
 

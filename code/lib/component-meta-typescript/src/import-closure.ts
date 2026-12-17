@@ -26,9 +26,37 @@ const BUNDLER_RESOURCE_QUERY = /\?/;
 const NON_CODE_ASSET_EXTENSION =
   /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|eot|otf|mp4|webm|ogg|mp3|wav|json|mdx?|txt|csv|xml|html|handlebars|hbs|ya?ml|toml|wasm|graphql|gql)$/i;
 
+const LOCAL_AMBIENT_DECLARATION = /\.d\.[cm]?ts$/i;
+
+const ambientFilesCache = new WeakMap<readonly string[], { length: number; files: string[] }>();
+
+/** Whether a module specifier carries a bundler resource query (`?raw`, `?url`, etc.). */
+export const isBundlerResourceQuery = (specifier: string): boolean =>
+  BUNDLER_RESOURCE_QUERY.test(specifier);
+
 /** Whether a module specifier points at a bundler resource query or non-code asset file. */
 export const isNonCodeAssetSpecifier = (specifier: string): boolean =>
-  BUNDLER_RESOURCE_QUERY.test(specifier) || NON_CODE_ASSET_EXTENSION.test(specifier);
+  isBundlerResourceQuery(specifier) || NON_CODE_ASSET_EXTENSION.test(specifier);
+
+/** Whether `fileName` is a local (non-`node_modules`) ambient declaration file. */
+export const isLocalAmbientDeclaration = (fileName: string): boolean =>
+  LOCAL_AMBIENT_DECLARATION.test(fileName) && !isInNodeModules(fileName);
+
+/** Local ambient declaration files (`.d.ts` outside `node_modules`) from a project file list. */
+export const getLocalAmbientDeclarationFiles = (
+  fileNames: readonly string[] | undefined
+): string[] => {
+  if (!fileNames || fileNames.length === 0) {
+    return [];
+  }
+  const cached = ambientFilesCache.get(fileNames);
+  if (cached && cached.length === fileNames.length) {
+    return cached.files;
+  }
+  const files = fileNames.map(slash).filter(isLocalAmbientDeclaration);
+  ambientFilesCache.set(fileNames, { length: fileNames.length, files });
+  return files;
+};
 
 const fileSpecifiersCache = new WeakMap<ts.SourceFile, ts.Expression[]>();
 
@@ -308,10 +336,13 @@ export const refreshImports = (
     if (!program) {
       return;
     }
+    const ambientFiles = getLocalAmbientDeclarationFiles(host.projectInfo?.getFileNames());
+    const walkRoots =
+      ambientFiles.length > 0 ? [...entryFileNames, ...ambientFiles] : entryFileNames;
     const walk = walkImportClosure(
       typescript,
       program,
-      entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      walkRoots.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
       comparedForProject
     );
     if (!host.ensureFresh(walk.files) && !retryFailedImports(typescript, host, program, walk)) {
@@ -342,7 +373,7 @@ const retryFailedImports = (
       continue;
     }
     for (const specifier of edges.unresolved) {
-      if (isNonCodeAssetSpecifier(specifier.text)) {
+      if (isBundlerResourceQuery(specifier.text)) {
         continue;
       }
       const resolved = host.resolve(specifier, file);
@@ -368,11 +399,12 @@ const retryFailedImports = (
   for (const { importer, specifier, resolved } of found) {
     const file = retried?.getSourceFile(importer);
     if (
-      !retried ||
-      !file ||
-      getFileImportEdges(typescript, retried, retried.getTypeChecker(), file).unresolved.some(
-        ({ text }) => text === specifier
-      )
+      !inProgram(resolved) &&
+      (!retried ||
+        !file ||
+        getFileImportEdges(typescript, retried, retried.getTypeChecker(), file).unresolved.some(
+          ({ text }) => text === specifier
+        ))
     ) {
       // Such as a `.js` file without `allowJs`: every file that imports it would retry in vain.
       host.refused.add(resolved);

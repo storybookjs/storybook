@@ -7,6 +7,7 @@ import {
 
 import { statSync } from 'node:fs';
 
+import { slash } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { dirname } from 'pathe';
@@ -22,7 +23,11 @@ import type {
 } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
-import { type ComparedFiles, refreshImports } from '../import-closure.ts';
+import {
+  type ComparedFiles,
+  isLocalAmbientDeclaration,
+  refreshImports,
+} from '../import-closure.ts';
 import { NativeFacades } from './native-facades.ts';
 import type { NativeDocgenTypeScript } from './native-typescript.ts';
 
@@ -49,6 +54,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     private readonly getCommandLineFn?: () => NativeCommandLine
   ) {
     this.rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
+    this.trackAmbientMtimes(this.rootFiles);
     this.snapshot = api.createSnapshot({
       createPrograms: [this.programParams(this.rootFiles, commandLine)],
     });
@@ -84,6 +90,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       return;
     }
     const rootFiles = new Set([...this.rootFiles, ...missing]);
+    this.trackAmbientMtimes(missing);
     this.replaceSnapshot(
       this.snapshot.update({
         reconfigurePrograms: [this.reconfigureParams(rootFiles, this.commandLine)],
@@ -120,22 +127,23 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     const changed: string[] = [];
     const mtimes = new Map<string, number | undefined>();
     for (const fileName of new Set(fileNames)) {
+      const key = slash(fileName);
       const mtime = modifiedTime(fileName);
-      const stale = this.fileMtimes.has(fileName)
-        ? this.fileMtimes.get(fileName) !== mtime
+      const stale = this.fileMtimes.has(key)
+        ? this.fileMtimes.get(key) !== mtime
         : mtime !== undefined && mtime > this.createdAt;
       if (stale) {
         changed.push(fileName);
       }
-      mtimes.set(fileName, mtime);
+      mtimes.set(key, mtime);
     }
     if (changed.length > 0) {
       this.replaceSnapshot(
         this.snapshot.update({ fileNotifications: { changed }, ensurePrograms: true })
       );
     }
-    for (const [fileName, mtime] of mtimes) {
-      this.fileMtimes.set(fileName, mtime);
+    for (const [key, mtime] of mtimes) {
+      this.fileMtimes.set(key, mtime);
     }
     return changed.length > 0;
   }
@@ -160,7 +168,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         retry: (_, found) =>
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,
-        getTrackedMtime: (trackedFile) => this.fileMtimes.get(trackedFile),
+        getTrackedMtime: (trackedFile) => this.fileMtimes.get(slash(trackedFile)),
         projectInfo: {
           configFileName: this.configFileName,
           getFileNames: () => this.commandLine.fileNames,
@@ -209,6 +217,9 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
 
     const reachesProgram = known || rootsChanged || created.length > 0;
     if (reachesProgram) {
+      if (rootsChanged) {
+        this.trackAmbientMtimes(rootFiles);
+      }
       this.replaceSnapshot(
         this.snapshot.update({
           fileNotifications: { changed, created, deleted },
@@ -219,10 +230,10 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         })
       );
       for (const fileName of [...changed, ...created]) {
-        this.fileMtimes.set(fileName, modifiedTime(fileName));
+        this.fileMtimes.set(slash(fileName), modifiedTime(fileName));
       }
       for (const fileName of deleted) {
-        this.fileMtimes.delete(fileName);
+        this.fileMtimes.delete(slash(fileName));
       }
     }
     if (commandLine !== this.commandLine) {
@@ -232,6 +243,15 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       this.moduleResolver = undefined;
     }
     return reachesProgram;
+  }
+
+  private trackAmbientMtimes(fileNames: Iterable<string>): void {
+    for (const fileName of fileNames) {
+      const key = slash(fileName);
+      if (isLocalAmbientDeclaration(key) && !this.fileMtimes.has(key)) {
+        this.fileMtimes.set(key, modifiedTime(fileName));
+      }
+    }
   }
 
   private programParams(rootFiles: Set<string>, commandLine: NativeCommandLine) {

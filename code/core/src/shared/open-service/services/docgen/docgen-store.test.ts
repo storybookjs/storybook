@@ -913,4 +913,135 @@ describe('createDocgenStore', () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('resolves nested tsconfig ownership from each story directory during dev sweeps', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const nodePath = await import('node:path');
+    const { slash } = await import('../../../utils/paths.ts');
+
+    const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'docgen-store-nested-'));
+    try {
+      const rootTsconfig = slash(nodePath.join(tempDir, 'tsconfig.json'));
+      const webappTsconfig = slash(nodePath.join(tempDir, 'services/webapp/tsconfig.json'));
+      const buttonStory = slash(
+        nodePath.join(tempDir, 'services/webapp/components/Button/Button.stories.tsx')
+      );
+      const avatarStory = slash(
+        nodePath.join(tempDir, 'services/webapp/components/Avatar/Avatar.stories.tsx')
+      );
+      const emailStory = slash(nodePath.join(tempDir, 'lib/emails/Build.stories.tsx'));
+
+      fs.mkdirSync(nodePath.dirname(buttonStory), { recursive: true });
+      fs.mkdirSync(nodePath.dirname(avatarStory), { recursive: true });
+      fs.mkdirSync(nodePath.dirname(emailStory), { recursive: true });
+      fs.writeFileSync(rootTsconfig, JSON.stringify({ include: ['**/*.tsx'] }));
+      fs.writeFileSync(
+        webappTsconfig,
+        JSON.stringify({ extends: '../../tsconfig.json', include: ['**/*.tsx'] })
+      );
+      fs.writeFileSync(buttonStory, 'export default {};');
+      fs.writeFileSync(avatarStory, 'export default {};');
+      fs.writeFileSync(emailStory, 'export default {};');
+
+      const button = makeEntry(
+        'button',
+        'Button',
+        './services/webapp/components/Button/Button.stories.tsx'
+      );
+      const avatar = makeEntry(
+        'avatar',
+        'Avatar',
+        './services/webapp/components/Avatar/Avatar.stories.tsx'
+      );
+      const email = makeEntry('email', 'Email', './lib/emails/Build.stories.tsx');
+      const email2 = makeEntry('email2', 'Email2', './lib/emails/Comment.stories.tsx');
+      const email2Story = slash(nodePath.join(tempDir, 'lib/emails/Comment.stories.tsx'));
+      fs.writeFileSync(email2Story, 'export default {};');
+
+      const statNode = (filePath: string): DocgenSnapshotFileNode => {
+        const s = fs.statSync(filePath);
+        return { mtimeMs: s.mtimeMs, size: s.size, imports: [] };
+      };
+      const pathByTitle: Record<string, { story: string; tsconfig: string }> = {
+        Button: { story: buttonStory, tsconfig: webappTsconfig },
+        Avatar: { story: avatarStory, tsconfig: webappTsconfig },
+        Email: { story: emailStory, tsconfig: rootTsconfig },
+        Email2: { story: email2Story, tsconfig: rootTsconfig },
+      };
+
+      const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
+        results: inputs.map(({ entry }) => ({
+          status: 'fulfilled',
+          value: makePayload(entry.title.toLowerCase()),
+        })),
+        cache: inputs.map(({ entry }) => {
+          const info = pathByTitle[entry.title];
+          return {
+            refs: [{ snapshotId: 1, roots: [info.story, info.tsconfig] }],
+            tsconfig: info.tsconfig,
+          };
+        }),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          1: {
+            [rootTsconfig]: statNode(rootTsconfig),
+            [webappTsconfig]: statNode(webappTsconfig),
+            [buttonStory]: statNode(buttonStory),
+            [avatarStory]: statNode(avatarStory),
+            [emailStory]: statNode(emailStory),
+            [email2Story]: statNode(email2Story),
+          },
+        },
+        projects: {
+          [webappTsconfig]: [buttonStory, avatarStory],
+          // Root tsconfig globs `**/*.tsx`, so TypeScript's parsed fileNames include nested webapp stories too.
+          [rootTsconfig]: [buttonStory, avatarStory, emailStory, email2Story],
+        },
+      }));
+      const terminate = vi.fn(async () => undefined);
+
+      // Uses the default `resolveTsconfigForFile` against the real filesystem.
+      const store = createDocgenStore({
+        worker: {
+          extract: async (inputs) => (await extractWithMeta(inputs)).results,
+          extractWithMeta,
+          terminate,
+        },
+        getIndex: async () => makeIndex([button, avatar, email, email2]),
+        workingDir: tempDir,
+      });
+      store.enableDevMode();
+
+      // 1. Requesting a root story sweeps ONLY sibling root stories (Email2), skipping nested webapp stories.
+      await store.extract([{ entry: email, detail: 'full' }]);
+      await store.waitForIdle();
+
+      expect(extractWithMeta).toHaveBeenCalledTimes(2);
+      expect(extractWithMeta.mock.calls[1][0].map((i) => i.entry.title)).toEqual(['Email2']);
+      expect(store.getStats().cachedCount).toBe(2);
+      expect(store.getStats().sweptTsconfigs).toEqual([rootTsconfig]);
+      expect(terminate).toHaveBeenCalledTimes(1);
+
+      // 2. Requesting a nested webapp story sweeps sibling webapp stories (Avatar) and terminates again.
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await store.waitForIdle();
+
+      expect(extractWithMeta).toHaveBeenCalledTimes(4);
+      expect(extractWithMeta.mock.calls[3][0].map((i) => i.entry.title)).toEqual(['Avatar']);
+      expect(store.getStats().cachedCount).toBe(4);
+      expect(store.getStats().sweptTsconfigs).toEqual([rootTsconfig, webappTsconfig]);
+      expect(terminate).toHaveBeenCalledTimes(2);
+
+      // Both sibling components are now zero-worker cache hits.
+      await store.extract([
+        { entry: avatar, detail: 'full' },
+        { entry: email2, detail: 'full' },
+      ]);
+      expect(extractWithMeta).toHaveBeenCalledTimes(4);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

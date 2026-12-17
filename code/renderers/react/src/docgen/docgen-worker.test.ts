@@ -182,8 +182,10 @@ it(
         }) => <button>{size}{variant}</button>;
       `,
       'Button.stories.tsx': dedent`
+        // @ts-expect-error Vite asset query import has no TypeScript module declaration
+        import template from './email.handlebars?raw';
         import { Button } from './Button';
-        export default { component: Button, title: 'Forms/Button' };
+        export default { component: Button, title: 'Forms/Button', args: { template } };
         export const Primary = {};
       `,
       'Card.tsx': dedent`

@@ -286,8 +286,13 @@ const retryFailedImports = (
   return true;
 };
 
+// Bundler resource queries (`?raw`, `?url`, `?inline`, `?worker`, etc.) are never resolved by
+// TypeScript's module resolver to local TS/JS files; ignoring them avoids marking stories with
+// Vite/Webpack asset imports (e.g. `*.handlebars?raw`) as uncacheable.
+const BUNDLER_RESOURCE_QUERY = /\?/;
+
 const NON_CODE_ASSET_EXTENSION =
-  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|eot|otf|mp4|webm|ogg|mp3|wav|json|mdx?|txt|csv|xml|html|wasm|graphql|gql)(?:\?.*)?$/i;
+  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|eot|otf|mp4|webm|ogg|mp3|wav|json|mdx?|txt|csv|xml|html|handlebars|hbs|ya?ml|toml|wasm|graphql|gql)$/i;
 
 const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
 
@@ -316,7 +321,7 @@ const isMissingLocalCodeImport = (
   host: RefreshHost
 ): boolean => {
   const text = specifier.text;
-  if (NON_CODE_ASSET_EXTENSION.test(text)) {
+  if (BUNDLER_RESOURCE_QUERY.test(text) || NON_CODE_ASSET_EXTENSION.test(text)) {
     return false;
   }
   if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {

@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 
 import { logger } from 'storybook/internal/node-logger';
-import { resolve } from 'pathe';
+import { dirname, resolve } from 'pathe';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
 import type { DocgenSnapshotFileNode } from '../../../../common/utils/docgen-trace.ts';
@@ -137,7 +137,7 @@ export function createDocgenStore({
   buildIdleTimeoutMs = DEFAULT_BUILD_IDLE_TIMEOUT_MS,
   sweepChunkSize = DEFAULT_SWEEP_CHUNK_SIZE,
   statFile = defaultStatFile,
-  resolveTsconfigForFile = (filePath) => findTsconfigPathForFile(workingDir, filePath),
+  resolveTsconfigForFile = (filePath) => findTsconfigPathForFile(dirname(filePath), filePath),
 }: DocgenStoreOptions): DocgenStore {
   const cache = new Map<string, CachedEntry>();
   const tsconfigFiles = new Map<string, Set<string>>();

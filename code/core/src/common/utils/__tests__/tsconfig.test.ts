@@ -387,6 +387,18 @@ describe('getTsconfigCustomConditions', () => {
     expect(getTsconfigCustomConditions(join(dir, 'tsconfig.lib.json'))).toEqual([]);
   });
 
+  it('takes the last of several extended configs, also when two of them extend the same one', () => {
+    const dir = createTempProject({
+      'shared.json': JSON.stringify({ compilerOptions: { customConditions: ['shared'] } }),
+      'override.json': JSON.stringify({ compilerOptions: { customConditions: ['override'] } }),
+      'left.json': JSON.stringify({ extends: ['./shared.json', './override.json'] }),
+      'right.json': JSON.stringify({ extends: './shared.json' }),
+      'tsconfig.json': JSON.stringify({ extends: ['./left.json', './right.json'] }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual(['shared']);
+  });
+
   it('returns no conditions for a tsconfig without any', () => {
     const dir = createTempProject({ 'tsconfig.json': JSON.stringify({ compilerOptions: {} }) });
 

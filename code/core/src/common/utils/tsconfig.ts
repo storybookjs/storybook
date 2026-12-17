@@ -104,12 +104,13 @@ export const getTsconfigPathsBaseDir = (configPath: string): string => {
  * does: the nearest config that sets them wins.
  */
 export const getTsconfigCustomConditions = (configPath: string): string[] => {
-  const read = (path: string, seen: Set<string>): string[] | undefined => {
+  // `extending` holds the configs on the way to this one, which stops a cycle. A config that two
+  // branches extend is read for each of them, so the last branch that sets conditions wins.
+  const read = (path: string, extending: ReadonlySet<string>): string[] | undefined => {
     const normalizedPath = resolve(path);
-    if (seen.has(normalizedPath)) {
+    if (extending.has(normalizedPath)) {
       return undefined;
     }
-    seen.add(normalizedPath);
     const config = readTsconfigConfig(normalizedPath);
     const own = config?.compilerOptions?.customConditions;
     if (Array.isArray(own)) {
@@ -119,8 +120,9 @@ export const getTsconfigCustomConditions = (configPath: string): string[] => {
     const extendsPaths = config
       ? getExtendsPaths(normalizedPath, config, { inPackages: true })
       : [];
+    const within = new Set(extending).add(normalizedPath);
     for (const extendsPath of extendsPaths) {
-      inherited = read(extendsPath, seen) ?? inherited;
+      inherited = read(extendsPath, within) ?? inherited;
     }
     return inherited;
   };

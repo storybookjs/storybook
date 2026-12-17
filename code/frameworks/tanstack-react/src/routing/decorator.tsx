@@ -19,6 +19,7 @@ import {
   resolveStoryLeaf,
   type DuplicatedTree,
 } from './duplicate-tree.ts';
+import { keepNavigationOnStoryRoute } from './navigation.ts';
 import { interpolateStoryPath, normalizeFileRoutePath } from './path-utils.ts';
 import type { RouterParameters } from './types.ts';
 import { isRoute } from './utils.ts';
@@ -107,7 +108,7 @@ export function createStoryRouter({
 
   history.replace(resolvedPath);
 
-  return createRouter({
+  const router = createRouter({
     routeTree,
     history,
     defaultNotFoundComponent(props) {
@@ -117,6 +118,8 @@ export function createStoryRouter({
     disableGlobalCatchBoundary: true,
     context: routerContext,
   });
+  keepNavigationOnStoryRoute(router);
+  return router;
 }
 
 /**

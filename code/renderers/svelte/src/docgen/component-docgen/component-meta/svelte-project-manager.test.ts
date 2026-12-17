@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'pathe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Docgen } from '../svelte2tsx/generate-docgen.ts';
 import { SvelteComponentMetaManager } from './svelte-project-manager.ts';
 
 const require = createRequire(import.meta.url);
@@ -265,6 +266,12 @@ describe('library props in the server docgen', () => {
     const root = project({ 'tsconfig.json': TSCONFIG, ...files });
     return new SvelteComponentMetaManager().generateDocgen(join(root, path), { server: true });
   };
+  // From `node_modules` on, as the path up to there differs per machine.
+  const hiddenTypes = (docgen: Docgen) =>
+    docgen.hiddenProps?.map((hidden) => ({
+      ...hidden,
+      fileName: hidden.fileName.slice(hidden.fileName.lastIndexOf('node_modules/')),
+    }));
 
   it('drops the attribute props of a union of library types, as `WithoutChild<CalendarRootProps>` gives', () => {
     const docgen = docgenOf(
@@ -278,11 +285,50 @@ describe('library props in the server docgen', () => {
     );
 
     expect(docgen.props.map((prop) => prop.name)).toEqual(['type', 'value']);
-    expect(docgen.omittedTypes).toMatchInlineSnapshot(`
-      [
-        "(Omit<{ type: "single"; value?: string | undefined; } & Snippets & Div, "child"> | Omit<{ type: "multiple"; value?: string[] | undefined; } & Snippets & Div, "child">)",
-      ]
-    `);
+    expect(hiddenTypes(docgen)?.map(({ types }) => types)).toEqual([
+      ['DOMAttributes', 'HTMLAttributes', 'AriaAttributes'],
+    ]);
+  });
+
+  const LIBRARY = `export interface ModalProps {\n${Array.from({ length: 41 }, (_, index) => `  prop${index}?: string;`).join('\n')}\n}\n`;
+
+  it('names the library type that declares the hidden props, with its file and their count', () => {
+    const docgen = docgenOf(
+      {
+        'node_modules/fancy-ui/index.d.ts': LIBRARY,
+        'src/Modal.svelte': `<script lang="ts">\n  import type { ModalProps } from 'fancy-ui';\n  interface Props extends ModalProps { trackingId?: string }\n  let { ...rest }: Props = $props();\n</script>\n`,
+      },
+      'src/Modal.svelte'
+    );
+
+    expect(docgen.props.map((prop) => prop.name)).toEqual(['trackingId']);
+    expect(hiddenTypes(docgen)).toEqual([
+      { fileName: 'node_modules/fancy-ui/index.d.ts', types: ['ModalProps'], count: 41 },
+    ]);
+  });
+
+  it('lists every prop of a library type that is the props type itself', () => {
+    const docgen = docgenOf(
+      {
+        'node_modules/fancy-ui/index.d.ts': LIBRARY,
+        'src/Modal.svelte': `<script lang="ts">\n  import type { ModalProps } from 'fancy-ui';\n  let { ...rest }: ModalProps = $props();\n</script>\n`,
+      },
+      'src/Modal.svelte'
+    );
+
+    expect(docgen.props).toHaveLength(41);
+    expect(docgen.hiddenProps).toBeUndefined();
+  });
+
+  it('keeps the native props a generic props interface selects with a Pick', () => {
+    const docgen = docgenOf(
+      {
+        'src/Select.svelte': `<script lang="ts" generics="T">\n  import type { HTMLAttributes, HTMLButtonAttributes } from 'svelte/elements';\n  interface Props<T> extends Pick<HTMLButtonAttributes, 'disabled'>, HTMLAttributes<HTMLDivElement> { value: T }\n  let { ...rest }: Props<T> = $props();\n</script>\n`,
+      },
+      'src/Select.svelte'
+    );
+
+    expect(docgen.props.map((prop) => prop.name).toSorted()).toEqual(['disabled', 'value']);
   });
 
   it('reads the type params of a Svelte 4 `$$Generic`', () => {

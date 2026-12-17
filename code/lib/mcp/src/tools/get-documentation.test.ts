@@ -312,7 +312,7 @@ describe('getDocumentationTool', () => {
       ## Props
 
       \`\`\`
-      export type Props = {
+      export interface Props {
         /** Button style variant */
         variant?: "primary" | "secondary" = "primary";
         /** Disable the button */
@@ -399,7 +399,7 @@ describe('getDocumentationTool', () => {
       ## Props
 
       \`\`\`
-      export type Props = {
+      export interface Props {
         /** Button style variant */
         variant?: "primary" | "secondary" = "primary";
         /** Disable the button */
@@ -593,7 +593,7 @@ describe('getDocumentationTool', () => {
       #### Props
 
       \`\`\`
-      export type ComboBoxItemProps = {
+      export interface ComboBoxItemProps {
         /** Required when children are not plain text. */
         textValue?: string;
       }

@@ -1,14 +1,10 @@
-import {
-  type InstallationMetadata,
-  type JsPackageManager,
-  frameworkPackages,
-  rendererPackages,
-  versions as storybookCorePackages,
-} from 'storybook/internal/common';
-
 import picocolors from 'picocolors';
 import * as verkit from 'verkit';
 
+import type { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
+import type { InstallationMetadata } from '../js-package-manager/types.ts';
+import { frameworkPackages, rendererPackages } from '../utils/framework.ts';
+import storybookCorePackages from '../versions.ts';
 import {
   type AnalysedPackage,
   getIncompatibleStorybookPackages,

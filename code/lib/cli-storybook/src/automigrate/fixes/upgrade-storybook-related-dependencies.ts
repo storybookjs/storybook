@@ -1,11 +1,15 @@
 import { dirname } from 'node:path';
 
-import { JsPackageManager, isCorePackage, isSatelliteAddon } from 'storybook/internal/common';
+import {
+  JsPackageManager,
+  getIncompatibleStorybookPackages,
+  isCorePackage,
+  isSatelliteAddon,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { isGreaterThan } from 'verkit';
 
-import { getIncompatibleStorybookPackages } from '../../doctor/getIncompatibleStorybookPackages.ts';
 import { isAtOrPastVersion } from '../helpers/versionBoundary.ts';
 import type { Fix } from '../types.ts';
 

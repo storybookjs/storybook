@@ -3,10 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 
+import { getConfigId } from './anonymous-id.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { getSessionId } from './session-id.ts';
 import { sendTelemetry } from './telemetry.ts';
+import type { TelemetryEvent } from './types.ts';
 
+vi.mock('./anonymous-id.ts', { spy: true });
 vi.mock('./event-cache.ts', { spy: true });
 vi.mock('./session-id.ts', { spy: true });
 vi.mock('node:child_process', { spy: true });
@@ -32,6 +35,7 @@ beforeEach(() => {
   vi.mocked(saveToCache).mockImplementation(async () => {});
   vi.mocked(getSessionId).mockImplementation(() => 'session-id');
   vi.mocked(spawn).mockImplementation(() => sender as any);
+  vi.mocked(getConfigId).mockImplementation((configDir) => `id of ${configDir}`);
 });
 
 afterEach(() => {
@@ -69,6 +73,15 @@ it('sends every event to one detached process, with its data and context', async
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     windowsHide: true,
   });
+});
+
+it('adds the configId of the config dir to the context of an event that has one', async () => {
+  await sendTelemetry({ eventType: 'dev', payload: {} }, { configDir: '/project/.storybook' });
+  await sendTelemetry({ eventType: 'build', payload: {} });
+
+  const [withConfigDir, withoutConfigDir] = sentEvents() as TelemetryEvent[];
+  expect(withConfigDir.context.configId).toBe('id of /project/.storybook');
+  expect(withoutConfigDir.context).not.toHaveProperty('configId');
 });
 
 it('starts sending an event before its first await', () => {

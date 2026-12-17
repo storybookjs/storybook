@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import { STORY_CHANGED, STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
@@ -9,7 +9,7 @@ import { expect, fn, waitFor, within } from 'storybook/test';
 
 import { buildQueryState } from '../../shared/open-service/query-state.ts';
 import type { QueryState } from '../../shared/open-service/types.ts';
-import { ControlsPanel } from './ControlsPanel.tsx';
+import { ControlsPanel, trackDocgenGate } from './ControlsPanel.tsx';
 
 const refId = 'my-ref';
 const storyData = {
@@ -126,6 +126,43 @@ const serviceNoControlsManagerContext: any = {
     getCurrentStoryData: fn(() => serviceNoControlsStoryData).mockName('api::getCurrentStoryData'),
   },
 };
+
+// The same story in a composed Storybook, whose entry reaches the manager after it has rendered.
+const serviceComposedStoryData = { ...serviceStoryData, refId };
+
+const serviceComposedManagerContext: any = {
+  ...serviceManagerContext,
+  api: {
+    ...serviceManagerContext.api,
+    getCurrentStoryData: fn(() => serviceComposedStoryData).mockName('api::getCurrentStoryData'),
+  },
+};
+
+const serviceNoEntryManagerContext: any = {
+  ...serviceManagerContext,
+  api: {
+    ...serviceManagerContext.api,
+    getCurrentStoryData: fn(() => undefined).mockName('api::getCurrentStoryData'),
+  },
+};
+
+// The manager's channel as the gate hears it: every event names the frame it came from.
+function createFrameChannel() {
+  const listeners = new Map<string, Set<(...args: any[]) => void>>();
+  return {
+    on: (type: string, listener: (...args: any[]) => void) => {
+      listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
+    },
+    emitFrom: (frame: { refId?: string }, type: string, payload?: unknown) => {
+      listeners.get(type)?.forEach((listener) => listener.call(frame, payload));
+    },
+  };
+}
+
+const gateChannel = createFrameChannel();
+const docgenGate = trackDocgenGate(gateChannel);
+const hostFrame = {};
+const composedFrame = { refId };
 
 const serviceGetDocgen = Object.assign(
   fn((_input?: { id: string }) => ({
@@ -313,6 +350,87 @@ export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
 };
 
 /**
+ * A directly loaded story of a composed Storybook finishes before the manager has its index, so
+ * the panel mounts after the STORY_FINISHED it gates on and has to hear of it another way.
+ */
+export const ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry: Story = {
+  args: { docgenService, docgenGate },
+  beforeEach: () => {
+    serviceGetDocgen.mockClear();
+    serviceGetDocgen.get.mockClear();
+    serviceGetDocgen.subscribe.mockClear();
+    gateChannel.emitFrom(composedFrame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
+    const original = globalThis.CONFIG_TYPE;
+    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
+    return () => {
+      globalThis.CONFIG_TYPE = original;
+      gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
+    };
+  },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={serviceComposedManagerContext}>
+        {storyFn()}
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+    await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
+  },
+};
+
+/**
+ * Back from a composed Storybook to a story the host frame still shows, nothing renders and no
+ * STORY_FINISHED follows. The story has finished in that frame, so the gate is open.
+ */
+export const ServiceDocgenLoadsForStoryItsFrameStillShows: Story = {
+  ...ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry,
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={serviceRenderManagerContext}>
+        {storyFn()}
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, step }) => {
+    await step('finished in another frame only: still waiting', async () => {
+      await expect(await canvas.findByText('variant')).toBeInTheDocument();
+      expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
+    });
+    await step('finished in its own frame, then that frame moved on: still waiting', async () => {
+      gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
+    });
+    await step('finished in its own frame: open', async () => {
+      gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+    });
+  },
+};
+
+/**
+ * The selection can be ahead of its entry: a story of a composed Storybook is selected while that
+ * Storybook's index is still loading. The panel has nothing to show and must not throw.
+ */
+export const ServiceNoEntryForTheSelection: Story = {
+  args: { docgenService },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={serviceNoEntryManagerContext}>
+        {storyFn()}
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toBeEmptyDOMElement();
+  },
+};
+
+/**
  * Regression test: opening the dev gate must keep the table mounted. The panel used to swap its
  * annotation-only table for a new docgen-backed one, so every control lost its local state (an open
  * color picker, a focused input) the moment docgen arrived.
@@ -427,8 +545,7 @@ const overlapArgTypes = Object.fromEntries(
 );
 const overlapStoryData = {
   type: 'story',
-  id: `${refId}_example-button--primary`,
-  refId,
+  id: 'example-button--primary',
   argTypes: overlapArgTypes,
   initialArgs: Object.fromEntries(
     Array.from({ length: PROP_COUNT }, (_, i) => [`prop${i + 1}`, ''])
@@ -439,12 +556,21 @@ const overlapStoryData = {
   ),
 };
 const overlapContext: any = {
+  state: { path: overlapStoryData.id, previewInitialized: true, refs: {} },
+  api: { ...managerContext.api, getCurrentStoryData: fn(() => overlapStoryData) },
+};
+const composedOverlapStoryData = {
+  ...overlapStoryData,
+  id: `${refId}_example-button--primary`,
+  refId,
+};
+const composedOverlapContext: any = {
   state: {
-    path: overlapStoryData.id,
+    path: composedOverlapStoryData.id,
     previewInitialized: false,
     refs: { [refId]: { id: refId, previewInitialized: true } },
   },
-  api: { ...managerContext.api, getCurrentStoryData: fn(() => overlapStoryData) },
+  api: { ...managerContext.api, getCurrentStoryData: fn(() => composedOverlapStoryData) },
 };
 
 /**
@@ -494,5 +620,26 @@ export const SaveBarDoesNotCoverLastControl: Story = {
 
     // The last control's bottom must clear the top of the save bar.
     await expect(lastRowRect.bottom).toBeLessThanOrEqual(barRect.top + 1);
+  },
+};
+
+/** The file of a composed story is not in this project, so its edited args cannot be saved. */
+export const NoSaveBarForComposedStory: Story = {
+  beforeEach: () => {
+    const original = globalThis.CONFIG_TYPE;
+    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
+    return () => {
+      globalThis.CONFIG_TYPE = original;
+    };
+  },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider value={composedOverlapContext}>{storyFn()}</ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByDisplayValue('edited')).toBeInTheDocument();
+    await expect(canvasElement.querySelector('#save-from-controls')).toBeNull();
   },
 };

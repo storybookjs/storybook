@@ -1,6 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import {
+  SET_GLOBALS,
+  STORY_CHANGED,
+  STORY_FINISHED,
+  STORY_PREPARED,
+} from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
 import { dequal as deepEqual } from 'dequal';
@@ -62,6 +67,51 @@ interface ControlsPanelProps {
   saveStory: () => Promise<unknown>;
   createStory: (storyName: string) => Promise<unknown>;
   docgenService?: DocgenService;
+  docgenGate?: DocgenGate;
+}
+
+export interface DocgenGate {
+  subscribe: (onChange: () => void) => () => void;
+  isReached: (storyId: StoryId, refId?: string) => boolean;
+}
+
+const isDocgenRequestedAtStoryPrepared = () => globalThis.DOCGEN_STORY_PREPARED === true;
+
+const noGate: DocgenGate = { subscribe: () => () => {}, isReached: () => false };
+
+/** Follows which story each preview frame has brought to the docgen gate, panel or no panel. */
+export function trackDocgenGate(channel: {
+  on: (type: string, listener: (...args: any[]) => void) => void;
+}): DocgenGate {
+  const reached = new Map<string, StoryId | undefined>();
+  const listeners = new Set<() => void>();
+  const set = (frame: { refId?: string } | undefined, storyId?: StoryId) => {
+    reached.set(frame?.refId ?? '', storyId);
+    listeners.forEach((listener) => listener());
+  };
+  channel.on(STORY_PREPARED, function onPrepared(this: { refId?: string }, payload) {
+    if (isDocgenRequestedAtStoryPrepared()) {
+      set(this, payload?.id);
+    }
+  });
+  channel.on(STORY_FINISHED, function onFinished(this: { refId?: string }, payload) {
+    if (!isDocgenRequestedAtStoryPrepared()) {
+      set(this, payload?.storyId);
+    }
+  });
+  channel.on(STORY_CHANGED, function onChanged(this: { refId?: string }) {
+    set(this);
+  });
+  channel.on(SET_GLOBALS, function onNewDocument(this: { refId?: string }) {
+    set(this);
+  });
+  return {
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+    isReached: (storyId, refId) => reached.get(refId ?? '') === storyId,
+  };
 }
 
 function applyPresetColors(rows: ArgTypes, presetColors: PresetColor[] | undefined) {
@@ -109,6 +159,8 @@ function ControlsPanelTable({
     hasControls &&
     storyData.type === 'story' &&
     storyData.subtype !== 'test' &&
+    // The file of a composed story is not in this project.
+    !storyData.refId &&
     hasUpdatedArgs &&
     globalThis.CONFIG_TYPE === 'DEVELOPMENT' &&
     disableSaveFromUI !== true;
@@ -184,14 +236,23 @@ function DocgenQuery({
 // trading a slice of the first-render budget for an earlier Controls population. The server reads the
 // env var and injects it into the manager as the DOCGEN_STORY_PREPARED global so it can be evaluated
 // per project.
-function useStoryDocgenGateReady(storyId: StoryId): boolean {
+function useStoryDocgenGateReady(
+  storyId: StoryId,
+  refId: string | undefined,
+  docgenGate: DocgenGate = noGate
+): boolean {
   const isDevelopment = globalThis.CONFIG_TYPE === 'DEVELOPMENT';
-  const requestAtStoryPrepared = globalThis.DOCGEN_STORY_PREPARED === true;
+  const requestAtStoryPrepared = isDocgenRequestedAtStoryPrepared();
   // Key readiness by the story it was opened for (derived during render, not via an effect). On a
   // story switch this is immediately false for the new id, so we never render one frame with a stale
   // `ready=true` that would mount the query before the new story emits its gate event.
   const [readyStoryId, setReadyStoryId] = useState<StoryId | null>(null);
-  const ready = !isDevelopment || readyStoryId === storyId;
+  // The frame can have reached the gate without this panel: before the entry of a composed story
+  // was there, or before the selection came back to a frame that still shows the story.
+  const reachedWithoutPanel = useSyncExternalStore(docgenGate.subscribe, () =>
+    docgenGate.isReached(storyId, refId)
+  );
+  const ready = !isDevelopment || readyStoryId === storyId || reachedWithoutPanel;
 
   // STORY_PREPARED carries `{ id }`; STORY_FINISHED carries `{ storyId }`.
   const gateEvent = requestAtStoryPrepared ? STORY_PREPARED : STORY_FINISHED;
@@ -212,6 +273,7 @@ function useStoryDocgenGateReady(storyId: StoryId): boolean {
 
 function ServiceControlsPanel({
   docgenService,
+  docgenGate,
   ...props
 }: ControlsPanelProps & { docgenService: DocgenService }) {
   const api = useStorybookApi();
@@ -229,7 +291,7 @@ function ServiceControlsPanel({
   const isStoryPrepared = !isDevelopment || (isStory ? storyData.prepared : true);
   // Docs entries don't emit the story lifecycle events the gate listens for, so it only applies to
   // actual stories; everything else queries docgen right away.
-  const gateReady = useStoryDocgenGateReady(storyData.id);
+  const gateReady = useStoryDocgenGateReady(storyData.id, storyData.refId, docgenGate);
   const queryReady = !isStory || gateReady;
 
   const [docgen, setDocgen] = useState<{
@@ -281,9 +343,18 @@ function ServiceControlsPanel({
   );
 }
 
-export const ControlsPanel = ({ docgenService, ...props }: ControlsPanelProps) => {
+export const ControlsPanel = ({ docgenService, docgenGate, ...props }: ControlsPanelProps) => {
+  const api = useStorybookApi();
+
+  // The selection can be ahead of its entry, as on a composed Storybook whose index is loading.
+  if (!api.getCurrentStoryData()) {
+    return null;
+  }
+
   if (docgenService) {
-    return <ServiceControlsPanel {...props} docgenService={docgenService} />;
+    return (
+      <ServiceControlsPanel {...props} docgenService={docgenService} docgenGate={docgenGate} />
+    );
   }
 
   return <LegacyControlsPanel {...props} />;

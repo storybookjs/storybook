@@ -15,7 +15,7 @@ import { dequal as deepEqual } from 'dequal';
 import { addons, experimental_requestResponse, getService, types } from 'storybook/manager-api';
 import { color } from 'storybook/theming/emotion';
 
-import { ControlsPanel } from './components/ControlsPanel.tsx';
+import { ControlsPanel, trackDocgenGate } from './components/ControlsPanel.tsx';
 import { Title } from './components/Title.tsx';
 import { ADDON_ID, PARAM_KEY } from './constants.ts';
 import { trySelectStory } from '../manager/utils/trySelectStory.ts';
@@ -27,12 +27,16 @@ export default addons.register(ADDON_ID, (api) => {
     const docgenService = globalThis.FEATURES?.docgenServer
       ? getService('core/docgen', { internal: true })
       : undefined;
+    const docgenGate = docgenService ? trackDocgenGate(channel) : undefined;
 
     const saveStory = async () => {
       const data = api.getCurrentStoryData();
 
       if (data.type !== 'story') {
         throw new Error('Not a story');
+      }
+      if (data.refId) {
+        throw new Error('Cannot save a story of a composed Storybook');
       }
 
       try {
@@ -87,6 +91,9 @@ export default addons.register(ADDON_ID, (api) => {
       if (data.type !== 'story') {
         throw new Error('Not a story');
       }
+      if (data.refId) {
+        throw new Error('Cannot save a story of a composed Storybook');
+      }
 
       const response = await experimental_requestResponse<
         SaveStoryRequestPayload,
@@ -131,6 +138,7 @@ export default addons.register(ADDON_ID, (api) => {
               saveStory={saveStory}
               createStory={createStory}
               docgenService={docgenService}
+              docgenGate={docgenGate}
             />
           </AddonPanel>
         );

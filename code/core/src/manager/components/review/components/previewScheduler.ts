@@ -24,6 +24,7 @@ interface Task {
 
 let activePreviewLoads = 0;
 const previewQueue: Task[] = [];
+const tasksByHandle = new WeakMap<PreviewHandle, Task>();
 
 function startTask(task: Task): void {
   task.state = 'started';
@@ -60,7 +61,7 @@ export function enqueuePreview(start: () => void): PreviewHandle {
   const task: Task = { start, state: 'queued' };
   previewQueue.push(task);
   startQueuedPreviews();
-  return {
+  const handle: PreviewHandle = {
     forceStart: () => {
       if (task.state !== 'queued') {
         return;
@@ -70,4 +71,15 @@ export function enqueuePreview(start: () => void): PreviewHandle {
     },
     release: () => releaseTask(task),
   };
+  tasksByHandle.set(handle, task);
+  return handle;
+}
+
+/** Moves a still-queued preview ahead of the other queued ones. The cap stays in force. */
+export function prioritizePreview(handle: PreviewHandle): void {
+  const task = tasksByHandle.get(handle);
+  if (task?.state === 'queued') {
+    previewQueue.splice(previewQueue.indexOf(task), 1);
+    previewQueue.unshift(task);
+  }
 }

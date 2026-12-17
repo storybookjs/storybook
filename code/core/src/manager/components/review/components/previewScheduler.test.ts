@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Scheduler = typeof import('./previewScheduler.ts');
+
+describe('previewScheduler', () => {
+  let scheduler: Scheduler;
+
+  // The queue lives in the module: every test gets a copy of its own.
+  beforeEach(async () => {
+    vi.resetModules();
+    scheduler = await import('./previewScheduler.ts');
+  });
+
+  const enqueue = (count: number) =>
+    Array.from({ length: count }, () => {
+      const start = vi.fn();
+      return { start, handle: scheduler.enqueuePreview(start) };
+    });
+
+  it('starts three previews and queues the rest in the order they came', () => {
+    const [, , third, fourth, fifth] = enqueue(5);
+
+    expect(third.start).toHaveBeenCalledTimes(1);
+    expect(fourth.start).not.toHaveBeenCalled();
+
+    third.handle.release();
+
+    expect(fourth.start).toHaveBeenCalledTimes(1);
+    expect(fifth.start).not.toHaveBeenCalled();
+  });
+
+  it('starts a prioritized preview before the ones that came earlier', () => {
+    const [first, , , fourth, fifth, sixth] = enqueue(6);
+
+    scheduler.prioritizePreview(sixth.handle);
+    first.handle.release();
+
+    expect(sixth.start).toHaveBeenCalledTimes(1);
+    expect(fourth.start).not.toHaveBeenCalled();
+    expect(fifth.start).not.toHaveBeenCalled();
+  });
+
+  it('starts no preview above the cap when one is prioritized', () => {
+    const [, , , fourth] = enqueue(4);
+
+    scheduler.prioritizePreview(fourth.handle);
+
+    expect(fourth.start).not.toHaveBeenCalled();
+  });
+
+  it('leaves a started or released preview where it is', () => {
+    const [first, second, , fourth, fifth] = enqueue(5);
+    fifth.handle.release();
+
+    scheduler.prioritizePreview(first.handle);
+    scheduler.prioritizePreview(fifth.handle);
+    second.handle.release();
+
+    expect(first.start).toHaveBeenCalledTimes(1);
+    expect(fourth.start).toHaveBeenCalledTimes(1);
+    expect(fifth.start).not.toHaveBeenCalled();
+  });
+});

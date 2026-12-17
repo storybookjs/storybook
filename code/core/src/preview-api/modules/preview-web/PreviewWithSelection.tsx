@@ -45,8 +45,13 @@ import type { MaybePromise } from './Preview.tsx';
 import { Preview } from './Preview.tsx';
 import type { Selection, SelectionStore } from './SelectionStore.ts';
 import type { View } from './View.ts';
+import {
+  UNSELECT_STORY,
+  isPreviewInstanceWindow,
+} from '../../../shared/constants/preview-instance.ts';
 import { shouldAutoplay } from './embedMode.ts';
 import { getEmbedResizeViewport } from './getEmbedResizeViewport.ts';
+import { listenForPlayTurns, takePlayTurn } from './playTurn.ts';
 import { CsfDocsRender } from './render/CsfDocsRender.ts';
 import { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
@@ -100,6 +105,9 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   // The render on the page, unless a story that failed to load replaced it.
   private shownRender?: PossibleRender<TRenderer>;
 
+  // Its story was unselected: it waits for the next one.
+  private isSpare = false;
+
   private pendingPreloads = new Map<PreloadSource | undefined, PreloadEntriesPayload>();
 
   private preloadsDrained: Promise<void> | null = null;
@@ -121,6 +129,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
   setupListeners() {
     super.setupListeners();
+
+    if (isPreviewInstanceWindow()) {
+      listenForPlayTurns(this.channel);
+    }
 
     globalWindow.onkeydown = this.onKeydown.bind(this);
     // A story that navigates its own landmarks with React Aria stops F6 from reaching onKeydown
@@ -148,6 +160,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     setupStoryFreezer(this.channel, { onFrozen: onContentFrozen });
 
     this.channel.on(SET_CURRENT_STORY, this.onSetCurrentStory.bind(this));
+    this.channel.on(UNSELECT_STORY, this.onUnselectStory.bind(this));
     this.channel.on(UPDATE_QUERY_PARAMS, this.onUpdateQueryParams.bind(this));
     this.channel.on(PRELOAD_ENTRIES, this.onPreloadStories.bind(this));
     this.channel.on(NAVIGATE_URL, this.onNavigateUrl.bind(this));
@@ -256,7 +269,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     if (this.selectionStore.selection) {
       await this.renderSelection();
-    } else {
+    } else if (!this.isSpare) {
       // Our selection has never applied before, but maybe it does now, let's try!
       await this.selectSpecifiedStory();
     }
@@ -292,12 +305,28 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
      * store, so make sure we've updated it with the new selection or we'll lose track of it at the
      * end of init.
      */
+    this.isSpare = false;
     this.selectionStore.setSelection({ viewMode: 'story', ...selection });
 
     await this.storeInitializationPromise;
 
     this.channel.emit(CURRENT_STORY_WAS_SET, this.selectionStore.selection);
     this.renderSelection();
+  }
+
+  // A preview instance kept as a spare runs no story until the next one is selected.
+  async onUnselectStory() {
+    const render = this.currentRender;
+    if (!isPreviewInstanceWindow() || !render || (isStoryRender(render) && render.isPending())) {
+      return;
+    }
+    this.isSpare = true;
+    this.currentRender = undefined;
+    this.mountedRender = undefined;
+    this.shownRender = undefined;
+    this.currentSelection = undefined;
+    this.selectionStore.selection = undefined;
+    await this.teardownRender(render);
   }
 
   onUpdateQueryParams(queryParams: any) {
@@ -416,7 +445,12 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
         this.mainStoryCallbacks(storyId),
         storyId,
         'story',
-        { autoplay: shouldAutoplay({ search: globalWindow.location?.search ?? '' }) }
+        {
+          autoplay: shouldAutoplay({ search: globalWindow.location?.search ?? '' }),
+          // The manager can make a preview instance the main preview, and the other way around.
+          takePlayTurn: async (signal: AbortSignal) =>
+            isPreviewInstanceWindow() ? takePlayTurn(this.channel, storyId, signal) : undefined,
+        }
       );
     } else if (isMdxEntry(entry)) {
       render = new MdxDocsRender<TRenderer>(

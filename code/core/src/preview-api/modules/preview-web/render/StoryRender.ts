@@ -336,6 +336,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       // The phase should be 'rendering' but it might be set to 'aborted' by another render cycle
       if (this.renderOptions.autoplay && forceRemount && playFunction && this.phase !== 'errored') {
+        const { takePlayTurn } = this.renderOptions;
+        const endPlayTurn = takePlayTurn && (await takePlayTurn(abortSignal));
+        if (endPlayTurn && this.checkIfAborted(abortSignal)) {
+          endPlayTurn();
+          return;
+        }
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
@@ -369,10 +375,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           });
 
           if (this.story.parameters.throwPlayFunctionExceptions !== false) {
+            endPlayTurn?.();
             throw error;
           }
           console.error(error);
         }
+        endPlayTurn?.();
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
             UNHANDLED_ERRORS_WHILE_PLAYING,

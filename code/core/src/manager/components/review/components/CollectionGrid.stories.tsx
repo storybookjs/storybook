@@ -4,6 +4,10 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../../.storybook/preview.tsx';
 import {
+  getPreviewFrameByWindow,
+  isRetiredPreviewFrameWindow,
+} from '../../../../channels/postmessage/frames.ts';
+import {
   IFRAME_RESIZE_CONTEXT,
   type IframeResizeViewport,
 } from '../../../../shared/constants/iframe-resize.ts';
@@ -248,6 +252,8 @@ export const PreviewRemountOnStoryChange = meta.story({
     await waitForCellPreviewSettled(cell);
 
     expect(cell.querySelector('iframe')?.title).toBe('Manager Main – Default');
+    const firstWindow = cell.querySelector('iframe')?.contentWindow;
+    expect(getPreviewFrameByWindow(firstWindow)?.mode).toBe('muted');
 
     await userEvent.click(canvas.getByTestId('swap-preview-story'));
 
@@ -259,6 +265,34 @@ export const PreviewRemountOnStoryChange = meta.story({
       );
     });
     await waitForCellPreviewSettled(nextCell!, { width: 280, height: 180 });
+
+    const nextWindow = nextCell!.querySelector('iframe')?.contentWindow;
+    expect(nextWindow === firstWindow).toBe(false);
+    expect(getPreviewFrameByWindow(nextWindow)?.mode).toBe('muted');
+    expect(getPreviewFrameByWindow(firstWindow)).toBeUndefined();
+    expect(isRetiredPreviewFrameWindow(firstWindow)).toBe(true);
+  },
+});
+
+/** Each thumbnail iframe carries the id it is registered under, which its preview reads. */
+export const ThumbnailFramesHaveInstanceIds = meta.story({
+  play: async ({ canvasElement }) => {
+    const frames = await waitFor(() => {
+      const found = Array.from(canvasElement.querySelectorAll('iframe'));
+      expect(found.length).toBeGreaterThan(1);
+      return found;
+    });
+
+    for (const frame of frames) {
+      expect(frame.id).toMatch(/^storybook-instance-\d+$/);
+      expect(getPreviewFrameByWindow(frame.contentWindow)).toMatchObject({
+        id: frame.id,
+        kind: 'instance',
+        mode: 'muted',
+      });
+      expect(frame).not.toHaveAttribute('data-is-storybook');
+    }
+    expect(new Set(frames.map((frame) => frame.id)).size).toBe(frames.length);
   },
 });
 

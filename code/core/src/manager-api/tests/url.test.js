@@ -8,12 +8,15 @@ import {
 
 import EventEmitter from 'events';
 
+import { getEventMetadata } from '../lib/events';
 import { init as initURL } from '../modules/url';
 import { createCommitLaggingStore } from '../test-utils/store';
 
 vi.mock('storybook/internal/client-logger');
+vi.mock('../lib/events');
 
 beforeEach(() => {
+  vi.mocked(getEventMetadata).mockReset().mockReturnValue({ sourceType: 'local' });
   vi.stubGlobal('window', {
     location: {
       hash: '',
@@ -296,6 +299,35 @@ describe('initModule', () => {
       '/story/test--story&globals=a:2',
       expect.objectContaining({ replace: true })
     );
+    expect(store.getState().customQueryParams).toEqual({ globals: 'a:2' });
+  });
+
+  it('leaves the globals param alone on GLOBALS_UPDATED from a composed Storybook', async () => {
+    const location = {};
+    store.setState({
+      ...storyState('test--story'),
+      customQueryParams: { globals: 'a:2' },
+      location,
+    });
+
+    const navigate = vi.fn();
+    const channel = new EventEmitter();
+    initURL({ store, provider: { channel }, state: { location }, navigate, fullAPI });
+
+    vi.mocked(getEventMetadata).mockReturnValueOnce({ sourceType: 'external', ref: { id: 'ref' } });
+    channel.emit(GLOBALS_UPDATED, {
+      userGlobals: { a: 3, c: 4 },
+      storyGlobals: {},
+      globals: { a: 3, c: 4 },
+      initialGlobals: { a: 1, c: 1 },
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(store.getState().customQueryParams).toEqual({ globals: 'a:2' });
+
+    // A preview older than `userGlobals` in this payload used to remove the param.
+    vi.mocked(getEventMetadata).mockReturnValueOnce({ sourceType: 'external', ref: { id: 'ref' } });
+    channel.emit(GLOBALS_UPDATED, { globals: { a: 1 }, initialGlobals: { a: 1 } });
+    expect(navigate).not.toHaveBeenCalled();
     expect(store.getState().customQueryParams).toEqual({ globals: 'a:2' });
   });
 

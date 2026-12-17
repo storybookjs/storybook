@@ -88,12 +88,25 @@ const getRetainedState = (state: State, isDebugging = false) => {
   return { cursor: calls.length, calls, callRefsByResult };
 };
 
+const isPreviewInstanceFrame = (): boolean => {
+  try {
+    return globalThis.window?.frameElement?.id?.startsWith('storybook-instance-') === true;
+  } catch {
+    return false;
+  }
+};
+
 /** This class is not supposed to be used directly. Use the `instrument` function below instead. */
 export class Instrumenter {
   channel: Channel | undefined;
 
   detached = false;
   initialized = false;
+
+  // A preview instance keeps its state to itself; every other frame shares it through the parent.
+  private get isolated() {
+    return isPreviewInstanceFrame();
+  }
 
   // State is tracked per story to deal with multiple stories on the same canvas (i.e. docs mode)
   state: Record<StoryId, State> = {};
@@ -284,6 +297,9 @@ export class Instrumenter {
   }
 
   loadParentWindowState = () => {
+    if (this.isolated) {
+      return;
+    }
     try {
       this.state =
         globalThis.window?.parent?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ || {};
@@ -294,6 +310,9 @@ export class Instrumenter {
   };
 
   updateParentWindowState = () => {
+    if (this.isolated) {
+      return;
+    }
     try {
       globalThis.window.parent.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ = this.state;
     } catch {

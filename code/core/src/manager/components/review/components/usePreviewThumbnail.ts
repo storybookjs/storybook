@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type RefCallback,
   type RefObject,
 } from 'react';
 
@@ -13,6 +14,7 @@ import {
   parseIframeResizeMessage,
   type IframeResizeDimensions,
 } from '../../../../shared/constants/iframe-resize.ts';
+import { usePreviewFrame } from '../../story/usePreviewFrame.ts';
 import {
   PREVIEW_SETTLE_TIMEOUT_MS,
   enqueuePreview,
@@ -62,7 +64,10 @@ export type UsePreviewThumbnailOptions = {
 
 export type UsePreviewThumbnailResult = {
   cellRef: RefObject<HTMLDivElement>;
-  iframeRef: RefObject<HTMLIFrameElement>;
+  /** Registers the thumbnail as a muted preview frame: the manager does not listen to it. */
+  iframeRef: RefCallback<HTMLIFrameElement>;
+  /** The id of that frame, for the iframe element: it keeps the preview's debugger state apart. */
+  frameId: string;
   src: string | undefined;
   /** True until iframe.resize arrives and the measured scale has painted. */
   isPreviewLoading: boolean;
@@ -77,7 +82,15 @@ export const usePreviewThumbnail = ({
   summaryHidden = false,
 }: UsePreviewThumbnailOptions): UsePreviewThumbnailResult => {
   const cellRef = useRef<HTMLDivElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeElementRef = useRef<HTMLIFrameElement | null>(null);
+  const { instanceId: frameId, frameRef } = usePreviewFrame('muted');
+  const iframeRef = useCallback(
+    (element: HTMLIFrameElement | null) => {
+      iframeElementRef.current = element;
+      frameRef(element);
+    },
+    [frameRef]
+  );
   const [isInView, setIsInView] = useState(false);
   const [state, dispatch] = useReducer(thumbnailReducer, initialThumbnailState);
   const handleRef = useRef<PreviewHandle | null>(null);
@@ -176,7 +189,7 @@ export const usePreviewThumbnail = ({
     if (!src) {
       return undefined;
     }
-    const iframe = iframeRef.current;
+    const iframe = iframeElementRef.current;
     if (!iframe) {
       return undefined;
     }
@@ -223,6 +236,7 @@ export const usePreviewThumbnail = ({
   return {
     cellRef,
     iframeRef,
+    frameId,
     src,
     isPreviewLoading: isThumbnailLoading(state),
     rememberedDimensions: state.dimensions,

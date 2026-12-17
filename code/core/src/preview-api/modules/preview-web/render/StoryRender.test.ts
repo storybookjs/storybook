@@ -831,5 +831,229 @@ describe('StoryRender', () => {
         expect(store.cleanupStory).toHaveBeenCalledOnce();
       });
     });
+
+    describe('overlapping remounts', () => {
+      // Like React's act scopes: teardowns that overlap leave a renderer that no longer mounts.
+      const buildFragileRenderer = () => {
+        const state = { isMounted: false, isBroken: false, teardownsRunning: 0 };
+        const teardownRender = vi.fn(async () => {
+          state.teardownsRunning += 1;
+          state.isBroken ||= state.teardownsRunning > 1;
+          state.isMounted = false;
+          await tick();
+          state.teardownsRunning -= 1;
+        });
+        const renderToScreen = vi.fn(async () => {
+          state.isMounted = !state.isBroken;
+          return teardownRender;
+        });
+        return { state, teardownRender, renderToScreen };
+      };
+
+      it('keeps the story mounted when remounts arrive during a render', async () => {
+        vi.mocked(window.location.reload).mockClear();
+        const [renderGate, openRenderGate] = createGate();
+        const { state, teardownRender, renderToScreen } = buildFragileRenderer();
+        const render = new StoryRender(
+          new Channel({}),
+          buildStore(),
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          buildStory()
+        );
+        await render.renderToElement({} as any);
+        expect(state.isMounted).toBe(true);
+
+        renderToScreen.mockImplementationOnce(async () => {
+          await renderGate;
+          state.isMounted = !state.isBroken;
+          return teardownRender;
+        });
+        const remounts = [render.remount()];
+        await vi.waitFor(() => expect(render.phase).toBe('rendering'));
+        teardownRender.mockClear();
+        remounts.push(render.remount(), render.remount(), render.remount());
+        openRenderGate();
+        await Promise.all(remounts);
+
+        expect(window.location.reload).not.toHaveBeenCalled();
+        expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
+        expect(teardownRender).toHaveBeenCalledOnce();
+        expect(render.phase).toBe('finished');
+      });
+
+      it('keeps the story mounted when remounts wait on the same cleanup', async () => {
+        vi.mocked(window.location.reload).mockClear();
+        const [cleanupGate, openCleanupGate] = createGate();
+        const { state, teardownRender, renderToScreen } = buildFragileRenderer();
+        const store = buildStore();
+        const render = new StoryRender(
+          new Channel({}),
+          store,
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          buildStory()
+        );
+        await render.renderToElement({} as any);
+        renderToScreen.mockClear();
+
+        vi.mocked(store.cleanupStory).mockImplementation(() => cleanupGate);
+        const remounts = [render.remount(), render.remount()];
+        await tick();
+        openCleanupGate();
+        await Promise.all(remounts);
+
+        expect(window.location.reload).not.toHaveBeenCalled();
+        expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
+        expect(teardownRender).toHaveBeenCalledOnce();
+        expect(renderToScreen).toHaveBeenCalledOnce();
+        expect(render.phase).toBe('finished');
+      });
+
+      it('remounts again when a remount arrives after the teardown of the previous one', async () => {
+        const { state, teardownRender, renderToScreen } = buildFragileRenderer();
+        const render = new StoryRender(
+          new Channel({}),
+          buildStore(),
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          buildStory()
+        );
+        await render.renderToElement({} as any);
+        renderToScreen.mockClear();
+
+        await render.remount();
+        await render.remount();
+
+        expect(teardownRender).toHaveBeenCalledTimes(2);
+        expect(renderToScreen).toHaveBeenCalledTimes(2);
+        expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
+      });
+
+      it('can be selected again without a new render once it has remounted', async () => {
+        const { renderToScreen } = buildFragileRenderer();
+        const render = new StoryRender(
+          new Channel({}),
+          buildStore(),
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          buildStory()
+        );
+        await render.renderToElement({} as any);
+
+        await render.remount();
+
+        expect(render.torndown).toBe(false);
+      });
+
+      it('remounts again after a remount that could only reload the page', async () => {
+        vi.mocked(window.location.reload).mockClear();
+        const [playGate, openPlayGate] = createGate();
+        const { state, renderToScreen } = buildFragileRenderer();
+        const story = buildStory({ playFunction: vi.fn(() => playGate) as any });
+        const render = new StoryRender(
+          new Channel({}),
+          buildStore(),
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          story
+        );
+        render.renderToElement({} as any);
+        await vi.waitFor(() => expect(render.phase).toBe('playing'));
+
+        render.remount();
+        await vi.waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce());
+        openPlayGate();
+        await tick();
+        renderToScreen.mockClear();
+        vi.mocked(story.playFunction!).mockImplementation(async () => {});
+        render.remount();
+
+        await vi.waitFor(() => expect(render.phase).toBe('finished'));
+        expect(renderToScreen).toHaveBeenCalledOnce();
+        expect(state).toEqual({ isMounted: true, isBroken: false, teardownsRunning: 0 });
+      });
+    });
+
+    describe('a teardown while a remount tears down', () => {
+      const setup = async () => {
+        const [cleanupGate, openCleanupGate] = createGate();
+        const state = { teardownsRunning: 0, hasOverlapped: false };
+        const teardownRender = vi.fn(async () => {
+          state.teardownsRunning += 1;
+          state.hasOverlapped ||= state.teardownsRunning > 1;
+          await tick();
+          state.teardownsRunning -= 1;
+        });
+        const renderToScreen = vi.fn(async () => teardownRender);
+        const store = buildStore();
+        const story = buildStory();
+        const render = new StoryRender(
+          new Channel({}),
+          store,
+          renderToScreen as any,
+          {} as any,
+          entry.id,
+          'story',
+          { autoplay: true },
+          story
+        );
+        await render.renderToElement({} as any);
+        renderToScreen.mockClear();
+        vi.mocked(story.playFunction!).mockClear();
+        vi.mocked(store.cleanupStory).mockImplementation(() => cleanupGate);
+        return { render, story, state, teardownRender, renderToScreen, openCleanupGate };
+      };
+
+      it('leaves the story unmounted, and unmounts it once', async () => {
+        const { render, story, state, teardownRender, renderToScreen, openCleanupGate } =
+          await setup();
+
+        const remount = render.remount();
+        await tick();
+        const teardown = render.teardown();
+        await tick();
+        openCleanupGate();
+        await Promise.all([remount, teardown]);
+        await tick();
+
+        expect(teardownRender).toHaveBeenCalledOnce();
+        expect(state.hasOverlapped).toBe(false);
+        expect(renderToScreen).not.toHaveBeenCalled();
+        expect(story.playFunction).not.toHaveBeenCalled();
+        expect(render.torndown).toBe(true);
+      });
+
+      it('leaves the story unmounted when the teardown keeps the rendered DOM', async () => {
+        const { render, story, teardownRender, renderToScreen, openCleanupGate } = await setup();
+
+        const remount = render.remount();
+        await tick();
+        const teardown = render.teardown({ keepRenderedDom: true });
+        await tick();
+        openCleanupGate();
+        await Promise.all([remount, teardown]);
+        await tick();
+
+        expect(teardownRender).toHaveBeenCalledOnce();
+        expect(renderToScreen).not.toHaveBeenCalled();
+        expect(story.playFunction).not.toHaveBeenCalled();
+      });
+    });
   });
 });

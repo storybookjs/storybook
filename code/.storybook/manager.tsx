@@ -9,3 +9,4 @@ addons.setConfig({
 });
 
 import '../core/src/shared/open-service/sync-test/manager.tsx';
+import './preview-instances-demo.tsx';

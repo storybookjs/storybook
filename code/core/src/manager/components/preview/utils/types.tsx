@@ -14,6 +14,7 @@ export interface PreviewProps {
   viewMode: API_ViewMode;
   refs: State['refs'];
   storyId: StoryId;
+  refId?: string;
   entry: LeafEntry;
   options: {
     showToolbar: boolean;

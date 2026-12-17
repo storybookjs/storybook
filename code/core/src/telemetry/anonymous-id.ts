@@ -1,4 +1,5 @@
-import { relative } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 
 import { getProjectRoot } from '@storybook/core/common';
 
@@ -53,4 +54,35 @@ export const getAnonymousProjectId = () => {
   }
 
   return anonymousProjectId;
+};
+
+const configIds = new Map<string, string | undefined>();
+
+// Like the anonymous project id, but for one config dir: two Storybooks that run from the same
+// working directory get two ids. Undefined without an `origin` remote.
+export const getConfigId = (configDir: string): string | undefined => {
+  const key = resolve(configDir);
+  if (configIds.has(key)) {
+    return configIds.get(key);
+  }
+
+  let configId: string | undefined;
+  try {
+    const originBuffer = execSync(`git config --local --get remote.origin.url`, {
+      timeout: 1000,
+      stdio: `pipe`,
+    });
+    // The native realpath returns the case on disk. The JS one keeps the case that was typed, so on
+    // Windows `-c .Storybook` and `-c .storybook` would give two ids.
+    const relativeConfigDir = relative(
+      realpathSync.native(getProjectRoot()),
+      realpathSync.native(configDir)
+    );
+    configId = oneWayHash(unhashedProjectId(String(originBuffer), relativeConfigDir));
+  } catch (_) {
+    //
+  }
+
+  configIds.set(key, configId);
+  return configId;
 };

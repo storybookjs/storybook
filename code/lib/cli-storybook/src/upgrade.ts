@@ -1,10 +1,17 @@
 import { hasStorybookDependencies } from 'storybook/internal/cli';
-import type { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
+import type {
+  JsPackageManager,
+  KnownVersion,
+  PackageManagerName,
+  SemVer,
+} from 'storybook/internal/common';
 import {
   JsPackageManagerFactory,
   getStorybookInfo,
   isCorePackage,
   loadMainConfig,
+  readKnownVersion,
+  updateProjectRecord,
   versions,
 } from 'storybook/internal/common';
 import { withTelemetry } from 'storybook/internal/core-server';
@@ -26,6 +33,7 @@ import { dedent } from 'ts-dedent';
 import { autoblock } from './autoblock/index';
 import { getStorybookData } from './automigrate/helpers/mainConfigFile';
 import { automigrate } from './automigrate/index';
+import { FixStatus } from './automigrate/types';
 
 type Package = {
   package: string;
@@ -207,6 +215,11 @@ export const doUpgrade = async ({
     throw new UpgradeStorybookUnknownCurrentVersionError();
   }
 
+  // Read before `upgrade` changes anything, for telemetry and to find a project with no known
+  // version. Only a config dir with a main config gets a `storybook.lock`.
+  const recordState: KnownVersion = mainConfigPath ? await readKnownVersion(configDir) : {};
+  let updatedDependencies = false;
+
   // BLOCKERS
   if (
     !results &&
@@ -228,6 +241,13 @@ export const doUpgrade = async ({
 
   // INSTALL UPDATED DEPENDENCIES
   if (!dryRun && !results) {
+    // A project with no known version records the version it starts from before package.json
+    // changes, so an upgrade that stops in any way leaves the gap visible to the next run. The
+    // fallback `0.0.0` is no version the project was on.
+    if (mainConfigPath && recordState.knownVersion === undefined && beforeVersion !== '0.0.0') {
+      await updateProjectRecord(configDir, { projectVersion: beforeVersion as SemVer });
+    }
+
     const toUpgradedDependencies = (deps: Record<string, any>) => {
       const monorepoDependencies = Object.keys(deps || {}).filter((dependency) => {
         // only upgrade packages that are in the monorepo
@@ -296,6 +316,7 @@ export const doUpgrade = async ({
     await addDeps(upgradedDependencies, false);
     await addDeps(upgradedDevDependencies, true);
     await packageManager.installDependencies();
+    updatedDependencies = true;
   }
 
   // AUTOMIGRATIONS
@@ -317,6 +338,17 @@ export const doUpgrade = async ({
     });
   }
 
+  // A failed upgrade keeps the version it started from: it may have left steps undone. A fix that
+  // the user skipped, and `--skip-check`, are no failure.
+  const failed =
+    !!results?.preCheckFailure ||
+    Object.values(results?.fixResults ?? {}).some(
+      (status) => status === FixStatus.FAILED || status === FixStatus.CHECK_FAILED
+    );
+  if (updatedDependencies && mainConfigPath && !failed) {
+    await updateProjectRecord(configDir, { projectVersion: currentCLIVersion as SemVer });
+  }
+
   // TELEMETRY
   if (!options.disableTelemetry) {
     const { preCheckFailure, fixResults } = results || {};
@@ -325,11 +357,16 @@ export const doUpgrade = async ({
       automigrationPreCheckFailure: preCheckFailure || null,
     };
 
-    await telemetry('upgrade', {
-      beforeVersion,
-      afterVersion: currentCLIVersion,
-      ...automigrationTelemetry,
-    });
+    await telemetry(
+      'upgrade',
+      {
+        beforeVersion,
+        afterVersion: currentCLIVersion,
+        ...automigrationTelemetry,
+        ...recordState,
+      },
+      { configDir }
+    );
   }
 };
 

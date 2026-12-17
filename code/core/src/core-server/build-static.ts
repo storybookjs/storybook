@@ -23,6 +23,7 @@ import { buildOrThrow } from './utils/build-or-throw';
 import { copyAllStaticFilesRelativeToMain } from './utils/copy-all-static-files';
 import { getBuilders } from './utils/get-builders';
 import { extractStorybookMetadata } from './utils/metadata';
+import { observeProject } from './utils/observe-project';
 import { outputStats } from './utils/output-stats';
 import { extractStoriesJson } from './utils/stories-json';
 import { summarizeIndex } from './utils/summarizeIndex';
@@ -40,6 +41,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+
+  // Runs next to the build. The end of the build waits for it, so the file is written before exit.
+  const observation = observeProject(options.configDir);
 
   logger.info(
     `=> Cleaning outputDir: ${picocolors.cyan(relative(process.cwd(), options.outputDir))}`
@@ -209,6 +213,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
         const storyIndex = await generator?.getIndex();
         const payload = {
           precedingUpgrade: await getPrecedingUpgrade(),
+          projectObservation: await observation,
         };
         if (storyIndex) {
           Object.assign(payload, {
@@ -219,6 +224,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
       })
     );
   }
+
+  // The CLI exits right after the build, and no event awaits the observation without telemetry.
+  await observation;
 
   logger.info(`=> Output directory: ${options.outputDir}`);
 }

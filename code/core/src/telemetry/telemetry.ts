@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import retry from 'fetch-retry';
 import { nanoid } from 'nanoid';
 
-import { getAnonymousProjectId } from './anonymous-id';
+import { getAnonymousProjectId, getConfigId } from './anonymous-id';
 import { set as saveToCache } from './event-cache';
 import { fetch } from './fetch';
 import { getSessionId } from './session-id';
@@ -87,6 +87,7 @@ export async function sendTelemetry(
     : {
         ...globalContext,
         anonymousId: getAnonymousProjectId(),
+        ...(options.configDir && { configId: getConfigId(options.configDir) }),
       };
 
   let request: any;

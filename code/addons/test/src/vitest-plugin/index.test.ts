@@ -2,12 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InlineConfig } from 'vitest/node';
 
 import { getInterpretedFile, validateConfigurationFiles } from 'storybook/internal/common';
-import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
+import {
+  StoryIndexGenerator,
+  experimental_loadStorybook,
+  observeProject,
+} from 'storybook/internal/core-server';
+import { telemetry } from 'storybook/internal/telemetry';
 
 import { storybookTest } from './index';
 
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/core-server', { spy: true });
+vi.mock('storybook/internal/telemetry', () => ({ telemetry: vi.fn(async () => {}) }));
 
 const CONFIG_DIR = '/repo/.storybook';
 
@@ -37,6 +43,8 @@ beforeEach(() => {
   );
   vi.mocked(getInterpretedFile).mockReturnValue(undefined);
   vi.mocked(validateConfigurationFiles).mockResolvedValue(undefined as never);
+  vi.mocked(observeProject).mockResolvedValue(undefined);
+  vi.stubEnv('STORYBOOK_DISABLE_TELEMETRY', undefined);
 });
 
 /** Runs the plugin's `config` hook the way Vitest does, and returns the config it contributes. */
@@ -78,5 +86,66 @@ describe('browser API permissions', () => {
     });
 
     expect(test.browser?.api).toEqual({ host: '127.0.0.1', allowWrite: true, allowExec: true });
+  });
+});
+
+describe('storybook.lock and the test-run event', () => {
+  const projectObservation = { record: 'missing' as const, created: true };
+
+  const runHooks = async (vitestConfig: { watch: boolean; coverage?: { enabled?: boolean } }) => {
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const plugin = plugins.find((p) => p.name === 'vite-plugin-storybook-test')! as any;
+    await plugin.config({ root: '/repo' }, { command: 'serve', mode: 'development' });
+    plugin.configureVitest({ vitest: { config: vitestConfig } });
+    return plugin;
+  };
+
+  it('starts the observation in the config hook and sends it with the test-run event', async () => {
+    vi.mocked(observeProject).mockResolvedValue(projectObservation);
+
+    await runHooks({ watch: true, coverage: { enabled: true } });
+
+    expect(observeProject).toHaveBeenCalledWith(CONFIG_DIR);
+    await vi.waitFor(() =>
+      expect(telemetry).toHaveBeenCalledWith(
+        'test-run',
+        { runner: 'vitest', watch: true, coverage: true, projectObservation },
+        { configDir: CONFIG_DIR }
+      )
+    );
+  });
+
+  it('sends the test-run event only once', async () => {
+    const plugin = await runHooks({ watch: false });
+    plugin.configureVitest({ vitest: { config: { watch: false } } });
+
+    await vi.waitFor(() => expect(telemetry).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends no test-run event when telemetry is off, but still observes the project', async () => {
+    vi.stubEnv('STORYBOOK_DISABLE_TELEMETRY', 'true');
+
+    await runHooks({ watch: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(observeProject).toHaveBeenCalledWith(CONFIG_DIR);
+    expect(telemetry).not.toHaveBeenCalled();
+  });
+
+  it('waits for the observation when Vitest closes its server', async () => {
+    let written = false;
+    vi.mocked(observeProject).mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => {
+          written = true;
+          resolve(undefined);
+        }, 10);
+      })
+    );
+
+    const plugin = await runHooks({ watch: false });
+    await plugin.closeBundle();
+
+    expect(written).toBe(true);
   });
 });

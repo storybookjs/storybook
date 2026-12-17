@@ -26,12 +26,20 @@ const UniversalStore = internal_UniversalStore;
 const getStatusStore = experimental_getStatusStore;
 const getTestProviderStore = experimental_getTestProviderStore;
 
+const SHUTDOWN_TIMEOUT_MS = 5000;
+
+let shuttingDown = false;
+
+const sendToParent = (event: unknown) => {
+  if (!shuttingDown) {
+    process.send?.(event);
+  }
+};
+
 const channel: Channel = new Channel({
   async: true,
   transport: {
-    send: (event) => {
-      process.send?.(event);
-    },
+    send: sendToParent,
     setHandler: (handler) => {
       process.on('message', handler);
     },
@@ -48,7 +56,10 @@ const testManager = new TestManager({
   a11yStatusStore: getStatusStore(STATUS_TYPE_ID_A11Y),
   testProviderStore: getTestProviderStore(ADDON_ID),
   onReady: () => {
-    process.send?.({ type: 'ready' });
+    sendToParent({ type: 'ready' });
+  },
+  onBusyChange: (busy) => {
+    sendToParent({ type: 'runner-busy', busy });
   },
   storybookOptions: {
     configDir: process.env.STORYBOOK_CONFIG_DIR || '',
@@ -68,7 +79,43 @@ const exit = (code = 0) => {
   process.exit(code);
 };
 
+const shutdown = async (code = 0) => {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  channel?.removeAllListeners();
+
+  const timer = setTimeout(() => {
+    process.exit(code);
+  }, SHUTDOWN_TIMEOUT_MS);
+  timer.unref();
+
+  try {
+    await testManager.vitestManager.vitestRestartPromise?.catch(() => {});
+    const vitest = testManager.vitestManager.vitest;
+    if (vitest) {
+      await vitest.cancelCurrentRun('keyboard-input').catch(() => {});
+      await vitest.close();
+    }
+  } catch {
+    // Ignore teardown errors; the process exits next regardless.
+  } finally {
+    clearTimeout(timer);
+  }
+  process.exit(code);
+};
+
+process.on('message', (event: { type?: string } | null) => {
+  if (event?.type === 'shutdown') {
+    void shutdown(0);
+  }
+});
+
 const createUnhandledErrorHandler = (message: string) => async (error: ErrorLike) => {
+  if (shuttingDown) {
+    return;
+  }
   try {
     const payload: FatalErrorEvent['payload'] = {
       message,
@@ -100,6 +147,12 @@ process.on(
   createUnhandledErrorHandler('Unhandled rejection in the test runner process')
 );
 
-process.on('exit', exit);
-process.on('SIGINT', () => exit(0));
-process.on('SIGTERM', () => exit(0));
+process.on('exit', () => {
+  channel?.removeAllListeners();
+});
+process.on('SIGINT', () => {
+  void shutdown(0);
+});
+process.on('SIGTERM', () => {
+  void shutdown(0);
+});

@@ -1166,4 +1166,140 @@ describe('TestManager', () => {
       expect(vitest.enableCoverage).not.toHaveBeenCalled();
     }
   );
+
+  describe('busy state reporting', () => {
+    it('should stay busy across overlapping watch and triggered runs until the last run finishes', async () => {
+      const busyChanges: boolean[] = [];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+
+      let finishFirst!: () => void;
+      let finishSecond!: () => void;
+      const firstRun = testManager.runTestsWithState({
+        triggeredBy: 'watch',
+        callback: () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          }),
+      });
+      const secondRun = testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: () =>
+          new Promise<void>((resolve) => {
+            finishSecond = resolve;
+          }),
+      });
+
+      expect(busyChanges).toEqual([true]);
+
+      finishFirst();
+      await firstRun;
+      expect(busyChanges).toEqual([true]);
+
+      finishSecond();
+      await secondRun;
+      expect(busyChanges).toEqual([true, false]);
+    });
+
+    it('should stay busy while a cancellation or Vitest restart is in progress', async () => {
+      const busyChanges: boolean[] = [];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+
+      let finishCancel!: () => void;
+      vitest.cancelCurrentRun.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishCancel = resolve;
+          })
+      );
+
+      const cancelPromise = testManager.handleCancelEvent();
+      expect(busyChanges).toEqual([true]);
+      finishCancel();
+      await cancelPromise;
+      expect(busyChanges).toEqual([true, false]);
+
+      busyChanges.length = 0;
+      let finishClose!: () => void;
+      vitest.close.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishClose = resolve;
+          })
+      );
+
+      const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+      expect(busyChanges).toEqual([true]);
+      await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
+      finishClose();
+      await restartPromise;
+      expect(busyChanges).toEqual([true, false]);
+    });
+
+    it('should stay busy while runAffectedTestsAfterChange resolves affected dependencies', async () => {
+      const busyChanges: boolean[] = [];
+      vitest.projects = [
+        { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+      ];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+      mockStore.setState((s) => ({ ...s, watching: true }));
+
+      let resolveSpecs!: (value: unknown[]) => void;
+      vitest.globTestSpecifications.mockReturnValueOnce(
+        new Promise<unknown[]>((resolve) => {
+          resolveSpecs = resolve;
+        })
+      );
+
+      const watchPromise = testManager.vitestManager.runAffectedTestsAfterChange(
+        'src/Button.tsx',
+        'change'
+      );
+      expect(busyChanges).toEqual([true]);
+
+      resolveSpecs([]);
+      await watchPromise;
+      expect(busyChanges).toEqual([true, false]);
+    });
+
+    it('should strip Vitest onExit and Vite parentSigtermCallback listeners while keeping plugin listeners', async () => {
+      const vitestOnExit = { onExit() {} }.onExit;
+      const pluginOnExit = { onExit() {} }.onExit;
+      const parentSigtermCallback = () => {};
+      createVitest.mockImplementationOnce(async () => {
+        process.once('SIGINT', vitestOnExit);
+        process.once('SIGTERM', vitestOnExit);
+        process.once('exit', vitestOnExit);
+        process.once('SIGTERM', parentSigtermCallback);
+        process.on('SIGINT', pluginOnExit);
+        process.on('SIGTERM', pluginOnExit);
+        return vitest;
+      });
+
+      try {
+        await startWithIndex();
+
+        expect(process.listeners('SIGINT')).not.toContain(vitestOnExit);
+        expect(process.listeners('SIGTERM')).not.toContain(vitestOnExit);
+        expect(process.listeners('SIGTERM')).not.toContain(parentSigtermCallback);
+        expect(process.listeners('SIGINT')).toContain(pluginOnExit);
+        expect(process.listeners('SIGTERM')).toContain(pluginOnExit);
+      } finally {
+        process.off('exit', vitestOnExit);
+        process.off('SIGINT', pluginOnExit);
+        process.off('SIGTERM', pluginOnExit);
+      }
+    });
+  });
 });

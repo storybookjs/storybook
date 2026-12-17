@@ -44,6 +44,34 @@ export const optimizeViteDeps = [
   '@opentelemetry/api',
 ];
 
+const tryResolve = (id: string) => {
+  try {
+    return fileURLToPath(import.meta.resolve(id));
+  } catch {
+    return undefined;
+  }
+};
+
+const getRscJsxAliases = (): Record<string, string> => {
+  const originalJsxRuntime = tryResolve('react/jsx-runtime');
+  const originalJsxDevRuntime = tryResolve('react/jsx-dev-runtime');
+
+  return {
+    ...(originalJsxRuntime && {
+      'react/jsx-runtime': fileURLToPath(
+        import.meta.resolve('@storybook/nextjs-vite/rsc/jsx-runtime')
+      ),
+      'sb-original/react/jsx-runtime': originalJsxRuntime,
+    }),
+    ...(originalJsxDevRuntime && {
+      'react/jsx-dev-runtime': fileURLToPath(
+        import.meta.resolve('@storybook/nextjs-vite/rsc/jsx-dev-runtime')
+      ),
+      'sb-original/react/jsx-dev-runtime': originalJsxDevRuntime,
+    }),
+  };
+};
+
 export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, options) => {
   const reactConfig = await reactViteFinal(config, options);
 
@@ -54,8 +82,10 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
     await normalizePostCssConfig(searchPath);
   }
 
-  const { nextConfigPath, image = {} } =
-    await options.presets.apply<FrameworkOptions>('frameworkOptions');
+  const [{ nextConfigPath, image = {} }, features] = await Promise.all([
+    options.presets.apply<FrameworkOptions>('frameworkOptions'),
+    options.presets.apply<Record<string, any>>('features', {}, options),
+  ]);
 
   const nextDir = nextConfigPath ? dirname(nextConfigPath) : undefined;
 
@@ -67,12 +97,15 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
     dir: nextDir,
   };
 
+  const rscAliases = features?.experimentalRSC ? getRscJsxAliases() : {};
+
   return {
     ...reactConfig,
     resolve: {
       ...(reactConfig?.resolve ?? {}),
       alias: {
         ...(reactConfig?.resolve?.alias ?? {}),
+        ...rscAliases,
         'styled-jsx': dirname(fileURLToPath(import.meta.resolve('styled-jsx/package.json'))),
         'styled-jsx/style': fileURLToPath(import.meta.resolve('styled-jsx/style')),
         'styled-jsx/style.js': fileURLToPath(import.meta.resolve('styled-jsx/style')),

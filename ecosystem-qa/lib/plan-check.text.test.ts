@@ -160,7 +160,7 @@ describe('checkPlanText', () => {
       'Open `http://localhost:6007/iframe.html?id=a--b` and `ws://localhost:6006/storybook-server-channel`.',
     ],
     ['localhost in upper case', 'Open `HTTP://LOCALHOST:6006/index.json`.'],
-    ['a file URL without a host', 'Read `file:///tmp/x.log`.'],
+    ['a file URL without a host', 'Read `file:///dev/null`.'],
     [
       'file names and paths',
       'Read `README.md`, `ui.kit/src/Button.tsx`, `package.json:12`, `tsconfig.app.json`, `.env.dev`, and `node_modules/lodash.debounce/index.js`.',

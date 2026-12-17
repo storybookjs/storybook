@@ -1135,6 +1135,7 @@ export class CsfFile {
           if (isValidPreviewPath(configParent.source.value)) {
             this._metaIsFactory = true;
             this._metaFactoryCall = node;
+            this._metaStatement = ancestors.find((ancestor) => ancestor.type !== 'Program');
             const metaDeclarator = ancestors.findLast(
               (ancestor): ancestor is E.VariableDeclarator => ancestor.type === 'VariableDeclarator'
             );

@@ -54,6 +54,11 @@ export interface DocgenWorkerHost {
   subscribe: (handler: (msg: DocgenWorkerRequest) => void) => void;
 }
 
+const isIpcClosedError = (error: unknown): boolean => {
+  const code = (error as NodeJS.ErrnoException | null | undefined)?.code;
+  return code === 'EPIPE' || code === 'ERR_IPC_CHANNEL_CLOSED';
+};
+
 const defaultWorkerHost = (): DocgenWorkerHost => {
   const send = process.send?.bind(process);
   if (!send) {
@@ -63,7 +68,27 @@ const defaultWorkerHost = (): DocgenWorkerHost => {
   process.on('disconnect', () => process.exit(0));
   return {
     send: (msg) => {
-      send(msg);
+      if (!process.connected) {
+        return;
+      }
+      try {
+        // Passing a callback routes async IPC write failures (such as EPIPE when the parent
+        // exits mid-extract) here instead of emitting an unhandled 'error' event on `process`.
+        send(msg, undefined, undefined, (error) => {
+          if (!error) {
+            return;
+          }
+          if (isIpcClosedError(error)) {
+            process.exit(0);
+          }
+          throw error;
+        });
+      } catch (error) {
+        if (isIpcClosedError(error)) {
+          process.exit(0);
+        }
+        throw error;
+      }
     },
     subscribe: (handler) => {
       process.on('message', handler);

@@ -179,16 +179,32 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     ensureFresh: (fileNames) => this.ensureFresh(fileNames),
     resolve: (specifier, file) => {
       const program = this.getProgram();
-      return ts.resolveModuleName(
+      const sourceOfDeclaration = (fileName: string) =>
+        fileName.replace(/\.d\.svelte\.ts$/, '.svelte');
+      const resolved = ts.resolveModuleName(
         specifier.text,
         file.fileName,
         program.getCompilerOptions(),
         // `realpath`: a linked workspace package resolves outside `node_modules`.
-        { fileExists: svelteFileExists, readFile: ts.sys.readFile, realpath: ts.sys.realpath },
+        // TypeScript probes `package.json#exports` `.svelte` targets as `.d.svelte.ts`
+        // (`allowArbitraryExtensions`), so recognize their underlying `.svelte` file on disk.
+        {
+          fileExists: (fileName) =>
+            svelteFileExists(fileName) ||
+            (fileName.endsWith('.d.svelte.ts') && ts.sys.fileExists(sourceOfDeclaration(fileName))),
+          readFile: ts.sys.readFile,
+          realpath: ts.sys.realpath,
+        },
         undefined,
         undefined,
         program.getModeForUsageLocation(file, specifier)
       ).resolvedModule?.resolvedFileName;
+      if (resolved?.endsWith('.d.svelte.ts') && !ts.sys.fileExists(resolved)) {
+        // `createDocgenProgram` compiles `.svelte.tsx` / `.svelte.jsx` files, never synthetic
+        // `.d.svelte.ts` export stubs; refusing upfront avoids a wasted program rebuild on retry.
+        this.refreshHost.refused.add(resolved);
+      }
+      return resolved;
     },
     // The old program would keep the import that failed.
     retry: () => {

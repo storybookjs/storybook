@@ -38,54 +38,62 @@ const statDisk = (fileName: string): DiskStatInfo => {
 const mtimeMatches = (tracked: number, info: DiskStatInfo): boolean =>
   tracked === info.mtimeMs || tracked === info.mtimeDateMs;
 
-const isMissingLocalCodeImport = (
-  specifier: ts.StringLiteral,
-  file: ts.SourceFile,
-  checker: DocgenTypeChecker,
-  host: RefreshHost
-): boolean => {
-  const text = specifier.text;
-  if (isNonCodeAssetSpecifier(text)) {
-    return false;
-  }
-  if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {
-    return false;
-  }
-  const resolved = host.resolve(specifier, file);
-  if (resolved && (isInNodeModules(resolved) || host.refused.has(resolved))) {
-    return false;
-  }
-  return true;
-};
+interface UnresolvedImportAnalysis {
+  missing: boolean;
+  /** Local files resolved into the program without a module symbol (e.g. non-module scripts). */
+  inProgramTargets: string[];
+}
 
 const batchDiskStatsCache = new WeakMap<object, Map<string, DiskStatInfo>>();
 // Tracks projects where at least one file in the current batch was uncacheable (missing import or
 // mid-extraction mtime change). When absent, any node already recorded in `projectTrace.files`
 // during this batch has a completely recorded, clean subgraph and needs no re-walk.
 const batchUncacheableProjects = new WeakMap<object, WeakSet<object>>();
-const fileMissingImportCache = new WeakMap<RefreshedProgram, Map<string, boolean>>();
+const fileUnresolvedCache = new WeakMap<RefreshedProgram, Map<string, UnresolvedImportAnalysis>>();
 
-const fileHasMissingLocalCodeImport = (
+const analyzeUnresolvedImports = (
   program: RefreshedProgram,
   checker: DocgenTypeChecker,
   host: RefreshHost,
   file: ts.SourceFile,
   edges: FileImportEdges
-): boolean => {
-  let cache = fileMissingImportCache.get(program);
+): UnresolvedImportAnalysis => {
+  let cache = fileUnresolvedCache.get(program);
   if (!cache) {
     cache = new Map();
-    fileMissingImportCache.set(program, cache);
+    fileUnresolvedCache.set(program, cache);
   }
   const cached = cache.get(file.fileName);
   if (cached !== undefined) {
     return cached;
   }
-  const missing = edges.unresolved.some((specifier) =>
-    isMissingLocalCodeImport(specifier, file, checker, host)
-  );
-  cache.set(file.fileName, missing);
-  return missing;
+  const inProgram =
+    host.inProgram?.bind(host) ?? ((fileName: string) => !!program.getSourceFile(fileName));
+  let missing = false;
+  const inProgramTargets: string[] = [];
+  for (const specifier of edges.unresolved) {
+    const text = specifier.text;
+    if (isNonCodeAssetSpecifier(text)) {
+      continue;
+    }
+    if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {
+      continue;
+    }
+    const resolved = host.resolve(specifier, file);
+    if (resolved) {
+      if (isInNodeModules(resolved) || host.refused.has(resolved)) {
+        continue;
+      }
+      if (inProgram(resolved)) {
+        inProgramTargets.push(resolved);
+        continue;
+      }
+    }
+    missing = true;
+  }
+  const analysis: UnresolvedImportAnalysis = { missing, inProgramTargets };
+  cache.set(file.fileName, analysis);
+  return analysis;
 };
 
 /**
@@ -208,7 +216,8 @@ export const recordImportTrace = (
     if (isInNodeModules(diskPath)) {
       return;
     }
-    if (fileHasMissingLocalCodeImport(program, checker, host, file, edges)) {
+    const unresolved = analyzeUnresolvedImports(program, checker, host, file, edges);
+    if (unresolved.missing) {
       trace.input.uncacheable = true;
       uncacheableProjects.add(project);
     }
@@ -226,6 +235,27 @@ export const recordImportTrace = (
         const targetDisk = toDisk(target.fileName);
         if (!isInNodeModules(targetDisk)) {
           imports.add(targetDisk);
+        }
+      }
+      for (const scriptTarget of unresolved.inProgramTargets) {
+        const targetDisk = toDisk(scriptTarget);
+        if (!isInNodeModules(targetDisk)) {
+          imports.add(targetDisk);
+          if (!projectTrace.files.has(targetDisk)) {
+            const targetInfo = getStat(targetDisk);
+            if (host.getTrackedMtime) {
+              const tracked = host.getTrackedMtime(scriptTarget);
+              if (tracked !== undefined && !mtimeMatches(tracked, targetInfo)) {
+                trace.input.uncacheable = true;
+                uncacheableProjects.add(project);
+              }
+            }
+            projectTrace.files.set(targetDisk, {
+              mtimeMs: targetInfo.mtimeMs,
+              ...(targetInfo.size !== undefined ? { size: targetInfo.size } : {}),
+              imports: [],
+            });
+          }
         }
       }
       projectTrace.files.set(diskPath, {

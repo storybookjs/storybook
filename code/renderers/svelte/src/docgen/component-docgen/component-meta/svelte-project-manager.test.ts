@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 
 import { dirname, join } from 'pathe';
+import { runWithDocgenBatchTrace, traceDocgenInput } from 'storybook/internal/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Docgen } from '../svelte2tsx/generate-docgen.ts';
@@ -477,5 +478,46 @@ describe('SvelteComponentMetaManager program rooted on the stories', () => {
         'Wrapper'
       )
     ).toBe('string');
+  });
+
+  it('keeps package.json#exports .svelte imports cacheable while still marking missing local .svelte imports uncacheable', async () => {
+    const root = project({
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          allowArbitraryExtensions: true,
+        },
+        include: ['src/**/*'],
+      }),
+      'node_modules/@acme/kit/package.json': JSON.stringify({
+        name: '@acme/kit',
+        exports: {
+          './Icon.svelte': './static/Icon.svelte',
+        },
+      }),
+      'node_modules/@acme/kit/static/Icon.svelte': '<svg />\n',
+      'src/empty-side-effect.ts': '',
+      'src/Button.svelte': `<script lang="ts">\n  import './empty-side-effect';\n  import Icon from '@acme/kit/Icon.svelte';\n  let { label }: { label: string } = $props();\n  void Icon;\n</script>\n`,
+      'src/Broken.svelte': `<script lang="ts">\n  import Missing from './Missing.svelte';\n  let { label }: { label: string } = $props();\n  void Missing;\n</script>\n`,
+    });
+    const manager = new SvelteComponentMetaManager();
+    const buttonInput = { id: 'button' };
+    const brokenInput = { id: 'broken' };
+
+    const { trace } = await runWithDocgenBatchTrace(async () => {
+      await traceDocgenInput(buttonInput, async () =>
+        manager.generateDocgen(join(root, 'src/Button.svelte'), { server: true })
+      );
+      await traceDocgenInput(brokenInput, async () =>
+        manager.generateDocgen(join(root, 'src/Broken.svelte'), { server: true })
+      );
+    });
+
+    expect(trace.inputs.get(buttonInput)?.uncacheable).toBe(false);
+    const tracedFiles = [...trace.projects.values()].flatMap((p) => [...p.files.keys()]);
+    expect(tracedFiles.some((file) => file.endsWith('/src/empty-side-effect.ts'))).toBe(true);
+    expect(trace.inputs.get(brokenInput)?.uncacheable).toBe(true);
   });
 });

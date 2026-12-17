@@ -539,6 +539,59 @@ const InteractionsBench: FC = () => (
   </>
 );
 
+// A tab title is always shown, and its panel mounts once the tab is first opened.
+const LateTab: FC = () => {
+  const { storyId, refId } = useStorybookState();
+  const [isOpen, setOpen] = useState(false);
+
+  return (
+    <>
+      <div data-testid="interactions-title-late">
+        <InteractionsTitle />
+      </div>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open Interactions
+      </button>
+      {isOpen && (
+        <div data-testid="interactions-late">
+          <InteractionsPanel storyId={storyId} refId={refId} storyUrl="" />
+        </div>
+      )}
+    </>
+  );
+};
+
+const LateInteractions: FC = () => (
+  <section data-testid="instance-late">
+    <PreviewInstanceScope>
+      <Story id={PLAY_STORY_ID} height={60} />
+      <Probe name="late" globalKey="theme" parameterKey="layout" />
+      <LateTab />
+    </PreviewInstanceScope>
+  </section>
+);
+
+const playLateInteractions = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const canvas = within(canvasElement);
+  await waitFor(
+    () => {
+      expect(readMockPreview(getFrame(canvasElement, 'late')).playEnded).toBeDefined();
+      expect(readProbe(canvasElement, 'late').rendered).toBe(1);
+    },
+    { timeout: 20_000 }
+  );
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Open Interactions' }));
+
+  const panel = canvas.getByTestId('interactions-late');
+  await waitFor(() => {
+    expect(within(panel).queryAllByTestId('icon-done')).toHaveLength(PLAY_STEPS);
+    expect(within(panel).queryAllByTestId('icon-waiting')).toHaveLength(0);
+    expect(within(panel).getByRole('img', { name: /Story status/ })).toHaveTextContent('Pass');
+  });
+  await expect(canvas.getByTestId('interactions-title-late')).toHaveTextContent(String(PLAY_STEPS));
+};
+
 // The stand-in preview has no input to type in, and steps back without loading its document again.
 const playInteractions =
   ({ isReal }: { isReal: boolean }) =>
@@ -1172,6 +1225,18 @@ export const InteractionsOfTwoFrames = meta.story({
     }));
   },
   play: playInteractions({ isReal: false }),
+});
+
+/** An Interactions panel that mounts after its frame played lists the whole play. */
+export const InteractionsOpenedAfterThePlay = meta.story({
+  render: () => <LateInteractions />,
+  beforeEach: () => {
+    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
+      managerHref: '',
+      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
+    }));
+  },
+  play: playLateInteractions,
 });
 
 const onTestChannel = fn().mockName('test channel of the page');

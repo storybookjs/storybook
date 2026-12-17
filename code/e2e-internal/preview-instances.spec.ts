@@ -119,7 +119,9 @@ async function openDemo(page: Page) {
     await expect(frameOf(page, name).getByTestId('value')).toHaveValue('final value', {
       timeout: FRAMES_TIMEOUT,
     });
-    await expect(doneSteps(panelsOf(page, name))).toHaveCount(3, { timeout: FRAMES_TIMEOUT });
+    await expect(tabOf(page, name, 'Interactions')).toContainText('3', {
+      timeout: FRAMES_TIMEOUT,
+    });
   }
   // The steps show done before the render ends, and the canvas takes only a frame whose render ended.
   for (const name of ['A', 'B', 'C'] as const) {
@@ -232,6 +234,24 @@ test.describe('preview instances', () => {
     await expect(valueOf('A')).toHaveValue('final value');
     await expect(doneSteps(b)).toHaveCount(3);
     expect(await readMark(iframeOf(page, 'B'))).toBe('B');
+    expect(await pageEvents(page)).toStrictEqual([]);
+  });
+
+  test('the Interactions panel of a frame opened after its play lists the whole play', async ({
+    page,
+  }) => {
+    await openDemo(page);
+    const a = panelsOf(page, 'A');
+    await expect(doneSteps(a)).toHaveCount(0);
+
+    await tabOf(page, 'A', 'Interactions').click();
+
+    await expect(doneSteps(a)).toHaveCount(3);
+    await expect(a.getByRole('img', { name: /Story status/ })).toHaveText('Pass');
+    await expect(a.getByRole('button', { name: 'Go to start' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(await pageEvents(page)).toStrictEqual([]);
   });
 

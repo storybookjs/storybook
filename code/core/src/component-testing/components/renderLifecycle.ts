@@ -3,20 +3,31 @@ import {
   FORCE_REMOUNT,
   PLAY_FUNCTION_THREW_EXCEPTION,
   STORY_RENDER_PHASE_CHANGED,
+  STORY_THREW_EXCEPTION,
   UNHANDLED_ERRORS_WHILE_PLAYING,
 } from 'storybook/internal/core-events';
 import { parsePath } from 'storybook/internal/router';
 
 import { type API, addons } from 'storybook/manager-api';
 
-import { type Call, CallStates, type LogItem, type RenderPhase } from '../../instrumenter/types.ts';
+import { EVENTS } from '../../instrumenter/EVENTS.ts';
+import {
+  type Call,
+  CallStates,
+  type LogItem,
+  type RenderPhase,
+  type SyncPayload,
+} from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
 import type { PlayStatus } from './StatusBadge.tsx';
 import {
+  INITIAL_CONTROL_STATES,
   INITIAL_PANEL_STATE,
   type PanelState,
   type PanelStore,
   createPanelStore,
+  getPanelState,
+  pruneToggles,
 } from './panelStore.ts';
 
 const playStatusMap: Record<
@@ -137,12 +148,20 @@ type SessionApi = Pick<API, 'on'> & {
   getChannel?: () => FrameChannel | undefined;
 };
 
+// What a mounted panel adds to the list of calls: the ones it collapsed.
+export type InteractionsView = Pick<
+  Parameters<typeof getPanelState>[1],
+  'collapsed' | 'setCollapsed' | 'toggles'
+>;
+
+const NO_VIEW: InteractionsView = { collapsed: new Set(), setCollapsed: () => {} };
+
 export interface InteractionsSession {
   store: PanelStore<PanelState>;
-  getLog: () => LogItem[];
-  setLog: (items: LogItem[]) => void;
   getCalls: () => Map<Call['id'], Omit<Call, 'status'>>;
   recordCall: (call: Call) => void;
+  // Lists the calls as the panel shows them until the returned function is called.
+  setView: (view: InteractionsView) => () => void;
   // Keeps the session current with the story `api` shows, also while no panel is mounted.
   listen: (api: SessionApi) => void;
 }
@@ -155,6 +174,11 @@ export const createInteractionsSession = (): InteractionsSession => {
   const calls = new Map<Call['id'], Omit<Call, 'status'>>([
     [INTERNAL_RENDER_CALL_ID, getInternalRenderCall('')],
   ]);
+  let view = NO_VIEW;
+  const list = (state: PanelState) => getPanelState(state, { log, calls, ...view });
+  const recordCall = ({ status, ...call }: Call) => {
+    calls.set(call.id, call);
+  };
 
   const listen = (api: SessionApi) => {
     // The router reads the selected ref from the path, as it does for the manager state.
@@ -198,7 +222,7 @@ export const createInteractionsSession = (): InteractionsSession => {
             });
             calls.set(INTERNAL_RENDER_CALL_ID, getInternalRenderCall(event.storyId));
           }
-          store.setState((state) => getRenderPhaseState(state, event.newPhase, isRerender));
+          store.setState((state) => list(getRenderPhaseState(state, event.newPhase, isRerender)));
         }
       }
     );
@@ -218,6 +242,39 @@ export const createInteractionsSession = (): InteractionsSession => {
         }
       }
     );
+    api.on(EVENTS.CALL, recordCall);
+    api.on(EVENTS.SYNC, (payload: SyncPayload) => {
+      if (payload.storyId && payload.storyId !== api.getUrlState().storyId) {
+        return;
+      }
+      log = [getInternalRenderLogItem(CallStates.DONE), ...payload.logItems];
+      if (view.toggles) {
+        pruneToggles(view.toggles, log);
+      }
+      store.setState((state) =>
+        list({
+          ...state,
+          controlStates: payload.controlStates,
+          pausedAt: payload.pausedAt,
+          revision: state.revision + 1,
+        })
+      );
+    });
+    api.on(STORY_THREW_EXCEPTION, (e: { name: string; message: string; stack: string }) => {
+      log = [getInternalRenderLogItem(CallStates.ERROR)];
+      const { storyId = '' } = api.getUrlState();
+      recordCall(getInternalRenderCall(storyId, { ...e, callId: INTERNAL_RENDER_CALL_ID }));
+      store.setState((state) =>
+        list({
+          ...state,
+          hasException: true,
+          caughtException: undefined,
+          unhandledErrors: undefined,
+          controlStates: INITIAL_CONTROL_STATES,
+          pausedAt: undefined,
+        })
+      );
+    });
     api.on(FORCE_REMOUNT, ({ storyId }: { storyId: string }) => {
       // A remount keeps the last play's errors until it plays, which a failed render skips.
       if (storyId === api.getUrlState().storyId) {
@@ -233,13 +290,16 @@ export const createInteractionsSession = (): InteractionsSession => {
 
   return {
     store,
-    getLog: () => log,
-    setLog: (items) => {
-      log = items;
-    },
     getCalls: () => calls,
-    recordCall: ({ status, ...call }) => {
-      calls.set(call.id, call);
+    recordCall,
+    setView: (next) => {
+      view = next;
+      store.setState(list);
+      return () => {
+        if (view === next) {
+          view = NO_VIEW;
+        }
+      };
     },
     listen,
   };

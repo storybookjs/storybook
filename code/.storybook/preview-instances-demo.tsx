@@ -756,14 +756,22 @@ const PanelBox = styled.div(({ theme }) => ({
 
 const PanelBody = styled.div({ position: 'relative', height: '100%', overflow: 'auto' });
 
-/** The panels the manager registered, rendered once more for the frame of the enclosing scope. */
+/**
+ * The panels the manager registered, rendered once more for the frame of the enclosing scope. A
+ * panel mounts when its tab is first opened, so it shows what its frame did before.
+ */
 const FramePanels: FC<{ name: string }> = ({ name }) => {
   const registered = addons.getElements(types.PANEL);
   const panels = FRAME_PANEL_IDS.map((id) => registered[id]).filter(Boolean);
+  const [opened, setOpened] = useState(() => new Set([FRAME_PANEL_IDS[0]]));
 
   return (
     <PanelBox data-testid={`frame-panels-${name}`}>
-      <StatelessTabsView id={`frame-panels-${name}`} defaultSelected={FRAME_PANEL_IDS[0]}>
+      <StatelessTabsView
+        id={`frame-panels-${name}`}
+        defaultSelected={FRAME_PANEL_IDS[0]}
+        onSelectionChange={(id) => setOpened((ids) => (ids.has(id) ? ids : new Set(ids).add(id)))}
+      >
         <StatelessTabList aria-label={`Panels of frame ${name}`}>
           {panels.map(({ id, title: Title }) => (
             <StatelessTab key={id} name={id as string}>
@@ -773,9 +781,7 @@ const FramePanels: FC<{ name: string }> = ({ name }) => {
         </StatelessTabList>
         {panels.map(({ id, render: Render }) => (
           <StatelessTabPanel key={id} name={id as string} hasScrollbar={false}>
-            <PanelBody>
-              <Render active />
-            </PanelBody>
+            <PanelBody>{opened.has(id as string) && <Render active />}</PanelBody>
           </StatelessTabPanel>
         ))}
       </StatelessTabsView>

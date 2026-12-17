@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Call, CallStates, type LogItem } from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
-import { getInteractions, getPanelState, pruneToggles } from './Panel.tsx';
-import type { PanelState } from './panelStore.ts';
+import { type PanelState, getInteractions, getPanelState, pruneToggles } from './panelStore.ts';
 
 describe('Panel', () => {
   const log: LogItem[] = [

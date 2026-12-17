@@ -472,8 +472,16 @@ export interface Addon_Config {
   };
   sidebar?: API_SidebarOptions;
   ui?: Partial<API_UI>;
+  /**
+   * Replaces the default key bindings of shortcuts, by action name. An addon shortcut is named
+   * `${addonId}-${actionName}`. `false` leaves the action without a binding. A binding that a user
+   * sets on the shortcuts page still takes precedence for that user.
+   */
+  shortcuts?: Addon_ShortcutsConfig;
   [key: string]: any;
 }
+
+export type Addon_ShortcutsConfig = Record<string, string[] | false>;
 
 export enum Addon_TypesEnum {
   /** This adds panels to the addons side panel. */

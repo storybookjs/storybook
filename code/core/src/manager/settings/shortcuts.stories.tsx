@@ -3,6 +3,7 @@ import React from 'react';
 import type { Decorator } from '@storybook/react-vite';
 
 import { actions as makeActions } from 'storybook/actions';
+import { expect, within } from 'storybook/test';
 
 import { defaultShortcuts } from './defaultShortcuts.tsx';
 import { ShortcutsScreen } from './shortcuts.tsx';
@@ -34,3 +35,12 @@ export default {
 
 export const Defaults = () => <ShortcutsScreen shortcutKeys={defaultShortcuts} {...actions} />;
 Defaults.storyName = 'default shortcuts';
+
+export const WithoutBinding = {
+  render: () => (
+    <ShortcutsScreen shortcutKeys={{ ...defaultShortcuts, focusNav: [] }} {...actions} />
+  ),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(await within(canvasElement).findByPlaceholderText('None')).toHaveValue('');
+  },
+};

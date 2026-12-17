@@ -10,15 +10,16 @@ To control the layout of Storybook’s UI you can use `addons.setConfig` in your
 
 The following table details how to use the API values:
 
-| Name                     | Type   | Description                                        | Example Value                                                                                 |
-| ------------------------ | ------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| **layout**               | Object | Layout options, see below                          | `{ navSize: 300 }`                                                                            |
-| **ui**                   | Object | UI options, see below                              | `{ enableShortcuts: true }`                                                                   |
-| **theme**                | Object | Storybook Theme, see next section                  | `undefined`                                                                                   |
-| **selectedPanel**        | String | Id to select an addon panel                        | `'storybook/actions/panel'`                                                                   |
-| **layoutCustomisations** | Object | Layout customisation options, see below            | `{ showSidebar: ({ viewMode }, defaultValue) => viewMode === 'docs' ? false : defaultValue }` |
-| **sidebar**              | Object | Sidebar options, see below                         | `{ showRoots: false }`                                                                        |
-| **toolbar**              | Object | Modify the tools in the toolbar using the addon id | `{ fullscreen: { hidden: false } } `                                                          |
+| Name                     | Type   | Description                                           | Example Value                                                                                 |
+| ------------------------ | ------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **layout**               | Object | Layout options, see below                             | `{ navSize: 300 }`                                                                            |
+| **ui**                   | Object | UI options, see below                                 | `{ enableShortcuts: true }`                                                                   |
+| **theme**                | Object | Storybook Theme, see next section                     | `undefined`                                                                                   |
+| **selectedPanel**        | String | Id to select an addon panel                           | `'storybook/actions/panel'`                                                                   |
+| **layoutCustomisations** | Object | Layout customisation options, see below               | `{ showSidebar: ({ viewMode }, defaultValue) => viewMode === 'docs' ? false : defaultValue }` |
+| **sidebar**              | Object | Sidebar options, see below                            | `{ showRoots: false }`                                                                        |
+| **toolbar**              | Object | Modify the tools in the toolbar using the addon id    | `{ fullscreen: { hidden: false } } `                                                          |
+| **shortcuts**            | Object | Default key bindings of keyboard shortcuts, see below | `{ togglePanel: ['alt', 'P'], focusNav: false }`                                              |
 
 The following options are configurable under the `layout` namespace:
 
@@ -150,6 +151,16 @@ By default, Storybook displays a toolbar at the top of the UI, allowing you to a
 | **layout.showToolbar**   | Boolean | The setting for whether the end user wants to see the toolbar     | `true` or `false`                                     |
 
 <CodeSnippets path="storybook-manager-toolbar-hide-on-docs.md" />
+
+### Configure keyboard shortcuts
+
+Each user can rebind Storybook's keyboard shortcuts on the **Keyboard shortcuts** page, and their browser saves those choices. To change the default bindings for everyone who uses your Storybook, set `shortcuts` in `addons.setConfig`, keyed by action name. Set an action to `false` to leave it without a binding. A binding that a user sets on the **Keyboard shortcuts** page still takes precedence for that user, and **Restore defaults** returns to the bindings you configured.
+
+<CodeSnippets path="storybook-manager-shortcuts.md" />
+
+The built-in action names are `fullScreen`, `togglePanel`, `panelPosition`, `toggleNav`, `toolbar`, `search`, `focusNav`, `focusIframe`, `focusPanel`, `prevComponent`, `nextComponent`, `prevStory`, `nextStory`, `shortcutsPage`, `aboutPage`, `collapseAll`, `expandAll`, `remount`, `openInEditor`, `openInIsolation`, `copyStoryLink`, and `contextMenu`. A shortcut that an addon registers with `api.setAddonShortcut` is named `${addonId}-${actionName}`.
+
+To turn off every shortcut instead, set `ui.enableShortcuts` to `false`.
 
 ## Change detection
 

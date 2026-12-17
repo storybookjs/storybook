@@ -509,7 +509,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
     }
 
     // The context-menu shortcut may be absent, e.g. when shortcuts are disabled.
-    if (renderContextMenu && shortcutKeys?.contextMenu) {
+    if (renderContextMenu && shortcutKeys?.contextMenu?.length) {
       const shortcut = shortcutToHumanString(shortcutKeys.contextMenu);
       label += `. Press ${shortcut} for more actions`;
     }

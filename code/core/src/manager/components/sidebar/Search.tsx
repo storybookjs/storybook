@@ -489,7 +489,7 @@ export const Search = React.memo<SearchProps>(function Search({
                   <SearchIcon />
                 </IconWrapper>
                 <Input {...inputProps} isMobile={isMobile} />
-                {!isMobile && enableShortcuts && !isOpen && (
+                {!isMobile && enableShortcuts && !isOpen && searchShortcut && (
                   <FocusKey>
                     {searchShortcut === '⌘ K' ? (
                       <>

@@ -340,7 +340,7 @@ class ShortcutsScreen extends Component<ShortcutsScreenProps, ShortcutsScreenSta
               // @ts-expect-error (Converted from ts-ignore)
               onKeyDown={this.onKeyDown}
               value={shortcut ? shortcutToHumanString(shortcut) : ''}
-              placeholder="Type keys"
+              placeholder={shortcut?.length === 0 ? 'None' : 'Type keys'}
               readOnly
             />
           )}

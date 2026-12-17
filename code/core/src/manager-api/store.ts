@@ -89,6 +89,9 @@ export default class Store {
     this.upstreamGetState = getState;
   }
 
+  // The full shortcut map that Storybook 11 and earlier persisted. Remove in Storybook 13.
+  legacyShortcuts?: Record<string, string[]>;
+
   registerPersistenceHandler(key: string, handler: PersistenceHandler) {
     this.persistenceHandlers.set(key, handler);
   }
@@ -98,8 +101,18 @@ export default class Store {
   getInitialState(base: State) {
     // TODO: Remove in SB 12
     const persisted = get(store.local);
-    const { includedTagFilters: _included, excludedTagFilters: _excluded, ...local } = persisted;
-    if ('includedTagFilters' in persisted || 'excludedTagFilters' in persisted) {
+    const {
+      includedTagFilters: _included,
+      excludedTagFilters: _excluded,
+      shortcuts: legacyShortcuts,
+      ...local
+    } = persisted;
+    this.legacyShortcuts = legacyShortcuts;
+    if (
+      'includedTagFilters' in persisted ||
+      'excludedTagFilters' in persisted ||
+      'shortcuts' in persisted
+    ) {
       set(store.local, local);
     }
     const session = get(store.session);

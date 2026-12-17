@@ -188,7 +188,7 @@ describe('shortcuts api', () => {
 
   it('sets defaults, augmenting anything that was persisted', () => {
     const store = createMockStore();
-    store.setState({ shortcuts: { fullScreen: ['Z'] } });
+    store.setState({ shortcutOverrides: { fullScreen: ['Z'] } });
 
     const { api, state } = initShortcuts({ store });
     store.setState(state);
@@ -199,7 +199,7 @@ describe('shortcuts api', () => {
 
   it('sets defaults, ignoring anything persisted that is out of date', () => {
     const store = createMockStore();
-    store.setState({ shortcuts: { randomKey: ['Z'] } });
+    store.legacyShortcuts = { randomKey: ['Z'] };
 
     const { api, state } = initShortcuts({ store });
     store.setState(state);
@@ -707,5 +707,200 @@ describe('keydown listeners registered by init', () => {
     document.body.dispatchEvent(event);
 
     expect(fullAPI.toggleFullscreen).not.toHaveBeenCalled();
+  });
+});
+
+describe('shortcuts configured in addons.setConfig', () => {
+  const setup = (shortcuts, persisted = {}) => {
+    const store = createMockStore();
+    store.setState(persisted);
+    const fullAPI = { getNavAvailability: () => 'shown', toggleToolbar: vi.fn() };
+    const provider = { getConfig: () => ({ shortcuts }) };
+    const { api, state } = initShortcuts({ store, provider, fullAPI });
+    store.setState({ ...state, ui: { enableShortcuts: true } });
+    store.setState.mockClear();
+    return { api, store };
+  };
+
+  it('replaces the default binding', () => {
+    const { api } = setup({ toolbar: ['alt', 'P'] });
+
+    expect(api.getShortcutKeys().toolbar).toEqual(['alt', 'P']);
+    expect(api.getDefaultShortcuts().toolbar).toEqual(['alt', 'P']);
+    expect(api.handleKeydownEvent({ key: 'P', code: 'KeyP', altKey: true })).toBe('toolbar');
+    expect(api.handleKeydownEvent({ key: 'T', code: 'KeyT', altKey: true })).toBeUndefined();
+  });
+
+  it('leaves an action set to false without a binding', () => {
+    const { api } = setup({ focusNav: false });
+
+    expect(api.getShortcutKeys().focusNav).toEqual([]);
+    expect(api.handleKeydownEvent({ key: '1', code: 'Digit1' })).toBeUndefined();
+  });
+
+  it('keeps a binding the user set over the configured one', () => {
+    const { api } = setup(
+      { togglePanel: ['alt', 'P'] },
+      { shortcutOverrides: { togglePanel: ['B'] } }
+    );
+
+    expect(api.getShortcutKeys().togglePanel).toEqual(['B']);
+  });
+
+  it('restores the configured binding, not the built-in one', async () => {
+    const { api } = setup({ togglePanel: ['alt', 'P'], fullScreen: false });
+    await api.setShortcut('togglePanel', ['B']);
+    await api.setShortcut('fullScreen', ['X']);
+
+    await api.restoreDefaultShortcut('togglePanel');
+    expect(api.getShortcutKeys().togglePanel).toEqual(['alt', 'P']);
+
+    await api.restoreAllDefaultShortcuts();
+    expect(api.getShortcutKeys().fullScreen).toEqual([]);
+  });
+
+  it('applies to an addon shortcut once the addon registers', async () => {
+    const { api } = setup({ 'my-addon-configured': ['alt', 'Q'] });
+
+    await api.setAddonShortcut('my-addon', {
+      label: 'Configured',
+      defaultShortcut: ['O'],
+      actionName: 'configured',
+      action: vi.fn(),
+    });
+
+    expect(api.getShortcutKeys()['my-addon-configured']).toEqual(['alt', 'Q']);
+    expect(api.getAddonsShortcutDefaults()['my-addon-configured']).toEqual(['alt', 'Q']);
+  });
+
+  it('warns about and ignores names that are not shortcut actions or addon shortcut ids', () => {
+    const { api } = setup({ notAnAction: ['X'], goToNextLandmark: ['X'] });
+
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(expect.stringContaining('"notAnAction"'));
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      expect.stringContaining('"goToNextLandmark"')
+    );
+    expect(api.getShortcutKeys().goToNextLandmark).toEqual(['F6']);
+    expect(api.getShortcutKeys().notAnAction).toBeUndefined();
+  });
+});
+
+describe('shortcut persistence', () => {
+  const setup = ({ legacyShortcuts, persisted = {}, config } = {}) => {
+    const store = createMockStore();
+    store.setState(persisted);
+    store.legacyShortcuts = legacyShortcuts;
+    const fullAPI = { getNavAvailability: () => 'shown' };
+    const provider = { getConfig: () => ({ shortcuts: config }) };
+    const { api, state } = initShortcuts({ store, provider, fullAPI });
+    store.setState({ ...state, ui: { enableShortcuts: true } });
+    return { api, store };
+  };
+  const persistedPatches = (store) =>
+    store.setState.mock.calls
+      .filter(([, options]) => options?.persistence === 'permanent')
+      .map(([patch]) => patch);
+
+  it('persists only the bindings that differ from the default', async () => {
+    const { api, store } = setup({ config: { togglePanel: ['alt', 'P'] } });
+
+    await api.setShortcut('fullScreen', ['X']);
+    await api.setShortcut('togglePanel', ['alt', 'P']);
+
+    expect(persistedPatches(store)).toEqual([
+      { shortcutOverrides: { fullScreen: ['X'] } },
+      { shortcutOverrides: { fullScreen: ['X'] } },
+    ]);
+  });
+
+  it('forgets a binding once the user sets it back to the default', async () => {
+    const { api, store } = setup();
+    await api.setShortcut('fullScreen', ['X']);
+
+    await api.setShortcut('fullScreen', ['alt', 'F']);
+
+    expect(store.getState().shortcutOverrides).toEqual({});
+  });
+
+  it('does not persist anything when an addon registers', async () => {
+    const { api, store } = setup();
+    store.setState.mockClear();
+
+    await api.setAddonShortcut('my-addon', {
+      label: 'Do it',
+      defaultShortcut: ['O'],
+      actionName: 'doIt',
+      action: vi.fn(),
+    });
+
+    expect(persistedPatches(store)).toEqual([]);
+  });
+
+  it('keeps the overrides of addons that have not registered yet', async () => {
+    const { api, store } = setup({
+      persisted: { shortcutOverrides: { 'later-addon-doIt': ['Q'] } },
+    });
+
+    await api.setShortcut('fullScreen', ['X']);
+
+    expect(store.getState().shortcutOverrides).toEqual({
+      'later-addon-doIt': ['Q'],
+      fullScreen: ['X'],
+    });
+  });
+
+  describe('migrating the full map persisted by Storybook 11 and earlier', () => {
+    it('drops bindings equal to the current or a pre-8.0 default, so configured defaults apply', () => {
+      const { api, store } = setup({
+        legacyShortcuts: { fullScreen: ['F'], toggleNav: ['alt', 'S'], togglePanel: ['B'] },
+        config: { fullScreen: ['alt', 'shift', 'F'], toggleNav: false },
+      });
+
+      expect(api.getShortcutKeys().fullScreen).toEqual(['alt', 'shift', 'F']);
+      expect(api.getShortcutKeys().toggleNav).toEqual([]);
+      expect(api.getShortcutKeys().togglePanel).toEqual(['B']);
+      expect(persistedPatches(store)).toEqual([
+        { shortcutOverrides: { togglePanel: ['B'] }, legacyAddonShortcuts: {} },
+      ]);
+    });
+
+    it('drops bindings of actions that no longer exist', () => {
+      const { store } = setup({ legacyShortcuts: { escape: ['escape'] } });
+
+      expect(store.getState().shortcutOverrides).toEqual({});
+      expect(store.getState().legacyAddonShortcuts).toEqual({});
+    });
+
+    it('keeps an addon binding the user customised once the addon registers', async () => {
+      const { api, store } = setup({ legacyShortcuts: { 'my-addon-doIt': ['Q'] } });
+
+      await api.setAddonShortcut('my-addon', {
+        label: 'Do it',
+        defaultShortcut: ['O'],
+        actionName: 'doIt',
+        action: vi.fn(),
+      });
+
+      expect(api.getShortcutKeys()['my-addon-doIt']).toEqual(['Q']);
+      expect(store.getState().shortcutOverrides).toEqual({ 'my-addon-doIt': ['Q'] });
+      expect(store.getState().legacyAddonShortcuts).toEqual({});
+    });
+
+    it('drops an addon binding equal to its default, so a configured binding applies', async () => {
+      const { api, store } = setup({
+        legacyShortcuts: { 'my-addon-doIt': ['O'] },
+        config: { 'my-addon-doIt': ['alt', 'O'] },
+      });
+
+      await api.setAddonShortcut('my-addon', {
+        label: 'Do it',
+        defaultShortcut: ['O'],
+        actionName: 'doIt',
+        action: vi.fn(),
+      });
+
+      expect(api.getShortcutKeys()['my-addon-doIt']).toEqual(['alt', 'O']);
+      expect(store.getState().shortcutOverrides).toEqual({});
+    });
   });
 });

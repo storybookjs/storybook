@@ -82,7 +82,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const { ariaDescriptionAttrs, AriaDescription } = useAriaDescription(ariaDescription);
 
     const shortcutAttribute = useMemo(() => {
-      return shortcut ? shortcutToAriaKeyshortcuts(shortcut) : undefined;
+      return shortcut?.length ? shortcutToAriaKeyshortcuts(shortcut) : undefined;
     }, [shortcut]);
 
     const [isAnimating, setIsAnimating] = useState(false);

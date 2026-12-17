@@ -27,10 +27,11 @@ const Key = styled.kbd(({ theme }) => ({
   },
 }));
 
-export const Shortcut = ({ keys }: { keys?: string[] }) => (
-  <Wrapper>
-    {(keys ?? []).map((key) => (
-      <Key key={key}>{shortcutToHumanString([key])}</Key>
-    ))}
-  </Wrapper>
-);
+export const Shortcut = ({ keys }: { keys?: string[] }) =>
+  keys?.length ? (
+    <Wrapper>
+      {keys.map((key) => (
+        <Key key={key}>{shortcutToHumanString([key])}</Key>
+      ))}
+    </Wrapper>
+  ) : null;

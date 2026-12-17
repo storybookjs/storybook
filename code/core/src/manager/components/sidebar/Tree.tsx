@@ -87,13 +87,19 @@ const TreeWrapper = styled.div({
   },
 });
 
+// Keeps the note off screen while its row is scrolled past the visible band. Chrome warns whenever
+// it parses the plural name, even in a fallback declaration, so only try it without the singular.
+const anchorVisibleValue =
+  typeof CSS !== 'undefined'
+    ? ['anchor-visible', 'anchors-visible'].find((value) =>
+        CSS.supports?.(`position-visibility: ${value}`)
+      )
+    : undefined;
+
 // Without CSS anchor positioning the note cannot follow the focused row, so it only renders
-// where that works. `anchors-visible` keeps it off screen while the row is scrolled past the
-// visible band; the render gate on keyboard focus hides it the rest of the time.
+// where that works. The render gate on keyboard focus hides it the rest of the time.
 const supportsAnchorPositioning =
-  typeof CSS !== 'undefined' &&
-  !!CSS.supports?.('anchor-name: --sb-probe') &&
-  !!CSS.supports?.('position-visibility: anchors-visible');
+  !!anchorVisibleValue && !!CSS.supports?.('anchor-name: --sb-probe');
 
 const FocusTooltipNote = styled(TooltipNote)({
   marginBlockStart: 8,
@@ -102,7 +108,7 @@ const FocusTooltipNote = styled(TooltipNote)({
   zIndex: 2,
   positionAnchor: '--focused-treenode',
   positionArea: 'span-x-start y-end',
-  positionVisibility: 'anchors-visible',
+  positionVisibility: anchorVisibleValue,
 });
 
 interface TreeProps {

@@ -107,3 +107,9 @@ Line three.`;
     });
   });
 });
+
+it('keeps literal Markdown expressions and import examples in summaries', () => {
+  expect(extractDocsSummary("Use {tokens}.\n\nimport './styles.css';", 'md')).toBe(
+    "Use {tokens}. import './styles.css';"
+  );
+});

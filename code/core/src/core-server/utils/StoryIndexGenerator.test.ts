@@ -69,6 +69,40 @@ describe('StoryIndexGenerator', () => {
     loadCsfMock.mockClear();
     StoryIndexGenerator.clearFindMatchingFilesCache();
   });
+  it('indexes opted-in .stories.md files as standalone docs', async () => {
+    const directory = './markdown';
+    const defaultSpecifier = normalizeStoriesEntry({ directory }, options);
+    const defaultGenerator = new StoryIndexGenerator([defaultSpecifier], options);
+    await defaultGenerator.initialize();
+    expect((await defaultGenerator.getIndex()).entries).toEqual({});
+
+    const specifier = normalizeStoriesEntry(
+      { directory, files: '*.md', titlePrefix: 'Guidelines' },
+      options
+    );
+    const generator = new StoryIndexGenerator([specifier], {
+      ...options,
+      features: { experimentalSearchDocsHeadings: true },
+    });
+    await generator.initialize();
+    expect((await generator.getIndex()).entries).toEqual({
+      'guidelines-button--docs': {
+        id: 'guidelines-button--docs',
+        title: 'Guidelines/Button',
+        name: 'docs',
+        importPath: './markdown/Button.stories.md',
+        storiesImports: [],
+        type: 'docs',
+        tags: [Tag.DEV, Tag.TEST, Tag.MANIFEST, Tag.UNATTACHED_MDX],
+        anchors: [
+          { id: 'design-guidelines', title: 'Design guidelines' },
+          { id: 'usage', title: 'Usage' },
+          { id: 'usage-1', title: 'Usage' },
+        ],
+      },
+    });
+  });
+
   it.each([
     'export default { tags: ["autodocs"] };',
     'const tags = ["autodocs"]; export default { tags };',

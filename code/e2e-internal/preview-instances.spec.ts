@@ -430,7 +430,14 @@ test.describe('preview instances', () => {
     await page.goto(`${storybookUrl}/?path=/review/`);
 
     const cells = page.getByTestId('review-collection-grid-cell');
-    await expect(cells).toHaveCount(storyIds.length, { timeout: PREVIEW_STORY_TIMEOUT });
+    // A server that has a review already holds the new one back until the reviewer takes it.
+    const update = page.getByRole('status').getByRole('button', { name: 'Update' });
+    await expect(async () => {
+      if (await update.isVisible()) {
+        await update.click();
+      }
+      await expect(cells).toHaveCount(storyIds.length);
+    }).toPass({ timeout: PREVIEW_STORY_TIMEOUT });
     await expect(cells.locator('iframe')).toHaveCount(storyIds.length, { timeout: FRAMES_TIMEOUT });
     await expect(page.getByTestId('review-preview-loading')).toHaveCount(0, {
       timeout: FRAMES_TIMEOUT,

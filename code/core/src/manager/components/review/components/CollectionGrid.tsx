@@ -283,15 +283,11 @@ export interface CollectionGridProps {
   summaryHidden?: boolean;
 }
 
-/**
- * How many thumbnail frames one review surface keeps: more than a screen of cells and its margins
- * hold, so the limit shows only as a thumbnail far off screen that waits for its turn.
- */
-export const REVIEW_MAX_FRAMES = 48;
-/** How many thumbnails that left stay loaded for when they come back: three rows of four. */
-export const REVIEW_MAX_PARKED = 12;
+const REVIEW_MAX_FRAMES = 48;
+// A parked thumbnail still loads its document again on every hot update.
+const REVIEW_MAX_PARKED = 4;
 
-/** Holds the frames of the thumbnails inside it. Grids inside one surface share its frames. */
+// Holds the frames of the thumbnails inside it. Grids inside one surface share its frames.
 export const ReviewFrameSurface: FC<{ children: ReactNode }> = ({ children }) => (
   <PreviewFrameSurface mode="static" maxFrames={REVIEW_MAX_FRAMES} maxParked={REVIEW_MAX_PARKED}>
     {children}

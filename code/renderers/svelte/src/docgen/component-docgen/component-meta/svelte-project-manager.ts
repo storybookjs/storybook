@@ -197,6 +197,11 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     },
     refused: new Set(),
     toDiskPath: diskFileName,
+    getTrackedMtime: (trackedFile) => this.cache.filenameToModifiedTime[trackedFile]?.getTime(),
+    projectInfo: {
+      configFileName: this.configFileName,
+      getFileNames: () => this.commandLine.fileNames,
+    },
   };
 
   private getProgram(): ts.Program {

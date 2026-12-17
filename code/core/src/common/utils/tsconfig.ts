@@ -132,6 +132,34 @@ export const getTsconfigCustomConditions = (configPath: string): string[] => {
   return read(configPath, new Set()) ?? [];
 };
 
+/**
+ * Returns `configPath` and every config file it extends (including package-resolved configs), in
+ * traversal order, without cycles. Used to include extended tsconfigs in freshness tracking.
+ */
+export const getTsconfigExtendsChain = (configPath: string): string[] => {
+  const chain: string[] = [];
+  const seen = new Set<string>();
+  const visit = (currentPath: string) => {
+    const normalized = resolve(currentPath);
+    if (seen.has(normalized)) {
+      return;
+    }
+    seen.add(normalized);
+    const config = readTsconfigConfig(normalized);
+    if (!config) {
+      return;
+    }
+    chain.push(normalized);
+    for (const extendedPath of getExtendsPaths(normalized, config, { inPackages: true })) {
+      if (extendedPath) {
+        visit(extendedPath);
+      }
+    }
+  };
+  visit(configPath);
+  return chain;
+};
+
 function resolvePathsBase(configPath: string, seen: Set<string>): PathsBaseResolution {
   const normalizedConfigPath = resolve(configPath);
   if (seen.has(normalizedConfigPath)) {

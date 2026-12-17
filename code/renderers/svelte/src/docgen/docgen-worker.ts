@@ -17,6 +17,7 @@ export type SvelteDocgenOptions = DocgenProgramOptions;
  */
 export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     storyFileTest: SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP,
     createManager: async () => {
       try {

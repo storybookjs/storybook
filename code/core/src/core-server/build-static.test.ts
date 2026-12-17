@@ -47,7 +47,10 @@ vi.mock('storybook/internal/node-logger', () => ({
 vi.mock('./utils/get-builders.ts', () => ({
   getBuilders: async () => [{ build: async () => {} }, { build: async () => {} }],
 }));
-vi.mock('./utils/apply-services-preset-once.ts', () => ({ applyServicesPresetOnce: vi.fn() }));
+vi.mock('./utils/apply-services-preset-once.ts', () => ({
+  applyServicesPresetOnce: vi.fn(),
+  onServicesPresetReset: vi.fn(),
+}));
 vi.mock('./utils/index-json.ts', () => ({ writeIndexJson: vi.fn() }));
 
 const configDir = '/project/.storybook';

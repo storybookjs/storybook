@@ -85,7 +85,11 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       typescript,
       this.service,
       this.files,
-      () => this.commandLine.options
+      () => this.commandLine.options,
+      {
+        configFileName: this.configFileName,
+        getFileNames: () => this.commandLine.fileNames,
+      }
     );
   }
 

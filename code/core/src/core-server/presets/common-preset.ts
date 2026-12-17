@@ -57,7 +57,10 @@ import { createStoriesToolset } from '../../shared/open-service/toolsets/stories
 import { GitDiffProvider } from '../change-detection/GitDiffProvider.ts';
 import { getChangeDetectionReadiness } from '../change-detection/readiness.ts';
 import { getSyncedStatuses } from '../stores/status.ts';
-import { applyServicesPresetOnce } from '../utils/apply-services-preset-once.ts';
+import {
+  applyServicesPresetOnce,
+  onServicesPresetReset,
+} from '../utils/apply-services-preset-once.ts';
 import { getPreviewBuilder } from '../utils/get-builders.ts';
 import { getRefsFromConfig } from '../utils/get-refs-from-config.ts';
 import { loadManifests } from '../utils/manifests/manifests.ts';
@@ -476,10 +479,12 @@ export const services = async (_value: void, options: Options): Promise<void> =>
           worker: docgenWorker,
           getIndex,
           workingDir: process.cwd(),
+          mode: options.configType === 'PRODUCTION' ? 'build' : 'local',
         })
       : undefined;
 
     if (docgenStore) {
+      onServicesPresetReset(() => docgenStore.dispose());
       registerDocgenService({
         getIndex,
         docgenProvider: (inputs) => docgenStore.extract(inputs),

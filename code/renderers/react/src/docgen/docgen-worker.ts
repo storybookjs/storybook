@@ -39,6 +39,7 @@ export const createDocgenProvider = ({
   ...programOptions
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     createManager: async () => {
       try {
         const manager = new ComponentMetaManager(

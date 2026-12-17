@@ -1,34 +1,47 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-/** Serializable freshness node for one local file read during docgen extraction. */
-export interface DocgenFileDependency {
+/** Serializable freshness node for one local file inside a project-scoped dependency snapshot. */
+export interface DocgenSnapshotFileNode {
   /** Disk modification time (`statSync().mtimeMs`) at extraction time; `undefined` if unreadable. */
   mtimeMs: number | undefined;
-  /** Local (non-`node_modules`) disk file paths directly imported or re-exported by this file. */
+  /** Disk file size (`statSync().size`) at extraction time; `undefined` if unreadable. */
+  size?: number;
+  /** Local (non-`node_modules`) disk file paths directly referenced by this file in this project. */
   imports: string[];
-  /**
-   * True when this file had an unresolved local code import during extraction. Any component
-   * reaching this file is treated as uncacheable so a newly created file is picked up next time.
-   */
-  hasMissingImport?: boolean;
+}
+
+/** Per-project dependency trace collected inside the worker during one batch extraction. */
+export interface DocgenProjectTrace {
+  /** Configured tsconfig path, if any. */
+  tsconfig?: string;
+  /** File list (`commandLine.fileNames`) for this tsconfig, when available. */
+  fileNames?: string[];
+  /** Deduplicated local dependency graph walked inside this project during this batch. */
+  files: Map<string, DocgenSnapshotFileNode>;
 }
 
 /** Per-input dependency trace collected inside the worker during one extraction call. */
 export interface DocgenInputTrace {
-  /** Disk paths of entry files for this component (story, component, preview, tsconfig). */
-  entryFiles: Set<string>;
-  /** Configured tsconfig path that extracted this component, if any. */
-  tsconfig?: string;
-  /** Exact payload object returned by the traced renderer, to detect outer middleware overrides. */
-  payload?: unknown;
+  /**
+   * Entry roots per touched project (`project -> Set<diskPath>`), including story/component/preview
+   * files, the tsconfig `extends` chain, and local `.d.ts` ambient roots.
+   */
+  rootsByProject: Map<object, Set<string>>;
+  /** Configured tsconfig path(s) touched by this component's extraction. */
+  tsconfigs: Set<string>;
+  /**
+   * True when an unresolved local code import or mid-extraction file change prevents safely
+   * caching this component's payload.
+   */
+  uncacheable: boolean;
 }
 
 /** Batch-scoped dependency trace shared across all inputs of one worker `extract` call. */
 export interface DocgenBatchTrace {
-  /** Deduplicated local import graph walked during this batch. */
-  files: Map<string, DocgenFileDependency>;
-  /** File lists (`commandLine.fileNames`) per configured tsconfig touched in this batch. */
-  projects: Map<string, string[]>;
+  /** Per-project dependency graphs, keyed by the project object so two tsconfigs never collide. */
+  projects: Map<object, DocgenProjectTrace>;
+  /** Memoized `extends` chains per tsconfig for this batch. */
+  tsconfigChains: Map<string, string[]>;
   /** Per-input traces keyed by the `DocgenProviderInput` passed to {@link traceDocgenInput}. */
   inputs: Map<object, DocgenInputTrace>;
 }
@@ -36,6 +49,7 @@ export interface DocgenBatchTrace {
 interface TraceStores {
   batch: AsyncLocalStorage<DocgenBatchTrace>;
   input: AsyncLocalStorage<DocgenInputTrace>;
+  tracedMiddlewares: WeakSet<object>;
 }
 
 const TRACE_SYMBOL = Symbol.for('storybook.docgen.trace');
@@ -45,20 +59,36 @@ function getTraceStores(): TraceStores {
   holder[TRACE_SYMBOL] ??= {
     batch: new AsyncLocalStorage<DocgenBatchTrace>(),
     input: new AsyncLocalStorage<DocgenInputTrace>(),
+    tracedMiddlewares: new WeakSet<object>(),
   };
   return holder[TRACE_SYMBOL];
 }
 
 /**
- * Runs one batch docgen extraction while collecting per-input dependency traces and a deduplicated
- * local import graph across every traced renderer in the worker.
+ * Explicitly marks a docgen middleware as participating in freshness tracing so the worker knows
+ * caching is safe when every middleware in the composed chain is traced (and disables caching when
+ * any untraced custom `experimental_docgenProvider` is present).
+ */
+export function markDocgenMiddlewareTraced<T extends object>(middleware: T): T {
+  getTraceStores().tracedMiddlewares.add(middleware);
+  return middleware;
+}
+
+/** Returns true when `middleware` was explicitly marked traced via {@link markDocgenMiddlewareTraced}. */
+export function isDocgenMiddlewareTraced(middleware: object): boolean {
+  return getTraceStores().tracedMiddlewares.has(middleware);
+}
+
+/**
+ * Runs one batch docgen extraction while collecting per-input, per-project dependency traces across
+ * every traced renderer in the worker.
  */
 export async function runWithDocgenBatchTrace<T>(
   fn: () => Promise<T>
 ): Promise<{ value: T; trace: DocgenBatchTrace }> {
   const trace: DocgenBatchTrace = {
-    files: new Map(),
     projects: new Map(),
+    tsconfigChains: new Map(),
     inputs: new Map(),
   };
   const value = await getTraceStores().batch.run(trace, fn);
@@ -77,11 +107,13 @@ export async function traceDocgenInput<T>(input: object, fn: () => T | Promise<T
   if (!activeBatch) {
     return fn();
   }
-  const inputTrace = activeBatch.inputs.get(input) ?? { entryFiles: new Set<string>() };
+  const inputTrace = activeBatch.inputs.get(input) ?? {
+    rootsByProject: new Map<object, Set<string>>(),
+    tsconfigs: new Set<string>(),
+    uncacheable: false,
+  };
   activeBatch.inputs.set(input, inputTrace);
-  const value = await inputStore.run(inputTrace, fn);
-  inputTrace.payload = value;
-  return value;
+  return inputStore.run(inputTrace, fn);
 }
 
 /** Returns the active batch and input trace when inside a traced worker extraction. */

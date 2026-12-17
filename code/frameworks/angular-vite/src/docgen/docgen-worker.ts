@@ -44,6 +44,7 @@ const createManager = async ({
  */
 export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     createManager: () => createManager(options),
     // Basic docgen comes from source, so it never creates the analyzer.
     extractBasic: (inputs) => {

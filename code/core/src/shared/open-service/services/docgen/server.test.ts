@@ -990,6 +990,34 @@ describe('docgen open service', () => {
       expect(service.queries.docgenForAllComponents.get()).not.toHaveProperty('button');
       unsubscribe();
     });
+
+    it('invokes onInvalidate with affected ids on targeted module-graph changes and undefined on whole-project changes', async () => {
+      const buttonEntry = makeStoryEntry('button--primary', 'Button');
+      const cardEntry = makeStoryEntry('card--primary', 'Card');
+      const getIndex = makeGetIndex([buttonEntry, cardEntry]);
+      registerDocgenService({
+        getIndex,
+        docgenProvider: async ({ entry }) => makeDocgenPayload({ id: entry.id.split('--')[0] }),
+      });
+      const invalidated: Array<string[] | undefined> = [];
+      subscribeDocgenToModuleGraphChanges({
+        channel,
+        getIndex,
+        workingDir: process.cwd(),
+        onInvalidate: (ids) => invalidated.push(ids ? [...ids] : undefined),
+      });
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+      await vi.waitFor(() => expect(invalidated).toEqual([['button']]));
+
+      await moduleGraph.commands._applyGraphSnapshot({
+        storyFiles: ['./button.stories.tsx', './card.stories.tsx'],
+      });
+      await vi.waitFor(() => expect(invalidated).toEqual([['button'], undefined]));
+    });
   });
 
   describe('static build', () => {

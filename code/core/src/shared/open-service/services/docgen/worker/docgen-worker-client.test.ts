@@ -435,22 +435,24 @@ describe('docgen worker heap limit', () => {
     expect(worker.options?.execArgv).toEqual(['--enable-source-maps', '--max-old-space-size=6144']);
   });
 
-  it('respects an explicit --max-old-space-size in NODE_OPTIONS', async () => {
-    vi.stubEnv('NODE_OPTIONS', '--max-old-space-size=2048');
+  it('respects an explicit --max-old-space-size in NODE_OPTIONS and strips pausing debugger/watch flags from child env', async () => {
+    vi.stubEnv('NODE_OPTIONS', '--inspect-brk=9229 --watch --max-old-space-size=2048');
     setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2048 });
 
     const worker = await spawnWorker();
 
     expect(worker.options?.execArgv).toEqual([]);
+    expect(worker.options?.env?.NODE_OPTIONS?.trim()).toBe('--max-old-space-size=2048');
   });
 
-  it('gives the worker half of the machine memory', async () => {
+  it('gives the worker half of the machine memory and routes child stdout to stderr', async () => {
     setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2144 });
 
     const worker = await spawnWorker();
 
     expect(worker.options?.execArgv).toContain('--max-old-space-size=6144');
     expect(worker.options?.serialization).toBe('advanced');
+    expect(worker.options?.stdio).toEqual(['ignore', process.stderr, 'inherit', 'ipc']);
   });
 
   it('gives the worker half of the machine memory when the platform reports no limit', async () => {

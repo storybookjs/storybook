@@ -1,16 +1,21 @@
 import { statSync } from 'node:fs';
 
-import { getActiveDocgenTrace, isInNodeModules, slash } from 'storybook/internal/common';
+import {
+  getActiveDocgenTrace,
+  getTsconfigExtendsChain,
+  isInNodeModules,
+  slash,
+} from 'storybook/internal/common';
+import { dirname, resolve } from 'pathe';
 
 import type ts from 'typescript';
 
 import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts';
 
 /**
- * List `entryFiles` and the files they import or re-export, directly or through each other.
- *
- * Only `import … from` and `export … from` are followed, so files reached through `import()`
- * types, `import x = require()`, triple-slash references or ambient declarations are left out.
+ * List `entryFiles` and the files they import, re-export, or reference via `import()` types,
+ * `import x = require()`, or triple-slash `/// <reference path="..." />`, directly or through
+ * each other.
  *
  * `node_modules` is the boundary: a dependency's sources do not change under a running dev server.
  */
@@ -19,7 +24,8 @@ export const importClosure = (
   checker: DocgenTypeChecker,
   entryFiles: readonly ts.SourceFile[],
   /** Files to leave out, with what only they import. */
-  known?: ReadonlySet<string>
+  known?: ReadonlySet<string>,
+  program?: Pick<RefreshedProgram, 'getSourceFile'>
 ): string[] => {
   const closure = new Set<string>();
   const queue = [...entryFiles];
@@ -32,18 +38,73 @@ export const importClosure = (
     for (const specifier of moduleSpecifiers(typescript, file)) {
       queue.push(...importedFiles(typescript, checker, specifier));
     }
+    if (program) {
+      queue.push(...referencedFiles(program, file));
+    }
   }
   return [...closure];
 };
 
-// The specifiers of the `import … from` and `export … from` statements of a file.
-const moduleSpecifiers = (typescript: DocgenTypeScript, file: ts.SourceFile): ts.Expression[] =>
-  file.statements.flatMap((statement) =>
-    (typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)) &&
-    statement.moduleSpecifier
-      ? [statement.moduleSpecifier]
-      : []
-  );
+const fileSpecifiersCache = new WeakMap<ts.SourceFile, ts.Expression[]>();
+
+// The module specifiers of a file: `import … from`, `export … from`, `import x = require(…)`,
+// and `import('…').Type` type nodes. Cached per immutable `SourceFile`.
+const moduleSpecifiers = (typescript: DocgenTypeScript, file: ts.SourceFile): ts.Expression[] => {
+  const cached = fileSpecifiersCache.get(file);
+  if (cached) {
+    return cached;
+  }
+  const specifiers: ts.Expression[] = [];
+  for (const statement of file.statements) {
+    if (
+      (typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)) &&
+      statement.moduleSpecifier
+    ) {
+      specifiers.push(statement.moduleSpecifier);
+    } else if (
+      typescript.isImportEqualsDeclaration(statement) &&
+      typescript.isExternalModuleReference(statement.moduleReference)
+    ) {
+      specifiers.push(statement.moduleReference.expression);
+    }
+  }
+  // Only walk the full AST when the source text actually contains an `import(` type expression.
+  if (file.text.includes('import(')) {
+    const visit = (node: ts.Node): void => {
+      if (
+        typescript.isImportTypeNode(node) &&
+        typescript.isLiteralTypeNode(node.argument) &&
+        typescript.isStringLiteral(node.argument.literal)
+      ) {
+        specifiers.push(node.argument.literal);
+      }
+      typescript.forEachChild(node, visit);
+    };
+    typescript.forEachChild(file, visit);
+  }
+  fileSpecifiersCache.set(file, specifiers);
+  return specifiers;
+};
+
+// Local files referenced via triple-slash `/// <reference path="..." />` directives.
+const referencedFiles = (
+  program: Pick<RefreshedProgram, 'getSourceFile'>,
+  file: ts.SourceFile
+): ts.SourceFile[] => {
+  const refs = (file as { referencedFiles?: readonly { fileName: string }[] }).referencedFiles;
+  if (!refs || refs.length === 0) {
+    return [];
+  }
+  const baseDir = dirname(file.fileName);
+  const resolved: ts.SourceFile[] = [];
+  for (const ref of refs) {
+    const target = program.getSourceFile(slash(resolve(baseDir, ref.fileName)));
+    if (target) {
+      resolved.push(target);
+    }
+  }
+  return resolved;
+};
 
 // The files an import found. A wildcard such as `declare module '*.vue'` answers an import whose
 // file is missing, so it counts as finding none.
@@ -55,6 +116,14 @@ const importedFiles = (
   (checker.getSymbolAtLocation(specifier)?.declarations ?? []).filter((declaration) =>
     typescript.isSourceFile(declaration)
   );
+
+/** Explicit project metadata exposed by a {@link RefreshHost} for docgen freshness tracing. */
+export interface RefreshHostProjectInfo {
+  /** Configured tsconfig path, when this project comes from a tsconfig file. */
+  readonly configFileName?: string;
+  /** File names included by this project's tsconfig (`commandLine.fileNames`). */
+  getFileNames(): readonly string[];
+}
 
 /** What {@link refreshImports} needs from a project. */
 export interface RefreshHost {
@@ -72,6 +141,10 @@ export interface RefreshHost {
   inProgram?(fileName: string): boolean;
   /** Maps a virtual program file name (e.g. Svelte's `.svelte.ts`) back to its real path on disk. */
   toDiskPath?(fileName: string): string;
+  /** Returns the disk mtime recorded when the program read `fileName`, if tracked by the host. */
+  getTrackedMtime?(fileName: string): number | undefined;
+  /** Optional project metadata for docgen caching and per-tsconfig sweeping. */
+  projectInfo?: RefreshHostProjectInfo;
 }
 
 /** The slice of a program {@link refreshImports} reads. */
@@ -87,8 +160,10 @@ export const createLanguageServiceRefreshHost = (
   files: {
     ensureFresh(fileNames: string[]): boolean;
     invalidateResolutions(fileNames: string[]): void;
+    getTrackedMtime?(fileName: string): number | undefined;
   },
-  getOptions: () => ts.CompilerOptions
+  getOptions: () => ts.CompilerOptions,
+  projectInfo?: RefreshHostProjectInfo
 ): RefreshHost => ({
   getProgram: () => service.getProgram(),
   ensureFresh: (fileNames) => files.ensureFresh(fileNames),
@@ -104,6 +179,10 @@ export const createLanguageServiceRefreshHost = (
     ).resolvedModule?.resolvedFileName,
   retry: (importers) => files.invalidateResolutions(importers),
   refused: new Set(),
+  ...(files.getTrackedMtime
+    ? { getTrackedMtime: (fileName) => files.getTrackedMtime!(fileName) }
+    : {}),
+  ...(projectInfo ? { projectInfo } : {}),
 });
 
 /**
@@ -145,7 +224,8 @@ export const refreshImports = (
       typescript,
       program.getTypeChecker(),
       entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
-      comparedForProject
+      comparedForProject,
+      program
     );
     if (!host.ensureFresh(closure) && !retryFailedImports(typescript, host, program, closure)) {
       // Only now are they as on disk: a pass that changed something looks again.
@@ -211,8 +291,23 @@ const NON_CODE_ASSET_EXTENSION =
 
 const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
 
-const statMtime = (fileName: string): number | undefined =>
-  statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
+const LOCAL_AMBIENT_DECLARATION = /\.d\.[cm]?ts$/i;
+
+interface DiskStatInfo {
+  mtimeMs: number | undefined;
+  size?: number;
+  mtimeDateMs?: number;
+}
+
+const statDisk = (fileName: string): DiskStatInfo => {
+  const stats = statSync(fileName, { throwIfNoEntry: false });
+  return stats
+    ? { mtimeMs: stats.mtimeMs, size: stats.size, mtimeDateMs: stats.mtime.valueOf() }
+    : { mtimeMs: undefined };
+};
+
+const mtimeMatches = (tracked: number, info: DiskStatInfo): boolean =>
+  tracked === info.mtimeMs || tracked === info.mtimeDateMs;
 
 const isMissingLocalCodeImport = (
   specifier: ts.StringLiteral,
@@ -234,9 +329,74 @@ const isMissingLocalCodeImport = (
   return true;
 };
 
-// Records the component's entry files, tsconfig file list, and deduplicated local import graph into
-// the active worker batch trace so the main-thread docgen store can check freshness without a live
-// TypeScript program. No-op outside a traced worker extraction.
+interface ResolvedFileEdges {
+  targets: ts.SourceFile[];
+  imports: string[];
+  hasMissingImport: boolean;
+}
+
+// Per-program cache of resolved file edges so a barrel reached by 1,500 components is only
+// resolved once per program (O(N) instead of O(N^2)) while remaining isolated per project/program.
+const programEdgesCache = new WeakMap<RefreshedProgram, Map<string, ResolvedFileEdges>>();
+const batchDiskStatsCache = new WeakMap<object, Map<string, DiskStatInfo>>();
+// Tracks projects where at least one file in the current batch was uncacheable (missing import or
+// mid-extraction mtime change). When absent, any node already recorded in `projectTrace.files`
+// during this batch has a completely recorded, clean subgraph and needs no re-walk.
+const batchUncacheableProjects = new WeakMap<object, WeakSet<object>>();
+
+const getResolvedFileEdges = (
+  typescript: DocgenTypeScript,
+  host: RefreshHost,
+  program: RefreshedProgram,
+  checker: DocgenTypeChecker,
+  file: ts.SourceFile,
+  toDisk: (fileName: string) => string
+): ResolvedFileEdges => {
+  let cache = programEdgesCache.get(program);
+  if (!cache) {
+    cache = new Map();
+    programEdgesCache.set(program, cache);
+  }
+  const cached = cache.get(file.fileName);
+  if (cached) {
+    return cached;
+  }
+  const targets: ts.SourceFile[] = [];
+  const imports = new Set<string>();
+  let hasMissingImport = false;
+
+  for (const specifier of moduleSpecifiers(typescript, file)) {
+    const resolvedFiles = importedFiles(typescript, checker, specifier);
+    if (resolvedFiles.length > 0) {
+      for (const target of resolvedFiles) {
+        const targetDisk = toDisk(target.fileName);
+        if (!isInNodeModules(targetDisk)) {
+          imports.add(targetDisk);
+          targets.push(target);
+        }
+      }
+    } else if (
+      typescript.isStringLiteral(specifier) &&
+      isMissingLocalCodeImport(specifier, file, checker, host)
+    ) {
+      hasMissingImport = true;
+    }
+  }
+  for (const refTarget of referencedFiles(program, file)) {
+    const targetDisk = toDisk(refTarget.fileName);
+    if (!isInNodeModules(targetDisk)) {
+      imports.add(targetDisk);
+      targets.push(refTarget);
+    }
+  }
+
+  const edges: ResolvedFileEdges = { targets, imports: [...imports], hasMissingImport };
+  cache.set(file.fileName, edges);
+  return edges;
+};
+
+// Records this input's project-scoped dependency graph into the active worker batch trace so the
+// main-thread docgen store can check freshness without a live TypeScript program.
 const recordImportTrace = (
   typescript: DocgenTypeScript,
   host: RefreshHost,
@@ -248,74 +408,150 @@ const recordImportTrace = (
   if (!trace) {
     return;
   }
+  let diskStats = batchDiskStatsCache.get(trace.batch);
+  if (!diskStats) {
+    diskStats = new Map();
+    batchDiskStatsCache.set(trace.batch, diskStats);
+  }
+  const getStat = (diskPath: string): DiskStatInfo => {
+    let info = diskStats.get(diskPath);
+    if (!info) {
+      info = statDisk(diskPath);
+      diskStats.set(diskPath, info);
+    }
+    return info;
+  };
   const toDisk = (fileName: string) =>
     slash(host.toDiskPath ? host.toDiskPath(fileName) : fileName);
-  const projectInfo = project as {
-    configFileName?: string;
-    getCommandLine?: () => { fileNames?: string[] };
-  };
-  const tsconfig = projectInfo.configFileName ? slash(projectInfo.configFileName) : undefined;
-  if (tsconfig) {
-    trace.input.tsconfig ??= tsconfig;
-    trace.input.entryFiles.add(tsconfig);
-    if (!trace.batch.files.has(tsconfig)) {
-      trace.batch.files.set(tsconfig, { mtimeMs: statMtime(tsconfig), imports: [] });
+
+  let projectTrace = trace.batch.projects.get(project);
+  if (!projectTrace) {
+    const tsconfig = host.projectInfo?.configFileName
+      ? slash(host.projectInfo.configFileName)
+      : undefined;
+    const fileNames = host.projectInfo?.getFileNames().map(slash);
+    projectTrace = {
+      ...(tsconfig ? { tsconfig } : {}),
+      ...(fileNames ? { fileNames } : {}),
+      files: new Map(),
+    };
+    trace.batch.projects.set(project, projectTrace);
+  }
+
+  let inputRoots = trace.input.rootsByProject.get(project);
+  if (!inputRoots) {
+    inputRoots = new Set<string>();
+    trace.input.rootsByProject.set(project, inputRoots);
+  }
+
+  const recordLeafRoot = (diskPath: string, programFileName?: string): void => {
+    if (isInNodeModules(diskPath)) {
+      return;
     }
-    if (!trace.batch.projects.has(tsconfig)) {
-      const fileNames = projectInfo.getCommandLine?.()?.fileNames;
-      if (fileNames) {
-        trace.batch.projects.set(tsconfig, fileNames.map(slash));
+    inputRoots.add(diskPath);
+    const info = getStat(diskPath);
+    if (programFileName && host.getTrackedMtime) {
+      const tracked = host.getTrackedMtime(programFileName);
+      if (tracked !== undefined && !mtimeMatches(tracked, info)) {
+        trace.input.uncacheable = true;
       }
     }
-  }
+    if (!projectTrace.files.has(diskPath)) {
+      projectTrace.files.set(diskPath, {
+        mtimeMs: info.mtimeMs,
+        ...(info.size !== undefined ? { size: info.size } : {}),
+        imports: [],
+      });
+    }
+  };
 
-  for (const entryFile of entryFileNames) {
-    const diskPath = toDisk(entryFile);
-    if (!isInNodeModules(diskPath)) {
-      trace.input.entryFiles.add(diskPath);
+  if (projectTrace.tsconfig) {
+    const tsconfig = projectTrace.tsconfig;
+    trace.input.tsconfigs.add(tsconfig);
+    let chain = trace.batch.tsconfigChains.get(tsconfig);
+    if (!chain) {
+      chain = getTsconfigExtendsChain(tsconfig).map(slash);
+      if (!chain.includes(tsconfig)) {
+        chain.push(tsconfig);
+      }
+      trace.batch.tsconfigChains.set(tsconfig, chain);
+    }
+    for (const configFile of chain) {
+      recordLeafRoot(configFile);
     }
   }
 
+  // Include local ambient declaration files (`.d.ts` outside `node_modules`) in the project's
+  // roots so edits to global types or module augmentations invalidate cached payloads.
+  const ambientFiles = projectTrace.fileNames
+    ? projectTrace.fileNames.filter(
+        (fileName) => LOCAL_AMBIENT_DECLARATION.test(fileName) && !isInNodeModules(fileName)
+      )
+    : [];
+
+  const allEntryFiles = [...entryFileNames, ...ambientFiles];
+  for (const entryFile of allEntryFiles) {
+    const diskPath = toDisk(entryFile);
+    if (!isInNodeModules(diskPath)) {
+      inputRoots.add(diskPath);
+    }
+  }
+
+  let uncacheableProjects = batchUncacheableProjects.get(trace.batch);
+  if (!uncacheableProjects) {
+    uncacheableProjects = new WeakSet();
+    batchUncacheableProjects.set(trace.batch, uncacheableProjects);
+  }
   const checker = program.getTypeChecker();
-  const queue = entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []);
+  const queue = allEntryFiles.flatMap((fileName) => program.getSourceFile(fileName) ?? []);
   const seen = new Set<string>();
   while (queue.length > 0) {
     const file = queue.pop()!;
     const diskPath = toDisk(file.fileName);
-    if (seen.has(diskPath) || isInNodeModules(diskPath) || trace.batch.files.has(diskPath)) {
+    if (seen.has(diskPath) || isInNodeModules(diskPath)) {
       continue;
     }
     seen.add(diskPath);
-    const directImports = new Set<string>();
-    let hasMissingImport = false;
-    for (const specifier of moduleSpecifiers(typescript, file)) {
-      const resolvedFiles = importedFiles(typescript, checker, specifier);
-      if (resolvedFiles.length > 0) {
-        for (const target of resolvedFiles) {
-          const targetDisk = toDisk(target.fileName);
-          if (!isInNodeModules(targetDisk)) {
-            directImports.add(targetDisk);
-            queue.push(target);
-          }
-        }
-      } else if (
-        typescript.isStringLiteral(specifier) &&
-        isMissingLocalCodeImport(specifier, file, checker, host)
-      ) {
-        hasMissingImport = true;
+
+    const alreadyInProject = projectTrace.files.has(diskPath);
+    if (alreadyInProject && !uncacheableProjects.has(project)) {
+      // Every node reachable from `diskPath` was already recorded into `projectTrace.files` and
+      // verified clean during this batch — skip re-walking shared barrel subgraphs.
+      continue;
+    }
+
+    const edges = getResolvedFileEdges(typescript, host, program, checker, file, toDisk);
+    if (edges.hasMissingImport) {
+      trace.input.uncacheable = true;
+      uncacheableProjects.add(project);
+    }
+
+    const info = getStat(diskPath);
+    if (host.getTrackedMtime) {
+      const tracked = host.getTrackedMtime(file.fileName);
+      if (tracked !== undefined && !mtimeMatches(tracked, info)) {
+        trace.input.uncacheable = true;
+        uncacheableProjects.add(project);
       }
     }
-    trace.batch.files.set(diskPath, {
-      mtimeMs: statMtime(diskPath),
-      imports: [...directImports],
-      ...(hasMissingImport ? { hasMissingImport: true } : {}),
-    });
+
+    if (!alreadyInProject) {
+      projectTrace.files.set(diskPath, {
+        mtimeMs: info.mtimeMs,
+        ...(info.size !== undefined ? { size: info.size } : {}),
+        imports: edges.imports,
+      });
+    }
+
+    for (const target of edges.targets) {
+      const targetDisk = toDisk(target.fileName);
+      if (!isInNodeModules(targetDisk) && !seen.has(targetDisk)) {
+        queue.push(target);
+      }
+    }
   }
 
-  for (const entryFile of entryFileNames) {
-    const diskPath = toDisk(entryFile);
-    if (!isInNodeModules(diskPath) && !trace.batch.files.has(diskPath)) {
-      trace.batch.files.set(diskPath, { mtimeMs: statMtime(diskPath), imports: [] });
-    }
+  for (const entryFile of allEntryFiles) {
+    recordLeafRoot(toDisk(entryFile), entryFile);
   }
 };

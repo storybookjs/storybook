@@ -160,17 +160,26 @@ it(
 );
 
 it(
-  'records tsconfig, project files, transitive import graph, and missing-import status during a traced batch',
+  'records tsconfig extends chain, project files, per-project import graph (including import() types and local .d.ts), and uncacheable missing-import status during a traced batch',
   { timeout: 30_000 },
   async () => {
     tempDir = createTempDir('docgen-worker-trace');
     const written = writeFiles(tempDir, {
-      'tsconfig.json': tsconfigJSON(),
+      'tsconfig.base.json': tsconfigJSON(),
+      'tsconfig.json': JSON.stringify({ extends: './tsconfig.base.json' }),
+      'global.d.ts': 'declare global { type BrandColor = "blue" | "red"; } export {};',
+      'inline-types.ts': "export type Variant = 'solid' | 'outline';",
       'types.ts': "export type { Size } from './size';",
       'Button.tsx': dedent`
         import React from 'react';
         import type { Size } from './types';
-        export const Button = ({ size }: { size: Size }) => <button>{size}</button>;
+        export const Button = ({
+          size,
+          variant,
+        }: {
+          size: Size;
+          variant?: import('./inline-types').Variant;
+        }) => <button>{size}{variant}</button>;
       `,
       'Button.stories.tsx': dedent`
         import { Button } from './Button';
@@ -202,24 +211,40 @@ it(
         } as IndexEntry,
       };
 
-      // Before `size.ts` exists, `types.ts` has a missing local import so the store will not cache it.
+      // Before `size.ts` exists, `types.ts` has a missing local import so the input is uncacheable.
       const before = await runWithDocgenBatchTrace(() => provider([buttonInput]));
-      const typesPath = slash(written['types.ts']);
       const tsconfigPath = slash(written['tsconfig.json']);
-      expect(before.trace.files.get(typesPath)?.hasMissingImport).toBe(true);
-      expect(before.trace.inputs.get(buttonInput)?.tsconfig).toBe(tsconfigPath);
-      expect(before.trace.projects.get(tsconfigPath)).toContain(slash(written['Card.stories.tsx']));
+      const baseTsconfigPath = slash(written['tsconfig.base.json']);
+      const globalDtsPath = slash(written['global.d.ts']);
+      const inlineTypesPath = slash(written['inline-types.ts']);
+      const beforeInputTrace = before.trace.inputs.get(buttonInput);
+      expect(beforeInputTrace?.uncacheable).toBe(true);
+      expect([...(beforeInputTrace?.tsconfigs ?? [])]).toEqual([tsconfigPath]);
+      const [[, beforeRoots]] = [...(beforeInputTrace?.rootsByProject ?? [])];
+      expect(beforeRoots.has(baseTsconfigPath)).toBe(true);
+      expect(beforeRoots.has(globalDtsPath)).toBe(true);
+      const beforeProject = [...before.trace.projects.values()][0];
+      expect(beforeProject?.fileNames).toContain(slash(written['Card.stories.tsx']));
 
-      // Once `size.ts` is created, the transitive import resolves cleanly and is cacheable.
+      // Once `size.ts` is created, all imports (including `import('./inline-types').Variant`)
+      // resolve cleanly and are recorded in the project's dependency snapshot.
       writeFileSync(path.join(dir, 'size.ts'), size);
       const after = await runWithDocgenBatchTrace(() => provider([buttonInput]));
       const sizePath = slash(path.join(dir, 'size.ts'));
-      expect(after.trace.files.get(typesPath)?.hasMissingImport).toBeUndefined();
-      expect(after.trace.files.get(typesPath)?.imports).toContain(sizePath);
-      expect(after.trace.files.get(sizePath)?.mtimeMs).toEqual(expect.any(Number));
+      const afterInputTrace = after.trace.inputs.get(buttonInput);
+      const afterProject = [...after.trace.projects.values()][0];
+      expect(afterInputTrace?.uncacheable).toBe(false);
+      expect(afterProject?.files.get(slash(written['Button.tsx']))?.imports).toContain(
+        inlineTypesPath
+      );
+      expect(afterProject?.files.get(slash(written['types.ts']))?.imports).toContain(sizePath);
+      expect(afterProject?.files.get(sizePath)).toEqual({
+        mtimeMs: expect.any(Number),
+        size: expect.any(Number),
+        imports: [],
+      });
       expect(after.value[0].status).toBe('fulfilled');
       if (after.value[0].status === 'fulfilled') {
-        expect(after.trace.inputs.get(buttonInput)?.payload).toBe(after.value[0].value);
         expect(after.value[0].value?.argTypes?.size?.type).toMatchObject(sizeEnum);
       }
     } finally {

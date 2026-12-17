@@ -160,6 +160,11 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         retry: (_, found) =>
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,
+        getTrackedMtime: (trackedFile) => this.fileMtimes.get(trackedFile),
+        projectInfo: {
+          configFileName: this.configFileName,
+          getFileNames: () => this.commandLine.fileNames,
+        },
       },
       entryFileNames,
       compared,

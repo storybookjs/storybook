@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { DocgenFileDependency } from '../../../../common/utils/docgen-trace.ts';
+import type { DocgenSnapshotFileNode } from '../../../../common/utils/docgen-trace.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
-import { createDocgenStore } from './docgen-store.ts';
+import { type FileStamp, createDocgenStore } from './docgen-store.ts';
 import type { DocgenPayload, DocgenProviderInput } from './types.ts';
-import type { DocgenWorkerBatchResult, DocgenWorkerClient } from './worker/docgen-worker-client.ts';
+import type {
+  DocgenWorkerBatchResult,
+  DocgenWorkerClient,
+  DocgenWorkerExtractOptions,
+} from './worker/docgen-worker-client.ts';
 
 const ROOT = '/repo';
 
@@ -20,13 +24,18 @@ function makeEntry(id: string, title: string, importPath: string): IndexEntry {
   };
 }
 
-function makePayload(id: string, description = `${id} docs`): DocgenPayload {
+function makePayload(
+  id: string,
+  description = `${id} docs`,
+  detail?: 'basic' | 'full'
+): DocgenPayload {
   return {
     id,
     name: id,
     path: `./${id}.stories.tsx`,
     description,
     jsDocTags: {},
+    ...(detail ? { detail } : {}),
   };
 }
 
@@ -37,54 +46,69 @@ function makeIndex(entries: IndexEntry[]): StoryIndex {
   };
 }
 
+function node(
+  stamps: Map<string, FileStamp>,
+  filePath: string,
+  imports: string[] = []
+): DocgenSnapshotFileNode {
+  const stamp = stamps.get(filePath);
+  return {
+    mtimeMs: stamp?.mtimeMs,
+    ...(stamp?.size !== undefined ? { size: stamp.size } : {}),
+    imports,
+  };
+}
+
 describe('createDocgenStore', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it('serves fresh cached payloads without invoking the worker again, including for basic detail', async () => {
-    const mtimes = new Map<string, number>([
-      [`${ROOT}/app/tsconfig.json`, 100],
-      [`${ROOT}/app/Button.stories.tsx`, 100],
-      [`${ROOT}/app/Button.tsx`, 100],
-      [`${ROOT}/app/tokens.ts`, 100],
+  it('serves fresh cached full payloads without invoking the worker again, including for basic detail', async () => {
+    const stamps = new Map<string, FileStamp>([
+      [`${ROOT}/app/tsconfig.json`, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Button.tsx`, { mtimeMs: 100, size: 30 }],
+      [`${ROOT}/app/tokens.ts`, { mtimeMs: 100, size: 40 }],
     ]);
     const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
     const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
       results: inputs.map(() => ({ status: 'fulfilled', value: makePayload('button', 'v1') })),
       cache: inputs.map(() => ({
-        entryFiles: [
-          `${ROOT}/app/Button.stories.tsx`,
-          `${ROOT}/app/Button.tsx`,
-          `${ROOT}/app/tsconfig.json`,
+        refs: [
+          {
+            snapshotId: 1,
+            roots: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/tsconfig.json`],
+          },
         ],
         tsconfig: `${ROOT}/app/tsconfig.json`,
       })),
-      files: {
-        [`${ROOT}/app/tsconfig.json`]: { mtimeMs: 100, imports: [] },
-        [`${ROOT}/app/Button.stories.tsx`]: {
-          mtimeMs: 100,
-          imports: [`${ROOT}/app/Button.tsx`],
+      chainCacheable: true,
+      workerGeneration: 1,
+      snapshots: {
+        1: {
+          [`${ROOT}/app/tsconfig.json`]: node(stamps, `${ROOT}/app/tsconfig.json`),
+          [`${ROOT}/app/Button.stories.tsx`]: node(stamps, `${ROOT}/app/Button.stories.tsx`, [
+            `${ROOT}/app/Button.tsx`,
+          ]),
+          [`${ROOT}/app/Button.tsx`]: node(stamps, `${ROOT}/app/Button.tsx`, [
+            `${ROOT}/app/tokens.ts`,
+          ]),
+          [`${ROOT}/app/tokens.ts`]: node(stamps, `${ROOT}/app/tokens.ts`),
         },
-        [`${ROOT}/app/Button.tsx`]: {
-          mtimeMs: 100,
-          imports: [`${ROOT}/app/tokens.ts`],
-        },
-        [`${ROOT}/app/tokens.ts`]: { mtimeMs: 100, imports: [] },
       },
     }));
-    const terminate = vi.fn(async () => undefined);
     const store = createDocgenStore({
       worker: {
         extract: async (inputs) => (await extractWithMeta(inputs)).results,
         extractWithMeta,
-        terminate,
+        terminate: vi.fn(async () => undefined),
       },
       getIndex: async () => makeIndex([button]),
       workingDir: ROOT,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => `${ROOT}/app/tsconfig.json`,
     });
 
     const first = await store.extract([{ entry: button, detail: 'full' }]);
@@ -96,58 +120,103 @@ describe('createDocgenStore', () => {
     expect(basic).toEqual(first);
   });
 
+  it('never serves a cached basic payload for a full request', async () => {
+    const stamps = new Map<string, FileStamp>([
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+    ]);
+    const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+    let snapshotId = 0;
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
+      snapshotId += 1;
+      return {
+        results: inputs.map((input) => ({
+          status: 'fulfilled',
+          value: makePayload(
+            'button',
+            input.detail === 'basic' ? 'basic-v1' : 'full-v1',
+            input.detail === 'basic' ? 'basic' : undefined
+          ),
+        })),
+        cache: inputs.map(() => ({
+          refs: [{ snapshotId, roots: [`${ROOT}/app/Button.stories.tsx`] }],
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          [snapshotId]: {
+            [`${ROOT}/app/Button.stories.tsx`]: node(stamps, `${ROOT}/app/Button.stories.tsx`),
+          },
+        },
+      };
+    });
+    const store = createDocgenStore({
+      worker: {
+        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+        extractWithMeta,
+        terminate: vi.fn(async () => undefined),
+      },
+      getIndex: async () => makeIndex([button]),
+      workingDir: ROOT,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => undefined,
+    });
+
+    const basic = await store.extract([{ entry: button, detail: 'basic' }]);
+    const full = await store.extract([{ entry: button, detail: 'full' }]);
+
+    expect(extractWithMeta).toHaveBeenCalledTimes(2);
+    expect(basic).toEqual([
+      { status: 'fulfilled', value: makePayload('button', 'basic-v1', 'basic') },
+    ]);
+    expect(full).toEqual([{ status: 'fulfilled', value: makePayload('button', 'full-v1') }]);
+  });
+
   it('invalidates both components when a shared transitive dependency changes even after one re-extracts first', async () => {
-    const mtimes = new Map<string, number>([
-      [`${ROOT}/app/tsconfig.json`, 100],
-      [`${ROOT}/app/Button.stories.tsx`, 100],
-      [`${ROOT}/app/Button.tsx`, 100],
-      [`${ROOT}/app/Card.stories.tsx`, 100],
-      [`${ROOT}/app/Card.tsx`, 100],
-      [`${ROOT}/shared/tokens.ts`, 100],
+    const stamps = new Map<string, FileStamp>([
+      [`${ROOT}/app/tsconfig.json`, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Button.tsx`, { mtimeMs: 100, size: 30 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.tsx`, { mtimeMs: 100, size: 30 }],
+      [`${ROOT}/shared/tokens.ts`, { mtimeMs: 100, size: 40 }],
     ]);
     const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
     const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
     let version = 1;
 
     const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
-      const files: Record<string, DocgenFileDependency> = {
-        [`${ROOT}/app/tsconfig.json`]: {
-          mtimeMs: mtimes.get(`${ROOT}/app/tsconfig.json`),
-          imports: [],
-        },
-        [`${ROOT}/shared/tokens.ts`]: {
-          mtimeMs: mtimes.get(`${ROOT}/shared/tokens.ts`),
-          imports: [],
-        },
+      const snapId = version;
+      const files: Record<string, DocgenSnapshotFileNode> = {
+        [`${ROOT}/app/tsconfig.json`]: node(stamps, `${ROOT}/app/tsconfig.json`),
+        [`${ROOT}/shared/tokens.ts`]: node(stamps, `${ROOT}/shared/tokens.ts`),
       };
-      const results = inputs.map(({ entry }) => {
-        const isButton = entry.title === 'Button';
-        const name = isButton ? 'Button' : 'Card';
-        const id = isButton ? 'button' : 'card';
-        files[`${ROOT}/app/${name}.stories.tsx`] = {
-          mtimeMs: mtimes.get(`${ROOT}/app/${name}.stories.tsx`),
-          imports: [`${ROOT}/app/${name}.tsx`],
-        };
-        files[`${ROOT}/app/${name}.tsx`] = {
-          mtimeMs: mtimes.get(`${ROOT}/app/${name}.tsx`),
-          imports: [`${ROOT}/shared/tokens.ts`],
-        };
-        return { status: 'fulfilled' as const, value: makePayload(id, `v${version}`) };
-      });
+      for (const { entry } of inputs) {
+        files[`${ROOT}/app/${entry.title}.stories.tsx`] = node(
+          stamps,
+          `${ROOT}/app/${entry.title}.stories.tsx`,
+          [`${ROOT}/app/${entry.title}.tsx`]
+        );
+        files[`${ROOT}/app/${entry.title}.tsx`] = node(stamps, `${ROOT}/app/${entry.title}.tsx`, [
+          `${ROOT}/shared/tokens.ts`,
+        ]);
+      }
       return {
-        results,
-        cache: inputs.map(({ entry }) => {
-          const name = entry.title;
-          return {
-            entryFiles: [
-              `${ROOT}/app/${name}.stories.tsx`,
-              `${ROOT}/app/${name}.tsx`,
-              `${ROOT}/app/tsconfig.json`,
-            ],
-            tsconfig: `${ROOT}/app/tsconfig.json`,
-          };
-        }),
-        files,
+        results: inputs.map(({ entry }) => ({
+          status: 'fulfilled',
+          value: makePayload(entry.title.toLowerCase(), `v${version}`),
+        })),
+        cache: inputs.map(({ entry }) => ({
+          refs: [
+            {
+              snapshotId: snapId,
+              roots: [`${ROOT}/app/${entry.title}.stories.tsx`, `${ROOT}/app/tsconfig.json`],
+            },
+          ],
+          tsconfig: `${ROOT}/app/tsconfig.json`,
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: { [snapId]: files },
       };
     });
 
@@ -159,8 +228,8 @@ describe('createDocgenStore', () => {
       },
       getIndex: async () => makeIndex([button, card]),
       workingDir: ROOT,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => `${ROOT}/app/tsconfig.json`,
     });
 
     await store.extract([
@@ -169,15 +238,15 @@ describe('createDocgenStore', () => {
     ]);
     expect(extractWithMeta).toHaveBeenCalledTimes(1);
 
-    // Edit the shared tokens file on disk.
+    // Edit the shared tokens file (same mtimeMs, different size).
     version = 2;
-    mtimes.set(`${ROOT}/shared/tokens.ts`, 200);
+    stamps.set(`${ROOT}/shared/tokens.ts`, { mtimeMs: 100, size: 48 });
 
-    // Re-extract Button first — this updates `shared/tokens.ts`'s recorded mtime to 200.
+    // Re-extract Button first under snapshotId 2 — Card still holds snapshotId 1 (size 40).
     const buttonV2 = await store.extract([{ entry: button, detail: 'full' }]);
     expect(buttonV2).toEqual([{ status: 'fulfilled', value: makePayload('button', 'v2') }]);
 
-    // Card was still extracted at version 1, so it MUST still see `shared/tokens.ts` as changed!
+    // Card MUST still see `shared/tokens.ts` as changed!
     const cardV2 = await store.extract([{ entry: card, detail: 'full' }]);
     expect(cardV2).toEqual([{ status: 'fulfilled', value: makePayload('card', 'v2') }]);
     expect(extractWithMeta).toHaveBeenCalledTimes(3);
@@ -190,10 +259,71 @@ describe('createDocgenStore', () => {
     expect(extractWithMeta).toHaveBeenCalledTimes(3);
   });
 
-  it('never serves a cached entry whose dependency graph has a missing import or no cache metadata', async () => {
-    const mtimes = new Map<string, number>([
-      [`${ROOT}/app/Button.stories.tsx`, 100],
-      [`${ROOT}/app/Card.stories.tsx`, 100],
+  it('fences out-of-date results when invalidate() runs while an extraction is in flight', async () => {
+    const stamps = new Map<string, FileStamp>([
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+    ]);
+    const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+    const gate = Promise.withResolvers<void>();
+    let call = 0;
+
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
+      call += 1;
+      const myCall = call;
+      if (myCall === 1) {
+        await gate.promise;
+      }
+      return {
+        results: inputs.map(() => ({
+          status: 'fulfilled',
+          value: makePayload('button', `v${myCall}`),
+        })),
+        cache: inputs.map(() => ({
+          refs: [{ snapshotId: myCall, roots: [`${ROOT}/app/Button.stories.tsx`] }],
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          [myCall]: {
+            [`${ROOT}/app/Button.stories.tsx`]: node(stamps, `${ROOT}/app/Button.stories.tsx`),
+          },
+        },
+      };
+    });
+
+    const store = createDocgenStore({
+      worker: {
+        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+        extractWithMeta,
+        terminate: vi.fn(async () => undefined),
+      },
+      getIndex: async () => makeIndex([button]),
+      workingDir: ROOT,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => undefined,
+    });
+
+    const inFlight = store.extract([{ entry: button, detail: 'full' }]);
+    await vi.waitFor(() => expect(extractWithMeta).toHaveBeenCalledTimes(1));
+
+    // Invalidation arrives before the in-flight worker call finishes: its stale result must not
+    // enter the cache.
+    store.invalidate(['button']);
+    gate.resolve();
+    expect(await inFlight).toEqual([{ status: 'fulfilled', value: makePayload('button', 'v1') }]);
+
+    const fresh = await store.extract([{ entry: button, detail: 'full' }]);
+    expect(fresh).toEqual([{ status: 'fulfilled', value: makePayload('button', 'v2') }]);
+    expect(extractWithMeta).toHaveBeenCalledTimes(2);
+  });
+
+  it('never caches entries without worker cache metadata and skips idle termination for untraced chains in dev', async () => {
+    vi.useFakeTimers();
+    const tsconfigA = `${ROOT}/app/tsconfig.json`;
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
     ]);
     const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
     const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
@@ -202,56 +332,52 @@ describe('createDocgenStore', () => {
         status: 'fulfilled',
         value: makePayload(entry.title.toLowerCase()),
       })),
-      cache: inputs.map(({ entry }) =>
-        entry.title === 'Button' ? { entryFiles: [`${ROOT}/app/Button.stories.tsx`] } : undefined
-      ),
-      files: {
-        [`${ROOT}/app/Button.stories.tsx`]: {
-          mtimeMs: 100,
-          imports: [],
-          hasMissingImport: true,
-        },
-      },
+      cache: inputs.map(() => undefined),
+      chainCacheable: false,
+      workerGeneration: 1,
     }));
+    const terminate = vi.fn(async () => undefined);
 
     const store = createDocgenStore({
       worker: {
         extract: async (inputs) => (await extractWithMeta(inputs)).results,
         extractWithMeta,
-        terminate: vi.fn(async () => undefined),
+        terminate,
       },
       getIndex: async () => makeIndex([button, card]),
       workingDir: ROOT,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      idleTimeoutMs: 15_000,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
     });
+    store.enableDevMode();
 
-    await store.extract([
-      { entry: button, detail: 'full' },
-      { entry: card, detail: 'full' },
-    ]);
-    await store.extract([
-      { entry: button, detail: 'full' },
-      { entry: card, detail: 'full' },
-    ]);
+    await store.extract([{ entry: button, detail: 'full' }]);
+    await store.waitForIdle();
+    await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(extractWithMeta).toHaveBeenCalledTimes(2);
+    // Untraced provider chain (e.g. web-components or custom provider): stays warm instead of
+    // paying cold restarts with no cache benefit.
+    expect(terminate).not.toHaveBeenCalled();
+    expect(store.getStats()).toEqual({ cachedCount: 0, sweptTsconfigs: [] });
   });
 
-  it('sweeps only the opened tsconfig in dev mode (skipping other tsconfigs and nested sub-tsconfigs) and terminates the worker immediately after', async () => {
-    const tsconfigA = `${ROOT}/packages/a/tsconfig.json`;
-    const nestedTsconfig = `${ROOT}/packages/a/nested/tsconfig.json`;
-    const storyA1 = `${ROOT}/packages/a/Button.stories.tsx`;
-    const storyA2 = `${ROOT}/packages/a/Card.stories.tsx`;
-    const storyNested = `${ROOT}/packages/a/nested/Widget.stories.tsx`;
-    const storyB1 = `${ROOT}/packages/b/Modal.stories.tsx`;
+  it('sweeps only components owned by the opened tsconfig (via resolveTsconfigForFile, including solution-style configs and Windows drive-letter casing) and terminates immediately after', async () => {
+    const winRoot = 'C:/repo';
+    const tsconfigA = 'C:/repo/packages/a/tsconfig.app.json';
+    const nestedTsconfig = 'C:/repo/packages/a/nested/tsconfig.json';
+    const tsconfigB = 'C:/repo/packages/b/tsconfig.json';
+    const storyA1 = `${winRoot}/packages/a/Button.stories.tsx`;
+    const storyA2 = `${winRoot}/packages/a/Card.stories.tsx`;
+    const storyNested = `${winRoot}/packages/a/nested/Widget.stories.tsx`;
+    const storyB1 = `${winRoot}/packages/b/Modal.stories.tsx`;
 
-    const mtimes = new Map<string, number>([
-      [tsconfigA, 100],
-      [storyA1, 100],
-      [storyA2, 100],
-      [storyNested, 100],
-      [storyB1, 100],
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [storyA1, { mtimeMs: 100, size: 20 }],
+      [storyA2, { mtimeMs: 100, size: 20 }],
+      [storyNested, { mtimeMs: 100, size: 20 }],
+      [storyB1, { mtimeMs: 100, size: 20 }],
     ]);
 
     const entries = [
@@ -262,29 +388,121 @@ describe('createDocgenStore', () => {
     ];
 
     const calls: string[][] = [];
-    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
-      calls.push(inputs.map((input) => input.entry.title));
-      const files: Record<string, DocgenFileDependency> = {
-        [tsconfigA]: { mtimeMs: 100, imports: [] },
-      };
-      for (const input of inputs) {
-        const abs = `${ROOT}/${input.entry.importPath.slice(2)}`;
-        files[abs] = { mtimeMs: 100, imports: [] };
+    const seenKnownProjects: (string[] | undefined)[] = [];
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(
+      async (inputs, options?: DocgenWorkerExtractOptions) => {
+        calls.push(inputs.map((input) => input.entry.title));
+        seenKnownProjects.push(options?.knownProjects);
+        const files: Record<string, DocgenSnapshotFileNode> = {
+          [tsconfigA]: node(stamps, tsconfigA),
+        };
+        for (const input of inputs) {
+          const abs = `${winRoot}/${input.entry.importPath.slice(2)}`;
+          files[abs] = node(stamps, abs);
+        }
+        return {
+          results: inputs.map(({ entry }) => ({
+            status: 'fulfilled',
+            value: makePayload(entry.title.toLowerCase()),
+          })),
+          cache: inputs.map(({ entry }) => ({
+            refs: [
+              { snapshotId: 1, roots: [`${winRoot}/${entry.importPath.slice(2)}`, tsconfigA] },
+            ],
+            tsconfig: tsconfigA,
+          })),
+          chainCacheable: true,
+          workerGeneration: 1,
+          snapshots: { 1: files },
+          // Lowercased drive letter from TypeScript vs uppercase in `workingDir`.
+          projects: options?.knownProjects?.includes(tsconfigA.replace(/^C:/, 'c:'))
+            ? undefined
+            : {
+                [tsconfigA]: [
+                  storyA1.replace(/^C:/, 'c:'),
+                  storyA2.replace(/^C:/, 'c:'),
+                  storyNested.replace(/^C:/, 'c:'),
+                ],
+              },
+        };
       }
+    );
+    const terminate = vi.fn(async () => undefined);
+
+    const store = createDocgenStore({
+      worker: {
+        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+        extractWithMeta,
+        terminate,
+      },
+      getIndex: async () => makeIndex(entries),
+      workingDir: winRoot,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: (filePath) => {
+        if (filePath.includes('/nested/')) {
+          return nestedTsconfig;
+        }
+        if (filePath.includes('/packages/b/')) {
+          return tsconfigB;
+        }
+        return tsconfigA;
+      },
+    });
+    store.enableDevMode();
+
+    const result = await store.extract([{ entry: entries[0], detail: 'full' }]);
+    expect(result).toEqual([{ status: 'fulfilled', value: makePayload('button') }]);
+    await store.waitForIdle();
+
+    expect(calls).toEqual([['Button'], ['Card']]);
+    expect(seenKnownProjects[0]).toEqual([]);
+    expect(seenKnownProjects[1]).toEqual(['c:/repo/packages/a/tsconfig.app.json']);
+    expect(terminate).toHaveBeenCalledTimes(1);
+
+    const cardResult = await store.extract([{ entry: entries[1], detail: 'full' }]);
+    expect(cardResult).toEqual([{ status: 'fulfilled', value: makePayload('card') }]);
+    expect(extractWithMeta).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not mark a tsconfig as swept when a background sweep chunk fails', async () => {
+    const tsconfigA = `${ROOT}/app/tsconfig.json`;
+    const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+    const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
+    ]);
+
+    let call = 0;
+    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => {
+      call += 1;
+      if (call === 2) {
+        throw new Error('transient sweep failure');
+      }
+      const files: Record<string, DocgenSnapshotFileNode> = {
+        [tsconfigA]: node(stamps, tsconfigA),
+        ...Object.fromEntries(
+          inputs.map(({ entry }) => [
+            `${ROOT}/${entry.importPath.slice(2)}`,
+            node(stamps, `${ROOT}/${entry.importPath.slice(2)}`),
+          ])
+        ),
+      };
       return {
         results: inputs.map(({ entry }) => ({
           status: 'fulfilled',
           value: makePayload(entry.title.toLowerCase()),
         })),
         cache: inputs.map(({ entry }) => ({
-          entryFiles: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA],
+          refs: [{ snapshotId: 1, roots: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA] }],
           tsconfig: tsconfigA,
         })),
-        files,
-        // `tsconfigA`'s glob includes the nested file too, which must still be skipped because
-        // `packages/a/nested/tsconfig.json` is closer.
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: { 1: files },
         projects: {
-          [tsconfigA]: [storyA1, storyA2, storyNested],
+          [tsconfigA]: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/Card.stories.tsx`],
         },
       };
     });
@@ -296,31 +514,27 @@ describe('createDocgenStore', () => {
         extractWithMeta,
         terminate,
       },
-      getIndex: async () => makeIndex(entries),
+      getIndex: async () => makeIndex([button, card]),
       workingDir: ROOT,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: (filePath) => filePath === nestedTsconfig,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
     });
     store.enableDevMode();
 
-    // Opening Button returns immediately and triggers a background sweep of tsconfig A only.
-    const result = await store.extract([{ entry: entries[0], detail: 'full' }]);
-    expect(result).toEqual([{ status: 'fulfilled', value: makePayload('button') }]);
-
+    await store.extract([{ entry: button, detail: 'full' }]);
     await store.waitForIdle();
 
-    // First call: Button (interactive). Second call: Card (same tsconfig).
-    // Widget (nested tsconfig) and Modal (tsconfig B) were NOT touched!
-    expect(calls).toEqual([['Button'], ['Card']]);
-    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(store.getStats().sweptTsconfigs).toEqual([]);
+    expect(terminate).not.toHaveBeenCalled();
 
-    // Clicking Card afterwards is a 0ms cache hit with no worker call!
-    const cardResult = await store.extract([{ entry: entries[1], detail: 'full' }]);
-    expect(cardResult).toEqual([{ status: 'fulfilled', value: makePayload('card') }]);
-    expect(extractWithMeta).toHaveBeenCalledTimes(2);
+    await store.extract([{ entry: card, detail: 'full' }]);
+    await store.waitForIdle();
+
+    expect(store.getStats().sweptTsconfigs).toEqual([tsconfigA]);
+    expect(terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('prioritizes interactive clicks ahead of remaining background sweep chunks', async () => {
+  it('prioritizes interactive clicks ahead of remaining background sweep chunks and rejects queued extracts on dispose', async () => {
     const tsconfigA = `${ROOT}/app/tsconfig.json`;
     const entries = [
       makeEntry('a', 'A', './app/A.stories.tsx'),
@@ -328,9 +542,11 @@ describe('createDocgenStore', () => {
       makeEntry('c', 'C', './app/C.stories.tsx'),
       makeEntry('d', 'D', './app/D.stories.tsx'),
     ];
-    const mtimes = new Map<string, number>([
-      [tsconfigA, 100],
-      ...entries.map((e) => [`${ROOT}/${e.importPath.slice(2)}`, 100] as const),
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      ...entries.map(
+        (e) => [`${ROOT}/${e.importPath.slice(2)}`, { mtimeMs: 100, size: 20 }] as const
+      ),
     ]);
 
     const calls: string[][] = [];
@@ -341,25 +557,29 @@ describe('createDocgenStore', () => {
       callNumber += 1;
       calls.push(inputs.map((i) => i.entry.title));
       if (callNumber === 2) {
-        // Hold chunk #1 open while an interactive click for D arrives.
         await chunkGate.promise;
       }
-      const files: Record<string, DocgenFileDependency> = {
-        [tsconfigA]: { mtimeMs: 100, imports: [] },
+      const files: Record<string, DocgenSnapshotFileNode> = {
+        [tsconfigA]: node(stamps, tsconfigA),
+        ...Object.fromEntries(
+          inputs.map(({ entry }) => [
+            `${ROOT}/${entry.importPath.slice(2)}`,
+            node(stamps, `${ROOT}/${entry.importPath.slice(2)}`),
+          ])
+        ),
       };
-      for (const input of inputs) {
-        files[`${ROOT}/${input.entry.importPath.slice(2)}`] = { mtimeMs: 100, imports: [] };
-      }
       return {
         results: inputs.map(({ entry }) => ({
           status: 'fulfilled',
           value: makePayload(entry.title.toLowerCase()),
         })),
         cache: inputs.map(({ entry }) => ({
-          entryFiles: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA],
+          refs: [{ snapshotId: 1, roots: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA] }],
           tsconfig: tsconfigA,
         })),
-        files,
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: { 1: files },
         projects: {
           [tsconfigA]: entries.map((e) => `${ROOT}/${e.importPath.slice(2)}`),
         },
@@ -376,8 +596,8 @@ describe('createDocgenStore', () => {
       getIndex: async () => makeIndex(entries),
       workingDir: ROOT,
       sweepChunkSize: 1,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
     });
     store.enableDevMode();
 
@@ -392,6 +612,28 @@ describe('createDocgenStore', () => {
 
     expect(calls).toEqual([['A'], ['B'], ['D'], ['C']]);
     expect(terminate).toHaveBeenCalledTimes(1);
+
+    // Queued interactive extract rejects cleanly when dispose() runs.
+    const disposeGate = Promise.withResolvers<void>();
+    const hangingStore = createDocgenStore({
+      worker: {
+        extract: async () => [],
+        extractWithMeta: vi.fn(async () => {
+          await disposeGate.promise;
+          return { results: [], cache: [], chainCacheable: true, workerGeneration: 1 };
+        }),
+        terminate: vi.fn(async () => undefined),
+      },
+      getIndex: async () => makeIndex(entries),
+      workingDir: ROOT,
+    });
+    const first = hangingStore.extract([{ entry: entries[0], detail: 'full' }]);
+    const queued = hangingStore.extract([{ entry: entries[1], detail: 'full' }]);
+    const disposePromise = hangingStore.dispose();
+    await expect(queued).rejects.toThrow(/disposed/i);
+    disposeGate.resolve();
+    await first;
+    await disposePromise;
   });
 
   it('keeps the worker warm during edits after a sweep and terminates once idle', async () => {
@@ -399,29 +641,34 @@ describe('createDocgenStore', () => {
     const tsconfigA = `${ROOT}/app/tsconfig.json`;
     const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
     const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
-    const mtimes = new Map<string, number>([
-      [tsconfigA, 100],
-      [`${ROOT}/app/Button.stories.tsx`, 100],
-      [`${ROOT}/app/Card.stories.tsx`, 100],
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
     ]);
 
+    let snapId = 1;
     const makeBatch = (inputs: readonly DocgenProviderInput[]): DocgenWorkerBatchResult => ({
       results: inputs.map(({ entry }) => ({
         status: 'fulfilled',
         value: makePayload(entry.title.toLowerCase()),
       })),
       cache: inputs.map(({ entry }) => ({
-        entryFiles: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA],
+        refs: [{ snapshotId: snapId, roots: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA] }],
         tsconfig: tsconfigA,
       })),
-      files: {
-        [tsconfigA]: { mtimeMs: 100, imports: [] },
-        ...Object.fromEntries(
-          inputs.map(({ entry }) => [
-            `${ROOT}/${entry.importPath.slice(2)}`,
-            { mtimeMs: mtimes.get(`${ROOT}/${entry.importPath.slice(2)}`), imports: [] },
-          ])
-        ),
+      chainCacheable: true,
+      workerGeneration: 1,
+      snapshots: {
+        [snapId]: {
+          [tsconfigA]: node(stamps, tsconfigA),
+          ...Object.fromEntries(
+            inputs.map(({ entry }) => [
+              `${ROOT}/${entry.importPath.slice(2)}`,
+              node(stamps, `${ROOT}/${entry.importPath.slice(2)}`),
+            ])
+          ),
+        },
       },
       projects: {
         [tsconfigA]: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/Card.stories.tsx`],
@@ -441,84 +688,124 @@ describe('createDocgenStore', () => {
       getIndex: async () => makeIndex([button, card]),
       workingDir: ROOT,
       idleTimeoutMs: 15_000,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
     });
     store.enableDevMode();
 
-    // Initial click + sweep terminates the worker immediately after sweep.
     await store.extract([{ entry: button, detail: 'full' }]);
     await store.waitForIdle();
     expect(terminate).toHaveBeenCalledTimes(1);
 
     // Edit Button: re-extracts only Button, does NOT re-sweep Card, stays warm for idleTimeoutMs.
     store.invalidate(['button']);
-    mtimes.set(`${ROOT}/app/Button.stories.tsx`, 200);
+    snapId = 2;
+    stamps.set(`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 200, size: 22 });
     await store.extract([{ entry: button, detail: 'full' }]);
     await store.waitForIdle();
 
     expect(extractWithMeta).toHaveBeenCalledTimes(3);
     expect(terminate).toHaveBeenCalledTimes(1);
 
-    // After 15s idle, the worker terminates again.
     await vi.advanceTimersByTimeAsync(15_000);
     expect(terminate).toHaveBeenCalledTimes(2);
   });
 
-  it('does not run background sweeps in build mode and terminates after the build idle timeout', async () => {
+  it('uses short buildIdleTimeoutMs in build mode and full idleTimeoutMs in local CLI/SDK mode without background sweeps', async () => {
     vi.useFakeTimers();
     const tsconfigA = `${ROOT}/app/tsconfig.json`;
     const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
     const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
-    const mtimes = new Map<string, number>([
-      [tsconfigA, 100],
-      [`${ROOT}/app/Button.stories.tsx`, 100],
-      [`${ROOT}/app/Card.stories.tsx`, 100],
+    const stamps = new Map<string, FileStamp>([
+      [tsconfigA, { mtimeMs: 100, size: 10 }],
+      [`${ROOT}/app/Button.stories.tsx`, { mtimeMs: 100, size: 20 }],
+      [`${ROOT}/app/Card.stories.tsx`, { mtimeMs: 100, size: 20 }],
     ]);
 
-    const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
-      results: inputs.map(({ entry }) => ({
-        status: 'fulfilled',
-        value: makePayload(entry.title.toLowerCase()),
-      })),
-      cache: inputs.map(({ entry }) => ({
-        entryFiles: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA],
-        tsconfig: tsconfigA,
-      })),
-      files: {
-        [tsconfigA]: { mtimeMs: 100, imports: [] },
-        [`${ROOT}/app/Button.stories.tsx`]: { mtimeMs: 100, imports: [] },
-      },
-      projects: {
-        [tsconfigA]: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/Card.stories.tsx`],
-      },
-    }));
-    const terminate = vi.fn(async () => undefined);
-
-    const store = createDocgenStore({
-      worker: {
-        extract: async (inputs) => (await extractWithMeta(inputs)).results,
+    const makeMockWorker = () => {
+      const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
+        results: inputs.map(({ entry }) => ({
+          status: 'fulfilled',
+          value: makePayload(entry.title.toLowerCase()),
+        })),
+        cache: inputs.map(({ entry }) => ({
+          refs: [{ snapshotId: 1, roots: [`${ROOT}/${entry.importPath.slice(2)}`, tsconfigA] }],
+          tsconfig: tsconfigA,
+        })),
+        chainCacheable: true,
+        workerGeneration: 1,
+        snapshots: {
+          1: {
+            [tsconfigA]: node(stamps, tsconfigA),
+            ...Object.fromEntries(
+              inputs.map(({ entry }) => [
+                `${ROOT}/${entry.importPath.slice(2)}`,
+                node(stamps, `${ROOT}/${entry.importPath.slice(2)}`),
+              ])
+            ),
+          },
+        },
+        projects: {
+          [tsconfigA]: [`${ROOT}/app/Button.stories.tsx`, `${ROOT}/app/Card.stories.tsx`],
+        },
+      }));
+      const terminate = vi.fn(async () => undefined);
+      return {
+        worker: {
+          extract: async (inputs: readonly DocgenProviderInput[]) =>
+            (await extractWithMeta(inputs)).results,
+          extractWithMeta,
+          terminate,
+        },
         extractWithMeta,
         terminate,
-      },
+      };
+    };
+
+    const buildMock = makeMockWorker();
+    const buildStore = createDocgenStore({
+      worker: buildMock.worker,
       getIndex: async () => makeIndex([button, card]),
       workingDir: ROOT,
+      mode: 'build',
       buildIdleTimeoutMs: 1_000,
-      statMtime: (file) => mtimes.get(file),
-      fileExists: () => false,
+      idleTimeoutMs: 15_000,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
     });
 
-    await store.extract([{ entry: button, detail: 'full' }]);
-    await store.waitForIdle();
-
-    expect(extractWithMeta).toHaveBeenCalledTimes(1);
-    expect(terminate).not.toHaveBeenCalled();
+    await buildStore.extract([{ entry: button, detail: 'full' }]);
+    await buildStore.waitForIdle();
+    expect(buildMock.extractWithMeta).toHaveBeenCalledTimes(1);
+    expect(buildMock.terminate).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(buildMock.terminate).toHaveBeenCalledTimes(1);
+
+    const localMock = makeMockWorker();
+    const localStore = createDocgenStore({
+      worker: localMock.worker,
+      getIndex: async () => makeIndex([button, card]),
+      workingDir: ROOT,
+      mode: 'local',
+      buildIdleTimeoutMs: 1_000,
+      idleTimeoutMs: 15_000,
+      statFile: (file) => stamps.get(file) ?? { mtimeMs: undefined },
+      resolveTsconfigForFile: () => tsconfigA,
+    });
+
+    await localStore.extract([{ entry: button, detail: 'full' }]);
+    await localStore.waitForIdle();
+    expect(localMock.extractWithMeta).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(localMock.terminate).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(localMock.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('invalidates cached entries on real disk mtime changes and re-sweeps when tsconfig.json changes', async () => {
+  it('re-sweeps on real disk tsconfig/extends edits even when a source file changed at the same time', async () => {
     const fs = await import('node:fs');
     const os = await import('node:os');
     const nodePath = await import('node:path');
@@ -526,34 +813,64 @@ describe('createDocgenStore', () => {
 
     const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'docgen-store-disk-'));
     try {
+      const baseTsconfigPath = slash(nodePath.join(tempDir, 'tsconfig.base.json'));
       const tsconfigPath = slash(nodePath.join(tempDir, 'tsconfig.json'));
       const storyPath = slash(nodePath.join(tempDir, 'Button.stories.tsx'));
+      const cardStoryPath = slash(nodePath.join(tempDir, 'Card.stories.tsx'));
       const tokensPath = slash(nodePath.join(tempDir, 'tokens.ts'));
-      fs.writeFileSync(tsconfigPath, '{}');
+      fs.writeFileSync(baseTsconfigPath, '{}');
+      fs.writeFileSync(tsconfigPath, '{ "extends": "./tsconfig.base.json" }');
       fs.writeFileSync(storyPath, 'export default {};');
+      fs.writeFileSync(cardStoryPath, 'export default {};');
       fs.writeFileSync(tokensPath, 'export type T = string;');
 
       const button = makeEntry('button', 'Button', './Button.stories.tsx');
+      const card = makeEntry('card', 'Card', './Card.stories.tsx');
       let version = 1;
+      let includeCard = false;
 
-      const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(async (inputs) => ({
-        results: inputs.map(() => ({
-          status: 'fulfilled',
-          value: makePayload('button', `v${version}`),
-        })),
-        cache: inputs.map(() => ({
-          entryFiles: [storyPath, tsconfigPath],
-          tsconfig: tsconfigPath,
-        })),
-        files: {
-          [tsconfigPath]: { mtimeMs: fs.statSync(tsconfigPath).mtimeMs, imports: [] },
-          [storyPath]: { mtimeMs: fs.statSync(storyPath).mtimeMs, imports: [tokensPath] },
-          [tokensPath]: { mtimeMs: fs.statSync(tokensPath).mtimeMs, imports: [] },
-        },
-        projects: {
-          [tsconfigPath]: [storyPath],
-        },
-      }));
+      const statNode = (filePath: string, imports: string[] = []): DocgenSnapshotFileNode => {
+        const s = fs.statSync(filePath);
+        return { mtimeMs: s.mtimeMs, size: s.size, imports };
+      };
+
+      const extractWithMeta = vi.fn<DocgenWorkerClient['extractWithMeta']>(
+        async (inputs, options?: DocgenWorkerExtractOptions) => ({
+          results: inputs.map(({ entry }) => ({
+            status: 'fulfilled',
+            value: makePayload(entry.title.toLowerCase(), `v${version}`),
+          })),
+          cache: inputs.map(({ entry }) => ({
+            refs: [
+              {
+                snapshotId: version,
+                roots: [
+                  entry.title === 'Button' ? storyPath : cardStoryPath,
+                  tsconfigPath,
+                  baseTsconfigPath,
+                ],
+              },
+            ],
+            tsconfig: tsconfigPath,
+          })),
+          chainCacheable: true,
+          workerGeneration: 1,
+          snapshots: {
+            [version]: {
+              [tsconfigPath]: statNode(tsconfigPath),
+              [baseTsconfigPath]: statNode(baseTsconfigPath),
+              [storyPath]: statNode(storyPath, [tokensPath]),
+              [cardStoryPath]: statNode(cardStoryPath),
+              [tokensPath]: statNode(tokensPath),
+            },
+          },
+          projects: options?.knownProjects?.includes(tsconfigPath)
+            ? undefined
+            : {
+                [tsconfigPath]: includeCard ? [storyPath, cardStoryPath] : [storyPath],
+              },
+        })
+      );
 
       const store = createDocgenStore({
         worker: {
@@ -561,8 +878,9 @@ describe('createDocgenStore', () => {
           extractWithMeta,
           terminate: vi.fn(async () => undefined),
         },
-        getIndex: async () => makeIndex([button]),
+        getIndex: async () => makeIndex([button, card]),
         workingDir: tempDir,
+        resolveTsconfigForFile: () => tsconfigPath,
       });
       store.enableDevMode();
 
@@ -572,28 +890,24 @@ describe('createDocgenStore', () => {
       await store.waitForIdle();
       expect(extractWithMeta).toHaveBeenCalledTimes(1);
 
-      // Edit transitive dependency on disk.
+      // Edit BOTH tokens.ts AND tsconfig.base.json on disk (tests O6 + B7: walk-order-independent
+      // tsconfig detection AND re-sending `projects` to sweep the newly added Card!).
       version = 2;
+      includeCard = true;
       fs.writeFileSync(tokensPath, 'export type T = number;');
-      const later1 = new Date(Date.now() + 10_000);
-      fs.utimesSync(tokensPath, later1, later1);
+      fs.writeFileSync(baseTsconfigPath, '{ "compilerOptions": { "strict": true } }');
+      const later = new Date(Date.now() + 20_000);
+      fs.utimesSync(tokensPath, later, later);
+      fs.utimesSync(baseTsconfigPath, later, later);
 
       expect(await store.extract([{ entry: button, detail: 'full' }])).toEqual([
         { status: 'fulfilled', value: makePayload('button', 'v2') },
       ]);
-      expect(extractWithMeta).toHaveBeenCalledTimes(2);
-
-      // Edit tsconfig.json on disk — invalidates entry AND clears sweptTsconfigs so tsconfig re-sweeps.
-      version = 3;
-      fs.writeFileSync(tsconfigPath, '{ "compilerOptions": {} }');
-      const later2 = new Date(Date.now() + 20_000);
-      fs.utimesSync(tsconfigPath, later2, later2);
-
-      expect(await store.extract([{ entry: button, detail: 'full' }])).toEqual([
-        { status: 'fulfilled', value: makePayload('button', 'v3') },
-      ]);
       await store.waitForIdle();
+
+      // Call 2: re-extracted Button. Call 3: re-swept Card because `knownProjects` cleared tsconfigPath!
       expect(extractWithMeta).toHaveBeenCalledTimes(3);
+      expect(store.getStats().cachedCount).toBe(2);
       expect(store.getStats().sweptTsconfigs).toEqual([tsconfigPath]);
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });

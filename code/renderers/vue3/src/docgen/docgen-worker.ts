@@ -38,6 +38,7 @@ export type VueDocgenOptions = DocgenProgramOptions;
  */
 export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(

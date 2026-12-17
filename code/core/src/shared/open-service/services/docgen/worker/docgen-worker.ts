@@ -1,23 +1,24 @@
 /**
- * Child-process entry point for docgen extraction (also supports `worker_threads` `parentPort`).
+ * Child-process entry point for docgen extraction.
  *
  * Forked lazily by {@link ./docgen-worker-client.ts} so the synchronous, CPU-bound TypeScript work
  * stays off the main event loop and terminating the child returns 100% of its V8 heap, glibc
  * arenas, and native allocator memory to the OS. On `init` it imports every
  * {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
- * `extract` it runs that chain for the components of the request, collects per-input dependency
- * traces for server-side caching, and posts the results back.
+ * `extract` it runs that chain for the components of the request, collects per-project append-only
+ * dependency snapshots when the entire chain is traced, and posts the results back.
  */
-import { parentPort } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
 import {
-  type DocgenFileDependency,
+  type DocgenSnapshotFileNode,
+  isDocgenMiddlewareTraced,
   runWithDocgenBatchTrace,
 } from '../../../../../common/utils/docgen-trace.ts';
 import { settleList } from '../../../../../common/utils/provider-list.ts';
+import { slash } from '../../../../utils/paths.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
   DocgenMiddleware,
@@ -27,6 +28,7 @@ import type {
   DocgenWorkerModule,
 } from '../types.ts';
 import type {
+  DocgenResultSnapshotRef,
   DocgenWorkerExtractRequest,
   DocgenWorkerExtractResponse,
   DocgenWorkerExtractResult,
@@ -35,51 +37,71 @@ import type {
   DocgenWorkerResponse,
 } from './protocol.ts';
 
-interface WorkerMessagePort {
-  on(event: 'message', listener: (msg: DocgenWorkerRequest) => void): void;
-  postMessage(msg: DocgenWorkerResponse): void;
+function isExecutedAsEntry(): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  try {
+    return import.meta.url === pathToFileURL(entry).href;
+  } catch {
+    return false;
+  }
 }
 
-function resolveWorkerPort(): WorkerMessagePort {
-  const threadPort = parentPort;
-  if (threadPort) {
-    return {
-      on: (event, listener) => threadPort.on(event, listener),
-      postMessage: (msg) => threadPort.postMessage(msg),
-    };
-  }
+export interface DocgenWorkerHost {
+  send: (msg: DocgenWorkerResponse) => void;
+  subscribe: (handler: (msg: DocgenWorkerRequest) => void) => void;
+}
+
+const defaultWorkerHost = (): DocgenWorkerHost => {
   const send = process.send?.bind(process);
-  if (send) {
-    // Exit immediately if the parent disconnects or exits so no orphan child process survives.
-    process.on('disconnect', () => process.exit(0));
-    return {
-      on: (event, listener) => process.on(event, listener),
-      postMessage: (msg) => send(msg),
-    };
+  if (!send) {
+    throw new Error('docgen worker must be run as a forked child process');
   }
-  throw new Error('docgen worker must be run as a child process or worker thread');
-}
-
-const port = resolveWorkerPort();
+  // Exit immediately if the parent disconnects or exits so no orphan child process survives.
+  process.on('disconnect', () => process.exit(0));
+  return {
+    send: (msg) => {
+      send(msg);
+    },
+    subscribe: (handler) => {
+      process.on('message', handler);
+    },
+  };
+};
 
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
 const seedProvider: DocgenProvider = async (inputs) =>
   inputs.map(() => ({ status: 'fulfilled', value: undefined }));
 
+interface ComposedProvider {
+  provider: DocgenProvider;
+  /** True only when every composed middleware explicitly declared itself traced. */
+  cacheable: boolean;
+}
+
 /** Resolved once per worker on `init`; every `extract` awaits it. */
-let providerPromise: Promise<DocgenProvider> | undefined;
+let providerPromise: Promise<ComposedProvider> | undefined;
 
-/** Tsconfigs whose file lists have already been sent to the main thread by this worker. */
-const sentProjects = new Set<string>();
+interface ProjectSnapshotState {
+  snapshotId: number;
+  /** Signatures of every file already transmitted under `snapshotId`. */
+  sentSignatures: Map<string, string>;
+}
 
-/** File dependency signatures already sent to the main thread by this worker. */
-const sentFiles = new Map<string, string>();
+let nextSnapshotId = 1;
+let projectSnapshots = new WeakMap<object, ProjectSnapshotState>();
 
-const fileDependencySignature = (dep: DocgenFileDependency): string =>
-  `${dep.mtimeMs ?? ''}\0${dep.hasMissingImport ? 1 : 0}\0${dep.imports.join('\0')}`;
+const normalizePathKey = (filePath: string): string =>
+  slash(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
 
-async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise<DocgenProvider> {
+const nodeSignature = (node: DocgenSnapshotFileNode): string =>
+  `${node.mtimeMs ?? ''}\0${node.size ?? ''}\0${node.imports.join('\0')}`;
+
+async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise<ComposedProvider> {
   let provider = seedProvider;
+  let tracedCount = 0;
   for (const descriptor of descriptors) {
     const moduleUrl = pathToFileURL(descriptor.moduleSpecifier).href;
     const mod = (await import(moduleUrl)) as Partial<DocgenWorkerModule>;
@@ -89,26 +111,38 @@ async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise
       );
     }
     const middleware: DocgenMiddleware = await mod.createDocgenProvider(descriptor.options);
+    if (isDocgenMiddlewareTraced(middleware)) {
+      tracedCount += 1;
+    }
     provider = middleware(provider);
   }
-  return provider;
+  const cacheable = descriptors.length > 0 && tracedCount === descriptors.length;
+  if (tracedCount > 0 && !cacheable) {
+    logger.debug(
+      '[docgen-worker] Disabling server-side docgen cache because an untraced custom docgen provider is registered.'
+    );
+  }
+  return { provider, cacheable };
 }
 
-async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): Promise<void> {
+async function handleInit(
+  { descriptors, logLevel }: DocgenWorkerInitRequest,
+  send: (msg: DocgenWorkerResponse) => void
+): Promise<void> {
   try {
-    sentProjects.clear();
-    sentFiles.clear();
+    nextSnapshotId = 1;
+    projectSnapshots = new WeakMap();
     // Provider modules share this logger instance, so set the forwarded level before importing them.
     logger.setLogLevel(logLevel);
     providerPromise = composeProvider(descriptors);
-    await providerPromise;
-    port.postMessage({ type: 'init' } satisfies DocgenWorkerResponse);
+    const { cacheable } = await providerPromise;
+    send({ type: 'init', cacheable });
   } catch (error) {
     providerPromise = undefined;
-    port.postMessage({
+    send({
       type: 'init',
       error: errorToErrorLike(error),
-    } satisfies DocgenWorkerResponse);
+    });
   }
 }
 
@@ -129,90 +163,167 @@ const orCloneError = (result: DocgenWorkerExtractResult): DocgenWorkerExtractRes
 };
 
 // One message is one call of the provider chain, for all the components it asks for.
-async function handleExtract({ id, inputs }: DocgenWorkerExtractRequest): Promise<void> {
+async function handleExtract(
+  { id, inputs, knownProjects }: DocgenWorkerExtractRequest,
+  send: (msg: DocgenWorkerResponse) => void
+): Promise<void> {
+  let chainCacheable = false;
   const { value: settled, trace } = await runWithDocgenBatchTrace(() =>
     settleList(inputs, async (all) => {
       if (!providerPromise) {
         throw new Error('docgen worker received an extract request before init');
       }
-      return (await providerPromise)(all);
+      const composed = await providerPromise;
+      chainCacheable = composed.cacheable;
+      return composed.provider(all);
     })
   );
-  let hasCacheable = false;
+
+  // Determine which projects are referenced by at least one cacheable result in this batch.
+  const cacheableByIndex = settled.map((result, index) => {
+    if (!chainCacheable || result.status === 'rejected' || !result.value || result.value.error) {
+      return false;
+    }
+    const input = inputs[index];
+    const inputTrace = trace.inputs.get(input);
+    return (
+      input.detail !== 'basic' &&
+      inputTrace !== undefined &&
+      !inputTrace.uncacheable &&
+      inputTrace.rootsByProject.size > 0
+    );
+  });
+
+  const referencedProjects = new Set<object>();
+  for (let index = 0; index < inputs.length; index++) {
+    if (!cacheableByIndex[index]) {
+      continue;
+    }
+    const inputTrace = trace.inputs.get(inputs[index])!;
+    for (const project of inputTrace.rootsByProject.keys()) {
+      referencedProjects.add(project);
+    }
+  }
+
+  // For each referenced project, either append new files to its active append-only snapshot OR
+  // allocate a fresh snapshotId when any previously sent file changed its stamp or imports.
+  const snapshotIdByProject = new Map<object, number>();
+  const snapshots: Record<number, Record<string, DocgenSnapshotFileNode>> = {};
+  const knownProjectSet = new Set(knownProjects?.map(normalizePathKey));
+  const projects: Record<string, string[]> = {};
+
+  for (const project of referencedProjects) {
+    const projectTrace = trace.projects.get(project);
+    if (!projectTrace) {
+      continue;
+    }
+    let state = projectSnapshots.get(project);
+    if (state) {
+      let mutated = false;
+      for (const [filePath, node] of projectTrace.files) {
+        const prevSig = state.sentSignatures.get(filePath);
+        if (prevSig !== undefined && prevSig !== nodeSignature(node)) {
+          mutated = true;
+          break;
+        }
+      }
+      if (mutated) {
+        state = undefined;
+      }
+    }
+    if (!state) {
+      state = { snapshotId: nextSnapshotId++, sentSignatures: new Map() };
+      projectSnapshots.set(project, state);
+    }
+
+    const delta: Record<string, DocgenSnapshotFileNode> = {};
+    let hasDelta = false;
+    for (const [filePath, node] of projectTrace.files) {
+      if (!state.sentSignatures.has(filePath)) {
+        state.sentSignatures.set(filePath, nodeSignature(node));
+        delta[filePath] = node;
+        hasDelta = true;
+      }
+    }
+    if (hasDelta) {
+      snapshots[state.snapshotId] = delta;
+    }
+    snapshotIdByProject.set(project, state.snapshotId);
+
+    if (
+      projectTrace.tsconfig &&
+      projectTrace.fileNames &&
+      !knownProjectSet.has(normalizePathKey(projectTrace.tsconfig))
+    ) {
+      projects[projectTrace.tsconfig] = projectTrace.fileNames;
+    }
+  }
+
   const results = settled.map((result, index): DocgenWorkerExtractResult => {
     if (result.status === 'rejected') {
       return toResponseResult(result);
     }
-    const input = inputs[index];
-    const inputTrace = trace.inputs.get(input);
-    const cacheable =
-      input.detail !== 'basic' &&
-      result.value !== undefined &&
-      !result.value.error &&
-      inputTrace !== undefined &&
-      inputTrace.payload === result.value &&
-      inputTrace.entryFiles.size > 0;
-    if (!cacheable) {
+    if (!cacheableByIndex[index]) {
       return { payload: result.value };
     }
-    hasCacheable = true;
+    const inputTrace = trace.inputs.get(inputs[index])!;
+    const refs: DocgenResultSnapshotRef[] = [];
+    for (const [project, roots] of inputTrace.rootsByProject) {
+      const snapshotId = snapshotIdByProject.get(project);
+      if (snapshotId !== undefined && roots.size > 0) {
+        refs.push({ snapshotId, roots: [...roots] });
+      }
+    }
+    if (refs.length === 0) {
+      return { payload: result.value };
+    }
+    const tsconfig =
+      inputTrace.tsconfigs.size === 1 ? inputTrace.tsconfigs.values().next().value : undefined;
     return {
       payload: result.value,
       cache: {
-        entryFiles: [...inputTrace.entryFiles],
-        ...(inputTrace.tsconfig ? { tsconfig: inputTrace.tsconfig } : {}),
+        refs,
+        ...(tsconfig ? { tsconfig } : {}),
       },
     };
   });
-  const newFiles: [string, DocgenFileDependency][] = [];
-  if (hasCacheable) {
-    for (const [filePath, dep] of trace.files) {
-      const signature = fileDependencySignature(dep);
-      if (sentFiles.get(filePath) !== signature) {
-        sentFiles.set(filePath, signature);
-        newFiles.push([filePath, dep]);
-      }
-    }
-  }
-  const files = newFiles.length > 0 ? Object.fromEntries(newFiles) : undefined;
-  const newProjects: [string, string[]][] = [];
-  if (hasCacheable) {
-    for (const [tsconfig, fileNames] of trace.projects) {
-      if (!sentProjects.has(tsconfig)) {
-        sentProjects.add(tsconfig);
-        newProjects.push([tsconfig, fileNames]);
-      }
-    }
-  }
-  const projects = newProjects.length > 0 ? Object.fromEntries(newProjects) : undefined;
+
+  const hasSnapshots = Object.keys(snapshots).length > 0;
+  const hasProjects = Object.keys(projects).length > 0;
   const response: DocgenWorkerExtractResponse = {
     type: 'extract',
     id,
     results,
-    ...(files ? { files } : {}),
-    ...(projects ? { projects } : {}),
+    ...(hasSnapshots ? { snapshots } : {}),
+    ...(hasProjects ? { projects } : {}),
   };
   try {
-    port.postMessage(response);
+    send(response);
   } catch {
-    port.postMessage({
+    send({
       ...response,
       results: results.map(orCloneError),
-    } satisfies DocgenWorkerResponse);
+    });
   }
 }
 
-port.on('message', (msg: DocgenWorkerRequest) => {
-  switch (msg.type) {
-    case 'init':
-      void handleInit(msg);
-      return;
-    case 'extract':
-      void handleExtract(msg);
-      return;
-    default: {
-      const _exhaustive: never = msg;
-      throw new Error(`docgen worker received unknown message: ${JSON.stringify(_exhaustive)}`);
+export function startDocgenWorker(host: DocgenWorkerHost = defaultWorkerHost()): void {
+  host.subscribe((msg: DocgenWorkerRequest) => {
+    switch (msg.type) {
+      case 'init':
+        void handleInit(msg, host.send);
+        return;
+      case 'extract':
+        void handleExtract(msg, host.send);
+        return;
+      default: {
+        const _exhaustive: never = msg;
+        throw new Error(`docgen worker received unknown message: ${JSON.stringify(_exhaustive)}`);
+      }
     }
-  }
-});
+  });
+}
+
+if (isExecutedAsEntry()) {
+  startDocgenWorker();
+}

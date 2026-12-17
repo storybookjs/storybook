@@ -9,7 +9,7 @@
  */
 import type { LogLevel } from 'storybook/internal/node-logger';
 
-import type { DocgenFileDependency } from '../../../../../common/utils/docgen-trace.ts';
+import type { DocgenSnapshotFileNode } from '../../../../../common/utils/docgen-trace.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
 import type { DocgenPayload, DocgenProviderDescriptor, DocgenProviderInput } from '../types.ts';
 
@@ -28,6 +28,11 @@ export interface DocgenWorkerExtractRequest {
   type: 'extract';
   id: number;
   inputs: readonly DocgenProviderInput[];
+  /**
+   * Normalized tsconfig paths whose `commandLine.fileNames` the store already holds. The worker
+   * omits `projects[tsconfig]` for these so one side (the store) owns project-list invalidation.
+   */
+  knownProjects?: string[];
 }
 
 export type DocgenWorkerRequest = DocgenWorkerInitRequest | DocgenWorkerExtractRequest;
@@ -35,6 +40,8 @@ export type DocgenWorkerRequest = DocgenWorkerInitRequest | DocgenWorkerExtractR
 /** Chain composition succeeded; the worker is ready for extract requests. */
 export interface DocgenWorkerInitSuccess {
   type: 'init';
+  /** True when every middleware in the composed chain is explicitly traced and safe to cache. */
+  cacheable?: boolean;
   error?: undefined;
 }
 
@@ -46,11 +53,19 @@ export interface DocgenWorkerInitFailure {
 
 export type DocgenWorkerInitResponse = DocgenWorkerInitSuccess | DocgenWorkerInitFailure;
 
+/** Root files within one project-scoped dependency snapshot. */
+export interface DocgenResultSnapshotRef {
+  /** Worker-scoped immutable-until-change snapshot id. */
+  snapshotId: number;
+  /** Entry root paths within that snapshot (story, component, tsconfigs, local ambient `.d.ts`). */
+  roots: string[];
+}
+
 /** Freshness metadata attached to a cacheable docgen result. */
 export interface DocgenResultCacheMeta {
-  /** Local disk paths of the component's entry files (story, component, preview, tsconfig). */
-  entryFiles: string[];
-  /** Configured tsconfig path that extracted this component, if any. */
+  /** One entry per touched TypeScript project (almost always 1). */
+  refs: DocgenResultSnapshotRef[];
+  /** Configured tsconfig path that extracted this component, when a single tsconfig handled it. */
   tsconfig?: string;
 }
 
@@ -67,9 +82,13 @@ export interface DocgenWorkerExtractResponse {
   type: 'extract';
   id: number;
   results: DocgenWorkerExtractResult[];
-  /** Deduplicated local import graph for files read by cacheable results in this response. */
-  files?: Record<string, DocgenFileDependency>;
-  /** File lists (`commandLine.fileNames`) for tsconfigs seen for the first time by this worker. */
+  /**
+   * Append-only file-node deltas per `snapshotId` referenced by cacheable results in this response.
+   * When any previously sent file in a project changes, the worker allocates a new `snapshotId` and
+   * sends a fresh self-contained graph under that id so older snapshots remain immutable.
+   */
+  snapshots?: Record<number, Record<string, DocgenSnapshotFileNode>>;
+  /** File lists (`commandLine.fileNames`) for tsconfigs not listed in `request.knownProjects`. */
   projects?: Record<string, string[]>;
 }
 

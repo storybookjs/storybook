@@ -1,62 +1,80 @@
-import { existsSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 
 import { logger } from 'storybook/internal/node-logger';
-import { dirname, join, resolve } from 'pathe';
+import { resolve } from 'pathe';
 
 import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
-import type { DocgenFileDependency } from '../../../../common/utils/docgen-trace.ts';
+import type { DocgenSnapshotFileNode } from '../../../../common/utils/docgen-trace.ts';
 import {
   getStoryImportPathFromEntry,
   selectComponentEntriesByComponentId,
 } from '../../../../common/utils/select-component-entry.ts';
+import { findTsconfigPathForFile } from '../../../../common/utils/tsconfig.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { slash } from '../../../utils/paths.ts';
+import { covers } from '../extraction-detail.ts';
 import type { DocgenPayload, DocgenProviderInput, DocgenResult } from './types.ts';
 import type { DocgenWorkerBatchResult, DocgenWorkerClient } from './worker/docgen-worker-client.ts';
 
-const DEFAULT_DEV_IDLE_TIMEOUT_MS = 15_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 15_000;
 const DEFAULT_BUILD_IDLE_TIMEOUT_MS = 1_000;
-const DEFAULT_SWEEP_CHUNK_SIZE = 150;
+// Preemptible chunks keep interactive story clicks and MCP/CLI calls responsive during a dev sweep
+// while still amortizing barrel parsing across components in the same tsconfig.
+const DEFAULT_SWEEP_CHUNK_SIZE = 50;
 
-interface FileNode extends DocgenFileDependency {
-  /** Monotonic store clock value at which this file was last observed to change. */
-  changedAt: number;
+export type DocgenStoreMode = 'build' | 'local' | 'dev';
+
+export interface FileStamp {
+  mtimeMs: number | undefined;
+  size?: number;
 }
 
-interface CachedDocgen {
-  payload: DocgenPayload;
-  entrySignature: string;
-  entryFiles: string[];
-  tsconfig?: string;
-  extractedAt: number;
+/**
+ * Append-only-until-change per-project dependency snapshot.
+ *
+ * A key in a snapshot is never overwritten: whenever any previously sent file changes its stamp or
+ * resolved imports, the worker allocates a new `snapshotId` so existing cached entries continue to
+ * validate against the exact snapshot they were extracted with (no shared clock or graph mutation).
+ */
+type DependencySnapshot = Map<string, DocgenSnapshotFileNode>;
+
+interface CachedSnapshotRef {
+  readonly snapshot: DependencySnapshot;
+  readonly roots: readonly string[];
+}
+
+interface CachedEntry {
+  readonly payload: DocgenPayload;
+  readonly entrySignature: string;
+  readonly refs: readonly CachedSnapshotRef[];
+  readonly tsconfigKey?: string;
 }
 
 export interface DocgenStoreStats {
   cachedCount: number;
-  trackedFileCount: number;
   sweptTsconfigs: string[];
 }
 
 export interface DocgenStore {
   /**
-   * Docgen provider backed by the server-only cache and ephemeral worker.
+   * Docgen provider backed by the server-only cache and ephemeral worker child process.
    *
-   * Fresh hits are served in memory without waking the worker. Misses run in the worker; in dev
-   * mode, the first hit on a tsconfig sweeps the remaining uncached components of that same
-   * tsconfig in the background (never touching other tsconfigs) and then terminates the worker so
-   * the OS reclaims its TypeScript program memory.
+   * Fresh hits are served from memory without spawning the worker. Misses run in the worker; in
+   * dev mode, the first cacheable hit on a tsconfig sweeps the remaining uncached components of
+   * that same tsconfig in preemptible chunks (never touching other tsconfigs) and terminates the
+   * worker so the OS reclaims its TypeScript program memory.
    */
   extract: (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
-  /** Enables per-tsconfig background sweeps and edit-friendly idle timeouts (dev server only). */
+  /** Enables per-tsconfig background sweeps (dev server only). */
   enableDevMode: () => void;
   /**
-   * Evicts cached payloads for the given component ids. Passing `undefined` (when the module graph
-   * reports a whole-project invalidation) clears the cache and sweep state.
+   * Evicts cached payloads for the given component ids and fences any in-flight extraction started
+   * before this invalidation. Passing `undefined` clears the cache and sweep state.
    */
   invalidate: (componentIds?: Iterable<string>) => void;
   /** Resolves once all interactive and background worker tasks have drained. */
   waitForIdle: () => Promise<void>;
-  /** Cancels timers/sweeps and terminates the worker if idle. */
+  /** Cancels timers/sweeps, rejects queued tasks, and terminates the worker if idle. */
   dispose: () => Promise<void>;
   getStats: () => DocgenStoreStats;
 }
@@ -65,58 +83,86 @@ export interface DocgenStoreOptions {
   worker: DocgenWorkerClient;
   getIndex: () => Promise<StoryIndex>;
   workingDir: string;
-  /** Idle duration (ms) before terminating the worker in dev when no sweep is running. */
+  /**
+   * Operating mode:
+   * - `'build'`: static build (no background sweep, short `buildIdleTimeoutMs` so worker memory is
+   *   freed before preview bundling).
+   * - `'local'`: standalone CLI / local SDK without dev server (no background sweep, full
+   *   `idleTimeoutMs` so long-lived local SDK sessions stay warm).
+   * - `'dev'`: Storybook dev server, MCP, and attached CLI (per-tsconfig background sweep +
+   *   immediate worker teardown after sweep).
+   *
+   * Defaults to `'local'`.
+   */
+  mode?: DocgenStoreMode;
+  /** Idle duration (ms) before terminating the worker in dev/local when no sweep is running. */
   idleTimeoutMs?: number;
-  /** Idle duration (ms) before terminating the worker outside dev (e.g. static builds). */
+  /** Idle duration (ms) before terminating the worker in static builds. */
   buildIdleTimeoutMs?: number;
   /** Max components extracted per background tsconfig sweep chunk. */
   sweepChunkSize?: number;
-  /** Override disk mtime reads in tests. */
-  statMtime?: (filePath: string) => number | undefined;
-  /** Override file existence checks in tests. */
-  fileExists?: (filePath: string) => boolean;
+  /** Override disk stat reads in tests. */
+  statFile?: (filePath: string) => FileStamp;
+  /** Override tsconfig ownership resolution in tests; defaults to `findTsconfigPathForFile`. */
+  resolveTsconfigForFile?: (filePath: string) => string | undefined;
 }
 
-const defaultStatMtime = (filePath: string): number | undefined =>
-  statSync(filePath, { throwIfNoEntry: false })?.mtimeMs;
+const defaultStatFile = (filePath: string): FileStamp => {
+  const stats = statSync(filePath, { throwIfNoEntry: false });
+  return stats ? { mtimeMs: stats.mtimeMs, size: stats.size } : { mtimeMs: undefined };
+};
+
+const normalizePathKey = (filePath: string): string =>
+  slash(filePath).replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
 
 const entrySignatureOf = (entry: IndexEntry): string =>
   `${getStoryImportPathFromEntry(entry) ?? entry.importPath}\0${entry.title}`;
 
-const sameImports = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
+const stampsMatch = (recorded: FileStamp, disk: FileStamp): boolean =>
+  disk.mtimeMs === recorded.mtimeMs && (recorded.size === undefined || disk.size === recorded.size);
 
 /**
  * Creates the server-side docgen store that sits between `core/docgen` and the docgen worker.
  *
  * Extracted payloads (~10-25 MB for a large project) stay here on the Node server instead of being
  * pushed wholesale into `core/docgen`'s browser-synced open-service state, while the heavy
- * TypeScript worker (~850 MB-1 GB) is terminated as soon as its tsconfig sweep or edit burst ends.
+ * TypeScript worker (~430 MB-1+ GB) is terminated as soon as its tsconfig sweep or edit burst ends.
  */
 export function createDocgenStore({
   worker,
   getIndex,
   workingDir,
-  idleTimeoutMs = DEFAULT_DEV_IDLE_TIMEOUT_MS,
+  mode: initialMode = 'local',
+  idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
   buildIdleTimeoutMs = DEFAULT_BUILD_IDLE_TIMEOUT_MS,
   sweepChunkSize = DEFAULT_SWEEP_CHUNK_SIZE,
-  statMtime = defaultStatMtime,
-  fileExists = existsSync,
+  statFile = defaultStatFile,
+  resolveTsconfigForFile = (filePath) => findTsconfigPathForFile(workingDir, filePath),
 }: DocgenStoreOptions): DocgenStore {
-  const cache = new Map<string, CachedDocgen>();
-  const fileGraph = new Map<string, FileNode>();
+  const cache = new Map<string, CachedEntry>();
   const tsconfigFiles = new Map<string, Set<string>>();
   const sweptTsconfigs = new Set<string>();
+  const activeSweeps = new Set<string>();
 
-  let clock = 1;
-  let devMode = false;
+  // Active append-only snapshots keyed by the worker's `snapshotId` for the currently alive worker.
+  // Cleared whenever the worker respawns or terminates; cached entries retain their own references.
+  let activeWorkerGeneration = -1;
+  let activeSnapshots = new Map<number, DependencySnapshot>();
+  let chainCacheable = true;
+
+  // Generation fence preventing an in-flight extraction from writing stale data after `invalidate`.
+  let invalidationGen = 0;
+  let globalInvalidatedGen = 0;
+  const invalidatedGenById = new Map<string, number>();
+
+  let mode: DocgenStoreMode = initialMode;
   let disposed = false;
   let running = false;
   let terminateAfterDrain = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let idleWaiters: Array<() => void> = [];
 
-  const interactiveQueue: Array<() => Promise<void>> = [];
+  const interactiveQueue: Array<{ run: () => Promise<void>; cancel: (reason: Error) => void }> = [];
   const backgroundQueue: Array<() => Promise<void>> = [];
 
   const clearIdleTimer = () => {
@@ -134,20 +180,31 @@ export function createDocgenStore({
     }
   };
 
+  const terminateWorker = async (): Promise<void> => {
+    activeSnapshots.clear();
+    activeWorkerGeneration = -1;
+    await worker.terminate();
+  };
+
   const scheduleIdleTermination = () => {
     clearIdleTimer();
     if (disposed) {
       return;
     }
-    const timeoutMs = devMode ? idleTimeoutMs : buildIdleTimeoutMs;
+    // Untraced provider chains (e.g. web-components or custom `experimental_docgenProvider`) never
+    // populate the store cache; keep their worker warm in dev/local rather than forcing cold boots.
+    if (mode !== 'build' && !chainCacheable) {
+      return;
+    }
+    const timeoutMs = mode === 'build' ? buildIdleTimeoutMs : idleTimeoutMs;
     if (timeoutMs <= 0) {
-      void worker.terminate();
+      void terminateWorker();
       return;
     }
     idleTimer = setTimeout(() => {
       idleTimer = undefined;
       if (!running && interactiveQueue.length === 0 && backgroundQueue.length === 0) {
-        void worker.terminate();
+        void terminateWorker();
       }
     }, timeoutMs);
     idleTimer.unref?.();
@@ -161,16 +218,20 @@ export function createDocgenStore({
     clearIdleTimer();
     try {
       while (!disposed && (interactiveQueue.length > 0 || backgroundQueue.length > 0)) {
-        // Foreground story clicks / edits / manifest calls always run ahead of background chunks.
-        const task = interactiveQueue.shift() ?? backgroundQueue.shift()!;
-        await task();
+        // Foreground story clicks / edits / MCP & CLI calls always run ahead of background chunks.
+        const interactive = interactiveQueue.shift();
+        if (interactive) {
+          await interactive.run();
+        } else {
+          await backgroundQueue.shift()!();
+        }
       }
     } finally {
       running = false;
       const shouldTerminateNow = terminateAfterDrain;
       terminateAfterDrain = false;
       if (disposed || shouldTerminateNow) {
-        await worker.terminate();
+        await terminateWorker();
       } else {
         scheduleIdleTermination();
       }
@@ -180,17 +241,24 @@ export function createDocgenStore({
     }
   };
 
-  const enqueueInteractive = <T>(work: () => Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      interactiveQueue.push(async () => {
-        try {
-          resolve(await work());
-        } catch (error) {
-          reject(error);
-        }
+  const enqueueInteractive = <T>(work: () => Promise<T>): Promise<T> => {
+    if (disposed) {
+      return Promise.reject(new Error('docgen store has been disposed'));
+    }
+    return new Promise<T>((resolve, reject) => {
+      interactiveQueue.push({
+        run: async () => {
+          try {
+            resolve(await work());
+          } catch (error) {
+            reject(error);
+          }
+        },
+        cancel: reject,
       });
       void drain();
     });
+  };
 
   const enqueueBackground = (work: () => Promise<void>): void => {
     if (disposed) {
@@ -200,79 +268,146 @@ export function createDocgenStore({
     void drain();
   };
 
-  const isEntryFresh = (
-    cached: CachedDocgen,
-    entry: IndexEntry,
-    fileFreshMemo: Map<string, boolean>
+  const isSnapshotSubgraphFresh = (
+    snapshot: DependencySnapshot,
+    roots: readonly string[],
+    statMemo: Map<string, FileStamp>,
+    subgraphFreshMemo: Map<DependencySnapshot, Map<string, boolean>>
   ): boolean => {
-    if (cached.entrySignature !== entrySignatureOf(entry)) {
-      return false;
+    let snapMemo = subgraphFreshMemo.get(snapshot);
+    if (!snapMemo) {
+      snapMemo = new Map();
+      subgraphFreshMemo.set(snapshot, snapMemo);
     }
+
     const visited = new Set<string>();
-    const queue = [...cached.entryFiles];
+    const newlyVerified: string[] = [];
+    const queue = [...roots];
     while (queue.length > 0) {
       const filePath = queue.pop()!;
       if (visited.has(filePath)) {
         continue;
       }
+      const memoized = snapMemo.get(filePath);
+      if (memoized === true) {
+        continue;
+      }
+      if (memoized === false) {
+        return false;
+      }
       visited.add(filePath);
-      const node = fileGraph.get(filePath);
-      if (!node || node.hasMissingImport || node.changedAt > cached.extractedAt) {
+
+      const node = snapshot.get(filePath);
+      if (!node) {
+        snapMemo.set(filePath, false);
         return false;
       }
-      let fresh = fileFreshMemo.get(filePath);
-      if (fresh === undefined) {
-        fresh = statMtime(filePath) === node.mtimeMs;
-        fileFreshMemo.set(filePath, fresh);
+      let disk = statMemo.get(filePath);
+      if (!disk) {
+        disk = statFile(filePath);
+        statMemo.set(filePath, disk);
       }
-      if (!fresh) {
+      if (!stampsMatch(node, disk)) {
+        snapMemo.set(filePath, false);
         return false;
       }
+      newlyVerified.push(filePath);
       for (const imported of node.imports) {
         if (!visited.has(imported)) {
           queue.push(imported);
         }
       }
     }
+
+    // All files reachable from `roots` (and every transitive cycle inside them) matched disk.
+    for (const filePath of newlyVerified) {
+      snapMemo.set(filePath, true);
+    }
     return true;
+  };
+
+  const isEntryFresh = (
+    cached: CachedEntry,
+    entry: IndexEntry,
+    statMemo: Map<string, FileStamp>,
+    subgraphFreshMemo: Map<DependencySnapshot, Map<string, boolean>>
+  ): boolean => {
+    if (cached.entrySignature !== entrySignatureOf(entry)) {
+      return false;
+    }
+    for (const ref of cached.refs) {
+      if (!isSnapshotSubgraphFresh(ref.snapshot, ref.roots, statMemo, subgraphFreshMemo)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Independent of `isEntryFresh` walk order: explicitly stats any `.json` root (tsconfig + extends)
+  // so editing a tsconfig alongside a source file still resets sweep state and project file lists.
+  const hasChangedTsconfigRoot = (
+    cached: CachedEntry,
+    statMemo: Map<string, FileStamp>
+  ): boolean => {
+    for (const ref of cached.refs) {
+      for (const root of ref.roots) {
+        if (!root.endsWith('.json')) {
+          continue;
+        }
+        const node = ref.snapshot.get(root);
+        if (!node) {
+          continue;
+        }
+        let disk = statMemo.get(root);
+        if (!disk) {
+          disk = statFile(root);
+          statMemo.set(root, disk);
+        }
+        if (!stampsMatch(node, disk)) {
+          return true;
+        }
+      }
+    }
+    return false;
   };
 
   const recordBatch = (
     inputs: readonly DocgenProviderInput[],
-    batch: DocgenWorkerBatchResult
+    batch: DocgenWorkerBatchResult,
+    startGen: number
   ): Set<string> => {
     const newTsconfigs = new Set<string>();
+    chainCacheable = batch.chainCacheable;
 
-    if (batch.projects) {
-      for (const [tsconfig, fileNames] of Object.entries(batch.projects)) {
-        tsconfigFiles.set(tsconfig, new Set(fileNames));
-      }
+    if (batch.workerGeneration !== activeWorkerGeneration) {
+      activeWorkerGeneration = batch.workerGeneration;
+      activeSnapshots = new Map();
     }
 
-    if (batch.files) {
-      // If any previously tracked file changed on disk, bump the monotonic clock once so cached
-      // entries extracted before this batch invalidate whenever their graph reaches that file.
-      let bumped = false;
-      for (const [filePath, dep] of Object.entries(batch.files)) {
-        const existing = fileGraph.get(filePath);
-        if (
-          existing &&
-          (existing.mtimeMs !== dep.mtimeMs ||
-            Boolean(existing.hasMissingImport) !== Boolean(dep.hasMissingImport) ||
-            !sameImports(existing.imports, dep.imports))
-        ) {
-          if (!bumped) {
-            clock += 1;
-            bumped = true;
-          }
-          fileGraph.set(filePath, { ...dep, changedAt: clock });
-        } else if (!existing) {
-          fileGraph.set(filePath, { ...dep, changedAt: clock });
+    if (batch.snapshots) {
+      for (const [rawId, nodes] of Object.entries(batch.snapshots)) {
+        const snapshotId = Number(rawId);
+        let snap = activeSnapshots.get(snapshotId);
+        if (!snap) {
+          snap = new Map();
+          activeSnapshots.set(snapshotId, snap);
+        }
+        for (const [filePath, node] of Object.entries(nodes)) {
+          snap.set(filePath, node);
         }
       }
     }
 
-    const batchClock = clock;
+    if (batch.projects) {
+      for (const [tsconfig, fileNames] of Object.entries(batch.projects)) {
+        tsconfigFiles.set(normalizePathKey(tsconfig), new Set(fileNames.map(normalizePathKey)));
+      }
+    }
+
+    if (globalInvalidatedGen > startGen) {
+      return newTsconfigs;
+    }
+
     for (let index = 0; index < inputs.length; index++) {
       const input = inputs[index];
       const result = batch.results[index];
@@ -281,128 +416,139 @@ export function createDocgenStore({
         continue;
       }
       const id = getComponentIdFromEntry(input.entry);
-      const entryFiles = new Set(cacheMeta.entryFiles);
-      const storyImportPath = getStoryImportPathFromEntry(input.entry);
-      if (storyImportPath) {
-        const absStoryPath = slash(resolve(workingDir, storyImportPath));
-        entryFiles.add(absStoryPath);
-        if (!fileGraph.has(absStoryPath)) {
-          fileGraph.set(absStoryPath, {
-            mtimeMs: statMtime(absStoryPath),
-            imports: [],
-            changedAt: batchClock,
-          });
-        }
+      if ((invalidatedGenById.get(id) ?? 0) > startGen) {
+        continue;
       }
+
+      const refs: CachedSnapshotRef[] = [];
+      let missingSnapshot = false;
+      for (const ref of cacheMeta.refs) {
+        const snapshot = activeSnapshots.get(ref.snapshotId);
+        if (!snapshot) {
+          missingSnapshot = true;
+          break;
+        }
+        refs.push({ snapshot, roots: ref.roots });
+      }
+      if (missingSnapshot || refs.length === 0) {
+        continue;
+      }
+
+      const tsconfigKey = cacheMeta.tsconfig ? normalizePathKey(cacheMeta.tsconfig) : undefined;
       cache.set(id, {
         payload: result.value,
         entrySignature: entrySignatureOf(input.entry),
-        entryFiles: [...entryFiles],
-        tsconfig: cacheMeta.tsconfig,
-        extractedAt: batchClock,
+        refs,
+        tsconfigKey,
       });
+
       if (
-        cacheMeta.tsconfig &&
-        !sweptTsconfigs.has(cacheMeta.tsconfig) &&
-        tsconfigFiles.has(cacheMeta.tsconfig)
+        tsconfigKey &&
+        !sweptTsconfigs.has(tsconfigKey) &&
+        !activeSweeps.has(tsconfigKey) &&
+        tsconfigFiles.has(tsconfigKey)
       ) {
-        newTsconfigs.add(cacheMeta.tsconfig);
+        newTsconfigs.add(tsconfigKey);
       }
     }
 
     return newTsconfigs;
   };
 
-  const hasCloserTsconfig = (
-    filePath: string,
-    tsconfigDir: string,
-    dirCache: Map<string, boolean>
-  ): boolean => {
-    let dir = slash(dirname(filePath));
-    const root = slash(tsconfigDir);
-    while (dir !== root && dir.length > root.length) {
-      let hasConfig = dirCache.get(dir);
-      if (hasConfig === undefined) {
-        hasConfig =
-          fileExists(join(dir, 'tsconfig.json')) || fileExists(join(dir, 'jsconfig.json'));
-        dirCache.set(dir, hasConfig);
-      }
-      if (hasConfig) {
-        return true;
-      }
-      const parent = slash(dirname(dir));
-      if (parent === dir) {
-        break;
-      }
-      dir = parent;
-    }
-    return false;
-  };
-
-  const scheduleTsconfigSweep = (tsconfig: string): void => {
-    if (disposed || !devMode || sweptTsconfigs.has(tsconfig)) {
+  const scheduleTsconfigSweep = (tsconfigKey: string): void => {
+    if (
+      disposed ||
+      mode !== 'dev' ||
+      sweptTsconfigs.has(tsconfigKey) ||
+      activeSweeps.has(tsconfigKey)
+    ) {
       return;
     }
-    const filesInTsconfig = tsconfigFiles.get(tsconfig);
+    const filesInTsconfig = tsconfigFiles.get(tsconfigKey);
     if (!filesInTsconfig) {
       return;
     }
-    sweptTsconfigs.add(tsconfig);
+    activeSweeps.add(tsconfigKey);
 
     enqueueBackground(async () => {
       const index = await getIndex().catch(() => undefined);
       if (!index || disposed) {
+        activeSweeps.delete(tsconfigKey);
         return;
       }
-      const tsconfigDir = dirname(tsconfig);
-      const dirCache = new Map<string, boolean>();
+      const statMemo = new Map<string, FileStamp>();
+      const subgraphFreshMemo = new Map<DependencySnapshot, Map<string, boolean>>();
       const remaining: DocgenProviderInput[] = [];
       for (const [id, entry] of selectComponentEntriesByComponentId(Object.values(index.entries))) {
-        if (cache.has(id)) {
+        const cached = cache.get(id);
+        if (cached && isEntryFresh(cached, entry, statMemo, subgraphFreshMemo)) {
           continue;
         }
         const storyImportPath = getStoryImportPathFromEntry(entry);
         if (!storyImportPath) {
           continue;
         }
-        const absStoryPath = slash(resolve(workingDir, storyImportPath));
-        if (
-          filesInTsconfig.has(absStoryPath) &&
-          !hasCloserTsconfig(absStoryPath, tsconfigDir, dirCache)
-        ) {
-          remaining.push({ entry, detail: 'full' });
+        const absStoryPath = resolve(workingDir, storyImportPath);
+        if (!filesInTsconfig.has(normalizePathKey(absStoryPath))) {
+          continue;
         }
+        // Use the same tsconfig ownership resolver as `ComponentMetaManager` so solution-style
+        // `references` and nested `tsconfig*.json` files never pull another tsconfig into the sweep.
+        const owner = resolveTsconfigForFile(absStoryPath);
+        if (owner && normalizePathKey(owner) !== tsconfigKey) {
+          continue;
+        }
+        remaining.push({ entry, detail: 'full' });
       }
 
       if (remaining.length === 0) {
+        activeSweeps.delete(tsconfigKey);
+        sweptTsconfigs.add(tsconfigKey);
         // Nothing left to sweep in this tsconfig — release the worker once the queue drains.
         terminateAfterDrain = true;
         return;
       }
 
+      let failed = false;
       for (let offset = 0; offset < remaining.length; offset += sweepChunkSize) {
         const chunk = remaining.slice(offset, offset + sweepChunkSize);
         const isLastChunk = offset + sweepChunkSize >= remaining.length;
         enqueueBackground(async () => {
           if (disposed) {
+            if (isLastChunk) {
+              activeSweeps.delete(tsconfigKey);
+            }
             return;
           }
-          const pending = chunk.filter((input) => !cache.has(getComponentIdFromEntry(input.entry)));
+          const chunkStatMemo = new Map<string, FileStamp>();
+          const chunkSubgraphMemo = new Map<DependencySnapshot, Map<string, boolean>>();
+          const pending = chunk.filter((input) => {
+            const cached = cache.get(getComponentIdFromEntry(input.entry));
+            return !(cached && isEntryFresh(cached, input.entry, chunkStatMemo, chunkSubgraphMemo));
+          });
           if (pending.length > 0) {
+            const startGen = invalidationGen;
             try {
-              const batch = await worker.extractWithMeta(pending);
-              recordBatch(pending, batch);
+              const batch = await worker.extractWithMeta(pending, {
+                knownProjects: [...tsconfigFiles.keys()],
+              });
+              recordBatch(pending, batch, startGen);
             } catch (error) {
+              failed = true;
               logger.debug(
-                `[docgen-store] Background sweep chunk for ${tsconfig} failed: ${
+                `[docgen-store] Background sweep chunk for ${tsconfigKey} failed: ${
                   error instanceof Error ? error.message : String(error)
                 }`
               );
             }
           }
           if (isLastChunk) {
-            // Sweep complete: terminate the worker as soon as any pending interactive calls finish.
-            terminateAfterDrain = true;
+            activeSweeps.delete(tsconfigKey);
+            if (!disposed && !failed) {
+              sweptTsconfigs.add(tsconfigKey);
+              // Sweep complete: terminate the worker as soon as any pending interactive calls finish.
+              terminateAfterDrain = true;
+            }
           }
         });
       }
@@ -415,7 +561,8 @@ export function createDocgenStore({
         return [];
       }
 
-      const fileFreshMemo = new Map<string, boolean>();
+      const statMemo = new Map<string, FileStamp>();
+      const subgraphFreshMemo = new Map<DependencySnapshot, Map<string, boolean>>();
       const results = new Array<DocgenResult>(inputs.length);
       const missIndices: number[] = [];
       const misses: DocgenProviderInput[] = [];
@@ -424,14 +571,16 @@ export function createDocgenStore({
         const input = inputs[index];
         const id = getComponentIdFromEntry(input.entry);
         const cached = cache.get(id);
-        if (cached && isEntryFresh(cached, input.entry, fileFreshMemo)) {
+        const fresh =
+          cached !== undefined && isEntryFresh(cached, input.entry, statMemo, subgraphFreshMemo);
+        if (fresh && covers(cached.payload.detail ?? 'full', input.detail ?? 'full')) {
           results[index] = { status: 'fulfilled', value: cached.payload };
         } else {
-          if (cached) {
+          if (cached && !fresh) {
             cache.delete(id);
-            if (cached.tsconfig && fileFreshMemo.get(cached.tsconfig) === false) {
-              sweptTsconfigs.delete(cached.tsconfig);
-              tsconfigFiles.delete(cached.tsconfig);
+            if (cached.tsconfigKey && hasChangedTsconfigRoot(cached, statMemo)) {
+              sweptTsconfigs.delete(cached.tsconfigKey);
+              tsconfigFiles.delete(cached.tsconfigKey);
             }
           }
           missIndices.push(index);
@@ -444,11 +593,14 @@ export function createDocgenStore({
       }
 
       const batch = await enqueueInteractive(async () => {
-        const result = await worker.extractWithMeta(misses);
-        const newTsconfigs = recordBatch(misses, result);
-        if (devMode) {
-          for (const tsconfig of newTsconfigs) {
-            scheduleTsconfigSweep(tsconfig);
+        const startGen = invalidationGen;
+        const result = await worker.extractWithMeta(misses, {
+          knownProjects: [...tsconfigFiles.keys()],
+        });
+        const newTsconfigs = recordBatch(misses, result, startGen);
+        if (mode === 'dev') {
+          for (const tsconfigKey of newTsconfigs) {
+            scheduleTsconfigSweep(tsconfigKey);
           }
         }
         return result;
@@ -461,17 +613,21 @@ export function createDocgenStore({
     },
 
     enableDevMode() {
-      devMode = true;
+      mode = 'dev';
     },
 
     invalidate(componentIds) {
+      invalidationGen += 1;
       if (!componentIds) {
+        globalInvalidatedGen = invalidationGen;
+        invalidatedGenById.clear();
         cache.clear();
         sweptTsconfigs.clear();
         tsconfigFiles.clear();
         return;
       }
       for (const id of componentIds) {
+        invalidatedGenById.set(id, invalidationGen);
         cache.delete(id);
       }
     },
@@ -488,16 +644,19 @@ export function createDocgenStore({
     async dispose() {
       disposed = true;
       clearIdleTimer();
-      interactiveQueue.length = 0;
+      const disposeError = new Error('docgen store has been disposed');
+      for (const queued of interactiveQueue.splice(0)) {
+        queued.cancel(disposeError);
+      }
       backgroundQueue.length = 0;
-      await worker.terminate();
+      activeSweeps.clear();
+      await terminateWorker();
       notifyIdleWaiters();
     },
 
     getStats() {
       return {
         cachedCount: cache.size,
-        trackedFileCount: fileGraph.size,
         sweptTsconfigs: [...sweptTsconfigs],
       };
     },

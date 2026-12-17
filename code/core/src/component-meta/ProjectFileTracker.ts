@@ -133,6 +133,12 @@ export class ProjectFileTracker<Snapshot> {
     return stale;
   }
 
+  /** Returns the mtime recorded when this project's program read `fileName`, if known. */
+  getTrackedMtime(fileName: string): number | undefined {
+    const normalized = slash(fileName);
+    return this.servedMtimes.get(normalized) ?? this.snapshots.get(normalized)?.[0];
+  }
+
   /** Makes the next program resolve the imports of these files again. */
   invalidateResolutions(fileNames: string[]): void {
     const lowerCased = fileNames.map((fileName) => slash(fileName).toLowerCase());

@@ -247,6 +247,9 @@ export function subscribeExtractionServiceToModuleGraphChanges<
           });
 
     const affectedIds = new Set(affectedEntries.map(getComponentIdFromEntry));
+    // Proactive eviction for the server-side docgen store (which also validates disk stamps on
+    // read to catch type-only imports and tsconfig edits the module graph cannot see, while the
+    // worker's `refreshImports` keeps warm TypeScript programs current).
     options.onInvalidate?.(changedStoryFiles.size === 0 ? undefined : affectedIds);
     await refreshExtracted(affectedIds);
   });

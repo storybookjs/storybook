@@ -1,63 +1,75 @@
-import type { EventEmitter } from 'node:events';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
-const workerThreads = vi.hoisted(() => ({
-  parentPort: undefined as unknown as EventEmitter & { postMessage: ReturnType<typeof vi.fn> },
-}));
-
-vi.mock('node:worker_threads', async () => {
-  const { EventEmitter } = await import('node:events');
-  // As a real port, it clones what it posts, and throws when it cannot.
-  workerThreads.parentPort = Object.assign(new EventEmitter(), {
-    postMessage: vi.fn((message: unknown) => void structuredClone(message)),
-  });
-  return { parentPort: workerThreads.parentPort };
-});
+import { startDocgenWorker } from './docgen-worker.ts';
+import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Override the global setup stub: these tests assert on the real logger's level state.
 vi.mock('storybook/internal/node-logger', { spy: true });
 
+let bus: EventEmitter;
+let sendMock: ReturnType<typeof vi.fn<(msg: DocgenWorkerResponse) => void>>;
+
+function emitWorkerMessage(msg: DocgenWorkerRequest) {
+  bus.emit('message', msg);
+}
+
+beforeEach(() => {
+  bus = new EventEmitter();
+  sendMock = vi.fn<(msg: DocgenWorkerResponse) => void>((message) => {
+    structuredClone(message);
+  });
+  startDocgenWorker({
+    send: sendMock,
+    subscribe: (handler) => bus.on('message', handler),
+  });
+});
+
 afterEach(() => {
   logger.setLogLevel('info');
-  vi.clearAllMocks();
+  bus.removeAllListeners();
+  sendMock.mockClear();
 });
 
 describe('docgen worker log level', () => {
   it('applies the log level from init before composing providers', async () => {
-    await import('./docgen-worker.ts');
-
-    workerThreads.parentPort.emit('message', {
+    emitWorkerMessage({
       type: 'init',
       descriptors: [],
       logLevel: 'debug',
     });
 
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith({ type: 'init', cacheable: false })
+    );
     expect(logger.setLogLevel).toHaveBeenCalledWith('debug');
   });
 });
 
 describe('docgen worker extract', () => {
   it('runs the provider chain once for the inputs of a message, and answers with one result for each', async () => {
-    await import('./docgen-worker.ts');
     const moduleSpecifier = fileURLToPath(
       new URL('./docgen-worker.fixture-provider.ts', import.meta.url)
     );
     const { calls } = await import('./docgen-worker.fixture-provider.ts');
+    calls.length = 0;
 
-    workerThreads.parentPort.emit('message', {
+    emitWorkerMessage({
       type: 'init',
       descriptors: [{ moduleSpecifier }],
       logLevel: 'info',
     });
-    const inputs = ['button', 'broken', 'uncloneable', 'card'].map((id) => ({ entry: { id } }));
-    workerThreads.parentPort.emit('message', { type: 'extract', id: 7, inputs });
+    const inputs = ['button', 'broken', 'uncloneable', 'card'].map((id) => ({
+      entry: { id } as any,
+    }));
+    emitWorkerMessage({ type: 'extract', id: 7, inputs });
 
     await vi.waitFor(() =>
-      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+      expect(sendMock).toHaveBeenCalledWith({
         type: 'extract',
         id: 7,
         results: [
@@ -72,73 +84,151 @@ describe('docgen worker extract', () => {
     expect(calls).toEqual([inputs]);
   });
 
-  it('attaches cache metadata and sends project file lists once per tsconfig, but omits cache when an outer middleware alters the payload', async () => {
-    await import('./docgen-worker.ts');
+  it('sends append-only snapshot deltas, allocates a new snapshotId on mutation, honors knownProjects, and disables caching when an untraced middleware is present', async () => {
     const moduleSpecifier = fileURLToPath(
       new URL('./docgen-worker.fixture-provider.ts', import.meta.url)
     );
+    const { fixtureState } = await import('./docgen-worker.fixture-provider.ts');
+    fixtureState.mtimeMs = 100;
 
-    workerThreads.parentPort.emit('message', {
+    emitWorkerMessage({
       type: 'init',
       descriptors: [{ moduleSpecifier, options: { traced: true } }],
       logLevel: 'info',
     });
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith({ type: 'init', cacheable: true })
+    );
 
-    workerThreads.parentPort.emit('message', {
+    emitWorkerMessage({
       type: 'extract',
       id: 10,
-      inputs: [{ entry: { id: 'button' } }],
+      inputs: [{ entry: { id: 'button' } as any }],
     });
     await vi.waitFor(() =>
-      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+      expect(sendMock).toHaveBeenCalledWith({
         type: 'extract',
         id: 10,
         results: [
           {
             payload: expect.objectContaining({ id: 'button' }),
             cache: {
-              entryFiles: ['/repo/tsconfig.json', '/repo/button.stories.tsx'],
+              refs: [
+                {
+                  snapshotId: 1,
+                  roots: ['/repo/tsconfig.json', '/repo/button.stories.tsx'],
+                },
+              ],
               tsconfig: '/repo/tsconfig.json',
             },
           },
         ],
-        files: {
-          '/repo/tsconfig.json': { mtimeMs: 100, imports: [] },
-          '/repo/button.stories.tsx': { mtimeMs: 100, imports: [] },
+        snapshots: {
+          1: {
+            '/repo/tsconfig.json': { mtimeMs: 100, size: 10, imports: [] },
+            '/repo/button.stories.tsx': { mtimeMs: 100, size: 20, imports: [] },
+          },
         },
         projects: {
-          '/repo/tsconfig.json': ['/repo/button.stories.tsx'],
+          '/repo/tsconfig.json': ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
         },
       })
     );
 
-    // Second call on the same tsconfig omits `projects` and unchanged `files` (already sent).
-    workerThreads.parentPort.emit('message', {
+    // Second call with knownProjects omits `projects` and sends only the delta file under snapshotId 1.
+    emitWorkerMessage({
       type: 'extract',
       id: 11,
-      inputs: [{ entry: { id: 'card' } }],
+      inputs: [{ entry: { id: 'card' } as any }],
+      knownProjects: ['/repo/tsconfig.json'],
     });
     await vi.waitFor(() =>
-      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+      expect(sendMock).toHaveBeenCalledWith({
         type: 'extract',
         id: 11,
         results: [
           {
             payload: expect.objectContaining({ id: 'card' }),
             cache: {
-              entryFiles: ['/repo/tsconfig.json', '/repo/card.stories.tsx'],
+              refs: [
+                {
+                  snapshotId: 1,
+                  roots: ['/repo/tsconfig.json', '/repo/card.stories.tsx'],
+                },
+              ],
               tsconfig: '/repo/tsconfig.json',
             },
           },
         ],
-        files: {
-          '/repo/card.stories.tsx': { mtimeMs: 100, imports: [] },
+        snapshots: {
+          1: {
+            '/repo/card.stories.tsx': { mtimeMs: 100, size: 20, imports: [] },
+          },
         },
       })
     );
 
-    // When an outer custom middleware replaces the payload, cache metadata is omitted.
-    workerThreads.parentPort.emit('message', {
+    // When a file's mtime changes and `knownProjects` is cleared, the worker allocates a brand-new
+    // snapshotId (leaving snapshotId 1 immutable) and re-sends `projects`.
+    fixtureState.mtimeMs = 200;
+    emitWorkerMessage({
+      type: 'extract',
+      id: 12,
+      inputs: [{ entry: { id: 'button' } as any }],
+      knownProjects: [],
+    });
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 12,
+        results: [
+          {
+            payload: expect.objectContaining({ id: 'button' }),
+            cache: {
+              refs: [
+                {
+                  snapshotId: 2,
+                  roots: ['/repo/tsconfig.json', '/repo/button.stories.tsx'],
+                },
+              ],
+              tsconfig: '/repo/tsconfig.json',
+            },
+          },
+        ],
+        snapshots: {
+          2: {
+            '/repo/tsconfig.json': { mtimeMs: 200, size: 10, imports: [] },
+            '/repo/button.stories.tsx': { mtimeMs: 200, size: 20, imports: [] },
+          },
+        },
+        projects: {
+          '/repo/tsconfig.json': ['/repo/button.stories.tsx', '/repo/card.stories.tsx'],
+        },
+      })
+    );
+
+    // When an input is marked uncacheable (e.g. missing local import), cache metadata is omitted.
+    emitWorkerMessage({
+      type: 'init',
+      descriptors: [{ moduleSpecifier, options: { traced: true, uncacheable: true } }],
+      logLevel: 'info',
+    });
+    emitWorkerMessage({
+      type: 'extract',
+      id: 13,
+      inputs: [{ entry: { id: 'button' } as any }],
+    });
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 13,
+        results: [{ payload: expect.objectContaining({ id: 'button' }) }],
+      })
+    );
+
+    // When an untraced custom middleware wraps a traced provider, `cacheable` is false and cache
+    // metadata is omitted even if the middleware would otherwise mutate or copy payloads.
+    emitWorkerMessage({
       type: 'init',
       descriptors: [
         { moduleSpecifier, options: { traced: true } },
@@ -146,15 +236,18 @@ describe('docgen worker extract', () => {
       ],
       logLevel: 'info',
     });
-    workerThreads.parentPort.emit('message', {
+    await vi.waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith({ type: 'init', cacheable: false })
+    );
+    emitWorkerMessage({
       type: 'extract',
-      id: 12,
-      inputs: [{ entry: { id: 'button' } }],
+      id: 14,
+      inputs: [{ entry: { id: 'button' } as any }],
     });
     await vi.waitFor(() =>
-      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+      expect(sendMock).toHaveBeenCalledWith({
         type: 'extract',
-        id: 12,
+        id: 14,
         results: [
           { payload: expect.objectContaining({ id: 'button', description: 'from outer' }) },
         ],

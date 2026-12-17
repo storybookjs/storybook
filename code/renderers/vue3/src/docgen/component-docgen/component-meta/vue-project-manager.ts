@@ -186,6 +186,11 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       },
       retry: () => this.recreate(fileName),
       refused: this.refusedImports,
+      getTrackedMtime: (trackedFile) => this.mtimes.get(slash(trackedFile)),
+      projectInfo: {
+        configFileName: this.configFileName,
+        getFileNames: () => this.commandLine.fileNames,
+      },
     };
     refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)], compared, this);
   }

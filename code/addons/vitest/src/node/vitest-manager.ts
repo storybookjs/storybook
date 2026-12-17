@@ -19,6 +19,7 @@ import { log } from '../logger.ts';
 import type { TriggerRunEvent } from '../types.ts';
 import type { StorybookCoverageReporterOptions } from './coverage-reporter.ts';
 import { StorybookReporter } from './reporter.ts';
+import { isAffectedByChange } from './is-affected-by-change.ts';
 import type { TestManager } from './test-manager.ts';
 
 const VITEST_CONFIG_FILE_EXTENSIONS = ['mts', 'mjs', 'cts', 'cjs', 'ts', 'tsx', 'js', 'jsx'];
@@ -558,10 +559,7 @@ export class VitestManager {
           .concat(testSpecifications)
           .map(async (testSpecification) => {
             const dependencies = await this.getTestDependencies(testSpecification);
-            if (
-              changedFilePath === testSpecification.moduleId ||
-              dependencies.has(changedFilePath)
-            ) {
+            if (isAffectedByChange(changedFilePath, testSpecification.moduleId, dependencies)) {
               // if the changed file path affects a preview annotation or setup file
               // we mark global files as affected, which triggers a run of _all_ tests
               if (syntheticGlobalTestSpecifications.includes(testSpecification)) {

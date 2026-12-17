@@ -6,7 +6,7 @@ usage='Usage: sandbox-image.sh publish
        sandbox-image.sh build <image name>'
 
 repository=ghcr.io/storybookjs/ecosystem-qa-sandbox
-workflow=.github/workflows/ecosystem-qa.yml
+workflow=.github/workflows/ecosystem-qa-sweep.yml
 # The image job runs on these refs only.
 protected_refs=(refs/heads/next refs/heads/qa/plans)
 dockerfile="$(dirname "$0")/../Dockerfile"

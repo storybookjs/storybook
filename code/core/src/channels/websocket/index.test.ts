@@ -4,6 +4,7 @@ import { CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
 
 import { parse, stringify } from 'telejson';
 
+import { serializationCases } from '../serialization-test-fixtures.ts';
 import { HEARTBEAT_INTERVAL, WebsocketTransport } from './index.ts';
 
 const socketRef = { current: undefined as unknown as MockWebSocket };
@@ -150,5 +151,22 @@ describe('WebsocketTransport disconnect', () => {
       args: [{ code: 1006, reason: '', wasOpen: false }],
       from: 'manager',
     });
+  });
+});
+
+describe('WebsocketTransport serialization', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  it.each(serializationCases)('$name', ({ event }) => {
+    const sender = createConnectedTransport();
+    const receiver = createConnectedTransport();
+
+    sender.transport.send(event);
+    expect(sender.socket.sent).toHaveLength(1);
+    receiver.socket.onmessage?.({ data: sender.socket.sent[0] });
+
+    expect(receiver.handler).toHaveBeenCalledExactlyOnceWith(event);
   });
 });

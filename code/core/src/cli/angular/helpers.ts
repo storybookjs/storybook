@@ -12,7 +12,7 @@ import {
   parse,
   printParseErrorCode,
 } from 'jsonc-parser';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 export const ANGULAR_JSON_PATH = 'angular.json';
 
@@ -23,12 +23,12 @@ export const toDevkitVersion = (ngRange?: string | null): string | undefined => 
   if (!ngRange) {
     return undefined;
   }
-  const min = semver.validRange(ngRange) ? semver.minVersion(ngRange) : null;
+  const min = verkit.isValidRange(ngRange) ? verkit.findMinimumForRange(ngRange) : null;
 
   if (!min) {
     return undefined;
   }
-  const pre = min.prerelease.length > 0 ? `-${min.prerelease.join('.')}` : '';
+  const pre = min.prerelease?.length ? `-${min.prerelease.join('.')}` : '';
   const versionCore = `0.${min.major * 100 + min.minor}.${min.patch}${pre}`;
 
   return ngRange.trim().startsWith('^') ? `^${versionCore}` : versionCore;

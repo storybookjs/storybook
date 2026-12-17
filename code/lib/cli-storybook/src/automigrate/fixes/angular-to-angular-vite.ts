@@ -19,7 +19,7 @@ import { type StorybookConfigRaw, SupportedFramework } from 'storybook/internal/
 
 import * as find from 'empathic/find';
 import { dirname, relative, resolve } from 'pathe';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 import { add } from '../../add.ts';
 import type { FixFiles } from '../fix-files.ts';
@@ -228,8 +228,8 @@ const addZoneJsImport: FixTransform = {
 };
 
 const getGuaranteedAngularMajor = (specifier: string | null): number | null => {
-  const range = specifier ? semver.validRange(specifier) : null;
-  const major = range ? (semver.minVersion(range)?.major ?? null) : null;
+  const range = specifier ? verkit.normalizeRange(specifier) : null;
+  const major = range ? (verkit.findMinimumForRange(range)?.major ?? null) : null;
   return major === 0 ? null : major;
 };
 

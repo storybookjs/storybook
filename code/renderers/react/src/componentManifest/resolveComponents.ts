@@ -5,6 +5,7 @@ import {
   createMetaComponentResolver,
   extractDeclaredSubcomponents,
   readDeclarationDocs,
+  recordDocgenPreReadFile,
   resolveFileOrUndefined,
 } from 'storybook/internal/common';
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
@@ -17,6 +18,7 @@ import {
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
+  parseReferenceModule,
   resolveComponentImport,
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
@@ -136,7 +138,13 @@ export function createStoryReaders(): StoryReaders {
   return (resolver) => {
     let reader = readers.get(resolver);
     if (!reader) {
-      reader = createExportIndex({ resolver });
+      reader = createExportIndex({
+        resolver,
+        readModule: (filePath) => {
+          recordDocgenPreReadFile(filePath);
+          return parseReferenceModule(filePath);
+        },
+      });
       readers.set(resolver, reader);
     }
     return reader;

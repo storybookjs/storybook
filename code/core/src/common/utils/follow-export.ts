@@ -2,7 +2,6 @@ import type { E, Node } from '../../csf-tools/estree/ast.ts';
 import { patternIdentifiers } from '../../csf-tools/estree/scope.ts';
 import { parseReferenceModule } from '../../csf-tools/story-shape/reference-context.ts';
 import type { ReferenceModule } from '../../csf-tools/story-shape/resolve-members.ts';
-import { recordDocgenPreReadFile } from './docgen-trace.ts';
 import type { ModuleResolver } from './module-resolver.ts';
 
 /** Where a module export comes from, after its re-exports are followed. */
@@ -105,7 +104,6 @@ export function createExportIndex(reader: ExportReader): ExportReader {
     },
     readModule: (filePath) => {
       if (!modules.has(filePath)) {
-        recordDocgenPreReadFile(filePath);
         modules.set(filePath, readModule(filePath));
       }
       return modules.get(filePath);

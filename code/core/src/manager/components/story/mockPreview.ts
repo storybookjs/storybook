@@ -124,6 +124,8 @@ const SCRIPT = `(() => {
       id: storyId,
       initialArgs: INITIAL_ARGS,
       args: argsByStory[storyId],
+      argTypes: { children: { name: 'children' }, size: { name: 'size' } },
+      parameters: { layout: 'centered' },
     });
     render(storyId);
   };
@@ -197,7 +199,10 @@ const SCRIPT = `(() => {
     emit('previewKeydown', { event: { altKey, ctrlKey, metaKey, shiftKey, key, code, keyCode } });
   });
 
-  emit('setGlobals', { globals: userGlobals, globalTypes: {} });
+  emit('setGlobals', {
+    globals: userGlobals,
+    globalTypes: { theme: { name: 'Theme' }, locale: { name: 'Locale' } },
+  });
   emit('currentStoryWasSet', { storyId: params.get('id') ?? 'missing', viewMode: 'story' });
   select(params.get('id') ?? 'missing', parseParam(params.get('args')));
 })();`;

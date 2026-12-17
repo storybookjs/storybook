@@ -15,7 +15,7 @@ import { Button } from 'storybook/internal/components';
 import { buildArgsParam } from 'storybook/internal/router';
 import type { Args, Globals, StoryId } from 'storybook/internal/types';
 
-import { type API, useStorybookApi } from 'storybook/manager-api';
+import type { API } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
 import {
@@ -25,6 +25,7 @@ import {
 } from '../../../channels/postmessage/frames.ts';
 import { canCanvasTakeFrames, offerFrameToCanvas } from '../preview/utils/canvasSeat.ts';
 import { type FrameSurface, useFrameSurface } from './PreviewFrameSurface.tsx';
+import { useHostApi, useInstanceScope } from './PreviewInstanceScope.tsx';
 import { forwardPreviewKeydown } from './forwardKeydown.ts';
 import { isSameState } from './frameFacts.ts';
 import type { FrameLease } from './framePool.ts';
@@ -175,7 +176,8 @@ const InlineStory: FC<InnerProps> = ({
   experimental_openInCanvas: control,
   handleRef,
 }) => {
-  const api = useStorybookApi();
+  const api = useHostApi();
+  const scope = useInstanceScope();
   const latestApi = useLatest(api);
   const isLive = mode === 'live';
   const { instanceId, frameRef } = usePreviewFrame(isLive ? 'live' : 'muted', undefined, refId);
@@ -219,12 +221,14 @@ const InlineStory: FC<InnerProps> = ({
     const report = () => onStateChangeRef.current?.(instance.getState());
     const unsubscribe = instance.subscribe(report);
     const disconnect = instance.connect();
+    const detach = scope?.attach(instance, { refId });
     report();
     return () => {
+      detach?.();
       disconnect();
       unsubscribe();
     };
-  }, [instance]);
+  }, [instance, scope, refId]);
 
   useEffect(() => {
     instance?.setArgs(args ?? {});
@@ -293,7 +297,8 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
   handleRef,
   surface,
 }) => {
-  const api = useStorybookApi();
+  const api = useHostApi();
+  const scope = useInstanceScope();
   const slotRef = useRef<HTMLDivElement>(null);
   const [isNear, setIsNear] = useState(false);
   const [holding, setHolding] = useState<Holding>();
@@ -430,10 +435,12 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
         };
         const unsubscribe = instance.subscribe(report);
         const session: StorySession = resumed ?? { instance, disconnect: instance.connect() };
+        const detach = scope?.attach(instance, { refId });
         report();
         setHolding({ lease, instance });
 
         cleanup = () => {
+          detach?.();
           unsubscribe();
           surface.bind(lease.frame.id, null, 'shown');
           // The instance stays connected until the pool gives the frame to someone else or drops it.
@@ -465,7 +472,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
       cancel();
       cleanup?.();
     };
-  }, [isNear, yields, pool, surface, partition, refId, latest, latestApi]);
+  }, [isNear, yields, pool, surface, partition, refId, latest, latestApi, scope]);
 
   const instance = holding?.instance;
 
@@ -584,7 +591,7 @@ const UnknownRefStory: FC<StoryProps> = ({ refId, height = 300, onStateChange })
 export const Story = forwardRef<StoryHandle, StoryProps>((props, handleRef) => {
   const { mode = 'live', refId } = props;
   const surface = useFrameSurface();
-  const api = useStorybookApi();
+  const api = useHostApi();
 
   if (refId && !api.getRefs()[refId]) {
     return <UnknownRefStory {...props} />;

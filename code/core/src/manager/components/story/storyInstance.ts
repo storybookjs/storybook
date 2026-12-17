@@ -18,15 +18,25 @@ import {
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
-import type { Args, Globals, StoryId } from 'storybook/internal/types';
+import type {
+  ArgTypes,
+  Args,
+  GlobalTypes,
+  Globals,
+  Parameters,
+  StoryId,
+} from 'storybook/internal/types';
 
 import { isEqual } from 'es-toolkit/predicate';
 
+import { Channel } from '../../../channels/main.ts';
 import {
   createInstanceChannel,
   getPreviewFrame,
+  sendToPreviewFrame,
   subscribeToPreviewFrame,
 } from '../../../channels/postmessage/frames.ts';
+import type { ChannelHandler } from '../../../channels/types.ts';
 import { PLAY_TURN_REQUESTED, UNSELECT_STORY } from '../../../shared/constants/preview-instance.ts';
 
 export type StoryInstanceStatus = 'booting' | 'prepared' | 'rendered' | 'error';
@@ -80,14 +90,28 @@ export interface StoryInstanceState {
   args?: Args;
   /** The user globals the preview last reported. */
   globals?: Globals;
+  /** What the preview last reported of the story it prepared, and of its document's globals. */
+  initialArgs?: Args;
+  argTypes?: ArgTypes;
+  parameters?: Parameters;
+  storyGlobals?: Globals;
+  globalTypes?: GlobalTypes;
   error?: string;
 }
 
 export interface StoryInstance {
+  /** The id of the frame this instance talks to. */
+  id: string;
+  /** Hears the events of the frame after the instance took them in, and sends to that frame only. */
+  channel: Channel;
   getState: () => StoryInstanceState;
   subscribe: (listener: () => void) => () => void;
   /** The args this instance should have. Sent to its preview once the story is prepared. */
   setArgs: (args: Args) => void;
+  /** Changes some args and keeps the others. Stands until `setArgs` changes the same arg. */
+  updateArgs: (patch: Args) => void;
+  /** Takes the named args, or all of them, back to the initial args of the story. */
+  resetArgs: (argNames?: string[]) => void;
   /** Shows another story in the same document. */
   setStory: (storyId: StoryId) => void;
   getStoryId: () => StoryId;
@@ -98,6 +122,8 @@ export interface StoryInstance {
    * initial value. `undefined` leaves the preview's globals alone.
    */
   setGlobals: (globals: Globals | undefined) => void;
+  /** Changes some user globals and keeps the others. Stands until `setGlobals` changes the same one. */
+  updateGlobals: (patch: Globals) => void;
   /** False while a re-used frame is being brought to this instance's story, args and globals. */
   isRevealed: () => boolean;
   /** True when the story's last render ended, so the frame can show another story. */
@@ -178,6 +204,12 @@ export function createStoryInstance({
   let state = INITIAL_STATE;
   let wantedArgs: Args = {};
   let wantedGlobals: Globals | undefined;
+  // What `setArgs` and `setGlobals` asked for; the wanted values add the patches of the updates.
+  let ownerArgs: Args = {};
+  let ownerGlobals: Globals | undefined;
+  let patchedArgs: Args = {};
+  let patchedGlobals: Globals = {};
+  const resetArgNames = new Set<string>();
   // The document was booted for another holder or another story.
   let isForeignDocument = !!adopt;
   let shows = adopt?.shows;
@@ -204,6 +236,20 @@ export function createStoryInstance({
   let completedTimer: ReturnType<typeof setTimeout> | undefined;
   let hasUnansweredStep = false;
   let emit: ((type: string, payload: object | boolean) => void) | undefined;
+  let receive: ChannelHandler | undefined;
+
+  const consumerChannel = new Channel({
+    transport: {
+      send: (event, options) => {
+        if (emit) {
+          sendToPreviewFrame(instanceId, event, options);
+        }
+      },
+      setHandler: (handler) => {
+        receive = handler;
+      },
+    },
+  });
 
   const notify = () => Array.from(listeners).forEach((listener) => listener());
 
@@ -225,6 +271,39 @@ export function createStoryInstance({
       emit?.(RESET_STORY_ARGS, { storyId, argNames: removed });
     }
     syncedArgs = wantedArgs;
+  };
+
+  const composeArgs = () => {
+    if (!resetArgNames.size && !Object.keys(patchedArgs).length) {
+      return ownerArgs;
+    }
+    const kept = Object.entries(ownerArgs).filter(([key]) => !resetArgNames.has(key));
+    return { ...Object.fromEntries(kept), ...patchedArgs };
+  };
+
+  const composeGlobals = () =>
+    Object.keys(patchedGlobals).length ? { ...ownerGlobals, ...patchedGlobals } : ownerGlobals;
+
+  const changedKeys = (
+    next: Record<string, unknown> = {},
+    previous: Record<string, unknown> = {}
+  ) =>
+    Array.from(new Set([...Object.keys(next), ...Object.keys(previous)])).filter(
+      (key) => key in next !== key in previous || !isEqual(next[key], previous[key])
+    );
+
+  const wantArgs = () => {
+    wantedArgs = composeArgs();
+    Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
+    if (isPrepared) {
+      sendArgs(syncedArgs ?? {}, Object.keys(syncedArgs ?? {}));
+    }
+  };
+
+  const wantGlobals = () => {
+    wantedGlobals = composeGlobals();
+    Object.keys(wantedGlobals ?? {}).forEach((key) => everWantedGlobals.add(key));
+    sendGlobals();
   };
 
   const isQuiet = (phase: string | undefined) =>
@@ -461,7 +540,11 @@ export function createStoryInstance({
     syncedArgs = undefined;
     syncedGlobals = wantedGlobals;
     stateBeforePreparing = undefined;
-    state = { status: 'booting', ...(state.globals && { globals: state.globals }) };
+    state = {
+      status: 'booting',
+      ...(state.globals && { globals: state.globals }),
+      ...(state.globalTypes && { globalTypes: state.globalTypes }),
+    };
     notify();
 
     whenQuiet(convergeGlobals);
@@ -516,16 +599,38 @@ export function createStoryInstance({
   };
 
   return {
+    id: instanceId,
+    channel: consumerChannel,
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     setArgs: (args) => {
-      wantedArgs = args;
-      Object.keys(args).forEach((key) => everWanted.add(key));
+      changedKeys(args, ownerArgs).forEach((key) => {
+        delete patchedArgs[key];
+        resetArgNames.delete(key);
+      });
+      ownerArgs = args;
+      wantArgs();
+    },
+    updateArgs: (patch) => {
+      Object.keys(patch).forEach((key) => resetArgNames.delete(key));
+      patchedArgs = { ...patchedArgs, ...patch };
+      wantArgs();
+    },
+    resetArgs: (argNames) => {
+      const names = argNames ?? Object.keys({ ...ownerArgs, ...patchedArgs });
+      names.forEach((name) => {
+        delete patchedArgs[name];
+        if (name in ownerArgs) {
+          resetArgNames.add(name);
+        }
+      });
+      wantedArgs = composeArgs();
       if (isPrepared) {
-        sendArgs(syncedArgs ?? {}, Object.keys(syncedArgs ?? {}));
+        emit?.(RESET_STORY_ARGS, { storyId, argNames });
+        syncedArgs = wantedArgs;
       }
     },
     setStory: (nextStoryId) => {
@@ -534,6 +639,9 @@ export function createStoryInstance({
       }
       storyId = nextStoryId;
       isForeignDocument = true;
+      patchedArgs = {};
+      resetArgNames.clear();
+      wantedArgs = composeArgs();
       everWanted.clear();
       Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
       if (emit) {
@@ -546,9 +654,13 @@ export function createStoryInstance({
     getStoryId: () => storyId,
     getInitialArgs: () => reportedInitialArgs,
     setGlobals: (globals) => {
-      wantedGlobals = globals;
-      Object.keys(globals ?? {}).forEach((key) => everWantedGlobals.add(key));
-      sendGlobals();
+      changedKeys(globals, ownerGlobals).forEach((key) => delete patchedGlobals[key]);
+      ownerGlobals = globals;
+      wantGlobals();
+    },
+    updateGlobals: (patch) => {
+      patchedGlobals = { ...patchedGlobals, ...patch };
+      wantGlobals();
     },
     isRevealed: () => revealed,
     isIdle: () => !convergence && isQuiet(state.phase),
@@ -582,6 +694,7 @@ export function createStoryInstance({
     connect: () => {
       const { channel, dispose } = createInstanceChannel(instanceId);
       const stopHearing = subscribeToPreviewFrame(instanceId, onAnswer);
+      const stopRelaying = subscribeToPreviewFrame(instanceId, (event) => receive?.(event));
       emit = (type, payload) => channel.emit(type, payload);
 
       channel.on(STORY_PREPARED, (payload: unknown) => {
@@ -593,7 +706,14 @@ export function createStoryInstance({
         reportedInitialArgs = initialArgs;
         isPrepared = true;
         stateBeforePreparing = undefined;
-        setState({ status: 'prepared', args, error: undefined });
+        setState({
+          status: 'prepared',
+          args,
+          initialArgs: isRecord(payload.initialArgs) ? payload.initialArgs : undefined,
+          argTypes: isRecord(payload.argTypes) ? (payload.argTypes as ArgTypes) : undefined,
+          parameters: isRecord(payload.parameters) ? payload.parameters : undefined,
+          error: undefined,
+        });
         // A foreign document can carry args of an earlier holder, in its URL or in its store.
         const candidates = isForeignDocument ? Object.keys(args) : Array.from(everWanted);
         sendArgs(
@@ -647,7 +767,10 @@ export function createStoryInstance({
           return;
         }
         documentGlobals = userGlobals;
-        setState({ globals: userGlobals });
+        setState({
+          globals: userGlobals,
+          storyGlobals: isRecord(payload.storyGlobals) ? payload.storyGlobals : undefined,
+        });
         answered('globals', 'stray-globals');
         if (convergence?.step === 'globals') {
           resetStrayGlobals(
@@ -665,7 +788,13 @@ export function createStoryInstance({
         }
         forgetDocument();
         documentGlobals = payload.globals;
-        setState({ globals: payload.globals });
+        setState({
+          globals: payload.globals,
+          storyGlobals: undefined,
+          globalTypes: isRecord(payload.globalTypes)
+            ? (payload.globalTypes as GlobalTypes)
+            : undefined,
+        });
         if (convergence) {
           if (convergence.restarts < MAX_CONVERGE_RESTARTS) {
             shows = undefined;
@@ -760,6 +889,7 @@ export function createStoryInstance({
         bootTimer = undefined;
         completedTimer = undefined;
         stopHearing();
+        stopRelaying();
         dispose();
         emit = undefined;
         isPrepared = false;

@@ -1567,7 +1567,11 @@ describe('a story instance whose document loaded', () => {
     vi.advanceTimersByTime(BOOT_ANSWER_TIMEOUT_MS);
 
     receive(A, SET_GLOBALS, { globals: { theme: 'light' }, globalTypes: {} });
-    expect(instance.getState()).toEqual({ status: 'booting', globals: { theme: 'light' } });
+    expect(instance.getState()).toEqual({
+      status: 'booting',
+      globals: { theme: 'light' },
+      globalTypes: {},
+    });
 
     receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
     expect(instance.getState().status).toBe('prepared');
@@ -1636,5 +1640,209 @@ describe('a story instance whose document loaded', () => {
     vi.advanceTimersByTime(BOOT_ANSWER_TIMEOUT_MS * 2);
 
     expect(instance.getState()).toEqual({ status: 'booting' });
+  });
+});
+
+describe('what a story instance tells a panel', () => {
+  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
+
+  const sent = () =>
+    sender.mock.calls.map(([record, event]) => [record.id, event.type, event.args[0]]);
+  const PREPARED = {
+    id: STORY_ID,
+    args: { children: 'Button', size: 'medium' },
+    initialArgs: { children: 'Button', size: 'medium' },
+    argTypes: { children: { name: 'children', control: { type: 'text' } } },
+    parameters: { layout: 'centered' },
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
+    sender = vi.fn<PreviewFrameSender>();
+    setPreviewFrameSender(sender);
+  });
+
+  it('goes by the id of its frame', () => {
+    expect(setup(B).instance.id).toBe(B);
+  });
+
+  it('keeps what the preview reports of the prepared story', () => {
+    const { instance } = setup();
+
+    receive(A, STORY_PREPARED, PREPARED);
+
+    const { args, initialArgs, argTypes, parameters } = PREPARED;
+    expect(instance.getState()).toEqual({
+      status: 'prepared',
+      args,
+      initialArgs,
+      argTypes,
+      parameters,
+    });
+  });
+
+  it('keeps the global types and the story globals of its document', () => {
+    const { instance } = setup();
+    const globalTypes = { theme: { name: 'Theme', defaultValue: 'light' } };
+
+    receive(A, SET_GLOBALS, { globals: { theme: 'light' }, globalTypes });
+    receive(A, GLOBALS_UPDATED, {
+      userGlobals: { theme: 'light' },
+      storyGlobals: { theme: 'dark' },
+      globals: { theme: 'dark' },
+      initialGlobals: { theme: 'light' },
+    });
+
+    expect(instance.getState()).toMatchObject({
+      globals: { theme: 'light' },
+      storyGlobals: { theme: 'dark' },
+      globalTypes,
+    });
+  });
+
+  it('hears the events of its own frame on its channel, after it took them in', () => {
+    const { instance } = setup(A);
+    setup(B);
+    const heard = vi.fn(() => instance.getState().args);
+    instance.channel.on(STORY_PREPARED, heard);
+
+    receive(B, STORY_PREPARED, { ...PREPARED, args: { children: 'B' } });
+    receive(A, STORY_PREPARED, PREPARED);
+
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveReturnedWith(PREPARED.args);
+  });
+
+  it('sends what its channel emits to its own frame only', () => {
+    const { instance } = setup(A);
+    setup(B);
+
+    instance.channel.emit('addon/event', { step: 1 });
+
+    expect(sent()).toEqual([[A, 'addon/event', { step: 1 }]]);
+  });
+
+  it('hears and sends nothing on its channel once it is disconnected', () => {
+    const { instance, disconnect } = setup();
+    const heard = vi.fn();
+    instance.channel.on(STORY_PREPARED, heard);
+    disconnect();
+
+    receive(A, STORY_PREPARED, PREPARED);
+    instance.channel.emit('addon/event', {});
+
+    expect(heard).not.toHaveBeenCalled();
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it('sends an update of some args and leaves the other args alone', () => {
+    const { instance } = setup();
+    instance.setArgs({ children: 'Owner', size: 'small' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'small' } });
+
+    instance.updateArgs({ children: 'Panel' });
+
+    expect(sent()).toEqual([
+      [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Panel' } }],
+    ]);
+  });
+
+  it('sends an updated arg again when the story prepares anew', () => {
+    const { instance } = setup();
+    instance.setArgs({ size: 'small' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    instance.updateArgs({ children: 'Panel' });
+    sender.mockClear();
+
+    receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase: 'preparing' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+
+    expect(sent()).toEqual([
+      [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Panel' } }],
+    ]);
+  });
+
+  it('keeps an updated arg when the same args are set again', () => {
+    const { instance } = setup();
+    instance.setArgs({ children: 'Owner' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'medium' } });
+    instance.updateArgs({ children: 'Panel' });
+    sender.mockClear();
+
+    instance.setArgs({ children: 'Owner' });
+
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it('gives an updated arg up to a new value that is set for it', () => {
+    const { instance } = setup();
+    instance.setArgs({ children: 'Owner' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'medium' } });
+    instance.updateArgs({ children: 'Panel', size: 'large' });
+    sender.mockClear();
+
+    instance.setArgs({ children: 'Owner again' });
+
+    expect(sent()).toEqual([
+      [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Owner again' } }],
+    ]);
+  });
+
+  it('resets the named args to the initial args of the story', () => {
+    const { instance } = setup();
+    instance.setArgs({ children: 'Owner', size: 'small' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'small' } });
+    instance.updateArgs({ children: 'Panel' });
+    sender.mockClear();
+
+    instance.resetArgs(['children']);
+    instance.setArgs({ children: 'Owner', size: 'small' });
+
+    expect(sent()).toEqual([[A, RESET_STORY_ARGS, { storyId: STORY_ID, argNames: ['children'] }]]);
+  });
+
+  it('resets every arg when no arg is named', () => {
+    const { instance } = setup();
+    instance.setArgs({ size: 'small' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    instance.updateArgs({ children: 'Panel' });
+    sender.mockClear();
+
+    instance.resetArgs();
+
+    expect(sent()).toEqual([[A, RESET_STORY_ARGS, { storyId: STORY_ID, argNames: undefined }]]);
+  });
+
+  it('leaves a reset arg at its initial value when the story prepares anew', () => {
+    const { instance } = setup();
+    instance.setArgs({ size: 'small' });
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    instance.resetArgs(['size']);
+    sender.mockClear();
+
+    receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase: 'preparing' });
+    receive(A, STORY_PREPARED, PREPARED);
+
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it('sends an update of some globals and leaves the other globals alone', () => {
+    const { instance } = setup();
+    instance.setGlobals({ locale: 'fr' });
+    receive(A, SET_GLOBALS, { globals: { theme: 'light', locale: 'fr' }, globalTypes: {} });
+
+    instance.updateGlobals({ theme: 'dark' });
+    instance.setGlobals({ locale: 'fr' });
+
+    expect(sent()).toEqual([[A, UPDATE_GLOBALS, { globals: { theme: 'dark' } }]]);
+  });
+
+  it('updates a global of an instance that was given no globals', () => {
+    const { instance } = setup();
+    receive(A, SET_GLOBALS, { globals: { theme: 'light', locale: 'en' }, globalTypes: {} });
+
+    instance.updateGlobals({ theme: 'dark' });
+
+    expect(sent()).toEqual([[A, UPDATE_GLOBALS, { globals: { theme: 'dark' } }]]);
   });
 });

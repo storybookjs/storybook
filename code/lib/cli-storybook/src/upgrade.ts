@@ -1,9 +1,16 @@
+import { readFileSync } from 'node:fs';
+
 import { PackageManagerName } from 'storybook/internal/common';
 import {
   HandledError,
+  type JsPackageManager,
   JsPackageManagerFactory,
+  type KnownVersion,
+  type SemVer,
   isCI,
   isCorePackage,
+  readKnownVersion,
+  updateProjectRecord,
 } from 'storybook/internal/common';
 import {
   CLI_COLORS,
@@ -276,6 +283,47 @@ function logUpgradeResults(
   );
 }
 
+const recordProjectVersion = (configDir: string, projectVersion: string) =>
+  updateProjectRecord(configDir, { projectVersion: projectVersion as SemVer });
+
+// Lists the Storybooks that this run found but does not upgrade, and that have no known version,
+// with the content of their package.json files, where `upgrade` writes dependency versions.
+// `--config-dir` finds only the named Storybooks.
+const getSkippedProjects = async (
+  unselectedProjects: {
+    configDir: string;
+    packageManager: JsPackageManager;
+    beforeVersion: string;
+  }[],
+  unreadConfigDirs: string[]
+) => {
+  const candidates = [
+    ...unselectedProjects,
+    ...(await Promise.all(
+      unreadConfigDirs.map(async (configDir) => {
+        try {
+          const packageManager = JsPackageManagerFactory.getPackageManager({ configDir });
+          const beforeVersion = (await packageManager.getModulePackageJSON('storybook'))?.version;
+          return beforeVersion ? [{ configDir, packageManager, beforeVersion }] : [];
+        } catch {
+          return [];
+        }
+      })
+    ).then((results) => results.flat())),
+  ];
+  const skipped = [];
+  for (const { configDir, packageManager, beforeVersion } of candidates) {
+    if ((await readKnownVersion(configDir)).knownVersion === undefined) {
+      const dependencyFiles = packageManager.packageJsonPaths.map((path) => ({
+        path,
+        content: readFileSync(path, 'utf8'),
+      }));
+      skipped.push({ configDir, beforeVersion, dependencyFiles });
+    }
+  }
+  return skipped;
+};
+
 interface MultiUpgradeTelemetryOptions {
   allProjects: CollectProjectsSuccessResult[];
   selectedProjects: CollectProjectsSuccessResult[];
@@ -342,7 +390,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     return;
   }
 
-  const { allProjects, selectedProjects: storybookProjects } = projectsResult;
+  const { allProjects, selectedProjects: storybookProjects, unreadConfigDirs } = projectsResult;
 
   if (storybookProjects.length > 1) {
     logger.info(`Upgrading the following projects:
@@ -356,9 +404,31 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
+  // Read before `upgrade` changes anything, for telemetry and to find projects with no known version.
+  const recordStates = new Map<string, KnownVersion>();
+  for (const { configDir } of storybookProjects) {
+    recordStates.set(configDir, await readKnownVersion(configDir));
+  }
+  const updatedConfigDirs = new Set<string>();
+  const records = storybookProjects.map(({ configDir }) => recordStates.get(configDir) ?? {});
+  // An upgrade that stops before the `upgrade` events still reports the records it started from.
+  let sentOutcome = false;
+  const sendExit = async (reason: 'failed' | 'cancelled' | 'blockers') => {
+    if (!sentOutcome) {
+      sentOutcome = true;
+      const payload = { eventType: 'upgrade', reason, records };
+      await (
+        reason === 'blockers'
+          ? telemetry('exit', payload, { stripMetadata: true })
+          : telemetry('exit', payload)
+      ).catch(() => {});
+    }
+  };
+
   // Set up signal handling for interruptions
   const handleInterruption = async () => {
     logger.log('\n\nUpgrade interrupted by user.');
+    await sendExit('cancelled');
     if (allProjects.length > 1) {
       await sendMultiUpgradeTelemetry({
         allProjects,
@@ -381,6 +451,7 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
+      await sendExit('blockers');
       throw new HandledError('Blockers detected');
     }
 
@@ -418,6 +489,19 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       }
 
+      // A project with no known version records the version it starts from before package.json
+      // changes, so an upgrade that stops in any way leaves the gap visible to the next run.
+      for (const project of storybookProjects) {
+        if (recordStates.get(project.configDir)?.knownVersion === undefined) {
+          await recordProjectVersion(project.configDir, project.beforeVersion);
+        }
+      }
+
+      const skippedProjects = await getSkippedProjects(
+        allProjects.filter((project) => !storybookProjects.includes(project)),
+        unreadConfigDirs
+      );
+
       const task = prompt.taskLog({
         id: 'upgrade-dependencies',
         title: `Fetching versions to update package.json files..`,
@@ -440,10 +524,23 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
             isCLIExactLatest: project.isCLIExactLatest,
             isCLIExactPrerelease: project.isCLIExactPrerelease,
           });
+          updatedConfigDirs.add(project.configDir);
         }
         task.success(`Updated package versions in package.json files`);
       } catch (err) {
         task.error(`Failed to upgrade dependencies: ${String(err)}`);
+      }
+
+      // A skipped Storybook that got new versions without its automigrations records the version it
+      // started from, so the next Storybook treats it like an upgrade done by hand.
+      for (const project of skippedProjects) {
+        if (
+          project.dependencyFiles.some(
+            ({ path, content }) => readFileSync(path, 'utf8') !== content
+          )
+        ) {
+          await recordProjectVersion(project.configDir, project.beforeVersion);
+        }
       }
     }
 
@@ -547,6 +644,18 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     // Display upgrade results summary
     logUpgradeResults(automigrationResults, detectedAutomigrations, doctorResults);
 
+    const failedConfigDirs = new Set(
+      getUpgradeResults(automigrationResults, doctorResults).failedProjects
+    );
+
+    // A failed upgrade keeps the version it started from: like an agent upgrade, it may have left
+    // steps undone.
+    for (const project of storybookProjects) {
+      if (updatedConfigDirs.has(project.configDir) && !failedConfigDirs.has(project.configDir)) {
+        await recordProjectVersion(project.configDir, project.currentCLIVersion);
+      }
+    }
+
     // TELEMETRY
     for (const project of storybookProjects) {
       const resultData = automigrationResults[project.configDir] || {
@@ -576,18 +685,24 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
               })
               .filter(Boolean)
           : null;
-      await telemetry('upgrade', {
-        beforeVersion: project.beforeVersion,
-        afterVersion: project.currentCLIVersion,
-        automigrationResults: resultData.automigrationStatuses,
-        automigrationErrors: resultData.automigrationErrors,
-        automigrationFailureCount,
-        automigrationPreCheckFailure,
-        doctorResults: doctorResults[project.configDir]?.diagnostics || {},
-        doctorFailureCount,
-        doctorErrorCount,
-      });
+      await telemetry(
+        'upgrade',
+        {
+          beforeVersion: project.beforeVersion,
+          afterVersion: project.currentCLIVersion,
+          automigrationResults: resultData.automigrationStatuses,
+          automigrationErrors: resultData.automigrationErrors,
+          automigrationFailureCount,
+          automigrationPreCheckFailure,
+          doctorResults: doctorResults[project.configDir]?.diagnostics || {},
+          doctorFailureCount,
+          doctorErrorCount,
+          ...recordStates.get(project.configDir),
+        },
+        { configDir: project.configDir }
+      );
     }
+    sentOutcome = true;
 
     await sendMultiUpgradeTelemetry({
       allProjects,
@@ -595,6 +710,9 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       projectResults: automigrationResults,
       doctorResults,
     });
+  } catch (error) {
+    await sendExit('failed');
+    throw error;
   } finally {
     // Clean up signal handlers
     process.removeListener('SIGINT', handleInterruption);

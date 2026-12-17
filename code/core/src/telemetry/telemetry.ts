@@ -10,7 +10,7 @@ import { nanoid } from 'nanoid';
 
 import { version } from '../../package.json';
 import { resolvePackageDir } from '../shared/utils/module.ts';
-import { getAnonymousProjectId, getProjectSince } from './anonymous-id.ts';
+import { getAnonymousProjectId, getConfigId, getProjectSince } from './anonymous-id.ts';
 import { detectAgent } from './detect-agent.ts';
 import { set as saveToCache } from './event-cache.ts';
 import { fetch } from './fetch.ts';
@@ -118,6 +118,7 @@ export async function sendTelemetry(
         ...globalContext,
         anonymousId: getAnonymousProjectId(),
         projectSince: getProjectSince()?.getTime(),
+        ...(options.configDir && { configId: getConfigId(options.configDir) }),
       };
 
   let request: any;

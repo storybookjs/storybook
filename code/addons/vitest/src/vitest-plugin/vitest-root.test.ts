@@ -115,6 +115,7 @@ describe('browser API permissions', () => {
       vitest: {
         version: '4.1.0',
         config: { coverage: { exclude: [] }, browser: projectConfig.browser, setupFiles: [] },
+        onClose: vi.fn(),
       },
       project,
     });

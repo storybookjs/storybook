@@ -7,6 +7,9 @@ import {
   cache,
   executeCommand,
   type JsPackageManager,
+  type SemVer,
+  updateProjectRecord,
+  versions,
 } from 'storybook/internal/common';
 import { getServerPort, withTelemetry } from 'storybook/internal/core-server';
 import { logTracker, logger } from 'storybook/internal/node-logger';
@@ -28,9 +31,11 @@ import {
   executeProjectDetection,
   executeUserPreferences,
 } from './commands/index.ts';
+import { RN_STORYBOOK_DIR } from '../../../core/src/shared/constants/config-folder.ts';
 import { DependencyCollector } from './dependency-collector.ts';
 import { registerAllGenerators } from './generators/index.ts';
 import type { CommandOptions } from './generators/types.ts';
+import { getInitDecisions } from './init-decisions.ts';
 import { FeatureCompatibilityService } from './services/FeatureCompatibilityService.ts';
 import { TelemetryService } from './services/TelemetryService.ts';
 
@@ -109,7 +114,8 @@ export async function doInitiate(options: CommandOptions): Promise<
     renderer
   );
 
-  const { newUser, selectedFeatures } = await executeUserPreferences({
+  const aiAvailable = isAiSetupAvailable && !isEmptyProject;
+  const { newUser, selectedFeatures, userDecidedFeatures } = await executeUserPreferences({
     options,
     framework,
     builder,
@@ -118,21 +124,27 @@ export async function doInitiate(options: CommandOptions): Promise<
     isTestFeatureAvailable,
     // Skip AI feature recommendation when scaffolding into an empty directory,
     // since the user hasn't yet committed to a project setup where AI tooling adds value.
-    isAiSetupAvailable: isAiSetupAvailable && !isEmptyProject,
+    isAiSetupAvailable: aiAvailable,
   });
 
   // Step 5: Execute generator with dependency collector (now with frameworkInfo)
 
-  const { configDir, storybookCommand, shouldRunDev, extraAddons, postInstall } =
-    await executeGeneratorExecution({
-      projectType,
-      packageManager,
-      frameworkInfo: { builder, framework, renderer },
-      options,
-      dependencyCollector,
-      selectedFeatures,
-      language,
-    });
+  const {
+    configDir,
+    storybookCommand,
+    shouldRunDev,
+    extraAddons,
+    skippedBaseGenerator,
+    postInstall,
+  } = await executeGeneratorExecution({
+    projectType,
+    packageManager,
+    frameworkInfo: { builder, framework, renderer },
+    options,
+    dependencyCollector,
+    selectedFeatures,
+    language,
+  });
 
   // Step 6: Install all dependencies in a single operation
   const dependencyInstallationResult = await executeDependencyInstallation({
@@ -192,6 +204,34 @@ export async function doInitiate(options: CommandOptions): Promise<
     storybookCommand,
     setupSkillCommand: packageManager.getPackageCommand(['storybook', 'skills', 'setup']),
   });
+
+  if (configDir) {
+    const version = versions.storybook as SemVer;
+    const recordSetup = (dir: string, skipsBaseGenerator: boolean) => {
+      // The base generator adds the addons for these features, and React Native skips it.
+      const skippedFeatures = skipsBaseGenerator ? [Feature.DOCS, Feature.A11Y] : [];
+      const decisions = getInitDecisions({
+        version,
+        selectedFeatures: new Set(
+          [...selectedFeatures].filter((feature) => !skippedFeatures.includes(feature))
+        ),
+        userDecidedFeatures,
+        unsupportedFeatures: new Set([
+          ...skippedFeatures,
+          ...(isTestFeatureAvailable ? [] : [Feature.TEST]),
+          ...(FeatureCompatibilityService.supportsOnboarding(projectType)
+            ? []
+            : [Feature.ONBOARDING]),
+          ...(aiAvailable ? [] : [Feature.AI]),
+        ]),
+      });
+      return updateProjectRecord(dir, { projectVersion: version, decisions });
+    };
+    await recordSetup(configDir, !!skippedBaseGenerator);
+    if (projectType === ProjectType.REACT_NATIVE_AND_RNW) {
+      await recordSetup(RN_STORYBOOK_DIR, true);
+    }
+  }
 
   // Step 9: Track telemetry (pass configDir so RN `.rnstorybook` metadata is resolved)
   await telemetryService.trackInitWithContext(projectType, selectedFeatures, newUser, configDir);

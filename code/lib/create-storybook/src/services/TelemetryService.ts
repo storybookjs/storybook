@@ -56,6 +56,7 @@ export class TelemetryService {
       features: {
         dev: boolean;
         docs: boolean;
+        a11y: boolean;
         test: boolean;
         onboarding: boolean;
         ai: boolean;
@@ -101,6 +102,7 @@ export class TelemetryService {
     const telemetryFeatures = {
       dev: true, // Always true during init
       docs: selectedFeatures.has(Feature.DOCS),
+      a11y: selectedFeatures.has(Feature.A11Y),
       test: selectedFeatures.has(Feature.TEST),
       onboarding: selectedFeatures.has(Feature.ONBOARDING),
       ai: selectedFeatures.has(Feature.AI),

@@ -12,9 +12,7 @@ import {
 import { OpenServiceDocgenMissingComponentError } from '../../../server-errors.ts';
 import type { IndexEntry, StoryIndex } from '../../../types/modules/indexer.ts';
 import { settleList } from '../../../common/utils/provider-list.ts';
-import { clonePlain } from '../plain-object.ts';
 import { getService, registerService } from '../server.ts';
-import { validateSchema } from '../service-validation.ts';
 import type {
   CommandCtx,
   InferSchemaInput,
@@ -588,12 +586,27 @@ export function registerExtractionService<
     });
   };
 
+  // Results prefetched by `staticInputs` for the static build's per-component `load` calls.
+  // Consumed once per id by static-build runtimes (`ctx.self.queries !== service.queries`), so the
+  // static build asks the provider once while every snapshot still goes through `load`, command
+  // output validation, and `writeComponent`.
+  type StaticPrefetch = { input: ExtractionInput; result: ExtractionResult<TPayload> };
+  const staticPrefetched = new Map<string, StaticPrefetch[]>();
+  const takeStaticPrefetched = (id: string): StaticPrefetch | undefined => {
+    const queue = staticPrefetched.get(id);
+    const next = queue?.shift();
+    if (queue?.length === 0) {
+      staticPrefetched.delete(id);
+    }
+    return next;
+  };
+
   const service = registerService(definition, {
     queries: {
       [queryName]: {
-        // One call of the provider for every component, and for each the state that extracting it
-        // alone leaves.
-        staticStates: async () => {
+        // One call of the provider for every component; each static-build runtime's `load` reads
+        // its prefetched result instead of calling the provider again.
+        staticInputs: async () => {
           const inputs = Array.from(await resolveInputs(), ([id, input]) => ({
             id,
             input: { ...input, detail: 'full' as const },
@@ -602,34 +615,38 @@ export function registerExtractionService<
             inputs.map(({ input }) => input),
             provider
           );
-          return Promise.all(
-            inputs.map(async ({ id, input }, index) => {
-              const result = results[index];
-              if (result.status === 'rejected') {
-                throw result.reason;
-              }
-              // As the extract command validates what it returns.
-              await validateSchema(definition.commands[extractCommand].output, result.value, {
-                kind: 'command',
-                serviceId: definition.id,
-                name: extractCommand,
-                phase: 'output',
-              });
-              const state = clonePlain(definition.initialState) as TState;
-              writePayload(state, id, result.value && { payload: result.value, input });
-              return { input: toQueryInput(id), state };
-            })
-          );
+          for (let index = 0; index < inputs.length; index++) {
+            const { id, input } = inputs[index];
+            const queue = staticPrefetched.get(id) ?? [];
+            queue.push({ input, result: results[index] });
+            staticPrefetched.set(id, queue);
+          }
+          return inputs.map(({ id }) => toQueryInput(id));
         },
       },
     },
     commands: {
       ...options.commands,
       [extractCommand]: {
-        handler: (
+        handler: async (
           { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
           ctx: CommandCtx<TState>
-        ) => extractSome([id], detail, ctx)[0],
+        ) => {
+          if (detail === 'full' && ctx.self.queries !== service.queries) {
+            const prefetched = takeStaticPrefetched(id);
+            if (prefetched) {
+              if (prefetched.result.status === 'rejected') {
+                throw prefetched.result.reason;
+              }
+              const payload = prefetched.result.value;
+              ctx.self.setState((state) =>
+                writePayload(state, id, payload && { payload, input: prefetched.input })
+              );
+              return payload;
+            }
+          }
+          return extractSome([id], detail, ctx)[0];
+        },
       },
       [extractSomeCommand]: {
         handler: async (

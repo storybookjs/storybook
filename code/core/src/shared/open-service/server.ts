@@ -62,9 +62,6 @@ export function registerService<
  * (including transitively triggered self-queries) before the resulting state is captured.
  * Cross-service `ctx.getService(...)` lookups inside a load resolve through the live registry,
  * matching dev-server behavior.
- *
- * A query registered with `staticStates` gives the state of each of its inputs itself, in one
- * call, so that it can do the work its inputs share once.
  */
 export async function buildStaticFiles(): Promise<StaticStore> {
   const store: StaticStore = {};
@@ -75,35 +72,15 @@ export async function buildStaticFiles(): Promise<StaticStore> {
       string,
       RuntimeQueryDefinition,
     ][]) {
-      const { load, staticPath, staticInputs, staticStates } = query;
-      if (!staticPath || !(staticStates || (load && staticInputs))) {
+      const { load, staticPath, staticInputs } = query;
+      if (!staticPath || !load || !staticInputs) {
         continue;
       }
 
-      const validate = (input: unknown) =>
-        validateSchema(query.input, input, {
-          kind: 'query',
-          serviceId: service.id,
-          name: queryName,
-          phase: 'input',
-        });
-      const pathOf = async (input: unknown) =>
-        resolveStaticPath(service.id, queryName, { staticPath }, await validate(input));
-
       buildTasks.push(
         (async () => {
-          // A query that builds the states of its inputs together has them all at once.
-          if (staticStates) {
-            return Promise.all(
-              (await staticStates()).map(async ({ input, state }) => ({
-                path: await pathOf(input),
-                state,
-              }))
-            );
-          }
-
           const inputsRuntime = createServiceRuntime(service, { registryApi: serviceRegistryApi });
-          const inputs = (await staticInputs?.(inputsRuntime.loadCtxForStatic)) ?? [];
+          const inputs = await staticInputs(inputsRuntime.loadCtxForStatic);
 
           return Promise.all(
             inputs.map(async (input) => {
@@ -112,7 +89,12 @@ export async function buildStaticFiles(): Promise<StaticStore> {
               const buildRuntime = createServiceRuntime(service, {
                 registryApi: serviceRegistryApi,
               });
-              const validatedInput = await validate(input);
+              const validatedInput = await validateSchema(query.input, input, {
+                kind: 'query',
+                serviceId: service.id,
+                name: queryName,
+                phase: 'input',
+              });
               const path = resolveStaticPath(service.id, queryName, { staticPath }, validatedInput);
 
               await buildRuntime.runLoadOnce(queryName, validatedInput);

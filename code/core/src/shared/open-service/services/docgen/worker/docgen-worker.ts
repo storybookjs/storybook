@@ -1,18 +1,22 @@
 /**
- * Worker-thread entry point for docgen extraction.
+ * Child-process entry point for docgen extraction (also supports `worker_threads` `parentPort`).
  *
- * Spawned once by {@link ./docgen-worker-client.ts} and kept alive for the dev server's lifetime so
- * the TypeScript program(s) each provider builds stay warm across requests. On `init` it imports
- * every {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
- * `extract` it runs that chain for the components of the request and posts their results back. Running here
- * keeps the synchronous, CPU-bound TypeScript work off the main event loop so it never starves the
- * Vite dev server during first render.
+ * Forked lazily by {@link ./docgen-worker-client.ts} so the synchronous, CPU-bound TypeScript work
+ * stays off the main event loop and terminating the child returns 100% of its V8 heap, glibc
+ * arenas, and native allocator memory to the OS. On `init` it imports every
+ * {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
+ * `extract` it runs that chain for the components of the request, collects per-input dependency
+ * traces for server-side caching, and posts the results back.
  */
 import { parentPort } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import {
+  type DocgenFileDependency,
+  runWithDocgenBatchTrace,
+} from '../../../../../common/utils/docgen-trace.ts';
 import { settleList } from '../../../../../common/utils/provider-list.ts';
 import { errorToErrorLike } from '../../module-graph/types.ts';
 import type {
@@ -24,19 +28,39 @@ import type {
 } from '../types.ts';
 import type {
   DocgenWorkerExtractRequest,
+  DocgenWorkerExtractResponse,
   DocgenWorkerExtractResult,
   DocgenWorkerInitRequest,
   DocgenWorkerRequest,
   DocgenWorkerResponse,
 } from './protocol.ts';
 
-if (!parentPort) {
-  throw new Error('docgen worker must be run as a worker thread');
+interface WorkerMessagePort {
+  on(event: 'message', listener: (msg: DocgenWorkerRequest) => void): void;
+  postMessage(msg: DocgenWorkerResponse): void;
 }
 
-// Capture into a const so TypeScript keeps the non-null narrowing inside the async handlers and the
-// message listener below (it won't narrow the mutable `parentPort` binding across those closures).
-const port = parentPort;
+function resolveWorkerPort(): WorkerMessagePort {
+  const threadPort = parentPort;
+  if (threadPort) {
+    return {
+      on: (event, listener) => threadPort.on(event, listener),
+      postMessage: (msg) => threadPort.postMessage(msg),
+    };
+  }
+  const send = process.send?.bind(process);
+  if (send) {
+    // Exit immediately if the parent disconnects or exits so no orphan child process survives.
+    process.on('disconnect', () => process.exit(0));
+    return {
+      on: (event, listener) => process.on(event, listener),
+      postMessage: (msg) => send(msg),
+    };
+  }
+  throw new Error('docgen worker must be run as a child process or worker thread');
+}
+
+const port = resolveWorkerPort();
 
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
 const seedProvider: DocgenProvider = async (inputs) =>
@@ -44,6 +68,15 @@ const seedProvider: DocgenProvider = async (inputs) =>
 
 /** Resolved once per worker on `init`; every `extract` awaits it. */
 let providerPromise: Promise<DocgenProvider> | undefined;
+
+/** Tsconfigs whose file lists have already been sent to the main thread by this worker. */
+const sentProjects = new Set<string>();
+
+/** File dependency signatures already sent to the main thread by this worker. */
+const sentFiles = new Map<string, string>();
+
+const fileDependencySignature = (dep: DocgenFileDependency): string =>
+  `${dep.mtimeMs ?? ''}\0${dep.hasMissingImport ? 1 : 0}\0${dep.imports.join('\0')}`;
 
 async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise<DocgenProvider> {
   let provider = seedProvider;
@@ -63,6 +96,8 @@ async function composeProvider(descriptors: DocgenProviderDescriptor[]): Promise
 
 async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): Promise<void> {
   try {
+    sentProjects.clear();
+    sentFiles.clear();
     // Provider modules share this logger instance, so set the forwarded level before importing them.
     logger.setLogLevel(logLevel);
     providerPromise = composeProvider(descriptors);
@@ -95,19 +130,73 @@ const orCloneError = (result: DocgenWorkerExtractResult): DocgenWorkerExtractRes
 
 // One message is one call of the provider chain, for all the components it asks for.
 async function handleExtract({ id, inputs }: DocgenWorkerExtractRequest): Promise<void> {
-  const settled = await settleList(inputs, async (all) => {
-    if (!providerPromise) {
-      throw new Error('docgen worker received an extract request before init');
+  const { value: settled, trace } = await runWithDocgenBatchTrace(() =>
+    settleList(inputs, async (all) => {
+      if (!providerPromise) {
+        throw new Error('docgen worker received an extract request before init');
+      }
+      return (await providerPromise)(all);
+    })
+  );
+  let hasCacheable = false;
+  const results = settled.map((result, index): DocgenWorkerExtractResult => {
+    if (result.status === 'rejected') {
+      return toResponseResult(result);
     }
-    return (await providerPromise)(all);
+    const input = inputs[index];
+    const inputTrace = trace.inputs.get(input);
+    const cacheable =
+      input.detail !== 'basic' &&
+      result.value !== undefined &&
+      !result.value.error &&
+      inputTrace !== undefined &&
+      inputTrace.payload === result.value &&
+      inputTrace.entryFiles.size > 0;
+    if (!cacheable) {
+      return { payload: result.value };
+    }
+    hasCacheable = true;
+    return {
+      payload: result.value,
+      cache: {
+        entryFiles: [...inputTrace.entryFiles],
+        ...(inputTrace.tsconfig ? { tsconfig: inputTrace.tsconfig } : {}),
+      },
+    };
   });
-  const results = settled.map(toResponseResult);
+  const newFiles: [string, DocgenFileDependency][] = [];
+  if (hasCacheable) {
+    for (const [filePath, dep] of trace.files) {
+      const signature = fileDependencySignature(dep);
+      if (sentFiles.get(filePath) !== signature) {
+        sentFiles.set(filePath, signature);
+        newFiles.push([filePath, dep]);
+      }
+    }
+  }
+  const files = newFiles.length > 0 ? Object.fromEntries(newFiles) : undefined;
+  const newProjects: [string, string[]][] = [];
+  if (hasCacheable) {
+    for (const [tsconfig, fileNames] of trace.projects) {
+      if (!sentProjects.has(tsconfig)) {
+        sentProjects.add(tsconfig);
+        newProjects.push([tsconfig, fileNames]);
+      }
+    }
+  }
+  const projects = newProjects.length > 0 ? Object.fromEntries(newProjects) : undefined;
+  const response: DocgenWorkerExtractResponse = {
+    type: 'extract',
+    id,
+    results,
+    ...(files ? { files } : {}),
+    ...(projects ? { projects } : {}),
+  };
   try {
-    port.postMessage({ type: 'extract', id, results } satisfies DocgenWorkerResponse);
+    port.postMessage(response);
   } catch {
     port.postMessage({
-      type: 'extract',
-      id,
+      ...response,
       results: results.map(orCloneError),
     } satisfies DocgenWorkerResponse);
   }

@@ -1,4 +1,9 @@
-import { forEachInput, forOneInput } from 'storybook/internal/common';
+import {
+  forEachInput,
+  forOneInput,
+  runWithDocgenBatchTrace,
+  slash,
+} from 'storybook/internal/common';
 import { rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
@@ -151,5 +156,74 @@ it(
     writeFileSync(file('size.ts'), size);
 
     expect(await sizeType()).toMatchObject(sizeEnum);
+  }
+);
+
+it(
+  'records tsconfig, project files, transitive import graph, and missing-import status during a traced batch',
+  { timeout: 30_000 },
+  async () => {
+    tempDir = createTempDir('docgen-worker-trace');
+    const written = writeFiles(tempDir, {
+      'tsconfig.json': tsconfigJSON(),
+      'types.ts': "export type { Size } from './size';",
+      'Button.tsx': dedent`
+        import React from 'react';
+        import type { Size } from './types';
+        export const Button = ({ size }: { size: Size }) => <button>{size}</button>;
+      `,
+      'Button.stories.tsx': dedent`
+        import { Button } from './Button';
+        export default { component: Button, title: 'Forms/Button' };
+        export const Primary = {};
+      `,
+      'Card.tsx': dedent`
+        import React from 'react';
+        export const Card = ({ title }: { title: string }) => <div>{title}</div>;
+      `,
+      'Card.stories.tsx': dedent`
+        import { Card } from './Card';
+        export default { component: Card, title: 'Forms/Card' };
+        export const Primary = {};
+      `,
+    });
+    const dir = tempDir;
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      const provider = createDocgenProvider()(forEachInput(async () => undefined));
+      const buttonInput = {
+        entry: {
+          type: 'story',
+          subtype: 'story',
+          id: 'forms-button--primary',
+          name: 'Primary',
+          title: 'Forms/Button',
+          importPath: `./${path.relative(dir, written['Button.stories.tsx'])}`,
+        } as IndexEntry,
+      };
+
+      // Before `size.ts` exists, `types.ts` has a missing local import so the store will not cache it.
+      const before = await runWithDocgenBatchTrace(() => provider([buttonInput]));
+      const typesPath = slash(written['types.ts']);
+      const tsconfigPath = slash(written['tsconfig.json']);
+      expect(before.trace.files.get(typesPath)?.hasMissingImport).toBe(true);
+      expect(before.trace.inputs.get(buttonInput)?.tsconfig).toBe(tsconfigPath);
+      expect(before.trace.projects.get(tsconfigPath)).toContain(slash(written['Card.stories.tsx']));
+
+      // Once `size.ts` is created, the transitive import resolves cleanly and is cacheable.
+      writeFileSync(path.join(dir, 'size.ts'), size);
+      const after = await runWithDocgenBatchTrace(() => provider([buttonInput]));
+      const sizePath = slash(path.join(dir, 'size.ts'));
+      expect(after.trace.files.get(typesPath)?.hasMissingImport).toBeUndefined();
+      expect(after.trace.files.get(typesPath)?.imports).toContain(sizePath);
+      expect(after.trace.files.get(sizePath)?.mtimeMs).toEqual(expect.any(Number));
+      expect(after.value[0].status).toBe('fulfilled');
+      if (after.value[0].status === 'fulfilled') {
+        expect(after.trace.inputs.get(buttonInput)?.payload).toBe(after.value[0].value);
+        expect(after.value[0].value?.argTypes?.size?.type).toMatchObject(sizeEnum);
+      }
+    } finally {
+      cwd.mockRestore();
+    }
   }
 );

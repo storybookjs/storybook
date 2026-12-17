@@ -71,4 +71,94 @@ describe('docgen worker extract', () => {
     );
     expect(calls).toEqual([inputs]);
   });
+
+  it('attaches cache metadata and sends project file lists once per tsconfig, but omits cache when an outer middleware alters the payload', async () => {
+    await import('./docgen-worker.ts');
+    const moduleSpecifier = fileURLToPath(
+      new URL('./docgen-worker.fixture-provider.ts', import.meta.url)
+    );
+
+    workerThreads.parentPort.emit('message', {
+      type: 'init',
+      descriptors: [{ moduleSpecifier, options: { traced: true } }],
+      logLevel: 'info',
+    });
+
+    workerThreads.parentPort.emit('message', {
+      type: 'extract',
+      id: 10,
+      inputs: [{ entry: { id: 'button' } }],
+    });
+    await vi.waitFor(() =>
+      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 10,
+        results: [
+          {
+            payload: expect.objectContaining({ id: 'button' }),
+            cache: {
+              entryFiles: ['/repo/tsconfig.json', '/repo/button.stories.tsx'],
+              tsconfig: '/repo/tsconfig.json',
+            },
+          },
+        ],
+        files: {
+          '/repo/tsconfig.json': { mtimeMs: 100, imports: [] },
+          '/repo/button.stories.tsx': { mtimeMs: 100, imports: [] },
+        },
+        projects: {
+          '/repo/tsconfig.json': ['/repo/button.stories.tsx'],
+        },
+      })
+    );
+
+    // Second call on the same tsconfig omits `projects` and unchanged `files` (already sent).
+    workerThreads.parentPort.emit('message', {
+      type: 'extract',
+      id: 11,
+      inputs: [{ entry: { id: 'card' } }],
+    });
+    await vi.waitFor(() =>
+      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 11,
+        results: [
+          {
+            payload: expect.objectContaining({ id: 'card' }),
+            cache: {
+              entryFiles: ['/repo/tsconfig.json', '/repo/card.stories.tsx'],
+              tsconfig: '/repo/tsconfig.json',
+            },
+          },
+        ],
+        files: {
+          '/repo/card.stories.tsx': { mtimeMs: 100, imports: [] },
+        },
+      })
+    );
+
+    // When an outer custom middleware replaces the payload, cache metadata is omitted.
+    workerThreads.parentPort.emit('message', {
+      type: 'init',
+      descriptors: [
+        { moduleSpecifier, options: { traced: true } },
+        { moduleSpecifier, options: { wrapDownstream: true } },
+      ],
+      logLevel: 'info',
+    });
+    workerThreads.parentPort.emit('message', {
+      type: 'extract',
+      id: 12,
+      inputs: [{ entry: { id: 'button' } }],
+    });
+    await vi.waitFor(() =>
+      expect(workerThreads.parentPort.postMessage).toHaveBeenCalledWith({
+        type: 'extract',
+        id: 12,
+        results: [
+          { payload: expect.objectContaining({ id: 'button', description: 'from outer' }) },
+        ],
+      })
+    );
+  });
 });

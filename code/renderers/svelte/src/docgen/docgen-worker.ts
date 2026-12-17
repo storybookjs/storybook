@@ -1,5 +1,9 @@
 import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
-import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
+import {
+  createLazyDocgenMiddleware,
+  loadTypeScriptCompilerApi,
+  traceDocgenInput,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
@@ -61,6 +65,8 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
       componentMetaManager.ensureFiles(
         (await Promise.all(inputs.map((input) => componentFilesOf(input, context)))).flat()
       );
-      return Promise.allSettled(inputs.map((input) => buildDocgenPayload(input, context)));
+      return Promise.allSettled(
+        inputs.map((input) => traceDocgenInput(input, () => buildDocgenPayload(input, context)))
+      );
     },
   });

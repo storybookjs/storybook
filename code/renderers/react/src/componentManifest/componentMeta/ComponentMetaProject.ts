@@ -208,7 +208,8 @@ export class ComponentMetaProject
       this.docgenTypeScript,
       this.refreshHost,
       [...allFiles, ...requestFiles],
-      compared
+      compared,
+      this
     );
     const program = this.service.getProgram();
     if (!program) {

@@ -66,5 +66,8 @@ export function overDownstream<TPayload extends object>(
   if (!ours?.value || downstream.status === 'rejected') {
     return downstream;
   }
-  return { status: 'fulfilled', value: merge(ours.value, downstream.value) };
+  return {
+    status: 'fulfilled',
+    value: downstream.value === undefined ? ours.value : merge(ours.value, downstream.value),
+  };
 }

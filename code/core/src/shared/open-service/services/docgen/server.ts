@@ -108,6 +108,7 @@ export function subscribeDocgenToModuleGraphChanges(options: {
   channel: ChannelLike;
   getIndex: () => Promise<StoryIndex>;
   workingDir: string;
+  onInvalidate?: (componentIds?: Iterable<string>) => void;
 }) {
   subscribeExtractionServiceToModuleGraphChanges(docgenServiceDef, {
     ...options,

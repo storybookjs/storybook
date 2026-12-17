@@ -9,6 +9,7 @@
  */
 import type { LogLevel } from 'storybook/internal/node-logger';
 
+import type { DocgenFileDependency } from '../../../../../common/utils/docgen-trace.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
 import type { DocgenPayload, DocgenProviderDescriptor, DocgenProviderInput } from '../types.ts';
 
@@ -45,12 +46,20 @@ export interface DocgenWorkerInitFailure {
 
 export type DocgenWorkerInitResponse = DocgenWorkerInitSuccess | DocgenWorkerInitFailure;
 
+/** Freshness metadata attached to a cacheable docgen result. */
+export interface DocgenResultCacheMeta {
+  /** Local disk paths of the component's entry files (story, component, preview, tsconfig). */
+  entryFiles: string[];
+  /** Configured tsconfig path that extracted this component, if any. */
+  tsconfig?: string;
+}
+
 /**
  * What the provider chain has for one input: its payload (absent when no provider produced
- * docgen), or the `error` that its extraction threw.
+ * docgen), optional freshness metadata when cacheable, or the `error` that its extraction threw.
  */
 export type DocgenWorkerExtractResult =
-  | { payload?: DocgenPayload; error?: undefined }
+  | { payload?: DocgenPayload; cache?: DocgenResultCacheMeta; error?: undefined }
   | { error: ErrorLike };
 
 /** One result per input of the request, in the same order. */
@@ -58,6 +67,10 @@ export interface DocgenWorkerExtractResponse {
   type: 'extract';
   id: number;
   results: DocgenWorkerExtractResult[];
+  /** Deduplicated local import graph for files read by cacheable results in this response. */
+  files?: Record<string, DocgenFileDependency>;
+  /** File lists (`commandLine.fileNames`) for tsconfigs seen for the first time by this worker. */
+  projects?: Record<string, string[]>;
 }
 
 export type DocgenWorkerResponse = DocgenWorkerInitResponse | DocgenWorkerExtractResponse;

@@ -1,4 +1,6 @@
-import { isInNodeModules } from 'storybook/internal/common';
+import { statSync } from 'node:fs';
+
+import { getActiveDocgenTrace, isInNodeModules, slash } from 'storybook/internal/common';
 
 import type ts from 'typescript';
 
@@ -68,6 +70,8 @@ export interface RefreshHost {
   refused: Set<string>;
   /** Whether the program holds a file in a way an import can see. Defaults to holding it. */
   inProgram?(fileName: string): boolean;
+  /** Maps a virtual program file name (e.g. Svelte's `.svelte.ts`) back to its real path on disk. */
+  toDiskPath?(fileName: string): string;
 }
 
 /** The slice of a program {@link refreshImports} reads. */
@@ -146,6 +150,7 @@ export const refreshImports = (
     if (!host.ensureFresh(closure) && !retryFailedImports(typescript, host, program, closure)) {
       // Only now are they as on disk: a pass that changed something looks again.
       closure.forEach((fileName) => comparedForProject?.add(fileName));
+      recordImportTrace(typescript, host, program, entryFileNames, project);
       return;
     }
   }
@@ -199,4 +204,118 @@ const retryFailedImports = (
     }
   }
   return true;
+};
+
+const NON_CODE_ASSET_EXTENSION =
+  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|eot|otf|mp4|webm|ogg|mp3|wav|json|mdx?|txt|csv|xml|html|wasm|graphql|gql)(?:\?.*)?$/i;
+
+const COMPONENT_WILDCARD_EXTENSION = /\.(?:vue|svelte)$/i;
+
+const statMtime = (fileName: string): number | undefined =>
+  statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
+
+const isMissingLocalCodeImport = (
+  specifier: ts.StringLiteral,
+  file: ts.SourceFile,
+  checker: DocgenTypeChecker,
+  host: RefreshHost
+): boolean => {
+  const text = specifier.text;
+  if (NON_CODE_ASSET_EXTENSION.test(text)) {
+    return false;
+  }
+  if (!COMPONENT_WILDCARD_EXTENSION.test(text) && checker.getSymbolAtLocation(specifier)) {
+    return false;
+  }
+  const resolved = host.resolve(specifier, file);
+  if (resolved && (isInNodeModules(resolved) || host.refused.has(resolved))) {
+    return false;
+  }
+  return true;
+};
+
+// Records the component's entry files, tsconfig file list, and deduplicated local import graph into
+// the active worker batch trace so the main-thread docgen store can check freshness without a live
+// TypeScript program. No-op outside a traced worker extraction.
+const recordImportTrace = (
+  typescript: DocgenTypeScript,
+  host: RefreshHost,
+  program: RefreshedProgram,
+  entryFileNames: readonly string[],
+  project: object
+): void => {
+  const trace = getActiveDocgenTrace();
+  if (!trace) {
+    return;
+  }
+  const toDisk = (fileName: string) =>
+    slash(host.toDiskPath ? host.toDiskPath(fileName) : fileName);
+  const projectInfo = project as {
+    configFileName?: string;
+    getCommandLine?: () => { fileNames?: string[] };
+  };
+  const tsconfig = projectInfo.configFileName ? slash(projectInfo.configFileName) : undefined;
+  if (tsconfig) {
+    trace.input.tsconfig ??= tsconfig;
+    trace.input.entryFiles.add(tsconfig);
+    if (!trace.batch.files.has(tsconfig)) {
+      trace.batch.files.set(tsconfig, { mtimeMs: statMtime(tsconfig), imports: [] });
+    }
+    if (!trace.batch.projects.has(tsconfig)) {
+      const fileNames = projectInfo.getCommandLine?.()?.fileNames;
+      if (fileNames) {
+        trace.batch.projects.set(tsconfig, fileNames.map(slash));
+      }
+    }
+  }
+
+  for (const entryFile of entryFileNames) {
+    const diskPath = toDisk(entryFile);
+    if (!isInNodeModules(diskPath)) {
+      trace.input.entryFiles.add(diskPath);
+    }
+  }
+
+  const checker = program.getTypeChecker();
+  const queue = entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []);
+  const seen = new Set<string>();
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    const diskPath = toDisk(file.fileName);
+    if (seen.has(diskPath) || isInNodeModules(diskPath) || trace.batch.files.has(diskPath)) {
+      continue;
+    }
+    seen.add(diskPath);
+    const directImports = new Set<string>();
+    let hasMissingImport = false;
+    for (const specifier of moduleSpecifiers(typescript, file)) {
+      const resolvedFiles = importedFiles(typescript, checker, specifier);
+      if (resolvedFiles.length > 0) {
+        for (const target of resolvedFiles) {
+          const targetDisk = toDisk(target.fileName);
+          if (!isInNodeModules(targetDisk)) {
+            directImports.add(targetDisk);
+            queue.push(target);
+          }
+        }
+      } else if (
+        typescript.isStringLiteral(specifier) &&
+        isMissingLocalCodeImport(specifier, file, checker, host)
+      ) {
+        hasMissingImport = true;
+      }
+    }
+    trace.batch.files.set(diskPath, {
+      mtimeMs: statMtime(diskPath),
+      imports: [...directImports],
+      ...(hasMissingImport ? { hasMissingImport: true } : {}),
+    });
+  }
+
+  for (const entryFile of entryFileNames) {
+    const diskPath = toDisk(entryFile);
+    if (!isInNodeModules(diskPath) && !trace.batch.files.has(diskPath)) {
+      trace.batch.files.set(diskPath, { mtimeMs: statMtime(diskPath), imports: [] });
+    }
+  }
 };

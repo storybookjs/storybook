@@ -111,7 +111,13 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       // Not in the root set: an inferred project, or a component outside the tsconfig's include.
       this.ensureFiles([fileName]);
     }
-    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles], compared);
+    refreshImports(
+      this.docgenTypeScript,
+      this.refreshHost,
+      [fileName, ...requestFiles],
+      compared,
+      this
+    );
 
     const program = this.service.getProgram();
     const sourceFile = program?.getSourceFile(fileName);

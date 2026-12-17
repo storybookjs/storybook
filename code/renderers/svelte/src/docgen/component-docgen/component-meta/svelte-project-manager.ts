@@ -55,6 +55,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   constructor(
     commandLine: SvelteCommandLine,
     cache: DocgenCache,
+    public readonly configFileName?: string,
     getCommandLineFn?: () => SvelteCommandLine
   ) {
     this.commandLine = commandLine;
@@ -152,7 +153,8 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
       docgenTypeScript,
       this.refreshHost,
       [fileName, ...requestFiles.map((file) => virtualFileName(slash(file)))],
-      compared
+      compared,
+      this
     );
     const program = this.getProgram();
     return extractDocgen(program, program.getTypeChecker(), fileName, options);
@@ -194,6 +196,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
       this.stale = true;
     },
     refused: new Set(),
+    toDiskPath: diskFileName,
   };
 
   private getProgram(): ts.Program {
@@ -225,8 +228,8 @@ function createSvelteProjectFactory(
 ): ComponentMetaProjectFactory<SvelteDocgenProject, SvelteCommandLine> {
   return {
     parseCommandLine: (tsconfig) => parseSvelteConfig(tsconfig),
-    createConfiguredProject: (commandLine, _tsconfig, getCommandLine) =>
-      new SvelteDocgenProject(commandLine, cache, getCommandLine),
+    createConfiguredProject: (commandLine, tsconfig, getCommandLine) =>
+      new SvelteDocgenProject(commandLine, cache, tsconfig, getCommandLine),
     createInferredProject: () => new SvelteDocgenProject(inferredCommandLine(), cache),
     recycle: () => Object.assign(cache, createDocgenCache()),
     dispose: () => Object.assign(cache, createDocgenCache()),

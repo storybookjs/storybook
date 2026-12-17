@@ -249,5 +249,13 @@ describe('buildArgsParam', () => {
       );
       expect(param).toEqual('obj.nested[1].three:3');
     });
+
+    it('allows dotted arg keys while rejecting empty or unsafe segments', () => {
+      expect(buildArgsParam({ 'user.name': 'Alice' }, { 'user.name': 'Bob' })).toEqual(
+        'user.name:Bob'
+      );
+      expect(buildArgsParam({}, { '.leading': 'bad', 'trailing.': 'bad' })).toEqual('');
+      expect(buildArgsParam({}, { 'a..b': 'bad', 'user.<script>': 'bad' })).toEqual('');
+    });
   });
 });

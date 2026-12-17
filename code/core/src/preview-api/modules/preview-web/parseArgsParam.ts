@@ -16,7 +16,7 @@ const validateArgs = (key = '', value: unknown): boolean => {
     return false;
   }
 
-  if (key === '' || !VALIDATION_REGEXP.test(key)) {
+  if (!key || key.split('.').some((segment) => segment === '' || !VALIDATION_REGEXP.test(segment))) {
     return false;
   }
 

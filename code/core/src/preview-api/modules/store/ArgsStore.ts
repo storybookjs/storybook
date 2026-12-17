@@ -10,6 +10,49 @@ function deleteUndefined(obj: Record<string, any>) {
 }
 
 /**
+ * `parseArgsParam` parses URL args with `picoquery` JS nesting (`allowDots`), which splits keys
+ * like `user.name` into `{ user: { name } }`. Re-flatten any dotted key declared in `argTypes`
+ * so `mapArgsToTypes` matches it without breaking genuinely nested object args.
+ */
+function resolveDottedPersistedArgs(persisted: Args, argTypes: ArgTypes): Args {
+  const dottedKeys = Object.keys(argTypes).filter((key) => key.includes('.'));
+  if (dottedKeys.length === 0) {
+    return persisted;
+  }
+
+  const resolved: Args = { ...persisted };
+
+  for (const dottedKey of dottedKeys) {
+    if (dottedKey in resolved) {
+      continue;
+    }
+
+    const parts = dottedKey.split('.');
+    let current: unknown = resolved;
+    let found = true;
+
+    for (const part of parts) {
+      if (
+        current === null ||
+        typeof current !== 'object' ||
+        Array.isArray(current) ||
+        !(part in current)
+      ) {
+        found = false;
+        break;
+      }
+      current = (current as Record<string, unknown>)[part];
+    }
+
+    if (found) {
+      resolved[dottedKey] = current;
+    }
+  }
+
+  return resolved;
+}
+
+/**
  * Both validation passes below drop args they have no `argType` for, so every arg needs one.
  *
  * `prepareStory` skips the inference pass under server docgen to keep `argTypes` annotation-only
@@ -67,7 +110,9 @@ export class ArgsStore {
   updateFromPersisted(story: PreparedStory<any>, persisted: Args) {
     // Use the argType to ensure we aren't persisting the wrong type of value to the type.
     // For instance you could try and set a string-valued arg to a number by changing the URL
-    const mappedPersisted = mapArgsToTypes(persisted, argTypesForValidation(story));
+    const argTypes = argTypesForValidation(story);
+    const resolvedPersisted = resolveDottedPersistedArgs(persisted, argTypes);
+    const mappedPersisted = mapArgsToTypes(resolvedPersisted, argTypes);
 
     return this.updateFromDelta(story, mappedPersisted);
   }

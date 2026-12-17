@@ -227,6 +227,22 @@ describe('ArgsStore', () => {
       expect(store.get('id')).toEqual({ code: '007', month: '03', count: 1.5 });
     });
 
+    it('restores dotted arg keys from persisted URL params when declared in argTypes', () => {
+      const store = new ArgsStore();
+      const story = {
+        id: 'id',
+        initialArgs: { 'user.name': 'Alice', obj: { nested: 'one' } },
+        argTypes: {
+          'user.name': stringType,
+          obj: { type: { name: 'object', value: { name: 'string' } } },
+        },
+      } as any;
+      store.setInitial(story);
+
+      store.updateFromPersisted(story, parseArgsParam('user.name:Bob;obj.nested:two'));
+      expect(store.get('id')).toEqual({ 'user.name': 'Bob', obj: { nested: 'two' } });
+    });
+
     // Server docgen keeps `argTypes` annotation-only, so a plain `args` entry arrives here without
     // a type and would be dropped rather than applied.
     describe('with docgenServer', () => {

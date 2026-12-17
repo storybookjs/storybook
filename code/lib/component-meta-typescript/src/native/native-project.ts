@@ -22,7 +22,7 @@ import type {
 } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
-import { refreshImports } from '../import-closure.ts';
+import { type ComparedFiles, refreshImports } from '../import-closure.ts';
 import { NativeFacades } from './native-facades.ts';
 import type { NativeDocgenTypeScript } from './native-typescript.ts';
 
@@ -140,8 +140,11 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     return changed.length > 0;
   }
 
-  /** Makes the program current for a docs request that reads `entryFileNames`. */
-  protected refreshImports(entryFileNames: readonly string[]): void {
+  /**
+   * Makes the program current for a docs request that reads `entryFileNames`. `compared` is what
+   * the call of the request compared already.
+   */
+  protected refreshImports(entryFileNames: readonly string[], compared?: ComparedFiles): void {
     refreshImports(
       this.typescript,
       {
@@ -158,7 +161,9 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,
       },
-      entryFileNames
+      entryFileNames,
+      compared,
+      this
     );
   }
 

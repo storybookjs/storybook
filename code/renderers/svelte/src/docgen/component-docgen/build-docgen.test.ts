@@ -34,7 +34,12 @@ it('asks for the props with the story file, whose imports docgen checks too', as
 
   await payloadFor(story, componentMetaManager);
 
-  expect(generateDocgen).toHaveBeenCalledWith(expect.any(String), { server: true }, story);
+  expect(generateDocgen).toHaveBeenCalledWith(
+    expect.any(String),
+    { server: true },
+    story,
+    undefined
+  );
 });
 
 it('documents the subcomponents a meta lists', async () => {

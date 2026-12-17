@@ -17,13 +17,21 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
     createManager: async () => {
       try {
         await loadTypeScriptCompilerApi(() => import('typescript'));
-        const [{ SvelteComponentMetaManager }, { buildDocgenPayload }] = await Promise.all([
+        const [
+          { SvelteComponentMetaManager },
+          { buildDocgenPayload, componentFilesOf, snapshotComponentResolver },
+        ] = await Promise.all([
           import('./component-docgen/component-meta/svelte-project-manager.ts'),
           import('./component-docgen/build-docgen.ts'),
         ]);
         const componentMetaManager = new SvelteComponentMetaManager(options);
         componentMetaManager.startWatching();
-        return { componentMetaManager, buildDocgenPayload };
+        return {
+          componentMetaManager,
+          buildDocgenPayload,
+          componentFilesOf,
+          snapshotComponentResolver,
+        };
       } catch (error) {
         logger.warn(
           `Svelte docgen is unavailable: its engine could not be loaded. ${
@@ -33,9 +41,26 @@ export const createDocgenProvider = (options: SvelteDocgenOptions = {}): DocgenM
         return undefined;
       }
     },
-    extractBasic: async (input) => {
-      const { buildBasicDocgen } = await import('./component-docgen/build-docgen.ts');
-      return buildBasicDocgen(input);
+    extractBasic: async (inputs) => {
+      const { buildBasicDocgen, snapshotComponentResolver } =
+        await import('./component-docgen/build-docgen.ts');
+      const context = { resolveNode: snapshotComponentResolver() };
+      return Promise.allSettled(inputs.map((input) => buildBasicDocgen(input, context)));
     },
-    extract: async (context, input) => context.buildDocgenPayload(input, context),
+    // The components of a call read the barrels they share once, join their programs together,
+    // which builds each program once, and compare a file with the disk once.
+    extract: async (
+      { componentMetaManager, buildDocgenPayload, componentFilesOf, snapshotComponentResolver },
+      inputs
+    ) => {
+      const context = {
+        componentMetaManager,
+        resolveNode: snapshotComponentResolver(),
+        compared: new Map(),
+      };
+      componentMetaManager.ensureFiles(
+        (await Promise.all(inputs.map((input) => componentFilesOf(input, context)))).flat()
+      );
+      return Promise.allSettled(inputs.map((input) => buildDocgenPayload(input, context)));
+    },
   });

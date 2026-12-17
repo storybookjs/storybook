@@ -15,13 +15,15 @@ import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts
 export const importClosure = (
   typescript: DocgenTypeScript,
   checker: DocgenTypeChecker,
-  entryFiles: readonly ts.SourceFile[]
+  entryFiles: readonly ts.SourceFile[],
+  /** Files to leave out, with what only they import. */
+  known?: ReadonlySet<string>
 ): string[] => {
   const closure = new Set<string>();
   const queue = [...entryFiles];
   while (queue.length > 0) {
     const file = queue.pop()!;
-    if (closure.has(file.fileName) || isInNodeModules(file.fileName)) {
+    if (closure.has(file.fileName) || known?.has(file.fileName) || isInNodeModules(file.fileName)) {
       continue;
     }
     closure.add(file.fileName);
@@ -101,18 +103,35 @@ export const createLanguageServiceRefreshHost = (
 });
 
 /**
+ * The files that the components of one call found to be as on disk, by project. Make one for the
+ * components that a call asks for together, and pass it to every {@link refreshImports} of the
+ * call.
+ */
+export type ComparedFiles = Map<object, Set<string>>;
+
+/**
  * Make a program current for a docs request. Every file that `entryFileNames` import, directly or
  * through each other, is compared with the disk, and an import that failed but finds a file now is
  * resolved again. An edit or a created file can bring more files into reach, so it looks up to
  * three times.
  *
  * Checking every file of the program instead costs one stat per project file per request.
+ *
+ * With `compared`, a file is compared once for the components of a call, however many of them
+ * reach it: the stories of a library import the same files through its barrels. `project` is what
+ * the files are compared for, the same object on every call.
  */
 export const refreshImports = (
   typescript: DocgenTypeScript,
   host: RefreshHost,
-  entryFileNames: readonly string[]
+  entryFileNames: readonly string[],
+  compared?: ComparedFiles,
+  project: object = host
 ): void => {
+  const comparedForProject = compared && (compared.get(project) ?? new Set<string>());
+  if (comparedForProject) {
+    compared.set(project, comparedForProject);
+  }
   for (let pass = 0; pass < 3; pass++) {
     const program = host.getProgram();
     if (!program) {
@@ -121,9 +140,12 @@ export const refreshImports = (
     const closure = importClosure(
       typescript,
       program.getTypeChecker(),
-      entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? [])
+      entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
+      comparedForProject
     );
     if (!host.ensureFresh(closure) && !retryFailedImports(typescript, host, program, closure)) {
+      // Only now are they as on disk: a pass that changed something looks again.
+      closure.forEach((fileName) => comparedForProject?.add(fileName));
       return;
     }
   }

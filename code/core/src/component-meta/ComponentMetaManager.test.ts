@@ -540,3 +540,66 @@ describe('watchingIsCheap', () => {
     expect(watchingIsCheap(platform, nodeVersion)).toBe(cheap);
   });
 });
+
+describe('ComponentMetaManager.ensureFiles', () => {
+  let root: string;
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // A tsconfig that includes `src`, and files in `outside` that no tsconfig includes.
+  const setup = () => {
+    root = mkdtempSync(join(tmpdir(), 'component-meta-batch-'));
+    const file = (path: string) => {
+      const filePath = join(root, path);
+      mkdirSync(join(filePath, '..'), { recursive: true });
+      writeFileSync(filePath, '');
+      return normalize(filePath);
+    };
+    writeFileSync(join(root, 'tsconfig.json'), '{}');
+    const [button, card, icon, badge] = [
+      file('src/Button.ts'),
+      file('src/Card.ts'),
+      file('outside/Icon.ts'),
+      file('outside/Badge.ts'),
+    ];
+    const project = (fileNames: string[]) => ({
+      ...createProject(fileNames[0]),
+      getCommandLine: () => ({ fileNames }),
+    });
+    const configured = project([button, card]);
+    const inferred = project([]);
+    const manager = new ComponentMetaManager<ReturnType<typeof project>>(
+      { sys: { fileExists: existsSync, directoryExists: existsSync } },
+      {
+        parseCommandLine: () => configured.getCommandLine(),
+        createConfiguredProject: () => configured,
+        createInferredProject: () => inferred,
+      }
+    );
+    return { manager, configured, inferred, button, card, icon, badge };
+  };
+
+  it('gives each project its files of a call together', () => {
+    const { manager, configured, inferred, button, card, icon, badge } = setup();
+
+    manager.ensureFiles([button, icon, card, badge, button]);
+
+    expect(configured.ensureFiles.mock.calls).toEqual([[[button, card]]]);
+    expect(inferred.ensureFiles.mock.calls).toEqual([[[icon, badge]]]);
+    expect(manager.getProjectForFile(card)).toBe(configured);
+    expect(manager.getProjectForFile(badge)).toBe(inferred);
+  });
+
+  it('still gives a project its file when the files of a call do not join', () => {
+    const { manager, configured, button, card } = setup();
+    configured.ensureFiles.mockImplementationOnce(() => {
+      throw new Error('TypeScript dropped the program');
+    });
+
+    manager.ensureFiles([button, card]);
+
+    expect(manager.getProjectForFile(button)).toBe(configured);
+  });
+});

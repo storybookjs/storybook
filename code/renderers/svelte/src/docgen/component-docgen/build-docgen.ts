@@ -21,20 +21,54 @@ import {
   resolveStoryComponent,
   resolveStorySubcomponents,
 } from './resolve-component/resolve-component.ts';
+
+export { snapshotComponentResolver } from './resolve-component/resolve-component.ts';
+import type { ResolveComponentNode } from 'storybook/internal/common';
+
+import type { ComparedFiles } from '@storybook/component-meta-typescript';
+
 import type { SvelteComponentMetaManager } from './component-meta/svelte-project-manager.ts';
 
-export type BuildDocgenContext = { componentMetaManager: SvelteComponentMetaManager };
+export type BuildDocgenContext = {
+  componentMetaManager: SvelteComponentMetaManager;
+  /** What the call that extracts this component with others resolves with and compared already. */
+  resolveNode?: ResolveComponentNode;
+  compared?: ComparedFiles;
+};
+
+export type DescribeContext = Pick<BuildDocgenContext, 'resolveNode'>;
 
 // What the source says of the component a story file documents: its name, and the docs in its
 // `@component` comment. `undefined` when the story file documents no Svelte component.
-async function describeStoryComponent(input: DocgenProviderInput) {
-  const component = await resolveStoryComponent(input.entry);
+async function describeStoryComponent(input: DocgenProviderInput, context: DescribeContext) {
+  const component = await resolveStoryComponent(input.entry, context.resolveNode);
   return (
     component && {
       component,
       docs: { name: component.name, ...(await readDocs(component.componentPath)) },
     }
   );
+}
+
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta lists. Empty when the story file documents none it can follow.
+ */
+export async function componentFilesOf(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<string[]> {
+  try {
+    const component = await resolveStoryComponent(input.entry, context.resolveNode);
+    const subcomponents = component
+      ? await resolveStorySubcomponents(input.entry, context.resolveNode)
+      : {};
+    return [component, ...Object.values(subcomponents)].flatMap(
+      (each) => each?.componentPath ?? []
+    );
+  } catch {
+    return [];
+  }
 }
 
 const titleName = ({ entry }: DocgenProviderInput) => entry.title.split('/').at(-1) ?? entry.title;
@@ -54,12 +88,13 @@ const basePayload = (input: DocgenProviderInput, path: string) => ({
 
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
-  input: DocgenProviderInput
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
 ): Promise<DocgenPayload | undefined> {
   const path = getStoryImportPathFromEntry(input.entry);
   if (!path) return undefined;
   try {
-    const described = await describeStoryComponent(input);
+    const described = await describeStoryComponent(input, context);
     return described && { ...basePayload(input, path), ...described.docs };
   } catch (error) {
     return { ...basePayload(input, path), error: failure(error) };
@@ -75,14 +110,14 @@ export async function buildDocgenPayload(
   const base = basePayload(input, path);
   let docs: Awaited<ReturnType<typeof readDocs>> | undefined;
   try {
-    const described = await describeStoryComponent(input);
+    const described = await describeStoryComponent(input, context);
     if (!described) return undefined;
     const { component } = described;
     docs = described.docs;
     const props = componentProps(component.componentPath, component.name, path, context);
     const subcomponents: Record<string, DocgenSubcomponent> = {};
     for (const [name, subcomponent] of Object.entries(
-      await resolveStorySubcomponents(input.entry)
+      await resolveStorySubcomponents(input.entry, context.resolveNode)
     )) {
       try {
         subcomponents[name] = {
@@ -124,7 +159,8 @@ function componentProps(
   const docgen = context.componentMetaManager.generateDocgen(
     componentPath,
     { server: true },
-    resolve(storyPath)
+    resolve(storyPath),
+    context.compared
   );
   // Relative to the project, so that the docs are the same on every machine.
   const hiddenProps = docgen.hiddenProps?.map((hidden) => ({

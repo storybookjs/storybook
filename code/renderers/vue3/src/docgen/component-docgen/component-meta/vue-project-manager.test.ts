@@ -397,6 +397,21 @@ describe('VueComponentMetaManager checks the files a component imports on each r
     expect(propNames(button, story)).toEqual(['label', 'size']);
   });
 
+  it('sees an edit to a component made after it joined the program with others', () => {
+    const component = (props: string) =>
+      `<script setup lang="ts">\ndefineProps<{ ${props} }>();\n</script>\n<template><button /></template>\n`;
+    // No tsconfig includes `shared`, so these join the inferred project.
+    const card = write('shared/Card.vue', component('title: string'));
+    const button = write('shared/Button.vue', component('label: string'));
+    expect(propNames(card)).toEqual(['title']);
+
+    // The components of a batch join together. The program that has them is built only later.
+    manager.getProjectForFile(card).ensureFiles([button]);
+    write('shared/Button.vue', component('label: string; size: string'));
+
+    expect(propNames(button)).toEqual(['label', 'size']);
+  });
+
   it('sees a type file created, edited, deleted and created again', () => {
     const button = write('src/Button.vue', buttonFrom('../shared/props'));
     expect(propNames(button)).toEqual([]);

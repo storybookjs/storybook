@@ -1,4 +1,4 @@
-import React, { type CSSProperties, type FC } from 'react';
+import React, { type CSSProperties, type FC, type ReactNode } from 'react';
 
 import { Badge, Button, Loader } from 'storybook/internal/components';
 import { styled } from 'storybook/theming/emotion';
@@ -7,6 +7,7 @@ import {
   hasFixedViewportDimensions,
   type IframeResizeDimensions,
 } from '../../../../shared/constants/iframe-resize.ts';
+import { PreviewFrameSurface, useFrameSurface } from '../../story/PreviewFrameSurface.tsx';
 import { fallbackStoryInfo, type StoryInfo } from '../review-types.ts';
 import { usePreviewThumbnail } from './usePreviewThumbnail.ts';
 
@@ -134,15 +135,6 @@ const Frame = styled.a(({ theme }) => ({
   },
 }));
 
-const Preview = styled.iframe(({ theme }) => ({
-  display: 'block',
-  width: '100%',
-  height: '100%',
-  background: theme.background.preview,
-  border: 0,
-  pointerEvents: 'none',
-}));
-
 // Outside PreviewScale so bootstrap scaling does not shrink the loading indicator.
 const PreviewLoading = styled.div(({ theme }) => ({
   position: 'absolute',
@@ -233,37 +225,11 @@ const StoryPreviewCell: FC<{
   getPreviewHref: (storyId: string) => string;
   summaryHidden?: boolean;
 }> = ({ storyId, href, info, getPreviewHref, summaryHidden = false }) => {
-  const {
-    cellRef,
-    iframeRef,
-    frameId,
-    src,
-    isPreviewLoading,
-    rememberedDimensions,
-    forceStartCurrent,
-    finishCurrent,
-  } = usePreviewThumbnail({ storyId, getPreviewHref, summaryHidden });
-
   const { component, name } = deriveStoryInfo(info);
   const readableTitle = `${component} – ${name}`;
+  const { cellRef, slotRef, isPreviewLoading, rememberedDimensions, forceStartCurrent } =
+    usePreviewThumbnail({ storyId, title: readableTitle, getPreviewHref, summaryHidden });
   const { style: frameStyle, viewportFill } = getPreviewFrameLayout(rememberedDimensions);
-
-  const preview = src ? (
-    <div data-preview-scale>
-      <Preview
-        ref={iframeRef}
-        id={frameId}
-        title={readableTitle}
-        src={src}
-        data-content-width={rememberedDimensions?.width}
-        data-content-height={rememberedDimensions?.height}
-        tabIndex={-1}
-        scrolling="no"
-        onLoad={finishCurrent}
-        onError={finishCurrent}
-      />
-    </div>
-  ) : null;
 
   return (
     <Cell ref={cellRef} role="listitem" data-cell data-testid="review-collection-grid-cell">
@@ -283,7 +249,7 @@ const StoryPreviewCell: FC<{
               <Loader />
             </PreviewLoading>
           ) : null}
-          {preview}
+          <div ref={slotRef} data-preview-scale />
         </Frame>
       </FrameShell>
       <ActionBar>
@@ -317,7 +283,22 @@ export interface CollectionGridProps {
   summaryHidden?: boolean;
 }
 
-export const CollectionGrid: FC<CollectionGridProps> = ({
+/**
+ * How many thumbnail frames one review surface keeps: more than a screen of cells and its margins
+ * hold, so the limit shows only as a thumbnail far off screen that waits for its turn.
+ */
+export const REVIEW_MAX_FRAMES = 48;
+/** How many thumbnails that left stay loaded for when they come back: three rows of four. */
+export const REVIEW_MAX_PARKED = 12;
+
+/** Holds the frames of the thumbnails inside it. Grids inside one surface share its frames. */
+export const ReviewFrameSurface: FC<{ children: ReactNode }> = ({ children }) => (
+  <PreviewFrameSurface mode="static" maxFrames={REVIEW_MAX_FRAMES} maxParked={REVIEW_MAX_PARKED}>
+    {children}
+  </PreviewFrameSurface>
+);
+
+const GridOfCells: FC<CollectionGridProps> = ({
   storyIds,
   getStoryHref,
   getStoryPreviewHref,
@@ -354,3 +335,12 @@ export const CollectionGrid: FC<CollectionGridProps> = ({
     </Grid>
   </GridContainer>
 );
+
+export const CollectionGrid: FC<CollectionGridProps> = (props) =>
+  useFrameSurface('static') ? (
+    <GridOfCells {...props} />
+  ) : (
+    <ReviewFrameSurface>
+      <GridOfCells {...props} />
+    </ReviewFrameSurface>
+  );

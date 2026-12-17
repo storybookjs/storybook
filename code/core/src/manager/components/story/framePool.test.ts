@@ -962,4 +962,93 @@ describe('createFramePool', () => {
     expect(pool.isLoaded(lease!.frame.id)).toBe(true);
     expect(pool.isLoaded('storybook-instance-none')).toBe(false);
   });
+
+  describe('a request for the exact story', () => {
+    it('takes the warm frame that shows its story', () => {
+      const { acquire, park } = setup();
+      park('a--one', { exact: true });
+      const parked = park('b--two', { exact: true });
+      park('c--three', { exact: true });
+
+      const { lease } = acquire('b--two', { exact: true });
+
+      expect(lease).toMatchObject({ frame: parked, reused: true, shows: 'b--two' });
+    });
+
+    it('boots a new frame rather than take a warm one that shows another story', () => {
+      const { acquire, park, ids } = setup();
+      const parked = park('a--one');
+
+      const { lease } = acquire('b--two', { exact: true });
+
+      expect(lease).toMatchObject({ reused: false });
+      expect(lease?.frame.src).toBe('iframe.html?id=b--two');
+      expect(ids()).toEqual([parked.id, lease?.frame.id]);
+    });
+
+    it('evicts the frame parked longest when the pool is full', () => {
+      const { acquire, park, ids } = setup({ maxFrames: 2 });
+      const oldest = park('a--one', { exact: true });
+      const newest = park('b--two', { exact: true });
+      expect(ids()).toEqual([oldest.id, newest.id]);
+
+      const { lease } = acquire('c--three', { exact: true });
+
+      expect(ids()).toEqual([newest.id, lease?.frame.id]);
+    });
+
+    it('does not hand a holder back the frame it released for another story', () => {
+      const { pool, acquire, flush } = setup();
+      const holder = {};
+      const first = acquire('a--one', { exact: true, holder });
+      pool.reportLoad(first.lease!.frame.id);
+      first.lease!.release({ idle: true, storyId: 'a--one' });
+
+      const second = acquire('b--two', { exact: true, holder });
+      flush();
+
+      expect(second.lease?.frame.id).not.toBe(first.lease!.frame.id);
+      expect(pool.getStats()).toMatchObject({ total: 2, parked: 1 });
+    });
+
+    it('hands a holder back the frame it released for the same story, as it is', () => {
+      const { acquire } = setup();
+      const holder = {};
+      const first = acquire('a--one', { exact: true, holder });
+      first.lease!.release({ idle: false, storyId: 'a--one' });
+
+      const second = acquire('a--one', { exact: true, holder });
+
+      expect(second.lease?.frame).toBe(first.lease!.frame);
+    });
+  });
+
+  it('boots the frame a holder waits for past the limit on boots, when asked to', () => {
+    const forced: string[] = [];
+    const starts = new Map<string, () => void>();
+    const pool = createFramePool({
+      enqueueBoot: (start) => {
+        const name = `boot-${starts.size + 1}`;
+        starts.set(name, start);
+        return { forceStart: () => forced.push(name), release: () => {} };
+      },
+    });
+    const request = (holder: object): FrameRequest => ({
+      partition: 'host',
+      storyId: 'a--one',
+      getSrc: () => 'iframe.html',
+      title: 'One',
+      holder,
+    });
+    const [first, second] = [{}, {}];
+    pool.acquire(request(first), () => {});
+    pool.acquire(request(second), () => {});
+    starts.get('boot-1')?.();
+
+    pool.bootNow(first);
+    pool.bootNow(second);
+    pool.bootNow({});
+
+    expect(forced).toEqual(['boot-2']);
+  });
 });

@@ -1,5 +1,6 @@
 import React, {
   type CSSProperties,
+  type Context,
   type FC,
   type ReactNode,
   createContext,
@@ -24,6 +25,7 @@ import {
 } from './frameHost.ts';
 import { type FramePool, createFramePool } from './framePool.ts';
 import type { StorySession } from './storyInstance.ts';
+import type { StoryMode } from './storySrc.ts';
 
 export type { FrameBindingState, FramePlacement };
 
@@ -53,14 +55,24 @@ export interface PreviewFrameSurfaceProps {
    * loading it again, and to `layer` elsewhere.
    */
   placement?: FramePlacement;
+  /**
+   * `static` hosts frames for frozen documents, which the manager does not listen to: such a frame
+   * is always a child of the element that shows it, and none stays warm where that would load it
+   * again. A live `<Story>` takes no frame from it.
+   */
+  mode?: StoryMode;
   className?: string;
   style?: CSSProperties;
 }
 
-const SurfaceContext = createContext<FrameSurface | undefined>(undefined);
+const contexts: Record<StoryMode, Context<FrameSurface | undefined>> = {
+  live: createContext<FrameSurface | undefined>(undefined),
+  static: createContext<FrameSurface | undefined>(undefined),
+};
 
-/** The surface a live `<Story>` takes its frame from, if it is rendered inside one. */
-export const useFrameSurface = (): FrameSurface | undefined => useContext(SurfaceContext);
+/** The surface a live `<Story>`, or with `static` a frozen preview, takes its frame from. */
+export const useFrameSurface = (mode: StoryMode = 'live'): FrameSurface | undefined =>
+  useContext(contexts[mode]);
 
 const Root = styled.div({ position: 'relative' });
 
@@ -89,6 +101,7 @@ export const PreviewFrameSurface: FC<PreviewFrameSurfaceProps> = ({
   maxFrames,
   maxParked,
   placement: wantedPlacement,
+  mode = 'live',
   className,
   style,
 }) => {
@@ -96,15 +109,22 @@ export const PreviewFrameSurface: FC<PreviewFrameSurfaceProps> = ({
   const background = theme.background.preview;
   const rootRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
-  const [pool] = useState(() => createFramePool<StorySession>({ maxFrames, maxParked }));
-  const [placement] = useState<FramePlacement>(
-    () => wantedPlacement ?? (canMoveFrames() ? 'slot' : 'layer')
+  const isStatic = mode === 'static';
+  const [pool] = useState(() =>
+    createFramePool<StorySession>({
+      maxFrames,
+      maxParked: isStatic && !canMoveFrames() ? 0 : maxParked,
+    })
+  );
+  const [placement] = useState<FramePlacement>(() =>
+    isStatic ? 'slot' : (wantedPlacement ?? (canMoveFrames() ? 'slot' : 'layer'))
   );
   const surfaceId = useId();
   const [host] = useState(() =>
     createFrameHost({
       surfaceId,
       placement,
+      mode: isStatic ? 'muted' : 'live',
       getRoot: () => rootRef.current,
       getLayer: () => layerRef.current,
       background,
@@ -142,6 +162,8 @@ export const PreviewFrameSurface: FC<PreviewFrameSurfaceProps> = ({
     },
     [pool, host]
   );
+
+  const SurfaceContext = contexts[mode];
 
   return (
     <Root

@@ -1,4 +1,5 @@
 import {
+  type PreviewFrameMode,
   registerPreviewFrame,
   subscribeToPreviewFrame,
 } from '../../../channels/postmessage/frames.ts';
@@ -29,6 +30,11 @@ export interface FrameHostOptions {
   /** Marks the element spare frames wait in, to tell the surfaces of a page apart. */
   surfaceId: string;
   placement: FramePlacement;
+  /**
+   * `muted` frames hold documents the manager does not listen to: they take no pointer or focus,
+   * have no facts, and are registered only while an element shows them.
+   */
+  mode?: PreviewFrameMode;
   /** The element of the surface. */
   getRoot: () => HTMLElement | null;
   /** `layer` placement: the element every frame lives in. */
@@ -72,9 +78,9 @@ interface Binding {
 interface Hosted {
   frame: PoolFrame;
   element: HTMLIFrameElement;
-  facts: FrameFactsTracker;
-  stopFacts: () => void;
-  unregister: () => void;
+  facts?: FrameFactsTracker;
+  stopFacts?: () => void;
+  unregister?: () => void;
   binding?: Binding;
 }
 
@@ -85,11 +91,15 @@ const PARKING_STYLE =
 export function createFrameHost({
   surfaceId,
   placement,
+  mode = 'live',
   getRoot,
   getLayer,
   background: initialBackground,
   onLoad,
 }: FrameHostOptions): FrameHost {
+  const isMuted = mode === 'muted';
+  // Where moving an iframe loads its document again, a spare muted frame keeps none.
+  const dropsSpares = isMuted && !canMoveFrames();
   const hosted = new Map<string, Hosted>();
   const mounted = new Set<HTMLElement>();
   let background = initialBackground;
@@ -142,6 +152,9 @@ export function createFrameHost({
     parent.appendChild(element);
   };
 
+  const register = ({ frame, element }: Hosted) =>
+    registerPreviewFrame(element, { id: frame.id, kind: 'instance', mode, refId: frame.refId });
+
   const getState = ({ binding }: Hosted): FrameState => {
     const isPlaceable =
       placement === 'layer' || (!!binding && mounted.has(binding.slot) && binding.slot.isConnected);
@@ -155,7 +168,9 @@ export function createFrameHost({
     const { style } = element;
 
     if (placement === 'slot') {
-      if (state === 'parked') {
+      if (state === 'parked' && dropsSpares) {
+        element.remove();
+      } else if (state === 'parked') {
         const home = getParking();
         if (home && element.parentNode !== home) {
           const { offsetWidth, offsetHeight } = element;
@@ -178,9 +193,17 @@ export function createFrameHost({
 
     style.visibility = state === 'parked' ? 'hidden' : '';
     style.opacity = state === 'converging' ? '0' : '';
-    style.pointerEvents = isHidden ? 'none' : placement === 'layer' ? 'auto' : '';
+    style.pointerEvents = isHidden || isMuted ? 'none' : placement === 'layer' ? 'auto' : '';
     element.title = binding?.title ?? frame.title;
     element.setAttribute('data-frame-state', state);
+    if (isMuted) {
+      if (state === 'parked') {
+        item.unregister?.();
+        item.unregister = undefined;
+      } else {
+        item.unregister ??= register(item);
+      }
+    }
     // A frame that is not shown still holds its last story: keep focus and assistive tech out.
     element.toggleAttribute('inert', isHidden);
     if (isHidden) {
@@ -190,7 +213,9 @@ export function createFrameHost({
         element.blur();
       }
     } else {
-      element.removeAttribute('tabindex');
+      if (!isMuted) {
+        element.removeAttribute('tabindex');
+      }
       element.removeAttribute('aria-hidden');
     }
   };
@@ -202,9 +227,14 @@ export function createFrameHost({
     }
     const element = home.ownerDocument.createElement('iframe');
     element.id = frame.id;
-    element.name = frame.id;
-    element.setAttribute('allow', 'clipboard-write;');
-    element.setAttribute('allowfullscreen', '');
+    if (isMuted) {
+      element.tabIndex = -1;
+      element.setAttribute('scrolling', 'no');
+    } else {
+      element.name = frame.id;
+      element.setAttribute('allow', 'clipboard-write;');
+      element.setAttribute('allowfullscreen', '');
+    }
     element.setAttribute('data-preview-frame', '');
     element.style.cssText =
       placement === 'layer'
@@ -213,25 +243,24 @@ export function createFrameHost({
     element.style.background = background;
     element.addEventListener('load', () => onLoad(frame.id));
     element.src = frame.src;
-    const unregister = registerPreviewFrame(element, {
-      id: frame.id,
-      kind: 'instance',
-      mode: 'live',
-      refId: frame.refId,
-    });
-    const facts = trackFrameFacts(element);
-    const stopFacts = subscribeToPreviewFrame(frame.id, facts.record);
-    const item: Hosted = { frame, element, facts, stopFacts, unregister };
+    const item: Hosted = { frame, element };
+    if (!isMuted) {
+      item.unregister = register(item);
+      item.facts = trackFrameFacts(element);
+      item.stopFacts = subscribeToPreviewFrame(frame.id, item.facts.record);
+    }
     hosted.set(frame.id, item);
-    home.appendChild(element);
+    if (!dropsSpares) {
+      home.appendChild(element);
+    }
     apply(item);
     return item;
   };
 
   const remove = (item: Hosted) => {
     hosted.delete(item.frame.id);
-    item.stopFacts();
-    item.unregister();
+    item.stopFacts?.();
+    item.unregister?.();
     item.element.remove();
   };
 
@@ -278,11 +307,11 @@ export function createFrameHost({
     getFacts: (frameId) => hosted.get(frameId)?.facts,
     detach: (frameId) => {
       const item = hosted.get(frameId);
-      if (!item) {
+      if (!item?.facts) {
         return undefined;
       }
       hosted.delete(frameId);
-      item.stopFacts();
+      item.stopFacts?.();
       return { id: frameId, element: item.element, facts: item.facts };
     },
     setBackground: (next) => {

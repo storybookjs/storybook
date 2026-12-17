@@ -30,6 +30,8 @@ export interface FrameRequest {
   refId?: string;
   /** `false` asks for a new frame, and evicts it on release instead of parking it. */
   reusable?: boolean;
+  /** Takes a warm frame only if it shows `storyId`: for documents that cannot change story. */
+  exact?: boolean;
   /** Identifies who asks. A holder that releases and asks again at once keeps its frame as it is. */
   holder?: unknown;
   /** Whether the story is on screen now. Requests on screen are served before the others. */
@@ -98,6 +100,8 @@ export interface FramePool<TResume = unknown> {
   isLoaded: (frameId: string) => boolean;
   /** The frame left the pool for another owner: its place is free, its holder is abandoned. */
   detach: (frameId: string) => void;
+  /** Boots the frame `holder` waits for now, past the limit on boots at a time. */
+  bootNow: (holder: unknown) => void;
   /** Drops every frame and request. The pool stays usable. */
   dispose: () => void;
 }
@@ -323,7 +327,8 @@ export function createFramePool<TResume = unknown>({
           );
     // A story off screen does not take its frame back while one on screen waits for a frame.
     const givesWay = !isOnScreen(request) && waiting.some((item) => isOnScreen(item.request));
-    if (!returning || givesWay || returning.report?.discard) {
+    const showsAnother = request.exact && returning?.storyId !== request.storyId;
+    if (!returning || givesWay || showsAnother || returning.report?.discard) {
       return false;
     }
     const { report } = returning;
@@ -346,7 +351,9 @@ export function createFramePool<TResume = unknown>({
       parkedOf(request.partition).forEach(evict);
     }
     const available = isFresh ? [] : [...parkedOf(request.partition), ...settling];
-    const warm = available.find((entry) => entry.shows === request.storyId) ?? available[0];
+    const warm =
+      available.find((entry) => entry.shows === request.storyId) ??
+      (request.exact ? undefined : available[0]);
     if (warm) {
       onGrant(lease(warm, request, true));
       notify();
@@ -485,6 +492,11 @@ export function createFramePool<TResume = unknown>({
         drain();
         notify();
       }
+    },
+    bootNow: (holder) => {
+      entries
+        .find((entry) => entry.state === 'queued' && entry.holder === holder)
+        ?.boot?.forceStart();
     },
     dispose: () => {
       generation += 1;

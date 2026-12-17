@@ -30,7 +30,7 @@ import {
 
 import { useLandmark } from '../../../hooks/useLandmark.ts';
 import { AttentionBanner } from '../components/AttentionBanner.tsx';
-import { CollectionGrid } from '../components/CollectionGrid.tsx';
+import { CollectionGrid, ReviewFrameSurface } from '../components/CollectionGrid.tsx';
 import { CopyButton } from '../components/CopyButton.tsx';
 import { Markdown } from '../components/Markdown.tsx';
 import { ReviewHeader } from '../components/ReviewHeader.tsx';
@@ -438,83 +438,86 @@ export const SummaryScreen: FC<SummaryScreenProps> = ({
 
       <ListScroll>
         <ScrollArea vertical>
-          <Main>
-            <SummaryLandmark>
-              <SummaryCard color="agentic">
-                <WandIcon />
-                <SummaryContent>
-                  <SummaryHeading>Summary:</SummaryHeading> <Markdown>{state.description}</Markdown>
-                </SummaryContent>
-              </SummaryCard>
-            </SummaryLandmark>
-            {visibleCollections.length === 0 ? (
-              <EmptyMessage>
-                {showNewOnly ? 'No new stories found.' : 'No collections found.'}
-              </EmptyMessage>
-            ) : (
-              visibleCollections.map(({ collection, index, storyIds }) => {
-                const isExpanded = expandedCollections.has(index);
-                const titleId = `review-collection-title-${index}`;
-                return (
-                  <CollectionLandmark key={`${collection.title}-${index}`} titleId={titleId}>
-                    <Card>
-                      <Collapsible
-                        collapsed={!isExpanded}
-                        summary={
-                          <CardHead onClick={() => toggleCollection(index)}>
-                            <CardTitle id={titleId}>{collection.title}</CardTitle>
-                            <CardControls>
-                              <CardCount
-                                aria-label={pluralize(storyIds.length, 'story', 'stories')}
-                              >
-                                {storyIds.length}
-                              </CardCount>
-                              <Button
-                                variant="ghost"
-                                size="small"
-                                padding="small"
-                                ariaLabel={
-                                  isExpanded
-                                    ? `Collapse collection ${collection.title}`
-                                    : `Expand collection ${collection.title}`
-                                }
-                                aria-expanded={isExpanded}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleCollection(index);
-                                }}
-                              >
-                                <ToggleChevronIcon
-                                  style={{ transform: `rotate(${isExpanded ? -180 : 0}deg)` }}
-                                />
-                              </Button>
-                            </CardControls>
-                          </CardHead>
-                        }
-                      >
-                        {collection.rationale ? (
-                          <CardRationale>
-                            <Markdown>{collection.rationale}</Markdown>
-                          </CardRationale>
-                        ) : null}
-                        <CollectionGrid
-                          storyIds={storyIds}
-                          showAll={showAllCollections.has(index)}
-                          onShowAll={() => markCollectionShowAll(index)}
-                          storyInfo={storyInfo}
-                          getStoryHref={(storyId) =>
-                            buildReviewStoryHref({ collectionIndex: index, storyId })
+          <ReviewFrameSurface>
+            <Main>
+              <SummaryLandmark>
+                <SummaryCard color="agentic">
+                  <WandIcon />
+                  <SummaryContent>
+                    <SummaryHeading>Summary:</SummaryHeading>{' '}
+                    <Markdown>{state.description}</Markdown>
+                  </SummaryContent>
+                </SummaryCard>
+              </SummaryLandmark>
+              {visibleCollections.length === 0 ? (
+                <EmptyMessage>
+                  {showNewOnly ? 'No new stories found.' : 'No collections found.'}
+                </EmptyMessage>
+              ) : (
+                visibleCollections.map(({ collection, index, storyIds }) => {
+                  const isExpanded = expandedCollections.has(index);
+                  const titleId = `review-collection-title-${index}`;
+                  return (
+                    <CollectionLandmark key={`${collection.title}-${index}`} titleId={titleId}>
+                      <Card>
+                        <Collapsible
+                          collapsed={!isExpanded}
+                          summary={
+                            <CardHead onClick={() => toggleCollection(index)}>
+                              <CardTitle id={titleId}>{collection.title}</CardTitle>
+                              <CardControls>
+                                <CardCount
+                                  aria-label={pluralize(storyIds.length, 'story', 'stories')}
+                                >
+                                  {storyIds.length}
+                                </CardCount>
+                                <Button
+                                  variant="ghost"
+                                  size="small"
+                                  padding="small"
+                                  ariaLabel={
+                                    isExpanded
+                                      ? `Collapse collection ${collection.title}`
+                                      : `Expand collection ${collection.title}`
+                                  }
+                                  aria-expanded={isExpanded}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggleCollection(index);
+                                  }}
+                                >
+                                  <ToggleChevronIcon
+                                    style={{ transform: `rotate(${isExpanded ? -180 : 0}deg)` }}
+                                  />
+                                </Button>
+                              </CardControls>
+                            </CardHead>
                           }
-                          getStoryPreviewHref={getStoryPreviewHref}
-                          summaryHidden={summaryHidden}
-                        />
-                      </Collapsible>
-                    </Card>
-                  </CollectionLandmark>
-                );
-              })
-            )}
-          </Main>
+                        >
+                          {collection.rationale ? (
+                            <CardRationale>
+                              <Markdown>{collection.rationale}</Markdown>
+                            </CardRationale>
+                          ) : null}
+                          <CollectionGrid
+                            storyIds={storyIds}
+                            showAll={showAllCollections.has(index)}
+                            onShowAll={() => markCollectionShowAll(index)}
+                            storyInfo={storyInfo}
+                            getStoryHref={(storyId) =>
+                              buildReviewStoryHref({ collectionIndex: index, storyId })
+                            }
+                            getStoryPreviewHref={getStoryPreviewHref}
+                            summaryHidden={summaryHidden}
+                          />
+                        </Collapsible>
+                      </Card>
+                    </CollectionLandmark>
+                  );
+                })
+              )}
+            </Main>
+          </ReviewFrameSurface>
           <FooterLandmark>
             This review shows the {pluralize(storyCount, 'story', 'stories')} most relevant for you
             to spot-check right now. Because this is AI-curated, results may be inaccurate or

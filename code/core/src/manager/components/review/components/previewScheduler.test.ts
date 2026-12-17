@@ -40,6 +40,27 @@ describe('previewScheduler', () => {
     expect(fifth.start).not.toHaveBeenCalled();
   });
 
+  it('starts prioritized previews in the order they came', () => {
+    const [first, second, third, fourth, fifth, sixth, seventh] = enqueue(7);
+
+    scheduler.prioritizePreview(fifth.handle);
+    scheduler.prioritizePreview(sixth.handle);
+    scheduler.prioritizePreview(seventh.handle);
+    scheduler.prioritizePreview(fifth.handle);
+    first.handle.release();
+    second.handle.release();
+
+    expect(fifth.start).toHaveBeenCalledTimes(1);
+    expect(sixth.start).toHaveBeenCalledTimes(1);
+    expect(seventh.start).not.toHaveBeenCalled();
+
+    third.handle.release();
+    fifth.handle.release();
+
+    expect(seventh.start).toHaveBeenCalledTimes(1);
+    expect(fourth.start).toHaveBeenCalledTimes(1);
+  });
+
   it('starts no preview above the cap when one is prioritized', () => {
     const [, , , fourth] = enqueue(4);
 

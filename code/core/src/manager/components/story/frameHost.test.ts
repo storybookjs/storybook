@@ -227,6 +227,94 @@ describe('createFrameHost', () => {
     });
   });
 
+  describe('with muted frames', () => {
+    const setupMuted = () =>
+      createFrameHost({
+        surfaceId: 'surface',
+        placement: 'slot',
+        mode: 'muted',
+        getRoot: () => root,
+        getLayer: () => layer,
+        background: 'white',
+        onLoad: vi.fn(),
+      });
+
+    // happy-dom has no `moveBefore`: this stands in for a browser that moves an iframe as it is.
+    const prototype = Element.prototype as unknown as Record<string, unknown>;
+    const allowMoving = () => {
+      prototype.moveBefore = function moveBefore(this: Element, node: Node, child: Node | null) {
+        this.insertBefore(node, child);
+      };
+    };
+
+    afterEach(() => {
+      delete prototype.moveBefore;
+    });
+
+    it('creates an iframe that takes no pointer, focus or scroll, and has no name', () => {
+      allowMoving();
+      const host = setupMuted();
+
+      host.sync([createPoolFrame(A)]);
+
+      const frame = getFrame(A);
+      expect(frame.getAttribute('src')).toBe(`iframe.html?id=${A}`);
+      expect(frame.name).toBe('');
+      expect(frame.hasAttribute('allow')).toBe(false);
+      expect(frame.getAttribute('scrolling')).toBe('no');
+      expect(frame.tabIndex).toBe(-1);
+      expect(frame.style.pointerEvents).toBe('none');
+      expect(host.getFacts(A)).toBeUndefined();
+      expect(host.detach(A)).toBeUndefined();
+    });
+
+    it('registers a frame as muted only while an element shows it', () => {
+      allowMoving();
+      const host = setupMuted();
+      host.sync([createPoolFrame(A)]);
+      const frame = getFrame(A);
+      const stop = host.mount(slot);
+      expect(getPreviewFrame(A)).toBeUndefined();
+
+      host.bind(A, slot, 'shown', 'A story');
+
+      expect(frame.parentElement).toBe(slot);
+      expect(getPreviewFrame(A)).toMatchObject({ kind: 'instance', mode: 'muted', element: frame });
+      expect(frame.title).toBe('A story');
+      expect(frame.tabIndex).toBe(-1);
+      expect(frame.style.pointerEvents).toBe('none');
+      expect(frame.hasAttribute('aria-hidden')).toBe(false);
+
+      host.bind(A, null, 'shown');
+
+      expect(frame.parentElement).toBe(getParking());
+      expect(getPreviewFrame(A)).toBeUndefined();
+
+      host.bind(A, slot, 'shown');
+      expect(getPreviewFrame(A)).toMatchObject({ mode: 'muted', element: frame });
+      stop();
+      expect(getPreviewFrame(A)).toBeUndefined();
+    });
+
+    it('keeps a spare frame out of the document where moving it would load it again', () => {
+      const host = setupMuted();
+      const stop = host.mount(slot);
+
+      host.sync([createPoolFrame(A)]);
+      expect(getFrame(A)).toBeNull();
+
+      host.bind(A, slot, 'shown');
+      const frame = getFrame(A);
+      expect(frame.parentElement).toBe(slot);
+      expect(getPreviewFrame(A)).toMatchObject({ mode: 'muted', element: frame });
+
+      host.bind(A, null, 'shown');
+      expect(frame.isConnected).toBe(false);
+      expect(getPreviewFrame(A)).toBeUndefined();
+      stop();
+    });
+  });
+
   describe('with layer placement', () => {
     it('keeps every frame in the layer, whatever it is bound to', () => {
       const { host } = setup('layer');

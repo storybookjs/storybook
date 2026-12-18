@@ -86,6 +86,61 @@ describe('createStoryInstance', () => {
     });
   });
 
+  it('keeps the frame busy when play finishes before an args rerender', () => {
+    const { instance } = setup();
+    const phase = (newPhase: string) =>
+      receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase });
+    phase('loading');
+    phase('rendering');
+    receive(A, 'previewInstancePlayTurnRequested', { storyId: STORY_ID, token: 't1' });
+    phase('playing');
+    phase('loading');
+    phase('played');
+    receive(A, 'previewInstancePlayTurnEnded', { storyId: STORY_ID, token: 't1' });
+    phase('completing');
+    phase('completed');
+    phase('afterEach');
+    phase('finished');
+
+    expect(instance.isIdle()).toBe(false);
+    phase('rendering');
+    phase('completing');
+    phase('completed');
+    phase('afterEach');
+    phase('finished');
+    expect(instance.isIdle()).toBe(true);
+  });
+
+  it('sends the same Controls edit again after the story changed the arg back', () => {
+    const { instance } = setup();
+    const args = { checked: false };
+    const edit = { checked: true };
+    receive(A, STORY_PREPARED, { id: STORY_ID, args, initialArgs: args });
+    instance.updateArgs(edit);
+    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: edit });
+    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args });
+
+    sender.mockClear();
+    instance.updateArgs(edit);
+
+    expect(sent()).toEqual([[A, UPDATE_STORY_ARGS, [{ storyId: STORY_ID, updatedArgs: edit }]]]);
+  });
+
+  it('sends the same toolbar edit again after the story changed the global back', () => {
+    const { instance } = setup();
+    const light = { theme: 'light' };
+    const dark = { theme: 'dark' };
+    receive(A, SET_GLOBALS, { globals: light });
+    instance.updateGlobals(dark);
+    receive(A, GLOBALS_UPDATED, { userGlobals: dark, globals: dark });
+    receive(A, GLOBALS_UPDATED, { userGlobals: light, globals: light });
+
+    sender.mockClear();
+    instance.updateGlobals(dark);
+
+    expect(sent()).toEqual([[A, UPDATE_GLOBALS, [{ globals: dark }]]]);
+  });
+
   it('starts booting and reports nothing', () => {
     const { instance } = setup();
 

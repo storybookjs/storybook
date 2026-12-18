@@ -273,15 +273,17 @@ function useStoryDocgenGateReady(
 ): boolean {
   const isDevelopment = globalThis.CONFIG_TYPE === 'DEVELOPMENT';
   const requestAtStoryPrepared = isDocgenRequestedAtStoryPrepared();
-  // Key readiness by the story it was opened for (derived during render, not via an effect). On a
-  // story switch this is immediately false for the new id, so we never render one frame with a stale
-  // `ready=true` that would mount the query before the new story emits its gate event.
-  const [readyStoryId, setReadyStoryId] = useState<StoryId | null>(null);
+  // Key readiness by the story it was opened for, and its Storybook, since a composed story can share
+  // its id with one of the host (derived during render, not via an effect). On a story switch this is
+  // immediately false for the new story, so we never render one frame with a stale `ready=true` that
+  // would mount the query before the new story emits its gate event.
+  const readyKey = `${refId ?? ''}\u0000${storyId}`;
+  const [readyFor, setReadyFor] = useState<string | null>(null);
   // The frame can reach the gate before this panel mounts, e.g. before a composed entry loads.
   const reachedWithoutPanel = useSyncExternalStore(docgenGate.subscribe, () =>
     docgenGate.isReached(storyId, refId)
   );
-  const ready = !isDevelopment || readyStoryId === storyId || reachedWithoutPanel;
+  const ready = !isDevelopment || readyFor === readyKey || reachedWithoutPanel;
 
   // STORY_PREPARED carries `{ id }`; STORY_FINISHED carries `{ storyId }`.
   const gateEvent = requestAtStoryPrepared ? STORY_PREPARED : STORY_FINISHED;
@@ -294,7 +296,7 @@ function useStoryDocgenGateReady(
         const eventStoryId = requestAtStoryPrepared ? payload?.id : payload?.storyId;
         // Another Storybook can show a story with the same id.
         if (eventStoryId === storyId && this?.refId === refId) {
-          setReadyStoryId(storyId);
+          setReadyFor(readyKey);
         }
       },
     },

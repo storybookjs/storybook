@@ -145,12 +145,15 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
   let segments: Segment[] = [];
   // A rerender can finish while the play of an earlier render still runs: only its turn says it ended.
   const openTurns = new Set<PlayTurnToken>();
+  // Renders of the shown story that started and have not ended; one can overlap another.
+  let openRenders = 0;
   const prepared = new Map<StoryId, ChannelEvent>();
   const snippets = new Map<StoryId, ChannelEvent>();
   const args = new Map<StoryId, Args>();
   const initialArgs = new Map<StoryId, Args>();
 
   const forgetRenders = () => {
+    openRenders = 0;
     segments = [];
     overflowed = false;
     rendered = false;
@@ -265,6 +268,11 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
             startRender();
           } else if (newPhase === 'loading' && phase !== 'preparing') {
             startRender();
+          }
+          if (newPhase === 'loading') {
+            openRenders += 1;
+          } else if (newPhase === 'finished' || newPhase === 'aborted') {
+            openRenders = Math.max(0, openRenders - 1);
           } else if (newPhase === 'playing' && segments.length) {
             const current = segments[segments.length - 1];
             current.played = true;
@@ -328,7 +336,9 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
     isIdle: () =>
       !!shows &&
       !openTurns.size &&
-      (shows.viewMode === 'story' ? !!phase && IDLE_PHASES.has(phase) : rendered),
+      (shows.viewMode === 'story'
+        ? !!phase && IDLE_PHASES.has(phase) && (openRenders === 0 || phase === 'errored')
+        : rendered),
     getEditedStories: () =>
       Array.from(args.keys()).filter(
         (storyId) =>

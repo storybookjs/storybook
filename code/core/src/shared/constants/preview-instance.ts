@@ -42,3 +42,9 @@ export const isPreviewInstanceWindow = (
     return false;
   }
 };
+
+// A STORY_CHANGED a scope sends its panels when another holder takes over its frame.
+export const isNewHolderEvent = (event: unknown): boolean =>
+  typeof event === 'object' &&
+  event !== null &&
+  (event as { newHolder?: unknown }).newHolder === true;

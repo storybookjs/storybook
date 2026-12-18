@@ -14,6 +14,7 @@ import {
 import { RESPONSIVE_VIEWPORT_VALUE } from '../../../../viewport/constants.ts';
 import { IconSymbols } from '../../sidebar/IconSymbols.tsx';
 import { PreviewFrameSurface } from '../../story/PreviewFrameSurface.tsx';
+import { canMoveFrames } from '../../story/frameHost.ts';
 import { getMockPreviewUrl, readMockPreview } from '../../story/mockPreview.ts';
 import type { StoryInfo } from '../review-types.ts';
 import { CollectionGrid, type CollectionGridProps } from './CollectionGrid.tsx';
@@ -202,11 +203,14 @@ export const QueuedPreviewShowsLoader = meta.story({
       expect(started.length).toBeGreaterThanOrEqual(3);
     });
 
-    const queuedCells = cells.filter((cell) => !cell.querySelector('iframe[src]'));
-    expect(queuedCells.length).toBeGreaterThan(0);
-    for (const cell of queuedCells) {
-      expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
-    }
+    // A cell is queued once it comes into view, so its loader can show a moment later.
+    await waitFor(() => {
+      const queuedCells = cells.filter((cell) => !cell.querySelector('iframe[src]'));
+      expect(queuedCells.length).toBeGreaterThan(0);
+      for (const cell of queuedCells) {
+        expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
+      }
+    });
   },
 });
 
@@ -504,7 +508,8 @@ const mockPreviewHref = (storyId: string) =>
 
 /**
  * A thumbnail scrolled far away gives its frame back to the pool, and gets the same frame with the
- * same document when it comes back.
+ * same document when it comes back. A browser that cannot move a frame without reloading it keeps no
+ * parked thumbnails: the thumbnail boots a new frame instead.
  */
 export const ThumbnailFrameIsReusedAfterScrolling = meta.story({
   render: () => (
@@ -536,8 +541,17 @@ export const ThumbnailFrameIsReusedAfterScrolling = meta.story({
       expect(getPreviewFrameByWindow(frame.contentWindow)?.mode).toBe('muted');
     });
 
-    await step('Scrolled far away, its frame waits outside the grid, unregistered', async () => {
+    await step('Scrolled far away, its frame leaves the grid, unregistered', async () => {
+      const frameWindow = frame.contentWindow;
       scroller.scrollTop = scroller.scrollHeight;
+      if (!canMoveFrames()) {
+        await waitFor(() => {
+          expect(cell.querySelector('iframe')).toBeNull();
+          expect(frame.isConnected).toBe(false);
+        });
+        expect(getPreviewFrameByWindow(frameWindow)).toBeUndefined();
+        return;
+      }
       await waitFor(() => {
         expect(cell.querySelector('iframe')).toBeNull();
         expect(frame.closest('[data-preview-frame-parking]')).not.toBeNull();
@@ -550,8 +564,19 @@ export const ThumbnailFrameIsReusedAfterScrolling = meta.story({
       });
     });
 
-    await step('Scrolled back, it shows the same frame and the same document', async () => {
+    await step('Scrolled back, it shows its story again', async () => {
       scroller.scrollTop = 0;
+      if (!canMoveFrames()) {
+        const booted = await waitFor(() => {
+          const found = cell.querySelector('iframe');
+          expect(found && readMockPreview(found).story).toBe(storyId);
+          return found!;
+        });
+        await waitForCellPreviewSettled(cell, { width: 300, height: 200 });
+        expect(booted).not.toBe(frame);
+        expect(getPreviewFrameByWindow(booted.contentWindow)?.mode).toBe('muted');
+        return;
+      }
       await waitFor(() => expect(cell.querySelector('iframe')).toBe(frame));
       expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
       await waitForCellPreviewSettled(cell, { width: 300, height: 200 });

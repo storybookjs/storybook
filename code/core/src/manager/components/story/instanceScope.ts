@@ -1,11 +1,10 @@
-import type { Listener } from 'storybook/internal/channels';
+import { Channel, type Listener } from 'storybook/internal/channels';
 import { logger } from 'storybook/internal/client-logger';
 import { STORY_CHANGED } from 'storybook/internal/core-events';
 import type { API_LeafEntry, API_StoryEntry, Parameters, StoryId } from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 
-import { Channel } from '../../../channels/main.ts';
 import { PARAM_KEY as CONTROLS_PARAM_KEY } from '../../../controls/constants.ts';
 import type { StoryInstance, StoryInstanceState } from './storyInstance.ts';
 
@@ -44,10 +43,11 @@ export function createInstanceScope(): InstanceScope {
 
   // A preview says so when its story changes, but not when a frame that shows it gets a new holder.
   const announce = (instance: StoryInstance, storyId: StoryId) => {
-    const isChange = !!shown && (shown.instance !== instance || shown.storyId !== storyId);
+    const isNewHolder = !!shown && shown.instance !== instance;
+    const isChange = isNewHolder || (!!shown && shown.storyId !== storyId);
     shown = { instance, storyId };
     if (isChange) {
-      const event = { type: STORY_CHANGED, args: [storyId] };
+      const event = { type: STORY_CHANGED, args: [storyId], newHolder: isNewHolder };
       listeners
         .filter(([type]) => type === STORY_CHANGED)
         .forEach(([, listener]) => listener.apply(event, event.args));
@@ -151,6 +151,13 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
     return storyId === snapshot.storyId && (refId || undefined) === (snapshot.refId || undefined);
   };
 
+  // The frame each story object was read from: an edit made with it later goes to that frame or nowhere.
+  const owners = new WeakMap<object, StoryInstance | undefined>();
+  const getOwner = (story: object) =>
+    owners.has(story) ? { instance: owners.get(story) } : undefined;
+  const isAttached = (instance: StoryInstance | undefined): instance is StoryInstance =>
+    !!instance && instance === scope.getSnapshot().instance;
+
   const getOwnData = (): API_LeafEntry | undefined => {
     const snapshot = scope.getSnapshot();
     const { storyId, refId, state } = snapshot;
@@ -172,6 +179,7 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
         parameters: getOwnParameters(),
       } as API_LeafEntry;
       cached = { entry, snapshot, data };
+      owners.set(data, snapshot.instance);
     }
     return cached.data;
   };
@@ -208,14 +216,24 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
         : host.getParameters(storyIdOrCombo, parameterName);
     },
     getCurrentParameter: (parameterName) => getOwnParameter(parameterName) || undefined,
-    updateStoryArgs: (story, updatedArgs) =>
-      isOwn(story.id, story.refId)
+    updateStoryArgs: (story, updatedArgs) => {
+      const owner = getOwner(story);
+      if (owner) {
+        return isAttached(owner.instance) ? owner.instance.updateArgs(updatedArgs) : undefined;
+      }
+      return isOwn(story.id, story.refId)
         ? scope.getSnapshot().instance?.updateArgs(updatedArgs)
-        : host.updateStoryArgs(story, updatedArgs),
-    resetStoryArgs: (story, argNames) =>
-      isOwn(story.id, story.refId)
+        : host.updateStoryArgs(story, updatedArgs);
+    },
+    resetStoryArgs: (story, argNames) => {
+      const owner = getOwner(story);
+      if (owner) {
+        return isAttached(owner.instance) ? owner.instance.resetArgs(argNames) : undefined;
+      }
+      return isOwn(story.id, story.refId)
         ? scope.getSnapshot().instance?.resetArgs(argNames)
-        : host.resetStoryArgs(story, argNames),
+        : host.resetStoryArgs(story, argNames);
+    },
     getGlobals: () => ({ ...getUserGlobals(), ...getStoryGlobals() }),
     getUserGlobals,
     getStoryGlobals,

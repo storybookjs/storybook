@@ -21,6 +21,7 @@ import {
   registerPreviewFrame,
   setPreviewFrameSender,
 } from '../../../channels/postmessage/frames.ts';
+import { isNewHolderEvent } from '../../../shared/constants/preview-instance.ts';
 import { createInstanceScope, createScopedApi, createScopedState } from './instanceScope.ts';
 import { createStoryInstance } from './storyInstance.ts';
 
@@ -231,6 +232,28 @@ describe('a preview instance scope', () => {
     expect(sender).not.toHaveBeenCalled();
   });
 
+  it.each(['detached', 'replaced'])(
+    'drops a delayed control edit after the original holder is %s',
+    (state) => {
+      const { host, api } = createHost();
+      const scope = createInstanceScope();
+      const scoped = createScopedApi(api, scope);
+      const detach = scope.attach(connect(A));
+      receive(A, STORY_PREPARED, PREPARED);
+      const story = scoped.getCurrentStoryData() as Parameters<API['updateStoryArgs']>[0];
+
+      detach();
+      if (state === 'replaced') {
+        scope.attach(connect(B));
+        receive(B, STORY_PREPARED, PREPARED);
+      }
+      scoped.updateStoryArgs(story, { color: '#fff' });
+
+      expect(host.updateStoryArgs).not.toHaveBeenCalled();
+      expect(sender).not.toHaveBeenCalled();
+    }
+  );
+
   it('sends args and globals to its own frame and not through the page', () => {
     const { host, api } = createHost();
     const scope = createInstanceScope();
@@ -312,7 +335,11 @@ describe('a preview instance scope', () => {
     const scope = createInstanceScope();
     const scoped = createScopedApi(createHost().api, scope);
     const changed = vi.fn();
+    const newHolders: boolean[] = [];
     scoped.on(STORY_CHANGED, changed);
+    scoped.on(STORY_CHANGED, function onChanged(this: unknown) {
+      newHolders.push(isNewHolderEvent(this));
+    });
     const first = connect(A);
 
     const detach = scope.attach(first);
@@ -327,6 +354,7 @@ describe('a preview instance scope', () => {
     second.setStory(OTHER_STORY_ID);
     receive(B, STORY_PREPARED, { ...PREPARED, id: OTHER_STORY_ID });
     expect(changed.mock.calls).toEqual([[STORY_ID], [OTHER_STORY_ID]]);
+    expect(newHolders).toEqual([true, false]);
   });
 
   it('has a channel of its own for each instance, and one that reaches nothing without one', () => {

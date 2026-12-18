@@ -466,6 +466,41 @@ describe('StoryRender', () => {
       expect(phases.filter((p) => p === 'aborted')).toHaveLength(2);
     });
 
+    it('aborts the outstanding pass if the first pass finished before remount', async () => {
+      const [gate, release] = createGate();
+      const [secondGate, releaseSecond] = createGate();
+      vi.mocked(waitForAnimations)
+        .mockImplementationOnce(() => gate)
+        .mockImplementationOnce(() => secondGate);
+      const channel = new Channel({});
+      const phases: string[] = [];
+      channel.on(STORY_RENDER_PHASE_CHANGED, ({ newPhase }) => phases.push(newPhase));
+      const render = new StoryRender(
+        channel,
+        buildStore(),
+        () => {},
+        { showMain: vi.fn(), showError: vi.fn(), showException: vi.fn() },
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory({ playFunction: undefined })
+      );
+
+      const first = render.renderToElement(document.createElement('div'));
+      await vi.waitFor(() => expect(render.phase).toBe('completing'));
+      const second = render.rerender();
+      await vi.waitFor(() => expect(phases.filter((p) => p === 'completing')).toHaveLength(2));
+      release();
+      await first;
+      await render.remount();
+      releaseSecond();
+      await second;
+
+      expect(phases.filter((p) => p === 'loading')).toHaveLength(3);
+      expect(phases.filter((p) => p === 'finished')).toHaveLength(2);
+      expect(phases.filter((p) => p === 'aborted')).toHaveLength(1);
+    });
+
     it('reports the end of a render that a remount replaces during the completing phase', async () => {
       const [completingGate, openCompletingGate] = createGate();
       vi.mocked(waitForAnimations).mockImplementationOnce(() => completingGate);
@@ -651,7 +686,8 @@ describe('StoryRender', () => {
           .mockRejectedValueOnce(new Error('cleanup failed'))
           .mockResolvedValue(undefined) as any,
       });
-      const renderToScreen = vi.fn();
+      const unmount = vi.fn();
+      const renderToScreen = vi.fn(() => unmount);
       const render = new StoryRender(
         new Channel({}),
         store,
@@ -668,6 +704,7 @@ describe('StoryRender', () => {
       await render.remount();
 
       expect(renderToScreen).toHaveBeenCalledTimes(2);
+      expect(unmount).toHaveBeenCalledOnce();
     });
 
     it('keeps a failed teardown for good that joined a remount', async () => {

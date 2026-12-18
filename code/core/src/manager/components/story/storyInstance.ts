@@ -1,3 +1,4 @@
+import { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
   FORCE_REMOUNT,
@@ -29,7 +30,6 @@ import type {
 
 import { isEqual } from 'es-toolkit/predicate';
 
-import { Channel } from '../../../channels/main.ts';
 import {
   createInstanceChannel,
   getPreviewFrame,
@@ -283,18 +283,28 @@ export function createStoryInstance({
       (key) => key in next !== key in previous || !isEqual(next[key], previous[key])
     );
 
-  const wantArgs = () => {
+  // The story can change an arg back after an edit: an explicit edit compares to what it reported.
+  const withReported = (
+    reference: Record<string, unknown>,
+    reported: Record<string, unknown> | undefined,
+    edited: string[]
+  ) =>
+    reported
+      ? { ...reference, ...Object.fromEntries(edited.map((key) => [key, reported[key]])) }
+      : reference;
+
+  const wantArgs = (edited: string[] = []) => {
     wantedArgs = composeArgs();
     Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
     if (isPrepared) {
-      sendArgs(syncedArgs ?? {}, Object.keys(syncedArgs ?? {}));
+      sendArgs(withReported(syncedArgs ?? {}, state.args, edited), Object.keys(syncedArgs ?? {}));
     }
   };
 
-  const wantGlobals = () => {
+  const wantGlobals = (edited: string[] = []) => {
     wantedGlobals = composeGlobals();
     Object.keys(wantedGlobals ?? {}).forEach((key) => everWantedGlobals.add(key));
-    sendGlobals();
+    sendGlobals(edited);
   };
 
   const isQuiet = (phase: string | undefined) =>
@@ -329,8 +339,9 @@ export function createStoryInstance({
   };
 
   // A preview does not report a global it does not know, so later sends compare to what was sent.
-  const sendGlobals = () => {
-    const reference = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
+  const sendGlobals = (edited: string[] = []) => {
+    const synced = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
+    const reference = synced && withReported(synced, state.globals, edited);
     if (!wantedGlobals || !reference || convergence) {
       return;
     }
@@ -633,7 +644,7 @@ export function createStoryInstance({
     updateArgs: (patch) => {
       Object.keys(patch).forEach((key) => resetArgNames.delete(key));
       patchedArgs = { ...patchedArgs, ...patch };
-      wantArgs();
+      wantArgs(Object.keys(patch));
     },
     resetArgs: (argNames) => {
       const names = argNames ?? Object.keys({ ...ownerArgs, ...patchedArgs });
@@ -679,10 +690,10 @@ export function createStoryInstance({
     },
     updateGlobals: (patch) => {
       patchedGlobals = { ...patchedGlobals, ...patch };
-      wantGlobals();
+      wantGlobals(Object.keys(patch));
     },
     isRevealed: () => revealed,
-    isIdle: () => !convergence && !openTurns.size && isQuiet(state.phase),
+    isIdle: () => !convergence && !openTurns.size && openRenders === 0 && isQuiet(state.phase),
     isPlaying: () => !!openTurns.size || framePhase === 'playing',
     frameLoaded: () => {
       if (!emit || hasAnswered || bootTimer) {

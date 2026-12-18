@@ -132,7 +132,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       signal.aborted &&
       // A remount replaces the controller; the superseded cycle must not report into the new one.
       signal === this.abortController.signal &&
-      !['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase)
+      // One render can finish while another one it overlaps is still open.
+      (!['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase) ||
+        (this.phase === 'finished' && this.openCycles > 0))
     ) {
       this.phase = 'aborted';
       const cycles = Math.max(1, this.openCycles);
@@ -533,21 +535,31 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       this.teardownPromise = this.runTeardown({ keepRenderedDom });
     } else if (this.renderedDomKept && !keepRenderedDom) {
       this.renderedDomKept = false;
-      this.teardownPromise = this.teardownPromise.then(() => this.teardownRender());
+      this.teardownPromise = this.teardownPromise.then(() => this.unmount());
     }
     return this.teardownPromise;
+  }
+
+  // A renderer's teardown runs once for each mount.
+  private unmount() {
+    const teardownRender = this.teardownRender;
+    this.teardownRender = () => {};
+    return teardownRender();
   }
 
   private async runTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
     this.torndown = true;
     this.cancelRender();
 
-    // A cleanup that fails still lets the story unmount, then reports the failure.
     let cleanupFailure: { error: unknown } | undefined;
     if (this.story && this.canvasElement) {
       try {
         await this.store.cleanupStory(this.story);
       } catch (error) {
+        // A remount keeps the story on screen; only a story torn down for good unmounts anyway.
+        if (!this.torndownForGood) {
+          throw error;
+        }
         cleanupFailure = { error };
       }
     }
@@ -561,7 +573,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         // the current DOM mounted until the new render commits: unmounting it here collapses
         // the document, which makes the browser clamp the scroll position to 0 (#22057).
         if (!keepRenderedDom) {
-          await this.teardownRender();
+          await this.unmount();
         }
         if (cleanupFailure) {
           throw cleanupFailure.error;

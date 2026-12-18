@@ -691,3 +691,45 @@ export const NoSaveBarForComposedStory: Story = {
     await expect(canvasElement.querySelector('#save-from-controls')).toBeNull();
   },
 };
+
+export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
+  ...ServiceDocgenWaitsForTheComposedStorybookToFinish,
+  render: function SwitchStory(args) {
+    const [composed, setComposed] = React.useState(false);
+    const context = composed ? serviceComposedManagerContext : serviceRenderManagerContext;
+    const path = composed
+      ? `/story/${refId}_${serviceStoryData.id}`
+      : `/story/${serviceStoryData.id}`;
+    return (
+      <ManagerContext.Provider
+        value={{
+          state: { ...context.state, refId: composed ? refId : undefined, path },
+          api: { ...context.api, ...serviceRenderChannel },
+        }}
+      >
+        <button type="button" onClick={() => setComposed(true)}>
+          {composed ? 'Composed' : 'Switch to ref'}
+        </button>
+        <ControlsPanel {...args} />
+      </ManagerContext.Provider>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const finish = (frame: { refId?: string }) => {
+      const payload = { storyId: serviceStoryData.id };
+      gateChannel.emitFrom(frame, STORY_FINISHED, payload);
+      serviceRenderChannel.emitFrom(frame, STORY_FINISHED, payload);
+    };
+    await canvas.findByText('variant');
+    finish(hostFrame);
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Switch to ref' }));
+    await canvas.findByRole('button', { name: 'Composed' });
+    expect(docgenGate.isReached(serviceStoryData.id, refId)).toBe(false);
+    expect(canvas.queryByRole('radio', { name: 'primary' })).not.toBeInTheDocument();
+
+    finish(composedFrame);
+    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+  },
+};

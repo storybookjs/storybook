@@ -107,6 +107,25 @@ describe('isSameState', () => {
 });
 
 describe('createFrameFacts', () => {
+  it('waits for the last overlapping pass before handing a frame to the canvas', () => {
+    const facts = track([
+      ...boot(),
+      phase('loading'),
+      phase('rendering'),
+      phase('completing'),
+      phase('loading'),
+      phase('rendering'),
+      phase('completing'),
+      phase('completed'),
+      phase('afterEach'),
+      phase('finished'),
+    ]);
+
+    expect(facts.isIdle()).toBe(false);
+    [phase('completed'), phase('afterEach'), phase('finished')].forEach(facts.record);
+    expect(facts.isIdle()).toBe(true);
+  });
+
   it('knows nothing of a frame that said nothing', () => {
     const facts = createFrameFacts();
 

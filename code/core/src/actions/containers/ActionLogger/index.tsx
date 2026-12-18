@@ -5,6 +5,7 @@ import { STORY_CHANGED } from 'storybook/internal/core-events';
 import { dequal as deepEqual } from 'dequal';
 import { useParameter, useStorybookApi } from 'storybook/manager-api';
 
+import { isNewHolderEvent } from '../../../shared/constants/preview-instance.ts';
 import { ActionLogger as ActionLoggerComponent } from '../../components/ActionLogger/index.tsx';
 import { CLEAR_ID, EVENT_ID, PARAM_KEY } from '../../constants.ts';
 import type { ActionDisplay } from '../../models/index.ts';
@@ -52,11 +53,15 @@ export default function ActionLogger({ active }: ActionLoggerProps) {
     });
   }, []);
 
-  const handleStoryChange = useCallback(() => {
-    if (actions.length > 0 && actions[0].options.clearOnStoryChange) {
-      clearActions();
-    }
-  }, [actions, clearActions]);
+  const handleStoryChange = useCallback(
+    function onStoryChange(this: unknown) {
+      // The log of an earlier holder of a reused frame is never this holder's.
+      if (actions.length > 0 && (actions[0].options.clearOnStoryChange || isNewHolderEvent(this))) {
+        clearActions();
+      }
+    },
+    [actions, clearActions]
+  );
 
   useEffect(() => {
     api.on(EVENT_ID, addAction);

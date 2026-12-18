@@ -350,6 +350,63 @@ describe('convertVueComponentMetaProp', () => {
 });
 
 describe('extractFromVueComponentMeta', () => {
+  const globalProp = (name: string, type: string) =>
+    ({
+      name,
+      global: true,
+      type,
+      schema: type,
+      required: false,
+      description: '',
+      tags: [],
+    }) as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+  // `ClassValue` as vue-component-meta gives it: a union, which Controls offers as an object.
+  const classValue = {
+    ...globalProp('class', 'ClassValue'),
+    schema: {
+      kind: 'enum',
+      type: 'ClassValue',
+      schema: [
+        'undefined',
+        'string',
+        'number',
+        'false',
+        'true',
+        { kind: 'array', type: 'ClassValue[]', schema: [] },
+        { kind: 'object', type: 'Record<string, any>', schema: {} },
+      ],
+    },
+  } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+  it('keeps a class the component declares, which vue-component-meta calls global, as text', () => {
+    expect(extractFromVueComponentMeta(classValue, 'props')).toMatchObject({
+      name: 'class',
+      type: { name: 'string' },
+      table: { type: { summary: 'ClassValue' } },
+    });
+  });
+
+  it('offers a class of a set of names as the set', () => {
+    const names = {
+      ...globalProp('class', '"compact" | "wide"'),
+      schema: { kind: 'enum', type: '"compact" | "wide"', schema: ['"compact"', '"wide"'] },
+    } as unknown as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
+
+    expect(extractFromVueComponentMeta(names, 'props')?.type).toMatchObject({
+      name: 'enum',
+      value: ['compact', 'wide'],
+    });
+  });
+
+  it("leaves out Vue's own global props, a class or style typed unknown among them", () => {
+    expect(extractFromVueComponentMeta(globalProp('class', 'unknown'), 'props')).toBeUndefined();
+    expect(extractFromVueComponentMeta(globalProp('style', 'unknown'), 'props')).toBeUndefined();
+    expect(
+      extractFromVueComponentMeta(globalProp('key', 'PropertyKey | undefined'), 'props')
+    ).toBeUndefined();
+  });
+
   const propInfo = (overrides: Record<string, unknown>) =>
     ({
       name: 'severity',

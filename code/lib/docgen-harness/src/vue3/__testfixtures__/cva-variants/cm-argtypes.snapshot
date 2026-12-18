@@ -1,0 +1,91 @@
+{
+  "class": {
+    "description": "Classes added to those of the variants.",
+    "name": "class",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "type": {
+        "summary": "any",
+      },
+    },
+    "type": {
+      "name": "string",
+      "required": false,
+    },
+  },
+  "default": {
+    "description": "",
+    "name": "default",
+    "table": {
+      "category": "slots",
+      "type": {
+        "summary": "{}",
+      },
+    },
+    "type": {
+      "name": "other",
+      "value": "{}",
+    },
+  },
+  "inset": {
+    "description": "Whether the button sits inset.",
+    "name": "inset",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "type": {
+        "summary": "boolean | null",
+      },
+    },
+    "type": {
+      "name": "enum",
+      "required": false,
+      "value": [
+        true,
+        false,
+        null,
+      ],
+    },
+  },
+  "size": {
+    "description": "The size of the button.",
+    "name": "size",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "type": {
+        "summary": ""sm" | "lg" | null",
+      },
+    },
+    "type": {
+      "name": "enum",
+      "required": false,
+      "value": [
+        "sm",
+        "lg",
+        null,
+      ],
+    },
+  },
+  "variant": {
+    "description": "The look of the button.",
+    "name": "variant",
+    "table": {
+      "category": "props",
+      "defaultValue": undefined,
+      "type": {
+        "summary": ""default" | "outline" | null",
+      },
+    },
+    "type": {
+      "name": "enum",
+      "required": false,
+      "value": [
+        "default",
+        "outline",
+        null,
+      ],
+    },
+  },
+}

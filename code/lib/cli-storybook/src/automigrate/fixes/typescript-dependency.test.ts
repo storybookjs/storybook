@@ -1,7 +1,12 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type JsPackageManager, readTypeScriptPackageForDocgen } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
+
+import { join } from 'pathe';
 
 import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
 import type { CheckOptions, Fix, RunOptions } from '../types.ts';
@@ -13,8 +18,9 @@ import {
 
 vi.mock('storybook/internal/common', { spy: true });
 
-const packageManagerWith = (dependencies: Record<string, string>) =>
+const packageManagerWith = (dependencies: Record<string, string>, projectDir = '/project') =>
   ({
+    primaryPackageJson: { packageJsonPath: join(projectDir, 'package.json') },
     isDependencyInstalled: (name: string) => name in dependencies,
     getDeclaredVersionSpecifier: async (name: string) => dependencies[name] ?? null,
     addDependencies: vi.fn().mockResolvedValue(undefined),
@@ -47,12 +53,22 @@ describe('typescript-dependency', () => {
     ['@storybook/react-vite', 'typescript@^7.1'],
     ['@storybook/nextjs-vite', 'typescript@^7.1'],
     ['@storybook/vue3-vite', 'typescript@^6'],
-    ['@storybook/svelte-vite', 'typescript@^7.1'],
-    ['@storybook/sveltekit', 'typescript@^7.1'],
     ['@storybook/web-components-vite', 'typescript@^6'],
   ])('applies to a %s project without typescript, adding %s', async (framework, dependency) => {
     await expect(check(framework, packageManagerWith({}))).resolves.toEqual({ dependency });
   });
+
+  it.each(['@storybook/svelte-vite', '@storybook/sveltekit'])(
+    'adds typescript@^7.1 and sets up the Svelte content mapper for a %s project',
+    async (framework) => {
+      const result = await check(framework, packageManagerWith({}));
+
+      expect(result).toEqual({ dependency: 'typescript@^7.1', svelteContentMapper: true });
+      expect(typescriptDependency.prompt(result!)).toContain(
+        'Add typescript@^7.1 to devDependencies and set up the Svelte content mapper'
+      );
+    }
+  );
 
   it('skips an upgrade within Storybook 11', async () => {
     await expect(
@@ -129,6 +145,17 @@ describe('typescript-native-api', () => {
       expect(typescriptNativeApi.prompt(result!)).toContain('typescript@^7.1');
     }
   );
+
+  it('offers a SvelteKit project on TypeScript 7.0 the upgrade with the Svelte content mapper', async () => {
+    const result = await checkTs('@storybook/sveltekit', { typescript: '~7.0.2' });
+
+    expect(result).toEqual({
+      version: '7.0.2',
+      dependency: 'typescript@^7.1',
+      svelteContentMapper: true,
+    });
+    expect(typescriptNativeApi.prompt(result!)).toContain('and set up the Svelte content mapper?');
+  });
 
   it.each([
     ['a React project on TypeScript 7.1', '@storybook/react-vite', '^7.1.0'],
@@ -296,5 +323,68 @@ describe('before TypeScript 7.1 is stable', () => {
     expect(typescriptCompilerApi.prompt(result!)).toContain(
       '"typescript": "npm:@typescript/typescript6@^6.0.2"'
     );
+  });
+});
+
+describe('setting up the Svelte content mapper', () => {
+  let projectDir: string;
+  const runOptions = (packageManager: JsPackageManager) => ({
+    packageManager,
+    mainConfigPath: join(projectDir, '.storybook/main.ts'),
+    configDir: join(projectDir, '.storybook'),
+    storiesPaths: [],
+    storybookVersion: '11.0.0',
+  });
+  const read = (name: string) => readFileSync(join(projectDir, name), 'utf-8');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    projectDir = mkdtempSync(join(tmpdir(), 'storybook-svelte-'));
+    writeFileSync(
+      join(projectDir, 'tsconfig.json'),
+      '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }'
+    );
+    writeFileSync(join(projectDir, 'tsconfig.app.json'), '{ "include": ["src/**/*.svelte"] }');
+  });
+
+  afterEach(() => {
+    rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  it('adds the mapper with typescript, and lists it in the config that reads the components', async () => {
+    const packageManager = packageManagerWith({}, projectDir);
+
+    await runFix(typescriptDependency, {
+      result: { dependency: 'typescript@^7.1', svelteContentMapper: true },
+      ...runOptions(packageManager),
+    } as unknown as Omit<RunOptions<{ dependency: string }>, 'files'>);
+
+    expect(vi.mocked(packageManager.addDependencies).mock.calls).toEqual([
+      [{ type: 'devDependencies', skipInstall: true }, ['typescript@^7.1']],
+      [{ type: 'devDependencies', skipInstall: true }, ['@sveltejs/ts-content-mapper@^0.2.0']],
+    ]);
+    expect(JSON.parse(read('tsconfig.app.json')).contentMappers).toEqual([
+      { package: '@sveltejs/ts-content-mapper' },
+    ]);
+    expect(JSON.parse(read('tsconfig.json'))).not.toHaveProperty('contentMappers');
+  });
+
+  it('adds the mapper with the upgrade from TypeScript 7.0', async () => {
+    const packageManager = packageManagerWith({ typescript: '~7.0.2' }, projectDir);
+
+    await runFix(typescriptNativeApi, {
+      result: { version: '7.0.2', dependency: 'typescript@^7.1', svelteContentMapper: true },
+      ...runOptions(packageManager),
+    } as unknown as Omit<RunOptions<{ version: string; dependency: string }>, 'files'>);
+
+    expect(packageManager.upgradeDeclaredDependency).toHaveBeenCalledWith(
+      'typescript@^7.1',
+      '7.0.2'
+    );
+    expect(packageManager.addDependencies).toHaveBeenCalledWith(
+      { type: 'devDependencies', skipInstall: true },
+      ['@sveltejs/ts-content-mapper@^0.2.0']
+    );
+    expect(read('tsconfig.app.json')).toContain('"package": "@sveltejs/ts-content-mapper"');
   });
 });

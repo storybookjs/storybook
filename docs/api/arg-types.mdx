@@ -143,9 +143,11 @@ When `type` is `'file'`, you can specify the file types that are accepted. The v
 
 #### `control.fields`
 
-For an `'object'` control, set `fields: true` to edit the properties of a plain object individually. Storybook uses text inputs for strings, numeric inputs for numbers, and toggles for booleans. Nested objects can show their own fields. Arrays keep their JSON editor.
+Type: `true | { [property: string]: { control?, name?, options? } }`
 
-To pick which fields to show and in what order, supply a map. Each key names a property. Use an empty configuration to infer its control, `name` to customize its label, or `options` for a select.
+For an `'object'` control, set `fields: true` to edit the properties of a plain object individually. Storybook uses text inputs for strings, numeric inputs for numbers, and toggles for booleans. Nested objects can show their own fields. Arrays keep the default object editor.
+
+To pick which fields to show and in what order, supply a map. Each key names a property. Use an empty configuration to infer its control, `name` to customize its label, or `options` for a select. A `control` without a `type` keeps its other settings, such as `min` and `max`, and infers the type from the value. A property without a value shows `-` unless you specify its control type, `options`, or nested `fields`.
 
 ```ts
 const story = {

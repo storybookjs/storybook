@@ -322,6 +322,96 @@ export const NestedFieldsWithNull: Story = {
   },
 };
 
+const partialControls = { count: 4, variant: 'sm', style: { radius: 2, id: 'card-style' } };
+const partialControlsStory = {
+  ...storyData,
+  args: { card: partialControls },
+  initialArgs: { card: partialControls },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          count: { control: { min: 0, max: 10 } },
+          variant: { options: ['sm', 'lg'], control: { labels: { sm: 'Small', lg: 'Large' } } },
+          style: { control: { fields: { radius: { name: 'Corner radius' } } } },
+        },
+      },
+    },
+  },
+};
+const updatePartialControls = fn();
+
+export const NestedFieldsWithoutControlType: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={partialControlsStory} onUpdate={updatePartialControls}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const count = await canvas.findByRole('spinbutton', { name: 'count' });
+    await expect(count).toHaveAttribute('min', '0');
+    await expect(count).toHaveAttribute('max', '10');
+    await expect(canvas.getByRole('spinbutton', { name: 'Corner radius' })).toHaveValue(2);
+    await expect(canvas.queryByRole('textbox', { name: 'id' })).not.toBeInTheDocument();
+
+    const variant = canvas.getByRole('combobox', { name: 'card.variant' });
+    await expect(variant).toHaveDisplayValue('Small');
+    await userEvent.selectOptions(variant, 'Large');
+    await expect(updatePartialControls).toHaveBeenLastCalledWith({
+      card: { ...partialControls, variant: 'lg' },
+    });
+  },
+};
+
+const missingValuesStory = {
+  ...storyData,
+  args: { card: { label: 'Save', size: null } },
+  initialArgs: { card: { label: 'Save', size: null } },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          label: {},
+          disabled: {},
+          size: {},
+          count: { control: 'number' },
+          variant: { options: ['sm', 'lg'] },
+          style: { control: { fields: { radius: {} } } },
+        },
+      },
+    },
+  },
+};
+const updateMissingValues = fn();
+
+export const NestedFieldsWithoutValue: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={missingValuesStory} onUpdate={updateMissingValues}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('textbox', { name: 'label' })).toHaveValue('Save');
+    await expect(canvas.getByText('disabled').nextElementSibling).toHaveTextContent(/^-$/);
+    await expect(canvas.getByText('size').nextElementSibling).toHaveTextContent(/^-$/);
+    await expect(canvas.getByRole('button', { name: 'Set number' })).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'card.variant' })).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Set object' }));
+    await expect(updateMissingValues).toHaveBeenLastCalledWith({
+      card: { label: 'Save', size: null, style: {} },
+    });
+  },
+};
+
 const resetStory = {
   ...storyData,
   args: { button: { background: '#334455', label: 'Save' } },

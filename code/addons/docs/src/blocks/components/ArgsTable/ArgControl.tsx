@@ -77,7 +77,7 @@ const Field = styled.div(({ theme }) => ({
 
 // Raw JSON can replace a value with a type that its configured control cannot render.
 function acceptsValue(type: string, value: unknown) {
-  // Every control can show an empty value (ObjectFields gives range undefined for null).
+  // Every control can show an empty value.
   if (value == null) {
     return true;
   }
@@ -105,16 +105,20 @@ function fieldControl(value: unknown, config: InputType['control'], hasOptions: 
     return control;
   }
   if (hasOptions) {
-    return { type: 'select' };
+    return { ...control, type: 'select' };
+  }
+  // An empty value does not reveal its type, and ArgControl shows "-" for a control without one.
+  if (value == null && !control?.fields) {
+    return { ...control };
   }
   switch (typeof value) {
     case 'string':
-      return { type: 'text' };
+      return { ...control, type: 'text' };
     case 'number':
     case 'boolean':
-      return { type: typeof value };
+      return { ...control, type: typeof value };
     default:
-      return { type: 'object', fields: isPlainObject(value) };
+      return { ...control, type: 'object', fields: control?.fields ?? isPlainObject(value) };
   }
 }
 
@@ -186,8 +190,7 @@ function ObjectFields({
                   options: field?.options,
                   table: { readonly },
                 }}
-                // RangeControl shows an empty value only for undefined.
-                arg={current === null && control.type === 'range' ? undefined : current}
+                arg={current}
                 updateArgs={(update) => updateField(key, update[fieldName])}
                 isRequired={false}
                 storyId={storyId}

@@ -85,11 +85,10 @@ export const getSourceType = (source: string, refId?: string) => {
   return [null, null];
 };
 
-const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash => {
-  return Object.entries(input).reduce((acc, [id, item]) => {
-    return { ...acc, [id]: { ...item!, refId: ref.id } };
-  }, {} as API_IndexHash);
-};
+const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash =>
+  Object.fromEntries(
+    Object.entries(input).map(([id, item]) => [id, { ...item!, refId: ref.id }])
+  ) as API_IndexHash;
 
 // A composed ref's story/docs entries are enriched at runtime from the preview's STORY_PREPARED /
 // DOCS_PREPARED events (args, argTypes, parameters, prepared) — data that is NOT in the ref's static
@@ -230,13 +229,13 @@ export const init: ModuleFn<SubAPI, SubState> = (
       // "server-checked" happens when we were able to verify the storybook is accessible from node (without cookies)
       // "unknown" happens if the request was declined of failed (this can happen because the storybook doesn't exists or authentication is required)
       //
-      // we then make a request for stories.json
+      // we then request index.json, stories.json and metadata.json, all at once
       //
-      // if this request fails when storybook is server-checked we mark the ref as "auto-inject", this is a fallback mechanism for local storybook, legacy storybooks, and storybooks that lack stories.json
-      // if the request fails with type "unknown" we give up and show an error
-      // if the request succeeds we set the ref to 'lazy' type, and show the stories in the sidebar without injecting the iframe first
+      // if the index requests fail when storybook is server-checked we mark the ref as "auto-inject", this is a fallback mechanism for local storybook, legacy storybooks, and storybooks that lack stories.json
+      // if they fail with type "unknown" we give up and show an error
+      // if one succeeds we set the ref to 'lazy' type, and show the stories in the sidebar without injecting the iframe first
       //
-      // then we fetch metadata if the above fetch succeeded
+      // then we add the metadata, when it is back, if an index request succeeded
 
       const loadedData: API_SetRefData = {};
       const query = version ? `?version=${version}` : '';
@@ -253,34 +252,24 @@ export const init: ModuleFn<SubAPI, SubState> = (
         });
       }
 
-      const [indexRequest, storiesRequest] = ['index.json', 'stories.json'].map((file) =>
-        fetch(`${urlParseResult.url}/${file}${query}`, {
-          headers,
-          credentials,
-        })
-      );
-      const [indexResult, storiesResult] = await Promise.all([
-        handleRequest(indexRequest),
-        handleRequest(storiesRequest),
-      ]);
+      const request = (file: string, init?: RequestInit) =>
+        fetch(`${urlParseResult.url}/${file}${query}`, { headers, credentials, ...init });
+
+      // All three at once. `stories.json` is the index of a Storybook older than 7.0, which serves
+      // no `index.json`: its answer only counts, and is only waited for, when `index.json` fails.
+      const indexRequest = request('index.json');
+      const storiesResult = handleRequest(request('stories.json'));
+      const metadataResult = handleRequest(request('metadata.json', { cache: 'no-cache' }));
+
+      const indexResult = await handleRequest(indexRequest);
+      const loaded = indexResult.indexError ? await storiesResult : indexResult;
       const refUrl =
         globalThis.CONFIG_TYPE === 'DEVELOPMENT' && indexResult.storyIndex
           ? getRedirectedRefUrl(urlParseResult.url, (await indexRequest).url)
           : urlParseResult.url;
 
-      if (!indexResult.indexError || !storiesResult.indexError) {
-        const metadata = await handleRequest(
-          fetch(`${urlParseResult.url}/metadata.json${query}`, {
-            headers,
-            credentials,
-            cache: 'no-cache',
-          }).catch(() => false)
-        );
-
-        Object.assign(loadedData, {
-          ...(indexResult.indexError ? storiesResult : indexResult),
-          ...(!metadata.indexError && metadata),
-        });
+      if (!loaded.indexError) {
+        Object.assign(loadedData, loaded);
       } else if (!isPublic) {
         // In theory the `/iframe.html` could be private and the `stories.json` could not exist, but in practice
         // the only private servers we know about (Chromatic) always include `stories.json`. So we can tell
@@ -300,16 +289,24 @@ export const init: ModuleFn<SubAPI, SubState> = (
         } as Error;
       }
 
-      const versions =
-        ref.versions && Object.keys(ref.versions).length ? ref.versions : loadedData.versions;
+      // Versions set on the ref win over the ones in `metadata.json`.
+      const configuredVersions =
+        ref.versions && Object.keys(ref.versions).length ? { versions: ref.versions } : {};
 
       await api.setRef(id!, {
         id,
         url: refUrl,
         ...loadedData,
-        ...(versions ? { versions } : {}),
+        ...configuredVersions,
         type: !loadedData.storyIndex ? 'auto-inject' : 'lazy',
       });
+
+      // The entries do not wait for `metadata.json`, which holds the versions of the ref: a host
+      // can take much longer to answer it than the index. It is merged into the ref when it is back.
+      const metadata = await metadataResult;
+      if (!loaded.indexError && !metadata.indexError) {
+        await api.updateRef(id!, { ...metadata, ...configuredVersions });
+      }
     },
 
     getRefs: () => {
@@ -377,11 +374,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
   const initialState: SubState['refs'] = refs;
 
   if (runCheck) {
-    new Promise(async (resolve) => {
-      for (const ref of Object.values(refs)) {
-        await api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
-      }
-      resolve(undefined);
+    Object.values(refs).forEach((ref) => {
+      api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
     });
   }
 

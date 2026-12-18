@@ -50,6 +50,23 @@ export const recommendedTypeScriptDocgenApis = (
   renderer: SupportedRenderer
 ): readonly TypeScriptDocgenApi[] => DOCGEN_APIS_BY_RENDERER[renderer] ?? COMPILER_API_ONLY;
 
+// Svelte docgen reads TypeScript 7.1 only through the Svelte content mapper, which Storybook does
+// not set up, so Storybook installs and recommends TypeScript 6 for Svelte.
+const INSTALLED_DOCGEN_APIS_BY_RENDERER: Partial<
+  Record<SupportedRenderer, readonly TypeScriptDocgenApi[]>
+> = {
+  [SupportedRenderer.SVELTE]: COMPILER_API_ONLY,
+};
+
+/**
+ * The APIs whose TypeScript Storybook installs and recommends for a renderer. A renderer can read
+ * an API that it does not get installed.
+ */
+export const typeScriptDocgenApisToInstall = (
+  renderer: SupportedRenderer
+): readonly TypeScriptDocgenApi[] =>
+  INSTALLED_DOCGEN_APIS_BY_RENDERER[renderer] ?? recommendedTypeScriptDocgenApis(renderer);
+
 export const typeScriptPackageForDocgen = (
   apis: readonly TypeScriptDocgenApi[] = COMPILER_API_ONLY
 ) => (apis.includes('native') && isTypeScript71Stable() ? 'typescript@^7.1' : 'typescript@^6');
@@ -262,9 +279,12 @@ export async function isTypeScriptReadyForDocgen(
   options: Pick<Options, 'configDir' | 'presets'>,
   {
     apis,
+    installs = apis,
     builderDocgenFallback: fallbackPackage,
   }: {
     apis?: readonly TypeScriptDocgenApi[];
+    /** The APIs whose TypeScript the warning recommends, when they differ from `apis`. */
+    installs?: readonly TypeScriptDocgenApi[];
     /** The package builder docgen needs, with its supported range, such as React's `react-docgen`. */
     builderDocgenFallback?: { packageName: string; range: string };
   } = {}
@@ -282,11 +302,18 @@ export async function isTypeScriptReadyForDocgen(
     fallbackPackage && docgenServer !== true
       ? getBuilderDocgenFallback(resolve, fallbackPackage)
       : undefined;
-  const warning = !builderDocgenFallback
-    ? error
-    : error instanceof TypeScriptWithoutCompilerApiError
-      ? new TypeScriptWithoutCompilerApiError({ ...error.data, builderDocgenFallback })
-      : new TypeScriptMissingForDocgenError({ ...error.data, builderDocgenFallback });
+  const warning =
+    error instanceof TypeScriptWithoutCompilerApiError
+      ? new TypeScriptWithoutCompilerApiError({
+          ...error.data,
+          apis: installs,
+          builderDocgenFallback,
+        })
+      : new TypeScriptMissingForDocgenError({
+          ...error.data,
+          apis: installs,
+          builderDocgenFallback,
+        });
   once.warn(warning.message);
   return false;
 }

@@ -47,8 +47,8 @@ describe('typescript-dependency', () => {
     ['@storybook/react-vite', 'typescript@^7.1'],
     ['@storybook/nextjs-vite', 'typescript@^7.1'],
     ['@storybook/vue3-vite', 'typescript@^6'],
-    ['@storybook/svelte-vite', 'typescript@^7.1'],
-    ['@storybook/sveltekit', 'typescript@^7.1'],
+    ['@storybook/svelte-vite', 'typescript@^6'],
+    ['@storybook/sveltekit', 'typescript@^6'],
     ['@storybook/web-components-vite', 'typescript@^6'],
   ])('applies to a %s project without typescript, adding %s', async (framework, dependency) => {
     await expect(check(framework, packageManagerWith({}))).resolves.toEqual({ dependency });
@@ -135,6 +135,11 @@ describe('typescript-native-api', () => {
     ['a React project on TypeScript 6', '@storybook/react-vite', '^6.0.3'],
     ['a SvelteKit project on TypeScript 7.1', '@storybook/sveltekit', '^7.1.0'],
     [
+      'a SvelteKit project on TypeScript 7.0, which reads 7.1 only through the content mapper',
+      '@storybook/sveltekit',
+      '^7.0.2',
+    ],
+    [
       'a Vue project on TypeScript 7.0, whose docgen 7.1 does not help',
       '@storybook/vue3-vite',
       '^7.0.2',
@@ -206,6 +211,16 @@ describe('typescript-compiler-api', () => {
     const result = await checkTs('@storybook/vue3-vite', { typescript: '7.0.2' });
 
     expect(typescriptCompilerApi.prompt(result!)).not.toBe(typescriptCompilerApi.prompt());
+  });
+
+  it('notifies a SvelteKit project on TypeScript 7.0 with the side-by-side setup', async () => {
+    await expect(checkTs('@storybook/sveltekit', { typescript: '^7.0.2' })).resolves.toEqual({
+      version: '7.0.2',
+    });
+  });
+
+  it('stays quiet for a SvelteKit project on TypeScript 7.1', async () => {
+    await expect(checkTs('@storybook/sveltekit', { typescript: '^7.1.0' })).resolves.toBeNull();
   });
 
   it('notifies an Angular project on TypeScript 7', async () => {

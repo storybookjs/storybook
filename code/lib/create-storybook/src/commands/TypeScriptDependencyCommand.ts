@@ -7,6 +7,7 @@ import {
   isTypeScriptUsableForDocgen,
   isCI,
   recommendedTypeScriptDocgenApis,
+  typeScriptDocgenApisToInstall,
   typeScriptPackageForDocgen,
 } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -53,7 +54,7 @@ export class TypeScriptDependencyCommand {
     const { result, upgrade } = await this.decide(packageManager, framework, renderer);
     if (result === 'added') {
       dependencyCollector.addDevDependencies([
-        typeScriptPackageForDocgen(recommendedTypeScriptDocgenApis(renderer)),
+        typeScriptPackageForDocgen(typeScriptDocgenApisToInstall(renderer)),
       ]);
     }
     if (upgrade) {
@@ -80,11 +81,14 @@ export class TypeScriptDependencyCommand {
       return { result: 'not-needed' };
     }
 
-    const apis = recommendedTypeScriptDocgenApis(renderer);
+    const installs = typeScriptDocgenApisToInstall(renderer);
     if (packageManager.isDependencyInstalled('typescript')) {
       const version = await this.getTypeScriptVersion(packageManager);
-      if (version && !isTypeScriptUsableForDocgen(version, apis)) {
-        const upgrade = getTypeScriptUpgradeForDocgen(apis);
+      if (
+        version &&
+        !isTypeScriptUsableForDocgen(version, recommendedTypeScriptDocgenApis(renderer))
+      ) {
+        const upgrade = getTypeScriptUpgradeForDocgen(installs);
         if (
           upgrade &&
           (await this.shouldInstallTypeScript(
@@ -107,8 +111,8 @@ export class TypeScriptDependencyCommand {
     }
     logger.info(
       renderer === SupportedRenderer.REACT
-        ? `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(apis)} to your devDependencies. Until then, Controls and the Docs args table show no props.`
-        : `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(apis)} to your devDependencies.`
+        ? `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(installs)} to your devDependencies. Until then, Controls and the Docs args table show no props.`
+        : `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(installs)} to your devDependencies.`
     );
     return { result: 'declined' };
   }
@@ -137,7 +141,7 @@ export class TypeScriptDependencyCommand {
     logger.warn(
       new TypeScriptWithoutCompilerApiError({
         version,
-        apis: recommendedTypeScriptDocgenApis(renderer),
+        apis: typeScriptDocgenApisToInstall(renderer),
         builderDocgenFallback,
       }).message
     );

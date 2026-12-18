@@ -41,8 +41,6 @@ Svelte projects can use TypeScript 7.1 or newer as their `typescript` package. T
 
 Storybook reads a component through the tsconfig that includes it, or else through the tsconfig that includes its story. That tsconfig needs the content mapper. Without it, Storybook logs a warning with what to add and records the error in the component's docgen output.
 
-`storybook init` and `storybook upgrade` do not set up the content mapper, so they add TypeScript 6 to Svelte projects without TypeScript, and they do not offer TypeScript 7.1 to Svelte projects on TypeScript 7.0.
-
 If another tool in your project needs the compiler API of TypeScript 6, such as typescript-eslint or `svelte-preprocess`, install TypeScript 7 and TypeScript 6 side by side as described below. When the TypeScript 7 package is 7.1 or newer, set [`typescript.docgenSpecifier`](../../api/main-config/main-config-typescript.mdx#docgenspecifier) to `'@typescript/native'`, so Storybook reads your component types with it.
 
 </If>

@@ -22,7 +22,6 @@ import {
   isTypeScriptReadyForDocgen,
   loadTypeScriptCompilerApi,
   recommendedTypeScriptDocgenApis,
-  typeScriptDocgenApisToInstall,
   typeScriptPackageForDocgen,
 } from './typescript-for-docgen.ts';
 import { loadMainConfig } from './load-main-config.ts';
@@ -106,16 +105,6 @@ describe('recommendedTypeScriptDocgenApis', () => {
       expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler']);
     }
   );
-});
-
-describe('typeScriptDocgenApisToInstall', () => {
-  it('installs TypeScript 7.1 for React docgen', () => {
-    expect(typeScriptDocgenApisToInstall(SupportedRenderer.REACT)).toEqual(['compiler', 'native']);
-  });
-
-  it('installs TypeScript 6 for Svelte docgen, which reads TypeScript 7.1 only through the content mapper', () => {
-    expect(typeScriptDocgenApisToInstall(SupportedRenderer.SVELTE)).toEqual(['compiler']);
-  });
 });
 
 describe('getTypeScriptUpgradeForDocgen', () => {
@@ -269,35 +258,6 @@ describe('isTypeScriptReadyForDocgen', () => {
       expect(message).toContain('"typescript": "npm:@typescript/typescript6@^6.0.2"');
       expect(message).toContain('Controls and the Docs args table show no props');
       expect(message).not.toContain('react-docgen');
-    });
-  });
-
-  describe('when the renderer reads an API that it does not get installed', () => {
-    const svelte = { apis: BOTH_APIS, installs: ['compiler'] as const };
-
-    it('recommends the TypeScript it installs when typescript is missing', async () => {
-      await isTypeScriptReadyForDocgen(resolveMissing, options, svelte);
-
-      expect(once.warn).toHaveBeenCalledWith(expect.stringContaining('`typescript@^6`'));
-    });
-
-    it('recommends the side-by-side setup on TypeScript 7.0', async () => {
-      installTypeScript('7.0.2');
-
-      await isTypeScriptReadyForDocgen(resolveInstalled, options, svelte);
-
-      expect(once.warn).toHaveBeenCalledWith(
-        new TypeScriptWithoutCompilerApiError({ version: '7.0.2', apis: ['compiler'] }).message
-      );
-    });
-
-    it('stays silent on TypeScript 7.1, which it reads', async () => {
-      installTypeScript('7.1.0');
-
-      await expect(isTypeScriptReadyForDocgen(resolveInstalled, options, svelte)).resolves.toBe(
-        true
-      );
-      expect(once.warn).not.toHaveBeenCalled();
     });
   });
 

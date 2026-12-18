@@ -3,7 +3,6 @@ import {
   getTypeScriptUpgradeForDocgen,
   isTypeScriptUsableForDocgen,
   recommendedTypeScriptDocgenApis,
-  typeScriptDocgenApisToInstall,
   typeScriptPackageForDocgen,
 } from 'storybook/internal/common';
 
@@ -40,7 +39,7 @@ export const typescriptDependency: Fix<{ dependency: string }> = {
     const renderer = getRendererName(mainConfig);
     const needsTypeScript = !!renderer && RENDERERS_WITH_TYPESCRIPT_DOCGEN.includes(renderer);
     return needsTypeScript && !packageManager.isDependencyInstalled('typescript')
-      ? { dependency: typeScriptPackageForDocgen(typeScriptDocgenApisToInstall(renderer)) }
+      ? { dependency: typeScriptPackageForDocgen(recommendedTypeScriptDocgenApis(renderer)) }
       : null;
   },
 
@@ -65,9 +64,8 @@ const getUnusableTypeScript = async (options: CheckOptions) => {
     return undefined;
   }
   const { version } = docgenTypeScript;
-  return !isTypeScriptUsableForDocgen(version, recommendedTypeScriptDocgenApis(renderer))
-    ? { version, apis: typeScriptDocgenApisToInstall(renderer) }
-    : undefined;
+  const apis = recommendedTypeScriptDocgenApis(renderer);
+  return !isTypeScriptUsableForDocgen(version, apis) ? { version, apis } : undefined;
 };
 
 export const typescriptNativeApi: Fix<{ version: string; dependency: string }> = {

@@ -83,14 +83,14 @@ describe('TypeScriptDependencyCommand', () => {
     expect(telemetryService.trackTypeScriptDependency).toHaveBeenCalledWith('added');
   });
 
-  it('adds typescript@^6 to a Svelte project, whose docgen reads TypeScript 7.1 only through the content mapper', async () => {
+  it('adds typescript@^7.1 to a Svelte project, whose docgen runs on both APIs', async () => {
     const { result, devDependencies } = await run({
       framework: SupportedFramework.SVELTEKIT,
       renderer: SupportedRenderer.SVELTE,
     });
 
     expect(result).toBe('added');
-    expect(devDependencies).toEqual(['typescript@^6']);
+    expect(devDependencies).toEqual(['typescript@^7.1']);
   });
 
   it.each([SupportedRenderer.VUE3, SupportedRenderer.WEB_COMPONENTS])(
@@ -155,33 +155,6 @@ describe('TypeScriptDependencyCommand', () => {
     expect(result).toBe('already-installed');
     expect(devDependencies).toEqual([]);
     expect(logger.warn).not.toHaveBeenCalled();
-  });
-
-  it('leaves a Svelte project on TypeScript 7.1 alone', async () => {
-    const { result, devDependencies } = await run({
-      framework: SupportedFramework.SVELTEKIT,
-      renderer: SupportedRenderer.SVELTE,
-      typescriptVersion: '7.1.0',
-    });
-
-    expect(result).toBe('already-installed');
-    expect(devDependencies).toEqual([]);
-    expect(logger.warn).not.toHaveBeenCalled();
-  });
-
-  it('warns a Svelte project on TypeScript 7.0 with the side-by-side setup, without offering 7.1', async () => {
-    const { result, devDependencies } = await run({
-      framework: SupportedFramework.SVELTEKIT,
-      renderer: SupportedRenderer.SVELTE,
-      typescriptVersion: '7.0.2',
-    });
-
-    expect(prompt.confirm).not.toHaveBeenCalled();
-    expect(result).toBe('without-compiler-api');
-    expect(devDependencies).toEqual([]);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('"typescript": "npm:@typescript/typescript6@^6.0.2"')
-    );
   });
 
   it('asks, then upgrades a React project from TypeScript 7.0 to 7.1', async () => {

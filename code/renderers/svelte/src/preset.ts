@@ -1,16 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
-import {
-  isTypeScriptReadyForDocgen,
-  typeScriptDocgenApisToInstall,
-} from 'storybook/internal/common';
+import { isTypeScriptReadyForDocgen } from 'storybook/internal/common';
 import type { ImportParser } from 'storybook/internal/core-server';
-import {
-  type Indexer,
-  type Options,
-  type PresetProperty,
-  SupportedRenderer,
-} from 'storybook/internal/types';
+import type { Indexer, Options, PresetProperty } from 'storybook/internal/types';
 
 export { experimental_docgenProvider, experimental_manifests } from './docgen/preset.ts';
 export { experimental_storyDocsProvider } from './docgen/story-docs-provider.ts';
@@ -19,7 +11,6 @@ export { experimental_storyDocsProvider } from './docgen/story-docs-provider.ts'
 export const isDocgenProviderEnabled = (_existing: unknown, options: Options) =>
   isTypeScriptReadyForDocgen((specifier) => import.meta.resolve(specifier), options, {
     apis: ['compiler', 'native'],
-    installs: typeScriptDocgenApisToInstall(SupportedRenderer.SVELTE),
   });
 
 export const features: PresetProperty<'features'> = async (existing) => ({

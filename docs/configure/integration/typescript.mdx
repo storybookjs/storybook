@@ -151,6 +151,8 @@ To fix this, add your workspace package source files to the `include` option:
 
 Adjust the path (`../../packages/ui/src/**/*.tsx`) to match your monorepo layout. You might expect that pointing `tsconfigPath` to a tsconfig that includes your workspace packages would solve this, but `tsconfigPath` only affects which compiler options are used. It does not change which files are included in the TypeScript program.
 
+A related case is a solution-style root `tsconfig.json` that only lists project `references` with empty `include`/`files` arrays. TypeScript's `parseJsonConfigFileContent()` does not follow `references` to collect files from the referenced projects — each referenced project is a separate compilation unit — so pointing `tsconfigPath` at the solution tsconfig will not bring workspace package files into the program either. Use the `include` option above to add the workspace sources explicitly, or point `tsconfigPath` at the tsconfig of the package that contains your components.
+
 ### The types are not being generated for my component
 
 If server-side docgen does not generate the expected types, you can use the legacy `react-docgen-typescript` path instead. This requires `features.docgenServer: false` and the packages listed above; the example includes the opt-out:

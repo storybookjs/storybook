@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { onlyWindows, skipWindows } from '../../../../../vitest.helpers.ts';
-import { parseStaticDir, prepareNestedSvg } from '../server-statics.ts';
+import { parseStaticDir, prepareNestedSvg, resolveStaticFilePath } from '../server-statics.ts';
 
 vi.mock('node:fs');
 const existsSyncMock = vi.mocked(fs.existsSync);
@@ -160,5 +160,45 @@ describe('parseStaticDir', () => {
         targetEndpoint: '/custom-endpoint',
       });
     });
+  });
+});
+
+describe('resolveStaticFilePath', () => {
+  const dir = resolve('/srv/public');
+  const realpathSyncMock = vi.mocked(fs.realpathSync);
+
+  beforeEach(() => {
+    existsSyncMock.mockReturnValue(true);
+    realpathSyncMock.mockImplementation((path) => path as string);
+  });
+
+  it('resolves a file inside the static dir', () => {
+    expect(resolveStaticFilePath(dir, '/logo.svg')).toBe(resolve(dir, 'logo.svg'));
+  });
+
+  it('rejects traversal outside the static dir', () => {
+    expect(resolveStaticFilePath(dir, '/../secret.txt')).toBeNull();
+    expect(resolveStaticFilePath(dir, '/%2e%2e/secret.txt')).toBeNull();
+  });
+
+  it('rejects a symlink or junction inside the static dir pointing outside', () => {
+    realpathSyncMock.mockImplementation((path) =>
+      (path as string).includes('link') ? resolve('/srv/secret.txt') : (path as string)
+    );
+    expect(resolveStaticFilePath(dir, '/link/secret.txt')).toBeNull();
+  });
+
+  it('allows a symlink that stays inside the static dir', () => {
+    realpathSyncMock.mockImplementation((path) =>
+      (path as string).includes('link') ? resolve(dir, 'assets/logo.svg') : (path as string)
+    );
+    expect(resolveStaticFilePath(dir, '/link/logo.svg')).toBe(resolve(dir, 'link/logo.svg'));
+  });
+
+  it('allows the static dir itself to be a symlink', () => {
+    realpathSyncMock.mockImplementation((path) =>
+      (path as string).replace(dir, resolve('/elsewhere/public'))
+    );
+    expect(resolveStaticFilePath(dir, '/logo.svg')).toBe(resolve(dir, 'logo.svg'));
   });
 });

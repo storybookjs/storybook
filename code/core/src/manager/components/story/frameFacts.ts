@@ -25,9 +25,8 @@ import { SNIPPET_RENDERED } from '../../../docs-tools/shared.ts';
 import {
   PLAY_TURN_ENDED,
   PLAY_TURN_REQUESTED,
-  type PlayTurnToken,
-  getPlayTurnToken,
 } from '../../../shared/constants/preview-instance.ts';
+import { FrameActivity } from './frameActivity.ts';
 
 // A story that sent more events than this cannot be replayed.
 export const FACTS_LOG_LIMIT = 2000;
@@ -52,11 +51,6 @@ export interface FrameFacts {
 
 export type ReplayMode = 'boot' | 'navigate';
 
-export interface ReplayOptions {
-  // Starts with the announcement of a new document: its globals and their types.
-  announce?: boolean;
-}
-
 export interface FrameFactsOptions {
   // Tells a preview that announces itself again apart from a new document.
   getDocument?: () => unknown;
@@ -72,11 +66,10 @@ export interface FrameFactsTracker {
   getPrepared: (storyId: StoryId) => unknown;
   // With the globals the document has now.
   getAnnouncement: () => ChannelEvent | undefined;
-  // The events the document would send on `boot` or `navigate`; `undefined` if it said too little.
-  getReplay: (mode: ReplayMode, options?: ReplayOptions) => ChannelEvent[] | undefined;
+  canReplay: () => boolean;
+  // The history can change between offering a frame and replaying it on the canvas.
+  getReplay: (mode: ReplayMode) => ChannelEvent[] | undefined;
 }
-
-const IDLE_PHASES = new Set(['finished', 'errored', 'aborted']);
 
 // Reports of what a story did. Requests a story makes of the manager are not repeated.
 const REPLAYED = new Set<string>([
@@ -143,17 +136,14 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
   let overflowed = false;
   // One segment for each render of the shown story: the last that played, and the last.
   let segments: Segment[] = [];
-  // A rerender can finish while the play of an earlier render still runs: only its turn says it ended.
-  const openTurns = new Set<PlayTurnToken>();
-  // Renders of the shown story that started and have not ended; one can overlap another.
-  let openRenders = 0;
+  let activity = new FrameActivity();
   const prepared = new Map<StoryId, ChannelEvent>();
   const snippets = new Map<StoryId, ChannelEvent>();
   const args = new Map<StoryId, Args>();
   const initialArgs = new Map<StoryId, Args>();
 
   const forgetRenders = () => {
-    openRenders = 0;
+    activity.resetRenders();
     segments = [];
     overflowed = false;
     rendered = false;
@@ -168,7 +158,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
     snippets.clear();
     args.clear();
     initialArgs.clear();
-    openTurns.clear();
+    activity = new FrameActivity();
     forgetRenders();
   };
 
@@ -269,16 +259,15 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
           } else if (newPhase === 'loading' && phase !== 'preparing') {
             startRender();
           }
-          if (newPhase === 'loading') {
-            openRenders += 1;
-          } else if (newPhase === 'finished' || newPhase === 'aborted') {
-            openRenders = Math.max(0, openRenders - 1);
-          } else if (newPhase === 'playing' && segments.length) {
+          if (typeof newPhase === 'string') {
+            phase = newPhase;
+            activity.recordPhase(newPhase);
+          }
+          if (newPhase === 'playing' && segments.length) {
             const current = segments[segments.length - 1];
             current.played = true;
             segments = [current];
           }
-          phase = typeof newPhase === 'string' ? newPhase : phase;
         }
         keep(event);
         return;
@@ -294,17 +283,11 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         return;
       }
       case PLAY_TURN_REQUESTED:
-      case PLAY_TURN_ENDED: {
-        const token = getPlayTurnToken(payload);
-        if (token !== undefined) {
-          if (event.type === PLAY_TURN_REQUESTED) {
-            openTurns.add(token);
-          } else {
-            openTurns.delete(token);
-          }
-        }
+        activity.requestTurn(payload);
         return;
-      }
+      case PLAY_TURN_ENDED:
+        activity.endTurn(payload);
+        return;
       case SNIPPET_RENDERED: {
         if (isRecord(payload) && typeof payload.id === 'string') {
           snippets.set(payload.id, event);
@@ -316,6 +299,8 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
       }
     }
   };
+
+  const replaySource = () => (shows && !overflowed ? prepared.get(shows.storyId) : undefined);
 
   return {
     record,
@@ -335,10 +320,9 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
       !getDocument || announcedDocument === undefined || getDocument() === announcedDocument,
     isIdle: () =>
       !!shows &&
-      !openTurns.size &&
       (shows.viewMode === 'story'
-        ? !!phase && IDLE_PHASES.has(phase) && (openRenders === 0 || phase === 'errored')
-        : rendered),
+        ? !!phase && activity.isQuiet(phase)
+        : rendered && !activity.hasTurns),
     getEditedStories: () =>
       Array.from(args.keys()).filter(
         (storyId) =>
@@ -349,9 +333,10 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
       return event?.type === STORY_PREPARED ? event.args?.[0] : undefined;
     },
     getAnnouncement,
-    getReplay: (mode, { announce = false } = {}) => {
-      const preparedEvent = shows && prepared.get(shows.storyId);
-      if (!shows || !preparedEvent || overflowed) {
+    canReplay: () => !!replaySource(),
+    getReplay: (mode) => {
+      const preparedEvent = replaySource();
+      if (!shows || !preparedEvent) {
         return undefined;
       }
       const { storyId, viewMode } = shows;
@@ -361,7 +346,6 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         args: [payload],
       });
       const shownArgs = args.get(storyId);
-      const announced = announce ? getAnnouncement() : undefined;
       const [preparedPayload] = preparedEvent.args;
       // A document that prepares the story again reports the args it has by then.
       const preparedNow = shownArgs
@@ -369,7 +353,6 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         : withoutInstance(preparedEvent);
 
       return [
-        ...(announced ? [announced] : []),
         synthetic(CURRENT_STORY_WAS_SET, { storyId, viewMode }),
         ...(mode === 'navigate' ? [synthetic(STORY_CHANGED, storyId)] : []),
         preparedNow,

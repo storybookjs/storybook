@@ -40,10 +40,10 @@ import type { ChannelHandler } from '../../../channels/types.ts';
 import {
   PLAY_TURN_ENDED,
   PLAY_TURN_REQUESTED,
-  type PlayTurnToken,
   UNSELECT_STORY,
-  getPlayTurnToken,
 } from '../../../shared/constants/preview-instance.ts';
+
+import { FrameActivity } from './frameActivity.ts';
 
 export type StoryInstanceStatus = 'booting' | 'prepared' | 'rendered' | 'error';
 
@@ -53,13 +53,9 @@ export const CONVERGE_STEP_TIMEOUT_MS = 2000;
 export const CONVERGE_TIMEOUT_MS = 5000;
 // A loaded document that sends no event by then is reported as an error.
 export const BOOT_ANSWER_TIMEOUT_MS = 10_000;
-// How long after `completed` a preview may take to start `afterEach`.
-export const COMPLETED_GRACE_MS = 100;
 const MAX_CONVERGE_RESTARTS = 2;
 const NO_ANSWER_ERROR = 'The preview did not answer';
 
-const IDLE_PHASES = new Set(['finished', 'errored', 'aborted']);
-const LATE_PHASES = new Set(['afterEach', 'finished']);
 const RENDER_START_PHASES = new Set(['loading', 'rendering']);
 const REVEAL_PHASES = new Set([
   'playing',
@@ -187,7 +183,6 @@ export function createStoryInstance({
   const everWanted = new Set<string>();
   const everWantedGlobals = new Set<string>();
   let initialGlobals: Globals | undefined = adopt?.initialGlobals;
-  let documentGlobals: Globals | undefined = adopt?.globals;
   let previewSender = adopt?.previewSender;
   let syncedGlobals: Globals | undefined;
   let storyId = initialStoryId;
@@ -209,10 +204,7 @@ export function createStoryInstance({
   let shows = adopt?.shows;
   let revealed = !adopt;
   let framePhase: string | undefined;
-  let openRenders = 0;
-  let isErrorCounted = false;
-  // A rerender can finish while the play of an earlier render still runs: only its turn says it ended.
-  const openTurns = new Set<PlayTurnToken>();
+  let activity = new FrameActivity();
   let convergence: Convergence | undefined;
   let syncedArgs: Args | undefined;
   let hasUnreportedArgs = false;
@@ -222,10 +214,6 @@ export function createStoryInstance({
   let reportedInitialArgs: Args | undefined;
   let hasAnswered = false;
   let bootTimer: ReturnType<typeof setTimeout> | undefined;
-  // A preview from before the `afterEach` and `finished` phases ends a render on `completed`.
-  let terminalPhase: 'completed' | 'finished' | undefined;
-  let pendingCompletions = 0;
-  let completedTimer: ReturnType<typeof setTimeout> | undefined;
   let hasUnansweredStep = false;
   let emit: ((type: string, payload: object | boolean) => void) | undefined;
   let receive: ChannelHandler | undefined;
@@ -308,38 +296,6 @@ export function createStoryInstance({
     sendGlobals(patch);
   };
 
-  const isQuiet = (phase: string | undefined) =>
-    !!phase && (IDLE_PHASES.has(phase) || (terminalPhase === 'completed' && phase === 'completed'));
-
-  // One render can start beside another, or right after it: the frame rests when all of them ended.
-  const isFrameQuiet = () =>
-    !openTurns.size && openRenders === 0 && (!framePhase || isQuiet(framePhase));
-
-  const endRender = (count = 1) => {
-    openRenders = Math.max(0, openRenders - count);
-  };
-
-  const countRenders = (newPhase: string) => {
-    if (newPhase === 'preparing') {
-      openRenders = 0;
-      isErrorCounted = false;
-    } else if (newPhase === 'loading') {
-      openRenders += 1;
-    } else if (newPhase === 'aborted') {
-      endRender();
-    } else if (newPhase === 'finished') {
-      if (!isErrorCounted) {
-        endRender();
-      }
-      isErrorCounted = false;
-    } else if (newPhase === 'errored' && terminalPhase !== 'finished') {
-      endRender();
-      isErrorCounted = true;
-    } else if (newPhase === 'completed' && terminalPhase === 'completed') {
-      endRender();
-    }
-  };
-
   // A preview does not report a global it does not know, so later sends compare to what was sent.
   const sendGlobals = (patch?: Globals) => {
     const reference = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
@@ -414,7 +370,7 @@ export function createStoryInstance({
     if (!convergence) {
       return;
     }
-    if (isFrameQuiet()) {
+    if (activity.isQuiet(framePhase)) {
       next();
       return;
     }
@@ -429,13 +385,13 @@ export function createStoryInstance({
   // A render that was waiting for the last one starts right after it: look again a moment later.
   const checkQuiet = () => {
     const current = convergence;
-    if (!current?.onQuiet || !isFrameQuiet()) {
+    if (!current?.onQuiet || !activity.isQuiet(framePhase)) {
       return;
     }
     clearTimeout(current.quietTimer);
     current.quietTimer = setTimeout(() => {
       const { onQuiet } = current;
-      if (convergence === current && onQuiet && isFrameQuiet()) {
+      if (convergence === current && onQuiet && activity.isQuiet(framePhase)) {
         clearTimeout(current.stepTimer);
         current.onQuiet = undefined;
         onQuiet();
@@ -529,7 +485,7 @@ export function createStoryInstance({
 
   // Whether the document, as it last reported, has the wanted globals and no others of a holder.
   const hasWantedGlobals = (wanted: Globals) => {
-    const reported = documentGlobals;
+    const reported = state.globals;
     return (
       !!reported &&
       !!initialGlobals &&
@@ -597,39 +553,9 @@ export function createStoryInstance({
     }
   };
 
-  const clearPendingCompletions = () => {
-    clearTimeout(completedTimer);
-    completedTimer = undefined;
-    pendingCompletions = 0;
-  };
-
-  const trackRenderEnd = (newPhase: string) => {
-    if (newPhase === 'preparing') {
-      clearPendingCompletions();
-    } else if (LATE_PHASES.has(newPhase)) {
-      clearPendingCompletions();
-      terminalPhase = 'finished';
-    } else if (newPhase === 'completed' && !terminalPhase) {
-      // Older previews can finish several queued renders before the grace period expires.
-      pendingCompletions += 1;
-      completedTimer ??= setTimeout(() => {
-        completedTimer = undefined;
-        terminalPhase = 'completed';
-        endRender(pendingCompletions);
-        pendingCompletions = 0;
-        checkQuiet();
-        notify();
-      }, COMPLETED_GRACE_MS);
-    }
-  };
-
-  const forgetDocument = () => {
-    clearPendingCompletions();
-    terminalPhase = undefined;
-    framePhase = undefined;
-    openRenders = 0;
-    isErrorCounted = false;
-    openTurns.clear();
+  const onLegacyEnd = () => {
+    checkQuiet();
+    notify();
   };
 
   return {
@@ -700,8 +626,8 @@ export function createStoryInstance({
       wantGlobals(patch);
     },
     isRevealed: () => revealed,
-    isIdle: () => !convergence && !openTurns.size && openRenders === 0 && isQuiet(state.phase),
-    isPlaying: () => !!openTurns.size || framePhase === 'playing',
+    isIdle: () => !convergence && !!state.phase && activity.isQuiet(state.phase),
+    isPlaying: () => activity.hasTurns || framePhase === 'playing',
     frameLoaded: () => {
       if (!emit || hasAnswered || bootTimer) {
         return;
@@ -798,7 +724,6 @@ export function createStoryInstance({
         if (!isRecord(userGlobals)) {
           return;
         }
-        documentGlobals = userGlobals;
         setState({
           globals: userGlobals,
           storyGlobals: isRecord(payload.storyGlobals) ? payload.storyGlobals : undefined,
@@ -820,11 +745,12 @@ export function createStoryInstance({
         // Hot updates announce globals on the existing channel. A reload creates a new sender.
         const isNewDocument = !previewSender || this.from !== previewSender;
         if (isNewDocument) {
-          forgetDocument();
+          activity.cancelPending();
+          activity = new FrameActivity();
+          framePhase = undefined;
           previewSender = this.from;
         }
         syncedGlobals = undefined;
-        documentGlobals = payload.globals;
         setState({
           globals: payload.globals,
           ...(isNewDocument && { phase: undefined, storyGlobals: undefined }),
@@ -850,8 +776,10 @@ export function createStoryInstance({
         }
         const { newPhase } = payload;
         framePhase = newPhase;
-        countRenders(newPhase);
-        trackRenderEnd(newPhase);
+        activity.recordPhase(newPhase);
+        if (newPhase === 'completed') {
+          activity.legacyEnd(onLegacyEnd);
+        }
         if (payload.storyId === storyId) {
           if (newPhase === 'preparing') {
             if (isPrepared) {
@@ -885,10 +813,7 @@ export function createStoryInstance({
       });
       // A story that waits for its turn to play is mounted: it can be shown.
       channel.on(PLAY_TURN_REQUESTED, (payload: unknown) => {
-        const token = getPlayTurnToken(payload);
-        if (token !== undefined) {
-          openTurns.add(token);
-        }
+        activity.requestTurn(payload);
         notify();
         if (
           isRecord(payload) &&
@@ -900,8 +825,7 @@ export function createStoryInstance({
         }
       });
       channel.on(PLAY_TURN_ENDED, (payload: unknown) => {
-        const token = getPlayTurnToken(payload);
-        if (token !== undefined && openTurns.delete(token)) {
+        if (activity.endTurn(payload)) {
           checkQuiet();
           notify();
         }
@@ -920,7 +844,10 @@ export function createStoryInstance({
         }
       };
       channel.on(STORY_ERRORED, onRenderError);
-      channel.on(STORY_THREW_EXCEPTION, onRenderError);
+      channel.on(STORY_THREW_EXCEPTION, (error: unknown) => {
+        activity.legacyEnd(onLegacyEnd);
+        onRenderError(error);
+      });
 
       if (isForeignDocument) {
         converge();
@@ -929,7 +856,7 @@ export function createStoryInstance({
       return () => {
         stopConvergence();
         clearTimeout(bootTimer);
-        clearPendingCompletions();
+        activity.cancelPending();
         bootTimer = undefined;
         stopHearing();
         stopRelaying();

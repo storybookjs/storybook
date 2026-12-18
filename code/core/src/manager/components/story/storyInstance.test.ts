@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CONFIG_ERROR,
+  CURRENT_STORY_WAS_SET,
   FORCE_REMOUNT,
   GLOBALS_UPDATED,
   MANAGER_INERT_ATTRIBUTE_CHANGED,
+  PLAY_FUNCTION_THREW_EXCEPTION,
   PREVIEW_KEYDOWN,
   RESET_STORY_ARGS,
   SET_CURRENT_STORY,
@@ -26,10 +28,16 @@ import {
   deliverToPreviewFrame,
   registerPreviewFrame,
   setPreviewFrameSender,
+  subscribeToPreviewFrame,
 } from '../../../channels/postmessage/frames.ts';
 import {
+  PLAY_TURN_ENDED,
+  PLAY_TURN_REQUESTED,
+} from '../../../shared/constants/preview-instance.ts';
+import { COMPLETED_GRACE_MS } from './frameActivity.ts';
+import { createFrameFacts } from './frameFacts.ts';
+import {
   BOOT_ANSWER_TIMEOUT_MS,
-  COMPLETED_GRACE_MS,
   CONVERGE_STEP_TIMEOUT_MS,
   CONVERGE_TIMEOUT_MS,
   createStoryInstance,
@@ -42,28 +50,25 @@ const B = 'storybook-instance-b';
 const receive = (instanceId: string, type: string, ...args: unknown[]) =>
   deliverToPreviewFrame(instanceId, { type, args, from: 'preview', instanceId }, {});
 
+let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
+beforeEach(() => {
+  vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
+  sender = vi.fn<PreviewFrameSender>();
+  setPreviewFrameSender(sender);
+});
+const registerLiveFrame = (id: string) =>
+  registerPreviewFrame(document.createElement('iframe'), { id, kind: 'instance', mode: 'live' });
+
 const setup = (instanceId = A) => {
-  registerPreviewFrame(document.createElement('iframe'), {
-    id: instanceId,
-    kind: 'instance',
-    mode: 'live',
-  });
+  registerLiveFrame(instanceId);
   const instance = createStoryInstance({ instanceId, storyId: STORY_ID });
   const disconnect = instance.connect();
   return { instance, disconnect };
 };
 
 describe('createStoryInstance', () => {
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
-
   const sent = () =>
     sender.mock.calls.map(([record, event]) => [record.id, event.type, event.args]);
-
-  beforeEach(() => {
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
-  });
 
   it('keeps the frame busy when an args rerender finishes during play', () => {
     const { instance } = setup();
@@ -121,6 +126,39 @@ describe('createStoryInstance', () => {
     phase('finished');
     expect(instance.isIdle()).toBe(true);
   });
+
+  it.each(['before', 'after'])(
+    'keeps the pool and canvas busy when play fails %s the args rerender finishes',
+    (order) => {
+      const { instance } = setup();
+      const facts = createFrameFacts();
+      subscribeToPreviewFrame(A, facts.record);
+      const phase = (newPhase: string) =>
+        receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase });
+      const idle = () => ({ pool: instance.isIdle(), canvas: facts.isIdle() });
+
+      receive(A, SET_GLOBALS, { globals: {} });
+      receive(A, CURRENT_STORY_WAS_SET, { storyId: STORY_ID, viewMode: 'story' });
+      receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
+      phase('loading');
+      receive(A, PLAY_TURN_REQUESTED, { storyId: STORY_ID, token: 't1' });
+      phase('playing');
+      phase('loading');
+      if (order === 'after') {
+        phase('finished');
+      }
+
+      phase('errored');
+      receive(A, PLAY_TURN_ENDED, { token: 't1' });
+      expect(idle()).toEqual({ pool: false, canvas: false });
+      phase('finished');
+      if (order === 'before') {
+        expect(idle()).toEqual({ pool: false, canvas: false });
+        phase('finished');
+      }
+      expect(idle()).toEqual({ pool: true, canvas: true });
+    }
+  );
 
   it('sends the same Controls edit again after the story changed the arg back', () => {
     const { instance } = setup();
@@ -453,7 +491,6 @@ describe('createStoryInstance', () => {
 describe('createStoryInstance in a re-used frame', () => {
   const OTHER = 'button-component--variants';
   const INITIAL_GLOBALS = { theme: 'light', locale: 'en' };
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
 
   const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const phase = (storyId: string, newPhase: string) =>
@@ -469,11 +506,7 @@ describe('createStoryInstance in a re-used frame', () => {
     globals = undefined as object | undefined,
     getPrepared = undefined as ((storyId: string) => unknown) | undefined,
   } = {}) => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -494,9 +527,6 @@ describe('createStoryInstance in a re-used frame', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
   });
 
   afterEach(() => {
@@ -504,11 +534,7 @@ describe('createStoryInstance in a re-used frame', () => {
   });
 
   it('is hidden from the start and sends nothing before it connects', () => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -879,11 +905,7 @@ describe('createStoryInstance in a re-used frame', () => {
   });
 
   it('sends no globals to a warm frame whose document is known to have them', () => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -897,11 +919,7 @@ describe('createStoryInstance in a re-used frame', () => {
 
   it('has the globals and the global types its document announced, from the start to the end', () => {
     const globalTypes = { theme: { name: 'Theme', defaultValue: 'light' } };
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -925,11 +943,7 @@ describe('createStoryInstance in a re-used frame', () => {
   });
 
   it('sends its globals to a warm frame whose document has globals of another holder', () => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -1126,6 +1140,29 @@ describe('createStoryInstance in a re-used frame', () => {
     expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: OTHER }]]);
   });
 
+  it.each([true, false])(
+    'counts a failed play once in a legacy preview with throwPlayFunctionExceptions=%s',
+    (throws) => {
+      const { instance } = setup();
+      phase(STORY_ID, 'loading');
+      phase(STORY_ID, 'playing');
+      phase(STORY_ID, 'loading');
+      phase(STORY_ID, 'errored');
+      receive(A, PLAY_FUNCTION_THREW_EXCEPTION, { message: 'play failed' });
+      if (throws) {
+        receive(A, STORY_THREW_EXCEPTION, { message: 'play failed' });
+        phase(STORY_ID, 'errored');
+      } else {
+        phase(STORY_ID, 'completed');
+      }
+
+      vi.advanceTimersByTime(COMPLETED_GRACE_MS);
+      expect(instance.isIdle()).toBe(false);
+      phase(STORY_ID, 'completed');
+      expect(instance.isIdle()).toBe(true);
+    }
+  );
+
   it('tells its listeners when a completed render turns out to have ended', () => {
     const { instance } = setup();
     receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
@@ -1153,6 +1190,20 @@ describe('createStoryInstance in a re-used frame', () => {
     phase(OTHER, 'finished');
     vi.advanceTimersByTime(0);
     expect(sent().at(-1)?.[0]).toBe(SET_CURRENT_STORY);
+  });
+
+  it('waits through an animation after a failed play in a preview without play turns', () => {
+    const { instance } = setup();
+    phase(STORY_ID, 'loading');
+    phase(STORY_ID, 'playing');
+    phase(STORY_ID, 'errored');
+    phase(STORY_ID, 'completing');
+    vi.advanceTimersByTime(COMPLETED_GRACE_MS * 2);
+    phase(STORY_ID, 'completed');
+    vi.advanceTimersByTime(COMPLETED_GRACE_MS * 2);
+    expect(instance.isIdle()).toBe(false);
+    phase(STORY_ID, 'finished');
+    expect(instance.isIdle()).toBe(true);
   });
 
   it('brings a frame to its globals when the preview does not tell the user globals apart', () => {
@@ -1299,18 +1350,13 @@ describe('createStoryInstance in a re-used frame', () => {
 
 describe('a story instance and the frame it shares', () => {
   const OTHER = 'button-component--variants';
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
 
   const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const phase = (storyId: string, newPhase: string) =>
     receive(A, STORY_RENDER_PHASE_CHANGED, { storyId, newPhase });
 
   const adopt = (globals?: object) => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -1323,9 +1369,6 @@ describe('a story instance and the frame it shares', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
   });
 
   afterEach(() => {
@@ -1341,11 +1384,7 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('unselects nothing before it connects, after it disconnects, or while it converges', () => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: B,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(B);
     const unconnected = createStoryInstance({ instanceId: B, storyId: STORY_ID });
     expect(unconnected.unselect()).toBe(false);
 
@@ -1498,18 +1537,11 @@ describe('a story instance and the frame it shares', () => {
 
 describe('the globals of a story instance', () => {
   const INITIAL_GLOBALS = { theme: 'light', locale: 'en' };
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
 
   const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const booted = (globals: object) => receive(A, SET_GLOBALS, { globals, globalTypes: {} });
   const globalsUpdated = (userGlobals: object) =>
     receive(A, GLOBALS_UPDATED, { userGlobals, initialGlobals: INITIAL_GLOBALS });
-
-  beforeEach(() => {
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
-  });
 
   it('sends nothing before the preview reported its globals', () => {
     const { instance } = setup();
@@ -1652,7 +1684,6 @@ describe('the globals of a story instance', () => {
 
 describe('a story instance and the manager around it', () => {
   const OTHER = 'button-component--variants';
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
 
   const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const addRoot = (isInert: boolean) => {
@@ -1664,12 +1695,6 @@ describe('a story instance and the manager around it', () => {
   };
   const prepare = () =>
     receive(A, STORY_PREPARED, { id: STORY_ID, initialArgs: {}, args: { children: 'Button' } });
-
-  beforeEach(() => {
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
-  });
 
   afterEach(() => {
     document.getElementById('root')?.remove();
@@ -1696,11 +1721,7 @@ describe('a story instance and the manager around it', () => {
   it('tells a re-used frame that the manager is inert when it is revealed', () => {
     vi.useFakeTimers();
     addRoot(true);
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -1718,11 +1739,7 @@ describe('a story instance and the manager around it', () => {
 
   it('hands a key pressed in a revealed frame to its holder', () => {
     const onKeydown = vi.fn();
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     createStoryInstance({ instanceId: A, storyId: STORY_ID, onKeydown }).connect();
     const payload = { event: { key: 'f' } };
 
@@ -1734,11 +1751,7 @@ describe('a story instance and the manager around it', () => {
 
   it('drops a key pressed in a frame that is not revealed yet', () => {
     const onKeydown = vi.fn();
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const disconnect = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -1754,11 +1767,7 @@ describe('a story instance and the manager around it', () => {
 
   it('stops handing over keys once it is disconnected', () => {
     const onKeydown = vi.fn();
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const disconnect = createStoryInstance({
       instanceId: A,
       storyId: STORY_ID,
@@ -1773,13 +1782,8 @@ describe('a story instance and the manager around it', () => {
 });
 
 describe('a story instance whose document loaded', () => {
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
-
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
   });
 
   afterEach(() => {
@@ -1888,11 +1892,7 @@ describe('a story instance whose document loaded', () => {
   });
 
   it('has no deadline before it connects or after it disconnects', () => {
-    registerPreviewFrame(document.createElement('iframe'), {
-      id: A,
-      kind: 'instance',
-      mode: 'live',
-    });
+    registerLiveFrame(A);
     const instance = createStoryInstance({ instanceId: A, storyId: STORY_ID });
     instance.frameLoaded();
     const disconnect = instance.connect();
@@ -1906,8 +1906,6 @@ describe('a story instance whose document loaded', () => {
 });
 
 describe('what a story instance tells a panel', () => {
-  let sender: ReturnType<typeof vi.fn<PreviewFrameSender>>;
-
   const sent = () =>
     sender.mock.calls.map(([record, event]) => [record.id, event.type, event.args[0]]);
   const PREPARED = {
@@ -1917,12 +1915,6 @@ describe('what a story instance tells a panel', () => {
     argTypes: { children: { name: 'children', control: { type: 'text' } } },
     parameters: { layout: 'centered' },
   };
-
-  beforeEach(() => {
-    vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
-    sender = vi.fn<PreviewFrameSender>();
-    setPreviewFrameSender(sender);
-  });
 
   it('goes by the id of its frame', () => {
     expect(setup(B).instance.id).toBe(B);

@@ -135,6 +135,14 @@ describe('createFrameFacts', () => {
     expect(facts.getAnnouncement()).toBeUndefined();
   });
 
+  it('cannot replay the previous story after a selection without an ID', () => {
+    const facts = track([...boot(), ...render()]);
+    expect(facts.canReplay()).toBe(true);
+    facts.record(event(CURRENT_STORY_WAS_SET, { viewMode: 'story' }));
+    expect(facts.canReplay()).toBe(false);
+    expect(facts.getReplay('navigate')).toBeUndefined();
+  });
+
   it('tells what the document shows once its story rendered', () => {
     const facts = track([...boot(), ...render()]);
 
@@ -344,13 +352,10 @@ describe('createFrameFacts', () => {
         event(GLOBALS_UPDATED, { userGlobals: { theme: 'dark' }, globals: { theme: 'dark' } }),
       ]);
 
-      const [announcement] = facts.getReplay('boot', { announce: true }) ?? [];
-
-      expect(announcement).toMatchObject({
+      expect(facts.getAnnouncement()).toMatchObject({
         type: SET_GLOBALS,
         args: [{ globals: { theme: 'dark' }, globalTypes: { theme: { name: 'Theme' } } }],
       });
-      expect(facts.getAnnouncement()).toEqual(announcement);
     });
 
     it('keeps the last play and the last render, and drops the renders between', () => {
@@ -446,6 +451,7 @@ describe('createFrameFacts', () => {
       Array.from({ length: FACTS_LOG_LIMIT }).forEach(() => facts.record(event(CALL, {})));
 
       expect(facts.get().overflowed).toBe(true);
+      expect(facts.canReplay()).toBe(false);
       expect(facts.getReplay('boot')).toBeUndefined();
     });
 
@@ -456,6 +462,7 @@ describe('createFrameFacts', () => {
       [phase('preparing'), ...render()].forEach(facts.record);
 
       expect(facts.get().overflowed).toBe(false);
+      expect(facts.canReplay()).toBe(true);
       expect(facts.getReplay('boot')).toBeDefined();
     });
   });

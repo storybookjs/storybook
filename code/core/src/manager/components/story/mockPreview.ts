@@ -57,7 +57,9 @@ const SCRIPT = `(() => {
 
   const finish = (storyId) => {
     pending = undefined;
-    phase(storyId, 'completing');
+    if (!isLegacy) {
+      phase(storyId, 'completing');
+    }
     phase(storyId, 'completed');
     emit('storyRendered', storyId);
     if (!isLegacy) {

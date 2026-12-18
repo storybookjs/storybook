@@ -1,5 +1,6 @@
 import { extractComponentDescription, extractJSDocInfo } from 'storybook/internal/csf-tools';
 import { type AST, parse, preprocess } from 'svelte/compiler';
+import { dedent } from 'ts-dedent';
 
 export function extractComponentComment(root: AST.Root) {
   const comments = root.fragment.nodes.filter(
@@ -8,8 +9,7 @@ export function extractComponentComment(root: AST.Root) {
   const comment = comments.find((node) => /^\s*@component\b/.test(node.data)) ?? comments[0];
   return comment
     ? extractJSDocInfo(
-        comment.data
-          .replace(/@component\b/, '')
+        dedent(comment.data.replace(/@component\b/, ''))
           .replace(/\s+(@[a-zA-Z]+\b)/g, '\n$1')
           .trim()
       )

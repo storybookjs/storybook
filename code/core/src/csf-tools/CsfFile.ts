@@ -66,6 +66,7 @@ type CsfMutationState = {
 };
 
 const mutationStates = new WeakMap<CsfFile, CsfMutationState>();
+const builtInTags = new Set<string>(Object.values(Tag));
 
 export { isCanonicalCsf2BindCall, withoutTypeCalls, isCsfFactoryCall, csfFactoryReceiver };
 
@@ -1256,6 +1257,10 @@ export class CsfFile {
         ['play', 'render', 'loaders', 'beforeEach', 'globals', 'tags'].forEach((annotation) => {
           stats[annotation as keyof IndexInputStats] =
             !!storyAnnotations[annotation] || !!this._metaAnnotations[annotation];
+        });
+        stats.userTags = [...(this._meta?.tags ?? []), ...(acc[key].tags ?? [])].some((tag) => {
+          const name = tag.startsWith('!') ? tag.slice(1) : tag;
+          return !!name.trim() && !builtInTags.has(name);
         });
         const storyExport = this.getStoryExport(key);
         stats.storyFn = !!(

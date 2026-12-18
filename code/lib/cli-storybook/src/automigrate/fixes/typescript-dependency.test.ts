@@ -29,14 +29,6 @@ const packageManagerWith = (dependencies: Record<string, string>, projectDir = '
 
 const upgrade = { beforeVersion: '10.3.0', storybookVersion: '11.0.0' };
 
-beforeEach(() => {
-  vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'true');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 const check = (framework: string, packageManager: JsPackageManager, versions = upgrade) =>
   checkFix(typescriptDependency, {
     mainConfig: { framework } as StorybookConfigRaw,
@@ -285,45 +277,6 @@ describe('when the main config sets typescript.docgenSpecifier', () => {
       await expect(checkWithSpecifier(typescriptCompilerApi, framework)).resolves.toBeNull();
     }
   );
-});
-
-describe('before TypeScript 7.1 is stable', () => {
-  beforeEach(() => {
-    vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'false');
-  });
-
-  const checkFixWith = <Result>(
-    fix: Fix<Result>,
-    framework: string,
-    dependencies: Record<string, string>
-  ) =>
-    checkFix(fix, {
-      mainConfig: { framework } as StorybookConfigRaw,
-      packageManager: packageManagerWith(dependencies),
-      ...upgrade,
-    } as CheckOptions);
-
-  it('adds typescript@^6 to a React project without TypeScript', async () => {
-    await expect(checkFixWith(typescriptDependency, '@storybook/react-vite', {})).resolves.toEqual({
-      dependency: 'typescript@^6',
-    });
-  });
-
-  it('does not offer TypeScript 7.1, which installs nothing yet', async () => {
-    await expect(
-      checkFixWith(typescriptNativeApi, '@storybook/react-vite', { typescript: '~7.0.2' })
-    ).resolves.toBeNull();
-  });
-
-  it('notifies a React project on TypeScript 7.0 with the side-by-side setup', async () => {
-    const result = await checkFixWith(typescriptCompilerApi, '@storybook/react-vite', {
-      typescript: '~7.0.2',
-    });
-
-    expect(typescriptCompilerApi.prompt(result!)).toContain(
-      '"typescript": "npm:@typescript/typescript6@^6.0.2"'
-    );
-  });
 });
 
 describe('setting up the Svelte content mapper', () => {

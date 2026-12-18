@@ -10,9 +10,13 @@ import copy from 'copy-to-clipboard';
 import { isEqual } from 'es-toolkit/predicate';
 
 import { logger } from 'storybook/internal/client-logger';
-import type { API_ShortcutsConfig } from 'storybook/internal/types';
 import type { KeyboardEventLike } from '../lib/shortcut.ts';
-import { eventToShortcut, shortcutMatchesShortcut } from '../lib/shortcut.ts';
+import {
+  eventToShortcut,
+  hardcodedShortcutActions,
+  isReservedShortcut,
+  shortcutMatchesShortcut,
+} from '../lib/shortcut.ts';
 import type { ModuleFn } from '../lib/types.tsx';
 import { focusableUIElements, isDesktopViewport } from './layout.ts';
 
@@ -187,28 +191,92 @@ export const defaultShortcuts: API_Shortcuts = Object.freeze({
 
 const addonsShortcuts: API_AddonShortcuts = {};
 
-const hardcodedActions: API_Action[] = ['goToPreviousLandmark', 'goToNextLandmark'];
-
-const isBuiltInAction = (id: string): id is API_Action => id in defaultShortcuts;
+const isBuiltInAction = (id: string): id is API_Action => Object.hasOwn(defaultShortcuts, id);
 // Addon shortcut ids are `${addon}-${actionName}`, and built-in action names have no dash.
 const isAddonShortcutId = (id: string) => id.includes('-');
 
-function toConfiguredDefaults(config: API_ShortcutsConfig = {}): API_ShortcutOverrides {
+const isKeyCollection = (value: unknown): value is API_KeyCollection =>
+  Array.isArray(value) && value.every((key) => typeof key === 'string');
+
+const modifierOrder = ['alt', 'control', 'meta', 'shift'];
+// Matching compares keys by position, in the order `eventToShortcut` produces them.
+const normalizeShortcut = (shortcut: API_KeyCollection): API_KeyCollection => {
+  const lowerCased = shortcut.map((key) =>
+    [...modifierOrder, 'escape', 'space'].includes(key.toLowerCase()) ? key.toLowerCase() : key
+  );
+  const modifiers = modifierOrder.filter((modifier) => lowerCased.includes(modifier));
+  const others = lowerCased
+    .filter((key) => !modifierOrder.includes(key))
+    .map((key) => (key.length === 1 ? key.toUpperCase() : key));
+  return [...modifiers, ...others];
+};
+
+const warnIgnored = (id: string, reason: string) =>
+  logger.warn(`addons.setConfig: ui.shortcuts.${id} is ignored, because ${reason}.`);
+
+function toConfiguredDefaults(config: Record<string, unknown> = {}): API_ShortcutOverrides {
   const configured: API_ShortcutOverrides = {};
-  for (const [id, keys] of Object.entries(config)) {
-    if (isBuiltInAction(id) ? hardcodedActions.includes(id) : !isAddonShortcutId(id)) {
-      logger.warn(
-        `addons.setConfig: the shortcut "${id}" in ui.shortcuts cannot be configured and is ignored.`
-      );
-      continue;
+  for (const [id, value] of Object.entries(config)) {
+    if (isBuiltInAction(id) ? hardcodedShortcutActions.includes(id) : !isAddonShortcutId(id)) {
+      warnIgnored(id, 'it is not a shortcut that can be configured');
+    } else if (value === false) {
+      configured[id] = [];
+    } else if (!isKeyCollection(value) || value.length === 0) {
+      warnIgnored(id, 'its value is neither false nor an array of keys');
+    } else if (isReservedShortcut(normalizeShortcut(value))) {
+      warnIgnored(id, 'Escape is reserved for closing menus and dialogs');
+    } else {
+      configured[id] = normalizeShortcut(value);
     }
-    configured[id] = keys === false ? [] : keys;
   }
   return configured;
 }
 
-// Remove in Storybook 13, together with Store.legacyShortcuts.
-// Storybook 7 and earlier persisted these defaults, and later versions kept them.
+function warnAboutConflicts(shortcuts: Record<string, API_KeyCollection>) {
+  const seen = new Map<string, string>();
+  for (const [id, shortcut] of Object.entries(shortcuts)) {
+    const key = shortcut.join('+');
+    const other = seen.get(key);
+    if (shortcut.length > 0 && other) {
+      logger.warn(`addons.setConfig: ui.shortcuts gives ${other} and ${id} the same keys.`);
+    }
+    seen.set(key, other ?? id);
+  }
+}
+
+// Every action in `defaults`, bound to its override where there is one.
+function resolveShortcuts<T extends Record<string, API_KeyCollection>>(
+  defaults: T,
+  overrides: API_ShortcutOverrides = {}
+): T {
+  const resolved: Record<string, API_KeyCollection> = { ...defaults };
+  for (const [id, shortcut] of Object.entries(overrides)) {
+    if (Object.hasOwn(defaults, id)) {
+      resolved[id] = shortcut;
+    }
+  }
+  return resolved as T;
+}
+
+// Overrides of addons that have not registered yet are kept, because their defaults are unknown.
+const toOverrides = (
+  shortcuts: Record<string, API_KeyCollection>,
+  defaults: Record<string, API_KeyCollection>,
+  previous: API_ShortcutOverrides = {}
+) => {
+  const overrides = Object.fromEntries(
+    Object.entries(previous).filter(([id]) => !Object.hasOwn(defaults, id))
+  );
+  for (const [id, shortcut] of Object.entries(shortcuts)) {
+    if (Object.hasOwn(defaults, id) && !isEqual(shortcut, defaults[id])) {
+      overrides[id] = shortcut;
+    }
+  }
+  return overrides;
+};
+
+// Remove in Storybook 13, together with Store.takeLegacyShortcuts.
+// Storybook 7 and earlier saved these defaults, and versions before 11.1 kept them.
 const pre8DefaultShortcuts: Partial<API_Shortcuts> = {
   fullScreen: ['F'],
   togglePanel: ['A'],
@@ -219,16 +287,23 @@ const pre8DefaultShortcuts: Partial<API_Shortcuts> = {
   aboutPage: [','],
 };
 
-function migrateLegacyShortcuts(legacy: Record<string, API_KeyCollection>) {
+function migrateLegacyShortcuts(legacy: unknown) {
   const shortcutOverrides: API_ShortcutOverrides = {};
   const legacyAddonShortcuts: API_ShortcutOverrides = {};
-  for (const [id, keys] of Object.entries(legacy)) {
+  const entries = legacy && typeof legacy === 'object' ? Object.entries(legacy) : [];
+  for (const [id, shortcut] of entries) {
+    if (!isKeyCollection(shortcut)) {
+      continue;
+    }
     if (isBuiltInAction(id)) {
-      if (!isEqual(keys, defaultShortcuts[id]) && !isEqual(keys, pre8DefaultShortcuts[id])) {
-        shortcutOverrides[id] = keys;
+      if (
+        !isEqual(shortcut, defaultShortcuts[id]) &&
+        !isEqual(shortcut, pre8DefaultShortcuts[id])
+      ) {
+        shortcutOverrides[id] = shortcut;
       }
     } else if (isAddonShortcutId(id)) {
-      legacyAddonShortcuts[id] = keys;
+      legacyAddonShortcuts[id] = shortcut;
     }
   }
   return { shortcutOverrides, legacyAddonShortcuts };
@@ -251,24 +326,19 @@ function shouldSkipShortcut(event: KeyboardEvent) {
 }
 
 export const init: ModuleFn = ({ store, fullAPI, provider }) => {
-  const configuredDefaults = toConfiguredDefaults(provider?.getConfig?.()?.ui?.shortcuts);
-  const builtInDefaults = { ...defaultShortcuts };
-  for (const action of keys(defaultShortcuts)) {
-    builtInDefaults[action] = configuredDefaults[action] ?? defaultShortcuts[action];
+  const config: Record<string, unknown> | undefined = provider?.getConfig?.()?.ui?.shortcuts;
+  const configuredDefaults = toConfiguredDefaults(config);
+  const builtInDefaults = resolveShortcuts({ ...defaultShortcuts }, configuredDefaults);
+  if (config) {
+    warnAboutConflicts(builtInDefaults);
   }
 
-  // Keeps the overrides of addons that have not registered yet, whose defaults are unknown.
-  const toOverrides = (shortcuts: API_Shortcuts) => {
-    const defaults = api.getDefaultShortcuts() as Record<string, API_KeyCollection>;
-    const overrides = Object.fromEntries(
-      Object.entries(store.getState().shortcutOverrides ?? {}).filter(([id]) => !(id in defaults))
+  const persistOverrides = () => {
+    const { shortcutOverrides, legacyAddonShortcuts } = store.getState();
+    return store.setState(
+      { shortcutOverrides, legacyAddonShortcuts },
+      { persistence: 'permanent' }
     );
-    for (const [id, value] of Object.entries(shortcuts)) {
-      if (id in defaults && !isEqual(value, defaults[id])) {
-        overrides[id] = value;
-      }
-    }
-    return overrides;
   };
 
   // A shortcut's focus move may have to wait for its target to mount (a region that was just
@@ -326,20 +396,19 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
       return defaults;
     },
     async setShortcuts(update) {
-      const shortcuts = typeof update === 'function' ? update(store.getState().shortcuts) : update;
-      await store.setState(
-        { shortcutOverrides: toOverrides(shortcuts) },
-        { persistence: 'permanent' }
-      );
-      return (await store.setState({ shortcuts })).shortcuts;
+      const { shortcuts: current, shortcutOverrides: previous } = store.getState();
+      const shortcuts = typeof update === 'function' ? update(current) : update;
+      const defaults = api.getDefaultShortcuts() as Record<string, API_KeyCollection>;
+      const shortcutOverrides = toOverrides({ ...shortcuts }, defaults, previous);
+      await store.setState({ shortcuts, shortcutOverrides });
+      await persistOverrides();
+      return shortcuts;
     },
     async restoreAllDefaultShortcuts() {
-      await store.setState(
-        { shortcutOverrides: {}, legacyAddonShortcuts: {} },
-        { persistence: 'permanent' }
-      );
-      return (await store.setState({ shortcuts: api.getDefaultShortcuts() as API_Shortcuts }))
-        .shortcuts;
+      const shortcuts = api.getDefaultShortcuts() as API_Shortcuts;
+      await store.setState({ shortcuts, shortcutOverrides: {}, legacyAddonShortcuts: {} });
+      await persistOverrides();
+      return shortcuts;
     },
     async setShortcut(action, value) {
       await api.setShortcuts((shortcuts) => ({ ...shortcuts, [action]: value }));
@@ -349,25 +418,24 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
       const id = `${addon}-${shortcut.actionName}`;
       addonsShortcuts[id] = shortcut;
 
-      const { legacyAddonShortcuts = {}, shortcutOverrides = {} } = store.getState();
-      if (id in legacyAddonShortcuts) {
-        const { [id]: legacyKeys, ...remaining } = legacyAddonShortcuts;
-        await store.setState(
-          {
-            legacyAddonShortcuts: remaining,
-            shortcutOverrides: isEqual(legacyKeys, shortcut.defaultShortcut)
-              ? shortcutOverrides
-              : { ...shortcutOverrides, [id]: legacyKeys },
-          },
-          { persistence: 'permanent' }
-        );
-      }
+      const stored = store.getState();
+      const { [id]: legacyShortcut, ...legacyAddonShortcuts } = stored.legacyAddonShortcuts ?? {};
+      const shortcutOverrides =
+        legacyShortcut && !isEqual(legacyShortcut, shortcut.defaultShortcut)
+          ? { ...stored.shortcutOverrides, [id]: legacyShortcut }
+          : (stored.shortcutOverrides ?? {});
+      const binding = shortcutOverrides[id] ?? api.getAddonsShortcutDefaults()[id];
+      const current: Partial<Record<string, API_KeyCollection>> = { ...stored.shortcuts };
 
-      const binding =
-        store.getState().shortcutOverrides?.[id] ?? api.getAddonsShortcutDefaults()[id];
-      const current: Partial<Record<string, API_KeyCollection>> = { ...store.getState().shortcuts };
-      if (!isEqual(current[id], binding)) {
-        await store.setState((state) => ({ shortcuts: { ...state.shortcuts, [id]: binding } }));
+      if (legacyShortcut) {
+        await store.setState({
+          shortcuts: { ...stored.shortcuts, [id]: binding },
+          shortcutOverrides,
+          legacyAddonShortcuts,
+        });
+        await persistOverrides();
+      } else if (!isEqual(current[id], binding)) {
+        await store.setState({ shortcuts: { ...stored.shortcuts, [id]: binding } });
       }
       return shortcut;
     },
@@ -634,23 +702,20 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
   };
 
   const persisted: SubState = store.getState();
-  const migrated = store.legacyShortcuts && migrateLegacyShortcuts(store.legacyShortcuts);
+  const legacyShortcuts = store.takeLegacyShortcuts();
+  const migrated =
+    legacyShortcuts === undefined ? undefined : migrateLegacyShortcuts(legacyShortcuts);
   const shortcutOverrides = { ...migrated?.shortcutOverrides, ...persisted.shortcutOverrides };
-  const legacyAddonShortcuts = {
-    ...migrated?.legacyAddonShortcuts,
-    ...persisted.legacyAddonShortcuts,
+  const state: SubState = {
+    shortcuts: resolveShortcuts(builtInDefaults, shortcutOverrides),
+    shortcutOverrides,
+    legacyAddonShortcuts: { ...migrated?.legacyAddonShortcuts, ...persisted.legacyAddonShortcuts },
   };
   if (migrated) {
-    store.setState({ shortcutOverrides, legacyAddonShortcuts }, { persistence: 'permanent' });
-  }
-
-  const state: SubState = {
-    shortcuts: { ...builtInDefaults },
-    shortcutOverrides,
-    legacyAddonShortcuts,
-  };
-  for (const action of keys(builtInDefaults)) {
-    state.shortcuts[action] = shortcutOverrides[action] ?? builtInDefaults[action];
+    store.setState(
+      { shortcutOverrides, legacyAddonShortcuts: state.legacyAddonShortcuts },
+      { persistence: 'permanent' }
+    );
   }
 
   const initModule = () => {

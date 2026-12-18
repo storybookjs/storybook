@@ -9,7 +9,7 @@ addons.setConfig({
       // Remove the binding of a built-in shortcut
       focusNav: false,
       // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
-      'my-addon-myaddon': ['alt', 'shift', 'M'],
+      'storybook/measure-addon-measure': ['alt', 'M'],
     },
   },
 });
@@ -26,7 +26,7 @@ addons.setConfig({
       // Remove the binding of a built-in shortcut
       focusNav: false,
       // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
-      'my-addon-myaddon': ['alt', 'shift', 'M'],
+      'storybook/measure-addon-measure': ['alt', 'M'],
     },
   },
 });

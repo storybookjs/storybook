@@ -50,13 +50,14 @@ describe('store', () => {
     expect(store2.local.set).toHaveBeenCalledWith(STORAGE_KEY, { foo: 'local' });
   });
 
-  it('moves the full shortcut map of Storybook 11 out of local storage for migration', () => {
+  it('moves the full shortcut map saved before 11.1 out of local storage for migration', () => {
     store2.local.get.mockReturnValueOnce({ shortcuts: { fullScreen: ['F'] }, foo: 'local' });
     store2.session.get.mockReturnValueOnce({});
 
     const store = new Store({});
     expect(store.getInitialState()).toEqual({ foo: 'local' });
-    expect(store.legacyShortcuts).toEqual({ fullScreen: ['F'] });
+    expect(store.takeLegacyShortcuts()).toEqual({ fullScreen: ['F'] });
+    expect(store.takeLegacyShortcuts()).toBeUndefined();
     expect(store2.local.set).toHaveBeenCalledWith(STORAGE_KEY, { foo: 'local' });
   });
 

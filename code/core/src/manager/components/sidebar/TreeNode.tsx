@@ -6,7 +6,7 @@ import { darken, transparentize } from 'polished';
 import { Button as AriaButton } from 'react-aria-components/Button';
 import { TreeItem, TreeItemContent } from 'react-aria-components/Tree';
 import type { API } from 'storybook/manager-api';
-import { shortcutToHumanString, useStorybookState } from 'storybook/manager-api';
+import { hasShortcut, shortcutToHumanString, useStorybookState } from 'storybook/manager-api';
 import { styled, useTheme } from 'storybook/theming/emotion';
 
 import { getStatus } from '../../utils/status.tsx';
@@ -509,7 +509,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
     }
 
     // The context-menu shortcut may be absent, e.g. when shortcuts are disabled.
-    if (renderContextMenu && shortcutKeys?.contextMenu?.length) {
+    if (renderContextMenu && hasShortcut(shortcutKeys?.contextMenu)) {
       const shortcut = shortcutToHumanString(shortcutKeys.contextMenu);
       label += `. Press ${shortcut} for more actions`;
     }

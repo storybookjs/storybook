@@ -105,8 +105,11 @@ export interface API_UI {
    * Replaces the default key bindings of shortcuts, by action name. An addon shortcut is named
    * `${addonId}-${actionName}`. `false` leaves the action without a binding. A binding that a user
    * sets on the shortcuts page still takes precedence for that user.
+   *
+   * A binding lists any of the modifiers `alt`, `control`, `meta` and `shift`, then one key, such
+   * as `P`, `/`, `ArrowUp`, `F6` or `space`: `['alt', 'shift', 'P']`.
    */
-  shortcuts: API_ShortcutsConfig;
+  shortcuts?: API_ShortcutsConfig;
 }
 
 export type API_ShortcutsConfig = Record<string, string[] | false>;

@@ -158,7 +158,7 @@ Each user can rebind Storybook's keyboard shortcuts on the **Keyboard shortcuts*
 
 <CodeSnippets path="storybook-manager-shortcuts.md" />
 
-The built-in action names are `fullScreen`, `togglePanel`, `panelPosition`, `toggleNav`, `toolbar`, `search`, `focusNav`, `focusIframe`, `focusPanel`, `prevComponent`, `nextComponent`, `prevStory`, `nextStory`, `shortcutsPage`, `aboutPage`, `collapseAll`, `expandAll`, `remount`, `openInEditor`, `openInIsolation`, `copyStoryLink`, and `contextMenu`. A shortcut that an addon registers with `api.setAddonShortcut` is named `${addonId}-${actionName}`.
+The built-in action names are the keys of `defaultShortcuts` in the [manager API source](https://github.com/storybookjs/storybook/blob/next/code/core/src/manager-api/modules/shortcuts.ts), and Storybook warns in the browser console about a name or a value it ignores. A shortcut that an addon registers with `api.setAddonShortcut` is named `${addonId}-${actionName}`: the measure addon's `storybook/measure-addon` id and `measure` action give `storybook/measure-addon-measure`. A binding lists any of the modifiers `alt`, `control`, `meta` and `shift`, then one key, such as `P`, `/`, `ArrowUp`, `F6` or `space`.
 
 To turn off every shortcut instead, set `ui.enableShortcuts` to `false`.
 

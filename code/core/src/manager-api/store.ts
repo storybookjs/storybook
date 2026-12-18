@@ -89,8 +89,16 @@ export default class Store {
     this.upstreamGetState = getState;
   }
 
-  // The full shortcut map that Storybook 11 and earlier persisted. Remove in Storybook 13.
-  legacyShortcuts?: Record<string, string[]>;
+  // Shortcut bindings saved before 11.1, as a full map under `shortcuts`. That key now holds the
+  // effective map, and merging the saved arrays into it would union them, so they never reach the
+  // state: the shortcuts module takes them for migration. Remove in Storybook 13.
+  private legacyShortcuts: unknown;
+
+  takeLegacyShortcuts(): unknown {
+    const { legacyShortcuts } = this;
+    this.legacyShortcuts = undefined;
+    return legacyShortcuts;
+  }
 
   registerPersistenceHandler(key: string, handler: PersistenceHandler) {
     this.persistenceHandlers.set(key, handler);
@@ -99,19 +107,14 @@ export default class Store {
   // The assumption is that this will be called once, to initialize the React state
   // when the module is instantiated
   getInitialState(base: State) {
-    // TODO: Remove in SB 12
-    const persisted = get(store.local);
-    const {
-      includedTagFilters: _included,
-      excludedTagFilters: _excluded,
-      shortcuts: legacyShortcuts,
-      ...local
-    } = persisted;
+    const { shortcuts: legacyShortcuts, ...persisted } = get(store.local);
     this.legacyShortcuts = legacyShortcuts;
+    // TODO: Remove in SB 12
+    const { includedTagFilters: _included, excludedTagFilters: _excluded, ...local } = persisted;
     if (
+      legacyShortcuts !== undefined ||
       'includedTagFilters' in persisted ||
-      'excludedTagFilters' in persisted ||
-      'shortcuts' in persisted
+      'excludedTagFilters' in persisted
     ) {
       set(store.local, local);
     }

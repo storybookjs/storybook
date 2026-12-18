@@ -8,6 +8,7 @@ export {
   type DocgenTypeScript,
 } from './docgen-typescript.ts';
 export {
+  type ComparedFiles,
   type RefreshHost,
   createLanguageServiceRefreshHost,
   importClosure,

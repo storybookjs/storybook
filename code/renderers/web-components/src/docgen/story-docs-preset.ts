@@ -1,11 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { findFilesUp } from 'storybook/internal/common';
-import { createWorkerGatedStoryDocsProvider, getService } from 'storybook/internal/core-server';
+import { findFilesUp, forEachInput } from 'storybook/internal/common';
+import {
+  createWorkerGatedStoryDocsProvider,
+  extractDocgenOf,
+} from 'storybook/internal/core-server';
 import { logger, once } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
-import type { PackageJson, StoryDocsProviderPreset } from 'storybook/internal/types';
+import type {
+  PackageJson,
+  StoryDocsProviderInput,
+  StoryDocsProviderPreset,
+} from 'storybook/internal/types';
 
 import type { CodeSnippetFormat, WebComponentsFrameworkOptions } from '../types.ts';
 import type { WebComponentsDocgenPayload } from './component-docgen/build-docgen.ts';
@@ -14,12 +21,13 @@ import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
 
 let warnedMissingDocgenService = false;
 
-const getDocgenPayload = async (
-  componentId: string
-): Promise<WebComponentsDocgenPayload | undefined> => {
+// The docgen of the components of the story files that a call asks for, in one call of the docgen
+// service.
+const getDocgenPayloads = async (
+  inputs: readonly StoryDocsProviderInput[]
+): Promise<Map<string, WebComponentsDocgenPayload>> => {
   try {
-    const docgenService = getService('core/docgen', { internal: true });
-    return await docgenService.queries.docgen.loaded({ id: componentId });
+    return await extractDocgenOf(inputs);
   } catch (error) {
     if (!warnedMissingDocgenService) {
       warnedMissingDocgenService = true;
@@ -29,7 +37,7 @@ const getDocgenPayload = async (
         }`
       );
     }
-    return undefined;
+    return new Map();
   }
 };
 
@@ -46,7 +54,13 @@ export const experimental_storyDocsProvider: StoryDocsProviderPreset = async (
   return createWorkerGatedStoryDocsProvider({
     label: 'Web Components',
     docgenWorker: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
-    build: (input) => buildStoryDocsPayload(input, { getDocgenPayload, codeSnippetFormat }),
+    build: async (inputs) => {
+      const docgen = await getDocgenPayloads(inputs);
+      const getDocgenPayload = async (componentId: string) => docgen.get(componentId);
+      return forEachInput((input: StoryDocsProviderInput) =>
+        buildStoryDocsPayload(input, { getDocgenPayload, codeSnippetFormat })
+      )(inputs);
+    },
     printHole: fileURLToPath(
       import.meta.resolve('@storybook/web-components/internal/register-print-hole')
     ),

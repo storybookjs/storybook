@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 
@@ -5,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { DOCGEN_TS_API } from '@storybook/component-meta-typescript/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDocgenProvider } from '../../../../renderers/svelte/src/docgen/docgen-worker.ts';
@@ -58,7 +60,14 @@ const entries = new Map(
   )
 );
 
-const provider = createDocgenProvider()(async () => undefined);
+const provider = forOneInput(
+  createDocgenProvider({
+    typeScriptSpecifier:
+      DOCGEN_TS_API === 'native'
+        ? { specifier: 'typescript-native', configDir: import.meta.dirname }
+        : undefined,
+  })(forEachInput(async () => undefined))
+);
 
 const withoutOwnSnapshots = (
   payload: DocgenPayload | undefined

@@ -2,16 +2,16 @@
 
 ```
 export interface LeoButtonProps {
-  id?: string | null;
-  class?: ClassValue | null;
-  disabled?: boolean | null;
-  type?: "button" | "submit" | "reset" | null;
   /** Button kind. */
   kind?: "filled" | "outline" = "filled";
   /** Button size. */
   size?: "small" | "large" = "small";
   /** Click callback. */
   onClick?: (e: MouseEvent) => void;
+  class?: ClassValue | null;
+  id?: string | null;
+  disabled?: boolean | null;
+  type?: "submit" | "reset" | "button" | null;
 }
 ```
 

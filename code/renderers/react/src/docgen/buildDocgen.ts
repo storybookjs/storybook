@@ -15,6 +15,8 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
 
+import type { ComparedFiles } from '@storybook/component-meta-typescript';
+
 import {
   buildComponentDocgenFromResolved,
   describeComponent,
@@ -35,6 +37,8 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
+  type StoryReaders,
+  createStoryReaders,
   resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
@@ -46,6 +50,11 @@ export interface BuildDocgenContext {
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
   batchFiles?: ReturnType<ComponentMetaManager['groupFilesByProject']>;
+  /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
+  docgenTsconfig?: string;
+  /** What the call that extracts this component with others read and compared already. */
+  readers?: StoryReaders;
+  compared?: ComparedFiles;
 }
 
 type ReactDocgenPayload = DocgenPayload & {
@@ -145,7 +154,10 @@ export function toStoryRefs(
 
 async function resolveStory(
   { entry }: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>
+  context: Pick<
+    BuildDocgenContext,
+    'typescriptOptions' | 'resolvePath' | 'docgenTsconfig' | 'readers'
+  >
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
   if (!storyFilePath) {
@@ -158,6 +170,8 @@ async function resolveStory(
       title: entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
+      docgenTsconfig: context.docgenTsconfig,
+      readers: context.readers,
     });
     return { storyFilePath, storyPath, resolved };
   } catch {
@@ -171,7 +185,7 @@ const resolveStoryPath = (
 ) => (resolvePath ? resolvePath(storyFilePath) : path.join(process.cwd(), storyFilePath));
 
 async function extractEach(
-  inputs: DocgenProviderInput[],
+  inputs: readonly DocgenProviderInput[],
   extractOne: (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>
 ): Promise<DocgenResult[]> {
   const results: DocgenResult[] = [];
@@ -185,10 +199,19 @@ async function extractEach(
   return results;
 }
 
+/**
+ * Builds the payloads of the components that a call asks for together. They read the barrels they
+ * share once, compare a file with the disk once, and join their programs together.
+ */
 export async function buildDocgenPayloads(
-  inputs: DocgenProviderInput[],
-  context: BuildDocgenContext
+  inputs: readonly DocgenProviderInput[],
+  callerContext: BuildDocgenContext
 ): Promise<DocgenResult[]> {
+  const context: BuildDocgenContext = {
+    ...callerContext,
+    readers: callerContext.readers ?? createStoryReaders(),
+    compared: callerContext.compared ?? new Map(),
+  };
   if (inputs.length === 1) {
     return extractEach(inputs, (input) => buildDocgenPayload(input, context));
   }
@@ -218,7 +241,7 @@ export async function buildDocgenPayloads(
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'resolvePath'> = {}
+  context: Pick<BuildDocgenContext, 'resolvePath' | 'docgenTsconfig' | 'readers'> = {}
 ): Promise<DocgenPayload | undefined> {
   const storyFilePath = getStoryImportPathFromEntry(input.entry);
   if (!storyFilePath) {
@@ -227,6 +250,8 @@ export async function buildBasicDocgen(
   const resolved = await resolvePrimaryComponent({
     storyPath: resolveStoryPath(storyFilePath, context),
     title: input.entry.title,
+    docgenTsconfig: context.docgenTsconfig,
+    readers: context.readers,
   }).catch(() => undefined);
   return (
     resolved && {
@@ -261,7 +286,7 @@ export async function buildDocgenPayload(
 
   const storyRefs = toStoryRefs(storyPath, resolved);
   if (storyRefs.length > 0) {
-    context.componentMetaManager.batchExtract(storyRefs, context.batchFiles);
+    context.componentMetaManager.batchExtract(storyRefs, context.batchFiles, context.compared);
   }
 
   const componentDocgen = buildComponentDocgenFromResolved({

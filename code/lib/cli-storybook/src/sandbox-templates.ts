@@ -1007,10 +1007,6 @@ const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
 const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 
-/**
- * TypeScript is pinned to the exact beta: a range such as `^7.1.0-beta` also matches the nightly
- * `7.1.0-dev.*` builds.
- */
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1018,7 +1014,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@7.1.0-beta',
+        'typescript@^7.1',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1038,11 +1034,10 @@ const typeScript7Templates = {
     name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
     modifications: {
       ...angularVite.modifications,
-      // Angular's compiler needs TypeScript 6, so `typescript` stays on 6 and TypeScript 7.1 is
-      // installed beside it, as the TypeScript docs page tells Angular projects to do.
+      // Angular's compiler needs TypeScript 6.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,

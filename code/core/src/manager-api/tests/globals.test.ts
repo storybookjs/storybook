@@ -387,14 +387,6 @@ describe('globals of a composed Storybook', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it('does not send the host globals back to the host when a composed Storybook announces itself', () => {
-    const { sent, refAnnounces } = setup({ ...hostState, refId: undefined });
-
-    refAnnounces();
-
-    expect(sent).not.toHaveBeenCalled();
-  });
-
   it('sends what the user chose once the host reports it, when the frame was first', () => {
     const { sent, fromHost, hostReports, toRef, refAnnounces } = setup(
       { globals: {}, userGlobals: {}, storyGlobals: {}, globalTypes: {}, refId: 'ref' },

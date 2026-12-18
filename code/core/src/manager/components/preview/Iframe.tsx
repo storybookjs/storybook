@@ -6,7 +6,7 @@ import { Zoom } from 'storybook/internal/components';
 import { styled } from 'storybook/theming/emotion';
 
 import { MAIN_FRAME_ID, registerPreviewFrame } from '../../../channels/postmessage/frames.ts';
-import { REGISTER_CANVAS_FRAMES, getCanvasFrameInit } from './utils/canvasFrames.ts';
+import { getCanvasFrameInit } from './utils/canvasFrames.ts';
 import {
   type CanvasSeatHandle,
   CanvasSeatContext,
@@ -43,7 +43,7 @@ export function IFrame(props: IFrameProps & IframeHTMLAttributes<HTMLIFrameEleme
   const zoomRef = React.useRef<ZoomIFrame>(null);
   const seatRef = React.useRef<CanvasSeatHandle>();
   const canvas = React.useContext(CanvasSeatContext);
-  const seatMount = REGISTER_CANVAS_FRAMES && id === MAIN_FRAME_ID ? canvas : undefined;
+  const seatMount = id === MAIN_FRAME_ID ? canvas : undefined;
   // A frame that waits for the canvas takes this one's place: this one loads nothing.
   const [takesSpare] = React.useState(() => !!seatMount && hasSpareCanvasFrame(seatMount));
   const mount = React.useRef({ seatMount, active, src });
@@ -55,7 +55,7 @@ export function IFrame(props: IFrameProps & IframeHTMLAttributes<HTMLIFrameEleme
     }
     const { seatMount: seat, ...options } = mount.current;
     if (!seat) {
-      const init = REGISTER_CANVAS_FRAMES ? getCanvasFrameInit(id) : undefined;
+      const init = getCanvasFrameInit(id);
       return init ? registerPreviewFrame(element, init) : undefined;
     }
     const handle = mountCanvasSeat(element, {

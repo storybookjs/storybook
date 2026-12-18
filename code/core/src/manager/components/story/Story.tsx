@@ -41,9 +41,6 @@ import { usePreviewFrame } from './usePreviewFrame.ts';
 
 export type { StoryMode };
 
-// Set to `false` to give every live `<Story>` its own iframe, also inside a surface.
-export const STORY_USES_FRAME_POOL: boolean = true;
-
 export interface StoryProps {
   id: StoryId;
   // A live instance takes a change without reloading.
@@ -166,7 +163,7 @@ const InlineStory: FC<InnerProps> = ({
   const scope = useInstanceScope();
   const latestApi = useLatest(api);
   const isLive = mode === 'live';
-  const { instanceId, frameRef } = usePreviewFrame(isLive ? 'live' : 'muted', undefined, refId);
+  const { instanceId, frameRef } = usePreviewFrame(isLive ? 'live' : 'muted', refId);
 
   // A live frame keeps the URL it booted with; later args and globals reach it over its channel.
   const staticArgsParam = isLive ? undefined : buildArgsParam(undefined, args ?? {});
@@ -515,7 +512,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
         !facts.isIdle() ||
         shows?.storyId !== storyId ||
         shows.viewMode !== 'story' ||
-        !facts.getReplay('boot') ||
+        !facts.canReplay() ||
         !(carriesGlobals || isSameState(userGlobals, currentApi.getUserGlobals()))
       ) {
         return;
@@ -586,7 +583,7 @@ export const Story = forwardRef<StoryHandle, StoryProps>((props, handleRef) => {
   if (refId && !api.getRefs()[refId]) {
     return <UnknownRefStory {...props} />;
   }
-  if (STORY_USES_FRAME_POOL && surface && mode === 'live') {
+  if (surface && mode === 'live') {
     return <PooledStory {...props} handleRef={handleRef} surface={surface} />;
   }
   return <InlineStory {...props} handleRef={handleRef} />;

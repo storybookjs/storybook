@@ -11,9 +11,8 @@ export interface PreviewFrame {
   frameRef: RefCallback<HTMLIFrameElement>;
 }
 
-// Pass `id` for a frame whose id was made elsewhere, such as a pooled one.
-export function usePreviewFrame(mode: PreviewFrameMode, id?: string, refId?: string): PreviewFrame {
-  const [instanceId] = useState(() => id ?? createPreviewFrameId());
+export function usePreviewFrame(mode: PreviewFrameMode, refId?: string): PreviewFrame {
+  const [instanceId] = useState(createPreviewFrameId);
   const unregisterRef = useRef<() => void>();
 
   const frameRef = useCallback(

@@ -39,12 +39,7 @@ const POOL_STORY_ID = 'example-button--primary';
 const SWITCH_STORY_IDS = [POOL_STORY_ID, 'example-button--secondary', 'example-button--large'];
 const OTHER_STORY_ID = 'example-button--small';
 const MISSING_STORY_ID = 'example-button--missing';
-const LIST_STORY_IDS = [
-  'example-button--primary',
-  'example-button--secondary',
-  'example-button--large',
-  'example-button--small',
-];
+const LIST_STORY_IDS = [...SWITCH_STORY_IDS, OTHER_STORY_ID];
 const REF_ID = 'demo';
 const PLAY_STORY_ID = 'core-component-test-basics--type';
 const STEPS_STORY_ID = 'core-component-test-basics--type-and-clear';
@@ -95,30 +90,49 @@ const Readout = styled.pre(({ theme }) => ({
   whiteSpace: 'pre-wrap',
 }));
 
-const describeArgs = (args: StoryInstanceState['args']) =>
-  JSON.stringify(args, (_key, value) => (typeof value === 'function' ? '[function]' : value), 2);
+const describeState = ({ status, phase, error, args }: StoryInstanceState) => {
+  const json = JSON.stringify(
+    args,
+    (_key, value) => (typeof value === 'function' ? '[function]' : value),
+    2
+  );
+  const errorLine = error ? `\nerror: ${error}` : '';
+  return `status: ${status}\nphase: ${phase ?? '-'}${errorLine}\nargs: ${json ?? '-'}`;
+};
 
-const LiveInstance: FC<{ name: string; initialLabel: string }> = ({ name, initialLabel }) => {
-  const [label, setLabel] = useState(initialLabel);
+const TextField: FC<{
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  testId?: string;
+}> = ({ id, label, value, onChange, testId }) => (
+  <>
+    <label htmlFor={id}>{label}</label>
+    <Form.Input
+      id={id}
+      data-testid={testId}
+      value={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    />
+  </>
+);
+
+const LiveInstance: FC<{ name: string }> = ({ name }) => {
+  const [label, setLabel] = useState(`Instance ${name}`);
   const [state, setState] = useState<StoryInstanceState>({ status: 'booting' });
-  const inputId = `preview-instances-demo-${name}`;
 
   return (
     <Column data-testid={`instance-${name}`}>
       <h2>Live instance {name}</h2>
       <Story id={STORY_ID} args={{ children: label }} height={200} onStateChange={setState} />
-      <label htmlFor={inputId}>children</label>
-      <Form.Input
-        id={inputId}
+      <TextField
+        id={`preview-instances-demo-${name}`}
+        label="children"
         value={label}
-        onChange={(event) => setLabel(event.currentTarget.value)}
+        onChange={setLabel}
       />
-      <Readout data-testid={`readout-${name}`}>
-        status: {state.status}
-        {'\n'}phase: {state.phase ?? '-'}
-        {state.error ? `\nerror: ${state.error}` : ''}
-        {'\n'}args: {describeArgs(state.args) ?? '-'}
-      </Readout>
+      <Readout data-testid={`readout-${name}`}>{describeState(state)}</Readout>
     </Column>
   );
 };
@@ -170,22 +184,18 @@ const PoolStats: FC<{ name: string }> = ({ name }) => {
   );
 };
 
-interface SlotInfo {
-  frameId?: string;
-  reused?: string;
-  state?: string;
-}
+const describeSlot = ({ frameId = '-', frameState = '-', frameReused = '-' }: DOMStringMap = {}) =>
+  `frame: ${frameId} (${frameState})\ntook a warm frame: ${frameReused}`;
 
 const PooledInstance: FC<{
   name: string;
   id: string;
   args?: Record<string, unknown>;
   refId?: string;
-  height?: number;
   children?: ReactNode;
-}> = ({ name, id, args, refId, height = 120, children }) => {
+}> = ({ name, id, args, refId, children }) => {
   const [state, setState] = useState<StoryInstanceState>({ status: 'booting' });
-  const [slot, setSlot] = useState<SlotInfo>({});
+  const [slot, setSlot] = useState(describeSlot);
   const holderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -193,17 +203,10 @@ const PooledInstance: FC<{
     if (!holder) {
       return undefined;
     }
-    const read = () => {
-      const { frameId, frameReused, frameState } =
-        holder.querySelector<HTMLElement>('[data-preview-frame-slot]')?.dataset ?? {};
-      setSlot((current) =>
-        current.frameId === frameId &&
-        current.reused === frameReused &&
-        current.state === frameState
-          ? current
-          : { frameId, reused: frameReused, state: frameState }
+    const read = () =>
+      setSlot(
+        describeSlot(holder.querySelector<HTMLElement>('[data-preview-frame-slot]')?.dataset)
       );
-    };
     const observer = new MutationObserver(read);
     observer.observe(holder, { attributes: true, subtree: true });
     read();
@@ -213,17 +216,11 @@ const PooledInstance: FC<{
   return (
     <Column data-testid={`pooled-${name}`}>
       <div ref={holderRef}>
-        <Story id={id} args={args} refId={refId} height={height} onStateChange={setState} />
+        <Story id={id} args={args} refId={refId} height={120} onStateChange={setState} />
       </div>
       {children}
       <Readout data-testid={`readout-${name}`}>
-        story: {id}
-        {'\n'}frame: {slot.frameId ?? '-'} ({slot.state ?? '-'}){'\n'}took a warm frame:{' '}
-        {slot.reused ?? '-'}
-        {'\n'}status: {state.status}
-        {'\n'}phase: {state.phase ?? '-'}
-        {state.error ? `\nerror: ${state.error}` : ''}
-        {'\n'}args: {describeArgs(state.args) ?? '-'}
+        {`story: ${id}\n${slot}\n${describeState(state)}`}
       </Readout>
     </Column>
   );
@@ -247,14 +244,14 @@ const SwitchBench: FC = () => {
           </option>
         ))}
       </Form.Select>
-      <label htmlFor="pool-switch-label">label</label>
-      <Form.Input
-        id="pool-switch-label"
-        value={label}
-        onChange={(event) => setLabel(event.currentTarget.value)}
-      />
+      <TextField id="pool-switch-label" label="label" value={label} onChange={setLabel} />
     </PooledInstance>
   );
+};
+
+const useMountToggle = (initial = false) => {
+  const [isMounted, setMounted] = useState(initial);
+  return { isMounted, onToggle: () => setMounted((value) => !value) };
 };
 
 const Toggle: FC<{ name: string; isMounted: boolean; onToggle: () => void }> = ({
@@ -268,31 +265,26 @@ const Toggle: FC<{ name: string; isMounted: boolean; onToggle: () => void }> = (
 );
 
 const SwapBench: FC = () => {
-  const [mounted, setMounted] = useState({ first: true, other: false, same: false });
+  const first = useMountToggle(true);
+  const other = useMountToggle();
+  const same = useMountToggle();
   const [label, setLabel] = useState('First holder');
-  const toggle = (name: keyof typeof mounted) =>
-    setMounted((current) => ({ ...current, [name]: !current[name] }));
 
   return (
     <>
       <Toolbar>
-        <Toggle name="first" isMounted={mounted.first} onToggle={() => toggle('first')} />
-        <Toggle name="other" isMounted={mounted.other} onToggle={() => toggle('other')} />
-        <Toggle name="same" isMounted={mounted.same} onToggle={() => toggle('same')} />
+        <Toggle name="first" {...first} />
+        <Toggle name="other" {...other} />
+        <Toggle name="same" {...same} />
       </Toolbar>
       <Columns>
-        {mounted.first && (
+        {first.isMounted && (
           <PooledInstance name="first" id={POOL_STORY_ID} args={{ label }}>
-            <label htmlFor="pool-first-label">label</label>
-            <Form.Input
-              id="pool-first-label"
-              value={label}
-              onChange={(event) => setLabel(event.currentTarget.value)}
-            />
+            <TextField id="pool-first-label" label="label" value={label} onChange={setLabel} />
           </PooledInstance>
         )}
-        {mounted.other && <PooledInstance name="other" id={OTHER_STORY_ID} />}
-        {mounted.same && <PooledInstance name="same" id={POOL_STORY_ID} />}
+        {other.isMounted && <PooledInstance name="other" id={OTHER_STORY_ID} />}
+        {same.isMounted && <PooledInstance name="same" id={POOL_STORY_ID} />}
       </Columns>
     </>
   );
@@ -301,10 +293,9 @@ const SwapBench: FC = () => {
 // Shown when this Storybook composes one under the id `demo` (STORYBOOK_DEMO_REF_URL).
 const RefBench: FC = () => {
   const { refs } = useStorybookState();
-  const [mounted, setMounted] = useState({ ref: false, 'ref-other': false });
+  const first = useMountToggle();
+  const other = useMountToggle();
   const [label, setLabel] = useState('From the host');
-  const toggle = (name: keyof typeof mounted) =>
-    setMounted((current) => ({ ...current, [name]: !current[name] }));
 
   if (!refs?.[REF_ID]) {
     return null;
@@ -319,25 +310,16 @@ const RefBench: FC = () => {
       <PreviewFrameSurface>
         <PoolStats name="ref" />
         <Toolbar>
-          <Toggle name="ref" isMounted={mounted.ref} onToggle={() => toggle('ref')} />
-          <Toggle
-            name="ref-other"
-            isMounted={mounted['ref-other']}
-            onToggle={() => toggle('ref-other')}
-          />
+          <Toggle name="ref" {...first} />
+          <Toggle name="ref-other" {...other} />
         </Toolbar>
         <Columns>
-          {mounted.ref && (
+          {first.isMounted && (
             <PooledInstance name="ref" id={POOL_STORY_ID} refId={REF_ID} args={{ label }}>
-              <label htmlFor="pool-ref-label">label</label>
-              <Form.Input
-                id="pool-ref-label"
-                value={label}
-                onChange={(event) => setLabel(event.currentTarget.value)}
-              />
+              <TextField id="pool-ref-label" label="label" value={label} onChange={setLabel} />
             </PooledInstance>
           )}
-          {mounted['ref-other'] && (
+          {other.isMounted && (
             <PooledInstance name="ref-other" id={OTHER_STORY_ID} refId={REF_ID} />
           )}
         </Columns>
@@ -420,16 +402,13 @@ const parseObject = (text: string): Record<string, unknown> | undefined => {
 
 const ProbeReadout: FC<{ name: string; state: StoryInstanceState }> = ({ name, state }) => (
   <Readout data-testid={`readout-${name}`} data-state={JSON.stringify(state)}>
-    status: {state.status}
-    {'\n'}phase: {state.phase ?? '-'}
-    {state.error ? `\nerror: ${state.error}` : ''}
-    {'\n'}args: {describeArgs(state.args) ?? '-'}
+    {describeState(state)}
     {'\n'}globals: {JSON.stringify(state.globals) ?? '-'}
   </Readout>
 );
 
 const ErrorBench: FC = () => {
-  const [isMounted, setIsMounted] = useState(false);
+  const missing = useMountToggle();
 
   return (
     <Section data-testid="error-bench">
@@ -437,20 +416,19 @@ const ErrorBench: FC = () => {
       <p>The readout of a pooled story says what went wrong.</p>
       <PreviewFrameSurface>
         <Toolbar>
-          <Toggle
-            name="missing"
-            isMounted={isMounted}
-            onToggle={() => setIsMounted((value) => !value)}
-          />
+          <Toggle name="missing" {...missing} />
         </Toolbar>
-        <Columns>{isMounted && <PooledInstance name="missing" id={MISSING_STORY_ID} />}</Columns>
+        <Columns>
+          {missing.isMounted && <PooledInstance name="missing" id={MISSING_STORY_ID} />}
+        </Columns>
       </PreviewFrameSurface>
     </Section>
   );
 };
 
 const RefProbe: FC<{ refId: string }> = ({ refId }) => {
-  const [mounted, setMounted] = useState({ inline: false, pooled: false });
+  const inline = useMountToggle();
+  const pooled = useMountToggle();
   const [storyId, setStoryId] = useState('');
   const [argsText, setArgsText] = useState('{}');
   const [globalsText, setGlobalsText] = useState('');
@@ -459,78 +437,51 @@ const RefProbe: FC<{ refId: string }> = ({ refId }) => {
   const [args, setArgs] = useState<Record<string, unknown>>({});
   const [globals, setGlobals] = useState<Globals>();
 
-  useEffect(() => {
-    const parsed = parseObject(argsText);
-    if (parsed) {
-      setArgs(parsed);
-    }
-  }, [argsText]);
-  useEffect(() => {
-    setGlobals(globalsText.trim() ? parseObject(globalsText) : undefined);
-  }, [globalsText]);
-
-  const toggle = (name: keyof typeof mounted) =>
-    setMounted((current) => ({ ...current, [name]: !current[name] }));
+  const storyProps = { id: storyId, refId, args, globals, height: 160 };
 
   return (
     <Section data-testid={`ref-probe-${refId}`}>
       <h3>{refId}</h3>
       <Toolbar>
-        <label htmlFor={`ref-probe-story-${refId}`}>story id</label>
-        <Form.Input
+        <TextField
           id={`ref-probe-story-${refId}`}
+          label="story id"
           value={storyId}
-          onChange={(event) => setStoryId(event.currentTarget.value)}
+          onChange={setStoryId}
         />
-        <label htmlFor={`ref-probe-args-${refId}`}>args</label>
-        <Form.Input
+        <TextField
           id={`ref-probe-args-${refId}`}
+          label="args"
           value={argsText}
-          onChange={(event) => setArgsText(event.currentTarget.value)}
+          onChange={(text) => {
+            setArgsText(text);
+            setArgs((current) => parseObject(text) ?? current);
+          }}
         />
-        <label htmlFor={`ref-probe-globals-${refId}`}>globals</label>
-        <Form.Input
+        <TextField
           id={`ref-probe-globals-${refId}`}
+          label="globals"
           value={globalsText}
-          onChange={(event) => setGlobalsText(event.currentTarget.value)}
+          onChange={(text) => {
+            setGlobalsText(text);
+            setGlobals(text.trim() ? parseObject(text) : undefined);
+          }}
         />
-        <Toggle
-          name={`inline-${refId}`}
-          isMounted={mounted.inline}
-          onToggle={() => toggle('inline')}
-        />
-        <Toggle
-          name={`pooled-${refId}`}
-          isMounted={mounted.pooled}
-          onToggle={() => toggle('pooled')}
-        />
+        <Toggle name={`inline-${refId}`} {...inline} />
+        <Toggle name={`pooled-${refId}`} {...pooled} />
       </Toolbar>
       <Columns>
-        {mounted.inline && storyId && (
+        {inline.isMounted && storyId && (
           <Column data-testid={`ref-inline-${refId}`}>
-            <Story
-              id={storyId}
-              refId={refId}
-              args={args}
-              globals={globals}
-              height={160}
-              onStateChange={setInlineState}
-            />
+            <Story {...storyProps} onStateChange={setInlineState} />
             <ProbeReadout name={`ref-inline-${refId}`} state={inlineState} />
           </Column>
         )}
         <PreviewFrameSurface style={{ flex: 1, minWidth: 0 }}>
           <PoolStats name={`ref-probe-${refId}`} />
-          {mounted.pooled && storyId && (
+          {pooled.isMounted && storyId && (
             <Column data-testid={`ref-pooled-${refId}`}>
-              <Story
-                id={storyId}
-                refId={refId}
-                args={args}
-                globals={globals}
-                height={160}
-                onStateChange={setPooledState}
-              />
+              <Story {...storyProps} onStateChange={setPooledState} />
               <ProbeReadout name={`ref-pooled-${refId}`} state={pooledState} />
             </Column>
           )}
@@ -605,7 +556,7 @@ const IsolatedInstance: FC<{ name: string; id: string; globals?: Globals }> = ({
 };
 
 const IsolationBench: FC = () => {
-  const [isMounted, setIsMounted] = useState(false);
+  const isolation = useMountToggle();
   const [choice, setChoice] = useState(LEAVE_GLOBALS);
   const globals =
     choice === LEAVE_GLOBALS ? undefined : choice === NO_GLOBALS ? {} : { [THEME_GLOBAL]: choice };
@@ -621,11 +572,7 @@ const IsolationBench: FC = () => {
         address alone. Press a manager shortcut while the focus is inside one of the frames.
       </p>
       <Toolbar>
-        <Toggle
-          name="isolation"
-          isMounted={isMounted}
-          onToggle={() => setIsMounted((value) => !value)}
-        />
+        <Toggle name="isolation" {...isolation} />
         <label htmlFor="isolation-theme">{THEME_GLOBAL} of the third preview</label>
         <Form.Select
           id="isolation-theme"
@@ -641,7 +588,7 @@ const IsolationBench: FC = () => {
           ))}
         </Form.Select>
       </Toolbar>
-      {isMounted && (
+      {isolation.isMounted && (
         <Columns>
           <IsolatedInstance name="play-A" id={PLAY_STORY_ID} />
           <IsolatedInstance name="play-B" id={PLAY_STORY_ID} />
@@ -689,7 +636,7 @@ const PromotedInstance: FC<{
 };
 
 const PromotionBench: FC = () => {
-  const [isMounted, setIsMounted] = useState(false);
+  const promotion = useMountToggle();
   const [label, setLabel] = useState('Promoted');
   const [theme, setTheme] = useState(NO_GLOBALS);
   const globals = theme === NO_GLOBALS ? undefined : { [THEME_GLOBAL]: theme };
@@ -702,13 +649,13 @@ const PromotionBench: FC = () => {
         that holds a pooled frame gives the canvas that frame, document and all.
       </p>
       <Toolbar>
-        <Toggle name="promotion" isMounted={isMounted} onToggle={() => setIsMounted(!isMounted)} />
-        <label htmlFor="promotion-label">label</label>
-        <Form.Input
+        <Toggle name="promotion" {...promotion} />
+        <TextField
           id="promotion-label"
-          data-testid="promotion-label"
+          testId="promotion-label"
+          label="label"
           value={label}
-          onChange={(event) => setLabel(event.currentTarget.value)}
+          onChange={setLabel}
         />
         <label htmlFor="promotion-theme">theme</label>
         <Form.Select
@@ -724,7 +671,7 @@ const PromotionBench: FC = () => {
           ))}
         </Form.Select>
       </Toolbar>
-      {isMounted && (
+      {promotion.isMounted && (
         <Columns>
           <PromotedInstance
             name="inline"
@@ -830,8 +777,8 @@ const PreviewInstancesDemo: FC = () => (
         have their own args; the static one is frozen and muted.
       </p>
       <Columns>
-        <LiveInstance name="A" initialLabel="Instance A" />
-        <LiveInstance name="B" initialLabel="Instance B" />
+        <LiveInstance name="A" />
+        <LiveInstance name="B" />
         <Column data-testid="instance-static">
           <h2>Static instance</h2>
           <Story id={STORY_ID} mode="static" args={{ children: 'Static' }} height={200} />

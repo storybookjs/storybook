@@ -1,6 +1,5 @@
 import { createContext } from 'react';
 
-import type { ChannelEvent } from 'storybook/internal/channels';
 import { RESET_STORY_ARGS, SET_GLOBALS } from 'storybook/internal/core-events';
 import type { StoryId } from 'storybook/internal/types';
 
@@ -8,28 +7,16 @@ import type { API } from 'storybook/manager-api';
 
 import {
   MAIN_FRAME_ID,
-  createPreviewFrameId,
   getPreviewFrame,
   registerPreviewFrame,
   subscribeToPreviewFrame,
   unregisterPreviewFrame,
 } from '../../../../channels/postmessage/frames.ts';
-import {
-  type FrameFactsTracker,
-  type ReplayMode,
-  isSameState,
-  trackFrameFacts,
-} from '../../story/frameFacts.ts';
-import { canMoveFrames } from '../../story/frameHost.ts';
-import { REGISTER_CANVAS_FRAMES } from './canvasFrames.ts';
+import { type FrameFactsTracker, type ReplayMode, isSameState } from '../../story/frameFacts.ts';
+import { type DetachedFrame, canMoveFrames } from '../../story/frameHost.ts';
 
-// With `true` a `<Story>` opened in the canvas gives the canvas its frame and document.
-export const CANVAS_TAKES_WARM_FRAMES: boolean = true;
+export { canMoveFrames as canCanvasTakeFrames };
 
-// With `true` an idle canvas frame is kept, alive and hidden, while a page without a canvas shows.
-export const CANVAS_KEEPS_ITS_FRAME: boolean = false;
-
-// The frame that waited longest goes first.
 export const MAX_SPARE_CANVAS_FRAMES = 2;
 
 export interface CanvasSelection {
@@ -47,19 +34,10 @@ export interface CanvasSeatMount {
 
 export const CanvasSeatContext = createContext<CanvasSeatMount | undefined>(undefined);
 
-export type SpareOrigin = 'canvas' | 'story';
-
-export interface SpareFrameOffer {
-  id: string;
-  element: HTMLIFrameElement;
-  facts: FrameFactsTracker;
-}
-
 export interface CanvasSeatOptions extends CanvasSeatMount {
   // False while a composed Storybook is on screen.
   active: boolean;
   src: string;
-  keep: boolean;
   onElement: (element: HTMLIFrameElement) => void;
 }
 
@@ -72,25 +50,19 @@ export interface CanvasSeatHandle {
 
 export interface SpareFrameInfo {
   id: string;
-  origin: SpareOrigin;
   storyId?: StoryId;
   viewMode?: string;
 }
 
-interface SpareFrame extends SpareFrameOffer {
-  origin: SpareOrigin;
+interface SpareFrame extends DetachedFrame {
   stop: () => void;
 }
 
 interface Seat {
   element: HTMLIFrameElement;
-  facts: FrameFactsTracker;
   options: CanvasSeatOptions;
-  className: string;
   // Set while the frame is the canvas but its events are not passed on yet.
-  heldAs?: string;
-  replay?: ReplayMode;
-  resets: StoryId[];
+  pending?: { id: string; facts: FrameFactsTracker; mode: ReplayMode; resets: StoryId[] };
   stop: () => void;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -99,7 +71,7 @@ interface CanvasSeatStore {
   hasSpare: (mount: CanvasSeatMount) => boolean;
   mount: (element: HTMLIFrameElement, options: CanvasSeatOptions) => CanvasSeatHandle;
   reseat: (selection: CanvasSelection) => boolean;
-  offer: (offer: SpareFrameOffer) => boolean;
+  offer: (offer: DetachedFrame) => boolean;
   list: () => SpareFrameInfo[];
   clear: () => void;
 }
@@ -111,18 +83,11 @@ const PARKING_STYLE =
 
 const PARKED_ATTRIBUTES = ['inert', 'aria-hidden', 'tabindex', 'data-frame-state', 'style', 'name'];
 
-interface MovingParent {
-  moveBefore: (node: Node, child: Node | null) => void;
-}
-
-const move = (parent: Node, element: HTMLIFrameElement, before: Node | null) =>
-  (parent as unknown as MovingParent).moveBefore(element, before);
-
 // A preview reads the name of its window to know whether it is a preview instance.
-const setWindowName = (element: HTMLIFrameElement, name: string) => {
+const clearWindowName = (element: HTMLIFrameElement) => {
   try {
     if (element.contentWindow) {
-      element.contentWindow.name = name;
+      element.contentWindow.name = '';
     }
   } catch {
     // The document is of another origin.
@@ -143,17 +108,16 @@ const canWait = (element: HTMLIFrameElement, facts: FrameFactsTracker): boolean 
   element.isConnected &&
   isOwnOrigin(element) &&
   facts.get().connected &&
-  !facts.get().overflowed &&
   facts.isCurrentDocument() &&
   facts.isIdle() &&
-  !!facts.getReplay('boot');
+  facts.canReplay();
 
 const showsSelection = (facts: FrameFactsTracker, { storyId, viewMode }: CanvasSelection) => {
   const { shows } = facts.get();
   return !!shows && shows.storyId === storyId && shows.viewMode === (viewMode ?? 'story');
 };
 
-const canReplay = (api: SeatApi) => typeof api.getChannel?.()?.receive === 'function';
+const canReceive = (api: SeatApi) => typeof api.getChannel?.()?.receive === 'function';
 
 function createStore(): CanvasSeatStore {
   let spares: SpareFrame[] = [];
@@ -248,87 +212,58 @@ function createStore(): CanvasSeatStore {
     if (hadFocus) {
       element.blur();
     }
-    move(getParking(element), element, null);
+    getParking(element).moveBefore(element, null);
   };
 
-  // The frame stops being the main preview: nothing addressed to the canvas reaches it anymore.
-  const park = (element: HTMLIFrameElement, facts: FrameFactsTracker) => {
-    if (!canWait(element, facts)) {
-      return false;
-    }
-    const id = createPreviewFrameId();
-    hide(element);
-    element.removeAttribute('data-is-storybook');
-    element.removeAttribute('data-is-loaded');
-    element.removeAttribute('class');
-    element.id = id;
-    element.name = id;
-    element.title = id;
-    setWindowName(element, id);
-    registerPreviewFrame(element, { id, kind: 'instance', mode: 'live' });
-    keepSpare({ id, element, facts, origin: 'canvas', stop: () => {} });
-    return true;
-  };
-
-  const show = (
-    spare: SpareFrame,
-    reference: HTMLIFrameElement,
-    className: string,
-    active: boolean
-  ) => {
+  const show = (spare: SpareFrame, reference: HTMLIFrameElement, active: boolean) => {
     const { element } = spare;
     const { parentNode } = reference;
     if (!parentNode) {
       return false;
     }
-    move(parentNode, element, reference);
+    parentNode.moveBefore(element, reference);
     PARKED_ATTRIBUTES.forEach((name) => element.removeAttribute(name));
     element.removeAttribute('data-preview-frame');
-    element.className = className;
+    element.className = reference.className;
     reference.removeAttribute('id');
     element.id = MAIN_FRAME_ID;
     element.title = MAIN_FRAME_ID;
     element.setAttribute('data-is-storybook', active ? 'true' : 'false');
     element.setAttribute('data-is-loaded', 'true');
-    setWindowName(element, '');
+    clearWindowName(element);
     return true;
   };
 
   const feed = (current: Seat) => {
     current.stop();
-    current.heldAs = undefined;
+    current.pending = undefined;
     registerPreviewFrame(current.element, { id: MAIN_FRAME_ID, kind: 'main', mode: 'live' });
     current.stop = subscribeToPreviewFrame(MAIN_FRAME_ID, (event) => {
       announced ||= event.type === SET_GLOBALS;
-      current.facts.record(event);
     });
   };
 
   // The spare's events are kept, not passed on, until `release`.
-  const hold = (current: Seat, spare: SpareFrame) => {
+  const hold = (current: Seat, spare: SpareFrame, mode: ReplayMode) => {
     spares = spares.filter((other) => other !== spare);
     spare.stop();
     watchFocus();
     current.element = spare.element;
-    current.facts = spare.facts;
-    current.heldAs = spare.id;
-    current.stop = subscribeToPreviewFrame(spare.id, spare.facts.record);
-    // Args another holder left with other stories of the document are not the canvas's.
-    current.resets = spare.origin === 'story' ? spare.facts.getEditedStories() : [];
+    const { id, facts } = spare;
+    current.pending = { id, facts, mode, resets: facts.getEditedStories() };
+    current.stop = subscribeToPreviewFrame(id, facts.record);
     current.options.onElement(spare.element);
   };
 
   const release = (current: Seat) => {
     current.timer = undefined;
-    if (seat !== current || !current.heldAs) {
+    if (seat !== current || !current.pending) {
       return;
     }
-    const { facts, replay, resets } = current;
+    const { facts, mode, resets } = current.pending;
     const { api } = current.options;
     const announcement = announced ? undefined : facts.getAnnouncement();
-    const replayed = replay ? facts.getReplay(replay) : [];
-    current.replay = undefined;
-    current.resets = [];
+    const replayed = facts.getReplay(mode);
     feed(current);
     if (!replayed) {
       // The document cannot be described anymore: a new one describes itself.
@@ -337,8 +272,10 @@ function createStore(): CanvasSeatStore {
     }
     announced ||= !!announcement;
     const channel = api.getChannel();
-    const events: ChannelEvent[] = [...(announcement ? [announcement] : []), ...replayed];
-    events.forEach((event) => channel?.receive?.(event));
+    if (announcement) {
+      channel?.receive?.(announcement);
+    }
+    replayed.forEach((event) => channel?.receive?.(event));
     resets.forEach((storyId) =>
       api.emit(RESET_STORY_ARGS, { storyId, options: { target: MAIN_FRAME_ID } })
     );
@@ -352,14 +289,14 @@ function createStore(): CanvasSeatStore {
   const getUsable = () => spares.filter((spare) => canWait(spare.element, spare.facts)).reverse();
 
   const pickForMount = ({ api, selection }: CanvasSeatMount): SpareFrame | undefined =>
-    selection.storyId && !selection.refId && canReplay(api)
+    selection.storyId && !selection.refId && canReceive(api)
       ? getUsable().find((spare) => showsSelection(spare.facts, selection))
       : undefined;
 
   // A warm frame can take over without a word only if it holds what the manager holds.
   const isBindable = (spare: SpareFrame, selection: CanvasSelection, api: SeatApi) => {
     const { facts } = spare;
-    if (!showsSelection(facts, selection) || !facts.isIdle() || !facts.getReplay('navigate')) {
+    if (!showsSelection(facts, selection)) {
       return false;
     }
     const { userGlobals, args } = facts.get();
@@ -375,20 +312,16 @@ function createStore(): CanvasSeatStore {
     mount: (element, options) => {
       const current: Seat = {
         element,
-        facts: trackFrameFacts(element),
         options,
-        className: element.className,
-        resets: [],
         stop: () => {},
       };
       const spare = pickForMount(options);
       // A frame that waited for this canvas is taken now, or not at all.
       spares.filter((other) => other !== spare).forEach(evict);
 
-      if (spare && show(spare, element, current.className, options.active)) {
+      if (spare && show(spare, element, options.active)) {
         element.remove();
-        hold(current, spare);
-        current.replay = 'boot';
+        hold(current, spare, 'boot');
       } else {
         if (spare) {
           evict(spare);
@@ -403,7 +336,6 @@ function createStore(): CanvasSeatStore {
         typeof MutationObserver === 'undefined'
           ? undefined
           : new MutationObserver(() => {
-              current.className = element.className;
               if (current.element !== element) {
                 current.element.className = element.className;
               }
@@ -413,7 +345,7 @@ function createStore(): CanvasSeatStore {
 
       return {
         afterMount: () => {
-          if (seat === current && current.heldAs) {
+          if (seat === current && current.pending) {
             releaseSoon(current);
           }
         },
@@ -424,16 +356,13 @@ function createStore(): CanvasSeatStore {
           if (seat === current) {
             seat = undefined;
           }
-          const { element: frame, facts } = current;
+          const { element: frame } = current;
           // React removes the iframe it made, so that one is back where React left it.
           if (frame !== element && !element.isConnected && frame.parentNode) {
             element.removeAttribute('src');
             frame.parentNode.insertBefore(element, frame);
           }
-          if (options.keep && park(frame, facts)) {
-            return;
-          }
-          const id = current.heldAs ?? MAIN_FRAME_ID;
+          const id = current.pending?.id ?? MAIN_FRAME_ID;
           if (getPreviewFrame(id)?.element === frame) {
             unregisterPreviewFrame(id);
           }
@@ -449,30 +378,26 @@ function createStore(): CanvasSeatStore {
         return false;
       }
       const canSwap =
-        !current.heldAs &&
+        !current.pending &&
         !selection.refId &&
-        canReplay(current.options.api) &&
+        canReceive(current.options.api) &&
         current.element.getAttribute('data-is-storybook') === 'true';
       const spare = canSwap
         ? getUsable().find((candidate) => isBindable(candidate, selection, current.options.api))
         : undefined;
       // A frame a story gave is for the selection that follows, and for no later one.
-      spares.filter((other) => other.origin === 'story' && other !== spare).forEach(evict);
+      spares.filter((other) => other !== spare).forEach(evict);
       const previous = current.element;
-      const previousFacts = current.facts;
       const hadFocus = previous.ownerDocument.activeElement === previous;
-      if (!spare || !show(spare, previous, current.className, true)) {
+      if (!spare || !show(spare, previous, true)) {
         return false;
       }
       current.stop();
-      hold(current, spare);
-      current.replay = 'navigate';
-      if (!current.options.keep || !park(previous, previousFacts)) {
-        if (getPreviewFrame(MAIN_FRAME_ID)?.element === previous) {
-          unregisterPreviewFrame(MAIN_FRAME_ID);
-        }
-        previous.remove();
+      hold(current, spare, 'navigate');
+      if (getPreviewFrame(MAIN_FRAME_ID)?.element === previous) {
+        unregisterPreviewFrame(MAIN_FRAME_ID);
       }
+      previous.remove();
       if (hadFocus) {
         spare.element.focus();
       }
@@ -490,14 +415,11 @@ function createStore(): CanvasSeatStore {
         return false;
       }
       hide(element);
-      const spare: SpareFrame = { id, element, facts, origin: 'story', stop: () => {} };
+      const spare: SpareFrame = { id, element, facts, stop: () => {} };
       keepSpare(spare);
       return spares.includes(spare);
     },
-    list: () =>
-      spares.map(
-        ({ id, origin, facts }) => ({ id, origin, ...facts.get().shows }) as SpareFrameInfo
-      ),
+    list: () => spares.map(({ id, facts }) => ({ id, ...facts.get().shows })),
     clear: () => {
       Array.from(spares).forEach(evict);
       watchFocus();
@@ -524,23 +446,19 @@ export function hasSpareCanvasFrame(mount: CanvasSeatMount): boolean {
 // Makes `element` the canvas, or puts a frame that waited for the canvas in its place.
 export function mountCanvasSeat(
   element: HTMLIFrameElement,
-  options: Omit<CanvasSeatOptions, 'keep'> & { keep?: boolean }
+  options: CanvasSeatOptions
 ): CanvasSeatHandle {
-  return getStore().mount(element, { keep: CANVAS_KEEPS_ITS_FRAME, ...options });
+  return getStore().mount(element, options);
 }
 
 // True when a waiting frame that shows `selection` became the canvas: nothing has to be sent.
 export function reseatCanvas(selection: CanvasSelection): boolean {
-  return CANVAS_TAKES_WARM_FRAMES && getStore().reseat(selection);
-}
-
-export function canCanvasTakeFrames(): boolean {
-  return REGISTER_CANVAS_FRAMES && CANVAS_TAKES_WARM_FRAMES && canMoveFrames();
+  return getStore().reseat(selection);
 }
 
 // Returns whether the canvas keeps the frame.
-export function offerFrameToCanvas(offer: SpareFrameOffer): boolean {
-  return canCanvasTakeFrames() && getStore().offer(offer);
+export function offerFrameToCanvas(offer: DetachedFrame): boolean {
+  return getStore().offer(offer);
 }
 
 export function listSpareCanvasFrames(): SpareFrameInfo[] {

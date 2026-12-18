@@ -764,7 +764,7 @@ export const LivesInItsSlot = meta.story({
     const canvas = within(canvasElement);
     const frame = await getShownFrame(canvasElement, 'clipped', STORY_A);
     const slot = getSlot(canvasElement, 'clipped');
-    mark(frame);
+    const originalDocument = frame.contentDocument;
 
     await step('it fills the element of its story', async () => {
       await expect(frame.parentElement).toBe(slot);
@@ -782,7 +782,7 @@ export const LivesInItsSlot = meta.story({
       await expect(hitTest(canvas.getByTestId('badge'), 5, 5)).toBe(canvas.getByTestId('badge'));
     });
 
-    await step('a spare frame waits at the end of the document, with its document', async () => {
+    await step('a spare frame waits at the end of the document', async () => {
       await userEvent.click(canvas.getByRole('button', { name: 'Unmount' }));
 
       await waitFor(() => expect(frame).toHaveAttribute('data-frame-state', 'parked'));
@@ -790,7 +790,13 @@ export const LivesInItsSlot = meta.story({
         ?.dataset.previewFrameSurface;
       await expect(frame.parentElement).toHaveAttribute('data-preview-frame-parking', surfaceId);
       await expect(frame.parentElement?.parentElement).toBe(document.body);
-      await expect(getMark(frame)).toBe(frame.id);
+      // This story forces slot placement even when moving a frame reloads it.
+      if ('moveBefore' in Element.prototype) {
+        await expect(frame.contentDocument).toBe(originalDocument);
+      } else {
+        await expect(frame.contentDocument).not.toBeNull();
+        await expect(frame.contentDocument).not.toBe(originalDocument);
+      }
       await expect(frame.getBoundingClientRect().height).toBe(200);
       await expect(document.elementsFromPoint(1, 1)).not.toContain(frame);
     });
@@ -1169,11 +1175,16 @@ export const GivesItsFrameForAKnownStoryOnly = meta.story({
       await expect(selectStory).not.toHaveBeenCalled();
     });
 
-    await step('and gives it when the manager does', async () => {
+    await step('opens a known story in the canvas', async () => {
       knownStories.current = true;
       await userEvent.click(open());
 
-      await expect(listSpareCanvasFrames()).toMatchObject([{ id: frame.id, origin: 'story' }]);
+      if ('moveBefore' in Element.prototype) {
+        await expect(listSpareCanvasFrames()).toMatchObject([{ id: frame.id, storyId: STORY_A }]);
+      } else {
+        await expect(listSpareCanvasFrames()).toEqual([]);
+        await expect(await getShownFrame(canvasElement, 'given', STORY_A)).toBe(frame);
+      }
       await expect(selectStory).toHaveBeenCalledWith(STORY_A, undefined, { ref: undefined });
     });
   },

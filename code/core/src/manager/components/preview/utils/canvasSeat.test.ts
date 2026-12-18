@@ -22,12 +22,14 @@ import {
   listPreviewFrames,
   registerPreviewFrame,
   subscribeToPreviewFrame,
+  unregisterPreviewFrame,
 } from '../../../../channels/postmessage/frames.ts';
 import { createFrameFacts, trackFrameFacts } from '../../story/frameFacts.ts';
 import {
-  CANVAS_KEEPS_ITS_FRAME,
   type CanvasSeatMount,
   MAX_SPARE_CANVAS_FRAMES,
+  canCanvasTakeFrames,
+  clearSpareCanvasFrames,
   hasSpareCanvasFrame,
   listSpareCanvasFrames,
   mountCanvasSeat,
@@ -88,7 +90,7 @@ describe('canvas seat', () => {
   const replaceDocument = (element: HTMLIFrameElement) => documents.set(element, {});
 
   // What `IFrame` does: renders an iframe, without a URL when a frame waits for the canvas.
-  const mountCanvas = (storyId: string | undefined = STORY, refId?: string, keep = true) => {
+  const mountCanvas = (storyId: string | undefined = STORY, refId?: string) => {
     const mount = getMount(storyId, refId);
     const element = document.createElement('iframe');
     element.id = MAIN_FRAME_ID;
@@ -106,7 +108,6 @@ describe('canvas seat', () => {
       active: !refId,
       src: SRC,
       onElement,
-      keep,
     });
     handle.afterMount();
     vi.runAllTimers();
@@ -115,11 +116,12 @@ describe('canvas seat', () => {
 
   const getCanvas = () => document.getElementById(MAIN_FRAME_ID) as HTMLIFrameElement;
 
-  const offerStoryFrame = (storyId: string, events = bootEvents(storyId)) => {
+  const prepareStoryFrame = (storyId: string, events = bootEvents(storyId)) => {
     const id = createPreviewFrameId();
     const element = document.createElement('iframe');
     element.id = id;
     element.name = id;
+    element.setAttribute('data-preview-frame', '');
     element.setAttribute('src', `iframe.html?id=${storyId}`);
     document.body.appendChild(element);
     holdDocument(element);
@@ -128,19 +130,18 @@ describe('canvas seat', () => {
     const stop = subscribeToPreviewFrame(id, facts.record);
     says(id, events);
     stop();
-    return { id, element, facts, kept: offerFrameToCanvas({ id, element, facts }) };
+    return { id, element, facts };
+  };
+
+  const offerStoryFrame = (storyId: string, events?: ChannelEvent[]) => {
+    const frame = prepareStoryFrame(storyId, events);
+    return { ...frame, kept: offerFrameToCanvas(frame) };
   };
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
     vi.stubGlobal(Symbol.for('storybook.manager.canvas-seat'), undefined);
-    Object.defineProperty(Element.prototype, 'moveBefore', {
-      configurable: true,
-      value(this: Element, node: Node, child: Node | null) {
-        this.insertBefore(node, child);
-      },
-    });
     wrapper = document.body.appendChild(document.createElement('div'));
     received = [];
     api = {
@@ -151,11 +152,36 @@ describe('canvas seat', () => {
     };
   });
 
+  beforeEach(() => {
+    if (canCanvasTakeFrames()) {
+      return;
+    }
+    const prototype = Element.prototype;
+    Object.defineProperty(prototype, 'moveBefore', {
+      configurable: true,
+      value: prototype.insertBefore,
+    });
+    return () => {
+      Reflect.deleteProperty(prototype, 'moveBefore');
+    };
+  });
+
   afterEach(() => {
-    Reflect.deleteProperty(Element.prototype, 'moveBefore');
+    vi.restoreAllMocks();
+    clearSpareCanvasFrames();
     document.body.replaceChildren();
     vi.useRealTimers();
-    vi.unstubAllGlobals();
+  });
+
+  it('leaves the offered frame in place without moveBefore', () => {
+    vi.stubGlobal('Element', class {});
+    const { element, kept } = offerStoryFrame(STORY);
+
+    expect(canCanvasTakeFrames()).toBe(false);
+    expect(kept).toBe(false);
+    expect(listSpareCanvasFrames()).toEqual([]);
+    expect(element.hasAttribute('inert')).toBe(false);
+    expect(element.parentElement).toBe(document.body);
   });
 
   it('registers the iframe React made as the main preview when no frame waits', () => {
@@ -199,39 +225,9 @@ describe('canvas seat', () => {
     expect(element.parentNode).toBe(wrapper);
   });
 
-  describe('a canvas that unmounts', () => {
-    const leave = () => {
-      const canvas = mountCanvas();
-      says(MAIN_FRAME_ID, bootEvents(STORY, { label: 'Edited' }));
-      canvas.handle.unmount();
-      return canvas;
-    };
-
-    it('keeps its frame aside, where nothing addressed to the canvas reaches it', () => {
-      const { element } = leave();
-
-      const [spare] = listSpareCanvasFrames();
-      expect(spare).toEqual({
-        id: element.id,
-        origin: 'canvas',
-        storyId: STORY,
-        viewMode: 'story',
-      });
-      expect(element.id).toMatch(/^storybook-instance-/);
-      expect(element.hasAttribute('data-is-storybook')).toBe(false);
-      expect(element.hasAttribute('data-is-loaded')).toBe(false);
-      expect(element.hasAttribute('inert')).toBe(true);
-      expect(element.getAttribute('aria-hidden')).toBe('true');
-      expect(element.style.visibility).toBe('hidden');
-      expect(element.contentWindow?.name).toBe(element.id);
-      expect(element.parentElement?.hasAttribute('data-canvas-frame-parking')).toBe(true);
-      expect(getPreviewFrame(MAIN_FRAME_ID)).toBeUndefined();
-      expect(getPreviewFrame(element.id)).toMatchObject({ kind: 'instance', mode: 'live' });
-      expect(getMainFrames()).toHaveLength(0);
-    });
-
-    it('gives the frame back to the next canvas and tells the manager what it shows', () => {
-      const { element: kept } = leave();
+  describe('a waiting story frame', () => {
+    it('gives the frame to the next canvas and tells the manager what it shows', () => {
+      const { element: kept } = offerStoryFrame(STORY, bootEvents(STORY, { label: 'Edited' }));
 
       const { element: made, onElement } = mountCanvas();
 
@@ -252,6 +248,7 @@ describe('canvas seat', () => {
       expect(listPreviewFrames()).toHaveLength(1);
       expect(listSpareCanvasFrames()).toEqual([]);
       expect(received.map(({ type }) => type)).toEqual([
+        SET_GLOBALS,
         CURRENT_STORY_WAS_SET,
         STORY_PREPARED,
         STORY_ARGS_UPDATED,
@@ -261,12 +258,12 @@ describe('canvas seat', () => {
         STORY_RENDERED,
         STORY_RENDER_PHASE_CHANGED,
       ]);
-      expect(received[2].args).toEqual([{ storyId: STORY, args: { label: 'Edited' } }]);
+      expect(received[3].args).toEqual([{ storyId: STORY, args: { label: 'Edited' } }]);
       expect(api.emit).not.toHaveBeenCalled();
     });
 
     it('holds back what the frame says until the manager heard what it shows', () => {
-      const { element: kept } = leave();
+      const { element: kept } = offerStoryFrame(STORY);
       const heldAs = kept.id;
       const mount = getMount();
       const made = wrapper.appendChild(document.createElement('iframe'));
@@ -287,13 +284,17 @@ describe('canvas seat', () => {
       handle.afterMount();
       vi.runAllTimers();
 
-      expect(received[2].args).toEqual([{ storyId: STORY, args: { label: 'Late' } }]);
+      expect(received[3].args).toEqual([{ storyId: STORY, args: { label: 'Late' } }]);
     });
 
-    it('boots a new document for a canvas that shows another story, and drops the kept frame', () => {
-      const { element: kept } = leave();
+    it.each([
+      ['another story', OTHER, undefined],
+      ['a composed Storybook', STORY, 'docs'],
+      ['no selection', '', undefined],
+    ])('boots a new document for %s and drops the waiting frame', (_, storyId, refId) => {
+      const { element: kept } = offerStoryFrame(STORY);
 
-      const { element: made } = mountCanvas(OTHER);
+      const { element: made } = mountCanvas(storyId, refId);
 
       expect(getCanvas()).toBe(made);
       expect(made.getAttribute('src')).toBe(SRC);
@@ -304,45 +305,23 @@ describe('canvas seat', () => {
       expect(api.emit).not.toHaveBeenCalled();
     });
 
-    it('boots a new document for a canvas that shows a composed Storybook', () => {
-      const { element: kept } = leave();
-
-      const { element: made } = mountCanvas(STORY, 'docs');
-
-      expect(getCanvas()).toBe(made);
-      expect(made.getAttribute('src')).toBe(SRC);
-      expect(kept.isConnected).toBe(false);
-      expect(listSpareCanvasFrames()).toEqual([]);
-      expect(received).toEqual([]);
-      expect(api.emit).not.toHaveBeenCalled();
-    });
-
-    it('drops the kept frame for a canvas without a selection', () => {
-      leave();
-
-      const { element: made } = mountCanvas('');
-
-      expect(getCanvas()).toBe(made);
-      expect(made.getAttribute('src')).toBe(SRC);
-      expect(listSpareCanvasFrames()).toEqual([]);
-    });
-
     it('puts the iframe React made back before React removes it', () => {
-      leave();
+      offerStoryFrame(STORY);
       const { element: made, handle } = mountCanvas();
       const kept = getCanvas();
 
       handle.unmount();
 
       expect(made.parentNode).toBe(wrapper);
-      expect(kept.parentElement?.hasAttribute('data-canvas-frame-parking')).toBe(true);
+      expect(kept.isConnected).toBe(false);
       expect(getMainFrames()).toHaveLength(0);
     });
 
     it('drops a frame that announces a new document while it waits', () => {
-      const { element } = leave();
+      const { element } = offerStoryFrame(STORY);
 
-      says(element.id, bootEvents(STORY));
+      replaceDocument(element);
+      says(element.id, [bootEvents(STORY)[0]]);
 
       expect(listSpareCanvasFrames()).toEqual([]);
       expect(element.isConnected).toBe(false);
@@ -350,7 +329,7 @@ describe('canvas seat', () => {
     });
 
     it('drops a frame that starts to render again while it waits', () => {
-      const { element } = leave();
+      const { element } = offerStoryFrame(STORY);
 
       says(element.id, [
         event(STORY_RENDER_PHASE_CHANGED, { storyId: STORY, newPhase: 'loading' }),
@@ -362,7 +341,7 @@ describe('canvas seat', () => {
     });
 
     it('drops the kept frame when the channel cannot repeat events', () => {
-      const { element: kept } = leave();
+      const { element: kept } = offerStoryFrame(STORY);
       api.getChannel = () => ({}) as ReturnType<typeof api.getChannel>;
 
       const { element: made } = mountCanvas();
@@ -373,7 +352,11 @@ describe('canvas seat', () => {
     });
 
     it.each([
-      ['was told its story and never prepared it', bootEvents(STORY).slice(0, 3)],
+      [
+        'has no prepared story to replay',
+        bootEvents(STORY).filter(({ type }) => type !== STORY_PREPARED),
+      ],
+      ['is preparing the story', bootEvents(STORY).slice(0, 3)],
       ['still renders its story', bootEvents(STORY).slice(0, -1)],
       [
         'plays its story',
@@ -383,51 +366,31 @@ describe('canvas seat', () => {
         ],
       ],
     ])('does not keep a frame that %s', (_, events) => {
-      const { element, handle } = mountCanvas();
-      says(MAIN_FRAME_ID, events);
-
-      handle.unmount();
-
-      expect(listSpareCanvasFrames()).toEqual([]);
-      expect(listPreviewFrames()).toEqual([]);
-      expect(element.parentNode).toBe(wrapper);
-      expect(element.id).toBe(MAIN_FRAME_ID);
+      expect(offerStoryFrame(STORY, events).kept).toBe(false);
     });
 
-    it('keeps what a frame shows when its preview announces itself again in the same document', () => {
-      const { element, handle } = mountCanvas();
-      says(MAIN_FRAME_ID, [
-        ...bootEvents(STORY),
-        bootEvents(STORY)[0],
-        ...bootEvents(STORY).slice(2),
-      ]);
-      handle.unmount();
-
+    it('accepts a frame after the preview announced itself again in the same document', () => {
+      const events = bootEvents(STORY);
+      const { element } = offerStoryFrame(STORY, [...events, events[0], ...events.slice(2)]);
       mountCanvas();
-
       expect(getCanvas()).toBe(element);
-      expect(received.map(({ type }) => type).slice(0, 2)).toEqual([
+      expect(received.map(({ type }) => type).slice(0, 3)).toEqual([
+        SET_GLOBALS,
         CURRENT_STORY_WAS_SET,
         STORY_PREPARED,
       ]);
       expect(api.emit).not.toHaveBeenCalled();
     });
 
-    it('does not keep a frame whose document was replaced by another page', () => {
-      const { element, handle } = mountCanvas();
-      says(MAIN_FRAME_ID, bootEvents(STORY));
-      replaceDocument(element);
+    it('refuses a frame whose document changed before the offer', () => {
+      const frame = prepareStoryFrame(STORY);
+      replaceDocument(frame.element);
 
-      handle.unmount();
-
-      expect(listSpareCanvasFrames()).toEqual([]);
-      expect(listPreviewFrames()).toEqual([]);
+      expect(offerFrameToCanvas(frame)).toBe(false);
     });
 
-    it('drops a kept frame whose document was replaced by another page while it waited', () => {
-      const { element: kept, handle } = mountCanvas();
-      says(MAIN_FRAME_ID, bootEvents(STORY));
-      handle.unmount();
+    it('drops a frame whose document was replaced while it waited', () => {
+      const { element: kept } = offerStoryFrame(STORY);
       replaceDocument(kept);
 
       const { element: made } = mountCanvas();
@@ -440,7 +403,7 @@ describe('canvas seat', () => {
 
     it('removes a waiting frame that takes the focus of the page, and hands the focus back', () => {
       const field = document.body.appendChild(document.createElement('input'));
-      const { element } = leave();
+      const { element } = offerStoryFrame(STORY);
       field.focus();
       field.blur();
       const focus = vi.spyOn(field, 'focus');
@@ -456,7 +419,7 @@ describe('canvas seat', () => {
     });
 
     it('leaves a waiting frame alone when the page loses the focus to something else', () => {
-      const { element } = leave();
+      const { element } = offerStoryFrame(STORY);
 
       window.dispatchEvent(new Event('blur'));
       vi.runAllTimers();
@@ -466,7 +429,7 @@ describe('canvas seat', () => {
     });
 
     it('gives the frame in its place the class React sets on the iframe it made', async () => {
-      const { element: kept } = leave();
+      const { element: kept } = offerStoryFrame(STORY);
       const { element: made } = mountCanvas();
       expect(getCanvas()).toBe(kept);
 
@@ -477,25 +440,21 @@ describe('canvas seat', () => {
     });
   });
 
-  it('removes the frame of a canvas that unmounts, as long as keeping it is not asked for', () => {
-    const element = wrapper.appendChild(document.createElement('iframe'));
-    element.id = MAIN_FRAME_ID;
-    element.setAttribute('data-is-storybook', 'true');
-    const handle = mountCanvasSeat(element, {
-      ...getMount(),
-      active: true,
-      src: SRC,
-      onElement: vi.fn(),
-    });
-    says(MAIN_FRAME_ID, bootEvents(STORY));
-
+  it('loads a fresh document without replaying prior edits when the same story reopens', () => {
+    const { element, handle } = mountCanvas();
+    says(MAIN_FRAME_ID, bootEvents(STORY, { label: 'Edited' }));
     handle.unmount();
 
-    expect(CANVAS_KEEPS_ITS_FRAME).toBe(false);
     expect(listSpareCanvasFrames()).toEqual([]);
     expect(listPreviewFrames()).toEqual([]);
     expect(element.parentNode).toBe(wrapper);
     expect(element.id).toBe(MAIN_FRAME_ID);
+
+    element.remove();
+    const next = mountCanvas();
+    expect(getCanvas()).toBe(next.element);
+    expect(next.element.getAttribute('src')).toBe(SRC);
+    expect(received).toEqual([]);
   });
 
   describe('a frame a story gives', () => {
@@ -503,6 +462,11 @@ describe('canvas seat', () => {
       const { element, kept } = offerStoryFrame(STORY);
       expect(kept).toBe(true);
       expect(element.hasAttribute('inert')).toBe(true);
+      expect(element.getAttribute('aria-hidden')).toBe('true');
+      expect(element.style.visibility).toBe('hidden');
+      expect(element.parentElement?.hasAttribute('data-canvas-frame-parking')).toBe(true);
+      expect(getPreviewFrame(element.id)).toMatchObject({ kind: 'instance', mode: 'live' });
+      expect(getMainFrames()).toHaveLength(0);
 
       mountCanvas();
 
@@ -520,6 +484,7 @@ describe('canvas seat', () => {
       const first = mountCanvas(OTHER);
       says(MAIN_FRAME_ID, bootEvents(OTHER));
       first.handle.unmount();
+      first.element.remove();
       const { element } = offerStoryFrame(STORY);
 
       mountCanvas();
@@ -577,15 +542,18 @@ describe('canvas seat', () => {
       expect(offerFrameToCanvas({ id, element: other, facts })).toBe(false);
     });
 
-    it('is refused while its story renders', () => {
-      expect(offerStoryFrame(STORY, bootEvents(STORY).slice(0, -1)).kept).toBe(false);
+    it('requires a registered iframe', () => {
+      const frame = prepareStoryFrame(STORY);
+      unregisterPreviewFrame(frame.id);
+
+      expect(offerFrameToCanvas(frame)).toBe(false);
     });
 
-    it('is refused when it is not in the document', () => {
-      const id = createPreviewFrameId();
-      const element = document.createElement('iframe');
+    it('requires an attached iframe', () => {
+      const frame = prepareStoryFrame(STORY);
+      frame.element.remove();
 
-      expect(offerFrameToCanvas({ id, element, facts: createFrameFacts() })).toBe(false);
+      expect(offerFrameToCanvas(frame)).toBe(false);
     });
 
     it('pushes out the frame that waited longest', () => {
@@ -611,16 +579,15 @@ describe('canvas seat', () => {
     it('swaps in a waiting frame that shows the story with the manager state', () => {
       const { element: previous, onElement } = show();
       const { element } = offerStoryFrame(STORY);
+      previous.focus();
 
       expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(true);
 
       expect(getCanvas()).toBe(element);
+      expect(document.activeElement).toBe(element);
       expect(getMainFrames()).toHaveLength(1);
       expect(element.parentNode).toBe(wrapper);
-      expect(previous.id).toMatch(/^storybook-instance-/);
-      expect(listSpareCanvasFrames()).toEqual([
-        { id: previous.id, origin: 'canvas', storyId: OTHER, viewMode: 'story' },
-      ]);
+      expect(previous.isConnected).toBe(false);
       expect(onElement).toHaveBeenCalledWith(element);
       expect(received).toEqual([]);
 
@@ -645,6 +612,34 @@ describe('canvas seat', () => {
 
       expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(false);
       expect(getCanvas()).toBe(previous);
+    });
+
+    it('reloads instead of replaying a document replaced during the handoff', () => {
+      show();
+      const { id, element } = offerStoryFrame(STORY);
+      expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(true);
+      const reload = vi
+        .spyOn(element.contentWindow!.location, 'reload')
+        .mockImplementation(() => {});
+      replaceDocument(element);
+      says(id, [event(SET_GLOBALS, { globals: {} })]);
+      vi.runAllTimers();
+
+      expect(reload).toHaveBeenCalledOnce();
+      expect(received).toEqual([]);
+    });
+
+    it('cancels the pending replay when the canvas unmounts', () => {
+      const { handle } = show();
+      const { element } = offerStoryFrame(STORY);
+
+      expect(reseatCanvas({ storyId: STORY })).toBe(true);
+      handle.unmount();
+      vi.runAllTimers();
+
+      expect(element.isConnected).toBe(false);
+      expect(listPreviewFrames()).toEqual([]);
+      expect(received).toEqual([]);
     });
 
     it('swaps when the manager state differs only in keys without a value', () => {
@@ -682,9 +677,12 @@ describe('canvas seat', () => {
       expect(getCanvas()).toBe(previous);
     });
 
-    it('removes the frame it replaces when that one still renders', () => {
+    it.each([
+      ['rendering', bootEvents(OTHER).slice(0, -1)],
+      ['idle', bootEvents(OTHER)],
+    ])('removes the %s frame it replaces', (_, events) => {
       const { element: previous } = mountCanvas(OTHER);
-      says(MAIN_FRAME_ID, bootEvents(OTHER).slice(0, -1));
+      says(MAIN_FRAME_ID, events);
       const { element } = offerStoryFrame(STORY);
 
       expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(true);
@@ -696,34 +694,9 @@ describe('canvas seat', () => {
       expect(listPreviewFrames()).toEqual([
         expect.objectContaining({ id: MAIN_FRAME_ID, element, kind: 'main' }),
       ]);
-    });
-
-    it('removes the frame it replaces, as long as keeping it is not asked for', () => {
-      const { element: previous } = mountCanvas(OTHER, undefined, false);
-      says(MAIN_FRAME_ID, bootEvents(OTHER));
-      const { element } = offerStoryFrame(STORY);
-
-      expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(true);
-      vi.runAllTimers();
-
-      expect(getCanvas()).toBe(element);
-      expect(previous.isConnected).toBe(false);
-      expect(listSpareCanvasFrames()).toEqual([]);
       expect(document.querySelectorAll('iframe')).toHaveLength(1);
-    });
-
-    it('keeps the frame it replaced, and swaps back to it', () => {
-      const { element: previous } = show();
-      const { element } = offerStoryFrame(STORY);
-      reseatCanvas({ storyId: STORY, viewMode: 'story' });
-      vi.runAllTimers();
-
-      expect(reseatCanvas({ storyId: OTHER, viewMode: 'story' })).toBe(true);
-
-      expect(getCanvas()).toBe(previous);
-      expect(listSpareCanvasFrames()).toEqual([
-        { id: element.id, origin: 'canvas', storyId: STORY, viewMode: 'story' },
-      ]);
+      expect(reseatCanvas({ storyId: OTHER, viewMode: 'story' })).toBe(false);
+      expect(getCanvas()).toBe(element);
     });
 
     it('leaves the canvas alone for a story of a composed Storybook', () => {

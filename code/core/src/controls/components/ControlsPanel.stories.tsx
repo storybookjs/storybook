@@ -188,6 +188,62 @@ export const RefStoryControlsLoad: Story = {
   },
 };
 
+const button = { background: '#334455', disabled: false, id: 'submit' };
+const assets = { images: [] };
+const nestedStory = {
+  ...storyData,
+  args: { button, assets },
+  initialArgs: { button, assets },
+  argTypes: {
+    assets: {
+      name: 'assets',
+      table: { readonly: true },
+      control: { type: 'object', fields: { images: { control: 'file' } } },
+    },
+    button: {
+      name: 'button',
+      control: {
+        type: 'object',
+        fields: { background: { control: 'color' }, disabled: {} },
+      },
+    },
+  },
+};
+const updateNestedArgs = fn();
+
+export const NestedFieldEdits: Story = {
+  decorators: [
+    (Story) => (
+      <ManagerContext.Provider
+        value={{
+          ...managerContext,
+          api: {
+            ...managerContext.api,
+            getCurrentStoryData: () => nestedStory,
+            updateStoryArgs: updateNestedArgs,
+          },
+        }}
+      >
+        <Story />
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const color = await canvas.findByRole('textbox', { name: 'button.background' });
+    await expect(canvas.getByLabelText('assets.images')).toBeDisabled();
+    const toggle = canvas.getByRole('switch', { name: 'button.disabled' });
+    await userEvent.click(color);
+    await userEvent.paste('#ff0000');
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(updateNestedArgs).toHaveBeenLastCalledWith(nestedStory, {
+        button: { background: '#ff0000', disabled: true, id: 'submit' },
+      })
+    );
+    await expect(toggle).toBeChecked();
+  },
+};
+
 export const ServiceDocgenControlsLoad: Story = {
   args: { docgenService },
   // Build mode (no dev render gate), so docgen loads and merges into the table immediately.

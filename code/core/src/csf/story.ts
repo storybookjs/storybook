@@ -53,11 +53,17 @@ type ConditionalTest = { truthy?: boolean } | { exists: boolean } | { eq: any } 
 type ConditionalValue = { arg: string } | { global: string };
 export type Conditional = ConditionalValue & ConditionalTest;
 
+export type ObjectControlFields =
+  | true
+  | Record<string, Pick<InputType, 'control' | 'name' | 'options'>>;
+
 interface ControlBase {
   [key: string]: any;
   /** @see https://storybook.js.org/docs/api/arg-types#controltype */
   type?: ControlType;
   disable?: boolean;
+  /** @see https://storybook.js.org/docs/api/arg-types#controlfields */
+  fields?: ObjectControlFields;
 }
 
 interface Report {

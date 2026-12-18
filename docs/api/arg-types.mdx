@@ -81,6 +81,7 @@ Type:
 | {
     type: ControlType,
     accept?: string;
+    fields?: true | Record<string, Pick<InputType, 'control' | 'name' | 'options'>>;
     labels?: { [option: string]: string };
     max?: number;
     min?: number;
@@ -139,6 +140,48 @@ The `date` control will convert the date into a UNIX timestamp when the value ch
 Type: `string`
 
 When `type` is `'file'`, you can specify the file types that are accepted. The value should be a string of comma-separated MIME types.
+
+#### `control.fields`
+
+For an `'object'` control, set `fields: true` to edit the properties of a plain object individually. Storybook uses text inputs for strings, numeric inputs for numbers, and toggles for booleans. Nested objects can show their own fields. Arrays keep their JSON editor.
+
+To pick which fields to show and in what order, supply a map. Each key names a property. Use an empty configuration to infer its control, `name` to customize its label, or `options` for a select.
+
+```ts
+const story = {
+  args: {
+    button: {
+      label: 'Save',
+      disabled: false,
+      variant: 'primary',
+      style: { radius: 4, color: '#334455' },
+    },
+  },
+  argTypes: {
+    button: {
+      control: {
+        type: 'object',
+        fields: {
+          label: { name: 'Button label' },
+          disabled: {},
+          variant: { options: ['primary', 'secondary'] },
+          style: {
+            control: {
+              type: 'object',
+              fields: {
+                radius: { control: { type: 'range', min: 0, max: 24 } },
+                color: { control: 'color' },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+```
+
+The component still receives one `button` object. Editing a field preserves properties omitted from the map. Use the edit button to switch to raw JSON for the whole object. Omit `fields` to keep the default object editor.
 
 #### `control.labels`
 

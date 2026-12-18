@@ -37,6 +37,34 @@ export const Undefined = {
   args: {},
 };
 
+export const Nested = {
+  parameters: { controls: { include: ['object'] } },
+  args: {
+    object: {
+      label: 'Save',
+      disabled: false,
+      variant: 'primary',
+      size: 12,
+      style: { radius: 4, color: '#334455' },
+      id: 'submit',
+    },
+  },
+  argTypes: {
+    object: {
+      control: {
+        type: 'object',
+        fields: {
+          label: { name: 'Button label' },
+          disabled: {},
+          variant: { options: ['primary', 'secondary'] },
+          size: { control: { type: 'range', min: 8, max: 32 } },
+          style: { control: { type: 'object', fields: true } },
+        },
+      },
+    },
+  },
+};
+
 const DEFAULT_NESTED_OBJECT = {
   text: 'Hello world',
   boolean: true,

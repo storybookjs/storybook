@@ -630,6 +630,8 @@ const playInteractions =
         () => {
           expect(readSteps('A')).toEqual(played);
           expect(readSteps('B')).toEqual(played);
+          expect(readProbe(canvasElement, 'A').rendered).toBeGreaterThan(0);
+          expect(readProbe(canvasElement, 'B').rendered).toBeGreaterThan(0);
         },
         { timeout: 30_000 }
       );

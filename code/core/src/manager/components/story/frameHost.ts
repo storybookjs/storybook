@@ -14,10 +14,6 @@ export type FrameBindingState = 'converging' | 'shown';
 
 type FrameState = FrameBindingState | 'parked';
 
-interface MovingParent {
-  moveBefore: (node: Node, child: Node | null) => void;
-}
-
 // Whether this browser moves an iframe to another parent without reloading its document.
 export const canMoveFrames = (): boolean =>
   typeof Element !== 'undefined' && 'moveBefore' in Element.prototype;
@@ -131,7 +127,7 @@ export function createFrameHost({
     }
     if (canMoveFrames() && element.isConnected && parent.isConnected) {
       try {
-        (parent as unknown as MovingParent).moveBefore(element, null);
+        parent.moveBefore(element, null);
         return;
       } catch {
         // fall through
@@ -227,7 +223,7 @@ export function createFrameHost({
     element.setAttribute('data-preview-frame', '');
     element.style.cssText =
       placement === 'layer'
-        ? 'position:absolute;top:0;left:0;border:0'
+        ? 'grid-area:1 / 1;border:0'
         : 'display:block;border:0;position:absolute';
     element.style.background = background;
     element.addEventListener('load', () => onLoad(frame.id));

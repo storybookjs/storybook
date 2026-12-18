@@ -67,6 +67,10 @@ const Root = styled.div({ position: 'relative' });
 const Layer = styled.div({
   position: 'absolute',
   inset: 0,
+  // Share one origin without absolutely positioning the iframes. WebKit can size them to zero under zoom.
+  display: 'grid',
+  gridTemplate: '100% / 100%',
+  justifyItems: 'left',
   overflow: 'hidden',
   pointerEvents: 'none',
   '& > iframe[data-slot-collapsed]': {

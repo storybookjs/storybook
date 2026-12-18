@@ -8,6 +8,8 @@ import type {
 } from 'storybook/internal/types';
 import { CoreWebpackCompiler, SupportedRenderer } from 'storybook/internal/types';
 
+import { readConfig } from 'storybook/internal/csf-tools';
+
 import invariant from 'tiny-invariant';
 
 import { RN_FRAMEWORK_PACKAGE } from '../../shared/constants/config-folder.ts';
@@ -89,6 +91,22 @@ export const getConfigInfo = (configDir?: string) => {
     previewConfigPath: findConfigFile('preview', storybookConfigDir),
     managerConfigPath: findConfigFile('manager', storybookConfigDir),
   };
+};
+
+/**
+ * Reads the framework name from the main config source, without evaluating the config. Returns
+ * undefined when there is no main config, it cannot be parsed, or it names no framework.
+ */
+export const readFrameworkNameFromSource = async (configDir: string) => {
+  const { mainConfigPath } = getConfigInfo(configDir);
+  if (!mainConfigPath) {
+    return undefined;
+  }
+  try {
+    return (await readConfig(mainConfigPath)).getNameFromPath(['framework']);
+  } catch {
+    return undefined;
+  }
 };
 
 /**

@@ -1,12 +1,11 @@
 import {
-  findConfigFile,
   getFrameworkPackageInfo,
   getFrameworkPackageName,
   getStorybookInfo,
   readDependencyManifest,
+  readFrameworkNameFromSource,
   rendererPackages,
 } from 'storybook/internal/common';
-import { readConfig } from 'storybook/internal/csf-tools';
 import type { CoreCommon_StorybookInfo, StorybookConfig } from 'storybook/internal/types';
 
 import { normalize, resolve } from 'pathe';
@@ -92,22 +91,14 @@ export async function getFrameworkInfo(mainConfig: StorybookConfig, configDir: s
  * the framework package before that package is installed.
  */
 export async function getFrameworkInfoFromSource(configDir: string) {
-  const mainConfigPath = findConfigFile('main', configDir);
-  if (!mainConfigPath) {
-    return undefined;
-  }
-
-  let framework: string | undefined;
-  try {
-    framework = (await readConfig(mainConfigPath)).getNameFromPath(['framework']);
-  } catch {
-    return undefined;
-  }
-
-  const frameworkPackage = getFrameworkPackageName({ framework }, configDir);
+  const frameworkPackage = getFrameworkPackageName(
+    { framework: await readFrameworkNameFromSource(configDir) },
+    configDir
+  );
   if (!frameworkPackage) {
     return undefined;
   }
 
+  // Framework options can hold any expression, so only an evaluated config has them
   return toFrameworkInfo(await getFrameworkPackageInfo(frameworkPackage), configDir, {});
 }

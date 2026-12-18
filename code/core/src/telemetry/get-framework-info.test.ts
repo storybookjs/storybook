@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   frameworkPackages,
@@ -11,11 +11,15 @@ import {
 } from 'storybook/internal/common';
 import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 
+import { vol } from 'memfs';
 import { join, resolve } from 'pathe';
 
 import { getFrameworkInfo, getFrameworkInfoFromSource } from './get-framework-info.ts';
 
 vi.mock('storybook/internal/common', { spy: true });
+// Spy-only mocks: the main config tests below redirect these calls to `memfs`
+vi.mock('node:fs', { spy: true });
+vi.mock('node:fs/promises', { spy: true });
 
 const configDir = '/tmp/.storybook';
 
@@ -194,22 +198,20 @@ describe('getFrameworkInfo', () => {
 });
 
 describe('getFrameworkInfoFromSource', () => {
-  let projectDir: string;
-  let sourceConfigDir: string;
+  // A project whose dependencies are not installed yet: it has no node_modules
+  const sourceConfigDir = '/project/.storybook';
 
   beforeEach(async () => {
-    // A project whose dependencies are not installed yet: it has no node_modules
-    projectDir = await mkdtemp(join(tmpdir(), 'sb-framework-info-'));
-    sourceConfigDir = join(projectDir, '.storybook');
-    await mkdir(sourceConfigDir);
+    vol.reset();
+    const memfs = await vi.importActual<typeof import('memfs')>('memfs');
+    vi.mocked(existsSync).mockImplementation(memfs.fs.existsSync as typeof existsSync);
+    vi.mocked(readFile).mockImplementation(
+      memfs.fs.promises.readFile as unknown as typeof readFile
+    );
   });
 
-  afterEach(async () => {
-    await rm(projectDir, { recursive: true, force: true });
-  });
-
-  const writeMainConfig = (fileName: string, source: string) =>
-    writeFile(join(sourceConfigDir, fileName), source);
+  const writeMainConfig = (source: string, fileName = 'main.ts', configDir = sourceConfigDir) =>
+    vol.fromJSON({ [join(configDir, fileName)]: source });
 
   // The main config that `storybook init` writes for frameworks with CSF factories
   const defineMainConfig = (frameworkPackage: string) => `
@@ -223,7 +225,7 @@ describe('getFrameworkInfoFromSource', () => {
   `;
 
   it('reads a defineMain config whose framework package is not installed', async () => {
-    await writeMainConfig('main.ts', defineMainConfig('@storybook/sveltekit'));
+    writeMainConfig(defineMainConfig('@storybook/sveltekit'));
 
     expect(await getFrameworkInfoFromSource(sourceConfigDir)).toEqual({
       framework: { name: '@storybook/sveltekit', options: {} },
@@ -233,9 +235,9 @@ describe('getFrameworkInfoFromSource', () => {
   });
 
   it.each(Object.keys(frameworkPackages))(
-    'reports the framework, renderer and builder of %s',
+    'agrees with the framework registry for %s',
     async (frameworkPackage) => {
-      await writeMainConfig('main.ts', defineMainConfig(frameworkPackage));
+      writeMainConfig(defineMainConfig(frameworkPackage));
       const { rendererPackage, builderPackage } = await getFrameworkPackageInfo(frameworkPackage);
 
       const result = await getFrameworkInfoFromSource(sourceConfigDir);
@@ -247,9 +249,9 @@ describe('getFrameworkInfoFromSource', () => {
   );
 
   it('reads a framework given as an object in a plain config', async () => {
-    await writeMainConfig(
-      'main.mjs',
-      `export default { framework: { name: '@storybook/react-vite', options: {} }, stories: [] };`
+    writeMainConfig(
+      `export default { framework: { name: '@storybook/react-vite', options: {} }, stories: [] };`,
+      'main.mjs'
     );
 
     const result = await getFrameworkInfoFromSource(sourceConfigDir);
@@ -258,12 +260,44 @@ describe('getFrameworkInfoFromSource', () => {
     expect(result?.renderer).toBe('@storybook/react');
   });
 
+  it('reads a framework wrapped in getAbsolutePath', async () => {
+    writeMainConfig(`
+      import { dirname } from 'node:path';
+      import { fileURLToPath } from 'node:url';
+
+      function getAbsolutePath(value) {
+        return dirname(fileURLToPath(import.meta.resolve(\`\${value}/package.json\`)));
+      }
+
+      export default {
+        framework: getAbsolutePath('@storybook/react-vite'),
+        stories: [],
+      };
+    `);
+
+    const result = await getFrameworkInfoFromSource(sourceConfigDir);
+
+    expect(result?.framework.name).toBe('@storybook/react-vite');
+    expect(result?.renderer).toBe('@storybook/react');
+    expect(result?.builder).toBe('@storybook/builder-vite');
+  });
+
+  it('reports React Native for a .rnstorybook config without a framework', async () => {
+    const rnConfigDir = '/project/.rnstorybook';
+    writeMainConfig(`export default { stories: [] };`, 'main.ts', rnConfigDir);
+
+    const result = await getFrameworkInfoFromSource(rnConfigDir);
+
+    expect(result?.framework.name).toBe('@storybook/react-native');
+    expect(result?.renderer).toBe('@storybook/react-native');
+  });
+
   it('returns undefined when there is no main config', async () => {
     expect(await getFrameworkInfoFromSource(sourceConfigDir)).toBeUndefined();
   });
 
   it('returns undefined when the main config cannot be parsed', async () => {
-    await writeMainConfig('main.ts', 'export default {');
+    writeMainConfig('export default {');
 
     expect(await getFrameworkInfoFromSource(sourceConfigDir)).toBeUndefined();
   });

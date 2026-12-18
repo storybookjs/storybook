@@ -1,5 +1,3 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { MockInstance } from 'vitest';
@@ -28,6 +26,7 @@ import {
   getActualPackageVersion,
   getActualPackageVersions,
 } from './package-json.ts';
+import { getFrameworkInfoFromSource } from './get-framework-info.ts';
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
 import {
   computeStorybookMetadata,
@@ -903,43 +902,28 @@ describe('storybook-metadata', () => {
   });
 
   describe('before the dependencies are installed', () => {
-    let projectDir: string;
-    let configDir: string;
+    const configDir = '/project/.storybook';
+    const frameworkInfo = {
+      framework: { name: '@storybook/sveltekit', options: {} },
+      renderer: '@storybook/svelte',
+      builder: '@storybook/builder-vite',
+    };
 
-    beforeEach(async () => {
-      // `storybook init --skip-install` writes this config before the framework is installed
-      projectDir = await mkdtemp(path.join(tmpdir(), 'sb-metadata-'));
-      configDir = path.join(projectDir, '.storybook');
-      await mkdir(configDir);
-      await writeFile(
-        path.join(configDir, 'main.ts'),
-        `import { defineMain } from '@storybook/sveltekit/node';
-
-        export default defineMain({
-          framework: '@storybook/sveltekit',
-          stories: ['../src/**/*.stories.@(js|ts|svelte)'],
-          addons: [],
-        });`
-      );
-    });
-
-    afterEach(async () => {
-      await rm(projectDir, { recursive: true, force: true });
-    });
-
-    it('reports the framework, renderer and builder from the main config source', async () => {
+    beforeEach(() => {
       // What Node throws when it evaluates the import of the framework that is not installed
       vi.mocked(loadMainConfig).mockRejectedValue(
         Object.assign(new Error("Cannot find package '@storybook/sveltekit'"), {
           code: 'ERR_MODULE_NOT_FOUND',
         })
       );
+      vi.mocked(getFrameworkInfoFromSource).mockResolvedValue(frameworkInfo);
+    });
 
+    it('reports the framework, renderer and builder from the main config source', async () => {
       const metadata = await getStorybookMetadata(configDir);
 
-      expect(metadata.framework).toEqual({ name: '@storybook/sveltekit', options: {} });
-      expect(metadata.renderer).toBe('@storybook/svelte');
-      expect(metadata.builder).toBe('@storybook/builder-vite');
+      expect(getFrameworkInfoFromSource).toHaveBeenCalledWith(configDir);
+      expect(metadata).toMatchObject(frameworkInfo);
     });
   });
 });

@@ -1,6 +1,7 @@
 import {
-  createLazyDocgenMiddleware,
   type DocgenTypeScriptOptions,
+  createLazyDocgenMiddleware,
+  traceDocgenInput,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
@@ -20,6 +21,7 @@ export const createDocgenProvider = ({
   ...programOptions
 }: SvelteDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     storyFileTest: SVELTE_DOCGEN_STORY_FILE_TEST_REGEXP,
     createManager: async () => {
       try {
@@ -68,6 +70,8 @@ export const createDocgenProvider = ({
       componentMetaManager.ensureFiles(
         (await Promise.all(inputs.map((input) => componentFilesOf(input, context)))).flat()
       );
-      return Promise.allSettled(inputs.map((input) => buildDocgenPayload(input, context)));
+      return Promise.allSettled(
+        inputs.map((input) => traceDocgenInput(input, () => buildDocgenPayload(input, context)))
+      );
     },
   });

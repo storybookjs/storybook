@@ -50,7 +50,8 @@ import {
   virtualFileName,
 } from '../svelte2tsx/generate-docgen.ts';
 
-type SvelteCommandLine = ParsedSvelteCommandLine & Pick<ProjectCommandLine, 'rootFileNames'>;
+type SvelteCommandLine = ParsedSvelteCommandLine &
+  Pick<ProjectCommandLine, 'rootFileNames' | 'getOwnedFileNames'>;
 
 export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private program: ts.Program | undefined;
@@ -66,6 +67,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
   private readonly cache: DocgenCache;
   private readonly getCommandLineFn?: () => SvelteCommandLine;
   readonly configFileName?: string;
+  private readonly refreshHost: RefreshHost;
 
   constructor(
     typescript: typeof ts,
@@ -80,6 +82,7 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     this.cache = cache;
     this.getCommandLineFn = getCommandLineFn;
     this.configFileName = configFileName;
+    this.refreshHost = this.createRefreshHost();
   }
 
   // The inferred project has no `rootFileNames`: it is built from the shim and requested files.
@@ -172,7 +175,8 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
       this.docgenTypeScript,
       this.refreshHost,
       [fileName, ...requestFiles.map((file) => virtualFileName(slash(file)))],
-      compared
+      compared,
+      this
     );
     const program = this.getProgram();
     const sourceFile = program.getSourceFile(fileName);
@@ -195,34 +199,68 @@ export class SvelteDocgenProject implements ComponentMetaProjectBase {
     return this.stale;
   }
 
-  private readonly refreshHost: RefreshHost = {
-    getProgram: () => this.getProgram(),
-    ensureFresh: (fileNames) => this.ensureFresh(fileNames),
-    resolve: (specifier, file) => {
-      const program = this.getProgram();
-      const { typescript } = this;
-      return typescript.resolveModuleName(
-        specifier.text,
-        file.fileName,
-        program.getCompilerOptions(),
-        // `realpath`: a linked workspace package resolves outside `node_modules`.
-        {
-          fileExists: (fileName) => svelteFileExists(fileName, typescript),
-          readFile: typescript.sys.readFile,
-          realpath: typescript.sys.realpath,
-        },
-        undefined,
-        undefined,
-        program.getModeForUsageLocation(file, specifier)
-      ).resolvedModule?.resolvedFileName;
-    },
-    // The old program would keep the import that failed.
-    retry: () => {
-      this.resolutionsStale = true;
-      this.stale = true;
-    },
-    refused: new Set(),
-  };
+  private createRefreshHost(): RefreshHost {
+    const refused = new Set<string>();
+    return {
+      getProgram: () => this.getProgram(),
+      ensureFresh: (fileNames) => this.ensureFresh(fileNames),
+      resolve: (specifier, file) => {
+        const program = this.getProgram();
+        const { typescript } = this;
+        const resolveWith = (fileExists: (fileName: string) => boolean) =>
+          typescript.resolveModuleName(
+            specifier.text,
+            file.fileName,
+            program.getCompilerOptions(),
+            // `realpath`: a linked workspace package resolves outside `node_modules`.
+            {
+              fileExists,
+              readFile: typescript.sys.readFile,
+              realpath: typescript.sys.realpath,
+            },
+            undefined,
+            undefined,
+            program.getModeForUsageLocation(file, specifier)
+          ).resolvedModule?.resolvedFileName;
+
+        // First resolve the same way `createDocgenProgram` does so local `.svelte` imports
+        // resolve to `.svelte.tsx` instead of being intercepted by the `.d.svelte.ts` fallback.
+        const resolved = resolveWith((fileName) => svelteFileExists(fileName, typescript));
+        if (resolved) {
+          return resolved;
+        }
+
+        // TypeScript probes `package.json#exports` `.svelte` targets as `.d.svelte.ts`
+        // (`allowArbitraryExtensions`), so recognize their underlying `.svelte` file on disk.
+        const fallback = resolveWith(
+          (fileName) =>
+            typescript.sys.fileExists(fileName) ||
+            (fileName.endsWith('.d.svelte.ts') &&
+              typescript.sys.fileExists(fileName.replace(/\.d\.svelte\.ts$/, '.svelte')))
+        );
+        if (fallback?.endsWith('.d.svelte.ts') && !typescript.sys.fileExists(fallback)) {
+          // `createDocgenProgram` compiles `.svelte.tsx` / `.svelte.jsx` files, never synthetic
+          // `.d.svelte.ts` export stubs; refusing upfront avoids a wasted program rebuild on retry.
+          refused.add(fallback);
+        }
+        return fallback;
+      },
+      // The old program would keep the import that failed.
+      retry: () => {
+        this.resolutionsStale = true;
+        this.stale = true;
+      },
+      refused,
+      toDiskPath: diskFileName,
+      getTrackedMtime: (trackedFile) => this.cache.filenameToModifiedTime[trackedFile]?.getTime(),
+      projectInfo: {
+        configFileName: this.configFileName,
+        getFileNames: () => this.commandLine.fileNames,
+        getOwnedFileNames: () =>
+          this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
+      },
+    };
+  }
 
   private getProgram(): ts.Program {
     const commandLine = this.getCommandLine();

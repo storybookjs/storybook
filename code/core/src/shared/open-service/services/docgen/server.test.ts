@@ -9,7 +9,12 @@ import type { DocsIndexEntry, IndexEntry, StoryIndex } from '../../../../types/m
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
 import { parseManifestRef } from '../../toolsets/docs/access-provider.ts';
 import { readAllComponents } from '../component-state-key.ts';
+import type { FileChangeEvent } from '../module-graph/engine/adapters/types.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
+import {
+  resetChangeDetectionAdapterForTests,
+  resolveChangeDetectionAdapter,
+} from '../module-graph/server.ts';
 import { docgenServiceDef } from './definition.ts';
 import { docgenManifestRef } from './paths.ts';
 import {
@@ -989,6 +994,80 @@ describe('docgen open service', () => {
       await vi.waitFor(() => expect(emitted.at(-1)).toBeUndefined());
       expect(service.queries.docgenForAllComponents.get()).not.toHaveProperty('button');
       unsubscribe();
+    });
+
+    it('invokes onInvalidate with affected ids on targeted module-graph changes and undefined on whole-project changes', async () => {
+      const buttonEntry = makeStoryEntry('button--primary', 'Button');
+      const cardEntry = makeStoryEntry('card--primary', 'Card');
+      const getIndex = makeGetIndex([buttonEntry, cardEntry]);
+      registerDocgenService({
+        getIndex,
+        docgenProvider: async ({ entry }) => makeDocgenPayload({ id: entry.id.split('--')[0] }),
+      });
+      const invalidated: Array<string[] | undefined> = [];
+      const unsubscribe = subscribeDocgenToModuleGraphChanges({
+        channel,
+        getIndex,
+        workingDir: process.cwd(),
+        onInvalidate: (ids) => invalidated.push(ids ? [...ids] : undefined),
+      });
+      onTestFinished(unsubscribe);
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+      await vi.waitFor(() => expect(invalidated).toEqual([['button']]));
+
+      await moduleGraph.commands._applyGraphSnapshot({
+        storyFiles: ['./button.stories.tsx', './card.stories.tsx'],
+      });
+      await vi.waitFor(() => expect(invalidated).toEqual([['button'], undefined]));
+    });
+
+    it('invalidates the store and resets the worker when a local .d.ts file is added or removed', async () => {
+      resetChangeDetectionAdapterForTests();
+      const handlers = new Set<(event: FileChangeEvent) => void>();
+      resolveChangeDetectionAdapter({
+        getResolveConfig: async () => ({ projectRoot: process.cwd(), alias: [], conditions: [] }),
+        onFileChange(handler) {
+          handlers.add(handler);
+          return () => handlers.delete(handler);
+        },
+      });
+      onTestFinished(() => resetChangeDetectionAdapterForTests());
+
+      const buttonEntry = makeStoryEntry('button--primary', 'Button');
+      const getIndex = makeGetIndex([buttonEntry]);
+      registerDocgenService({
+        getIndex,
+        docgenProvider: async () => makeDocgenPayload(),
+      });
+      const invalidated: Array<{ ids: string[] | undefined; resetWorker?: boolean }> = [];
+      const unsubscribe = subscribeDocgenToModuleGraphChanges({
+        channel,
+        getIndex,
+        workingDir: process.cwd(),
+        onInvalidate: (ids, opts) =>
+          invalidated.push({ ids: ids ? [...ids] : undefined, resetWorker: opts?.resetWorker }),
+      });
+      onTestFinished(unsubscribe);
+
+      await vi.waitFor(() => expect(handlers.size).toBe(1));
+      const emit = (event: FileChangeEvent) => handlers.forEach((handler) => handler(event));
+
+      // Non-declaration files, node_modules declarations, and plain edits do not trigger reset.
+      emit({ kind: 'add', path: '/repo/src/Button.tsx' });
+      emit({ kind: 'add', path: '/repo/node_modules/pkg/index.d.ts' });
+      emit({ kind: 'change', path: '/repo/src/global.d.ts' });
+      expect(invalidated).toEqual([]);
+
+      emit({ kind: 'add', path: '/repo/src/global.d.ts' });
+      emit({ kind: 'unlink', path: '/repo/src/extra.d.mts' });
+      expect(invalidated).toEqual([
+        { ids: undefined, resetWorker: true },
+        { ids: undefined, resetWorker: true },
+      ]);
     });
   });
 

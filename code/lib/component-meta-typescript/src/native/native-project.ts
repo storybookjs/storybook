@@ -7,6 +7,7 @@ import {
 
 import { statSync } from 'node:fs';
 
+import { slash } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { dirname } from 'pathe';
@@ -21,7 +22,11 @@ import type {
 } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
-import { type ComparedFiles, refreshImports } from '../import-closure.ts';
+import {
+  type ComparedFiles,
+  isLocalAmbientDeclaration,
+  refreshImports,
+} from '../import-closure.ts';
 import { NativeFacades } from './native-facades.ts';
 import type { NativeDocgenTypeScript } from './native-typescript.ts';
 import { type ProgramSource, SyntheticProgramSource } from './program-source.ts';
@@ -52,6 +57,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     private readonly programSource: ProgramSource = new SyntheticProgramSource()
   ) {
     this.rootFiles = new Set(commandLine.rootFileNames ?? commandLine.fileNames);
+    this.trackAmbientMtimes(this.rootFiles);
     this.snapshot = programSource.open(api, this.rootFiles, commandLine);
     const project = programSource.find(this.snapshot);
     if (!project) {
@@ -97,6 +103,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       return;
     }
     const rootFiles = new Set([...this.rootFiles, ...missing]);
+    this.trackAmbientMtimes(missing);
     this.replaceSnapshot(
       this.snapshot.update(
         this.programSource.retarget(rootFiles, this.commandLine, { ensurePrograms: true })
@@ -133,22 +140,23 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
     const changed: string[] = [];
     const mtimes = new Map<string, number | undefined>();
     for (const fileName of new Set(fileNames)) {
+      const key = slash(fileName);
       const mtime = modifiedTime(fileName);
-      const stale = this.fileMtimes.has(fileName)
-        ? this.fileMtimes.get(fileName) !== mtime
+      const stale = this.fileMtimes.has(key)
+        ? this.fileMtimes.get(key) !== mtime
         : mtime !== undefined && mtime > this.createdAt;
       if (stale) {
         changed.push(fileName);
       }
-      mtimes.set(fileName, mtime);
+      mtimes.set(key, mtime);
     }
     if (changed.length > 0) {
       this.replaceSnapshot(
         this.snapshot.update({ fileNotifications: { changed }, ensurePrograms: true })
       );
     }
-    for (const [fileName, mtime] of mtimes) {
-      this.fileMtimes.set(fileName, mtime);
+    for (const [key, mtime] of mtimes) {
+      this.fileMtimes.set(key, mtime);
     }
     return changed.length > 0;
   }
@@ -175,6 +183,13 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         retry: (_, found) =>
           this.onFilesChanged(found.map((filePath) => ({ filePath, type: 'created' }))),
         refused: this.refusedImports,
+        getTrackedMtime: (trackedFile) => this.fileMtimes.get(slash(trackedFile)),
+        projectInfo: {
+          configFileName: this.configFileName,
+          getFileNames: () => this.commandLine.fileNames,
+          getOwnedFileNames: () =>
+            this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
+        },
       },
       entryFileNames,
       compared,
@@ -244,13 +259,22 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
         this.rootFiles = rootFiles;
       }
       for (const fileName of [...changed, ...created]) {
-        this.fileMtimes.set(fileName, modifiedTime(fileName));
+        this.fileMtimes.set(slash(fileName), modifiedTime(fileName));
       }
       for (const fileName of deleted) {
-        this.fileMtimes.delete(fileName);
+        this.fileMtimes.delete(slash(fileName));
       }
     }
     return reachesProgram;
+  }
+
+  private trackAmbientMtimes(fileNames: Iterable<string>): void {
+    for (const fileName of fileNames) {
+      const key = slash(fileName);
+      if (isLocalAmbientDeclaration(key) && !this.fileMtimes.has(key)) {
+        this.fileMtimes.set(key, modifiedTime(fileName));
+      }
+    }
   }
 
   // Re-read on demand so a burst of file events does not spawn `tsc --showConfig` per file.
@@ -273,6 +297,7 @@ export abstract class NativeProject implements ComponentMetaProjectBase {
       [...rootFiles].some((fileName) => !this.rootFiles.has(fileName));
 
     if (rootsChanged) {
+      this.trackAmbientMtimes(rootFiles);
       this.replaceSnapshot(
         this.snapshot.update(
           this.programSource.retarget(rootFiles, commandLine, { ensurePrograms: true })

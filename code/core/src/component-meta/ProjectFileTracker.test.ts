@@ -78,6 +78,14 @@ describe('ProjectFileTracker path keys', () => {
     // alone would be unchanged and the DocumentRegistry would keep serving the old AST.
     expect(tracker.getScriptVersion('C:\\repo\\Tag.tsx')).not.toBe(before);
   });
+
+  it('returns the tracked mtime for files served to the program', () => {
+    const { tracker } = createTracker();
+
+    expect(tracker.getTrackedMtime('C:/repo/Tag.tsx')).toBeUndefined();
+    tracker.getSnapshot('C:/repo/Tag.tsx');
+    expect(tracker.getTrackedMtime('C:\\repo\\Tag.tsx')).toBe(1000);
+  });
 });
 
 describe('createStoryRootFilter', () => {

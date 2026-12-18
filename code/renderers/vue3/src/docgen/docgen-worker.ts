@@ -9,7 +9,11 @@
  * The renderer preset contributes the descriptor that points here.
  */
 import type { DocgenProgramOptions } from 'storybook/internal/component-meta';
-import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
+import {
+  createLazyDocgenMiddleware,
+  loadTypeScriptCompilerApi,
+  traceDocgenInput,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
@@ -34,6 +38,7 @@ export type VueDocgenOptions = DocgenProgramOptions;
  */
 export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     createManager: async () => {
       try {
         const manager = new VueComponentMetaManager(
@@ -64,17 +69,19 @@ export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMidd
         (await Promise.all(inputs.map((input) => componentFilesOf(input, describe)))).flat()
       );
       return Promise.allSettled(
-        inputs.map(async (input) => {
-          const ours = await buildDocgenPayload(input, {
-            ...describe,
-            getChecker: (componentPath, storyPath) =>
-              manager.getCheckerForFile(componentPath, storyPath, compared),
-            typescript: manager.typeScriptModule,
-          });
-          // Volar programs hold large type caches, so check heap pressure after each extraction.
-          manager.recycleIfHeapPressured();
-          return ours;
-        })
+        inputs.map((input) =>
+          traceDocgenInput(input, async () => {
+            const ours = await buildDocgenPayload(input, {
+              ...describe,
+              getChecker: (componentPath, storyPath) =>
+                manager.getCheckerForFile(componentPath, storyPath, compared),
+              typescript: manager.typeScriptModule,
+            });
+            // Volar programs hold large type caches, so check heap pressure after each extraction.
+            manager.recycleIfHeapPressured();
+            return ours;
+          })
+        )
       );
     },
   });

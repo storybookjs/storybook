@@ -1,4 +1,4 @@
-import { createLazyDocgenMiddleware } from 'storybook/internal/common';
+import { createLazyDocgenMiddleware, traceDocgenInput } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
@@ -44,6 +44,7 @@ const createManager = async ({
  */
 export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
+    traced: true,
     createManager: () => createManager(options),
     // Basic docgen comes from source, so it never creates the analyzer.
     extractBasic: (inputs) => {
@@ -65,12 +66,14 @@ export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddl
       };
       manager.ensureFiles(inputs.flatMap((input) => componentFilesOf(input, context)));
       return Promise.allSettled(
-        inputs.map(async (input) => {
-          const ours = buildDocgenPayload(input, context);
-          // Heap pressure is checked once per extraction.
-          manager.recycleIfHeapPressured();
-          return ours;
-        })
+        inputs.map((input) =>
+          traceDocgenInput(input, () => {
+            const ours = buildDocgenPayload(input, context);
+            // Heap pressure is checked once per extraction.
+            manager.recycleIfHeapPressured();
+            return ours;
+          })
+        )
       );
     },
     // Replacing another provider's payload with our own error would let this link veto the rest

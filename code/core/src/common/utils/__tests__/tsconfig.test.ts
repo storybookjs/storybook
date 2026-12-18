@@ -10,6 +10,7 @@ import {
   findTsconfigPathForFile,
   findTsconfigPathForPath,
   getTsconfigCustomConditions,
+  getTsconfigExtendsChain,
   getTsconfigPathsBaseDir,
 } from '../tsconfig.ts';
 import * as paths from '../paths.ts';
@@ -403,6 +404,24 @@ describe('getTsconfigCustomConditions', () => {
     const dir = createTempProject({ 'tsconfig.json': JSON.stringify({ compilerOptions: {} }) });
 
     expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual([]);
+  });
+});
+
+describe('getTsconfigExtendsChain', () => {
+  it('collects local and package-resolved extended configs without cycles', () => {
+    const dir = createTempProject({
+      'node_modules/@repo/tsconfig/pkg.json': JSON.stringify({ compilerOptions: {} }),
+      'tsconfig.base.json': JSON.stringify({ extends: '@repo/tsconfig/pkg.json' }),
+      'tsconfig.app.json': JSON.stringify({
+        extends: ['./tsconfig.base.json', './tsconfig.app.json'],
+      }),
+    });
+
+    expect(getTsconfigExtendsChain(join(dir, 'tsconfig.app.json'))).toEqual([
+      join(dir, 'tsconfig.app.json'),
+      join(dir, 'tsconfig.base.json'),
+      join(dir, 'node_modules/@repo/tsconfig/pkg.json'),
+    ]);
   });
 });
 

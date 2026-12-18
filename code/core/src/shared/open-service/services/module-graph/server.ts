@@ -4,7 +4,7 @@ import type { Presets } from 'storybook/internal/types';
 
 import { registerService } from '../../server.ts';
 import { moduleGraphServiceDef, type ChangeDetectionReadinessResult } from './definition.ts';
-import type { ChangeDetectionAdapter } from './engine/adapters/types.ts';
+import type { ChangeDetectionAdapter, FileChangeEvent } from './engine/adapters/types.ts';
 import { ModuleGraphEngine, type ModuleGraphEngineOptions } from './engine/module-graph-engine.ts';
 import { errorToErrorLike, lookupStoriesForFiles } from './types.ts';
 
@@ -58,6 +58,27 @@ export function resolveChangeDetectionAdapter(
 export function resetChangeDetectionAdapterForTests(): void {
   adapterDeferred = createAdapterDeferred();
   adapterResolved = false;
+}
+
+/**
+ * Subscribes to file-change events from the preview builder's change-detection adapter once it
+ * resolves. Piggybacks on the builder's existing watcher (zero extra OS watchers) so server-side
+ * caches can react to out-of-graph file additions/removals such as new local `.d.ts` files.
+ */
+export function subscribeToBuilderFileChanges(
+  handler: (event: FileChangeEvent) => void
+): () => void {
+  let disposed = false;
+  let unsubscribe: (() => void) | undefined;
+  void adapterDeferred.promise.then((adapter) => {
+    if (!disposed && adapter) {
+      unsubscribe = adapter.onFileChange(handler);
+    }
+  });
+  return () => {
+    disposed = true;
+    unsubscribe?.();
+  };
 }
 
 /**

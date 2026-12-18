@@ -17,6 +17,9 @@
     },
   },
   "--toolkit-color": {
+    "control": {
+      "type": "color",
+    },
     "description": "Text color.",
     "name": "--toolkit-color",
     "required": false,
@@ -30,7 +33,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "--toolkit-font": {
@@ -47,7 +50,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "--toolkit-gap": {
@@ -64,7 +67,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "--toolkit-scale": {
@@ -81,7 +84,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "number",
     },
   },
   "base": {

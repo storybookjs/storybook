@@ -2,7 +2,7 @@ import type { JsPackageManager, PackageManagerName } from 'storybook/internal/co
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import type { FixFiles } from './fix-files.ts';
-import type { FixTransform } from './pipeline.ts';
+import type { FixTransform, ProjectPaths } from './pipeline.ts';
 
 export interface CheckOptions {
   packageManager: JsPackageManager;
@@ -19,6 +19,12 @@ export interface CheckOptions {
   previewConfigPath?: string;
   mainConfigPath?: string;
   storiesPaths: string[];
+  /**
+   * The other projects that this run checks, such as the other Storybooks of a monorepo during
+   * `storybook upgrade`. Each one runs the fixes in its own pass, so a fix that scans the whole
+   * workspace can leave their files to them.
+   */
+  otherProjects?: (ProjectPaths & { mainConfig: StorybookConfigRaw })[];
   files: Pick<FixFiles, 'read'>;
 }
 

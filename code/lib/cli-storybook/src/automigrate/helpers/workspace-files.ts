@@ -15,12 +15,42 @@ export const readJsonFile = async (
   }
 };
 
-export const findWorkspaceFiles = async (basename: string): Promise<string[]> => {
+/**
+ * Absolute paths of the project files that match `patterns`, outside dependencies and builds. The
+ * search starts at `cwd`, the project root by default. With `gitignore`, files that `.gitignore`
+ * files leave out are skipped too. `ignoreDirectories` are paths relative to `cwd` whose contents
+ * are skipped; glob characters in them, as in `packages/(web)`, are taken literally. With
+ * `directories`, it returns directories instead of files, without following symbolic links.
+ */
+export const globWorkspaceFiles = async (
+  patterns: string[],
+  {
+    cwd = getProjectRoot(),
+    gitignore = false,
+    directories = false,
+    ignoreDirectories = [],
+  }: {
+    cwd?: string;
+    gitignore?: boolean;
+    directories?: boolean;
+    ignoreDirectories?: string[];
+  } = {}
+): Promise<string[]> => {
   // eslint-disable-next-line depend/ban-dependencies
-  const { globby } = await import('globby');
-  return globby([`**/${basename}`], {
-    cwd: getProjectRoot(),
-    ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**'],
+  const { globby, convertPathToPattern } = await import('globby');
+  return globby(patterns, {
+    cwd,
+    ignore: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/storybook-static/**',
+      ...ignoreDirectories.map((dir) => `${convertPathToPattern(dir)}/**`),
+    ],
     absolute: true,
+    gitignore,
+    ...(directories ? { onlyFiles: false, onlyDirectories: true, followSymbolicLinks: false } : {}),
   });
 };
+
+export const findWorkspaceFiles = (basename: string): Promise<string[]> =>
+  globWorkspaceFiles([`**/${basename}`]);

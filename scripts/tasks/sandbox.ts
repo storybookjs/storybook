@@ -67,6 +67,7 @@ export const sandbox: Task = {
       addGlobalMocks,
       addStories,
       addStaticDirs,
+      editTsconfigs,
       extendMain,
       extendPreview,
       init,
@@ -160,6 +161,7 @@ export const sandbox: Task = {
 
     await extendMain(details, options);
     await addStaticDirs(details, options);
+    await editTsconfigs(details, options);
 
     await setImportMap(details.sandboxDir);
 

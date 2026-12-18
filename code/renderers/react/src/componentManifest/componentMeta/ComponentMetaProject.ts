@@ -21,6 +21,7 @@ import type ts from 'typescript';
 
 import type { StoryRef } from '../getComponentImports.ts';
 import {
+  type ComparedFiles,
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
   type RefreshHost,
@@ -30,8 +31,15 @@ import {
 import { extractEntries } from './extract-entries.ts';
 
 export interface ReactComponentMetaProject {
-  /** `requestFiles` are the other files the request reads: the preview. */
-  extractPropsFromStories(entries: StoryRef[], requestFiles?: string[]): void;
+  /**
+   * `requestFiles` are the other files the request reads: the preview. `compared` is what the call
+   * that asks compared with the disk already.
+   */
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles?: string[],
+    compared?: ComparedFiles
+  ): void;
 }
 
 export class ComponentMetaProject
@@ -182,7 +190,11 @@ export class ComponentMetaProject
     }
   }
 
-  extractPropsFromStories(entries: StoryRef[], requestFiles: string[] = []): void {
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles: string[] = [],
+    compared?: ComparedFiles
+  ): void {
     this.entries = entries;
 
     const allFiles = entries.flatMap((entry) =>
@@ -192,7 +204,12 @@ export class ComponentMetaProject
     this.files.ensureFresh(allFiles);
 
     // Prop types can live in any file reachable through imports, not just the component file.
-    refreshImports(this.docgenTypeScript, this.refreshHost, [...allFiles, ...requestFiles]);
+    refreshImports(
+      this.docgenTypeScript,
+      this.refreshHost,
+      [...allFiles, ...requestFiles],
+      compared
+    );
     const program = this.service.getProgram();
     if (!program) {
       return;

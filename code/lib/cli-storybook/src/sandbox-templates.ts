@@ -101,6 +101,10 @@ export type Template = {
      * from this template's key, so a derived template can share its base template's stories.
      */
     storiesVariant?: string;
+    tsconfigs?: Record<
+      string,
+      (tsconfig: { include?: string[]; [key: string]: unknown }) => Record<string, unknown>
+    >;
   };
   /** Additional CI steps in case this template has special needs during CI. */
   extraCiSteps?: {
@@ -997,11 +1001,12 @@ const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
 
 const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
+const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
-/**
- * TypeScript is pinned to the exact beta: a range such as `^7.1.0-beta` also matches the nightly
- * `7.1.0-dev.*` builds.
- */
+// The sandboxes' age gate holds back TypeScript 7.1.2 until 24 December 2026, and `^7.1` matches no
+// earlier release, so they install the release candidate until then.
+const TYPESCRIPT_7_1 = '7.1.1-rc';
+
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1009,7 +1014,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@7.1.0-beta',
+        `typescript@${TYPESCRIPT_7_1}`,
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1033,7 +1038,7 @@ const typeScript7Templates = {
       // installed beside it, as the TypeScript docs page tells Angular projects to do.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        `@typescript/native@npm:typescript@${TYPESCRIPT_7_1}`,
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,
@@ -1048,6 +1053,32 @@ const typeScript7Templates = {
     inDevelopment: true,
     isInternal: true,
     docgenBaselinesFrom: 'angular-vite/default-ts',
+  },
+  'svelte-vite/typescript-7-ts': {
+    ...svelteVite,
+    name: 'Svelte with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...svelteVite.modifications,
+      storiesVariant: 'svelte-vite-default-ts',
+      extraDevDependencies: [`typescript@${TYPESCRIPT_7_1}`, '@sveltejs/ts-content-mapper@^0.2.0'],
+      tsconfigs: {
+        'tsconfig.app.json': (tsconfig) => ({
+          ...tsconfig,
+          contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+          include: [...(tsconfig.include ?? []), 'template-stories/**/*'],
+        }),
+      },
+      mainConfig: {
+        ...svelteVite.modifications.mainConfig,
+        features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
+      },
+    },
+    // Published on 11 December 2026, with the version of `svelte2tsx` that the mapper needs.
+    minAgeGateExemptions: ['@sveltejs/ts-content-mapper', '@sveltejs/load-config', 'svelte2tsx'],
+    skipTasks: [...svelteVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'svelte-vite/default-ts',
   },
 } satisfies Record<string, Template>;
 
@@ -1100,6 +1131,7 @@ export const daily: TemplateKey[] = [
   'angular-vite/21-ts',
   'react-vite/typescript-7-ts',
   'angular-vite/typescript-7-ts',
+  'svelte-vite/typescript-7-ts',
   'react-vite/default-js',
   'react-vite/prerelease-ts',
   'react-webpack/prerelease-ts',

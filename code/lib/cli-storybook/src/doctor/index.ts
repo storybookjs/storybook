@@ -1,4 +1,10 @@
-import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
+import {
+  JsPackageManager,
+  formatPackageIssues,
+  getPackageIssues,
+  getProjectRelativePath,
+  mergePackageIssues,
+} from 'storybook/internal/common';
 import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
 import { YarnPnpNotSupportedError } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
@@ -9,7 +15,6 @@ import { dedent } from 'ts-dedent';
 import { getStorybookData } from '../automigrate/helpers/mainConfigFile.ts';
 import { hasYarnPnpLoader } from '../util.ts';
 import { getAppliedDeprecations, getDeprecatedPackagesMessage } from './deprecatedPackages.ts';
-import { formatPackageIssues, getPackageIssues, mergePackageIssues } from './getPackageIssues.ts';
 import {
   getOutdatedWorkspacePackages,
   getOutdatedWorkspacePackagesSummary,

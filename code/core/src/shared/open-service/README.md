@@ -231,6 +231,7 @@ Query handlers do **not** receive `commands` or `setState`. Mutations belong in 
 - `ctx.self.queries` — wrapped versions of the service's own queries; calling them inside `load` registers transitively triggered loads into the current drain
 - `ctx.self.commands` — declared commands, used for all state mutation (load contexts do not receive `setState` directly)
 - `ctx.getService(serviceId)` — synchronous
+- `ctx.isStaticBuild` — `true` when running inside `buildStaticFiles()`, `false` on live runtimes
 
 `load` mutations must go through commands. Cross-service `getService(...).queries.*` calls inside a load body are not auto-tracked for the drain; use `await ctx.getService(id).queries.foo.loaded(input)` when you need a cross-service dependency awaited before your own load completes.
 
@@ -289,7 +290,7 @@ A command is:
 - allowed to mutate state through `ctx.self.setState(...)`
 - validated on both input and output
 
-Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`.
+Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`, along with `getService` and `isStaticBuild`.
 
 A command handler may be implemented in only **some** runtimes — most often a handler supplied at
 server registration that needs Node APIs or server context. A runtime that lacks a local handler does

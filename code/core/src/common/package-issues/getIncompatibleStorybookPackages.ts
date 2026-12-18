@@ -1,11 +1,11 @@
 /* eslint-disable local-rules/no-uncategorized-errors */
-import type { JsPackageManager } from 'storybook/internal/common';
-import { versions as storybookCorePackages } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import * as verkit from 'verkit';
 
-import { consolidatedPackages } from '../automigrate/helpers/consolidated-packages.ts';
+import type { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
+import storybookCorePackages from '../versions.ts';
+import { consolidatedPackages } from './consolidated-packages.ts';
 
 export type AnalysedPackage = {
   packageName: string;

@@ -23,10 +23,10 @@ import {
   updateProjectRecord,
 } from './project-record.ts';
 
-const HEADER = `// Storybook wrote this file. Commit it. Do not edit it by hand.
-// It records which Storybook CLI commands ran on this project.
-// If you changed a Storybook version in package.json, do not change this file to match.
-// Run \`npx storybook@latest upgrade\` instead. It migrates the project and updates this file.
+const HEADER = `// Storybook wrote this file. Commit it.
+// Do not edit it, and do not write it with a script or with Storybook's APIs. Only Storybook CLI commands write it.
+// It records which Storybook CLI commands ran on this project. It does not have to match the Storybook version in package.json.
+// If a Storybook CLI command leaves this file unchanged, leave it as it is.
 `;
 
 let configDir: string;

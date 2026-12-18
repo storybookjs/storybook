@@ -58,6 +58,7 @@ export {
 } from '../shared/open-service/server.ts';
 export {
   createWorkerGatedStoryDocsProvider,
+  extractDocgenOf,
   type WorkerGatedStoryDocsProviderOptions,
 } from '../shared/open-service/services/story-docs/provider.ts';
 

@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+
+import { join } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadDocgenTypeScript, loadTypeScriptForDocgen } from './load-docgen-typescript.ts';
@@ -21,6 +24,9 @@ describe('loadDocgenTypeScript', () => {
       ast: { isIdentifier: expect.any(Function) },
       factory: { createStringLiteral: expect.any(Function) },
     });
+    const { packageDir } = loaded.api === 'native' ? loaded.typescript : { packageDir: '' };
+    const { version } = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf-8'));
+    expect(version).toMatch(/^7\.1\./);
   });
 
   it('loads the compiler API from a TypeScript 6 specifier', async () => {
@@ -57,12 +63,15 @@ describe('loadTypeScriptForDocgen', () => {
   });
 
   it('loads every native module of TypeScript 7.1', async () => {
-    await expect(loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'))).resolves.toEqual({
+    await expect(
+      loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'), undefined, () => '/typescript')
+    ).resolves.toEqual({
       api: 'native',
       typescript: {
         sync: { subpath: './sync' },
         ast: { subpath: './ast' },
         factory: { subpath: './ast/factory' },
+        packageDir: '/typescript',
       },
     });
   });

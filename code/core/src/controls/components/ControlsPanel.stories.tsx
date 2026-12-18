@@ -1,6 +1,13 @@
 import React from 'react';
 
-import { STORY_CHANGED, STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import { Channel } from 'storybook/internal/channels';
+import {
+  SET_GLOBALS,
+  STORY_CHANGED,
+  STORY_FINISHED,
+  STORY_PREPARED,
+  STORY_UNCHANGED,
+} from 'storybook/internal/core-events';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
@@ -12,6 +19,12 @@ import type { QueryState } from '../../shared/open-service/types.ts';
 import { ControlsPanel, trackDocgenGate } from './ControlsPanel.tsx';
 
 const refId = 'my-ref';
+const gateChannel = new Channel({});
+const hostFrame = { from: 'host' };
+const composedFrame = { from: 'composed', refId };
+const emitFrom = (frame: { from: string; refId?: string }, type: string, payload?: unknown) =>
+  gateChannel.receive({ ...frame, type, args: [payload] });
+
 const storyData = {
   type: 'story',
   id: `${refId}_example-button--primary`,
@@ -49,9 +62,9 @@ const managerContext: any = {
     updateGlobals: fn().mockName('api::updateGlobals'),
     updateStoryArgs: fn().mockName('api::updateStoryArgs'),
     resetStoryArgs: fn().mockName('api::resetStoryArgs'),
-    on: fn().mockName('api::on'),
-    off: fn().mockName('api::off'),
-    emit: fn().mockName('api::emit'),
+    on: gateChannel.on.bind(gateChannel),
+    off: gateChannel.off.bind(gateChannel),
+    emit: gateChannel.emit.bind(gateChannel),
   },
 };
 
@@ -118,24 +131,8 @@ const serviceNoEntryManagerContext: any = {
   },
 };
 
-// The manager's channel as the gate hears it: every event names the frame it came from.
-function createFrameChannel() {
-  const listeners = new Map<string, Set<(...args: any[]) => void>>();
-  return {
-    on: (type: string, listener: (...args: any[]) => void) => {
-      listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
-    },
-    emitFrom: (frame: { refId?: string }, type: string, payload?: unknown) => {
-      listeners.get(type)?.forEach((listener) => listener.call(frame, payload));
-    },
-  };
-}
-
-const gateChannel = createFrameChannel();
 const docgenGate = trackDocgenGate(gateChannel, { requestAtStoryPrepared: false });
 const preparedGate = trackDocgenGate(gateChannel, { requestAtStoryPrepared: true });
-const hostFrame = {};
-const composedFrame = { refId };
 
 const serviceGetDocgen = Object.assign(
   fn((_input?: { id: string }) => ({
@@ -181,8 +178,8 @@ const meta = {
     serviceGetDocgen.mockClear();
     serviceGetDocgen.get.mockClear();
     serviceGetDocgen.subscribe.mockClear();
-    gateChannel.emitFrom(hostFrame, STORY_CHANGED);
-    gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+    emitFrom(hostFrame, STORY_CHANGED);
+    emitFrom(composedFrame, STORY_CHANGED);
   },
   decorators: [
     (storyFn) => (
@@ -206,13 +203,18 @@ export const RefStoryControlsLoad: Story = {
 };
 
 export const ServiceDocgenControlsLoad: Story = {
-  args: { docgenService, isDevelopment: false },
+  args: { docgenService, isDevelopment: undefined },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
   play: async ({ canvas }) => {
+    if (globalThis.CONFIG_TYPE === 'DEVELOPMENT') {
+      await canvas.findByText('variant', { selector: 'span' });
+      expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
+      emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+    }
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
   },
@@ -277,15 +279,33 @@ export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
       <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
-  play: async ({ canvas }) => {
-    // Before the story finishes: the gate is closed, so only annotation controls render. Anchor on
-    // that row, then assert synchronously that docgen wasn't queried (deferred, no subscription).
-    await expect(await canvas.findByText('variant')).toBeInTheDocument();
-    expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
-    // Simulate the preview reporting the story as finished.
-    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
-    await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
-    await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
+  play: async ({ canvas, step }) => {
+    await step('Wait for the story to finish before loading docgen', async () => {
+      await expect(await canvas.findByText('variant')).toBeInTheDocument();
+      expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
+      emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+      await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
+    });
+    await step('Editing preview annotations keeps the same control mounted', async () => {
+      const radio = canvas.getByRole('radio', { name: 'primary' });
+      emitFrom(hostFrame, SET_GLOBALS, { globals: { theme: 'dark' } });
+      await new Promise(requestAnimationFrame);
+      await expect(canvas.getByRole('radio', { name: 'primary' })).toBe(radio);
+      emitFrom(hostFrame, STORY_UNCHANGED, serviceStoryData.id);
+      await waitFor(() => expect(serviceGetDocgen.subscribe).toHaveBeenCalledTimes(2));
+    });
+    await step('A reload keeps the rows visible while deferring the next query', async () => {
+      const radio = canvas.getByRole('radio', { name: 'primary' });
+      const reloaded = { from: 'reloaded' };
+      emitFrom(reloaded, SET_GLOBALS, { globals: {} });
+      await new Promise(requestAnimationFrame);
+      await expect(canvas.getByRole('radio', { name: 'primary' })).toBe(radio);
+      expect(serviceGetDocgen.subscribe).toHaveBeenCalledTimes(2);
+      emitFrom(reloaded, STORY_FINISHED, { storyId: serviceStoryData.id });
+      await waitFor(() => expect(serviceGetDocgen.subscribe).toHaveBeenCalledTimes(3));
+      await expect(canvas.getByRole('radio', { name: 'primary' })).toBe(radio);
+    });
   },
 };
 
@@ -296,7 +316,7 @@ export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
 export const ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry: Story = {
   args: { docgenService },
   beforeEach: () => {
-    gateChannel.emitFrom(composedFrame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
+    emitFrom(composedFrame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
   },
   decorators: [
     (storyFn) => (
@@ -328,13 +348,13 @@ export const ServiceDocgenLoadsForStoryItsFrameStillShows: Story = {
       expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     });
     await step('finished in its own frame, then that frame moved on: still waiting', async () => {
-      gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
-      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
+      emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      emitFrom(hostFrame, STORY_CHANGED);
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     });
     await step('finished in its own frame: open', async () => {
-      gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
       await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     });
   },
@@ -351,8 +371,8 @@ export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
     ),
   ],
   play: async ({ canvas, step }) => {
-    const finish = (frame: { refId?: string }) => {
-      gateChannel.emitFrom(frame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
+    const finish = (frame: { from: string; refId?: string }) => {
+      emitFrom(frame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
     };
     await step('finished in the host only: still waiting', async () => {
       await expect(await canvas.findByText('variant')).toBeInTheDocument();
@@ -367,7 +387,7 @@ export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
     await step(
       'The frame moves on while the panel still shows the previous selection',
       async () => {
-        gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+        emitFrom(composedFrame, STORY_CHANGED);
         await waitFor(() => expect(canvas.queryByRole('radio', { name: 'primary' })).toBeNull());
       }
     );
@@ -406,7 +426,7 @@ export const ServiceDocgenKeepsControlsMountedWhenGateOpens: Story = {
   ],
   play: async ({ canvas }) => {
     const rowBeforeDocgen = await canvas.findByText('variant', { selector: 'span' });
-    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+    emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(canvas.getByText('variant', { selector: 'span' })).toBe(rowBeforeDocgen);
   },
@@ -430,11 +450,11 @@ export const ServiceDocgenLoadsAfterStoryPreparedInDev: Story = {
     expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     // STORY_FINISHED must not open the gate while waiting for STORY_PREPARED. Give a potential
     // erroneous subscription time to land, then assert it never happened.
-    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+    emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     // STORY_PREPARED opens it.
-    gateChannel.emitFrom(hostFrame, STORY_PREPARED, { id: serviceStoryData.id });
+    emitFrom(hostFrame, STORY_PREPARED, { id: serviceStoryData.id });
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
   },
@@ -576,9 +596,9 @@ export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
     );
   },
   play: async ({ canvas, userEvent }) => {
-    const finish = (frame: { refId?: string }) => {
+    const finish = (frame: { from: string; refId?: string }) => {
       const payload = { storyId: serviceStoryData.id };
-      gateChannel.emitFrom(frame, STORY_FINISHED, payload);
+      emitFrom(frame, STORY_FINISHED, payload);
     };
     await canvas.findByText('variant');
     finish(hostFrame);
@@ -586,7 +606,7 @@ export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
 
     await userEvent.click(canvas.getByRole('button', { name: 'Switch to ref' }));
     await canvas.findByRole('button', { name: 'Composed' });
-    expect(docgenGate.isReached(serviceStoryData.id, refId)).toBe(false);
+    expect(docgenGate.status(serviceStoryData.id, refId)).toBe('waiting');
     expect(canvas.queryByRole('radio', { name: 'primary' })).not.toBeInTheDocument();
 
     finish(composedFrame);

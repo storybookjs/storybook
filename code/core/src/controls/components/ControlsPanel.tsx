@@ -5,6 +5,7 @@ import {
   STORY_CHANGED,
   STORY_FINISHED,
   STORY_PREPARED,
+  STORY_UNCHANGED,
 } from 'storybook/internal/core-events';
 import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
@@ -71,28 +72,37 @@ interface ControlsPanelProps {
   isDevelopment?: boolean;
 }
 
+type GateStatus = 'waiting' | 'ready' | 'refreshing';
+
 export interface DocgenGate {
   subscribe: (onChange: () => void) => () => void;
-  isReached: (storyId: StoryId, refId?: string) => boolean;
+  status: (storyId: StoryId, refId?: string) => GateStatus;
 }
 
-const noGate: DocgenGate = { subscribe: () => () => {}, isReached: () => false };
+const noGate: DocgenGate = { subscribe: () => () => {}, status: () => 'waiting' };
 
 interface DocgenGateChannel {
   on: (type: string, listener: (...args: any[]) => void) => void;
   last?: (type: string) => { id?: StoryId; storyId?: StoryId }[] | undefined;
 }
 
+type PreviewSource = { refId?: string };
+
 // With `oneFrame`, the channel is that of a single frame, whichever Storybook it shows.
 export function trackDocgenGate(
   channel: DocgenGateChannel,
   { oneFrame = false, requestAtStoryPrepared = globalThis.DOCGEN_STORY_PREPARED === true } = {}
 ): DocgenGate {
-  const reached = new Map<string, StoryId | undefined>();
+  const reached = new Map<string, { storyId: StoryId; status: GateStatus }>();
   const listeners = new Set<() => void>();
   const keyOf = (refId?: string) => (oneFrame ? '' : (refId ?? ''));
-  const set = (frame: { refId?: string } | undefined, storyId?: StoryId) => {
-    reached.set(keyOf(frame?.refId), storyId);
+  const set = (frame: PreviewSource, storyId?: StoryId, status: GateStatus = 'ready') => {
+    const key = keyOf(frame.refId);
+    if (storyId) {
+      reached.set(key, { storyId, status });
+    } else {
+      reached.delete(key);
+    }
     listeners.forEach((listener) => listener());
   };
   // Defer CPU-intensive docgen until the preview finishes, or the configured earlier milestone.
@@ -100,23 +110,36 @@ export function trackDocgenGate(
   const storyOf = (payload?: { id?: StoryId; storyId?: StoryId }) =>
     requestAtStoryPrepared ? payload?.id : payload?.storyId;
   if (oneFrame) {
-    reached.set('', storyOf(channel.last?.(gateEvent)?.[0]));
+    set({}, storyOf(channel.last?.(gateEvent)?.[0]));
   }
-  channel.on(gateEvent, function onReady(this: { refId?: string }, payload) {
+  channel.on(gateEvent, function onReady(this: PreviewSource, payload) {
     set(this, storyOf(payload));
   });
-  channel.on(STORY_CHANGED, function onChanged(this: { refId?: string }) {
+  channel.on(STORY_CHANGED, function onChanged(this: PreviewSource) {
     set(this);
   });
-  channel.on(SET_GLOBALS, function onNewDocument(this: { refId?: string }) {
-    set(this);
+  channel.on(SET_GLOBALS, function onGlobals(this: PreviewSource) {
+    // Both hot updates and reloads announce globals. Keep existing rows while the preview restarts.
+    const previous = reached.get(keyOf(this.refId));
+    if (previous) {
+      set(this, previous.storyId, 'refreshing');
+    }
+  });
+  channel.on(STORY_UNCHANGED, function onUnchanged(this: PreviewSource, storyId: StoryId) {
+    const previous = reached.get(keyOf(this.refId));
+    if (previous?.status === 'refreshing' && previous.storyId === storyId) {
+      set(this, storyId);
+    }
   });
   return {
     subscribe: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
     },
-    isReached: (storyId, refId) => reached.get(keyOf(refId)) === storyId,
+    status: (storyId, refId) => {
+      const frame = reached.get(keyOf(refId));
+      return frame?.storyId === storyId ? frame.status : 'waiting';
+    },
   };
 }
 
@@ -263,24 +286,31 @@ function ServiceControlsPanel({
   const id = storyData.id.split('--')[0];
   const isStory = storyData.type === 'story';
   const gate = useDocgenGate(docgenGate);
-  const gateReady = useSyncExternalStore(gate.subscribe, () =>
-    gate.isReached(storyData.id, storyData.refId)
+  const gateStatus = useSyncExternalStore(gate.subscribe, () =>
+    gate.status(storyData.id, storyData.refId)
   );
   // Static builds precompute docgen, and docs entries never emit story lifecycle events.
   const waitForStory = props.isDevelopment && isStory;
   const isStoryPrepared = !waitForStory || storyData.prepared;
-  const queryReady = !waitForStory || gateReady;
+  const queryReady = !waitForStory || gateStatus === 'ready';
 
   const [docgen, setDocgen] = useState<{
-    id: string;
+    storyId: StoryId;
+    refId?: string;
     payload?: DocgenPayload;
     isInitialLoading: boolean;
   }>();
   const onDocgenChange = useCallback(
-    (state: { payload?: DocgenPayload; isInitialLoading: boolean }) => setDocgen({ id, ...state }),
-    [id]
+    (state: { payload?: DocgenPayload; isInitialLoading: boolean }) =>
+      setDocgen({ storyId: storyData.id, refId: storyData.refId, ...state }),
+    [storyData.id, storyData.refId]
   );
-  const current = queryReady && docgen?.id === id ? docgen : undefined;
+  const current =
+    (queryReady || gateStatus === 'refreshing') &&
+    docgen?.storyId === storyData.id &&
+    docgen.refId === storyData.refId
+      ? docgen
+      : undefined;
   const docgenPayload = current?.payload;
 
   // The manager Controls panel only ever shows the main component's rows; subcomponent tabs are a

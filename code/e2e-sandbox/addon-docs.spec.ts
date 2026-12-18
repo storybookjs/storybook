@@ -171,7 +171,7 @@ test.describe('addon-docs', () => {
     test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
     test.skip(
       templateName.startsWith('lit-'),
-      'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
+      'The Lit sandbox Button stories render <example-button> through a Button(args) helper and set no `component` in meta, so their snippet is the story as written'
     );
 
     const sbPage = new SbPage(page, expect);
@@ -210,7 +210,7 @@ test.describe('addon-docs', () => {
     test.skip(templateName.includes('react-native-web'), 'React Native has no Code panel snippet');
     test.skip(
       templateName.startsWith('lit-'),
-      'The Lit sandbox Button is a lit template function, not a custom element in a Custom Elements Manifest, so its snippet is the story as written'
+      'The Lit sandbox Button stories render <example-button> through a Button(args) helper and set no `component` in meta, so their snippet is the story as written'
     );
 
     await dropPreviewSnippets(page);

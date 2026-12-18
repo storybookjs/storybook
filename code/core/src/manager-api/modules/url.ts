@@ -392,7 +392,9 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
 
   provider.channel?.on(GLOBALS_UPDATED, ({ userGlobals, initialGlobals }: any) => {
     const { path, hash = '', queryParams } = api.getUrlState();
-    const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals));
+    const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals), {
+      allowDottedKeys: false,
+    });
     navigateTo(
       `${path}${hash}`,
       { ...queryParams, globals: globalsString || null },

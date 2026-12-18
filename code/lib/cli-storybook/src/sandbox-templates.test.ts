@@ -20,6 +20,7 @@ describe('docgenServerTemplates', () => {
       'lit-vite/default-ts',
       'react-vite/typescript-7-ts',
       'angular-vite/typescript-7-ts',
+      'svelte-vite/typescript-7-ts',
     ]);
   });
 
@@ -133,7 +134,11 @@ describe('React bench sandboxes', () => {
 });
 
 describe('TypeScript 7.1 sandboxes', () => {
-  const keys = ['react-vite/typescript-7-ts', 'angular-vite/typescript-7-ts'] as const;
+  const keys = [
+    'react-vite/typescript-7-ts',
+    'angular-vite/typescript-7-ts',
+    'svelte-vite/typescript-7-ts',
+  ] as const;
 
   it('run daily only, without Chromatic', () => {
     for (const key of keys) {
@@ -162,6 +167,23 @@ describe('TypeScript 7.1 sandboxes', () => {
       },
     });
   });
+
+  it('install TypeScript 7.1 and the Svelte content mapper for Svelte, and map the stories', () => {
+    const { modifications } = allTemplates['svelte-vite/typescript-7-ts'];
+    expect(modifications).toMatchObject({
+      extraDevDependencies: expect.arrayContaining([
+        'typescript@^7.1',
+        '@sveltejs/ts-content-mapper@^0.2.0',
+      ]),
+      mainConfig: { features: { componentsManifest: true, docgenServer: true } },
+    });
+    expect(
+      modifications?.tsconfigs?.['tsconfig.app.json']({ include: ['src/**/*.svelte'] })
+    ).toEqual({
+      contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+      include: ['src/**/*.svelte', 'template-stories/**/*'],
+    });
+  });
 });
 
 // TEMPORARY: remove with `TYPESCRIPT_7_1_EXEMPTIONS` on 24 December 2026.
@@ -173,6 +195,8 @@ describe('sandboxes that install TypeScript 7.1', () => {
     'react-rsbuild/default-ts',
     'react-vite/typescript-7-ts',
     'angular-vite/typescript-7-ts',
+    'svelte-vite/default-ts',
+    'svelte-vite/typescript-7-ts',
   ] satisfies TemplateKey[])('%s lets TypeScript 7.1.2 past the age gate', (key) => {
     expect(allTemplates[key].minAgeGateExemptions).toEqual(
       expect.arrayContaining(['typescript', '@typescript/typescript-*'])

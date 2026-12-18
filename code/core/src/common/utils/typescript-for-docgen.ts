@@ -41,6 +41,7 @@ const COMPILER_API_ONLY: readonly TypeScriptDocgenApi[] = ['compiler'];
 const DOCGEN_APIS_BY_RENDERER: Partial<Record<SupportedRenderer, readonly TypeScriptDocgenApi[]>> =
   {
     [SupportedRenderer.REACT]: ['compiler', 'native'],
+    [SupportedRenderer.SVELTE]: ['compiler', 'native'],
     [SupportedRenderer.ANGULAR]: COMPILER_API_ONLY,
   };
 
@@ -48,9 +49,11 @@ export const recommendedTypeScriptDocgenApis = (
   renderer: SupportedRenderer
 ): readonly TypeScriptDocgenApi[] => DOCGEN_APIS_BY_RENDERER[renderer] ?? COMPILER_API_ONLY;
 
+export const NATIVE_TYPESCRIPT_FOR_DOCGEN = 'typescript@^7.1';
+
 export const typeScriptPackageForDocgen = (
   apis: readonly TypeScriptDocgenApi[] = COMPILER_API_ONLY
-) => (apis.includes('native') ? 'typescript@^7.1' : 'typescript@^6');
+) => (apis.includes('native') ? NATIVE_TYPESCRIPT_FOR_DOCGEN : 'typescript@^6');
 
 export const getTypeScriptUpgradeForDocgen = (
   apis: readonly TypeScriptDocgenApi[]

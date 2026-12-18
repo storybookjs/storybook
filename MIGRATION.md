@@ -1406,11 +1406,11 @@ Storybook 11 requires TypeScript 5.9 or newer. Upgrade your project's TypeScript
 
 There is no automatic source migration. Updating the compiler can expose errors in application code or dependencies that require project-specific fixes.
 
-`typescript` is now a required peer dependency of the React, Vue 3, Svelte and Web Components renderers and their frameworks, also in JavaScript projects, because server-side docgen uses it to read components and JSDoc. If your project has no `typescript` dependency, add one to your devDependencies, whatever your package manager: `typescript@^7.1` for React, `typescript@^6` for the other renderers. Yarn does not install a missing peer dependency. npm and pnpm do, but they install the newest version in the range, which is TypeScript 7. Of these renderers, only React can use TypeScript 7 for docgen, and only 7.1 or newer. The `typescript-dependency` automigration adds the right version for you when your project has no TypeScript.
+`typescript` is now a required peer dependency of the React, Vue 3, Svelte and Web Components renderers and their frameworks, also in JavaScript projects, because server-side docgen uses it to read components and JSDoc. If your project has no `typescript` dependency, add one to your devDependencies, whatever your package manager: `typescript@^7.1` for React and Svelte, `typescript@^6` for the other renderers. Yarn does not install a missing peer dependency. npm and pnpm do, but they install the newest version in the range, which is TypeScript 7. Of these renderers, only React and Svelte can use TypeScript 7 for docgen, and only 7.1 or newer. The `typescript-dependency` automigration adds the right version for you when your project has no TypeScript.
 
-Svelte and Web Components no longer ship their own TypeScript 6. Before, their docgen also worked in projects on TypeScript 7. Now these projects need the side-by-side setup below, like Vue 3 and Angular projects.
+Svelte and Web Components no longer ship their own TypeScript 6. Before, their docgen also worked in projects on TypeScript 7. Now Svelte projects on TypeScript 7 need TypeScript 7.1 or newer, and Web Components projects need the side-by-side setup below, like Vue 3 and Angular projects.
 
-TypeScript 7.0 does not include an API that Storybook can use to generate Controls and the Docs args table. React projects can upgrade to TypeScript 7.1 or newer, which does; the `typescript-native-api` automigration offers that upgrade. For the other renderers, keep TypeScript 7 for `tsc`, and point the `typescript` package at TypeScript 6. npm, Yarn, and pnpm all accept this alias:
+TypeScript 7.0 does not include an API that Storybook can use to generate Controls and the Docs args table. TypeScript 7.1 and newer include one, which React, Svelte and `@storybook/angular-vite` use. React and Svelte projects can upgrade to TypeScript 7.1 or newer; the `typescript-native-api` automigration offers that upgrade. Svelte reads `.svelte` files on TypeScript 7.1 through the Svelte content mapper: the automigration installs `@sveltejs/ts-content-mapper` and adds `"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]` to your tsconfig files. For the other renderers, keep TypeScript 7 for `tsc`, and point the `typescript` package at TypeScript 6. npm, Yarn, and pnpm all accept this alias:
 
 ```json
 {
@@ -1421,7 +1421,7 @@ TypeScript 7.0 does not include an API that Storybook can use to generate Contro
 }
 ```
 
-With `@storybook/angular-vite`, and in React projects that keep TypeScript 6 for other tools, set `typescript.docgenSpecifier: '@typescript/native'` in `.storybook/main.ts`, so docgen reads your components with TypeScript 7.1.
+With `@storybook/angular-vite`, and in React and Svelte projects that keep TypeScript 6 for other tools, set `typescript.docgenSpecifier: '@typescript/native'` in `.storybook/main.ts`, so docgen reads your components with TypeScript 7.1.
 
 `npx tsc` stays on TypeScript 7. Replacing only the `typescript` entry removes `tsc` and leaves `tsc6`. This is the [side-by-side setup from the TypeScript team](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0). The same steps are on the [TypeScript page](https://storybook.js.org/docs/configure/integration/typescript#typescript-7).
 

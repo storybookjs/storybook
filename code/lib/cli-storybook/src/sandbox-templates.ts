@@ -106,6 +106,10 @@ export type Template = {
      * from this template's key, so a derived template can share its base template's stories.
      */
     storiesVariant?: string;
+    tsconfigs?: Record<
+      string,
+      (tsconfig: { include?: string[]; [key: string]: unknown }) => Record<string, unknown>
+    >;
   };
   /** Additional CI steps in case this template has special needs during CI. */
   extraCiSteps?: {
@@ -146,11 +150,11 @@ type BaseTemplates = Template & {
     | 'TypeScript'})`;
 };
 
-// TEMPORARY: `storybook init` installs `typescript@^7.1` in React projects that have no TypeScript or
-// TypeScript 7.0, and the sandboxes' age gate holds back TypeScript 7.1.2, published 17 December
-// 2026. Remove these exemptions on 24 December 2026, together with the `typescript` entries in the
-// root `.yarnrc.yml`. Until then, the published before-storybook sandboxes of these templates also
-// preapprove `typescript`.
+// TEMPORARY: `storybook init` installs `typescript@^7.1` in React and Svelte projects that have no
+// TypeScript or TypeScript 7.0, and the sandboxes' age gate holds back TypeScript 7.1.2, published 17
+// December 2026. Remove these exemptions on 24 December 2026, together with the `typescript` entries
+// in the root `.yarnrc.yml`. Until then, the published before-storybook sandboxes of these templates
+// also preapprove `typescript`.
 const TYPESCRIPT_7_1_EXEMPTIONS = ['typescript', '@typescript/typescript-*'];
 
 export const baseTemplates = {
@@ -620,6 +624,7 @@ export const baseTemplates = {
   'svelte-vite/default-ts': {
     name: 'Svelte Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template svelte-ts',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/svelte-vite',
       renderer: '@storybook/svelte',
@@ -1016,6 +1021,7 @@ const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
 
 const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
+const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
@@ -1063,6 +1069,37 @@ const typeScript7Templates = {
     inDevelopment: true,
     isInternal: true,
     docgenBaselinesFrom: 'angular-vite/default-ts',
+  },
+  'svelte-vite/typescript-7-ts': {
+    ...svelteVite,
+    name: 'Svelte with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...svelteVite.modifications,
+      storiesVariant: 'svelte-vite-default-ts',
+      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
+      tsconfigs: {
+        'tsconfig.app.json': (tsconfig) => ({
+          ...tsconfig,
+          contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+          include: [...(tsconfig.include ?? []), 'template-stories/**/*'],
+        }),
+      },
+      mainConfig: {
+        ...svelteVite.modifications.mainConfig,
+        features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
+      },
+    },
+    // Published on 11 December 2026, with the version of `svelte2tsx` that the mapper needs.
+    minAgeGateExemptions: [
+      '@sveltejs/ts-content-mapper',
+      '@sveltejs/load-config',
+      'svelte2tsx',
+      ...TYPESCRIPT_7_1_EXEMPTIONS,
+    ],
+    skipTasks: [...svelteVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'svelte-vite/default-ts',
   },
 } satisfies Record<string, Template>;
 
@@ -1115,6 +1152,7 @@ export const daily: TemplateKey[] = [
   'angular-vite/21-ts',
   'react-vite/typescript-7-ts',
   'angular-vite/typescript-7-ts',
+  'svelte-vite/typescript-7-ts',
   'react-vite/default-js',
   'react-vite/prerelease-ts',
   'react-webpack/prerelease-ts',

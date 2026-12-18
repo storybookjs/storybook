@@ -1,5 +1,6 @@
 import {
   type JsPackageManager,
+  effects,
   RENDERERS_WITH_TYPESCRIPT_DOCGEN,
   getTypeScriptUpgradeForDocgen,
   isTypeScriptUsableForDocgen,
@@ -7,10 +8,18 @@ import {
   recommendedTypeScriptDocgenApis,
   typeScriptPackageForDocgen,
 } from 'storybook/internal/common';
+import {
+  SVELTE_CONTENT_MAPPER_DEPENDENCY,
+  SVELTE_CONTENT_MAPPER_HINT,
+  addSvelteContentMapper,
+  findSvelteTsconfigs,
+  needsSvelteContentMapper,
+} from 'storybook/internal/cli';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { TypeScriptWithoutCompilerApiError } from 'storybook/internal/server-errors';
 import { type SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
+import { dirname, relative } from 'pathe';
 import { normalize, coerce } from 'verkit';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
@@ -49,16 +58,22 @@ export class TypeScriptDependencyCommand {
     dependencyCollector,
   }: ExecuteTypeScriptDependencyParams): Promise<TypeScriptDependencyResult> {
     const { result, upgrade } = await this.decide(packageManager, framework, renderer);
-    if (result === 'added') {
-      dependencyCollector.addDevDependencies([
-        typeScriptPackageForDocgen(recommendedTypeScriptDocgenApis(renderer)),
-      ]);
+    const added =
+      result === 'added'
+        ? typeScriptPackageForDocgen(recommendedTypeScriptDocgenApis(renderer))
+        : undefined;
+    if (added) {
+      dependencyCollector.addDevDependencies([added]);
     }
     if (upgrade) {
       packageManager.upgradeDeclaredDependency(upgrade.to, upgrade.from);
       logger.info(
         `Changed the typescript dependency from ${upgrade.from} to ${upgrade.to.replace(/^typescript@/, '')}, so Storybook can read your component types.`
       );
+    }
+    if (needsSvelteContentMapper(renderer, added ?? upgrade?.to)) {
+      dependencyCollector.addDevDependencies([SVELTE_CONTENT_MAPPER_DEPENDENCY]);
+      await this.setUpSvelteContentMapper(packageManager);
     }
     if (result === 'without-compiler-api') {
       await this.warnTypeScriptWithoutCompilerApi(packageManager, renderer);
@@ -89,7 +104,7 @@ export class TypeScriptDependencyCommand {
         if (
           upgrade &&
           (await this.shouldInstallTypeScript(
-            `TypeScript ${version} has no API that Storybook can use to read your component types for Controls and the Docs args table. TypeScript 7.1 and newer do. Do you want to upgrade to ${upgrade}?`
+            `TypeScript ${version} has no API that Storybook can use to read your component types for Controls and the Docs args table. TypeScript 7.1 and newer do. Do you want to upgrade to ${upgrade}${needsSvelteContentMapper(renderer, upgrade) ? ' and set up the Svelte content mapper' : ''}?`
           ))
         ) {
           return { result: 'upgraded', upgrade: { from: version, to: upgrade } };
@@ -139,6 +154,37 @@ export class TypeScriptDependencyCommand {
         builderDocgenFallback,
       }).message
     );
+  }
+
+  // TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper.
+  private async setUpSvelteContentMapper(packageManager: JsPackageManager) {
+    const projectDir = dirname(packageManager.primaryPackageJson.packageJsonPath);
+    try {
+      const tsconfigs = await findSvelteTsconfigs(projectDir, {
+        exists: effects.existsSync,
+        read: effects.readFile,
+      });
+      if (tsconfigs.length === 0) {
+        logger.warn(
+          `Storybook found no tsconfig.json for the Svelte content mapper. ${SVELTE_CONTENT_MAPPER_HINT}`
+        );
+        return;
+      }
+      for (const tsconfig of tsconfigs) {
+        const text = await effects.readFile(tsconfig);
+        const updated = addSvelteContentMapper(text);
+        if (updated !== text) {
+          await effects.writeFile(tsconfig, updated);
+        }
+      }
+      logger.info(
+        `Added the Svelte content mapper to ${tsconfigs.map((tsconfig) => relative(projectDir, tsconfig)).join(', ')}.`
+      );
+    } catch (error) {
+      logger.warn(
+        `Storybook could not add the Svelte content mapper to your tsconfig: ${error instanceof Error ? error.message : String(error)}\n${SVELTE_CONTENT_MAPPER_HINT}`
+      );
+    }
   }
 
   private async shouldInstallTypeScript(message: string): Promise<boolean> {

@@ -13,6 +13,8 @@ import {
   getComponentIdFromEntry,
   getStoryImportPathFromEntry,
 } from 'storybook/internal/common';
+import { once } from 'storybook/internal/node-logger';
+import { SvelteContentMapperMissingError } from 'storybook/internal/server-errors';
 
 import { buildApiDescription } from './api-description/api-description.ts';
 import { createServerArgTypes } from './arg-types/create-server-arg-types.ts';
@@ -78,6 +80,18 @@ const failure = (error: unknown) => ({
   message: error instanceof Error ? error.message : String(error),
 });
 
+const warnIfContentMapperMissing = (error: unknown) => {
+  if (!(error instanceof SvelteContentMapperMissingError)) {
+    return;
+  }
+  const tsconfig =
+    error.data.tsconfig ?? 'the tsconfig.json that includes the component, or create one that does';
+  once.warn(
+    `TypeScript 7.1 reads Svelte components only through the Svelte content mapper. ` +
+      `Install \`@sveltejs/ts-content-mapper\` and add \`"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]\` to ${tsconfig}.`
+  );
+};
+
 const basePayload = (input: DocgenProviderInput, path: string) => ({
   id: getComponentIdFromEntry(input.entry),
   name: titleName(input),
@@ -126,7 +140,8 @@ export async function buildDocgenPayload(
           ...(await readDocs(subcomponent.componentPath)),
           ...componentProps(subcomponent.componentPath, name, path, context),
         };
-      } catch {
+      } catch (error) {
+        warnIfContentMapperMissing(error);
         continue;
       }
     }
@@ -137,6 +152,7 @@ export async function buildDocgenPayload(
       ...(Object.keys(subcomponents).length ? { subcomponents } : {}),
     };
   } catch (error) {
+    warnIfContentMapperMissing(error);
     return {
       ...base,
       ...docs,

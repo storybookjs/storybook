@@ -90,8 +90,6 @@ export default preview;
 To enable switching between these modes in a click for your stories, use our `withThemeByClassName` decorator by adding the following code to your `.storybook/preview.js` file.
 
 ```diff
--import { Preview } from "@storybook/your-renderer";
-+import { Preview, Renderer } from "@storybook/your-renderer";
 +import { withThemeByClassName } from "@storybook/addon-themes";
 
 import "../src/index.css";
@@ -100,7 +98,7 @@ import "../src/index.css";
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+  withThemeByClassName<Renderer>({
++  withThemeByClassName({
 +    themes: {
 +      light: "is-light",
 +      dark: "is-dark",

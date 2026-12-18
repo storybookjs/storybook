@@ -66,8 +66,6 @@ While Material UI comes with a default theme that works out of the box. You can 
 Make the following changes to your `.storybook/preview.js`:
 
 ```diff
--import { Preview } from '@storybook/your-renderer';
-+import { Preview, Renderer } from '@storybook/your-renderer';
 +import { withThemeFromJSXProvider } from '@storybook/addon-themes';
 +import { CssBaseline, ThemeProvider } from '@mui/material';
 +import { lightTheme, darkTheme } from '../src/themes'; // Import your custom theme configs
@@ -82,7 +80,7 @@ import '@fontsource/material-icons';
 const preview: Preview = {
   parameters: { /* ... */ },
 + decorators: [
-+   withThemeFromJSXProvider<Renderer>({
++   withThemeFromJSXProvider({
 +     themes: {
 +       light: lightTheme,
 +       dark: darkTheme,

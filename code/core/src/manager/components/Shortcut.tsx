@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { shortcutToHumanString } from 'storybook/manager-api';
+import { hasShortcut, shortcutToHumanString } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
 const Wrapper = styled.span(({ theme }) => ({
@@ -27,10 +27,11 @@ const Key = styled.kbd(({ theme }) => ({
   },
 }));
 
-export const Shortcut = ({ keys }: { keys?: string[] }) => (
-  <Wrapper>
-    {(keys ?? []).map((key) => (
-      <Key key={key}>{shortcutToHumanString([key])}</Key>
-    ))}
-  </Wrapper>
-);
+export const Shortcut = ({ keys }: { keys?: string[] }) =>
+  hasShortcut(keys) ? (
+    <Wrapper>
+      {keys.map((key) => (
+        <Key key={key}>{shortcutToHumanString([key])}</Key>
+      ))}
+    </Wrapper>
+  ) : null;

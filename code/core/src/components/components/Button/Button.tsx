@@ -3,7 +3,11 @@ import React, { forwardRef, useEffect, useMemo, useState } from 'react';
 
 import { Slot } from '@radix-ui/react-slot';
 import { darken, lighten, rgba, transparentize } from 'polished';
-import { shortcutToAriaKeyshortcuts, type API_KeyCollection } from 'storybook/manager-api';
+import {
+  hasShortcut,
+  shortcutToAriaKeyshortcuts,
+  type API_KeyCollection,
+} from 'storybook/manager-api';
 import { isPropValid, styled } from 'storybook/theming/emotion';
 import type { PopperPlacement } from '../shared/overlayHelpers.tsx';
 
@@ -82,7 +86,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const { ariaDescriptionAttrs, AriaDescription } = useAriaDescription(ariaDescription);
 
     const shortcutAttribute = useMemo(() => {
-      return shortcut ? shortcutToAriaKeyshortcuts(shortcut) : undefined;
+      return hasShortcut(shortcut) ? shortcutToAriaKeyshortcuts(shortcut) : undefined;
     }, [shortcut]);
 
     const [isAnimating, setIsAnimating] = useState(false);

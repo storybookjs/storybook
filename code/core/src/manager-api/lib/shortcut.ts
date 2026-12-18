@@ -1,4 +1,4 @@
-import type { API_KeyCollection } from '../modules/shortcuts.ts';
+import type { API_Action, API_KeyCollection } from '../modules/shortcuts.ts';
 import { isMacLike } from './platform.ts';
 
 export type { API_KeyCollection } from '../modules/shortcuts.ts';
@@ -9,6 +9,24 @@ export const optionOrAltSymbol = () => (isMacLike() ? '⌥' : 'alt');
 
 export const isShortcutTaken = (arr1: string[], arr2: string[]): boolean =>
   JSON.stringify(arr1) === JSON.stringify(arr2);
+
+/** Whether a shortcut has keys. An action that is configured with `false` has none. */
+export const hasShortcut = (
+  shortcut: API_KeyCollection | null | undefined
+): shortcut is API_KeyCollection => !!shortcut?.length;
+
+/**
+ * Whether a binding is reserved. Overlays across the manager close on a bare Escape, which a
+ * binding would swallow at the document level before an overlay receives it.
+ */
+export const isReservedShortcut = (shortcut: API_KeyCollection): boolean =>
+  shortcut.length === 1 && shortcut[0] === 'escape';
+
+/** Shortcuts that react-aria handles, so they can be neither changed nor configured. */
+export const hardcodedShortcutActions: readonly API_Action[] = [
+  'goToPreviousLandmark',
+  'goToNextLandmark',
+];
 
 // A subset of `KeyboardEvent` that's serialized over the channel, see `PreviewWeb.tsx`
 export type KeyboardEventLike = Pick<

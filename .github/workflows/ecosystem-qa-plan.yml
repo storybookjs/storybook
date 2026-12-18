@@ -51,9 +51,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Check the inputs
         id: inputs
@@ -137,9 +135,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the plan
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -159,7 +155,7 @@ jobs:
 
       - name: Install the ecosystem-qa of qa/plans
         working-directory: qa-plans
-        run: yarn --cwd ecosystem-qa install --immutable
+        run: pnpm --dir ecosystem-qa install --frozen-lockfile
 
       # The catalog of qa/plans is the one the sweep runs with.
       - name: Check the plan on qa/plans

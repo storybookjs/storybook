@@ -80,6 +80,7 @@
     "@storybook/icons": "^2.0.2"
   },
   "devDependencies": {
+    "@react-aria/live-announcer": "^3.5.1",
     "@storybook/addon-a11y": "workspace:*",
     "@storybook/builder-vite": "workspace:*",
     "@types/istanbul-lib-report": "^3.0.3",
@@ -91,6 +92,7 @@
     "es-toolkit": "^1.43.0",
     "istanbul-lib-report": "^3.0.1",
     "istanbul-reports": "^3.2.0",
+    "memfs": "^4.11.1",
     "micromatch": "^4.0.8",
     "pathe": "^1.1.2",
     "picocolors": "^1.1.0",
@@ -102,6 +104,8 @@
     "tree-kill": "^1.2.2",
     "ts-dedent": "^2.2.0",
     "typescript": "^6.0.3",
+    "valibot": "^1.4.0",
+    "vite": "^7.3.8",
     "vitest": "5.0.5"
   },
   "peerDependencies": {

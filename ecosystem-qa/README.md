@@ -28,8 +28,8 @@ Each run keeps the agent session, so a finding can be reopened with `claude --re
 
 ## Run it locally
 
-`ecosystem-qa` is its own Yarn project with its own `yarn.lock`, so a `yarn install` at the repo root leaves its dependencies out.
-Install them from the repo root with `yarn --cwd ecosystem-qa install`.
+`ecosystem-qa` is its own pnpm project with its own `pnpm-lock.yaml`, so a `pnpm install` at the repo root leaves its dependencies out.
+Install them from the repo root with `pnpm --dir ecosystem-qa install`.
 Then run one repo from the repo root:
 
 ```sh
@@ -544,7 +544,7 @@ The same push creates the plan's manual QA discussion.
 
 A plan sweep runs only with the harness and the workflows of `next`.
 Every job checks out the commit of its run, so the plan job of every run with a plan, and of every static sweep on a branch or tag other than `next`, compares the harness with the tip of the default branch.
-The harness is every path of `on.pull_request.paths` in `ecosystem-qa-pr.yml`: `ecosystem-qa/`, the workflow files of the sweeps and of that test, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc`, `.yarnrc.yml` and `.yarn/releases/`, with which every job installs it.
+The harness is every path of `on.pull_request.paths` in `ecosystem-qa-pr.yml`: `ecosystem-qa/`, the workflow files of the sweeps and of that test, `scripts/utils/gh.ts`, `agent-eval/lib/usage.ts` and `agent-eval/lib/utils/type.ts`, which the harness imports, and `.nvmrc` and `.github/actions/setup-node-and-install/package-managers/`, the script and the locked package manager releases with which every job installs it.
 The comparison leaves out what no sweep executes: the plans under `ecosystem-qa/plans/`, this README, the [runbook](RUNBOOK.md), the workflow of the pull request test, and the test files `*.test.ts` under `ecosystem-qa/`.
 So a change to a test, to this README or to the runbook on `next` stops no chain.
 That covers a push, a dispatched or chained batch, a dry collect, and a filing with `from_runs`.

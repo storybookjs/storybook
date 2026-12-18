@@ -135,5 +135,11 @@ export const testStory = ({
     await composedStory.run(undefined);
 
     _task.meta.reports = composedStory.reporting.reports;
+
+    // Vitest keeps each test's context until its file finishes, so a composed
+    // story left on it pins the story's unmounted DOM (through the context
+    // store and userEvent targets) for every finished test in the file
+    // (#38373). Nothing reads it past this point.
+    context.story = undefined;
   };
 };

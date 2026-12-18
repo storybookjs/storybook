@@ -60,7 +60,7 @@
     "@vitest/coverage-v8": "5.0.5",
     "diff": "^8.0.4",
     "memfs": "^4.68.0",
-    "next": "16.2.12",
+    "next": "16.4.5",
     "picomatch": "^4.0.5",
     "postcss": "^8.5.16",
     "tailwindcss": "^4.3.2",

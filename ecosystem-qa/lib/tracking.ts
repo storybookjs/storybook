@@ -29,14 +29,17 @@ const SHORT_SPEND = /^(?:Spent on this plan:|The plan cost) at least /m;
 
 export const qaPrefix = (line: string): string => `[SB ${line.split('.')[0]} QA]`;
 
-export const trackingTitle = (line: string, file: string): string =>
-  `${qaPrefix(line)} Dynamic sweep ${file}`;
+// The version is the one in the plan's header, so the manual QA discussion, which the merge of the
+// plan creates before any batch runs, can name this discussion.
+export const trackingTitle = (line: string, file: string, planVersion: string): string =>
+  `${qaPrefix(line)} Dynamic sweep ${file} at ${planVersion}`;
 
 type TrackedPlan = {
   file: string;
   hash: string;
   line: string;
   version: string;
+  planVersion: string;
   // The discussion that holds the manual checks of the plan, none when it has none yet.
   manualDiscussion?: number;
 };
@@ -46,9 +49,10 @@ export const renderTrackingThread = ({
   hash,
   line,
   version,
+  planVersion,
   manualDiscussion,
 }: TrackedPlan): { title: string; body: string } => ({
-  title: trackingTitle(line, file),
+  title: trackingTitle(line, file, planVersion),
   body: [
     `<!-- sb-qa-plan ${hash} ${file} -->`,
     `The logbook of one QA sweep: the plan \`${file}\` with the hash \`${hash}\`, first run on Storybook ${version}.`,

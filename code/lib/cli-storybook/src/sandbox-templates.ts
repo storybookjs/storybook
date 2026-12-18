@@ -146,6 +146,11 @@ type BaseTemplates = Template & {
     | 'TypeScript'})`;
 };
 
+// TEMPORARY: `storybook init` installs `typescript@^7.1` in React projects without a TypeScript that
+// docgen can use, and the 7-day age gate holds back TypeScript 7.1.2 until 24 December 2026. Remove
+// these exemptions after that date.
+const TYPESCRIPT_7_1_EXEMPTIONS = ['typescript', '@typescript/typescript-*'];
+
 export const baseTemplates = {
   'nextjs/15-ts': {
     name: 'Next.js v15 (Webpack | TypeScript)',
@@ -280,6 +285,7 @@ export const baseTemplates = {
   'react-vite/default-js': {
     name: 'React Latest (Vite | JavaScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -300,6 +306,7 @@ export const baseTemplates = {
   'react-vite/default-ts': {
     name: 'React Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react-ts',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -336,7 +343,7 @@ export const baseTemplates = {
     // still has to live on before-storybook so later installs under the 7-day gate can
     // resolve those packages. `@types/react` has no canary dist-tag, so types stay on
     // `@latest`. `scheduler` ships in lockstep with React releases.
-    minAgeGateExemptions: ['react', 'react-dom', 'scheduler'],
+    minAgeGateExemptions: ['react', 'react-dom', 'scheduler', ...TYPESCRIPT_7_1_EXEMPTIONS],
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -1007,10 +1014,6 @@ const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
 const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 
-// The sandboxes' age gate holds back TypeScript 7.1.2 until 24 December 2026, and `^7.1` matches no
-// earlier release, so they install the release candidate until then.
-const TYPESCRIPT_7_1 = '7.1.1-rc';
-
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1018,7 +1021,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        `typescript@${TYPESCRIPT_7_1}`,
+        'typescript@^7.1',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1036,12 +1039,13 @@ const typeScript7Templates = {
   'angular-vite/typescript-7-ts': {
     ...angularVite,
     name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
+    minAgeGateExemptions: [...angularVite.minAgeGateExemptions, ...TYPESCRIPT_7_1_EXEMPTIONS],
     modifications: {
       ...angularVite.modifications,
       // Angular's compiler needs TypeScript 6.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        `@typescript/native@npm:typescript@${TYPESCRIPT_7_1}`,
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,

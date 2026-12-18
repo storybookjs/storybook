@@ -114,12 +114,14 @@ const addStorybook = async ({
   flags = [],
   debug,
   env = {},
+  minAgeGateExemptions,
 }: {
   baseDir: string;
   localRegistry: boolean;
   flags?: string[];
   debug?: boolean;
   env?: Record<string, unknown>;
+  minAgeGateExemptions?: string[];
 }) => {
   const beforeDir = join(baseDir, BEFORE_DIR_NAME);
   const afterDir = join(baseDir, AFTER_DIR_NAME);
@@ -138,7 +140,7 @@ const addStorybook = async ({
     // The locally published
     // Storybook packages are seconds old and can never satisfy it, so they are
     // allowlisted by name rather than the gate being switched off.
-    await preapproveLocallyPublishedPackages(tmpDir);
+    await preapproveLocallyPublishedPackages(tmpDir, minAgeGateExemptions);
 
     // Adding Storybook necessarily rewrites the lockfile this template now
     // ships, and `sbInit` forces `CI=true`, which makes Yarn immutable by
@@ -391,7 +393,7 @@ const runGenerators = async (
           await rm(join(beforeDir, '.git'), { recursive: true, force: true });
 
           try {
-            await addStorybook({ baseDir, localRegistry, flags, debug, env });
+            await addStorybook({ baseDir, localRegistry, flags, debug, env, minAgeGateExemptions });
           } catch (error) {
             const message = `❌ Failed to initialize Storybook in template: ${name} (${dirName})`;
             if (isCI) {

@@ -244,6 +244,117 @@ export const NestedFieldEdits: Story = {
   },
 };
 
+interface ArgsStoryData {
+  args: Record<string, unknown>;
+  initialArgs: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+// Keeps the story's args in state, as the manager does, so edits and resets reach the panel.
+function StatefulArgs({
+  story,
+  onUpdate,
+  children,
+}: {
+  story: ArgsStoryData;
+  onUpdate: (update: Record<string, unknown>) => void;
+  children: React.ReactNode;
+}) {
+  const [current, setCurrent] = React.useState(story);
+  return (
+    <ManagerContext.Provider
+      value={{
+        ...managerContext,
+        api: {
+          ...managerContext.api,
+          getCurrentStoryData: () => current,
+          updateStoryArgs: (_story: unknown, update: Record<string, unknown>) => {
+            onUpdate(update);
+            setCurrent((data) => ({ ...data, args: { ...data.args, ...update } }));
+          },
+          resetStoryArgs: () => setCurrent((data) => ({ ...data, args: data.initialArgs })),
+        },
+      }}
+    >
+      {children}
+    </ManagerContext.Provider>
+  );
+}
+
+const nullFieldsStory = {
+  ...storyData,
+  args: { card: { background: null, tags: null, size: null, id: 'card' } },
+  initialArgs: { card: { background: null, tags: null, size: null, id: 'card' } },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          background: { control: 'color' },
+          tags: { control: 'check', options: ['news', 'sale'] },
+          size: { control: { type: 'range', min: 8, max: 32 } },
+        },
+      },
+    },
+  },
+};
+const updateNullFields = fn();
+
+export const NestedFieldsWithNull: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={nullFieldsStory} onUpdate={updateNullFields}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    // Each field keeps its configured control while its value is empty.
+    await expect(await canvas.findByRole('textbox', { name: 'card.background' })).toBeVisible();
+    await expect(canvas.getByRole('slider', { name: 'card.size' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Set object' })).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'sale' }));
+    await expect(updateNullFields).toHaveBeenLastCalledWith({
+      card: { background: null, tags: ['sale'], size: null, id: 'card' },
+    });
+  },
+};
+
+const resetStory = {
+  ...storyData,
+  args: { button: { background: '#334455', label: 'Save' } },
+  initialArgs: { button: null },
+  argTypes: {
+    button: {
+      name: 'button',
+      control: { type: 'object', fields: { background: { control: 'color' }, label: {} } },
+    },
+  },
+};
+const updateAfterReset = fn();
+
+export const NestedFieldEditAfterReset: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={resetStory} onUpdate={updateAfterReset}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('textbox', { name: 'button.background' }));
+    await userEvent.paste('#ff0000');
+    // The color control reports its change 200ms later, after the reset removed the fields.
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset controls' }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await expect(updateAfterReset).not.toHaveBeenCalled();
+    await expect(canvas.getByRole('button', { name: 'Set object' })).toBeVisible();
+  },
+};
+
 export const ServiceDocgenControlsLoad: Story = {
   args: { docgenService },
   // Build mode (no dev render gate), so docgen loads and merges into the table immediately.

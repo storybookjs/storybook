@@ -77,6 +77,10 @@ const Field = styled.div(({ theme }) => ({
 
 // Raw JSON can replace a value with a type that its configured control cannot render.
 function acceptsValue(type: string, value: unknown) {
+  // Every control can show an empty value (ObjectFields gives range undefined for null).
+  if (value == null) {
+    return true;
+  }
   switch (type) {
     case 'color':
       return typeof value === 'string';
@@ -97,7 +101,7 @@ function fieldControl(value: unknown, config: InputType['control'], hasOptions: 
   if (control === false || control?.disable) {
     return null;
   }
-  if (control?.type && (value === undefined || acceptsValue(control.type, value))) {
+  if (control?.type && acceptsValue(control.type, value)) {
     return control;
   }
   if (hasOptions) {
@@ -135,8 +139,20 @@ function ObjectFields({
   useLayoutEffect(() => {
     latest.current = value;
   }, [value]);
+  // It can also arrive after a reset or the raw editor has replaced these fields. Applying it
+  // then would bring back the object it was made on.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   function updateField(key: string, next: unknown) {
+    if (!mounted.current) {
+      return;
+    }
     latest.current = { ...latest.current, [key]: next };
     onChange(latest.current);
   }
@@ -170,7 +186,8 @@ function ObjectFields({
                   options: field?.options,
                   table: { readonly },
                 }}
-                arg={current}
+                // RangeControl shows an empty value only for undefined.
+                arg={current === null && control.type === 'range' ? undefined : current}
                 updateArgs={(update) => updateField(key, update[fieldName])}
                 isRequired={false}
                 storyId={storyId}

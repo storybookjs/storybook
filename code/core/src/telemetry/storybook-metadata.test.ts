@@ -1,9 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getStorybookInfo, isCI } from 'storybook/internal/common';
+import { getStorybookInfo, isCI, loadMainConfig } from 'storybook/internal/common';
 import {
   type PackageJson,
   type StorybookConfig,
@@ -29,6 +31,7 @@ import {
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
 import {
   computeStorybookMetadata,
+  getStorybookMetadata,
   metaFrameworks,
   sanitizeAddonName,
 } from './storybook-metadata.ts';
@@ -896,6 +899,47 @@ describe('storybook-metadata', () => {
           },
         }
       `);
+    });
+  });
+
+  describe('before the dependencies are installed', () => {
+    let projectDir: string;
+    let configDir: string;
+
+    beforeEach(async () => {
+      // `storybook init --skip-install` writes this config before the framework is installed
+      projectDir = await mkdtemp(path.join(tmpdir(), 'sb-metadata-'));
+      configDir = path.join(projectDir, '.storybook');
+      await mkdir(configDir);
+      await writeFile(
+        path.join(configDir, 'main.ts'),
+        `import { defineMain } from '@storybook/sveltekit/node';
+
+        export default defineMain({
+          framework: '@storybook/sveltekit',
+          stories: ['../src/**/*.stories.@(js|ts|svelte)'],
+          addons: [],
+        });`
+      );
+    });
+
+    afterEach(async () => {
+      await rm(projectDir, { recursive: true, force: true });
+    });
+
+    it('reports the framework, renderer and builder from the main config source', async () => {
+      // What Node throws when it evaluates the import of the framework that is not installed
+      vi.mocked(loadMainConfig).mockRejectedValue(
+        Object.assign(new Error("Cannot find package '@storybook/sveltekit'"), {
+          code: 'ERR_MODULE_NOT_FOUND',
+        })
+      );
+
+      const metadata = await getStorybookMetadata(configDir);
+
+      expect(metadata.framework).toEqual({ name: '@storybook/sveltekit', options: {} });
+      expect(metadata.renderer).toBe('@storybook/svelte');
+      expect(metadata.builder).toBe('@storybook/builder-vite');
     });
   });
 });

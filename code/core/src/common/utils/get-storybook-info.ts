@@ -91,6 +91,43 @@ export const getConfigInfo = (configDir?: string) => {
   };
 };
 
+/**
+ * Maps a framework package to its framework, renderer and builder. It reads only the built-in
+ * registries, so it works before the project's dependencies are installed.
+ */
+export const getFrameworkPackageInfo = async (
+  frameworkPackage: string
+): Promise<
+  Pick<
+    CoreCommon_StorybookInfo,
+    'framework' | 'renderer' | 'builder' | 'frameworkPackage' | 'rendererPackage' | 'builderPackage'
+  >
+> => {
+  if (frameworkPackage === RN_FRAMEWORK_PACKAGE) {
+    return {
+      frameworkPackage,
+      rendererPackage: RN_FRAMEWORK_PACKAGE,
+      renderer: SupportedRenderer.REACT_NATIVE,
+    };
+  }
+
+  const framework = frameworkPackages[frameworkPackage];
+  const renderer = await extractRenderer(frameworkPackage);
+  const builder = frameworkToBuilder[framework];
+
+  const rendererPackage = renderer ? rendererRegistry[renderer].packageName : undefined;
+  const builderPackage = builder ? builderRegistry[builder].packageName : undefined;
+
+  return {
+    framework,
+    renderer: renderer ?? undefined,
+    builder: builder ?? undefined,
+    frameworkPackage,
+    rendererPackage,
+    builderPackage,
+  };
+};
+
 export const getStorybookInfo = async (
   configDir = '.storybook',
   cwd?: string,
@@ -126,29 +163,5 @@ export const getStorybookInfo = async (
     return base;
   }
 
-  if (frameworkPackage === RN_FRAMEWORK_PACKAGE) {
-    return {
-      ...base,
-      frameworkPackage,
-      rendererPackage: RN_FRAMEWORK_PACKAGE,
-      renderer: SupportedRenderer.REACT_NATIVE,
-    };
-  }
-
-  const framework = frameworkPackages[frameworkPackage];
-  const renderer = await extractRenderer(frameworkPackage);
-  const builder = frameworkToBuilder[framework];
-
-  const rendererPackage = renderer ? rendererRegistry[renderer].packageName : undefined;
-  const builderPackage = builder ? builderRegistry[builder].packageName : undefined;
-
-  return {
-    ...base,
-    framework,
-    renderer: renderer ?? undefined,
-    builder: builder ?? undefined,
-    frameworkPackage,
-    rendererPackage,
-    builderPackage,
-  };
+  return { ...base, ...(await getFrameworkPackageInfo(frameworkPackage)) };
 };

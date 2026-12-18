@@ -1,11 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 
-import { getStorybookInfo, readDependencyManifest } from 'storybook/internal/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  frameworkPackages,
+  getFrameworkPackageInfo,
+  getStorybookInfo,
+  readDependencyManifest,
+} from 'storybook/internal/common';
 import type { PackageJson, StorybookConfig } from 'storybook/internal/types';
 
-import { resolve } from 'pathe';
+import { join, resolve } from 'pathe';
 
-import { getFrameworkInfo } from './get-framework-info.ts';
+import { getFrameworkInfo, getFrameworkInfoFromSource } from './get-framework-info.ts';
 
 vi.mock('storybook/internal/common', { spy: true });
 
@@ -182,5 +190,81 @@ describe('getFrameworkInfo', () => {
       expect(readDependencyManifest).toHaveBeenCalledWith(resolve(configDir), frameworkPath);
       expect(result.renderer).toBe('@storybook/vue3');
     });
+  });
+});
+
+describe('getFrameworkInfoFromSource', () => {
+  let projectDir: string;
+  let sourceConfigDir: string;
+
+  beforeEach(async () => {
+    // A project whose dependencies are not installed yet: it has no node_modules
+    projectDir = await mkdtemp(join(tmpdir(), 'sb-framework-info-'));
+    sourceConfigDir = join(projectDir, '.storybook');
+    await mkdir(sourceConfigDir);
+  });
+
+  afterEach(async () => {
+    await rm(projectDir, { recursive: true, force: true });
+  });
+
+  const writeMainConfig = (fileName: string, source: string) =>
+    writeFile(join(sourceConfigDir, fileName), source);
+
+  // The main config that `storybook init` writes for frameworks with CSF factories
+  const defineMainConfig = (frameworkPackage: string) => `
+    import { defineMain } from '${frameworkPackage}/node';
+
+    export default defineMain({
+      framework: '${frameworkPackage}',
+      stories: ['../src/**/*.stories.@(js|ts|svelte)'],
+      addons: [],
+    });
+  `;
+
+  it('reads a defineMain config whose framework package is not installed', async () => {
+    await writeMainConfig('main.ts', defineMainConfig('@storybook/sveltekit'));
+
+    expect(await getFrameworkInfoFromSource(sourceConfigDir)).toEqual({
+      framework: { name: '@storybook/sveltekit', options: {} },
+      renderer: '@storybook/svelte',
+      builder: '@storybook/builder-vite',
+    });
+  });
+
+  it.each(Object.keys(frameworkPackages))(
+    'reports the framework, renderer and builder of %s',
+    async (frameworkPackage) => {
+      await writeMainConfig('main.ts', defineMainConfig(frameworkPackage));
+      const { rendererPackage, builderPackage } = await getFrameworkPackageInfo(frameworkPackage);
+
+      const result = await getFrameworkInfoFromSource(sourceConfigDir);
+
+      expect(result?.framework.name).toBe(frameworkPackage);
+      expect(result?.renderer).toBe(rendererPackage);
+      expect(result?.builder).toBe(builderPackage);
+    }
+  );
+
+  it('reads a framework given as an object in a plain config', async () => {
+    await writeMainConfig(
+      'main.mjs',
+      `export default { framework: { name: '@storybook/react-vite', options: {} }, stories: [] };`
+    );
+
+    const result = await getFrameworkInfoFromSource(sourceConfigDir);
+
+    expect(result?.framework.name).toBe('@storybook/react-vite');
+    expect(result?.renderer).toBe('@storybook/react');
+  });
+
+  it('returns undefined when there is no main config', async () => {
+    expect(await getFrameworkInfoFromSource(sourceConfigDir)).toBeUndefined();
+  });
+
+  it('returns undefined when the main config cannot be parsed', async () => {
+    await writeMainConfig('main.ts', 'export default {');
+
+    expect(await getFrameworkInfoFromSource(sourceConfigDir)).toBeUndefined();
   });
 });

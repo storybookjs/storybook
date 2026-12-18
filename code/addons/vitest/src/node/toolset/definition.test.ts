@@ -340,7 +340,9 @@ describe('test API', () => {
       const description = resolveToolsetDescription(withoutA11y.methods.run.description, mcpCtx);
 
       expect(description).not.toContain('accessibility');
-      expect(description).toContain('Results will include passing/failing status.');
+      expect(description).toContain(
+        'Results will include the failing stories. Passing stories are listed only with showPassing.'
+      );
     });
 
     // When to test is up to the agent and its harness; the description says what the tool does.
@@ -358,7 +360,7 @@ describe('test API', () => {
   });
 
   describe('MCP rendering', () => {
-    it('lists passing stories', async () => {
+    it('counts the passing stories without listing them', async () => {
       vi.mocked(runStoryTests).mockResolvedValue(
         completed({
           storyIds: ['button--primary'],
@@ -368,13 +370,98 @@ describe('test API', () => {
         })
       );
 
-      expect((await runForMcp()).markdown).toBe(`## Passing Stories
+      expect((await runForMcp()).markdown).toBe(`## Result
+
+Passed: 1 component test passed.
+Accessibility: not checked.`);
+    });
+
+    it('lists the passing stories with showPassing', async () => {
+      vi.mocked(runStoryTests).mockResolvedValue(
+        completed({
+          storyIds: ['button--primary', 'button--secondary'],
+          totalTestCount: 2,
+          componentTestCount: { success: 2, error: 0 },
+          componentTestStatuses: [
+            componentTest('button--primary', 'status-value:success'),
+            componentTest('button--secondary', 'status-value:success'),
+          ],
+        })
+      );
+
+      expect((await runForMcp({ showPassing: true })).markdown).toBe(`## Passing Stories
 
 - button--primary
+- button--secondary
 
 ## Result
 
-Passed: 1 component test passed.
+Passed: 2 component tests passed.
+Accessibility: not checked.`);
+    });
+
+    it('adds only the passing list with showPassing, and leaves the structured result alone', async () => {
+      vi.mocked(runStoryTests).mockResolvedValue(
+        completed({
+          storyIds: ['button--primary', 'button--secondary', 'button--large'],
+          componentTestCount: { success: 2, error: 1 },
+          a11yCount: { success: 1, warning: 1, error: 0 },
+          componentTestStatuses: [
+            componentTest('button--primary', 'status-value:success'),
+            componentTest('button--secondary', 'status-value:success'),
+            componentTest('button--large', 'status-value:error', 'Expected a large button'),
+          ],
+          a11yReports: {
+            'button--primary': [
+              {
+                violations: [
+                  {
+                    id: 'color-contrast',
+                    description: 'Color contrast ratio is insufficient',
+                    nodes: [{ html: '<button>Click me</button>', impact: 'serious' }],
+                  },
+                ],
+              },
+            ],
+          },
+          unhandledErrors: [{ name: 'ReferenceError', message: 'foo is not defined' }],
+        })
+      );
+
+      const hidden = await runForMcp();
+      const shown = await runForMcp({ showPassing: true });
+
+      expect(shown.markdown).toBe(`## Passing Stories
+
+- button--primary
+- button--secondary
+
+${hidden.markdown}`);
+      expect(shown.data).toEqual(hidden.data);
+      expect(shown.telemetry).toEqual(hidden.telemetry);
+      expect(shown.ok).toBe(hidden.ok);
+    });
+
+    it('says what changed, since which ref, what it selected and how many passed, without the list', async () => {
+      vi.mocked(runStoryTests).mockResolvedValue({
+        ...completed({
+          storyIds: ['button--primary', 'button--secondary'],
+          componentTestCount: { success: 2, error: 0 },
+          componentTestStatuses: [
+            componentTest('button--primary', 'status-value:success'),
+            componentTest('button--secondary', 'status-value:success'),
+          ],
+        }),
+        selection: {
+          changed: { storyCount: 3, changedConfigFiles: [], pendingFiles: [], since: 'next' },
+          storyCount: 2,
+        },
+      } as TestRunOutput);
+
+      expect((await runTests({ changed: 'next' })).markdown).toBe(`## Result
+
+3 changed stories since \`next\`: selected 2 stories.
+Passed: 2 component tests passed.
 Accessibility: not checked.`);
     });
 
@@ -597,11 +684,7 @@ To test more, pass a ref (\`--changed main\`).`);
       );
       toolset = createTestToolset({ channel, storyIndex, a11yEnabled: false });
 
-      expect((await runForMcp()).markdown).toBe(`## Passing Stories
-
-- button--primary
-
-## Result
+      expect((await runForMcp()).markdown).toBe(`## Result
 
 Passed: 1 component test passed.
 Accessibility: not checked (addon-a11y is not enabled).`);
@@ -619,12 +702,7 @@ Accessibility: not checked (addon-a11y is not enabled).`);
         })
       );
 
-      expect((await runForMcp()).markdown).toBe(`## Passing Stories
-
-- button--primary
-- button--secondary
-
-## Result
+      expect((await runForMcp()).markdown).toBe(`## Result
 
 Passed: 2 component tests passed.
 Accessibility: 2 stories checked, no violations.`);
@@ -659,7 +737,7 @@ Accessibility: 2 stories checked, no violations.`);
         })
       );
 
-      const outcome = await runForMcp();
+      const outcome = await runForMcp({ showPassing: true });
 
       expect(outcome.ok).toBe(false);
       expect(outcome.markdown).toBe(`## Passing Stories
@@ -708,11 +786,7 @@ Accessibility violations: fix only what your change caused, and report the rest.
       const outcome = await runForMcp();
 
       expect(outcome.ok).toBe(false);
-      expect(outcome.markdown).toBe(`## Passing Stories
-
-- button--primary
-
-## Failing Stories
+      expect(outcome.markdown).toBe(`## Failing Stories
 
 ### button--secondary
 
@@ -753,11 +827,7 @@ Accessibility: 1 story checked, no violations. Stories with a failing component 
         })
       );
 
-      expect((await runForMcp()).markdown).toBe(`## Passing Stories
-
-- button--primary
-
-## Accessibility Violations
+      expect((await runForMcp()).markdown).toBe(`## Accessibility Violations
 
 ### button--primary - color-contrast
 
@@ -797,11 +867,7 @@ Accessibility violations: fix only what your change caused, and report the rest.
         })
       );
 
-      expect((await runForMcp({ a11y: false })).markdown).toBe(`## Passing Stories
-
-- button--primary
-
-## Result
+      expect((await runForMcp({ a11y: false })).markdown).toBe(`## Result
 
 Passed: 1 component test passed.
 Accessibility: skipped (a11y: false).`);

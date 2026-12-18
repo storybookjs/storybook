@@ -383,12 +383,14 @@ function formatCompletedRun(
   {
     a11y,
     a11yEnabled,
+    showPassing,
     selection,
     notFound,
     ctx,
   }: {
     a11y: boolean;
     a11yEnabled: boolean;
+    showPassing: boolean;
     selection?: TestRunSelection;
     notFound?: string[];
     ctx: ToolsetCtx;
@@ -408,7 +410,7 @@ function formatCompletedRun(
     (status) => isFailing(status) || a11yFailingStoryIds.has(status.storyId)
   );
 
-  if (passingStories.length > 0) {
+  if (showPassing && passingStories.length > 0) {
     sections.push(formatPassingStoriesSection(passingStories));
   }
 
@@ -488,7 +490,7 @@ ${notFoundMessages.join('\n')}`;
 export function formatTestRun(
   data: TestRunData,
   ctx: ToolsetCtx,
-  { a11yEnabled }: { a11yEnabled: boolean }
+  { a11yEnabled, showPassing }: { a11yEnabled: boolean; showPassing: boolean }
 ): string {
   switch (data.status) {
     case 'no-stories':
@@ -497,6 +499,7 @@ export function formatTestRun(
       return formatCompletedRun(data.result, {
         a11y: data.a11y,
         a11yEnabled,
+        showPassing,
         selection: data.selection,
         notFound: data.notFoundMessages,
         ctx,

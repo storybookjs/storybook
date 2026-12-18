@@ -201,6 +201,15 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
     ),
     true
   ),
+  showPassing: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        'Whether to list the passing stories by id. Defaults to false. Enable if you need to know which stories passed.'
+      )
+    ),
+    false
+  ),
 });
 
 // Inferring this from the schema would make the exported toolset type unnameable in declaration
@@ -210,6 +219,7 @@ type RunInput = {
   files?: string[];
   changed?: boolean | string;
   a11y: boolean;
+  showPassing: boolean;
 };
 
 export type TestToolset = ToolsetDefinition<
@@ -222,6 +232,7 @@ export type TestToolset = ToolsetDefinition<
           files?: string[];
           changed?: boolean | string;
           a11y?: boolean;
+          showPassing?: boolean;
         },
         RunInput
       >,
@@ -238,11 +249,11 @@ function describeRun(a11yEnabled: boolean): string {
   return (
     `Run story tests.
 Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-Results will include passing/failing status` +
+Results will include the failing stories${a11yEnabled ? ' and accessibility violation reports' : ''}. Passing stories are listed only with showPassing.` +
     (a11yEnabled
-      ? `, and accessibility violation reports.
+      ? `
 For visual/design accessibility violations (for example color contrast), ask the user before changing styles.`
-      : '.')
+      : '')
   );
 }
 
@@ -366,7 +377,10 @@ export function createTestToolset({
               a11y: input.a11y,
             });
             const data: TestRunData = { ...output, a11y: input.a11y };
-            const markdown = formatTestRun(data, ctx, { a11yEnabled });
+            const markdown = formatTestRun(data, ctx, {
+              a11yEnabled,
+              showPassing: input.showPassing,
+            });
             const telemetry = runTelemetry(data, input);
             return isFailedRun(data)
               ? { ok: false, data, markdown, telemetry }

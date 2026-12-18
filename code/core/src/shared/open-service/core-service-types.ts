@@ -25,15 +25,25 @@ import type {
  * manager/preview/server bundles — only the membership test pulls them in as values.
  *
  * Stateful services shared across realms appear in each matching list so their state can synchronize.
+ *
+ * Each list is typed by the names of its definitions: an inferred type spells every definition out
+ * in full in each list's declaration, which made these lists half a megabyte of the published types.
  */
-export const managerCoreServiceDefs = [docgenServiceDef, storyDocsServiceDef, reviewServiceDef];
-export const previewCoreServiceDefs = [docgenServiceDef, storyDocsServiceDef];
-export const serverCoreServiceDefs = [
+export const managerCoreServiceDefs: [
+  typeof docgenServiceDef,
+  typeof storyDocsServiceDef,
+  typeof reviewServiceDef,
+] = [docgenServiceDef, storyDocsServiceDef, reviewServiceDef];
+export const previewCoreServiceDefs: [typeof docgenServiceDef, typeof storyDocsServiceDef] = [
   docgenServiceDef,
   storyDocsServiceDef,
-  moduleGraphServiceDef,
-  reviewServiceDef,
 ];
+export const serverCoreServiceDefs: [
+  typeof docgenServiceDef,
+  typeof storyDocsServiceDef,
+  typeof moduleGraphServiceDef,
+  typeof reviewServiceDef,
+] = [docgenServiceDef, storyDocsServiceDef, moduleGraphServiceDef, reviewServiceDef];
 /** Maps a list of service definitions to `{ [id]: instance }`, keyed by each definition's id. */
 type CoreServices<TDefs extends readonly AnyServiceDefinition[]> = {
   [Def in TDefs[number] as Def['id']]: ServiceInstanceOf<Def>;

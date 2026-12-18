@@ -9,16 +9,15 @@ import {
   formatFileContent,
   frameworkPackages,
   frameworkToBuilder,
-  getConfigInfo,
   getProjectRoot,
   getStorybookInfo,
+  readFrameworkNameFromSource,
   versions,
 } from 'storybook/internal/common';
 import {
   type ESTree as E,
   SourceEditor,
   parseModule,
-  readConfig,
   restoreLineEndings,
   walk,
 } from 'storybook/internal/csf-tools';
@@ -62,20 +61,8 @@ export const getTemplateConfigDir = (configFilePath: string, configDir: string):
 
 type FrameworkAndBuilder = { framework?: SupportedFramework; builder?: SupportedBuilder };
 
-const readStaticFrameworkPackage = async (configDir: string) => {
-  const { mainConfigPath } = getConfigInfo(configDir);
-  if (!mainConfigPath) {
-    return undefined;
-  }
-  try {
-    return (await readConfig(mainConfigPath)).getNameFromPath(['framework']);
-  } catch {
-    return undefined;
-  }
-};
-
 export const getFrameworkAndBuilder = async (configDir: string): Promise<FrameworkAndBuilder> => {
-  const frameworkPackage = await readStaticFrameworkPackage(configDir);
+  const frameworkPackage = await readFrameworkNameFromSource(configDir);
   const framework =
     frameworkPackage && frameworkPackages[extractFrameworkPackageName(frameworkPackage)];
   if (framework) {

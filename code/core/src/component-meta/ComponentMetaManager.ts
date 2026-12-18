@@ -132,18 +132,24 @@ export class ComponentMetaManager<
   }
 
   /**
-   * The project of the first of `fileNames` that a tsconfig includes. When none is, the inferred
-   * project, which takes the first file.
+   * The project of the first of `fileNames` that a tsconfig includes. Only when no tsconfig lists
+   * any of them, the first that a program already reaches through an import, so a file that one
+   * story's program has pulled in does not take the next story's request away from its own tsconfig.
+   * When none is, the inferred project, which takes the first file.
    */
   getProjectForFiles(fileNames: readonly [string, ...string[]]): P {
-    for (const fileName of fileNames) {
-      const tsconfig = this.findMatchTSConfig(fileName);
-      // Adapted from:
-      // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L71-L77
-      // Always go through getOrCreateConfiguredProject — never raw map lookup.
-      const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
-      if (project) {
-        return project;
+    const matches: TsconfigMatch[] = [];
+    for (const indirect of [false, true]) {
+      for (const [index, fileName] of fileNames.entries()) {
+        const match = (matches[index] ??= this.matchTSConfig(fileName));
+        const tsconfig = indirect ? match.indirect() : match.direct;
+        // Adapted from:
+        // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L71-L77
+        // Always go through getOrCreateConfiguredProject — never raw map lookup.
+        const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
+        if (project) {
+          return project;
+        }
       }
     }
     return this.getOrCreateInferredProject(fileNames[0]);
@@ -216,7 +222,9 @@ export class ComponentMetaManager<
   protected discoverTsConfigsFor(fileLists: readonly (readonly [string, ...string[]])[]): void {
     this.discoverTsConfigsAbove(fileLists.map(([first]) => first));
     this.discoverTsConfigsAbove(
-      fileLists.filter(([first]) => !this.findMatchTSConfig(first)).flatMap(([, ...rest]) => rest)
+      fileLists
+        .filter(([first]) => !this.matchTSConfig(first).direct)
+        .flatMap(([, ...rest]) => rest)
     );
   }
 
@@ -284,6 +292,13 @@ export class ComponentMetaManager<
   // ---------------------------------------------------------------------------
 
   private findMatchTSConfig(filePath: string): string | null {
+    const { direct, indirect } = this.matchTSConfig(filePath);
+    return direct ?? indirect();
+  }
+
+  // The tsconfig that lists `filePath`, and a lookup of one whose program only reaches it, which
+  // `getProjectForFiles` asks for only once no file of a request is listed.
+  private matchTSConfig(filePath: string): TsconfigMatch {
     const fileName = slash(filePath);
     this.dropChangedConfigs();
 
@@ -309,7 +324,7 @@ export class ComponentMetaManager<
     }
 
     if (this.rootTsConfigs.size === 0 && !this.docgenTsconfig) {
-      return null;
+      return NO_MATCH;
     }
 
     // Adapted from:
@@ -402,16 +417,16 @@ export class ComponentMetaManager<
       }
       const roots = [this.docgenTsconfig];
       // A file that neither the tsconfig nor its project references list joins its own program.
-      return (
+      const tsconfig =
         findDirectIncludeTsconfig(roots) ??
         findIndirectReferenceTsconfig(roots) ??
-        this.docgenTsconfig
-      );
+        this.docgenTsconfig;
+      return { direct: tsconfig, indirect: () => tsconfig };
     }
 
     prepareClosestRootCommandLine();
 
-    return findDirectIncludeTsconfig() ?? findIndirectReferenceTsconfig();
+    return { direct: findDirectIncludeTsconfig(), indirect: () => findIndirectReferenceTsconfig() };
   }
 
   /** The files a docs request reads besides its component: the story that asks and the preview. */
@@ -770,6 +785,13 @@ export class ComponentMetaManager<
     this.referencedTsConfigs.clear();
   }
 }
+
+interface TsconfigMatch {
+  direct: string | null;
+  indirect: () => string | null;
+}
+
+const NO_MATCH: TsconfigMatch = { direct: null, indirect: () => null };
 
 const mtimeOf = (fileName: string) => statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
 

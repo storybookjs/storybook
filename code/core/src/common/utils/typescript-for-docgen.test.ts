@@ -92,21 +92,19 @@ describe('getTypeScriptDocgenApi', () => {
 });
 
 describe('recommendedTypeScriptDocgenApis', () => {
-  it('lets React docgen run on both APIs', () => {
-    expect(recommendedTypeScriptDocgenApis(SupportedRenderer.REACT)).toEqual([
-      'compiler',
-      'native',
-    ]);
-  });
+  it.each([SupportedRenderer.REACT, SupportedRenderer.SVELTE])(
+    'lets %s docgen run on both APIs',
+    (renderer) => {
+      expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler', 'native']);
+    }
+  );
 
-  it.each([
-    SupportedRenderer.VUE3,
-    SupportedRenderer.SVELTE,
-    SupportedRenderer.WEB_COMPONENTS,
-    SupportedRenderer.ANGULAR,
-  ])('keeps %s docgen on the compiler API', (renderer) => {
-    expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler']);
-  });
+  it.each([SupportedRenderer.VUE3, SupportedRenderer.WEB_COMPONENTS, SupportedRenderer.ANGULAR])(
+    'keeps %s docgen on the compiler API',
+    (renderer) => {
+      expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler']);
+    }
+  );
 });
 
 describe('getTypeScriptUpgradeForDocgen', () => {

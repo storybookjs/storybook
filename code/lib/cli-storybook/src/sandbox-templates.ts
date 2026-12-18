@@ -1012,10 +1012,6 @@ const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
-/**
- * TypeScript is pinned to the exact release candidate, so the sandbox does not move to a nightly
- * `7.x-dev` build.
- */
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1023,7 +1019,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@7.1.1-rc',
+        'typescript@^7.1',
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1047,7 +1043,7 @@ const typeScript7Templates = {
       // installed beside it, as the TypeScript docs page tells Angular projects to do.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.1-rc',
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,
@@ -1069,7 +1065,7 @@ const typeScript7Templates = {
     modifications: {
       ...svelteVite.modifications,
       storiesVariant: 'svelte-vite-default-ts',
-      extraDevDependencies: ['typescript@7.1.1-rc', '@sveltejs/ts-content-mapper@^0.2.0'],
+      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
       tsconfigs: {
         'tsconfig.app.json': (tsconfig) => ({
           ...tsconfig,

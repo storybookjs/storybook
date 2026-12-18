@@ -104,7 +104,7 @@
     "svelte-check": "^4.4.8",
     "sveltedoc-parser": "^4.2.1",
     "typescript": "^6.0.3",
-    "typescript-native": "npm:typescript@7.1.1-rc",
+    "typescript-native": "npm:typescript@7.1.2",
     "vite": "^7.3.8",
     "zimmerframe": "^1.1.2"
   },

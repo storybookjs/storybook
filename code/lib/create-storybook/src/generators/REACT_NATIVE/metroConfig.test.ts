@@ -30,6 +30,20 @@ const getFormattedDiff = async (before: string, after: string, filePath: string)
 };
 
 describe('metroConfig codemod', () => {
+  it('passes liteMode to withStorybook when asked', () => {
+    const transformed = transformMetroConfigSource(
+      'module.exports = config;\n',
+      'metro.config.js',
+      {
+        liteMode: true,
+      }
+    );
+
+    expect(transformed.action === 'updated' && transformed.code).toContain(
+      'module.exports = withStorybook(config, { liteMode: true });'
+    );
+  });
+
   let tempDir: string;
   let originalCwd: string;
   let packageManager: JsPackageManager;

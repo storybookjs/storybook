@@ -8,11 +8,17 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
+import { SET_GLOBALS } from 'storybook/internal/core-events';
+
 import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
-import { getPreviewFrame, hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
+import {
+  deliverToPreviewFrame,
+  getPreviewFrame,
+  hasPreviewFrameSender,
+} from '../../../channels/postmessage/frames.ts';
 import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
 import { clearSpareCanvasFrames, listSpareCanvasFrames } from '../preview/utils/canvasSeat.ts';
 import {
@@ -329,12 +335,14 @@ const mark = (frame: HTMLIFrameElement) => {
 const getMark = (frame: HTMLIFrameElement) =>
   (frame.contentWindow as { poolMarker?: string } | null)?.poolMarker;
 
+const onSecondStoryChange = fn();
+
 /** A story mounted after another one was unmounted takes over its document. */
 export const ReusesAWarmFrame = meta.story({
   render: () => (
     <SwapBench
       first={<Story id={STORY_A} args={{ children: 'First' }} globals={{ locale: 'fr' }} />}
-      second={<Story id={STORY_C} />}
+      second={<Story id={STORY_C} onStateChange={onSecondStoryChange} />}
     />
   ),
   play: async ({ canvasElement, step }) => {
@@ -390,6 +398,23 @@ export const ReusesAWarmFrame = meta.story({
         globals: { theme: 'dark', locale: 'en' },
       });
     });
+
+    await step(
+      'a hot update from the original preview keeps the second story on screen',
+      async () => {
+        const globals = { ...TOOLBAR_GLOBALS, locale: 'es' };
+        deliverToPreviewFrame(
+          first.id,
+          { type: SET_GLOBALS, from: 'preview', args: [{ globals }] },
+          {}
+        );
+
+        await expect(onSecondStoryChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ globals, args: { children: 'Button', size: 'medium' } })
+        );
+        await expect(first).toHaveAttribute('data-frame-state', 'shown');
+      }
+    );
   },
 });
 

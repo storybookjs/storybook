@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { deliverToPreviewFrame, getPreviewFrame } from '../../../channels/postmessage/frames.ts';
+import {
+  deliverToPreviewFrame,
+  getPreviewFrame,
+  isRetiredPreviewFrameWindow,
+} from '../../../channels/postmessage/frames.ts';
 import { type FramePlacement, createFrameHost } from './frameHost.ts';
 import type { PoolFrame } from './framePool.ts';
 
@@ -296,20 +300,23 @@ describe('createFrameHost', () => {
       expect(getPreviewFrame(A)).toBeUndefined();
     });
 
-    it('keeps a spare frame out of the document where moving it would load it again', () => {
+    it('retires the thumbnail window before detaching its frame without moveBefore', () => {
       const host = setupMuted();
       const stop = host.mount(slot);
 
-      host.sync([createPoolFrame(A)]);
+      host.sync([createPoolFrame(A, { src: 'about:blank' })]);
       expect(getFrame(A)).toBeNull();
 
       host.bind(A, slot, 'shown');
       const frame = getFrame(A);
+      const source = frame.contentWindow;
       expect(frame.parentElement).toBe(slot);
       expect(getPreviewFrame(A)).toMatchObject({ mode: 'muted', element: frame });
 
       host.bind(A, null, 'shown');
       expect(frame.isConnected).toBe(false);
+      expect(frame.contentWindow).toBeNull();
+      expect(isRetiredPreviewFrameWindow(source)).toBe(true);
       expect(getPreviewFrame(A)).toBeUndefined();
       stop();
     });

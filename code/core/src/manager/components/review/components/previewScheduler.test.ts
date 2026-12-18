@@ -29,6 +29,28 @@ describe('previewScheduler', () => {
     expect(fifth.start).not.toHaveBeenCalled();
   });
 
+  it('boots three thumbnails at a time in a pool with room for five', async ({
+    onTestFinished,
+  }) => {
+    const { createFramePool } = await import('../../story/framePool.ts');
+    const pool = createFramePool({ maxFrames: 5 });
+    onTestFinished(pool.dispose);
+    const started: string[] = [];
+
+    for (const storyId of ['a', 'b', 'c', 'd', 'e']) {
+      pool.acquire(
+        { partition: 'static', exact: true, storyId, title: storyId, getSrc: () => storyId },
+        ({ frame }) => started.push(frame.id)
+      );
+    }
+
+    expect(started).toHaveLength(3);
+    pool.reportLoad(started[0]);
+    expect(started).toHaveLength(4);
+    pool.reportLoad(started[1]);
+    expect(started).toHaveLength(5);
+  });
+
   it('starts a prioritized preview before the ones that came earlier', () => {
     const [first, , , fourth, fifth, sixth] = enqueue(6);
 

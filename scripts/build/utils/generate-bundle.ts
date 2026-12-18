@@ -287,7 +287,9 @@ export async function generateBundle({
       chunkFileNames: `${outDir}/${chunkDir}/${name}-[hash].js`,
       strictExecutionOrder: true,
       codeSplitting: {
-        groups: [{ name, maxSize: 500 * 1024 }],
+        // Only what the runtime starts with: code behind a dynamic import gets files of its own,
+        // which are loaded when it is asked for.
+        groups: [{ name, tags: ['$initial'], maxSize: 500 * 1024 }],
       },
     });
     await build.close();

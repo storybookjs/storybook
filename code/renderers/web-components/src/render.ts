@@ -39,7 +39,11 @@ export const render: ArgsStoryFn<WebComponentsRenderer> = (args, context) => {
 export function renderToCanvas(
   { storyFn, title, name, showMain, showError, forceRemount }: RenderContext<WebComponentsRenderer>,
   canvasElement: WebComponentsRenderer['canvasElement']
-): void {
+): () => void {
+  // Remove the story DOM when the story is closed, so it can't clash with e.g. ids on a docs page
+  const teardown = () => {
+    canvasElement.innerHTML = '';
+  };
   const element = storyFn();
 
   showMain();
@@ -54,18 +58,21 @@ export function renderToCanvas(
 
     litRender(element, renderTo);
     simulatePageLoad(canvasElement);
+    return teardown;
   } else if (typeof element === 'string') {
     canvasElement.innerHTML = element;
     simulatePageLoad(canvasElement);
+    return teardown;
   } else if (element instanceof globalThis.Node) {
     // Don't re-mount the element if it didn't change and neither did the story
     if (canvasElement.firstChild === element && !forceRemount) {
-      return;
+      return teardown;
     }
 
     canvasElement.innerHTML = '';
     canvasElement.appendChild(element);
     simulateDOMContentLoaded();
+    return teardown;
   } else {
     showError({
       title: `Expecting an HTML snippet or DOM node from the story: "${name}" of "${title}".`,
@@ -74,5 +81,6 @@ export function renderToCanvas(
         Use "() => <your snippet or node>" or when defining the story.
       `,
     });
+    return teardown;
   }
 }

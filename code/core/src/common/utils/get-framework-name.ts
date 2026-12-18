@@ -44,7 +44,7 @@ export const extractFrameworkPackageName = (framework: string) =>
  * `@storybook/react-native`. Omit `configDir` to skip that folder fallback.
  */
 export const getFrameworkPackageName = (
-  mainConfig: StorybookConfigRaw | undefined,
+  mainConfig: Pick<StorybookConfigRaw, 'framework'> | undefined,
   configDir?: string
 ) => {
   const framework =

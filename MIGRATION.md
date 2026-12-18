@@ -225,6 +225,7 @@
   - [`storybook dev` now blocks remote iframe embedding](#storybook-dev-now-blocks-remote-iframe-embedding-3)
   - [Storybook now restricts iframe messaging](#storybook-now-restricts-iframe-messaging-3)
   - [Highlight: menu items emit a fixed event and require an `id`](#highlight-menu-items-emit-a-fixed-event-and-require-an-id-2)
+  - [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default-3)
 - [From version 8.5.x to 8.6.x](#from-version-85x-to-86x)
   - [Angular: Support experimental zoneless support](#angular-support-experimental-zoneless-support)
   - [Addon-a11y: Replaced experimental `ally-test` tag behavior with `parameters.a11y.test`](#addon-a11y-replaced-experimental-ally-test-tag-behavior-with-parametersa11ytest)
@@ -1698,7 +1699,7 @@ Calling `setProjectAnnotations` outside a Vitest setup file is unaffected. Porta
 
 - `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled` in Vitest 4.1.8 and later. It needs both options.
 - `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally. This applies to Vitest 4.1.0 and later.
-- Saving screenshots with `page.screenshot()`, writing images with `toMatchScreenshot()`, and saving traces with `browser.trace` fail with the same error in Vitest 4.1.10 and later. They require only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
+- Saving screenshots with `page.screenshot()` and saving traces with `browser.trace` fail with the same error in Vitest 4.1.10 and later. When `toMatchScreenshot()` has to write a new reference image, it fails with `Couldn't write file to fs` instead. These need only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
 
 If your stories need these operations, for example to emulate a time zone through the Chrome DevTools Protocol, turn them on in your Storybook test project:
 
@@ -4397,6 +4398,12 @@ To restore the insecure default behavior prior to this patch, see [Storybook now
 Storybook 8.6.19 changes the Highlight feature's channel API so that a `HIGHLIGHT` payload can no longer make the preview emit arbitrary channel events. Menu items use `clickable: true` and emit `HIGHLIGHT_MENU_CLICK`, every highlight requires an `id`, and the click payload no longer carries the element's `outerHTML`.
 
 See [Highlight: menu items emit a fixed `HIGHLIGHT_MENU_CLICK` event with a mandatory `id`](#highlight-menu-items-emit-a-fixed-highlight_menu_click-event-with-a-mandatory-id) for the migration steps.
+
+### Vitest Addon: browser write and exec operations are off by default
+
+Storybook 8.6.19 changes `@storybook/experimental-addon-test` to set Vitest's `allowWrite` and `allowExec` options on `test.browser.api` to `false` unless your Vitest config sets them. On Vitest 3, `cdp()`, `writeFile` and `removeFile` are affected from 3.2.5, and saving screenshots from 3.2.7. Vitest 2 does not check these options, so nothing changes there.
+
+See [Vitest Addon: browser write and exec operations are off by default](#vitest-addon-browser-write-and-exec-operations-are-off-by-default) for the details. In Storybook 8, turn the options on under `test.browser.api` instead of `test.api`.
 
 ## From version 8.5.x to 8.6.x
 

@@ -8607,7 +8607,7 @@ __metadata:
     ts-dedent: "npm:^2.2.0"
     type-fest: "npm:^5.6.0"
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@^7.0.2"
+    typescript-native: "npm:typescript@~7.0.2"
     uuid: "npm:^9.0.1"
     verdaccio: "npm:7.1.3"
     verdaccio-auth-memory: "npm:14.0.0-next-9.47"
@@ -29850,7 +29850,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript-native@npm:typescript@^7.0.2":
+"typescript-native@npm:typescript@~7.0.2":
   version: 7.0.2
   resolution: "typescript@npm:7.0.2"
   dependencies:

@@ -215,6 +215,85 @@ describe('rewriteStyleSheet', () => {
     expect(sheet.cssRules[0].getSelectors()).toContain('.pseudo-hover-all :is()');
   });
 
+  it('preserves zero specificity for pseudo-states inside ":where"', () => {
+    const sheet = new Sheet('.textLink:where(:focus-visible) { text-decoration: none }');
+    rewriteStyleSheet(sheet as any);
+    const selectors = sheet.cssRules[0].getSelectors();
+    expect(selectors).toContain(':where(.pseudo-focus-visible-all) .textLink:where(*)');
+    expect(selectors).not.toContain('.pseudo-focus-visible-all .textLink:where(*)');
+  });
+
+  it('preserves the specificity of mixed pseudo-states inside and outside ":where"', () => {
+    const sheet = new Sheet('.textLink:where(:focus-visible):hover { text-decoration: none }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toContain(
+      ':where(.pseudo-focus-visible-all).pseudo-hover-all .textLink:where(*)'
+    );
+  });
+
+  it('supports ":where" as the whole selector', () => {
+    const sheet = new Sheet(':where(:hover) { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      ':where(:hover)',
+      ':where(.pseudo-hover)',
+      ':where(.pseudo-hover-all) :where(*)',
+    ]);
+  });
+
+  it('supports ":where" nested inside ":is"', () => {
+    const sheet = new Sheet('.a:is(:where(:hover)) { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      '.a:is(:where(:hover))',
+      '.a:is(:where(.pseudo-hover))',
+      ':where(.pseudo-hover-all) .a:is(:where(*))',
+    ]);
+  });
+
+  it('keeps pseudo-states outside ":where" specificity-bearing', () => {
+    const sheet = new Sheet('.a:where(.b):hover { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      '.a:where(.b):hover',
+      '.a:where(.b).pseudo-hover',
+      '.pseudo-hover-all .a:where(.b)',
+    ]);
+  });
+
+  it('keeps a state specificity-bearing when it occurs inside and outside ":where"', () => {
+    const sheet = new Sheet('.a:where(:hover) .b:hover { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      '.a:where(:hover) .b:hover',
+      '.a:where(.pseudo-hover) .b.pseudo-hover',
+      '.pseudo-hover-all .a:where(*) .b',
+    ]);
+  });
+
+  it('keeps selector lists inside and alongside ":where" intact', () => {
+    const sheet = new Sheet('.a:where(:hover, .b), .c:focus { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].getSelectors()).toEqual([
+      '.a:where(:hover, .b)',
+      '.a:where(.pseudo-hover, .b)',
+      ':where(.pseudo-hover-all) .a:where(*, .b)',
+      '.c:focus',
+      '.c.pseudo-focus',
+      '.pseudo-focus-all .c',
+    ]);
+  });
+
+  it('preserves quoted parentheses and literal ":where(*)" inside ":where"', () => {
+    const sheet = new Sheet('.a:where([data-x=") :where(*)"] :hover) { color: red }');
+    rewriteStyleSheet(sheet as any);
+    expect(sheet.cssRules[0].selectorText).toEqual(
+      '.a:where([data-x=") :where(*)"] :hover), ' +
+        '.a:where([data-x=") :where(*)"] .pseudo-hover), ' +
+        ':where(.pseudo-hover-all) .a:where([data-x=") :where(*)"] *)'
+    );
+  });
+
   it('adds alternative selector for each pseudo selector', () => {
     const sheet = new Sheet('a:hover, a:focus { color: red }');
     rewriteStyleSheet(sheet as any);

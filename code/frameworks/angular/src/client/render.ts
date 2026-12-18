@@ -14,7 +14,7 @@ export async function renderToCanvas(
     storyFn,
     showMain,
     forceRemount,
-    storyContext: { component, id: storyId },
+    storyContext: { component, id: storyId, unmappedArgs },
   }: RenderContext<AngularRenderer>,
   element: HTMLElement
 ) {
@@ -24,6 +24,7 @@ export async function renderToCanvas(
 
   await renderer.render({
     storyId,
+    storyArgs: unmappedArgs,
     storyFnAngular: storyFn(),
     component,
     forced: !forceRemount,

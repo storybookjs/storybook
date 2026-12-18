@@ -174,4 +174,60 @@ describe('VitePlugin', () => {
       })
     );
   });
+
+  it('overrides react JSX runtimes and aliases sb-original to compiled runtimes when jsxRuntime is set', async () => {
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({
+      dir: '/root',
+      jsxRuntime: {
+        jsxRuntime: '/shim/jsx-runtime.js',
+        jsxDevRuntime: '/shim/jsx-dev-runtime.js',
+      },
+    });
+    const configPlugin = plugins[1];
+    const config = await configPlugin?.config?.({});
+    const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
+
+    expect(aliases).toEqual(
+      expect.arrayContaining([
+        { find: /^react\/jsx-runtime$/, replacement: '/shim/jsx-runtime.js' },
+        { find: /^react\/jsx-dev-runtime$/, replacement: '/shim/jsx-dev-runtime.js' },
+        {
+          find: /^sb-original\/react\/jsx-runtime$/,
+          replacement: '/resolved/next/dist/compiled/react/jsx-runtime',
+        },
+        {
+          find: /^sb-original\/react\/jsx-dev-runtime$/,
+          replacement: '/resolved/next/dist/compiled/react/jsx-dev-runtime',
+        },
+      ])
+    );
+  });
+
+  it('aliases jsxRuntime and sb-original to react runtimes in Vitest when jsxRuntime is set', async () => {
+    process.env.VITEST = 'true';
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({
+      dir: '/root',
+      jsxRuntime: {
+        jsxRuntime: '/shim/jsx-runtime.js',
+        jsxDevRuntime: '/shim/jsx-dev-runtime.js',
+      },
+    });
+    const configPlugin = plugins[1];
+    const config = await configPlugin?.config?.({});
+    const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
+
+    expect(aliases).toEqual([
+      { find: /^react\/jsx-runtime$/, replacement: '/shim/jsx-runtime.js' },
+      { find: /^react\/jsx-dev-runtime$/, replacement: '/shim/jsx-dev-runtime.js' },
+      { find: /^sb-original\/react\/jsx-runtime$/, replacement: '/resolved/react/jsx-runtime' },
+      {
+        find: /^sb-original\/react\/jsx-dev-runtime$/,
+        replacement: '/resolved/react/jsx-dev-runtime',
+      },
+    ]);
+  });
 });

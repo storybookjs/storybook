@@ -1,5 +1,6 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 
+import { effects } from 'storybook/internal/common';
 import { SupportedFramework } from 'storybook/internal/types';
 
 import { dirname, join, parse, relative, resolve } from 'pathe';
@@ -28,7 +29,7 @@ export function supportsCsfFactories(framework: SupportedFramework): boolean {
     case SupportedFramework.SOLID:
     case SupportedFramework.NUXT:
       return true;
-    // on-device RN is not in this enum; its generator skips this helper and stays CSF3 until @storybook/react-native 11 is what init installs
+    // On-device React Native has no SupportedFramework case. Its generator rewrites the copied templates.
     // no definePreview, and no tracker for adding it
     case SupportedFramework.EMBER:
     // no definePreview, and no tracker for adding it
@@ -51,7 +52,7 @@ export function supportsCsfFactories(framework: SupportedFramework): boolean {
   }
 }
 
-async function collectStoryFiles(directory: string): Promise<string[]> {
+export async function collectStoryFiles(directory: string): Promise<string[]> {
   const collected: string[] = [];
   let entries;
 
@@ -80,25 +81,37 @@ export function previewImportFromStory(storyPath: string, previewConfigPath: str
   return previewPath.startsWith('.') ? previewPath : `./${previewPath}`;
 }
 
+export function rewritePreviewImport(
+  source: string,
+  storyPath: string,
+  previewConfigPath: string
+): string {
+  const importPath = previewImportFromStory(storyPath, previewConfigPath);
+  return source.replace(PREVIEW_IMPORT, `from '${importPath}'`);
+}
+
 // Native CSF4 templates ship `../../.storybook/preview` for `src/stories`.
 export async function rewriteCopiedStoryPreviewImports({
   destination,
   previewConfigPath,
+  files,
 }: {
   destination: string;
   previewConfigPath: string;
+  files?: readonly string[];
 }) {
   const absolutePreviewConfigPath = resolve(previewConfigPath);
-  const storyFiles = await collectStoryFiles(destination);
+  const storyFiles = files
+    ? files.filter((file) => CLI_STORY_FILE.test(file))
+    : await collectStoryFiles(destination);
 
   await Promise.all(
     storyFiles.map(async (filePath) => {
-      const source = await readFile(filePath, 'utf8');
-      const importPath = previewImportFromStory(filePath, absolutePreviewConfigPath);
-      const rewritten = source.replace(PREVIEW_IMPORT, `from '${importPath}'`);
+      const source = await effects.readFile(filePath);
+      const rewritten = rewritePreviewImport(source, filePath, absolutePreviewConfigPath);
 
       if (rewritten !== source) {
-        await writeFile(filePath, rewritten);
+        await effects.writeFile(filePath, rewritten);
       }
     })
   );

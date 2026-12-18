@@ -122,6 +122,30 @@ describe('rewriteCopiedStoryPreviewImports', () => {
     expect(vol.toJSON()['/project/src/stories/Button.stories.ts']).toBe(source);
   });
 
+  it('rewrites the preview import and leaves the same text in a string literal', async () => {
+    vol.fromNestedJSON({
+      '/project/stories': {
+        'Button.stories.ts':
+          "import preview from '#.storybook/preview';\nconst meta = preview.meta({ args: { label: '#.storybook/preview' } });\n",
+        'Mine.stories.ts':
+          "import preview from '#.storybook/preview';\nconst meta = preview.meta({});\n",
+      },
+    });
+
+    await rewriteCopiedStoryPreviewImports({
+      destination: '/project/stories',
+      previewConfigPath: '/project/.storybook/preview.ts',
+      files: ['/project/stories/Button.stories.ts'],
+    });
+
+    const button = vol.toJSON()['/project/stories/Button.stories.ts'] as string;
+    expect(button).toContain("import preview from '../.storybook/preview'");
+    expect(button).toContain("label: '#.storybook/preview'");
+    expect(vol.toJSON()['/project/stories/Mine.stories.ts']).toContain(
+      "import preview from '#.storybook/preview'"
+    );
+  });
+
   it('does nothing when the destination is missing', async () => {
     await rewriteCopiedStoryPreviewImports({
       destination: '/missing/stories',

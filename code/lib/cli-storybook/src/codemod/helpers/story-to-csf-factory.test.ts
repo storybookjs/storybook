@@ -1425,6 +1425,29 @@ describe('stories codemod', () => {
       `);
     });
 
+    it('keeps Partial<Story["args"]> when a decorator parameter is also named Story', async () => {
+      const result = await transform(dedent`
+        import type { Meta, StoryObj } from '@storybook/react';
+        import { Button } from './Button';
+
+        const meta = {
+          component: Button,
+          decorators: [(Story) => <Story />],
+        } satisfies Meta<typeof Button>;
+
+        export default meta;
+        type Story = StoryObj<typeof meta>;
+        const args: Partial<Story['args']> = { label: 'Save' };
+
+        export const Primary: Story = { args };
+      `);
+
+      expect(result).toContain('type Story = StoryObj<typeof meta>');
+      expect(result).toMatch(/Partial<Story\[['"]args['"]\]>/);
+      expect(result).toContain('export const Primary = meta.story');
+      expect(result).not.toContain('export const Primary: Story');
+    });
+
     it('should remove unused Story types', async () => {
       await expect(
         transform(

@@ -250,12 +250,23 @@ describe('buildArgsParam', () => {
       expect(param).toEqual('obj.nested[1].three:3');
     });
 
-    it('allows dotted arg keys while rejecting empty or unsafe segments', () => {
-      expect(buildArgsParam({ 'user.name': 'Alice' }, { 'user.name': 'Bob' })).toEqual(
-        'user.name:Bob'
-      );
-      expect(buildArgsParam({}, { '.leading': 'bad', 'trailing.': 'bad' })).toEqual('');
-      expect(buildArgsParam({}, { 'a..b': 'bad', 'user.<script>': 'bad' })).toEqual('');
+    it.each([
+      ['user.name', 'Bob', 'user.name:Bob'],
+      ['a.b.c', 'val', 'a.b.c:val'],
+    ])('allows top-level dotted arg key %s', (key, value, expected) => {
+      expect(buildArgsParam({ [key]: 'Alice' }, { [key]: value })).toEqual(expected);
+    });
+
+    it.each(['.leading', 'trailing.', 'a..b', 'user.bad!'])(
+      'rejects invalid dotted arg key %s',
+      (key) => {
+        expect(buildArgsParam({}, { [key]: 'bad' })).toEqual('');
+      }
+    );
+
+    it('rejects dotted keys inside nested objects and when allowDottedKeys is false', () => {
+      expect(buildArgsParam({}, { obj: { 'user.name': 'bad' } })).toEqual('');
+      expect(buildArgsParam({}, { 'theme.mode': 'dark' }, { allowDottedKeys: false })).toEqual('');
     });
   });
 });

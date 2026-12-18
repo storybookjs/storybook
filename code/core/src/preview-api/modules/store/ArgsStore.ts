@@ -1,6 +1,8 @@
 import type { ArgTypes, PreparedStory } from 'storybook/internal/types';
 import type { Args, StoryId } from 'storybook/internal/types';
 
+import { isPlainObject } from 'es-toolkit/predicate';
+
 import { DEEPLY_EQUAL, combineArgs, deepDiff, mapArgsToTypes, validateOptions } from './args.ts';
 import { inferArgTypes } from './inferArgTypes.ts';
 
@@ -9,11 +11,16 @@ function deleteUndefined(obj: Record<string, any>) {
   return obj;
 }
 
-/**
- * `parseArgsParam` parses URL args with `picoquery` JS nesting (`allowDots`), which splits keys
- * like `user.name` into `{ user: { name } }`. Re-flatten any dotted key declared in `argTypes`
- * so `mapArgsToTypes` matches it without breaking genuinely nested object args.
- */
+const MISSING = Symbol('missing');
+
+const readOwnPath = (obj: unknown, path: string[]): unknown =>
+  path.reduce<unknown>(
+    (cur, part) => (isPlainObject(cur) && Object.hasOwn(cur, part) ? cur[part] : MISSING),
+    obj
+  );
+
+// `parseArgsParam` parses dots with picoquery JS nesting (`nestingSyntax: 'js'`), splitting keys
+// like `user.name` into `{ user: { name } }`. Re-flatten declared dotted `argTypes` keys here.
 function resolveDottedPersistedArgs(persisted: Args, argTypes: ArgTypes): Args {
   const dottedKeys = Object.keys(argTypes).filter((key) => key.includes('.'));
   if (dottedKeys.length === 0) {
@@ -23,29 +30,13 @@ function resolveDottedPersistedArgs(persisted: Args, argTypes: ArgTypes): Args {
   const resolved: Args = { ...persisted };
 
   for (const dottedKey of dottedKeys) {
-    if (dottedKey in resolved) {
+    if (Object.hasOwn(resolved, dottedKey)) {
       continue;
     }
 
-    const parts = dottedKey.split('.');
-    let current: unknown = resolved;
-    let found = true;
-
-    for (const part of parts) {
-      if (
-        current === null ||
-        typeof current !== 'object' ||
-        Array.isArray(current) ||
-        !(part in current)
-      ) {
-        found = false;
-        break;
-      }
-      current = (current as Record<string, unknown>)[part];
-    }
-
-    if (found) {
-      resolved[dottedKey] = current;
+    const value = readOwnPath(resolved, dottedKey.split('.'));
+    if (value !== MISSING) {
+      resolved[dottedKey] = value;
     }
   }
 

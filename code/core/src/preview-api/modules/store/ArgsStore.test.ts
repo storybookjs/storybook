@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { buildArgsParam } from '../../../router/utils.ts';
 import { parseArgsParam } from '../preview-web/parseArgsParam.ts';
 import { ArgsStore } from './ArgsStore.ts';
 
@@ -227,11 +228,12 @@ describe('ArgsStore', () => {
       expect(store.get('id')).toEqual({ code: '007', month: '03', count: 1.5 });
     });
 
-    it('restores dotted arg keys from persisted URL params when declared in argTypes', () => {
+    it('round-trips dotted arg keys and nested object args through the URL', () => {
       const store = new ArgsStore();
+      const initialArgs = { 'user.name': 'Alice', obj: { nested: 'one' } };
       const story = {
         id: 'id',
-        initialArgs: { 'user.name': 'Alice', obj: { nested: 'one' } },
+        initialArgs,
         argTypes: {
           'user.name': stringType,
           obj: { type: { name: 'object', value: { name: 'string' } } },
@@ -239,8 +241,24 @@ describe('ArgsStore', () => {
       } as any;
       store.setInitial(story);
 
-      store.updateFromPersisted(story, parseArgsParam('user.name:Bob;obj.nested:two'));
+      const param = buildArgsParam(initialArgs, { 'user.name': 'Bob', obj: { nested: 'two' } });
+      expect(param).toEqual('user.name:Bob;obj.nested:two');
+
+      store.updateFromPersisted(story, parseArgsParam(param));
       expect(store.get('id')).toEqual({ 'user.name': 'Bob', obj: { nested: 'two' } });
+    });
+
+    it('does not resolve inherited Object.prototype properties for dotted argTypes', () => {
+      const store = new ArgsStore();
+      const story = {
+        id: 'id',
+        initialArgs: { '__proto__.constructor': 'safe' },
+        argTypes: { '__proto__.constructor': stringType },
+      } as any;
+      store.setInitial(story);
+
+      store.updateFromPersisted(story, parseArgsParam(''));
+      expect(store.get('id')).toEqual({ '__proto__.constructor': 'safe' });
     });
 
     // Server docgen keeps `argTypes` annotation-only, so a plain `args` entry arrives here without

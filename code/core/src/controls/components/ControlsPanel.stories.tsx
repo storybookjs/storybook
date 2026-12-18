@@ -83,37 +83,6 @@ const serviceUnpreparedManagerContext: any = {
   },
 };
 
-// A real (tiny) channel backing `api.on`/`off`/`emit`, so a story's `play` can emit story lifecycle
-// events (STORY_FINISHED / STORY_PREPARED) and drive the dev-only docgen gate in `ControlsPanel`.
-function createApiChannel() {
-  const listeners = new Map<string, Set<(...args: any[]) => void>>();
-  return {
-    on: fn((type: string, cb: (...args: any[]) => void) => {
-      const set = listeners.get(type) ?? new Set();
-      set.add(cb);
-      listeners.set(type, set);
-    }).mockName('api::on'),
-    off: fn((type: string, cb: (...args: any[]) => void) => {
-      listeners.get(type)?.delete(cb);
-    }).mockName('api::off'),
-    emit: fn((type: string, ...args: any[]) => {
-      listeners.get(type)?.forEach((cb) => cb(...args));
-    }).mockName('api::emit'),
-    emitFrom: (frame: { refId?: string }, type: string, payload?: unknown) => {
-      listeners.get(type)?.forEach((cb) => cb.call(frame, payload));
-    },
-  };
-}
-
-const serviceRenderChannel = createApiChannel();
-const serviceRenderManagerContext: any = {
-  ...serviceManagerContext,
-  api: {
-    ...serviceManagerContext.api,
-    ...serviceRenderChannel,
-  },
-};
-
 // A prepared story whose annotation argTypes carry no controls — its controls come entirely from
 // docgen. Used to prove the gate shows the loading skeleton (not the "No controls" empty state) while
 // docgen is still pending.
@@ -163,7 +132,8 @@ function createFrameChannel() {
 }
 
 const gateChannel = createFrameChannel();
-const docgenGate = trackDocgenGate(gateChannel);
+const docgenGate = trackDocgenGate(gateChannel, { requestAtStoryPrepared: false });
+const preparedGate = trackDocgenGate(gateChannel, { requestAtStoryPrepared: true });
 const hostFrame = {};
 const composedFrame = { refId };
 
@@ -206,7 +176,14 @@ const docgenService: any = { queries: { docgen: serviceGetDocgen } };
 
 const meta = {
   component: ControlsPanel,
-  args: { saveStory: fn(), createStory: fn() },
+  args: { saveStory: fn(), createStory: fn(), isDevelopment: true, docgenGate },
+  beforeEach: () => {
+    serviceGetDocgen.mockClear();
+    serviceGetDocgen.get.mockClear();
+    serviceGetDocgen.subscribe.mockClear();
+    gateChannel.emitFrom(hostFrame, STORY_CHANGED);
+    gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+  },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={managerContext}>{storyFn()}</ManagerContext.Provider>
@@ -229,15 +206,7 @@ export const RefStoryControlsLoad: Story = {
 };
 
 export const ServiceDocgenControlsLoad: Story = {
-  args: { docgenService },
-  // Build mode (no dev render gate), so docgen loads and merges into the table immediately.
-  beforeEach: () => {
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'PRODUCTION';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
+  args: { docgenService, isDevelopment: false },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
@@ -258,16 +227,6 @@ export const ServiceDocgenControlsLoad: Story = {
  */
 export const ServiceDocgenWaitsForStoryFinishedInDev: Story = {
   args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
@@ -291,16 +250,6 @@ export const ServiceDocgenWaitsForStoryFinishedInDev: Story = {
  */
 export const ServiceDocgenSkeletonWhileGatedWithoutControls: Story = {
   args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={serviceNoControlsManagerContext}>
@@ -323,21 +272,9 @@ export const ServiceDocgenSkeletonWhileGatedWithoutControls: Story = {
  */
 export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
   args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
-      <ManagerContext.Provider value={serviceRenderManagerContext}>
-        {storyFn()}
-      </ManagerContext.Provider>
+      <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
   play: async ({ canvas }) => {
@@ -346,7 +283,7 @@ export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
     await expect(await canvas.findByText('variant')).toBeInTheDocument();
     expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     // Simulate the preview reporting the story as finished.
-    serviceRenderChannel.emit(STORY_FINISHED, { storyId: serviceStoryData.id });
+    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
   },
@@ -357,19 +294,9 @@ export const ServiceDocgenLoadsAfterStoryFinishedInDev: Story = {
  * the panel mounts after the STORY_FINISHED it gates on and has to hear of it another way.
  */
 export const ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry: Story = {
-  args: { docgenService, docgenGate },
+  args: { docgenService },
   beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
     gateChannel.emitFrom(composedFrame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-      gateChannel.emitFrom(composedFrame, STORY_CHANGED);
-      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
-    };
   },
   decorators: [
     (storyFn) => (
@@ -392,9 +319,7 @@ export const ServiceDocgenLoadsForStoryItsFrameStillShows: Story = {
   ...ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry,
   decorators: [
     (storyFn) => (
-      <ManagerContext.Provider value={serviceRenderManagerContext}>
-        {storyFn()}
-      </ManagerContext.Provider>
+      <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
   play: async ({ canvas, step }) => {
@@ -417,25 +342,10 @@ export const ServiceDocgenLoadsForStoryItsFrameStillShows: Story = {
 
 // The host can finish a story with the same id as the composed one shown.
 export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
-  ...ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry,
-  beforeEach: () => {
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-      gateChannel.emitFrom(composedFrame, STORY_CHANGED);
-      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
-    };
-  },
+  args: { docgenService },
   decorators: [
     (storyFn) => (
-      <ManagerContext.Provider
-        value={{
-          ...serviceComposedManagerContext,
-          api: { ...serviceComposedManagerContext.api, ...serviceRenderChannel },
-        }}
-      >
+      <ManagerContext.Provider value={serviceComposedManagerContext}>
         {storyFn()}
       </ManagerContext.Provider>
     ),
@@ -443,9 +353,6 @@ export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
   play: async ({ canvas, step }) => {
     const finish = (frame: { refId?: string }) => {
       gateChannel.emitFrom(frame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
-      serviceRenderChannel.emitFrom(frame, STORY_FINISHED, {
-        storyId: serviceComposedStoryData.id,
-      });
     };
     await step('finished in the host only: still waiting', async () => {
       await expect(await canvas.findByText('variant')).toBeInTheDocument();
@@ -457,6 +364,13 @@ export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
       finish(composedFrame);
       await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     });
+    await step(
+      'The frame moves on while the panel still shows the previous selection',
+      async () => {
+        gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+        await waitFor(() => expect(canvas.queryByRole('radio', { name: 'primary' })).toBeNull());
+      }
+    );
   },
 };
 
@@ -485,26 +399,14 @@ export const ServiceNoEntryForTheSelection: Story = {
  */
 export const ServiceDocgenKeepsControlsMountedWhenGateOpens: Story = {
   args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
-      <ManagerContext.Provider value={serviceRenderManagerContext}>
-        {storyFn()}
-      </ManagerContext.Provider>
+      <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
   play: async ({ canvas }) => {
     const rowBeforeDocgen = await canvas.findByText('variant', { selector: 'span' });
-    serviceRenderChannel.emit(STORY_FINISHED, { storyId: serviceStoryData.id });
+    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(canvas.getByText('variant', { selector: 'span' })).toBe(rowBeforeDocgen);
   },
@@ -515,25 +417,10 @@ export const ServiceDocgenKeepsControlsMountedWhenGateOpens: Story = {
  * STORY_FINISHED, so the panel subscribes to docgen as soon as the story module is delivered.
  */
 export const ServiceDocgenLoadsAfterStoryPreparedInDev: Story = {
-  args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const originalConfig = globalThis.CONFIG_TYPE;
-    const originalFlag = globalThis.DOCGEN_STORY_PREPARED;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    globalThis.DOCGEN_STORY_PREPARED = true;
-    return () => {
-      globalThis.CONFIG_TYPE = originalConfig;
-      globalThis.DOCGEN_STORY_PREPARED = originalFlag;
-    };
-  },
+  args: { docgenService, docgenGate: preparedGate },
   decorators: [
     (storyFn) => (
-      <ManagerContext.Provider value={serviceRenderManagerContext}>
-        {storyFn()}
-      </ManagerContext.Provider>
+      <ManagerContext.Provider value={serviceManagerContext}>{storyFn()}</ManagerContext.Provider>
     ),
   ],
   play: async ({ canvas }) => {
@@ -543,11 +430,11 @@ export const ServiceDocgenLoadsAfterStoryPreparedInDev: Story = {
     expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     // STORY_FINISHED must not open the gate while waiting for STORY_PREPARED. Give a potential
     // erroneous subscription time to land, then assert it never happened.
-    serviceRenderChannel.emit(STORY_FINISHED, { storyId: serviceStoryData.id });
+    gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
     // STORY_PREPARED opens it.
-    serviceRenderChannel.emit(STORY_PREPARED, { id: serviceStoryData.id });
+    gateChannel.emitFrom(hostFrame, STORY_PREPARED, { id: serviceStoryData.id });
     await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     await expect(serviceGetDocgen).toHaveBeenCalledWith({ id: 'example-button' });
   },
@@ -558,17 +445,7 @@ export const ServiceDocgenLoadsAfterStoryPreparedInDev: Story = {
  * subscribes to docgen immediately without waiting for the story to prepare or render.
  */
 export const ServiceDocgenLoadsImmediatelyInBuild: Story = {
-  args: { docgenService },
-  beforeEach: () => {
-    serviceGetDocgen.mockClear();
-    serviceGetDocgen.get.mockClear();
-    serviceGetDocgen.subscribe.mockClear();
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'PRODUCTION';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
+  args: { docgenService, isDevelopment: false },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={serviceUnpreparedManagerContext}>
@@ -627,15 +504,6 @@ const composedOverlapContext: any = {
  * arg changes — reproduced here inside a short, scrollable host that mimics the addon panel.
  */
 export const SaveBarDoesNotCoverLastControl: Story = {
-  // The save bar only renders in development builds; set it for this story and restore after,
-  // so the mutation can't leak into other stories.
-  beforeEach: () => {
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={overlapContext}>
@@ -673,13 +541,6 @@ export const SaveBarDoesNotCoverLastControl: Story = {
 
 /** The file of a composed story is not in this project, so its edited args cannot be saved. */
 export const NoSaveBarForComposedStory: Story = {
-  beforeEach: () => {
-    const original = globalThis.CONFIG_TYPE;
-    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
-    return () => {
-      globalThis.CONFIG_TYPE = original;
-    };
-  },
   decorators: [
     (storyFn) => (
       <ManagerContext.Provider value={composedOverlapContext}>{storyFn()}</ManagerContext.Provider>
@@ -696,7 +557,7 @@ export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
   ...ServiceDocgenWaitsForTheComposedStorybookToFinish,
   render: function SwitchStory(args) {
     const [composed, setComposed] = React.useState(false);
-    const context = composed ? serviceComposedManagerContext : serviceRenderManagerContext;
+    const context = composed ? serviceComposedManagerContext : serviceManagerContext;
     const path = composed
       ? `/story/${refId}_${serviceStoryData.id}`
       : `/story/${serviceStoryData.id}`;
@@ -704,7 +565,7 @@ export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
       <ManagerContext.Provider
         value={{
           state: { ...context.state, refId: composed ? refId : undefined, path },
-          api: { ...context.api, ...serviceRenderChannel },
+          api: context.api,
         }}
       >
         <button type="button" onClick={() => setComposed(true)}>
@@ -718,7 +579,6 @@ export const ServiceDocgenWaitsWhenSwitchingToTheSameIdInARef: Story = {
     const finish = (frame: { refId?: string }) => {
       const payload = { storyId: serviceStoryData.id };
       gateChannel.emitFrom(frame, STORY_FINISHED, payload);
-      serviceRenderChannel.emitFrom(frame, STORY_FINISHED, payload);
     };
     await canvas.findByText('variant');
     finish(hostFrame);

@@ -72,17 +72,43 @@ The autodocs page always has the `autodocs` tag.
 
 ## Filtering the sidebar by tags
 
-Both built-in and custom tags are available as filters in Storybook's sidebar. Selecting a tag in the filter causes the sidebar to only show stories with that tag. Selecting multiple tags shows stories that contain any of those tags.
+Custom tags are available as filters in Storybook's sidebar, along with the [built-in filters](#built-in-filters). Selecting a tag in the filter causes the sidebar to only show stories with that tag. Selecting multiple tags shows stories that contain any of those tags.
 
 Pressing the Exclude button for a tag in the filter menu excludes stories with that tag from the sidebar. You can exclude multiple tags, and stories with any of those tags will be excluded. You can also mix inclusion and exclusion.
 
 When no tags are selected, all stories are shown.
 
-In this example, the `experimental` tag has been excluded and the Documentation tag (`autodocs`) has been included, so only stories tagged with `autodocs` but not `experimental` are shown.
+In this example, the `experimental` tag has been excluded and the built-in Documentation filter has been included, so only docs entries that aren't tagged with `experimental` are shown.
 
 ![Filtering by tags](../_assets/writing-stories/tag-filter.png)
 
 Filtering by tags is a powerful way to focus on a subset of stories, especially in large Storybook projects. When searching, the filter is applied first, so search results are limited to the currently filtered tags.
+
+### Built-in filters
+
+The filter menu also includes three built-in filters. They match entries by their type, not by a tag you apply:
+
+| ID      | Name in the filter menu | Matches                                                                                |
+| ------- | ----------------------- | -------------------------------------------------------------------------------------- |
+| `_docs` | Documentation           | Docs entries, such as [autodocs](../writing-docs/autodocs.mdx) pages and MDX pages     |
+| `_play` | Play                    | Stories with a [play function](./play-function.mdx)                                    |
+| `_test` | Testing                 | Tests defined with the [experimental `.test` method on CSF 4](./csf/api.mdx#storytest) |
+
+The built-in tags (`dev`, `test`, `autodocs`, `play-fn`, `test-fn`, and `manifest`) don't appear in the filter menu. Use the built-in filters instead.
+
+When you include a built-in filter and a tag at the same time, an entry must match both. For example, including Documentation and `experimental` shows only docs entries tagged with `experimental`.
+
+To include or exclude a built-in filter by default, use its ID as a key in the `tags` configuration of `.storybook/main.ts`:
+
+```ts
+tags: {
+  _docs: {
+    defaultFilterSelection: 'exclude',
+  },
+}
+```
+
+Built-in filters only support `defaultFilterSelection`. Options such as `hideFromSidebar` check the tags of each story, so they have no effect on these IDs.
 
 ### Hiding stories and tags
 
@@ -129,8 +155,8 @@ For a component with many variants, like a Button, a grid of those variants all 
 
 ### Test cases that don't clutter the sidebar
 
-(⚠️ **Experimental**: While this API is available for all tags, the built-in `_test` tag is experimental)
+(⚠️ **Experimental**: The `.test` method and the built-in `_test` filter are experimental)
 
-If you're using the [experimental `.test` method on CSF 4](https://github.com/storybookjs/storybook/discussions/30119), you can alter the default behavior of the `_test` tag to exclude tests from the sidebar by default. This reduces clutter in the sidebar while still allowing you to run tests for all stories, or adjust the filter to show tests when needed.
+If you're using the [experimental `.test` method on CSF 4](./csf/api.mdx#storytest), you can set the built-in Testing filter (`_test`) to exclude tests from the sidebar by default. This reduces clutter in the sidebar while still allowing you to run tests for all stories, or adjust the filter to show tests when needed.
 
 <CodeSnippets path="main-config-tags-test-fn-exclude.md" />

@@ -193,7 +193,7 @@ export const RangeControl: FC<RangeProps> = ({
     onChange(parse(event.target.value));
   };
 
-  const hasValue = value !== undefined;
+  const hasValue = value != null;
   const numberOFDecimalsPlaces = useMemo(() => getNumberOfDecimalPlaces(step), [step]);
 
   const readonly = !!argType?.table?.readonly;

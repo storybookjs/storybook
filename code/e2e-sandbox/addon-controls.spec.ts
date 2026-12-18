@@ -7,6 +7,52 @@ const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:8001';
 const templateName = process.env.STORYBOOK_TEMPLATE_NAME || '';
 
 test.describe('addon-controls', () => {
+  test('nested controls preserve siblings across edits, URL reload and reset', async ({ page }) => {
+    await page.goto(`${storybookUrl}?path=/story/core-controls-basics--nested`);
+    const sbPage = new SbPage(page, expect);
+    await sbPage.waitUntilLoaded();
+    await sbPage.viewAddonPanel('Controls');
+    const panel = sbPage.panelContent();
+    const label = panel.getByRole('textbox', { name: 'Button label' });
+    const radius = panel.getByRole('spinbutton', { name: 'radius' });
+    const variant = panel.getByRole('combobox', { name: 'object.variant' });
+
+    await label.fill('Continue');
+    await expect(sbPage.previewRoot()).toContainText('Continue');
+    await radius.fill('12');
+    await expect(page).toHaveURL(/object\.style\.radius:12/);
+    await variant.selectOption('secondary');
+    await expect(page).toHaveURL(/object\.variant:secondary/);
+
+    await page.reload();
+    await sbPage.waitUntilLoaded();
+    await sbPage.viewAddonPanel('Controls');
+    await expect(label).toHaveValue('Continue');
+    await expect(radius).toHaveValue('12');
+    await expect(variant).toHaveValue('secondary');
+    await panel.getByRole('button', { name: 'Edit object as JSON' }).click();
+    const raw = panel.locator('textarea[name="object"]');
+    await expect(raw).toBeVisible();
+    expect(JSON.parse(await raw.inputValue())).toStrictEqual({
+      label: 'Continue',
+      disabled: false,
+      variant: 'secondary',
+      size: 12,
+      style: { radius: 12, color: '#334455' },
+      id: 'submit',
+    });
+    await raw.fill('{"label":"Changed in JSON","size":"large"}');
+    await panel.getByRole('button', { name: 'Edit object with the object editor' }).click();
+    await expect(label).toHaveValue('Changed in JSON');
+    await expect(panel.getByRole('textbox', { name: 'size' })).toHaveValue('large');
+    await panel.getByRole('button', { name: 'Reset controls' }).click();
+    await expect(label).toHaveValue('Save');
+    await expect(radius).toHaveValue('4');
+    await expect(variant).toHaveValue('primary');
+    await expect(panel.getByRole('slider', { name: 'object.size' })).toHaveValue('12');
+    await expect(page).not.toHaveURL(/object\./);
+  });
+
   test('should change component when changing controls', async ({ page }) => {
     test.skip(templateName.includes('react-native-web'), 'React Native CSS behaves differently');
 

@@ -1,6 +1,5 @@
 import picocolors from 'picocolors';
 import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
-import { isTypeScript71Stable } from './common/utils/typescript-7-1-stable.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -374,12 +373,7 @@ const typeScriptRemedy = ({
 }: {
   apis?: TypeScriptDocgenApis;
   specifier?: string;
-}): TypeScriptRemedy =>
-  specifier
-    ? 'specifier'
-    : apis.includes('native') && isTypeScript71Stable()
-      ? 'native'
-      : 'compiler';
+}): TypeScriptRemedy => (specifier ? 'specifier' : apis.includes('native') ? 'native' : 'compiler');
 
 const missingTypeScriptMessage = (remedy: TypeScriptRemedy, specifier?: string) => {
   switch (remedy) {

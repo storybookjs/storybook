@@ -20,8 +20,9 @@ packGzipLevel: 9
 # Only resolve versions published at least 7 days ago.
 minimumReleaseAge: 10080
 
-# TypeScript 7.1 and its platform binaries are younger than the age gate. Remove seven days after
-# the stable 7.1.0 release, which the gate would hold back until then (tracked in PR #37004).
+# TypeScript 7.1.2 and its platform binaries, published 17 December 2026, are younger than the age
+# gate. Remove on 24 December 2026, together with `TYPESCRIPT_7_1_EXEMPTIONS` in
+# code/lib/cli-storybook/src/sandbox-templates.ts.
 minimumReleaseAgeExclude:
   - typescript
   - '@typescript/typescript-*'

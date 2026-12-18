@@ -3,9 +3,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { STORY_CHANGED } from 'storybook/internal/core-events';
 
 import { dequal as deepEqual } from 'dequal';
-import type { API } from 'storybook/manager-api';
-import { useParameter } from 'storybook/manager-api';
+import { useParameter, useStorybookApi } from 'storybook/manager-api';
 
+import { isNewHolderEvent } from '../../../shared/constants/preview-instance.ts';
 import { ActionLogger as ActionLoggerComponent } from '../../components/ActionLogger/index.tsx';
 import { CLEAR_ID, EVENT_ID, PARAM_KEY } from '../../constants.ts';
 import type { ActionDisplay } from '../../models/index.ts';
@@ -13,7 +13,6 @@ import type { ActionsParameters } from '../../types.ts';
 
 interface ActionLoggerProps {
   active: boolean;
-  api: API;
 }
 
 const safeDeepEqual = (a: any, b: any): boolean => {
@@ -24,7 +23,8 @@ const safeDeepEqual = (a: any, b: any): boolean => {
   }
 };
 
-export default function ActionLogger({ active, api }: ActionLoggerProps) {
+export default function ActionLogger({ active }: ActionLoggerProps) {
+  const api = useStorybookApi();
   const [actions, setActions] = useState<ActionDisplay[]>([]);
   const parameter = useParameter<ActionsParameters['actions']>(PARAM_KEY);
   const expandLevel = parameter?.expandLevel ?? 1;
@@ -53,11 +53,15 @@ export default function ActionLogger({ active, api }: ActionLoggerProps) {
     });
   }, []);
 
-  const handleStoryChange = useCallback(() => {
-    if (actions.length > 0 && actions[0].options.clearOnStoryChange) {
-      clearActions();
-    }
-  }, [actions, clearActions]);
+  const handleStoryChange = useCallback(
+    function onStoryChange(this: unknown) {
+      // The log of an earlier holder of a reused frame is never this holder's.
+      if (actions.length > 0 && (actions[0].options.clearOnStoryChange || isNewHolderEvent(this))) {
+        clearActions();
+      }
+    },
+    [actions, clearActions]
+  );
 
   useEffect(() => {
     api.on(EVENT_ID, addAction);

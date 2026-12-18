@@ -19,6 +19,8 @@ export interface ChannelEvent {
   type: string; // eventName
   from: string;
   args: any[];
+  /** Id of the registered preview frame that sent the event. */
+  instanceId?: string;
 }
 
 export interface Listener {

@@ -5,19 +5,18 @@ import {
   useReducer,
   useRef,
   useState,
+  type RefCallback,
   type RefObject,
 } from 'react';
 
+import { getPreviewFrame } from '../../../../channels/postmessage/frames.ts';
 import {
   IFRAME_RESIZE_REQUEST_CONTEXT,
   parseIframeResizeMessage,
   type IframeResizeDimensions,
 } from '../../../../shared/constants/iframe-resize.ts';
-import {
-  PREVIEW_SETTLE_TIMEOUT_MS,
-  enqueuePreview,
-  type PreviewHandle,
-} from './previewScheduler.ts';
+import { useFrameSurface } from '../../story/PreviewFrameSurface.tsx';
+import { PREVIEW_SETTLE_TIMEOUT_MS } from './previewScheduler.ts';
 import {
   initialThumbnailState,
   isThumbnailLoading,
@@ -35,6 +34,8 @@ const PREVIEW_SCALE_SETTLE_FALLBACK_MS = PREVIEW_SETTLE_TIMEOUT_MS * 3;
 // The gap is hysteresis so scrolling near a boundary doesn't thrash.
 const PREVIEW_MOUNT_ROOT_MARGIN = '50% 0px';
 const PREVIEW_EVICT_ROOT_MARGIN = '150% 0px';
+
+const THUMBNAIL_PARTITION = 'static';
 
 // Percentage rootMargins are relative to the observer root, so anchor the
 // observers to the nearest scroll container rather than the window.
@@ -56,32 +57,39 @@ const getScrollRoot = (element: HTMLElement): HTMLElement | null => {
 
 export type UsePreviewThumbnailOptions = {
   storyId: string;
+  title: string;
   getPreviewHref: (storyId: string) => string;
   summaryHidden?: boolean;
 };
 
 export type UsePreviewThumbnailResult = {
   cellRef: RefObject<HTMLDivElement>;
-  iframeRef: RefObject<HTMLIFrameElement>;
-  src: string | undefined;
+  slotRef: RefCallback<HTMLDivElement>;
   /** True until iframe.resize arrives and the measured scale has painted. */
   isPreviewLoading: boolean;
   rememberedDimensions: IframeResizeDimensions | null;
   forceStartCurrent: () => void;
-  finishCurrent: () => void;
 };
 
+// Shows a frozen preview in a muted frame of the enclosing static `PreviewFrameSurface`.
 export const usePreviewThumbnail = ({
   storyId,
+  title,
   getPreviewHref,
   summaryHidden = false,
 }: UsePreviewThumbnailOptions): UsePreviewThumbnailResult => {
+  const surface = useFrameSurface('static');
   const cellRef = useRef<HTMLDivElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [slot, slotRef] = useState<HTMLDivElement | null>(null);
+  const [frame, setFrame] = useState<HTMLIFrameElement>();
+  const leasedId = useRef<string>();
   const [isInView, setIsInView] = useState(false);
+  const [yields, setYields] = useState(0);
+  const isOnScreen = useRef(false);
   const [state, dispatch] = useReducer(thumbnailReducer, initialThumbnailState);
-  const handleRef = useRef<PreviewHandle | null>(null);
   const settleRafRef = useRef({ raf1: 0, raf2: 0 });
+  const titleRef = useRef(title);
+  const pool = surface?.pool;
 
   const { src, bootId } = state;
 
@@ -95,6 +103,13 @@ export const usePreviewThumbnail = ({
     }
     const scrollRoot = getScrollRoot(host);
     const root = scrollRoot && scrollRoot.clientHeight > 0 ? scrollRoot : null;
+    const onScreenObserver = new IntersectionObserver(
+      (entries) => {
+        isOnScreen.current = !!entries.at(-1)?.isIntersecting;
+        pool?.refresh();
+      },
+      { root }
+    );
     const mountObserver = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -111,13 +126,15 @@ export const usePreviewThumbnail = ({
       },
       { root, rootMargin: PREVIEW_EVICT_ROOT_MARGIN }
     );
+    onScreenObserver.observe(host);
     mountObserver.observe(host);
     evictObserver.observe(host);
     return () => {
+      onScreenObserver.disconnect();
       mountObserver.disconnect();
       evictObserver.disconnect();
     };
-  }, [summaryHidden]);
+  }, [summaryHidden, pool]);
 
   useEffect(() => {
     if (!isInView) {
@@ -125,31 +142,20 @@ export const usePreviewThumbnail = ({
     }
   }, [isInView]);
 
-  // Queue a boot per (visible cell × preview href); the scheduler caps how
-  // many iframes load at once and releases slots on load/error or deadline.
-  useEffect(() => {
-    if (!isInView) {
-      return undefined;
-    }
-    const previewHref = getPreviewHref(storyId);
-    dispatch({ type: 'enqueued' });
-    const handle = enqueuePreview(() => {
-      dispatch({ type: 'started', src: previewHref });
-    });
-    handleRef.current = handle;
-    return () => {
-      handle.release();
-      handleRef.current = null;
-    };
-  }, [isInView, storyId, getPreviewHref]);
+  // The frame leaves the element before React takes the element out of the document.
+  useLayoutEffect(() => (slot ? surface?.mount(slot) : undefined), [surface, slot]);
 
+  // A thumbnail off screen gives its frame to one that waits for a frame on screen.
   useEffect(() => {
-    if (!src) {
+    if (!isInView || !pool) {
       return undefined;
     }
-    const timer = setTimeout(() => dispatch({ type: 'settled' }), PREVIEW_SCALE_SETTLE_FALLBACK_MS);
-    return () => clearTimeout(timer);
-  }, [bootId, src]);
+    return pool.subscribe(() => {
+      if (pool.shouldYield(cellRef.current)) {
+        setYields((count) => count + 1);
+      }
+    });
+  }, [isInView, pool]);
 
   const handleResize = useCallback((dimensions: IframeResizeDimensions) => {
     dispatch({ type: 'resized', dimensions });
@@ -164,6 +170,97 @@ export const usePreviewThumbnail = ({
     });
   }, []);
 
+  // One frame per visible cell and preview href.
+  useEffect(() => {
+    const holder = cellRef.current;
+    if (!isInView || !surface || !holder || !slot) {
+      return undefined;
+    }
+    const previewHref = getPreviewHref(storyId);
+    let cleanup: (() => void) | undefined;
+    dispatch({ type: 'enqueued' });
+
+    const cancel = surface.pool.acquire(
+      {
+        partition: THUMBNAIL_PARTITION,
+        // A frozen document cannot take another story: a frame is warm for its own URL only.
+        storyId: previewHref,
+        exact: true,
+        title: titleRef.current,
+        holder,
+        isVisible: () => isOnScreen.current,
+        getSrc: () => previewHref,
+      },
+      (lease) => {
+        const { id } = lease.frame;
+        surface.bind(id, slot, 'shown', titleRef.current);
+        const element = getPreviewFrame(id)?.element;
+        if (!element) {
+          lease.release({ idle: false, storyId: previewHref, discard: true });
+          return;
+        }
+
+        const onMessage = (event: MessageEvent) => {
+          // Guard against null === null when the iframe is detached; cross-origin
+          // sources are WindowProxy objects, but identity comparison still works.
+          if (event.source === null || event.source !== element.contentWindow) {
+            return;
+          }
+          const dimensions = parseIframeResizeMessage(event.data);
+          if (dimensions) {
+            handleResize(dimensions);
+          }
+        };
+        const requestRemeasure = () => {
+          try {
+            element.contentWindow?.postMessage(
+              JSON.stringify({ context: IFRAME_RESIZE_REQUEST_CONTEXT }),
+              '*'
+            );
+          } catch {
+            // Cross-origin or detached iframe; ignore.
+          }
+        };
+        window.addEventListener('message', onMessage);
+        element.addEventListener('load', requestRemeasure);
+        dispatch({ type: 'started', src: previewHref });
+        leasedId.current = id;
+        setFrame(element);
+        // A warm frame answers at once; a new one when its document has loaded and is frozen.
+        requestRemeasure();
+
+        cleanup = () => {
+          window.removeEventListener('message', onMessage);
+          element.removeEventListener('load', requestRemeasure);
+          surface.bind(id, null, 'shown');
+          lease.release({ idle: surface.pool.isLoaded(id), storyId: previewHref });
+          leasedId.current = undefined;
+          setFrame(undefined);
+        };
+      }
+    );
+
+    return () => {
+      cancel();
+      cleanup?.();
+    };
+  }, [isInView, yields, storyId, getPreviewHref, surface, slot, handleResize]);
+
+  useEffect(() => {
+    titleRef.current = title;
+    if (leasedId.current && slot) {
+      surface?.bind(leasedId.current, slot, 'shown', title);
+    }
+  }, [surface, slot, title]);
+
+  useEffect(() => {
+    if (!src) {
+      return undefined;
+    }
+    const timer = setTimeout(() => dispatch({ type: 'settled' }), PREVIEW_SCALE_SETTLE_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [bootId, src]);
+
   useEffect(() => {
     const rafs = settleRafRef.current;
     return () => {
@@ -172,61 +269,23 @@ export const usePreviewThumbnail = ({
     };
   }, []);
 
-  useLayoutEffect(() => {
-    if (!src) {
-      return undefined;
-    }
-    const iframe = iframeRef.current;
-    if (!iframe) {
-      return undefined;
-    }
-
-    const onMessage = (event: MessageEvent) => {
-      // Guard against null === null when the iframe is detached; cross-origin
-      // sources are WindowProxy objects, but identity comparison still works.
-      if (event.source === null || event.source !== iframe.contentWindow) {
-        return;
-      }
-      const dimensions = parseIframeResizeMessage(event.data);
-      if (dimensions) {
-        handleResize(dimensions);
-      }
-    };
-    window.addEventListener('message', onMessage);
-
-    const requestRemeasure = () => {
-      try {
-        iframe.contentWindow?.postMessage(
-          JSON.stringify({ context: IFRAME_RESIZE_REQUEST_CONTEXT }),
-          '*'
-        );
-      } catch {
-        // Cross-origin or detached iframe; ignore.
-      }
-    };
-    requestRemeasure();
-    iframe.addEventListener('load', requestRemeasure);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      iframe.removeEventListener('load', requestRemeasure);
-    };
-  }, [src, handleResize]);
-
-  const finishCurrent = useCallback(() => {
-    handleRef.current?.release();
-  }, []);
+  const { dimensions } = state;
+  useEffect(() => {
+    const toAttribute = (name: string, value: number | undefined) =>
+      value === undefined ? frame?.removeAttribute(name) : frame?.setAttribute(name, String(value));
+    toAttribute('data-content-width', dimensions?.width);
+    toAttribute('data-content-height', dimensions?.height);
+  }, [frame, dimensions]);
 
   const forceStartCurrent = useCallback(() => {
-    handleRef.current?.forceStart();
-  }, []);
+    pool?.bootNow(cellRef.current);
+  }, [pool]);
 
   return {
     cellRef,
-    iframeRef,
-    src,
+    slotRef,
     isPreviewLoading: isThumbnailLoading(state),
-    rememberedDimensions: state.dimensions,
+    rememberedDimensions: dimensions,
     forceStartCurrent,
-    finishCurrent,
   };
 };

@@ -1,11 +1,11 @@
 import type { FC } from 'react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { Addon_TypesEnum } from 'storybook/internal/types';
 
 import { useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 
-import { STORY_PREPARED } from '../../core-events/index.ts';
+import { STORY_PREPARED, STORY_UNCHANGED } from '../../core-events/index.ts';
 import { ensurePanel } from '../../manager-api/modules/addons.ts';
 import { focusableUIElements } from '../../manager-api/modules/layout.ts';
 import { AddonPanel } from '../components/panel/Panel.tsx';
@@ -20,9 +20,21 @@ const Panel: FC<any> = (props) => {
       [STORY_PREPARED]: () => {
         setStory(api.getCurrentStoryData());
       },
+      // A frame that still shows the selected story does not prepare it again.
+      [STORY_UNCHANGED]: () => {
+        setStory(api.getCurrentStoryData());
+      },
     },
     []
   );
+
+  // A composed Storybook can prepare its story before its index is there to hold the entry.
+  const current = api.getCurrentStoryData();
+  useEffect(() => {
+    if (!story && current?.prepared) {
+      setStory(current);
+    }
+  }, [story, current]);
 
   const { parameters, type } = story ?? {};
 

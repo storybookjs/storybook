@@ -1,6 +1,7 @@
 import type { Listener } from 'storybook/internal/channels';
 import type { API_Provider } from 'storybook/internal/types';
 
+import { isPreviewFrameId } from '../../channels/postmessage/frames.ts';
 import type { ModuleFn } from '../lib/types.tsx';
 import type { API } from '../root.tsx';
 
@@ -49,7 +50,11 @@ export interface SubAPI {
 
 export type SubState = Record<string, never>;
 
-export const init: ModuleFn<SubAPI, SubState> = ({ provider }) => {
+export const init: ModuleFn<SubAPI, SubState> = ({ provider, store }) => {
+  // An instance frame keeps its id, unless a composed Storybook goes by that very name.
+  const isInstanceTarget = (target: unknown) =>
+    isPreviewFrameId(target) && !store.getState().refs?.[target];
+
   const api: SubAPI = {
     getChannel: () => provider.channel,
     on: (type, handler) => {
@@ -63,7 +68,8 @@ export const init: ModuleFn<SubAPI, SubState> = ({ provider }) => {
       if (
         data?.options?.target &&
         data.options.target !== 'storybook-preview-iframe' &&
-        !data.options.target.startsWith('storybook-ref-')
+        !data.options.target.startsWith('storybook-ref-') &&
+        !isInstanceTarget(data.options.target)
       ) {
         data.options.target =
           data.options.target !== 'storybook_internal'

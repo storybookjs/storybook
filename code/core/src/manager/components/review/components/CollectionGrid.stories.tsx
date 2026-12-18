@@ -4,11 +4,18 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../../.storybook/preview.tsx';
 import {
+  getPreviewFrameByWindow,
+  isRetiredPreviewFrameWindow,
+} from '../../../../channels/postmessage/frames.ts';
+import {
   IFRAME_RESIZE_CONTEXT,
   type IframeResizeViewport,
 } from '../../../../shared/constants/iframe-resize.ts';
 import { RESPONSIVE_VIEWPORT_VALUE } from '../../../../viewport/constants.ts';
 import { IconSymbols } from '../../sidebar/IconSymbols.tsx';
+import { PreviewFrameSurface } from '../../story/PreviewFrameSurface.tsx';
+import { canMoveFrames } from '../../story/frameHost.ts';
+import { getMockPreviewUrl, readMockPreview } from '../../story/mockPreview.ts';
 import type { StoryInfo } from '../review-types.ts';
 import { CollectionGrid, type CollectionGridProps } from './CollectionGrid.tsx';
 
@@ -111,8 +118,14 @@ const meta = preview.meta({
   },
 });
 
-const previewHref = (storyId: string) =>
-  `iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story&embed=true&freeze=finished`;
+const mockPreviewHref = (storyId: string) =>
+  `${getMockPreviewUrl()}#id=${storyId}&embed=true&freeze=finished`;
+
+// Keep the iframe on a known document while the story dispatches its own resize messages.
+const resizePreviewArgs = {
+  storyIds: ['manager-main--default'],
+  getStoryPreviewHref: mockPreviewHref,
+};
 
 const dispatchIframeResize = (
   cell: HTMLElement,
@@ -175,6 +188,14 @@ export const Default = meta.story({
 });
 
 export const QueuedPreviewShowsLoader = meta.story({
+  // Keep two cells queued even if the first three frames load before the play function runs.
+  decorators: [
+    (Story) => (
+      <PreviewFrameSurface mode="static" maxFrames={3}>
+        <Story />
+      </PreviewFrameSurface>
+    ),
+  ],
   args: {
     storyIds: [
       'manager-main--default',
@@ -192,22 +213,17 @@ export const QueuedPreviewShowsLoader = meta.story({
     expect(cells.length).toBe(5);
 
     await waitFor(() => {
-      const started = cells.filter((cell) => cell.querySelector('iframe[src]'));
-      expect(started.length).toBeGreaterThanOrEqual(3);
+      const queuedCells = cells.filter((cell) => !cell.querySelector('iframe[src]'));
+      expect(queuedCells).toHaveLength(2);
+      for (const cell of queuedCells) {
+        expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
+      }
     });
-
-    const queuedCells = cells.filter((cell) => !cell.querySelector('iframe[src]'));
-    expect(queuedCells.length).toBeGreaterThan(0);
-    for (const cell of queuedCells) {
-      expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
-    }
   },
 });
 
 export const PreviewLoadingSettle = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const cell = await canvas.findByTestId('review-collection-grid-cell');
@@ -235,7 +251,11 @@ const StorySwapHarness: FC<Partial<CollectionGridProps>> = () => {
       >
         Swap story
       </button>
-      <CollectionGrid storyIds={storyIds} storyInfo={storyInfo} getStoryPreviewHref={previewHref} />
+      <CollectionGrid
+        storyIds={storyIds}
+        storyInfo={storyInfo}
+        getStoryPreviewHref={mockPreviewHref}
+      />
     </div>
   );
 };
@@ -248,6 +268,8 @@ export const PreviewRemountOnStoryChange = meta.story({
     await waitForCellPreviewSettled(cell);
 
     expect(cell.querySelector('iframe')?.title).toBe('Manager Main – Default');
+    const firstWindow = cell.querySelector('iframe')?.contentWindow;
+    expect(getPreviewFrameByWindow(firstWindow)?.mode).toBe('muted');
 
     await userEvent.click(canvas.getByTestId('swap-preview-story'));
 
@@ -259,6 +281,34 @@ export const PreviewRemountOnStoryChange = meta.story({
       );
     });
     await waitForCellPreviewSettled(nextCell!, { width: 280, height: 180 });
+
+    const nextWindow = nextCell!.querySelector('iframe')?.contentWindow;
+    expect(nextWindow === firstWindow).toBe(false);
+    expect(getPreviewFrameByWindow(nextWindow)?.mode).toBe('muted');
+    expect(getPreviewFrameByWindow(firstWindow)).toBeUndefined();
+    expect(isRetiredPreviewFrameWindow(firstWindow)).toBe(true);
+  },
+});
+
+/** Each thumbnail iframe carries the id it is registered under, which its preview reads. */
+export const ThumbnailFramesHaveInstanceIds = meta.story({
+  play: async ({ canvasElement }) => {
+    const frames = await waitFor(() => {
+      const found = Array.from(canvasElement.querySelectorAll('iframe'));
+      expect(found.length).toBeGreaterThan(1);
+      return found;
+    });
+
+    for (const frame of frames) {
+      expect(frame.id).toMatch(/^storybook-instance-\d+$/);
+      expect(getPreviewFrameByWindow(frame.contentWindow)).toMatchObject({
+        id: frame.id,
+        kind: 'instance',
+        mode: 'muted',
+      });
+      expect(frame).not.toHaveAttribute('data-is-storybook');
+    }
+    expect(new Set(frames.map((frame) => frame.id)).size).toBe(frames.length);
   },
 });
 
@@ -389,9 +439,7 @@ export const SingleCellClamped = meta.story({
 });
 
 export const FrameFitsCellAfterResize = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   globals: { viewport: { value: 'desktop' } },
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
@@ -410,9 +458,7 @@ export const FrameFitsCellAfterResize = meta.story({
 });
 
 export const ViewportAspectRatio = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
     await waitForCellPreviewSettled(cell, {
@@ -437,9 +483,7 @@ export const ViewportAspectRatio = meta.story({
 });
 
 export const ResponsiveViewportFillsCell = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
     await waitForCellPreviewSettled(cell, {
@@ -456,5 +500,148 @@ export const ResponsiveViewportFillsCell = meta.story({
     const frameRect = frame!.getBoundingClientRect();
     expect(frameRect.width).toBeCloseTo(shellRect.width, 0);
     expect(frameRect.height).toBeCloseTo(shellRect.height, 0);
+  },
+});
+
+const scrolledStoryIds = fortyStoryIds.slice(0, 12);
+const scrolledStoryInfo: Record<string, StoryInfo> = Object.fromEntries(
+  scrolledStoryIds.map((id) => [id, { title: titleCase(id.split('--')[0]), name: 'Story' }])
+);
+
+/**
+ * A thumbnail scrolled far away gives its frame back to the pool, and gets the same frame with the
+ * same document when it comes back. A browser that cannot move a frame without reloading it keeps no
+ * parked thumbnails: the thumbnail boots a new frame instead.
+ */
+export const ThumbnailFrameIsReusedAfterScrolling = meta.story({
+  render: () => (
+    <div data-testid="scroller" style={{ width: 500, height: 400, overflowY: 'auto' }}>
+      <CollectionGrid
+        storyIds={scrolledStoryIds}
+        storyInfo={scrolledStoryInfo}
+        getStoryPreviewHref={mockPreviewHref}
+        showAll
+      />
+    </div>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const scroller = canvas.getByTestId('scroller');
+    const [cell] = await canvas.findAllByTestId('review-collection-grid-cell');
+    const [storyId] = scrolledStoryIds;
+    let frame!: HTMLIFrameElement;
+    let shownDocument: Document | null = null;
+
+    await step('The first thumbnail loads in a muted frame', async () => {
+      frame = await waitFor(() => {
+        const found = cell.querySelector('iframe');
+        expect(found && readMockPreview(found).story).toBe(storyId);
+        return found!;
+      });
+      await waitForCellPreviewSettled(cell);
+      shownDocument = frame.contentDocument;
+      expect(getPreviewFrameByWindow(frame.contentWindow)?.mode).toBe('muted');
+    });
+
+    await step('Scrolled far away, its frame leaves the grid, unregistered', async () => {
+      const frameWindow = frame.contentWindow;
+      scroller.scrollTop = scroller.scrollHeight;
+      if (!canMoveFrames()) {
+        await waitFor(() => {
+          expect(cell.querySelector('iframe')).toBeNull();
+          expect(frame.isConnected).toBe(false);
+        });
+        expect(getPreviewFrameByWindow(frameWindow)).toBeUndefined();
+        return;
+      }
+      await waitFor(() => {
+        expect(cell.querySelector('iframe')).toBeNull();
+        expect(frame.closest('[data-preview-frame-parking]')).not.toBeNull();
+      });
+      expect(getPreviewFrameByWindow(frame.contentWindow)).toBeUndefined();
+      expect(frame.contentDocument).toBe(shownDocument);
+      const last = canvas.getAllByTestId('review-collection-grid-cell').at(-1)!;
+      await waitFor(() => {
+        expect(readMockPreview(last.querySelector('iframe')!).story).toBe(scrolledStoryIds.at(-1));
+      });
+    });
+
+    await step('Scrolled back, it shows its story again', async () => {
+      scroller.scrollTop = 0;
+      if (!canMoveFrames()) {
+        const booted = await waitFor(() => {
+          const found = cell.querySelector('iframe');
+          expect(found && readMockPreview(found).story).toBe(storyId);
+          return found!;
+        });
+        await waitForCellPreviewSettled(cell, { width: 300, height: 200 });
+        expect(booted).not.toBe(frame);
+        expect(getPreviewFrameByWindow(booted.contentWindow)?.mode).toBe('muted');
+        return;
+      }
+      await waitFor(() => expect(cell.querySelector('iframe')).toBe(frame));
+      expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
+      await waitForCellPreviewSettled(cell, { width: 300, height: 200 });
+      expect(frame.contentDocument).toBe(shownDocument);
+      expect(readMockPreview(frame)).toMatchObject({ story: storyId, mounts: 1 });
+      expect(getPreviewFrameByWindow(frame.contentWindow)).toMatchObject({
+        id: frame.id,
+        mode: 'muted',
+      });
+    });
+  },
+});
+
+/** With every frame of the pool taken, a thumbnail on screen gets the frame of one off screen. */
+export const ThumbnailOnScreenTakesAFrameFromOneOffScreen = meta.story({
+  render: () => (
+    <div data-testid="scroller" style={{ width: 500, height: 400, overflowY: 'auto' }}>
+      <PreviewFrameSurface mode="static" maxFrames={2} maxParked={1}>
+        <CollectionGrid
+          storyIds={scrolledStoryIds}
+          storyInfo={scrolledStoryInfo}
+          getStoryPreviewHref={mockPreviewHref}
+          showAll
+        />
+      </PreviewFrameSurface>
+    </div>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const scroller = canvas.getByTestId('scroller');
+    const cells = await canvas.findAllByTestId('review-collection-grid-cell');
+    const shownIn = (index: number) => {
+      const frame = cells[index].querySelector('iframe');
+      return frame ? readMockPreview(frame).story : undefined;
+    };
+    const countFrames = () => document.querySelectorAll('iframe[data-preview-frame]').length;
+
+    await step('The two thumbnails on screen take both frames', async () => {
+      await waitFor(() => {
+        expect(shownIn(0)).toBe(scrolledStoryIds[0]);
+        expect(shownIn(1)).toBe(scrolledStoryIds[1]);
+      });
+      expect(countFrames()).toBe(2);
+    });
+
+    await step('The third comes on screen and gets the frame of the first', async () => {
+      cells[2].scrollIntoView({ block: 'end' });
+      await waitFor(() => {
+        expect(shownIn(2)).toBe(scrolledStoryIds[2]);
+        expect(shownIn(1)).toBe(scrolledStoryIds[1]);
+      });
+      expect(cells[0].querySelector('iframe')).toBeNull();
+      expect(countFrames()).toBe(2);
+    });
+
+    await step('Back at the top, the first gets the frame of the third', async () => {
+      scroller.scrollTop = 0;
+      await waitFor(() => {
+        expect(shownIn(0)).toBe(scrolledStoryIds[0]);
+        expect(shownIn(1)).toBe(scrolledStoryIds[1]);
+      });
+      expect(cells[2].querySelector('iframe')).toBeNull();
+      expect(countFrames()).toBe(2);
+    });
   },
 });

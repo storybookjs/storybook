@@ -9,6 +9,7 @@ import type { StoryId } from 'storybook/internal/types';
 
 import { processError } from '@vitest/utils/error';
 
+import { PREVIEW_INSTANCE_ID_PREFIX } from '../shared/constants/preview-instance.ts';
 import { EVENTS } from './EVENTS.ts';
 import { addons } from './preview-api.ts';
 import type {
@@ -88,12 +89,26 @@ const getRetainedState = (state: State, isDebugging = false) => {
   return { cursor: calls.length, calls, callRefsByResult };
 };
 
+type StateHolder = { __STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__?: Record<StoryId, State> };
+
+// The iframe element of a preview instance, which outlives a reload of its document.
+const getInstanceFrame = (): StateHolder | undefined => {
+  try {
+    const frame = globalThis.window?.frameElement;
+    return frame?.id?.startsWith(PREVIEW_INSTANCE_ID_PREFIX) ? (frame as StateHolder) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** This class is not supposed to be used directly. Use the `instrument` function below instead. */
 export class Instrumenter {
   channel: Channel | undefined;
 
   detached = false;
   initialized = false;
+
+  private instanceFrame: StateHolder | undefined;
 
   // State is tracked per story to deal with multiple stories on the same canvas (i.e. docs mode)
   state: Record<StoryId, State> = {};
@@ -283,7 +298,14 @@ export class Instrumenter {
     }
   }
 
+  // A preview instance keeps its state on its own frame; every other frame shares the parent's.
   loadParentWindowState = () => {
+    const frame = getInstanceFrame();
+    this.instanceFrame = frame;
+    if (frame) {
+      this.state = frame.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ || {};
+      return;
+    }
     try {
       this.state =
         globalThis.window?.parent?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ || {};
@@ -294,6 +316,15 @@ export class Instrumenter {
   };
 
   updateParentWindowState = () => {
+    const frame = getInstanceFrame();
+    if (this.instanceFrame && this.instanceFrame !== frame) {
+      delete this.instanceFrame.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__;
+    }
+    this.instanceFrame = frame;
+    if (frame) {
+      frame.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ = this.state;
+      return;
+    }
     try {
       globalThis.window.parent.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__ = this.state;
     } catch {

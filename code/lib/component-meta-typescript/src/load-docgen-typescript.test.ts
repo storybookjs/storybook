@@ -20,6 +20,7 @@ describe('loadDocgenTypeScript', () => {
       sync: { API: expect.any(Function) },
       ast: { isIdentifier: expect.any(Function) },
       factory: { createStringLiteral: expect.any(Function) },
+      packageDir: expect.stringMatching(/\/typescript-native$/),
     });
   });
 
@@ -57,12 +58,15 @@ describe('loadTypeScriptForDocgen', () => {
   });
 
   it('loads every native module of TypeScript 7.1', async () => {
-    await expect(loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'))).resolves.toEqual({
+    await expect(
+      loadTypeScriptForDocgen(typeScriptWith('7.1.0-beta'), undefined, () => '/typescript')
+    ).resolves.toEqual({
       api: 'native',
       typescript: {
         sync: { subpath: './sync' },
         ast: { subpath: './ast' },
         factory: { subpath: './ast/factory' },
+        packageDir: '/typescript',
       },
     });
   });

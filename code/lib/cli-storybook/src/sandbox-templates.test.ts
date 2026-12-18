@@ -144,7 +144,7 @@ describe('TypeScript 7.1 sandboxes', () => {
 
   it('install TypeScript 7.1 as typescript for React', () => {
     expect(allTemplates['react-vite/typescript-7-ts'].modifications).toMatchObject({
-      extraDevDependencies: expect.arrayContaining(['typescript@^7.1']),
+      extraDevDependencies: expect.arrayContaining(['typescript@7.1.1-rc']),
       mainConfig: { features: { componentsManifest: true, docgenServer: true } },
     });
   });
@@ -153,7 +153,7 @@ describe('TypeScript 7.1 sandboxes', () => {
     expect(allTemplates['angular-vite/typescript-7-ts'].modifications).toMatchObject({
       extraDependencies: expect.arrayContaining([
         'typescript@^6',
-        '@typescript/native@npm:typescript@^7.1',
+        '@typescript/native@npm:typescript@7.1.1-rc',
       ]),
       mainConfig: {
         features: { componentsManifest: true, docgenServer: true },
@@ -166,7 +166,7 @@ describe('TypeScript 7.1 sandboxes', () => {
     const { modifications } = allTemplates['svelte-vite/typescript-7-ts'];
     expect(modifications).toMatchObject({
       extraDevDependencies: expect.arrayContaining([
-        'typescript@^7.1',
+        'typescript@7.1.1-rc',
         '@sveltejs/ts-content-mapper@^0.2.0',
       ]),
       mainConfig: { features: { componentsManifest: true, docgenServer: true } },

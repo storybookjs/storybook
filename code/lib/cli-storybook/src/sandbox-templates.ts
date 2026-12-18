@@ -1012,6 +1012,10 @@ const reactVite = baseTemplates['react-vite/default-ts'];
 const angularVite = baseTemplates['angular-vite/default-ts'];
 const svelteVite = baseTemplates['svelte-vite/default-ts'];
 
+// The sandboxes' age gate holds back TypeScript 7.1.2 until 24 December 2026, and `^7.1` matches no
+// earlier release, so they install the release candidate until then.
+const TYPESCRIPT_7_1 = '7.1.1-rc';
+
 const typeScript7Templates = {
   'react-vite/typescript-7-ts': {
     ...reactVite,
@@ -1019,7 +1023,7 @@ const typeScript7Templates = {
     modifications: {
       ...reactVite.modifications,
       extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
-        'typescript@^7.1',
+        `typescript@${TYPESCRIPT_7_1}`,
       ]),
       mainConfig: {
         ...reactVite.modifications.mainConfig,
@@ -1043,7 +1047,7 @@ const typeScript7Templates = {
       // installed beside it, as the TypeScript docs page tells Angular projects to do.
       extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
         'typescript@^6',
-        '@typescript/native@npm:typescript@^7.1',
+        `@typescript/native@npm:typescript@${TYPESCRIPT_7_1}`,
       ]),
       mainConfig: {
         ...angularVite.modifications.mainConfig,
@@ -1065,7 +1069,7 @@ const typeScript7Templates = {
     modifications: {
       ...svelteVite.modifications,
       storiesVariant: 'svelte-vite-default-ts',
-      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
+      extraDevDependencies: [`typescript@${TYPESCRIPT_7_1}`, '@sveltejs/ts-content-mapper@^0.2.0'],
       tsconfigs: {
         'tsconfig.app.json': (tsconfig) => ({
           ...tsconfig,

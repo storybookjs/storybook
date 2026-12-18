@@ -37,7 +37,13 @@ import {
   subscribeToPreviewFrame,
 } from '../../../channels/postmessage/frames.ts';
 import type { ChannelHandler } from '../../../channels/types.ts';
-import { PLAY_TURN_REQUESTED, UNSELECT_STORY } from '../../../shared/constants/preview-instance.ts';
+import {
+  PLAY_TURN_ENDED,
+  PLAY_TURN_REQUESTED,
+  type PlayTurnToken,
+  UNSELECT_STORY,
+  getPlayTurnToken,
+} from '../../../shared/constants/preview-instance.ts';
 
 export type StoryInstanceStatus = 'booting' | 'prepared' | 'rendered' | 'error';
 
@@ -55,7 +61,6 @@ const NO_ANSWER_ERROR = 'The preview did not answer';
 const IDLE_PHASES = new Set(['finished', 'errored', 'aborted']);
 const LATE_PHASES = new Set(['afterEach', 'finished']);
 const RENDER_START_PHASES = new Set(['loading', 'rendering']);
-const PLAY_END_PHASES = new Set(['preparing', 'played', 'errored', 'aborted', 'finished']);
 const REVEAL_PHASES = new Set([
   'playing',
   'played',
@@ -204,7 +209,8 @@ export function createStoryInstance({
   let framePhase: string | undefined;
   let openRenders = 0;
   let isErrorCounted = false;
-  let wantsToPlay = false;
+  // A rerender can finish while the play of an earlier render still runs: only its turn says it ended.
+  const openTurns = new Set<PlayTurnToken>();
   let convergence: Convergence | undefined;
   let syncedArgs: Args | undefined;
   let hasUnreportedArgs = false;
@@ -605,7 +611,7 @@ export function createStoryInstance({
     framePhase = undefined;
     openRenders = 0;
     isErrorCounted = false;
-    wantsToPlay = false;
+    openTurns.clear();
   };
 
   return {
@@ -676,8 +682,8 @@ export function createStoryInstance({
       wantGlobals();
     },
     isRevealed: () => revealed,
-    isIdle: () => !convergence && isQuiet(state.phase),
-    isPlaying: () => wantsToPlay || framePhase === 'playing',
+    isIdle: () => !convergence && !openTurns.size && isQuiet(state.phase),
+    isPlaying: () => !!openTurns.size || framePhase === 'playing',
     frameLoaded: () => {
       if (!emit || hasAnswered || bootTimer) {
         return;
@@ -823,9 +829,6 @@ export function createStoryInstance({
         framePhase = newPhase;
         countRenders(newPhase);
         trackRenderEnd(newPhase);
-        if (PLAY_END_PHASES.has(newPhase)) {
-          wantsToPlay = false;
-        }
         if (payload.storyId === storyId) {
           if (newPhase === 'preparing') {
             if (isPrepared) {
@@ -859,7 +862,10 @@ export function createStoryInstance({
       });
       // A story that waits for its turn to play is mounted: it can be shown.
       channel.on(PLAY_TURN_REQUESTED, (payload: unknown) => {
-        wantsToPlay = true;
+        const token = getPlayTurnToken(payload);
+        if (token !== undefined) {
+          openTurns.add(token);
+        }
         notify();
         if (
           isRecord(payload) &&
@@ -868,6 +874,13 @@ export function createStoryInstance({
           convergence.sawRenderStart
         ) {
           reveal();
+        }
+      });
+      channel.on(PLAY_TURN_ENDED, (payload: unknown) => {
+        const token = getPlayTurnToken(payload);
+        if (token !== undefined && openTurns.delete(token)) {
+          checkQuiet();
+          notify();
         }
       });
       channel.on(PREVIEW_KEYDOWN, (payload: unknown) => {

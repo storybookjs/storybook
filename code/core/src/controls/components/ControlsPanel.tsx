@@ -287,14 +287,18 @@ function useStoryDocgenGateReady(
   const gateEvent = requestAtStoryPrepared ? STORY_PREPARED : STORY_FINISHED;
   useChannel(
     {
-      [gateEvent]: (payload: { id?: StoryId; storyId?: StoryId }) => {
+      [gateEvent]: function onGateEvent(
+        this: { refId?: string } | undefined,
+        payload: { id?: StoryId; storyId?: StoryId }
+      ) {
         const eventStoryId = requestAtStoryPrepared ? payload?.id : payload?.storyId;
-        if (eventStoryId === storyId) {
+        // Another Storybook can show a story with the same id.
+        if (eventStoryId === storyId && this?.refId === refId) {
           setReadyStoryId(storyId);
         }
       },
     },
-    [storyId, requestAtStoryPrepared, gateEvent]
+    [storyId, refId, requestAtStoryPrepared, gateEvent]
   );
 
   return ready;

@@ -459,6 +459,21 @@ describe('createFramePool', () => {
     expect(pool.getFrames()).toEqual([]);
   });
 
+  it('boots the latest selection after waiting for a scheduler slot', () => {
+    const { pool, acquire } = setup();
+    const first = acquire('busy--one');
+    acquire('busy--two');
+    acquire('busy--three');
+    let selection = 'button--a';
+    const queued = acquire(selection, { getSrc: () => 'iframe.html?id=' + selection });
+    expect(queued.lease).toBeUndefined();
+
+    selection = 'button--b';
+    pool.reportLoad(first.lease!.frame.id);
+
+    expect(queued.lease?.frame.src).toBe('iframe.html?id=button--b');
+  });
+
   it('never boots more frames at once than the scheduler allows', () => {
     const { pool, scheduler, acquire, ids } = setup();
     const holders = ['one', 'two', 'three', 'four', 'five', 'six'].map((name) =>

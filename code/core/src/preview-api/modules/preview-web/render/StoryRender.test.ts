@@ -434,6 +434,38 @@ describe('StoryRender', () => {
       await expect(preparePromise).rejects.toThrowError(PREPARE_ABORTED);
     });
 
+    it('accounts for both completing passes when a remount supersedes them', async () => {
+      const [gate, release] = createGate();
+      vi.mocked(waitForAnimations)
+        .mockImplementationOnce(() => gate)
+        .mockImplementationOnce(() => gate);
+      const channel = new Channel({});
+      const phases: string[] = [];
+      channel.on(STORY_RENDER_PHASE_CHANGED, ({ newPhase }) => phases.push(newPhase));
+      const render = new StoryRender(
+        channel,
+        buildStore(),
+        () => {},
+        { showMain: vi.fn(), showError: vi.fn(), showException: vi.fn() },
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory({ playFunction: undefined })
+      );
+
+      const first = render.renderToElement(document.createElement('div'));
+      await vi.waitFor(() => expect(render.phase).toBe('completing'));
+      const second = render.rerender();
+      await vi.waitFor(() => expect(phases.filter((p) => p === 'completing')).toHaveLength(2));
+      await render.remount();
+      release();
+      await Promise.all([first, second]);
+
+      expect(phases.filter((p) => p === 'loading')).toHaveLength(3);
+      expect(phases.filter((p) => p === 'finished')).toHaveLength(1);
+      expect(phases.filter((p) => p === 'aborted')).toHaveLength(2);
+    });
+
     it('reports the end of a render that a remount replaces during the completing phase', async () => {
       const [completingGate, openCompletingGate] = createGate();
       vi.mocked(waitForAnimations).mockImplementationOnce(() => completingGate);

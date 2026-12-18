@@ -331,7 +331,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     if (mountedRender && mountedRender !== render) {
       teardowns.push(this.teardownRender(mountedRender));
     }
-    await Promise.all(teardowns);
+    await Promise.all(teardowns).catch((error) => logger.error(error));
   }
 
   onUpdateQueryParams(queryParams: any) {

@@ -100,6 +100,20 @@ describe('openStoryInCanvas', () => {
   });
 
   describe('once the canvas prepared the story', () => {
+    it('waits for the composed frame even when the host prepares the same story first', () => {
+      const args = { ...INITIAL_ARGS, label: 'Hello <b>' };
+      open({ refId: 'docs', args, initialArgs: INITIAL_ARGS });
+      expect(api.setQueryParams).toHaveBeenCalledWith({ args: null });
+      hears(STORY_PREPARED, { id: STORY, args });
+
+      expect(api.updateStoryArgs).not.toHaveBeenCalled();
+      hears(STORY_PREPARED, { id: STORY, args: INITIAL_ARGS }, 'docs');
+      expect(api.updateStoryArgs).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: STORY, refId: 'docs' }),
+        { label: args.label }
+      );
+    });
+
     it('sends the args the URL could not carry', () => {
       const args = { label: 'Hello <b>', primary: true };
       open({ args, initialArgs: INITIAL_ARGS });

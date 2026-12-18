@@ -99,6 +99,9 @@ function createApiChannel() {
     emit: fn((type: string, ...args: any[]) => {
       listeners.get(type)?.forEach((cb) => cb(...args));
     }).mockName('api::emit'),
+    emitFrom: (frame: { refId?: string }, type: string, payload?: unknown) => {
+      listeners.get(type)?.forEach((cb) => cb.call(frame, payload));
+    },
   };
 }
 
@@ -407,6 +410,51 @@ export const ServiceDocgenLoadsForStoryItsFrameStillShows: Story = {
     });
     await step('finished in its own frame: open', async () => {
       gateChannel.emitFrom(hostFrame, STORY_FINISHED, { storyId: serviceStoryData.id });
+      await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
+    });
+  },
+};
+
+// The host can finish a story with the same id as the composed one shown.
+export const ServiceDocgenWaitsForTheComposedStorybookToFinish: Story = {
+  ...ServiceDocgenLoadsForComposedStoryFinishedBeforeItsEntry,
+  beforeEach: () => {
+    serviceGetDocgen.subscribe.mockClear();
+    const original = globalThis.CONFIG_TYPE;
+    globalThis.CONFIG_TYPE = 'DEVELOPMENT';
+    return () => {
+      globalThis.CONFIG_TYPE = original;
+      gateChannel.emitFrom(composedFrame, STORY_CHANGED);
+      gateChannel.emitFrom(hostFrame, STORY_CHANGED);
+    };
+  },
+  decorators: [
+    (storyFn) => (
+      <ManagerContext.Provider
+        value={{
+          ...serviceComposedManagerContext,
+          api: { ...serviceComposedManagerContext.api, ...serviceRenderChannel },
+        }}
+      >
+        {storyFn()}
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, step }) => {
+    const finish = (frame: { refId?: string }) => {
+      gateChannel.emitFrom(frame, STORY_FINISHED, { storyId: serviceComposedStoryData.id });
+      serviceRenderChannel.emitFrom(frame, STORY_FINISHED, {
+        storyId: serviceComposedStoryData.id,
+      });
+    };
+    await step('finished in the host only: still waiting', async () => {
+      await expect(await canvas.findByText('variant')).toBeInTheDocument();
+      finish(hostFrame);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(serviceGetDocgen.subscribe).not.toHaveBeenCalled();
+    });
+    await step('finished in the composed Storybook: open', async () => {
+      finish(composedFrame);
       await expect(await canvas.findByRole('radio', { name: 'primary' })).toBeInTheDocument();
     });
   },

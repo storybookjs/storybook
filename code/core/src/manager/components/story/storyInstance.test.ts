@@ -65,6 +65,27 @@ describe('createStoryInstance', () => {
     setPreviewFrameSender(sender);
   });
 
+  it('keeps the frame busy when an args rerender finishes during play', () => {
+    const { instance } = setup();
+    const phase = (newPhase: string) =>
+      receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase });
+    phase('loading');
+    phase('rendering');
+    receive(A, 'previewInstancePlayTurnRequested', { storyId: STORY_ID, token: 't1' });
+    phase('playing');
+    phase('loading');
+    phase('rendering');
+    phase('completing');
+    phase('completed');
+    phase('afterEach');
+    phase('finished');
+
+    expect({ idle: instance.isIdle(), playing: instance.isPlaying() }).toEqual({
+      idle: false,
+      playing: true,
+    });
+  });
+
   it('starts booting and reports nothing', () => {
     const { instance } = setup();
 
@@ -1314,7 +1335,8 @@ describe('a story instance and the frame it shares', () => {
     expect(instance.isPlaying()).toBe(true);
 
     phase(STORY_ID, 'played');
-    expect(instance.isPlaying()).toBe(false);
+    receive(A, 'previewInstancePlayTurnEnded', { storyId: STORY_ID, token: 't1' });
+    expect(playing.at(-1)).toBe(false);
   });
 
   it('does not count a frame that stays busy as an unanswered step', () => {

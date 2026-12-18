@@ -132,6 +132,19 @@ describe('createFrameFacts', () => {
     expect(facts.isIdle()).toBe(true);
   });
 
+  it('blocks canvas adoption if a rerender finishes during play', () => {
+    const facts = track([
+      ...boot(),
+      phase('loading'),
+      phase('rendering'),
+      event('previewInstancePlayTurnRequested', { storyId: STORY, token: 't1' }),
+      phase('playing'),
+      ...render(),
+    ]);
+
+    expect(facts.isIdle()).toBe(false);
+  });
+
   it('is not idle while the story renders', () => {
     const facts = track([...boot(), phase('loading'), phase('rendering')]);
 

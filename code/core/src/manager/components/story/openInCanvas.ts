@@ -125,7 +125,7 @@ export function openStoryInCanvas(
   const timer = setTimeout(stop, OPEN_IN_CANVAS_TIMEOUT_MS);
 
   function onPrepared(this: EventContext | undefined, payload: { id?: string; args?: Args }) {
-    if (isPrepared || payload?.id !== storyId || (this?.refId ?? refId) !== refId) {
+    if (isPrepared || payload?.id !== storyId || this?.refId !== refId) {
       return;
     }
     isPrepared = true;

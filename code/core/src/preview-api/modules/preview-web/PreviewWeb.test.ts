@@ -4944,6 +4944,25 @@ describe('PreviewWeb', () => {
       });
     });
 
+    it('unmounts a parked story when a beforeEach cleanup rejects', async () => {
+      grantEveryTurn();
+      const exportsWithCleanup = toMerged(componentOneExports, {
+        default: {
+          beforeEach: () => async () => {
+            throw new Error('cleanup failed');
+          },
+        },
+      });
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js' ? exportsWithCleanup : importFn(path),
+      });
+
+      await expect(preview.onUnselectStory()).resolves.toBeUndefined();
+      expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
+    });
+
     it('unmounts its story and selects none when it is told to unselect', async () => {
       grantEveryTurn();
       location.search = '?id=component-one--a';

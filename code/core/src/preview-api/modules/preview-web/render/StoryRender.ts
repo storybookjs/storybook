@@ -68,6 +68,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   private abortController: AbortController;
 
+  // Renders on the current controller that have not reported their end; each one reports it.
+  private openCycles = 0;
+
   private canvasElement?: TRenderer['canvasElement'];
 
   private notYetRendered = true;
@@ -132,11 +135,15 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       !['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase)
     ) {
       this.phase = 'aborted';
-      this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
-        newPhase: this.phase,
-        renderId: this.renderId,
-        storyId: this.id,
-      });
+      const cycles = Math.max(1, this.openCycles);
+      this.openCycles = 0;
+      for (let cycle = 0; cycle < cycles; cycle += 1) {
+        this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
+          newPhase: this.phase,
+          renderId: this.renderId,
+          storyId: this.id,
+        });
+      }
     }
     return signal.aborted;
   }
@@ -229,11 +236,18 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       // A cycle that is past rendering is not waited for, so it would end without reporting it.
       this.checkIfAborted(this.abortController.signal);
       this.abortController = new AbortController();
+      this.openCycles = 0;
     }
 
     // We need a stable reference to the signal -- if a re-mount happens the
     // abort controller may be torn down (above) before we actually check the signal.
     const abortSignal = this.abortController.signal;
+    this.openCycles += 1;
+    const endCycle = () => {
+      if (abortSignal === this.abortController.signal) {
+        this.openCycles = Math.max(0, this.openCycles - 1);
+      }
+    };
 
     let mounted = false;
 
@@ -430,6 +444,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       const hasStoryErrored = hasUnhandledErrors || hasSomeReportsFailed;
 
+      endCycle();
       await this.runPhase(abortSignal, 'finished', async () =>
         this.channel.emit(STORY_FINISHED, {
           storyId: id,
@@ -441,6 +456,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       this.phase = 'errored';
       this.callbacks.showException(err as Error);
 
+      endCycle();
       await this.runPhase(abortSignal, 'finished', async () =>
         this.channel.emit(STORY_FINISHED, {
           storyId: id,
@@ -526,8 +542,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     this.torndown = true;
     this.cancelRender();
 
+    // A cleanup that fails still lets the story unmount, then reports the failure.
+    let cleanupFailure: { error: unknown } | undefined;
     if (this.story && this.canvasElement) {
-      await this.store.cleanupStory(this.story);
+      try {
+        await this.store.cleanupStory(this.story);
+      } catch (error) {
+        cleanupFailure = { error };
+      }
     }
 
     // Check if we're done loading/rendering/playing. If not, we may have to reload the page.
@@ -540,6 +562,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         // the document, which makes the browser clamp the scroll position to 0 (#22057).
         if (!keepRenderedDom) {
           await this.teardownRender();
+        }
+        if (cleanupFailure) {
+          throw cleanupFailure.error;
         }
         return;
       }

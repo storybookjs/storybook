@@ -22,6 +22,12 @@ import type { Args, Globals, StoryId } from 'storybook/internal/types';
 import { isEqual } from 'es-toolkit/predicate';
 
 import { SNIPPET_RENDERED } from '../../../docs-tools/shared.ts';
+import {
+  PLAY_TURN_ENDED,
+  PLAY_TURN_REQUESTED,
+  type PlayTurnToken,
+  getPlayTurnToken,
+} from '../../../shared/constants/preview-instance.ts';
 
 // A story that sent more events than this cannot be replayed.
 export const FACTS_LOG_LIMIT = 2000;
@@ -137,6 +143,8 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
   let overflowed = false;
   // One segment for each render of the shown story: the last that played, and the last.
   let segments: Segment[] = [];
+  // A rerender can finish while the play of an earlier render still runs: only its turn says it ended.
+  const openTurns = new Set<PlayTurnToken>();
   const prepared = new Map<StoryId, ChannelEvent>();
   const snippets = new Map<StoryId, ChannelEvent>();
   const args = new Map<StoryId, Args>();
@@ -157,6 +165,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
     snippets.clear();
     args.clear();
     initialArgs.clear();
+    openTurns.clear();
     forgetRenders();
   };
 
@@ -276,6 +285,18 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         keep(event);
         return;
       }
+      case PLAY_TURN_REQUESTED:
+      case PLAY_TURN_ENDED: {
+        const token = getPlayTurnToken(payload);
+        if (token !== undefined) {
+          if (event.type === PLAY_TURN_REQUESTED) {
+            openTurns.add(token);
+          } else {
+            openTurns.delete(token);
+          }
+        }
+        return;
+      }
       case SNIPPET_RENDERED: {
         if (isRecord(payload) && typeof payload.id === 'string') {
           snippets.set(payload.id, event);
@@ -305,7 +326,9 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
     isCurrentDocument: () =>
       !getDocument || announcedDocument === undefined || getDocument() === announcedDocument,
     isIdle: () =>
-      !!shows && (shows.viewMode === 'story' ? !!phase && IDLE_PHASES.has(phase) : rendered),
+      !!shows &&
+      !openTurns.size &&
+      (shows.viewMode === 'story' ? !!phase && IDLE_PHASES.has(phase) : rendered),
     getEditedStories: () =>
       Array.from(args.keys()).filter(
         (storyId) =>

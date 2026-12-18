@@ -287,6 +287,16 @@ export function createFramePool<TResume = unknown>({
       if (!entries.includes(entry) || entry.state !== 'queued') {
         return;
       }
+      // The holder may have changed story while the frame waited for a slot.
+      try {
+        entry.frame = { ...entry.frame, src: request.getSrc() };
+      } catch (error) {
+        evict(entry);
+        request.onError?.(error);
+        drain();
+        notify();
+        return;
+      }
       entry.onGrant = undefined;
       const granted = lease(entry, request, false);
       notify();

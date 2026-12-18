@@ -76,7 +76,7 @@ export const deepDiff = (value: any, update: any): any => {
   return update;
 };
 
-// Keep this in sync with validateArgs in core-client/src/preview/parseArgsParam.ts
+// Keep this in sync with validateArgs in preview-api/modules/preview-web/parseArgsParam.ts
 const VALIDATION_REGEXP = /^[a-zA-Z0-9 _-]*$/;
 const NUMBER_REGEXP = /^-?[0-9]+(\.[0-9]+)?$/;
 const HEX_REGEXP = /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i;
@@ -87,7 +87,9 @@ const validateArgs = (key = '', value: unknown): boolean => {
     return false;
   }
 
-  if (key === '' || !VALIDATION_REGEXP.test(key)) {
+  // `__proto__` passes VALIDATION_REGEXP, but assigning it reaches the setter
+  // inherited from `Object.prototype` instead of adding an entry.
+  if (key === '' || key === '__proto__' || !VALIDATION_REGEXP.test(key)) {
     return false;
   }
 

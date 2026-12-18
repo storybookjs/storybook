@@ -155,6 +155,7 @@ export const getDefaultLayoutState: () => SubState = () => {
   return {
     ui: {
       enableShortcuts: true,
+      shortcuts: {},
     },
     layout: {
       initialActive: ActiveTabs.CANVAS,

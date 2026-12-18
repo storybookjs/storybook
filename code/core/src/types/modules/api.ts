@@ -101,7 +101,15 @@ export interface API_UI {
   name?: string;
   url?: string;
   enableShortcuts: boolean;
+  /**
+   * Replaces the default key bindings of shortcuts, by action name. An addon shortcut is named
+   * `${addonId}-${actionName}`. `false` leaves the action without a binding. A binding that a user
+   * sets on the shortcuts page still takes precedence for that user.
+   */
+  shortcuts: API_ShortcutsConfig;
 }
+
+export type API_ShortcutsConfig = Record<string, string[] | false>;
 
 export type API_PanelPositions = 'bottom' | 'right';
 export type API_ActiveTabsType = 'sidebar' | 'canvas' | 'addons';

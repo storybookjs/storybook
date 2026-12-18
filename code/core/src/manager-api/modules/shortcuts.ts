@@ -10,7 +10,7 @@ import copy from 'copy-to-clipboard';
 import { isEqual } from 'es-toolkit/predicate';
 
 import { logger } from 'storybook/internal/client-logger';
-import type { Addon_ShortcutsConfig } from 'storybook/internal/types';
+import type { API_ShortcutsConfig } from 'storybook/internal/types';
 import type { KeyboardEventLike } from '../lib/shortcut.ts';
 import { eventToShortcut, shortcutMatchesShortcut } from '../lib/shortcut.ts';
 import type { ModuleFn } from '../lib/types.tsx';
@@ -193,7 +193,7 @@ const isBuiltInAction = (id: string): id is API_Action => id in defaultShortcuts
 // Addon shortcut ids are `${addon}-${actionName}`, and built-in action names have no dash.
 const isAddonShortcutId = (id: string) => id.includes('-');
 
-function toConfiguredDefaults(config: Addon_ShortcutsConfig = {}): API_ShortcutOverrides {
+function toConfiguredDefaults(config: API_ShortcutsConfig = {}): API_ShortcutOverrides {
   const configured: API_ShortcutOverrides = {};
   for (const [id, keys] of Object.entries(config)) {
     if (isBuiltInAction(id) ? hardcodedActions.includes(id) : !isAddonShortcutId(id)) {

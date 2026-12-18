@@ -108,7 +108,8 @@ describe('buildDocgenPayload', () => {
     expect(manager.extractComponentMeta).toHaveBeenCalledExactlyOnceWith(
       COMPONENT_PATH,
       { exportName: 'ButtonComponent', localName: 'ButtonComponent' },
-      STORY_PATH
+      STORY_PATH,
+      undefined
     );
     expect(payload).toMatchObject({
       id: 'button',
@@ -364,7 +365,8 @@ describe('buildDocgenPayload', () => {
       expect(manager.extractComponentMeta).toHaveBeenCalledExactlyOnceWith(
         join(FIXTURES, 'default-button.component.ts'),
         { exportName: 'default', localName: 'Button' },
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
       expect(payload?.name).toBe('DefaultExportedButtonComponent');
     });
@@ -384,7 +386,8 @@ describe('buildDocgenPayload', () => {
           exportName: 'ButtonComponent',
           localName: 'ButtonComponent',
         },
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
       expect(payload?.error).toBeUndefined();
     });
@@ -420,7 +423,8 @@ describe('buildDocgenPayload', () => {
           exportName: 'IconComponent',
           localName: 'IconComponent',
         },
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
       expect(Object.keys(payload?.subcomponents ?? {})).toEqual(['Icon', 'Again']);
       expect(payload?.subcomponents?.Icon).toMatchObject({
@@ -487,7 +491,8 @@ describe('buildDocgenPayload', () => {
           exportName: 'ButtonComponent',
           localName: 'ButtonComponent',
         },
-        expect.any(String)
+        expect.any(String),
+        undefined
       );
       expect(payload?.error).toBeUndefined();
       expect(payload?.argTypes?.label).toMatchObject({ name: 'label' });

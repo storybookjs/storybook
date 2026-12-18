@@ -109,6 +109,7 @@ export interface IndexInputStats {
   globals?: boolean;
   factory?: boolean;
   tags?: boolean;
+  userTags?: boolean;
 }
 
 /** The base input for indexing a story or docs entry. */

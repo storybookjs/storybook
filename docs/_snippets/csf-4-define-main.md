@@ -1,4 +1,4 @@
-```ts filename=".storybook/main.js|ts" renderer="common" language="ts"
+```ts filename=".storybook/main.js|mjs|ts" renderer="common" language="ts"
 // Replace your-framework with the framework you are using (e.g., nextjs-vite, sveltekit, etc.)
 import { defineMain } from '@storybook/your-framework/node';
 

@@ -129,6 +129,62 @@ describe('prop extraction via story JSX', () => {
     expect(Object.fromEntries(documented)).toEqual(props);
   });
 
+  it.each([
+    ['T extends string = string', '<Select value="a" options={[]} />', 'T extends string = string'],
+    ['T extends string = string', 'null', 'T extends string = string'],
+    [
+      'const T extends string = string, U extends T = T',
+      'null',
+      'T extends string = string, U extends T = T',
+    ],
+  ])('documents parameters <%s> with %s', async (params, jsx, expected) => {
+    const entry = await extractFromStory(
+      {
+        'params/Select.tsx': `export function Select<${params}>(props: {value:T; options:T[]}) {return null;}`,
+        'params/Select.stories.tsx': `import {Select} from './Select'; export default {component: Select}; export const Basic = () => ${jsx};`,
+      },
+      'params/Select.stories.tsx'
+    );
+    expect(entry.component?.reactComponentMeta).toMatchObject({
+      typeParams: expected,
+      props: {
+        value: { type: { name: 'string', declared: 'T' } },
+        options: { type: { name: 'T[]' } },
+      },
+    });
+  });
+
+  it.each(['<Select nullable={null} key2="id" />', 'null'])(
+    'keeps references to a constrained parameter in compound types with %s',
+    async (jsx) => {
+      const entry = await extractFromStory(
+        {
+          'compound/Select.tsx': dedent`
+            export function Select<T extends { id: string }>(props: {
+              nullable: T | null;
+              key2: keyof T;
+              plain?: T;
+            }) { return null; }
+          `,
+          'compound/Select.stories.tsx': dedent`
+            import { Select } from './Select';
+            export default { component: Select };
+            export const Basic = () => ${jsx};
+          `,
+        },
+        'compound/Select.stories.tsx'
+      );
+      expect(entry.component?.reactComponentMeta).toMatchObject({
+        typeParams: 'T extends { id: string }',
+        props: {
+          nullable: { type: { declared: 'T | null' } },
+          key2: { type: { declared: 'keyof T' } },
+          plain: { type: { declared: 'T' } },
+        },
+      });
+    }
+  );
+
   it('generic component whose story infers its type arguments keeps its docs', async () => {
     const entry = await extractFromStory(
       {

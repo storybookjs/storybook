@@ -632,6 +632,28 @@ describe('StoryRender', () => {
       expect(store.cleanupStory).not.toHaveBeenCalled();
     });
 
+    it('unmounts the kept DOM if navigation joins a failing cleanup', async () => {
+      const cleanup = vi.fn().mockRejectedValue(new Error('cleanup failed'));
+      const unmount = vi.fn();
+      const render = new StoryRender(
+        new Channel({}),
+        buildStore({ cleanupStory: cleanup }),
+        () => unmount,
+        { showMain: vi.fn(), showError: vi.fn(), showException: vi.fn() },
+        entry.id,
+        'story',
+        { autoplay: true },
+        buildStory()
+      );
+      await render.renderToElement(document.createElement('div'));
+
+      const kept = render.teardown({ keepRenderedDom: true });
+      const navigation = render.teardown();
+      await expect(kept).rejects.toThrow('cleanup failed');
+      await expect(navigation).rejects.toThrow('cleanup failed');
+      expect(unmount).toHaveBeenCalledOnce();
+    });
+
     it('unmounts a DOM it kept when a later teardown does not keep it', async () => {
       const teardownCanvas = vi.fn();
       const render = new StoryRender(

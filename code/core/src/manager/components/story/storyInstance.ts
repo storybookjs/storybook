@@ -1,4 +1,4 @@
-import { Channel } from 'storybook/internal/channels';
+import { Channel, type ChannelEvent } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
   FORCE_REMOUNT,
@@ -175,6 +175,7 @@ export function createStoryInstance({
   // A warm frame: its document will not prepare a story or announce its globals again.
   adopt?: {
     shows: StoryId | undefined;
+    previewSender?: string;
     globals?: Globals;
     initialGlobals?: Globals;
     globalTypes?: GlobalTypes;
@@ -187,6 +188,7 @@ export function createStoryInstance({
   const everWantedGlobals = new Set<string>();
   let initialGlobals: Globals | undefined = adopt?.initialGlobals;
   let documentGlobals: Globals | undefined = adopt?.globals;
+  let previewSender = adopt?.previewSender;
   let syncedGlobals: Globals | undefined;
   let storyId = initialStoryId;
   let state: StoryInstanceState = {
@@ -221,8 +223,8 @@ export function createStoryInstance({
   let hasAnswered = false;
   let bootTimer: ReturnType<typeof setTimeout> | undefined;
   // A preview from before the `afterEach` and `finished` phases ends a render on `completed`.
-  let endsOnCompleted = false;
-  let sawLatePhase = false;
+  let terminalPhase: 'completed' | 'finished' | undefined;
+  let pendingCompletions = 0;
   let completedTimer: ReturnType<typeof setTimeout> | undefined;
   let hasUnansweredStep = false;
   let emit: ((type: string, payload: object | boolean) => void) | undefined;
@@ -248,10 +250,19 @@ export function createStoryInstance({
     notify();
   };
 
-  const sendArgs = (reference: Args, resettable: string[]) => {
-    const changed = Object.keys(wantedArgs).filter(
-      (key) => !isEqual(wantedArgs[key], reference[key])
-    );
+  // A panel edit can undo an unconfirmed write or restore a value the story changed itself.
+  const keysToSend = (wanted: Args, sent: Args, reported?: Args, patch?: Args) =>
+    Object.keys(wanted).filter((key) => {
+      if (patch && key in patch && reported) {
+        return (
+          !isEqual(wanted[key], reported[key]) || (key in sent && !isEqual(wanted[key], sent[key]))
+        );
+      }
+      return !isEqual(wanted[key], sent[key]);
+    });
+
+  const sendArgs = (reference: Args, resettable: string[], patch?: Args) => {
+    const changed = keysToSend(wantedArgs, reference, state.args, patch);
     if (changed.length) {
       const updatedArgs = Object.fromEntries(changed.map((key) => [key, wantedArgs[key]]));
       emit?.(UPDATE_STORY_ARGS, { storyId, updatedArgs });
@@ -283,38 +294,29 @@ export function createStoryInstance({
       (key) => key in next !== key in previous || !isEqual(next[key], previous[key])
     );
 
-  // The story can change an arg back after an edit: an explicit edit compares to what it reported.
-  const withReported = (
-    reference: Record<string, unknown>,
-    reported: Record<string, unknown> | undefined,
-    edited: string[]
-  ) =>
-    reported
-      ? { ...reference, ...Object.fromEntries(edited.map((key) => [key, reported[key]])) }
-      : reference;
-
-  const wantArgs = (edited: string[] = []) => {
+  const wantArgs = (patch?: Args) => {
     wantedArgs = composeArgs();
     Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
     if (isPrepared) {
-      sendArgs(withReported(syncedArgs ?? {}, state.args, edited), Object.keys(syncedArgs ?? {}));
+      sendArgs(syncedArgs ?? {}, Object.keys(syncedArgs ?? {}), patch);
     }
   };
 
-  const wantGlobals = (edited: string[] = []) => {
+  const wantGlobals = (patch?: Globals) => {
     wantedGlobals = composeGlobals();
     Object.keys(wantedGlobals ?? {}).forEach((key) => everWantedGlobals.add(key));
-    sendGlobals(edited);
+    sendGlobals(patch);
   };
 
   const isQuiet = (phase: string | undefined) =>
-    !!phase && (IDLE_PHASES.has(phase) || (endsOnCompleted && phase === 'completed'));
+    !!phase && (IDLE_PHASES.has(phase) || (terminalPhase === 'completed' && phase === 'completed'));
 
   // One render can start beside another, or right after it: the frame rests when all of them ended.
-  const isFrameQuiet = () => openRenders === 0 && (!framePhase || isQuiet(framePhase));
+  const isFrameQuiet = () =>
+    !openTurns.size && openRenders === 0 && (!framePhase || isQuiet(framePhase));
 
-  const endRender = () => {
-    openRenders = Math.max(0, openRenders - 1);
+  const endRender = (count = 1) => {
+    openRenders = Math.max(0, openRenders - count);
   };
 
   const countRenders = (newPhase: string) => {
@@ -330,23 +332,22 @@ export function createStoryInstance({
         endRender();
       }
       isErrorCounted = false;
-    } else if (newPhase === 'errored' && !sawLatePhase) {
+    } else if (newPhase === 'errored' && terminalPhase !== 'finished') {
       endRender();
       isErrorCounted = true;
-    } else if (newPhase === 'completed' && endsOnCompleted) {
+    } else if (newPhase === 'completed' && terminalPhase === 'completed') {
       endRender();
     }
   };
 
   // A preview does not report a global it does not know, so later sends compare to what was sent.
-  const sendGlobals = (edited: string[] = []) => {
-    const synced = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
-    const reference = synced && withReported(synced, state.globals, edited);
+  const sendGlobals = (patch?: Globals) => {
+    const reference = syncedGlobals ?? state.globals ?? (isForeignDocument ? {} : undefined);
     if (!wantedGlobals || !reference || convergence) {
       return;
     }
     const wanted = wantedGlobals;
-    const changed = Object.keys(wanted).filter((key) => !isEqual(wanted[key], reference[key]));
+    const changed = keysToSend(wanted, reference, state.globals, patch);
     const removed = syncedGlobals
       ? Object.keys(syncedGlobals).filter((key) => !(key in wanted))
       : Array.from(everWantedGlobals).filter(
@@ -596,17 +597,26 @@ export function createStoryInstance({
     }
   };
 
-  const trackRenderEnd = (newPhase: string) => {
+  const clearPendingCompletions = () => {
     clearTimeout(completedTimer);
     completedTimer = undefined;
-    if (LATE_PHASES.has(newPhase)) {
-      sawLatePhase = true;
-      endsOnCompleted = false;
-    } else if (newPhase === 'completed' && !sawLatePhase && !endsOnCompleted) {
-      completedTimer = setTimeout(() => {
+    pendingCompletions = 0;
+  };
+
+  const trackRenderEnd = (newPhase: string) => {
+    if (newPhase === 'preparing') {
+      clearPendingCompletions();
+    } else if (LATE_PHASES.has(newPhase)) {
+      clearPendingCompletions();
+      terminalPhase = 'finished';
+    } else if (newPhase === 'completed' && !terminalPhase) {
+      // Older previews can finish several queued renders before the grace period expires.
+      pendingCompletions += 1;
+      completedTimer ??= setTimeout(() => {
         completedTimer = undefined;
-        endsOnCompleted = true;
-        endRender();
+        terminalPhase = 'completed';
+        endRender(pendingCompletions);
+        pendingCompletions = 0;
         checkQuiet();
         notify();
       }, COMPLETED_GRACE_MS);
@@ -614,11 +624,8 @@ export function createStoryInstance({
   };
 
   const forgetDocument = () => {
-    clearTimeout(completedTimer);
-    completedTimer = undefined;
-    endsOnCompleted = false;
-    sawLatePhase = false;
-    syncedGlobals = undefined;
+    clearPendingCompletions();
+    terminalPhase = undefined;
     framePhase = undefined;
     openRenders = 0;
     isErrorCounted = false;
@@ -644,7 +651,7 @@ export function createStoryInstance({
     updateArgs: (patch) => {
       Object.keys(patch).forEach((key) => resetArgNames.delete(key));
       patchedArgs = { ...patchedArgs, ...patch };
-      wantArgs(Object.keys(patch));
+      wantArgs(patch);
     },
     resetArgs: (argNames) => {
       const names = argNames ?? Object.keys({ ...ownerArgs, ...patchedArgs });
@@ -690,7 +697,7 @@ export function createStoryInstance({
     },
     updateGlobals: (patch) => {
       patchedGlobals = { ...patchedGlobals, ...patch };
-      wantGlobals(Object.keys(patch));
+      wantGlobals(patch);
     },
     isRevealed: () => revealed,
     isIdle: () => !convergence && !openTurns.size && openRenders === 0 && isQuiet(state.phase),
@@ -806,26 +813,31 @@ export function createStoryInstance({
           resetArgs();
         }
       });
-      // The preview announces its globals when a document boots.
-      channel.on(SET_GLOBALS, (payload: unknown) => {
+      channel.on(SET_GLOBALS, function onSetGlobals(this: ChannelEvent, payload: unknown) {
         if (!isRecord(payload) || !isRecord(payload.globals)) {
           return;
         }
-        forgetDocument();
+        // Hot updates announce globals on the existing channel. A reload creates a new sender.
+        const isNewDocument = !previewSender || this.from !== previewSender;
+        if (isNewDocument) {
+          forgetDocument();
+          previewSender = this.from;
+        }
+        syncedGlobals = undefined;
         documentGlobals = payload.globals;
         setState({
           globals: payload.globals,
-          storyGlobals: undefined,
+          ...(isNewDocument && { phase: undefined, storyGlobals: undefined }),
           globalTypes: isRecord(payload.globalTypes)
             ? (payload.globalTypes as GlobalTypes)
             : undefined,
         });
-        if (convergence) {
+        if (isNewDocument && convergence) {
           if (convergence.restarts < MAX_CONVERGE_RESTARTS) {
             shows = undefined;
             converge(convergence.restarts + 1);
           }
-        } else if (isForeignDocument) {
+        } else if (isNewDocument && isForeignDocument) {
           shows = undefined;
           converge();
         } else {
@@ -917,9 +929,8 @@ export function createStoryInstance({
       return () => {
         stopConvergence();
         clearTimeout(bootTimer);
-        clearTimeout(completedTimer);
+        clearPendingCompletions();
         bootTimer = undefined;
-        completedTimer = undefined;
         stopHearing();
         stopRelaying();
         dispose();

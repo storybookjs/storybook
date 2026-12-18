@@ -232,24 +232,33 @@ describe('a preview instance scope', () => {
     expect(sender).not.toHaveBeenCalled();
   });
 
-  it.each(['detached', 'replaced'])(
-    'drops a delayed control edit after the original holder is %s',
+  it.each(['detached', 'replaced', 'retargeted'])(
+    'drops a delayed control edit or reset after the original holder is %s',
     (state) => {
       const { host, api } = createHost();
       const scope = createInstanceScope();
       const scoped = createScopedApi(api, scope);
-      const detach = scope.attach(connect(A));
+      const instance = connect(A);
+      const detach = scope.attach(instance);
       receive(A, STORY_PREPARED, PREPARED);
       const story = scoped.getCurrentStoryData() as Parameters<API['updateStoryArgs']>[0];
 
-      detach();
+      if (state === 'retargeted') {
+        instance.setStory(OTHER_STORY_ID);
+        receive(A, STORY_PREPARED, { ...PREPARED, id: OTHER_STORY_ID });
+        sender.mockClear();
+      } else {
+        detach();
+      }
       if (state === 'replaced') {
         scope.attach(connect(B));
         receive(B, STORY_PREPARED, PREPARED);
       }
       scoped.updateStoryArgs(story, { color: '#fff' });
+      scoped.resetStoryArgs(story);
 
       expect(host.updateStoryArgs).not.toHaveBeenCalled();
+      expect(host.resetStoryArgs).not.toHaveBeenCalled();
       expect(sender).not.toHaveBeenCalled();
     }
   );

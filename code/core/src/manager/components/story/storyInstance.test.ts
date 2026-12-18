@@ -67,6 +67,7 @@ describe('createStoryInstance', () => {
 
   it('keeps the frame busy when an args rerender finishes during play', () => {
     const { instance } = setup();
+    receive(A, SET_GLOBALS, { globals: {} });
     const phase = (newPhase: string) =>
       receive(A, STORY_RENDER_PHASE_CHANGED, { storyId: STORY_ID, newPhase });
     phase('loading');
@@ -84,6 +85,16 @@ describe('createStoryInstance', () => {
       idle: false,
       playing: true,
     });
+
+    receive(A, SET_GLOBALS, { globals: { theme: 'dark' } });
+    expect(instance.getState().globals).toEqual({ theme: 'dark' });
+    expect(instance.isPlaying()).toBe(true);
+    expect(instance.isIdle()).toBe(false);
+
+    receive(A, 'previewInstancePlayTurnEnded', { token: 't1' });
+    expect(instance.isIdle()).toBe(false);
+    phase('finished');
+    expect(instance.isIdle()).toBe(true);
   });
 
   it('keeps the frame busy when play finishes before an args rerender', () => {
@@ -837,6 +848,23 @@ describe('createStoryInstance in a re-used frame', () => {
     expect(sent()).toEqual([[UPDATE_GLOBALS, { globals: { theme: 'dark' } }]]);
   });
 
+  it('waits for the previous play turn before resetting the next story after a hot update', () => {
+    const { instance } = setup();
+    receive(A, SET_GLOBALS, { globals: {} });
+    receive(A, 'previewInstancePlayTurnRequested', { storyId: STORY_ID, token: 't1' });
+    phase(STORY_ID, 'loading');
+    phase(STORY_ID, 'finished');
+
+    instance.setStory(OTHER);
+    receive(A, SET_GLOBALS, { globals: { theme: 'dark' } });
+    vi.advanceTimersByTime(0);
+    expect(sent().map(([type]) => type)).not.toContain(RESET_STORY_ARGS);
+
+    receive(A, 'previewInstancePlayTurnEnded', { storyId: STORY_ID, token: 't1' });
+    vi.advanceTimersByTime(0);
+    expect(sent().at(-1)).toEqual([RESET_STORY_ARGS, { storyId: OTHER }]);
+  });
+
   it('sends no globals to a document that has them, so its story does not render again', () => {
     const { instance } = setup();
     receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
@@ -974,24 +1002,34 @@ describe('createStoryInstance in a re-used frame', () => {
   });
 
   it('starts over when the document reloads, at most twice', () => {
+    const reload = (from: string) =>
+      deliverToPreviewFrame(
+        A,
+        {
+          type: SET_GLOBALS,
+          from,
+          args: [{ globals: { theme: 'light', locale: 'en' }, globalTypes: {} }],
+        },
+        {}
+      );
     const { instance } = adopt({ shows: STORY_ID, globals: { theme: 'dark' } });
     globalsUpdated({ theme: 'dark', locale: 'en' });
     argsUpdated(STORY_ID, {});
     expect(sent().at(-1)?.[0]).toBe(FORCE_REMOUNT);
 
     sender.mockClear();
-    receive(A, SET_GLOBALS, { globals: { theme: 'light', locale: 'en' }, globalTypes: {} });
+    reload('first');
     expect(sent()).toEqual([[UPDATE_GLOBALS, { globals: { theme: 'dark' } }]]);
     globalsUpdated({ theme: 'dark', locale: 'en' });
     argsUpdated(STORY_ID, {});
     expect(sent().at(-1)).toEqual([SET_CURRENT_STORY, { storyId: STORY_ID, viewMode: 'story' }]);
 
     sender.mockClear();
-    receive(A, SET_GLOBALS, { globals: { theme: 'light', locale: 'en' }, globalTypes: {} });
+    reload('second');
     expect(sent()).toHaveLength(1);
 
     sender.mockClear();
-    receive(A, SET_GLOBALS, { globals: { theme: 'light', locale: 'en' }, globalTypes: {} });
+    reload('third');
     expect(sender).not.toHaveBeenCalled();
     expect(instance.isRevealed()).toBe(false);
 
@@ -1073,6 +1111,19 @@ describe('createStoryInstance in a re-used frame', () => {
     instance.setStory(OTHER);
     argsUpdated(OTHER, {});
     expect(sent().at(-1)).toEqual([SET_CURRENT_STORY, { storyId: OTHER, viewMode: 'story' }]);
+  });
+
+  it('releases every queued render in a preview that ends on completed', () => {
+    const { instance } = setup();
+    phase(STORY_ID, 'loading');
+    phase(STORY_ID, 'completed');
+    phase(STORY_ID, 'loading');
+    phase(STORY_ID, 'completed');
+
+    vi.advanceTimersByTime(COMPLETED_GRACE_MS);
+    expect(instance.isIdle()).toBe(true);
+    instance.setStory(OTHER);
+    expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: OTHER }]]);
   });
 
   it('tells its listeners when a completed render turns out to have ended', () => {
@@ -1955,6 +2006,27 @@ describe('what a story instance tells a panel', () => {
 
     expect(sent()).toEqual([
       [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Panel' } }],
+    ]);
+  });
+
+  it('skips unchanged panel values but sends an undo before the preview reports the edit', () => {
+    const { instance } = setup();
+    const globals = { theme: 'light' };
+    receive(A, SET_GLOBALS, { globals });
+    receive(A, STORY_PREPARED, PREPARED);
+
+    instance.updateArgs({ children: 'Button' });
+    instance.updateGlobals(globals);
+    instance.updateArgs({ children: 'Button!' });
+    instance.updateArgs({ children: 'Button' });
+    instance.updateGlobals({ theme: 'dark' });
+    instance.updateGlobals(globals);
+
+    expect(sent()).toEqual([
+      [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Button!' } }],
+      [A, UPDATE_STORY_ARGS, { storyId: STORY_ID, updatedArgs: { children: 'Button' } }],
+      [A, UPDATE_GLOBALS, { globals: { theme: 'dark' } }],
+      [A, UPDATE_GLOBALS, { globals }],
     ]);
   });
 

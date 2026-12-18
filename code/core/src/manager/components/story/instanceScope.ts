@@ -151,17 +151,17 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
     return storyId === snapshot.storyId && (refId || undefined) === (snapshot.refId || undefined);
   };
 
-  // The frame each story object was read from: an edit made with it later goes to that frame or nowhere.
-  const owners = new WeakMap<object, StoryInstance | undefined>();
-  const getOwner = (story: object) =>
-    owners.has(story) ? { instance: owners.get(story) } : undefined;
-  const isAttached = (instance: StoryInstance | undefined): instance is StoryInstance =>
-    !!instance && instance === scope.getSnapshot().instance;
+  // A debounced control can fire after its frame has changed stories or holders.
+  const owners = new WeakMap<API_LeafEntry, StoryInstance>();
+  const isStale = (story: API_LeafEntry) => {
+    const owner = owners.get(story);
+    return owner && (owner !== scope.getSnapshot().instance || !isOwn(story.id, story.refId));
+  };
 
   const getOwnData = (): API_LeafEntry | undefined => {
     const snapshot = scope.getSnapshot();
-    const { storyId, refId, state } = snapshot;
-    if (!storyId) {
+    const { instance, storyId, refId, state } = snapshot;
+    if (!instance || !storyId) {
       return undefined;
     }
     const entry = host.getData?.(storyId, refId);
@@ -179,7 +179,7 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
         parameters: getOwnParameters(),
       } as API_LeafEntry;
       cached = { entry, snapshot, data };
-      owners.set(data, snapshot.instance);
+      owners.set(data, instance);
     }
     return cached.data;
   };
@@ -217,18 +217,16 @@ export function createScopedApi(host: API, scope: InstanceScope): API {
     },
     getCurrentParameter: (parameterName) => getOwnParameter(parameterName) || undefined,
     updateStoryArgs: (story, updatedArgs) => {
-      const owner = getOwner(story);
-      if (owner) {
-        return isAttached(owner.instance) ? owner.instance.updateArgs(updatedArgs) : undefined;
+      if (isStale(story)) {
+        return;
       }
       return isOwn(story.id, story.refId)
         ? scope.getSnapshot().instance?.updateArgs(updatedArgs)
         : host.updateStoryArgs(story, updatedArgs);
     },
     resetStoryArgs: (story, argNames) => {
-      const owner = getOwner(story);
-      if (owner) {
-        return isAttached(owner.instance) ? owner.instance.resetArgs(argNames) : undefined;
+      if (isStale(story)) {
+        return;
       }
       return isOwn(story.id, story.refId)
         ? scope.getSnapshot().instance?.resetArgs(argNames)

@@ -380,6 +380,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
         const { resumed } = lease;
         const facts = surface.getFacts(lease.frame.id);
         const known = facts?.get();
+        const announcement = facts?.getAnnouncement();
         const instance =
           resumed?.instance ??
           createStoryInstance({
@@ -390,7 +391,8 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
                 shows: lease.shows,
                 globals: known?.userGlobals,
                 initialGlobals: known?.initialGlobals,
-                globalTypes: facts?.getAnnouncement()?.args[0]?.globalTypes,
+                globalTypes: announcement?.args[0]?.globalTypes,
+                previewSender: announcement?.from,
                 getPrepared: (storyId) => surface.getFacts(lease.frame.id)?.getPrepared(storyId),
               },
             }),

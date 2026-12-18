@@ -535,7 +535,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       this.teardownPromise = this.runTeardown({ keepRenderedDom });
     } else if (this.renderedDomKept && !keepRenderedDom) {
       this.renderedDomKept = false;
-      this.teardownPromise = this.teardownPromise.then(() => this.unmount());
+      this.teardownPromise = this.teardownPromise.finally(() => this.unmount());
     }
     return this.teardownPromise;
   }

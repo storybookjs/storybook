@@ -118,8 +118,14 @@ const meta = preview.meta({
   },
 });
 
-const previewHref = (storyId: string) =>
-  `iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story&embed=true&freeze=finished`;
+const mockPreviewHref = (storyId: string) =>
+  `${getMockPreviewUrl()}#id=${storyId}&embed=true&freeze=finished`;
+
+// Keep the iframe on a known document while the story dispatches its own resize messages.
+const resizePreviewArgs = {
+  storyIds: ['manager-main--default'],
+  getStoryPreviewHref: mockPreviewHref,
+};
 
 const dispatchIframeResize = (
   cell: HTMLElement,
@@ -182,6 +188,14 @@ export const Default = meta.story({
 });
 
 export const QueuedPreviewShowsLoader = meta.story({
+  // Keep two cells queued even if the first three frames load before the play function runs.
+  decorators: [
+    (Story) => (
+      <PreviewFrameSurface mode="static" maxFrames={3}>
+        <Story />
+      </PreviewFrameSurface>
+    ),
+  ],
   args: {
     storyIds: [
       'manager-main--default',
@@ -199,14 +213,8 @@ export const QueuedPreviewShowsLoader = meta.story({
     expect(cells.length).toBe(5);
 
     await waitFor(() => {
-      const started = cells.filter((cell) => cell.querySelector('iframe[src]'));
-      expect(started.length).toBeGreaterThanOrEqual(3);
-    });
-
-    // A cell is queued once it comes into view, so its loader can show a moment later.
-    await waitFor(() => {
       const queuedCells = cells.filter((cell) => !cell.querySelector('iframe[src]'));
-      expect(queuedCells.length).toBeGreaterThan(0);
+      expect(queuedCells).toHaveLength(2);
       for (const cell of queuedCells) {
         expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
       }
@@ -215,9 +223,7 @@ export const QueuedPreviewShowsLoader = meta.story({
 });
 
 export const PreviewLoadingSettle = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const cell = await canvas.findByTestId('review-collection-grid-cell');
@@ -245,7 +251,11 @@ const StorySwapHarness: FC<Partial<CollectionGridProps>> = () => {
       >
         Swap story
       </button>
-      <CollectionGrid storyIds={storyIds} storyInfo={storyInfo} getStoryPreviewHref={previewHref} />
+      <CollectionGrid
+        storyIds={storyIds}
+        storyInfo={storyInfo}
+        getStoryPreviewHref={mockPreviewHref}
+      />
     </div>
   );
 };
@@ -429,9 +439,7 @@ export const SingleCellClamped = meta.story({
 });
 
 export const FrameFitsCellAfterResize = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   globals: { viewport: { value: 'desktop' } },
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
@@ -450,9 +458,7 @@ export const FrameFitsCellAfterResize = meta.story({
 });
 
 export const ViewportAspectRatio = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
     await waitForCellPreviewSettled(cell, {
@@ -477,9 +483,7 @@ export const ViewportAspectRatio = meta.story({
 });
 
 export const ResponsiveViewportFillsCell = meta.story({
-  args: {
-    storyIds: ['manager-main--default'],
-  },
+  args: resizePreviewArgs,
   play: async ({ canvasElement }) => {
     const cell = await within(canvasElement).findByTestId('review-collection-grid-cell');
     await waitForCellPreviewSettled(cell, {
@@ -503,8 +507,6 @@ const scrolledStoryIds = fortyStoryIds.slice(0, 12);
 const scrolledStoryInfo: Record<string, StoryInfo> = Object.fromEntries(
   scrolledStoryIds.map((id) => [id, { title: titleCase(id.split('--')[0]), name: 'Story' }])
 );
-const mockPreviewHref = (storyId: string) =>
-  `${getMockPreviewUrl()}#id=${storyId}&embed=true&freeze=finished`;
 
 /**
  * A thumbnail scrolled far away gives its frame back to the pool, and gets the same frame with the

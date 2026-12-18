@@ -155,6 +155,12 @@ export function createFrameHost({
     const isHidden = state !== 'shown';
     const { style } = element;
 
+    // Retire the window before removing the iframe clears its contentWindow.
+    if (isMuted && state === 'parked') {
+      item.unregister?.();
+      item.unregister = undefined;
+    }
+
     if (placement === 'slot') {
       if (state === 'parked' && dropsSpares) {
         element.remove();
@@ -184,13 +190,8 @@ export function createFrameHost({
     style.pointerEvents = isHidden || isMuted ? 'none' : placement === 'layer' ? 'auto' : '';
     element.title = binding?.title ?? frame.title;
     element.setAttribute('data-frame-state', state);
-    if (isMuted) {
-      if (state === 'parked') {
-        item.unregister?.();
-        item.unregister = undefined;
-      } else {
-        item.unregister ??= register(item);
-      }
+    if (isMuted && state !== 'parked') {
+      item.unregister ??= register(item);
     }
     // A frame that is not shown still holds its last story: keep focus and assistive tech out.
     element.toggleAttribute('inert', isHidden);

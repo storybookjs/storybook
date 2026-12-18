@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Directive, Injectable, InjectionToken, NgModule } from '@angular/core';
+import { Component, Directive, Injectable, InjectionToken, NgModule, Pipe } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import {
   BrowserAnimationsModule,
@@ -20,6 +20,9 @@ const TestComponent1 = Component({ standalone: false })(class {});
 const TestComponent2 = Component({ standalone: false })(class {});
 const StandaloneTestComponent = Component({})(class {});
 const StandaloneTestDirective = Directive({})(class {});
+const StandaloneTestPipe = Pipe({ name: 'standalonePipe' })(class {});
+const ExplicitStandaloneTestPipe = Pipe({ name: 'explicitPipe', standalone: true })(class {});
+const NonStandaloneTestPipe = Pipe({ name: 'nonStandalonePipe', standalone: false })(class {});
 const MixedTestComponent1 = Component({})(class extends StandaloneTestComponent {});
 const MixedTestComponent2 = Component({ standalone: false })(class extends MixedTestComponent1 {});
 const MixedTestComponent3 = Component({})(class extends MixedTestComponent2 {});
@@ -145,6 +148,35 @@ describe('PropertyExtractor', () => {
     });
   });
 
+  describe('standalone pipes', () => {
+    it('should add standalone pipes to imports, not declarations', async () => {
+      const extractor = await analyzeMetadata({}, StandaloneTestPipe);
+      expect(extractor.imports).toEqual([CommonModule, StandaloneTestPipe]);
+      expect(extractor.declarations).toEqual([]);
+    });
+
+    it('should add explicitly standalone pipes to imports, not declarations', async () => {
+      const extractor = await analyzeMetadata({}, ExplicitStandaloneTestPipe);
+      expect(extractor.imports).toEqual([CommonModule, ExplicitStandaloneTestPipe]);
+      expect(extractor.declarations).toEqual([]);
+    });
+
+    it('should not duplicate a standalone pipe already present in moduleMetadata.imports', async () => {
+      const extractor = await analyzeMetadata(
+        { imports: [StandaloneTestPipe] },
+        StandaloneTestPipe
+      );
+      expect(extractor.imports).toEqual([CommonModule, StandaloneTestPipe]);
+      expect(extractor.declarations).toEqual([]);
+    });
+
+    it('should add non-standalone pipes to declarations', async () => {
+      const extractor = await analyzeMetadata({}, NonStandaloneTestPipe);
+      expect(extractor.imports).toEqual([CommonModule]);
+      expect(extractor.declarations).toEqual([NonStandaloneTestPipe]);
+    });
+  });
+
   describe('extractDeclarations', () => {
     it('should return an array of declarations that contains `storyComponent`', async () => {
       const declarations = await extractDeclarations(
@@ -174,6 +206,17 @@ describe('PropertyExtractor', () => {
     it('isStandalone should be false', () => {
       const { isStandalone } = PropertyExtractor.analyzeDecorators(MixedTestComponent2);
       expect(isStandalone).toBe(false);
+    });
+
+    it('isStandalone should be true for standalone pipes', () => {
+      expect(PropertyExtractor.analyzeDecorators(StandaloneTestPipe).isStandalone).toBe(true);
+      expect(PropertyExtractor.analyzeDecorators(ExplicitStandaloneTestPipe).isStandalone).toBe(
+        true
+      );
+    });
+
+    it('isStandalone should be false for non-standalone pipes', () => {
+      expect(PropertyExtractor.analyzeDecorators(NonStandaloneTestPipe).isStandalone).toBe(false);
     });
 
     it('isStandalone should be true', () => {

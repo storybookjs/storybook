@@ -74,7 +74,9 @@ export class PropertyExtractor implements NgModuleMetadata {
       );
 
       if (isStandalone) {
-        this.imports.push(this.component);
+        if (!this.imports.includes(this.component)) {
+          this.imports.push(this.component);
+        }
       } else if (isDeclarable && !isDeclared) {
         this.declarations.push(this.component);
       }
@@ -169,16 +171,18 @@ export class PropertyExtractor implements NgModuleMetadata {
 
     const isDeclarable = isComponent || isDirective || isPipe;
 
-    // Check if the hierarchically lowest Component or Directive decorator (the only relevant for importing dependencies) is standalone.
+    // Check if the hierarchically lowest Component, Directive or Pipe decorator (the only relevant for importing dependencies) is standalone.
 
     // Starting in Angular 19 the default (in case it's undefined) value for standalone is true
     const isStandalone =
-      (isComponent || isDirective) &&
+      isDeclarable &&
       ([...decorators]
         .reverse() // reflectionCapabilities returns decorators in a hierarchically top-down order
         .find(
           (d) =>
-            this.isDecoratorInstanceOf(d, 'Component') || this.isDecoratorInstanceOf(d, 'Directive')
+            this.isDecoratorInstanceOf(d, 'Component') ||
+            this.isDecoratorInstanceOf(d, 'Directive') ||
+            this.isDecoratorInstanceOf(d, 'Pipe')
         )?.standalone ??
         true);
 

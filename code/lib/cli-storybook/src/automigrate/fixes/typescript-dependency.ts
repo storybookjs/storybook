@@ -39,11 +39,9 @@ export const upgradesAcrossPeerChange = ({
   requested ||
   (!!beforeVersion && crossesVersionBoundary(beforeVersion, storybookVersion, introducedIn));
 
-// TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper.
-const setUpSvelteContentMapper = async (packageManager: JsPackageManager, files: FixFiles) => {
-  await packageManager.addDependencies({ type: 'devDependencies', skipInstall: true }, [
-    SVELTE_CONTENT_MAPPER_DEPENDENCY,
-  ]);
+// TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper. This throws on a
+// tsconfig that does not parse, so `run` calls it before it changes any dependency.
+const stageSvelteContentMapper = async (packageManager: JsPackageManager, files: FixFiles) => {
   const projectDir = dirname(packageManager.primaryPackageJson.packageJsonPath);
   const tsconfigs = await findSvelteTsconfigs(projectDir, {
     exists: effects.existsSync,
@@ -86,12 +84,15 @@ export const typescriptDependency: Fix<{ dependency: string; svelteContentMapper
   },
 
   async run({ packageManager, result, files }) {
-    await packageManager.addDependencies({ type: 'devDependencies', skipInstall: true }, [
-      result.dependency,
-    ]);
     if (result.svelteContentMapper) {
-      await setUpSvelteContentMapper(packageManager, files);
+      await stageSvelteContentMapper(packageManager, files);
     }
+    await packageManager.addDependencies(
+      { type: 'devDependencies', skipInstall: true },
+      result.svelteContentMapper
+        ? [result.dependency, SVELTE_CONTENT_MAPPER_DEPENDENCY]
+        : [result.dependency]
+    );
   },
 };
 
@@ -133,9 +134,14 @@ export const typescriptNativeApi: Fix<{
   },
 
   async run({ packageManager, result, files }) {
+    if (result.svelteContentMapper) {
+      await stageSvelteContentMapper(packageManager, files);
+    }
     packageManager.upgradeDeclaredDependency(result.dependency, result.version);
     if (result.svelteContentMapper) {
-      await setUpSvelteContentMapper(packageManager, files);
+      await packageManager.addDependencies({ type: 'devDependencies', skipInstall: true }, [
+        SVELTE_CONTENT_MAPPER_DEPENDENCY,
+      ]);
     }
   },
 };

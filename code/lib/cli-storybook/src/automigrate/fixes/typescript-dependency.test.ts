@@ -360,8 +360,10 @@ describe('setting up the Svelte content mapper', () => {
     } as unknown as Omit<RunOptions<{ dependency: string }>, 'files'>);
 
     expect(vi.mocked(packageManager.addDependencies).mock.calls).toEqual([
-      [{ type: 'devDependencies', skipInstall: true }, ['typescript@^7.1']],
-      [{ type: 'devDependencies', skipInstall: true }, ['@sveltejs/ts-content-mapper@^0.2.0']],
+      [
+        { type: 'devDependencies', skipInstall: true },
+        ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
+      ],
     ]);
     expect(JSON.parse(read('tsconfig.app.json')).contentMappers).toEqual([
       { package: '@sveltejs/ts-content-mapper' },
@@ -386,5 +388,26 @@ describe('setting up the Svelte content mapper', () => {
       ['@sveltejs/ts-content-mapper@^0.2.0']
     );
     expect(read('tsconfig.app.json')).toContain('"package": "@sveltejs/ts-content-mapper"');
+  });
+
+  it('changes no dependency when a tsconfig does not parse', async () => {
+    writeFileSync(join(projectDir, 'tsconfig.app.json'), '{ "include": [');
+    const packageManager = packageManagerWith({ typescript: '~7.0.2' }, projectDir);
+
+    await expect(
+      runFix(typescriptDependency, {
+        result: { dependency: 'typescript@^7.1', svelteContentMapper: true },
+        ...runOptions(packageManager),
+      } as unknown as Omit<RunOptions<{ dependency: string }>, 'files'>)
+    ).rejects.toThrow();
+    await expect(
+      runFix(typescriptNativeApi, {
+        result: { version: '7.0.2', dependency: 'typescript@^7.1', svelteContentMapper: true },
+        ...runOptions(packageManager),
+      } as unknown as Omit<RunOptions<{ version: string; dependency: string }>, 'files'>)
+    ).rejects.toThrow();
+
+    expect(packageManager.addDependencies).not.toHaveBeenCalled();
+    expect(packageManager.upgradeDeclaredDependency).not.toHaveBeenCalled();
   });
 });

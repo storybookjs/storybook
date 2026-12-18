@@ -46,7 +46,14 @@ export const convert = (type: TSType): SBType | void => {
       return { ...base, name };
     }
     case 'Array': {
-      return { ...base, name: 'array', value: type.elements.map(convert) };
+      // `SBArrayType` has one element type; `react-docgen` lists the one element of `X[]`.
+      const [element] = type.elements;
+      // Without an element (e.g. a bare `Array`), the element type is unknown.
+      return {
+        ...base,
+        name: 'array',
+        value: element ? convert(element) : { name: 'other', value: 'unknown' },
+      };
     }
     case 'signature':
       return { ...base, ...convertSig(type) };

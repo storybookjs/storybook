@@ -57,7 +57,7 @@ export class TypeScriptDependencyCommand {
     if (upgrade) {
       packageManager.upgradeDeclaredDependency(upgrade.to, upgrade.from);
       logger.info(
-        `Upgraded TypeScript ${upgrade.from} to ${upgrade.to}, so Storybook can read your component types.`
+        `Changed the typescript dependency from ${upgrade.from} to ${upgrade.to.replace(/^typescript@/, '')}, so Storybook can read your component types.`
       );
     }
     if (result === 'without-compiler-api') {

@@ -170,7 +170,7 @@ describe('TypeScriptDependencyCommand', () => {
     expect(prompt.confirm).not.toHaveBeenCalled();
     expect(result).toBe('upgraded');
     expect(logger.info).toHaveBeenCalledWith(
-      'Upgraded TypeScript 7.0.2 to typescript@^7.1, so Storybook can read your component types.'
+      'Changed the typescript dependency from 7.0.2 to ^7.1, so Storybook can read your component types.'
     );
   });
 

@@ -146,9 +146,11 @@ type BaseTemplates = Template & {
     | 'TypeScript'})`;
 };
 
-// TEMPORARY: `storybook init` installs `typescript@^7.1` in React projects without a TypeScript that
-// docgen can use, and the 7-day age gate holds back TypeScript 7.1.2 until 24 December 2026. Remove
-// these exemptions after that date.
+// TEMPORARY: `storybook init` installs `typescript@^7.1` in React projects that have no TypeScript or
+// TypeScript 7.0, and the sandboxes' age gate holds back TypeScript 7.1.2, published 17 December
+// 2026. Remove these exemptions on 24 December 2026, together with the `typescript` entries in the
+// root `.yarnrc.yml`. Until then, the published before-storybook sandboxes of these templates also
+// preapprove `typescript`.
 const TYPESCRIPT_7_1_EXEMPTIONS = ['typescript', '@typescript/typescript-*'];
 
 export const baseTemplates = {
@@ -426,6 +428,7 @@ export const baseTemplates = {
   'react-rsbuild/default-ts': {
     name: 'React Latest (RsBuild | TypeScript)',
     script: 'npx create-rsbuild -d {{beforeDir}} -t react-ts --tools eslint',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: 'storybook-react-rsbuild',
       renderer: '@storybook/react',

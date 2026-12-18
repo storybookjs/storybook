@@ -96,9 +96,13 @@ describe('React prerelease sandboxes', () => {
         'react-dom': 'npm:react-dom@canary',
       },
     });
-    expect(vite.minAgeGateExemptions).toEqual(
-      expect.arrayContaining(['react', 'react-dom', 'scheduler'])
-    );
+    expect(vite.minAgeGateExemptions).toEqual([
+      'react',
+      'react-dom',
+      'scheduler',
+      'typescript',
+      '@typescript/typescript-*',
+    ]);
 
     expect(webpack.script).toBe(
       'npx create-webpack5-react {{beforeDir}} --version-react="canary" --version-react-dom="canary"'
@@ -157,6 +161,22 @@ describe('TypeScript 7.1 sandboxes', () => {
         typescript: { docgenSpecifier: '@typescript/native' },
       },
     });
+  });
+});
+
+// TEMPORARY: remove with `TYPESCRIPT_7_1_EXEMPTIONS` on 24 December 2026.
+describe('sandboxes that install TypeScript 7.1', () => {
+  it.each([
+    'react-vite/default-js',
+    'react-vite/default-ts',
+    'react-vite/prerelease-ts',
+    'react-rsbuild/default-ts',
+    'react-vite/typescript-7-ts',
+    'angular-vite/typescript-7-ts',
+  ] satisfies TemplateKey[])('%s lets TypeScript 7.1.2 past the age gate', (key) => {
+    expect(allTemplates[key].minAgeGateExemptions).toEqual(
+      expect.arrayContaining(['typescript', '@typescript/typescript-*'])
+    );
   });
 });
 

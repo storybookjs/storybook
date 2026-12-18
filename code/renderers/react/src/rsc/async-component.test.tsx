@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render as renderDom } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as React from 'react';
 
@@ -11,7 +12,8 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 const {
-  clearAsyncComponentCache,
+  AsyncComponentCacheProvider,
+  createAsyncComponentCache,
   getAsyncComponentPromise,
   isAsyncFunctionComponent,
   isStructurallyEqual,
@@ -19,6 +21,10 @@ const {
   wrapAsyncComponent,
 } = await import('./async-component.tsx');
 const { render } = await import('../render.tsx');
+
+afterEach(() => {
+  cleanup();
+});
 
 type SettledPromise = Promise<unknown> & { __value?: unknown; __settled?: boolean };
 
@@ -72,7 +78,7 @@ describe('isStructurallyEqual', () => {
     expect(isStructurallyEqual(NaN, NaN)).toBe(true);
   });
 
-  it('compares functions by identity or source', () => {
+  it('compares functions by identity only', () => {
     const fn = () => 1;
     expect(isStructurallyEqual(fn, fn)).toBe(true);
     expect(
@@ -80,17 +86,11 @@ describe('isStructurallyEqual', () => {
         () => 1,
         () => 1
       )
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isStructurallyEqual(
         () => 1,
         () => 2
-      )
-    ).toBe(false);
-    expect(
-      isStructurallyEqual(
-        function a() {},
-        function b() {}
       )
     ).toBe(false);
   });
@@ -113,73 +113,99 @@ describe('isStructurallyEqual', () => {
     ).toBe(false);
   });
 
-  it('compares promises and class instances by identity only', () => {
+  it('compares Map, Set, URL, RegExp and deep React element trees by value', () => {
+    expect(isStructurallyEqual(new Map([['a', 1]]), new Map([['a', 1]]))).toBe(true);
+    expect(isStructurallyEqual(new Map([['a', 1]]), new Map([['a', 2]]))).toBe(false);
+    expect(isStructurallyEqual(new Set([1, 2]), new Set([1, 2]))).toBe(true);
+    expect(isStructurallyEqual(new URL('https://storybook.js.org/a'), new URL('https://storybook.js.org/a'))).toBe(true);
+    expect(isStructurallyEqual(new URL('https://storybook.js.org/a'), new URL('https://storybook.js.org/b'))).toBe(false);
+    expect(isStructurallyEqual(/abc/gi, /abc/gi)).toBe(true);
+
+    const buildDeepTree = (depth: number): React.ReactElement => {
+      let node: React.ReactElement = <span>leaf</span>;
+      for (let i = 0; i < depth; i += 1) {
+        node = <div>{node}</div>;
+      }
+      return node;
+    };
+    expect(isStructurallyEqual(buildDeepTree(60), buildDeepTree(60))).toBe(true);
+  });
+
+  it('compares promises by identity only', () => {
     const promise = Promise.resolve(1);
     expect(isStructurallyEqual({ promise }, { promise })).toBe(true);
     expect(isStructurallyEqual({ promise }, { promise: Promise.resolve(1) })).toBe(false);
-    expect(isStructurallyEqual(new Map(), new Map())).toBe(false);
   });
 });
 
 describe('getAsyncComponentPromise', () => {
-  beforeEach(() => {
-    clearAsyncComponentCache();
-  });
-
   it('runs the component once per distinct props and reuses the promise afterwards', () => {
+    const cache = createAsyncComponentCache();
     const component = vi.fn(async ({ label }: { label: string }) => <>{label}</>);
 
-    const first = getAsyncComponentPromise(component, { label: 'a' });
-    const second = getAsyncComponentPromise(component, { label: 'a' });
-    const third = getAsyncComponentPromise(component, { label: 'b' });
+    const first = getAsyncComponentPromise(component, { label: 'a' }, null, cache);
+    const second = getAsyncComponentPromise(component, { label: 'a' }, null, cache);
+    const third = getAsyncComponentPromise(component, { label: 'b' }, null, cache);
 
     expect(first).toBe(second);
     expect(third).not.toBe(first);
     expect(component).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps keyed siblings apart even when their props only differ by captured values', () => {
-    const component = vi.fn(async ({ onSelect }: { onSelect: () => number }) => <>{onSelect()}</>);
-    const renderRows = () =>
-      [1, 2].map((row) => getAsyncComponentPromise(component, { onSelect: () => row }, row));
+  it('keeps two parents passing closures capturing different values isolated', async () => {
+    const cache = createAsyncComponentCache();
+    const Child = async ({ read }: { read: () => string }) => <>{read()}</>;
+    const makeClosure = (value: string) => () => value;
 
-    const [first, second] = renderRows();
+    const first = getAsyncComponentPromise(Child, { read: makeClosure('first') }, null, cache);
+    const second = getAsyncComponentPromise(Child, { read: makeClosure('second') }, null, cache);
+
     expect(first).not.toBe(second);
-    expect(component).toHaveBeenCalledTimes(2);
-
-    // A retry re-creates the callbacks with the same source, but keeps the keys.
-    expect(renderRows()).toEqual([first, second]);
-    expect(component).toHaveBeenCalledTimes(2);
+    await expect(first).resolves.toEqual(<>first</>);
+    await expect(second).resolves.toEqual(<>second</>);
   });
 
-  it('is cleared by clearAsyncComponentCache', () => {
-    const component = vi.fn(async () => null);
+  it('does not evict entries when more than 50 keyed instances are rendered', () => {
+    const cache = createAsyncComponentCache();
+    const component = vi.fn(async ({ id }: { id: number }) => <>{id}</>);
 
-    const first = getAsyncComponentPromise(component, {});
-    clearAsyncComponentCache();
-    const second = getAsyncComponentPromise(component, {});
+    const firstPass = Array.from({ length: 60 }, (_, id) =>
+      getAsyncComponentPromise(component, { id }, id, cache)
+    );
+    const secondPass = Array.from({ length: 60 }, (_, id) =>
+      getAsyncComponentPromise(component, { id }, id, cache)
+    );
+
+    expect(secondPass).toEqual(firstPass);
+    expect(component).toHaveBeenCalledTimes(60);
+  });
+
+  it('isolates caches across distinct story roots', () => {
+    const component = vi.fn(async () => null);
+    const firstRoot = createAsyncComponentCache();
+    const secondRoot = createAsyncComponentCache();
+
+    const first = getAsyncComponentPromise(component, {}, null, firstRoot);
+    const second = getAsyncComponentPromise(component, {}, null, secondRoot);
 
     expect(second).not.toBe(first);
     expect(component).toHaveBeenCalledTimes(2);
   });
 
   it('keeps a rejected promise so that a failing component is not retried forever', async () => {
+    const cache = createAsyncComponentCache();
     const component = vi.fn(async () => {
       throw new Error('boom');
     });
 
-    const first = getAsyncComponentPromise(component, {});
+    const first = getAsyncComponentPromise(component, {}, null, cache);
     await expect(first).rejects.toThrow('boom');
-    expect(getAsyncComponentPromise(component, {})).toBe(first);
+    expect(getAsyncComponentPromise(component, {}, null, cache)).toBe(first);
     expect(component).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('wrapAsyncComponent', () => {
-  beforeEach(() => {
-    clearAsyncComponentCache();
-  });
-
   it('returns non-async types untouched', () => {
     const Sync = () => null;
     class ClassComponent extends React.Component {}
@@ -201,28 +227,69 @@ describe('wrapAsyncComponent', () => {
     expect(wrapAsyncComponent(Async)).toBe(Wrapper);
   });
 
-  it('suspends on the cached promise and returns its value once settled', async () => {
+  it('suspends on the cached promise inside AsyncComponentCacheProvider and settles on retry', async () => {
+    let runs = 0;
+    let pendingPromise: Promise<React.ReactNode> | undefined;
+    const Async = async ({ label }: { label: string }) => {
+      runs += 1;
+      return <span>{label}</span>;
+    };
+    use.mockImplementationOnce((promise: SettledPromise) => {
+      pendingPromise = promise as Promise<React.ReactNode>;
+      throw promise;
+    });
+    const Wrapper = wrapAsyncComponent(asComponent(Async));
+
+    const { container } = renderDom(
+      <AsyncComponentCacheProvider>
+        <React.Suspense fallback={<span>loading</span>}>
+          <Wrapper label="a" />
+        </React.Suspense>
+      </AsyncComponentCacheProvider>
+    );
+
+    expect(container.textContent).toBe('loading');
+    expect(pendingPromise).toBeInstanceOf(Promise);
+    await settle(pendingPromise!);
+
+    // Wait for React Suspense retry microtask to commit the resolved tree.
+    await vi.waitFor(() => {
+      expect(container.textContent).toBe('a');
+    });
+    expect(runs).toBe(1);
+    expect(use.mock.calls.map(([promise]) => promise)).toEqual([pendingPromise, pendingPromise]);
+  });
+
+  it('isolates promises across separate AsyncComponentCacheProvider roots', async () => {
     let runs = 0;
     const Async = async ({ label }: { label: string }) => {
       runs += 1;
       return <span>{label}</span>;
     };
+    use.mockImplementation((promise: SettledPromise) => {
+      if (promise.__settled) {
+        return promise.__value;
+      }
+      throw promise;
+    });
     const Wrapper = wrapAsyncComponent(asComponent(Async));
 
-    let thrown: unknown;
-    try {
-      Wrapper({ label: 'a' });
-    } catch (e) {
-      thrown = e;
-    }
-    expect(thrown).toBeInstanceOf(Promise);
+    renderDom(
+      <>
+        <AsyncComponentCacheProvider>
+          <React.Suspense fallback={null}>
+            <Wrapper label="same" />
+          </React.Suspense>
+        </AsyncComponentCacheProvider>
+        <AsyncComponentCacheProvider>
+          <React.Suspense fallback={null}>
+            <Wrapper label="same" />
+          </React.Suspense>
+        </AsyncComponentCacheProvider>
+      </>
+    );
 
-    // React retries the suspended tree from scratch, calling the wrapper with fresh props objects.
-    // The very same promise must be handed to `use()` again, otherwise React never settles.
-    await settle(thrown as Promise<unknown>);
-    expect(Wrapper({ label: 'a' })).toEqual(<span>a</span>);
-    expect(runs).toBe(1);
-    expect(use.mock.calls.map(([promise]) => promise)).toEqual([thrown, thrown]);
+    expect(runs).toBe(2);
   });
 });
 
@@ -253,7 +320,13 @@ describe('prepareAsyncElement', () => {
     const prepared = prepareAsyncElement(Async, { label: 'a' }, 'row-1');
     const Wrapper = prepared.type as React.FunctionComponent<Record<string, unknown>>;
 
-    expect(() => Wrapper(prepared.props as Record<string, unknown>)).toThrow();
+    renderDom(
+      <AsyncComponentCacheProvider>
+        <React.Suspense fallback={null}>
+          <Wrapper {...(prepared.props as Record<string, unknown>)} />
+        </React.Suspense>
+      </AsyncComponentCacheProvider>
+    );
     expect(received).toEqual({ label: 'a' });
   });
 });

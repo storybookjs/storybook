@@ -1,14 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const vitePluginStorybookNextjsMock = vi.fn(() => ({ name: 'mock-nextjs-plugin' }));
 
 vi.mock('@storybook/react-vite/preset', () => ({
   viteFinal: vi.fn(async (config) => config),
 }));
 
 vi.mock('vite-plugin-storybook-nextjs', () => ({
-  default: vi.fn(() => ({ name: 'mock-nextjs-plugin' })),
+  default: vitePluginStorybookNextjsMock,
 }));
 
-const { viteFinal } = await import('./preset.ts');
+const { viteFinal: rawViteFinal } = await import('./preset.ts');
+const viteFinal = rawViteFinal as NonNullable<typeof rawViteFinal>;
 
 const makeOptions = (experimentalRSC: boolean) =>
   ({
@@ -17,33 +20,36 @@ const makeOptions = (experimentalRSC: boolean) =>
         if (key === 'features') {
           return { experimentalRSC };
         }
-        if (key === 'frameworkOptions') {
-          return {};
-        }
         return {};
       }),
     },
   }) as unknown as Parameters<typeof viteFinal>[1];
 
-describe('nextjs-vite viteFinal RSC aliases', () => {
-  it('adds JSX runtime aliases when experimentalRSC is enabled', async () => {
-    const result = await viteFinal({}, makeOptions(true));
-    const alias = (result as { resolve?: { alias?: Record<string, string> } }).resolve?.alias;
-
-    expect(alias).toBeDefined();
-    expect(alias?.['react/jsx-runtime']).toContain('rsc/jsx-runtime');
-    expect(alias?.['react/jsx-dev-runtime']).toContain('rsc/jsx-dev-runtime');
-    expect(alias?.['sb-original/react/jsx-runtime']).toBeDefined();
-    expect(alias?.['sb-original/react/jsx-dev-runtime']).toBeDefined();
+describe('nextjs-vite viteFinal RSC JSX runtime', () => {
+  beforeEach(() => {
+    vitePluginStorybookNextjsMock.mockClear();
   });
 
-  it('does not add JSX runtime aliases when experimentalRSC is disabled', async () => {
-    const result = await viteFinal({}, makeOptions(false));
-    const alias = (result as { resolve?: { alias?: Record<string, string> } }).resolve?.alias;
+  it('passes jsxRuntime shims to vite-plugin-storybook-nextjs when experimentalRSC is enabled', async () => {
+    await viteFinal({}, makeOptions(true));
 
-    expect(alias?.['react/jsx-runtime']).toBeUndefined();
-    expect(alias?.['react/jsx-dev-runtime']).toBeUndefined();
-    expect(alias?.['sb-original/react/jsx-runtime']).toBeUndefined();
-    expect(alias?.['sb-original/react/jsx-dev-runtime']).toBeUndefined();
+    expect(vitePluginStorybookNextjsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jsxRuntime: {
+          jsxRuntime: expect.stringContaining('rsc/jsx-runtime'),
+          jsxDevRuntime: expect.stringContaining('rsc/jsx-dev-runtime'),
+        },
+      })
+    );
+  });
+
+  it('does not pass jsxRuntime shims when experimentalRSC is disabled', async () => {
+    await viteFinal({}, makeOptions(false));
+
+    expect(vitePluginStorybookNextjsMock).toHaveBeenCalledWith(
+      expect.not.objectContaining({
+        jsxRuntime: expect.anything(),
+      })
+    );
   });
 });

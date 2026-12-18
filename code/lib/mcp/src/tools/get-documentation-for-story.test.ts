@@ -528,7 +528,7 @@ describe('getComponentStoryDocumentationTool', () => {
       expect((response.result as any).content[0].text).toBe(`# Remote
 id: remote
 
-This composed Storybook is private and cannot be read through the local Storybook MCP proxy.
+This composed Storybook is private and cannot be read from this Storybook.
 
 Use this source's own MCP endpoint instead:
 http://remote.example.com/mcp`);

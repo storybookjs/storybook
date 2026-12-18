@@ -336,7 +336,7 @@ describe('listAllDocumentationTool', () => {
       expect(text).toContain('# Tetra Design System');
       expect(text).toContain('id: tetra');
       expect(text).toContain(
-        'This composed Storybook is private and cannot be read through the local Storybook MCP proxy.'
+        'This composed Storybook is private and cannot be read from this Storybook.'
       );
       expect(text).toContain('https://tetra.chromatic.com/mcp');
       expect(text).not.toContain('error:');

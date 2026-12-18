@@ -197,7 +197,9 @@ function toConfiguredDefaults(config: Addon_ShortcutsConfig = {}): API_ShortcutO
   const configured: API_ShortcutOverrides = {};
   for (const [id, keys] of Object.entries(config)) {
     if (isBuiltInAction(id) ? hardcodedActions.includes(id) : !isAddonShortcutId(id)) {
-      logger.warn(`addons.setConfig: the shortcut "${id}" cannot be configured and is ignored.`);
+      logger.warn(
+        `addons.setConfig: the shortcut "${id}" in ui.shortcuts cannot be configured and is ignored.`
+      );
       continue;
     }
     configured[id] = keys === false ? [] : keys;
@@ -249,7 +251,7 @@ function shouldSkipShortcut(event: KeyboardEvent) {
 }
 
 export const init: ModuleFn = ({ store, fullAPI, provider }) => {
-  const configuredDefaults = toConfiguredDefaults(provider?.getConfig?.()?.shortcuts);
+  const configuredDefaults = toConfiguredDefaults(provider?.getConfig?.()?.ui?.shortcuts);
   const builtInDefaults = { ...defaultShortcuts };
   for (const action of keys(defaultShortcuts)) {
     builtInDefaults[action] = configuredDefaults[action] ?? defaultShortcuts[action];

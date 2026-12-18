@@ -710,12 +710,12 @@ describe('keydown listeners registered by init', () => {
   });
 });
 
-describe('shortcuts configured in addons.setConfig', () => {
+describe('shortcuts configured in addons.setConfig ui.shortcuts', () => {
   const setup = (shortcuts, persisted = {}) => {
     const store = createMockStore();
     store.setState(persisted);
     const fullAPI = { getNavAvailability: () => 'shown', toggleToolbar: vi.fn() };
-    const provider = { getConfig: () => ({ shortcuts }) };
+    const provider = { getConfig: () => ({ ui: { shortcuts } }) };
     const { api, state } = initShortcuts({ store, provider, fullAPI });
     store.setState({ ...state, ui: { enableShortcuts: true } });
     store.setState.mockClear();
@@ -791,7 +791,7 @@ describe('shortcut persistence', () => {
     store.setState(persisted);
     store.legacyShortcuts = legacyShortcuts;
     const fullAPI = { getNavAvailability: () => 'shown' };
-    const provider = { getConfig: () => ({ shortcuts: config }) };
+    const provider = { getConfig: () => ({ ui: { shortcuts: config } }) };
     const { api, state } = initShortcuts({ store, provider, fullAPI });
     store.setState({ ...state, ui: { enableShortcuts: true } });
     return { api, store };

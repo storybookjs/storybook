@@ -2,13 +2,15 @@
 import { addons } from 'storybook/manager-api';
 
 addons.setConfig({
-  shortcuts: {
-    // Rebind a built-in shortcut
-    togglePanel: ['alt', 'P'],
-    // Remove the binding of a built-in shortcut
-    focusNav: false,
-    // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
-    'my-addon-myaddon': ['alt', 'shift', 'M'],
+  ui: {
+    shortcuts: {
+      // Rebind a built-in shortcut
+      togglePanel: ['alt', 'P'],
+      // Remove the binding of a built-in shortcut
+      focusNav: false,
+      // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
+      'my-addon-myaddon': ['alt', 'shift', 'M'],
+    },
   },
 });
 ```
@@ -17,13 +19,15 @@ addons.setConfig({
 import { addons } from 'storybook/manager-api';
 
 addons.setConfig({
-  shortcuts: {
-    // Rebind a built-in shortcut
-    togglePanel: ['alt', 'P'],
-    // Remove the binding of a built-in shortcut
-    focusNav: false,
-    // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
-    'my-addon-myaddon': ['alt', 'shift', 'M'],
+  ui: {
+    shortcuts: {
+      // Rebind a built-in shortcut
+      togglePanel: ['alt', 'P'],
+      // Remove the binding of a built-in shortcut
+      focusNav: false,
+      // Rebind a shortcut that an addon registers, by `${addonId}-${actionName}`
+      'my-addon-myaddon': ['alt', 'shift', 'M'],
+    },
   },
 });
 ```

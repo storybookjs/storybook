@@ -10,16 +10,15 @@ To control the layout of Storybook’s UI you can use `addons.setConfig` in your
 
 The following table details how to use the API values:
 
-| Name                     | Type   | Description                                           | Example Value                                                                                 |
-| ------------------------ | ------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| **layout**               | Object | Layout options, see below                             | `{ navSize: 300 }`                                                                            |
-| **ui**                   | Object | UI options, see below                                 | `{ enableShortcuts: true }`                                                                   |
-| **theme**                | Object | Storybook Theme, see next section                     | `undefined`                                                                                   |
-| **selectedPanel**        | String | Id to select an addon panel                           | `'storybook/actions/panel'`                                                                   |
-| **layoutCustomisations** | Object | Layout customisation options, see below               | `{ showSidebar: ({ viewMode }, defaultValue) => viewMode === 'docs' ? false : defaultValue }` |
-| **sidebar**              | Object | Sidebar options, see below                            | `{ showRoots: false }`                                                                        |
-| **toolbar**              | Object | Modify the tools in the toolbar using the addon id    | `{ fullscreen: { hidden: false } } `                                                          |
-| **shortcuts**            | Object | Default key bindings of keyboard shortcuts, see below | `{ togglePanel: ['alt', 'P'], focusNav: false }`                                              |
+| Name                     | Type   | Description                                        | Example Value                                                                                 |
+| ------------------------ | ------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **layout**               | Object | Layout options, see below                          | `{ navSize: 300 }`                                                                            |
+| **ui**                   | Object | UI options, see below                              | `{ enableShortcuts: true }`                                                                   |
+| **theme**                | Object | Storybook Theme, see next section                  | `undefined`                                                                                   |
+| **selectedPanel**        | String | Id to select an addon panel                        | `'storybook/actions/panel'`                                                                   |
+| **layoutCustomisations** | Object | Layout customisation options, see below            | `{ showSidebar: ({ viewMode }, defaultValue) => viewMode === 'docs' ? false : defaultValue }` |
+| **sidebar**              | Object | Sidebar options, see below                         | `{ showRoots: false }`                                                                        |
+| **toolbar**              | Object | Modify the tools in the toolbar using the addon id | `{ fullscreen: { hidden: false } } `                                                          |
 
 The following options are configurable under the `layout` namespace:
 
@@ -36,9 +35,10 @@ The following options are configurable under the `layout` namespace:
 
 The following options are configurable under the `ui` namespace:
 
-| Name                | Type    | Description              | Example Value |
-| ------------------- | ------- | ------------------------ | ------------- |
-| **enableShortcuts** | Boolean | Enable/disable shortcuts | `true`        |
+| Name                | Type    | Description                                                                                                   | Example Value                                    |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **enableShortcuts** | Boolean | Enable/disable shortcuts                                                                                      | `true`                                           |
+| **shortcuts**       | Object  | Default key bindings of keyboard shortcuts, see [Configure keyboard shortcuts](#configure-keyboard-shortcuts) | `{ togglePanel: ['alt', 'P'], focusNav: false }` |
 
 <Callout variant="info">
 
@@ -154,7 +154,7 @@ By default, Storybook displays a toolbar at the top of the UI, allowing you to a
 
 ### Configure keyboard shortcuts
 
-Each user can rebind Storybook's keyboard shortcuts on the **Keyboard shortcuts** page, and their browser saves those choices. To change the default bindings for everyone who uses your Storybook, set `shortcuts` in `addons.setConfig`, keyed by action name. Set an action to `false` to leave it without a binding. A binding that a user sets on the **Keyboard shortcuts** page still takes precedence for that user, and **Restore defaults** returns to the bindings you configured.
+Each user can rebind Storybook's keyboard shortcuts on the **Keyboard shortcuts** page, and their browser saves those choices. To change the default bindings for everyone who uses your Storybook, set `ui.shortcuts` in `addons.setConfig`, keyed by action name. Set an action to `false` to leave it without a binding. A binding that a user sets on the **Keyboard shortcuts** page still takes precedence for that user, and **Restore defaults** returns to the bindings you configured.
 
 <CodeSnippets path="storybook-manager-shortcuts.md" />
 

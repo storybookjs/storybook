@@ -471,13 +471,14 @@ export interface Addon_Config {
     [id: string]: Addon_ToolbarConfig;
   };
   sidebar?: API_SidebarOptions;
-  ui?: Partial<API_UI>;
-  /**
-   * Replaces the default key bindings of shortcuts, by action name. An addon shortcut is named
-   * `${addonId}-${actionName}`. `false` leaves the action without a binding. A binding that a user
-   * sets on the shortcuts page still takes precedence for that user.
-   */
-  shortcuts?: Addon_ShortcutsConfig;
+  ui?: Partial<API_UI> & {
+    /**
+     * Replaces the default key bindings of shortcuts, by action name. An addon shortcut is named
+     * `${addonId}-${actionName}`. `false` leaves the action without a binding. A binding that a
+     * user sets on the shortcuts page still takes precedence for that user.
+     */
+    shortcuts?: Addon_ShortcutsConfig;
+  };
   [key: string]: any;
 }
 

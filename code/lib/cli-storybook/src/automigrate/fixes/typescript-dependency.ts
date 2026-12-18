@@ -16,16 +16,12 @@ import { getRendererName } from '../helpers/mainConfigFile.ts';
 import { crossesVersionBoundary } from '../helpers/versionBoundary.ts';
 import type { CheckOptions, Fix } from '../types.ts';
 
-/** The release in which the docgen packages and `typescript` became peer dependencies. */
-const introducedIn = '11.0.0';
+const peerDependenciesIntroducedIn = '11.0.0';
 
-export const upgradesAcrossPeerChange = ({
-  beforeVersion,
-  storybookVersion,
-  requested,
-}: CheckOptions) =>
+const upgradesAcrossPeerChange = ({ beforeVersion, storybookVersion, requested }: CheckOptions) =>
   requested ||
-  (!!beforeVersion && crossesVersionBoundary(beforeVersion, storybookVersion, introducedIn));
+  (!!beforeVersion &&
+    crossesVersionBoundary(beforeVersion, storybookVersion, peerDependenciesIntroducedIn));
 
 export const typescriptDependency: Fix<{ dependency: string }> = {
   id: 'typescript-dependency',

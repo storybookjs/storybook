@@ -5,18 +5,11 @@ import type { Options } from 'storybook/internal/types';
 import { createFilter } from '@rollup/pluginutils';
 import type { Plugin } from 'vite';
 
-import type { CompileOptions } from './compiler';
-import { compile } from './compiler';
+import type { CompileOptions } from './compiler/index.ts';
+import { compile } from './compiler/index.ts';
 
-/**
- * Storybook uses a single loader when dealing with MDX:
- *
- * - *.mdx are compiled with the MDX compiler directly
- *
- * @see https://github.com/storybookjs/storybook/blob/next/addons/docs/docs/recipes.md#csf-stories-with-arbitrary-mdx
- */
 export async function mdxPlugin(options: Options): Promise<Plugin> {
-  const include = /\.mdx$/;
+  const include = /\.mdx?$/i;
   const filter = createFilter(include);
   const { presets } = options;
   const presetOptions = await presets.apply<Record<string, any>>('options', {});
@@ -50,7 +43,7 @@ export async function mdxPlugin(options: Options): Promise<Plugin> {
           },
         });
 
-        const code = String(await compile(src, mdxLoaderOptions));
+        const code = String(await compile(src, { ...mdxLoaderOptions, filepath: id }));
 
         return {
           code,

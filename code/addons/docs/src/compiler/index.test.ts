@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
-import { compile, compileSync } from './index';
+import { compile, compileSync } from './index.ts';
 
 expect.addSnapshotSerializer({
   serialize: (val: any) => (typeof val === 'string' ? val : val.toString()),
@@ -668,4 +668,24 @@ describe('docs-mdx-compiler-plugin', () => {
       }
     `);
   });
+});
+
+describe('Markdown', () => {
+  it.each(['README.md', 'README.MD'])(
+    'compiles %s as plain Markdown with HTML',
+    async (filepath) => {
+      const input =
+        '# README\n\nUse {tokens}.\n\n<div class="notice">Read this.</div>\n\n<Meta title="No blocks" />\n\nimport Example from "./Example.stories";';
+      const result = await compile(input, { filepath });
+      expect(result).toContain('children: "Use {tokens}."');
+      expect(result).toContain('div: "div"');
+      expect(result).toContain('className: "notice"');
+      expect(result).toContain('children: "Read this."');
+      expect(result).toContain('meta: "meta"');
+      expect(result).toContain(
+        `children: ${JSON.stringify('import Example from "./Example.stories";')}`
+      );
+      expect(result).toBe(compileSync(input, { filepath }));
+    }
+  );
 });

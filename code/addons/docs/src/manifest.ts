@@ -75,13 +75,9 @@ export async function createDocsManifestEntry(entry: DocsIndexEntry): Promise<Md
   try {
     const content = await fs.readFile(absolutePath, 'utf-8');
 
-    /*
-      TODO: This isn't the most performant option, as we're already analyzing the MDX file
-      during story index generation, and analyzing it requires compiling the file.
-      We should find a way to only do it once and cache/access the analysis somehow
-    */
-    const { summary } = await analyzeMdx(content);
-    const derivedSummary = summary ?? extractDocsSummary(content);
+    const derivedSummary = /\.md$/i.test(entry.importPath)
+      ? extractDocsSummary(content, 'md')
+      : ((await analyzeMdx(content)).summary ?? extractDocsSummary(content));
 
     return {
       id: entry.id,

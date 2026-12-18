@@ -46,6 +46,25 @@ const createGlobMock = (input: ReturnType<typeof createList>) => {
 };
 
 describe('remove-mdx-stories', () => {
+  it('removes explicitly included Markdown and MDX while keeping stories', async () => {
+    const entry = { directory: './docs', files: '**/*.{md,MD,mdx,ts}', titlePrefix: 'Guides' };
+    const list = createList([
+      {
+        entry,
+        result: [
+          '/configDir/docs/README.md',
+          '/configDir/docs/README.MD',
+          '/configDir/docs/Guide.mdx',
+          '/configDir/docs/Button.stories.ts',
+        ],
+      },
+    ]);
+    glob.mockImplementation(createGlobMock(list));
+    await expect(removeMDXEntries([entry], { configDir })).resolves.toEqual([
+      { directory: './docs', files: '**/Button.stories.ts', titlePrefix: 'Guides' },
+    ]);
+  });
+
   it('empty', async () => {
     const list = createList([]);
     glob.mockImplementation(createGlobMock(list));

@@ -1,7 +1,7 @@
 import { dedent } from 'ts-dedent';
 import { describe, expect, it } from 'vitest';
 
-import { analyzeMdx, extractImports } from './analyze-mdx.ts';
+import { analyzeMarkdown, analyzeMdx, extractImports } from './analyze-mdx.ts';
 
 import { parseModule } from '../../csf-tools/estree/ast.ts';
 
@@ -571,6 +571,38 @@ describe('analyzeMdx', () => {
       `;
       const { anchors } = await analyzeMdx(input);
       expect(anchors).toEqual([{ id: 'usage-1', title: 'Usage' }]);
+    });
+  });
+});
+
+describe('analyzeMarkdown', () => {
+  it('indexes headings without evaluating MDX syntax or metadata', async () => {
+    const result = await analyzeMarkdown(`# README
+
+Use {design.tokens} and <br> in existing documentation.
+
+import Example from './Example.stories';
+
+<Meta title="Not a Storybook title" of={Example} />
+
+## Usage
+
+## Usage
+`);
+    expect(result).toEqual({
+      title: undefined,
+      of: undefined,
+      name: undefined,
+      id: undefined,
+      summary: undefined,
+      isTemplate: false,
+      metaTags: undefined,
+      imports: [],
+      anchors: [
+        { id: 'readme', title: 'README' },
+        { id: 'usage', title: 'Usage' },
+        { id: 'usage-1', title: 'Usage' },
+      ],
     });
   });
 });

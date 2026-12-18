@@ -291,3 +291,6 @@ const analyzeParsedMdx = (root: ParsedMdxRoot): MdxAnalysisResult => {
 
 export const analyzeMdx = async (code: string): Promise<MdxAnalysisResult> =>
   analyzeParsedMdx(parseMdx(code));
+
+export const analyzeMarkdown = async (code: string): Promise<MdxAnalysisResult> =>
+  analyzeParsedMdx(fromMarkdown(code));

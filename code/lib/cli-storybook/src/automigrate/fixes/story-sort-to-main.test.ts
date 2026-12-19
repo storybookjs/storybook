@@ -426,6 +426,19 @@ describe('story-sort-to-main', () => {
     expect(preview).toContain('export const loaders = []; export const decorators = [];');
   });
 
+  it('moves storySort from a named parameters export next to a referenced helper export', async () => {
+    const { preview } = await expectMoved(
+      'export default { stories: [] }',
+      `export const parameters = { options: { storySort: { order: ['Intro'] } } };
+       export function resolvePattern(id: string) { return id; }
+       export const decorators = [() => resolvePattern('a')];`,
+      { order: ['Intro'] }
+    );
+
+    expect(preview).not.toContain('storySort');
+    expect(preview).toContain('export function resolvePattern');
+  });
+
   it('names the preview file when the preview cannot be edited', async () => {
     await expectUntouched(
       'export default { stories: [] }',

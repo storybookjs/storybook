@@ -1698,7 +1698,7 @@ Calling `setProjectAnnotations` outside a Vitest setup file is unaffected. Porta
 `@storybook/addon-vitest` sets Vitest's [`allowWrite` and `allowExec`](https://vitest.dev/config/api) to `false` unless your Vitest config sets them. This limits what code running in the browser can do on your machine. Story tests that need these operations fail, depending on your Vitest version. Vitest 4.0 does not have these options, so nothing changes there.
 
 - `cdp()` throws `Cannot use CDP because browser API write or exec operations are disabled` in Vitest 4.1.8 and later. It needs both options.
-- `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled because the server is exposed to the internet`, even when the server only listens locally. This applies to Vitest 4.1.0 and later.
+- `server.commands.writeFile` and `server.commands.removeFile` throw `File writing is disabled`. The message says the server is exposed to the internet, even when it only listens locally. This applies to Vitest 4.1.0 and later.
 - Saving screenshots with `page.screenshot()` and saving traces with `browser.trace` fail with the same error in Vitest 4.1.10 and later. When `toMatchScreenshot()` has to write a new reference image, it fails with `Couldn't write file to fs` instead. These need only `allowWrite`. Use `page.screenshot({ save: false })` to capture a screenshot without writing it to disk.
 
 If your stories need these operations, for example to emulate a time zone through the Chrome DevTools Protocol, turn them on in your Storybook test project:

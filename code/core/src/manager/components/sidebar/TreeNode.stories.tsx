@@ -113,6 +113,7 @@ const longNameIndex = Object.fromEntries(
 
 const managerContext: any = {
   state: {
+    refs: { 'design-system': { id: 'design-system' } },
     docsOptions: {
       defaultName: 'Docs',
       autodocs: 'tag',
@@ -127,6 +128,12 @@ const managerContext: any = {
     getShortcutKeys: fn(() => defaultShortcuts).mockName('api::getShortcutKeys'),
     getCurrentStoryData: fn().mockName('api::getCurrentStoryData'),
     getElements: fn(() => ({})).mockName('api::getElements'),
+    getStoryHrefs: (
+      storyId: string,
+      { refId, viewMode }: { refId?: string; viewMode: string }
+    ) => ({
+      managerHref: `?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}`,
+    }),
     getData: fn().mockName('api::getData'),
     resolveLeafEntry: fn().mockName('api::resolveLeafEntry'),
   },
@@ -190,6 +197,27 @@ export const AllTypes: Story = {
   },
 };
 
+/** Native links on navigable leaves resolve to the manager, including for a composed ref. */
+export const NativeLeafLinks: Story = {
+  args: { refId: 'design-system', selectedStoryId: testItem.id },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const [name, path] of [
+      ['Secondary variant', '/story/design-system_button-secondary'],
+      ['Docs', '/docs/design-system_button-autodocs--docs'],
+      ['Story', '/story/design-system_button-primary'],
+      ['is clickable', '/story/design-system_button-primary-isclickable'],
+    ]) {
+      await expect(await canvas.findByRole('link', { name })).toHaveAttribute(
+        'href',
+        `?path=${path}`
+      );
+    }
+    await expect(canvas.queryByRole('link', { name: 'Primary variant' })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('link', { name: 'Button' })).not.toBeInTheDocument();
+  },
+};
+
 /** Collapsed root: only the top-level group is visible until expanded. */
 export const Collapsed: Story = {
   play: async ({ canvasElement }) => {
@@ -243,7 +271,9 @@ export const SelectLeafOnClick: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const leaf = await canvas.findByText('Secondary variant');
+    await expect(leaf.closest('a')).toHaveAttribute('href', '?path=/story/button-secondary');
     await userEvent.click(leaf);
+    await expect(args.onSelectStoryId).toHaveBeenCalledTimes(1);
     await expect(args.onSelectStoryId).toHaveBeenCalledWith('button-secondary');
   },
 };

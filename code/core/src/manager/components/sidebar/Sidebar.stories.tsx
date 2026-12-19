@@ -59,6 +59,12 @@ const managerContext: any = (
     on: fn().mockName('api::on'),
     off: fn().mockName('api::off'),
     once: fn().mockName('api::once'),
+    getStoryHrefs: (
+      storyId: string,
+      { refId, viewMode }: { refId?: string; viewMode: string }
+    ) => ({
+      managerHref: `?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}`,
+    }),
     getData: fn().mockName('api::getData'),
     getIndex: fn().mockName('api::getIndex'),
     getShortcutKeys: fn(() => defaultShortcuts).mockName('api::getShortcutKeys'),

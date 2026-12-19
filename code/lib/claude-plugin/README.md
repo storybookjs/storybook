@@ -1,159 +1,70 @@
-# Storybook Claude Code Plugin
+# Storybook plugin for Claude Code
 
-You can use Storybook's plugin in Claude Code or Claude Desktop to connect agents to your Storybook. Agents can then use the plugin's skills and tools to generate UI, run tests, and preview their work in your Storybook. If you're using Claude Desktop, the agent can open relevant stories in the Agentic Development Environment (ADE) preview when you ask to see them, so you can review the agent's work.
+Develop UI with your project's existing components. The plugin gives Claude skills to look up component props and usage examples, write stories, run interaction and accessibility tests, and show changed components in a Storybook review. It can also install, set up, and upgrade Storybook.
 
 ## Requirements
 
-- Storybook 11.0 or later, an 11.0 prerelease (`11.0.0-alpha.x`, `-beta.x` or `-rc.x`), or a canary build
-- [Claude Code](https://claude.ai/code) or [Claude Desktop](https://claude.ai/desktop)
+- A local project. The skills run commands in your project, so the plugin works in Claude Code, not in claude.ai chat.
+- Storybook 11.0 or later. If your project has an older Storybook, or none, use `/storybook-upgrade` or `/storybook-init` first.
+- Story tests need [`@storybook/addon-vitest`](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon).
+- Accessibility tests need [`@storybook/addon-a11y`](https://storybook.js.org/docs/writing-tests/accessibility-testing).
 
-## Installation
+## Install
 
-> [!NOTE]
-> Because the plugins are [experimental](https://storybook.js.org/docs/releases/features#experimental), they have not yet been added to Claude's marketplace. These instructions guide you to add the Storybook marketplace to your harness and install the plugin from there.
+In Claude Code, add the Storybook marketplace and install the plugin:
 
-<details>
-<summary>Claude Code</summary>
+```sh
+claude plugin marketplace add storybookjs/storybook
+claude plugin install storybook@storybook
+```
 
-1. Run this command to add the Storybook marketplace to Claude Code:
+Run `claude plugin list` to confirm that `storybook@storybook` is installed.
 
-   ```bash
-   claude plugin marketplace add storybookjs/storybook --scope user
-   ```
+## How to use
 
-2. Then install the plugin:
+Ask Claude in your own words. Claude picks the skill that fits. Try prompts like:
 
-   ```bash
-   claude plugin install storybook@storybook --scope user
-   ```
+- "Add Storybook to this project."
+- "Which components do we already have for forms? Show me their props."
+- "Write stories for this component's key states and interactions."
+- "Run the tests for the stories I changed and explain any failures."
+- "Show me the components affected by my changes in Storybook."
 
-3. Confirm the plugin is available:
-
-   ```bash
-   claude plugin list
-   ```
-
-You're all set!
-
-</details>
-
-<details>
-<summary>Claude Desktop</summary>
-
-1. Run this command to add the Storybook marketplace to Claude Desktop:
-
-   ```bash
-   /plugin marketplace add storybookjs/storybook --scope user
-   ```
-
-2. Then install the plugin:
-
-   ```bash
-   /plugin install storybook@storybook --scope user
-   ```
-
-3. Confirm the plugin is available:
-
-   ```bash
-   /plugin
-   ```
-
-   Then go to the Installed tab to confirm the plugin is listed.
-
-You're all set!
-
-</details>
-
-### Update a plugin
-
-Until the plugins are available in the official marketplaces, you can update a plugin by removing it and following the installation instructions again.
-
-To remove a plugin:
-
-<details>
-<summary>Claude Code</summary>
-
-1. Run this command to remove the Storybook marketplace, which will also uninstall the plugin:
-
-   ```bash
-   claude plugin marketplace remove storybook --scope user
-   ```
-
-2. Follow the [installation instructions above](#installation) (expand the "Claude Code" section) to re-add the marketplace and install the plugin again.
-
-</details>
-
-<details>
-<summary>Claude Desktop</summary>
-
-1. Run `/plugin` and go to the Marketplaces tab
-
-2. Remove the "storybook" marketplace
-
-3. Follow the [installation instructions above](#installation) (expand the "Claude Desktop" section) to re-add the marketplace and install the plugin again.
-
-</details>
-
-## Usage
-
-The plugin's [skills](#skills) tell the agent how to work with your Storybook: reuse your components, generate stories, run tests, and preview its work. The [`AGENTS.md` section](https://storybook.js.org/docs/ai/agents-md) below tells the agent which skills to use and how to run the story tests for every UI change. Add it to the `AGENTS.md` of each project where the agent should follow it. When you set up Storybook 11 with AI features, or accept the `skills` automigration when you upgrade, Storybook adds it for you (and to your `CLAUDE.md` or `CLAUDE.local.md`, if it does not import `AGENTS.md`):
-
-````md
-<!-- BEGIN:storybook-skills -->
-<!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
-
-## Storybook
-
-For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
-
-1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
-2. `/write-stories`: every component you create or change gets stories, written with the current best practices for this Storybook version and this project.
-3. To test stories in the CLI run:
-   ```sh
-   npx storybook tools test run [files...]   # every story, or these story files
-   npx storybook tools test run --changed    # the stories your changes affect
-   ```
-4. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
-
-<!-- END:storybook-skills -->
-````
-
-Storybook replaces the text between the markers when you upgrade. The section is the workflow: the first two steps name the skill the agent uses for them, and the third is the test command itself, so the agent needs no skill to run the tests. When it runs them is up to the agent and its harness. A project without `@storybook/addon-vitest` cannot run story tests and gets no test step. After a change you can see, the agent tells you about the `/ui-review` skill; it does not create a review unless you ask. To change the workflow, for example to drop that line or to have the agent create a review after every change, remove both markers and edit the section. An edit between the markers lasts only until the next upgrade, which writes the section again. Remove the whole section to stop the agent from following the workflow: it then uses a skill only when you ask for it, or when it finds one that fits its task. You can also call the plugin's skills in prompts (e.g. `/upgrade`) to have the agent perform specific actions. See [Skills and plugins](https://storybook.js.org/docs/ai/skills) for more details.
-
-If you're using Claude Desktop and ask to see stories or for a review, the agent will use the plugin to open relevant stories or an [agentic review summary](https://storybook.js.org/docs/ai/skills/ui-review) in the ADE preview, so you can review the agent's work.
+You can also call a skill by name, for example `/write-stories`.
 
 ## Skills
 
-These skills are available to agents that have the Storybook plugin installed. They can be referenced in prompts (e.g. `/upgrade`) or the agent can use them indirectly while working on a task.
+| Skill                | What it does                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/component-docs`    | Looks up your components, with their props and usage examples, so Claude reuses them instead of building duplicates.                                   |
+| `/write-stories`     | Gives the rules for the stories of your project: which states get a story, and how to write imports, `play` functions, and mocks.                      |
+| `/test-stories`      | Runs your story tests, with their accessibility checks, and reports the result.                                                                        |
+| `/ui-review`         | Creates a [UI review](https://storybook.js.org/docs/ai/skills/ui-review): a page that shows the stories a change affects, or the ones you name.        |
+| `/storybook-init`    | Adds Storybook to a project that does not have it, then sets it up.                                                                                    |
+| `/storybook-setup`   | Configures Storybook to render your components and writes the first stories.                                                                           |
+| `/storybook-upgrade` | Upgrades Storybook to 11.0 or later, one major version at a time.                                                                                      |
 
-### `init`
+The component docs, story writing, story testing, UI review, and setup skills get their instructions from your project's `storybook` CLI, so that guidance matches your installed version. The init and upgrade skills use the plugin's bundled instructions; the upgrade skill also reads the online upgrade guide. See [Skills and plugins](https://storybook.js.org/docs/ai/skills) for details.
 
-Initializes Storybook in your project (i.e. runs [`npm create storybook@latest`](https://storybook.js.org/docs/get-started/install)), then runs the [setup](#setup) skill.
+## Follow the workflow on every UI change
 
-### `setup`
+To make Claude use the skills on every UI change without a prompt, add the [Storybook section](https://storybook.js.org/docs/ai/agents-md) to your project's `AGENTS.md`. Storybook adds it for you when you set up Storybook 11 with AI features, or when you accept the `skills` automigration during an upgrade.
 
-Sets up your Storybook for agentic workflows, automatically configures your project to correctly render your components, and writes story files for a variety of component types. See the [agentic setup docs](https://storybook.js.org/docs/ai/skills/setup) for more details.
+## Data and network use
 
-### `/component-docs`
+The plugin has no server of its own. It does not collect data or send your code anywhere. The skills tell Claude to:
 
-Looks up the components of your Storybook, with their props and usage examples, so the agent reuses them instead of building duplicates. Also answers questions about a component's props, API, and usage.
+- Run `npx storybook` commands in your project. If Storybook is not installed, `npx` downloads it from the npm registry.
+- Install or upgrade Storybook packages from the npm registry, with `/storybook-init` and `/storybook-upgrade`.
+- Fetch the upgrade guide from `storybook.js.org`, with `/storybook-upgrade`.
+- Use your local Storybook dev server, with `/ui-review`. If it is not running, Claude starts it with your project's Storybook script. Reviews stay on that local server.
 
-### `/write-stories`
+The Storybook CLI sends anonymous usage data unless you turn it off. See [Telemetry](https://storybook.js.org/docs/configure/telemetry).
 
-The rules for the stories of your project: which states get a story, and how to write the imports, `play` functions, and mocks. See [Write stories](https://storybook.js.org/docs/ai/skills/write-stories).
+## Support
 
-### `/test-stories`
+Report problems in the [Storybook issue tracker](https://github.com/storybookjs/storybook/issues/new?template=bug_report.yml).
 
-The command that runs the story tests, with their accessibility checks, and what its result reports. The `AGENTS.md` section names the test command itself, so the agent needs this skill only when you call it by name. See [Test stories](https://storybook.js.org/docs/ai/skills/test-stories).
+## License
 
-### `/ui-review`
-
-Finds the stories a change affects and creates an [agentic review](https://storybook.js.org/docs/ai/skills/ui-review) of them. Also shows the components or stories you ask to see. The agent uses it when you ask for a review or to see stories, not after every change: ask for example "Use the /ui-review skill to create a Storybook review of the stories that changed."
-
-### `upgrade`
-
-Upgrades your Storybook to the latest version. This is the same as running [`npx storybook upgrade`](https://storybook.js.org/docs/releases/upgrading) in your project.
-
-## Tools
-
-Agents with the plugin get the same tools as the [Storybook MCP server](https://storybook.js.org/docs/ai/reference/mcp-server), through the `storybook tools` CLI.
+MIT

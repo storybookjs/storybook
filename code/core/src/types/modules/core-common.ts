@@ -383,11 +383,11 @@ export interface TypescriptOptions {
   skipCompiler: boolean;
 
   /**
-   * The TypeScript package that React and Angular (`@storybook/angular-vite`) docgen load, resolved
+   * The TypeScript package that React, Svelte, and Angular (`@storybook/angular-vite`) docgen load, resolved
    * as if the main config imported it: a package name, a `file:` URL, or a path to the package's
    * folder, absolute or relative to the config directory. Use it when the `typescript` package must stay on
    * TypeScript 6 and TypeScript 7.1 or newer is installed under another name, such as
-   * `@typescript/native`.
+   * `@typescript/native`, or to read types with tsrs, the Rust port of TypeScript 7.1: `'tsrs'`.
    *
    * @default 'typescript'
    */

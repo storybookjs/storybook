@@ -68,6 +68,36 @@ To keep `tsc` on TypeScript 7, install TypeScript 7 and TypeScript 6 side by sid
 
 Your editor uses the package named `typescript` by default, so its language service stays on TypeScript 6 until you select `@typescript/native`.
 
+<If renderer={['react', 'angular', 'svelte']}>
+
+### tsrs
+
+[tsrs](https://oxc.rs/docs/guide/usage/typechecker) is a port of TypeScript 7.1 to Rust. It includes the same API as TypeScript 7.1, so Storybook can read your component types with it. Install it next to your `typescript` package, which you keep as it is for your other tools:
+
+```json
+{
+  "devDependencies": {
+    "tsrs": "^7.1.0"
+  }
+}
+```
+
+Then set [`typescript.docgenSpecifier`](../../api/main-config/main-config-typescript.mdx#docgenspecifier) to `'tsrs'` in your main config.
+
+</If>
+
+<If renderer="angular">
+
+With Angular, only `@storybook/angular-vite` reads `typescript.docgenSpecifier`.
+
+</If>
+
+<If renderer="svelte">
+
+tsrs reads `.svelte` files through the Svelte content mapper too, so your tsconfig needs `contentMappers` as described above.
+
+</If>
+
 ## Configure Storybook with TypeScript
 
 Storybook's configuration file (i.e., `main.ts`) is defined as an ESM module written in TypeScript, providing you with the baseline configuration to support your existing framework while enabling you stricter type-checking and autocompletion in your editor. Below is an abridged configuration file.

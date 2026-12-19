@@ -27,6 +27,7 @@ export type StorySources = Record<StoryId, Record<ArgsHash, SourceItem>>;
 
 export interface SourceContextProps {
   sources: StorySources;
+  latestSources?: Record<StoryId, SourceItem>;
   setSource?: (id: StoryId, item: SourceItem) => void;
 }
 
@@ -48,6 +49,7 @@ export const SourceContainer: FC<PropsWithChildren<{ channel: DocsContextProps['
   channel,
 }) => {
   const [sources, setSources] = useState<StorySources>({});
+  const [latestSources, setLatestSources] = useState<Record<StoryId, SourceItem>>({});
 
   useEffect(() => {
     const handleSnippetRendered = (
@@ -91,6 +93,10 @@ export const SourceContainer: FC<PropsWithChildren<{ channel: DocsContextProps['
 
         return newSources;
       });
+      setLatestSources((current) => ({
+        ...current,
+        [id]: { code: source || '', format, language, warning },
+      }));
     };
 
     channel.on(SNIPPET_RENDERED, handleSnippetRendered);
@@ -98,5 +104,7 @@ export const SourceContainer: FC<PropsWithChildren<{ channel: DocsContextProps['
     return () => channel.off(SNIPPET_RENDERED, handleSnippetRendered);
   }, []);
 
-  return <SourceContext.Provider value={{ sources }}>{children}</SourceContext.Provider>;
+  return (
+    <SourceContext.Provider value={{ sources, latestSources }}>{children}</SourceContext.Provider>
+  );
 };

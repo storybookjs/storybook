@@ -16,6 +16,7 @@ import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { defaultShortcuts } from '../../settings/defaultShortcuts.tsx';
+import { storyRowId } from '../../utils/tree.ts';
 import { LayoutProvider } from '../layout/LayoutProvider.tsx';
 import { IconSymbols } from './IconSymbols.tsx';
 import { DEFAULT_REF_ID } from './Sidebar.tsx';
@@ -129,6 +130,10 @@ const managerContext: any = {
     getElements: fn(() => ({})).mockName('api::getElements'),
     getData: fn().mockName('api::getData'),
     resolveLeafEntry: fn().mockName('api::resolveLeafEntry'),
+    getStoryHrefs: fn((storyId: string, options?: { refId?: string; viewMode?: string }) => ({
+      managerHref: `?path=/${options?.viewMode ?? 'story'}/${options?.refId ? `${options.refId}_` : ''}${storyId}`,
+      previewHref: '',
+    })).mockName('api::getStoryHrefs'),
   },
 };
 
@@ -245,6 +250,52 @@ export const SelectLeafOnClick: Story = {
     const leaf = await canvas.findByText('Secondary variant');
     await userEvent.click(leaf);
     await expect(args.onSelectStoryId).toHaveBeenCalledWith('button-secondary');
+  },
+};
+
+/**
+ * Leaf story, docs and test rows are real links, so the browser offers its link actions (open in
+ * a new tab, copy link address) on them. Branch rows toggle their expansion and are not links,
+ * and no interactive element nests inside a row link.
+ */
+export const LeafRowsAreLinks: Story = {
+  args: {
+    // Selection of the deepest test expands the whole ancestor chain and shows every node type.
+    selectedStoryId: testItem.id,
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const linkOf = async (name: string) => (await canvas.findByText(name)).closest('a');
+
+    await expect(await linkOf('Docs')).toHaveAttribute('href', `?path=/docs/${docsItem.id}`);
+    await expect(await linkOf('Secondary variant')).toHaveAttribute(
+      'href',
+      `?path=/story/${storyLeafItem.id}`
+    );
+    await expect(await linkOf('is clickable')).toHaveAttribute(
+      'href',
+      `?path=/story/${testItem.id}`
+    );
+    // The "Story" row of a story with tests links to that story.
+    const storyRow = canvasElement.querySelector(
+      `[data-item-id="${storyRowId(storyBranchItem.id)}"]`
+    );
+    await expect(storyRow?.querySelector('a')).toHaveAttribute(
+      'href',
+      `?path=/story/${storyBranchItem.id}`
+    );
+
+    // Branches toggle instead of navigating, so their labels are not links.
+    await expect(await linkOf('Components')).toBeNull();
+    await expect(await linkOf('Button')).toBeNull();
+    await expect(await linkOf('Primary variant')).toBeNull();
+
+    // The context menu button stays outside the link.
+    await expect(canvasElement.querySelectorAll('a button, a a')).toHaveLength(0);
+
+    // A plain click still activates through the tree, without a document navigation.
+    await userEvent.click((await linkOf('Secondary variant'))!);
+    await expect(args.onSelectStoryId).toHaveBeenCalledWith(storyLeafItem.id);
   },
 };
 

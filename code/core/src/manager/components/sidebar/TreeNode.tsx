@@ -10,7 +10,7 @@ import { shortcutToHumanString, useStorybookState } from 'storybook/manager-api'
 import { styled, useTheme } from 'storybook/theming/emotion';
 
 import { getStatus } from '../../utils/status.tsx';
-import { isBranch, type TreeEntry } from '../../utils/tree.ts';
+import { isBranch, isStoryRow, type TreeEntry } from '../../utils/tree.ts';
 import {
   ContextMenu,
   hasContextMenu,
@@ -21,6 +21,7 @@ import {
 import { CollapseIcon } from './CollapseIcon.tsx';
 import { IndentLines, useSelectionLineLevel } from './TreeIndentLines.tsx';
 import { ContextMenuStoreContext } from './ContextMenuStore.tsx';
+import { DEFAULT_REF_ID } from './Sidebar.tsx';
 import { useRowStatus } from './StatusStore.tsx';
 import { TypeIconWithSymbol } from './TypeIcon.tsx';
 import type { SidebarLabelContext } from './types.ts';
@@ -159,6 +160,19 @@ const StyledLabel = styled.span(({ theme }) => ({
   marginInlineStart: 6,
   fontSize: theme.typography.size.s2,
 }));
+
+// A leaf row's icon and label are a real anchor, so the browser's link actions (open in new tab,
+// copy link address) work on story and docs entries. The context menu button and the status
+// icons stay outside it: interactive content must not nest inside a link. The tree owns plain
+// activation and keyboard focus, so the anchor is not a tab stop of its own.
+const RowLink = styled.a({
+  display: 'flex',
+  alignItems: 'center',
+  flex: '1 0 0',
+  minWidth: 0,
+  color: 'inherit',
+  textDecoration: 'none',
+});
 
 const MenuTriggerContainer = styled.span({
   margin: -2,
@@ -302,6 +316,8 @@ interface TreeRowContentProps extends Pick<
 > {
   isFocused: boolean;
   isFocusVisible: boolean;
+  /** Manager href for leaf story/docs rows; branch rows toggle instead of navigating. */
+  href?: string;
   leadingIcon: React.ReactNode;
   renderContextMenu: boolean;
   hasProviderMenuEntries: boolean;
@@ -328,6 +344,7 @@ const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
   onExpandCollapseAll,
   isFocused,
   isFocusVisible,
+  href,
   leadingIcon,
   renderContextMenu,
   hasProviderMenuEntries,
@@ -344,6 +361,21 @@ const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
   });
   const isContextMenuOpen = openedBy !== undefined;
   const stopRowPress = useCallback((event: React.SyntheticEvent) => event.stopPropagation(), []);
+
+  // A plain click has already activated the row through the tree's selection handling, so the
+  // anchor must not also navigate the document. A modified click is the browser's: it opens the
+  // entry in a new tab or window, and the tree ignores it (see isActivatingRef in Tree.tsx).
+  const handleLinkClick = useCallback((event: React.MouseEvent) => {
+    if (
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+    }
+  }, []);
 
   // Toggles the context menu open/close, suitable as the `setIsOpen` parameter for the popover.
   // The entry method (pointer vs keyboard) is derived by the tree from the last input modality,
@@ -375,14 +407,29 @@ const TreeRowContent = React.memo<TreeRowContentProps>(function TreeRowContent({
       />
       <IndentLines level={item.depth} selectionLevel={selectionLineLevel} />
       <StyledContent>
-        {leadingIcon}
-        <StyledLabel>
-          {item.renderLabel ? (
-            <CustomRowLabel item={item} api={api} labelContext={labelContext} />
-          ) : (
-            item.name
-          )}
-        </StyledLabel>
+        {href ? (
+          <RowLink href={href} tabIndex={-1} draggable={false} onClick={handleLinkClick}>
+            {leadingIcon}
+            <StyledLabel>
+              {item.renderLabel ? (
+                <CustomRowLabel item={item} api={api} labelContext={labelContext} />
+              ) : (
+                item.name
+              )}
+            </StyledLabel>
+          </RowLink>
+        ) : (
+          <>
+            {leadingIcon}
+            <StyledLabel>
+              {item.renderLabel ? (
+                <CustomRowLabel item={item} api={api} labelContext={labelContext} />
+              ) : (
+                item.name
+              )}
+            </StyledLabel>
+          </>
+        )}
         {renderContextMenu && (
           // react-aria selects rows on pointerdown; the press that opens the menu must not
           // also activate the row underneath (navigate, or fold the branch under the menu).
@@ -516,6 +563,21 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
     return label;
   }, [item, api, labelContext, renderContextMenu, changeStatus, testStatus, shortcutKeys]);
 
+  // Only leaf story and docs rows navigate, so only they are links. A branch toggles its
+  // expansion and has no URL of its own; the "Story" row of a story with tests links to that
+  // story. react-aria's own `href` on TreeItem renders a synthetic `data-href` link, which the
+  // browser does not offer link actions for, so the anchor is rendered by the row content.
+  const href = useMemo(
+    () =>
+      !itemIsBranch && (item.type === 'story' || item.type === 'docs')
+        ? api.getStoryHrefs(isStoryRow(item) ? item.storyRowOf : item.id, {
+            viewMode: item.type === 'docs' ? 'docs' : 'story',
+            refId: refId === DEFAULT_REF_ID ? undefined : refId,
+          }).managerHref
+        : undefined,
+    [api, item, itemIsBranch, refId]
+  );
+
   const leadingIcon = useMemo(() => {
     if (item.type === 'root') {
       return (
@@ -581,6 +643,7 @@ export const TreeNode = React.memo<TreeNodeProps>(function TreeNode({
             onExpandCollapseAll={onExpandCollapseAll}
             isFocused={isFocused}
             isFocusVisible={isFocusVisible}
+            href={href}
             leadingIcon={leadingIcon}
             renderContextMenu={renderContextMenu}
             hasProviderMenuEntries={hasProviderMenuEntries}

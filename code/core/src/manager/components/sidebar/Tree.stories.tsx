@@ -66,6 +66,10 @@ const managerContext: any = {
     ),
     getData: fn().mockName('api::getData'),
     resolveLeafEntry: fn().mockName('api::resolveLeafEntry'),
+    getStoryHrefs: fn((storyId: string, options?: { refId?: string; viewMode?: string }) => ({
+      managerHref: `?path=/${options?.viewMode ?? 'story'}/${options?.refId ? `${options.refId}_` : ''}${storyId}`,
+      previewHref: '',
+    })).mockName('api::getStoryHrefs'),
   },
 };
 

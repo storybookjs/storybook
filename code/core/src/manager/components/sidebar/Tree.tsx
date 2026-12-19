@@ -316,8 +316,17 @@ export const Tree = React.memo<TreeProps>(function Tree({
       // for the next arrow key. A timer rather than a microtask: the browser runs microtasks
       // between the listeners of a native event, so a microtask would lower the flag before
       // react-aria's own listener, in the bubble phase, gets to read it. Enter, a double-click
-      // and a touch open the row through the action and never read the flag.
-      if (event.type === 'pointerdown' || (event as KeyboardEvent).key === ' ') {
+      // and a touch open the row through the action and never read the flag. Only a plain
+      // primary press arms it: a modified or middle press on a leaf row's link opens the entry
+      // in a new tab, and must not also navigate this one.
+      const isPlainPrimaryPress =
+        event.type === 'pointerdown' &&
+        (event as PointerEvent).button === 0 &&
+        !(event as PointerEvent).metaKey &&
+        !(event as PointerEvent).ctrlKey &&
+        !(event as PointerEvent).shiftKey &&
+        !(event as PointerEvent).altKey;
+      if (isPlainPrimaryPress || (event as KeyboardEvent).key === ' ') {
         isActivatingRef.current = true;
         if (lowerFlag !== null) {
           clearTimeout(lowerFlag);

@@ -24,6 +24,18 @@ describe('loadDocgenTypeScript', () => {
     });
   });
 
+  it('loads the native API from tsrs, whose entry points are conditional exports', async () => {
+    const loaded = await loadDocgenTypeScript({ specifier: 'tsrs', configDir });
+
+    expect(loaded.api).toBe('native');
+    expect(loaded.api === 'native' && loaded.typescript).toMatchObject({
+      sync: { API: expect.any(Function) },
+      ast: { isIdentifier: expect.any(Function) },
+      factory: { createStringLiteral: expect.any(Function) },
+      packageDir: expect.stringMatching(/\/tsrs$/),
+    });
+  });
+
   it('loads the compiler API from a TypeScript 6 specifier', async () => {
     const loaded = await loadDocgenTypeScript({ specifier: 'typescript', configDir });
 
@@ -61,6 +73,17 @@ describe('loadTypeScriptForDocgen', () => {
         packageDir: '/typescript',
       },
     });
+  });
+
+  it('reads the TypeScript version that tsrs ports, not the version of tsrs', async () => {
+    const tsrsBeta = { version: '0.25.0-ts7.1.0-beta', typescriptVersion: '7.1.0-beta' };
+    const importEntry = vi.fn(async (subpath: string) =>
+      subpath === '.' ? tsrsBeta : { subpath }
+    );
+
+    await expect(
+      loadTypeScriptForDocgen(importEntry, 'tsrs', () => '/tsrs')
+    ).resolves.toMatchObject({ api: 'native' });
   });
 
   it('rejects TypeScript 7.0 with the upgrade hint', async () => {

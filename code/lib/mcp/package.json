@@ -28,7 +28,12 @@
       "code": "./src/index.ts",
       "default": "./dist/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "code": "./src/tools.ts",
+      "default": "./dist/tools.js"
+    }
   },
   "files": [
     "dist/**/*",

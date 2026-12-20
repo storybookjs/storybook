@@ -7,7 +7,6 @@
  * before-test.test.ts to verify they match.
  */
 export const EXISTING_RESOLUTIONS = new Set([
-  '@ai-sdk/anthropic',
   '@babel/runtime',
   '@babel/traverse',
   '@babel/types',
@@ -19,9 +18,6 @@ export const EXISTING_RESOLUTIONS = new Set([
   '@types/node',
   '@types/react',
   '@typescript-eslint/types',
-  '@vercel/agent-eval-playground/react',
-  '@vercel/agent-eval-playground/react-dom',
-  '@vercel/agent-eval@npm:1.2.0',
   '@vitest/expect@npm:5.0.5',
   'aria-query@5.3.0',
   'buffer-equal-constant-time@npm:1.0.1',
@@ -32,7 +28,6 @@ export const EXISTING_RESOLUTIONS = new Set([
   'playwright',
   'playwright-core',
   'polka@npm:1.0.0-next.28/@polka/url',
-  'radix-ui@npm:^1.4.3',
   'react',
   'react-aria',
   'react-stately',

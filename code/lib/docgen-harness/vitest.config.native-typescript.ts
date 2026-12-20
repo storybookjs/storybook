@@ -8,7 +8,11 @@ export default mergeConfig(
     root: import.meta.dirname,
     test: {
       name: 'docgen-harness-native-typescript',
-      include: ['src/angular/angular-component-meta-baselines.test.ts'],
+      include: [
+        'src/angular/angular-component-meta-baselines.test.ts',
+        'src/svelte/server-metadata.test.ts',
+        'src/svelte/svelte-osa-baselines.test.ts',
+      ],
       env: { STORYBOOK_DOCGEN_TS_API: 'native' },
     },
   })

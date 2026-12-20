@@ -3,11 +3,12 @@ import { JsPackageManager, PackageManagerName, versions } from 'storybook/intern
 // eslint-disable-next-line depend/ban-dependencies
 import { globbySync } from 'globby';
 import { dirname, join, normalize, relative } from 'pathe';
-import { gtr, validRange } from 'semver';
+import { isGreaterThanRange, isValidRange } from 'verkit';
 
 export interface OutdatedWorkspacePackage {
   packageJsonPath: string;
-  outdatedRanges: [packageName: string, range: string][];
+  /** As `name range`, with ` (peer)` for a peer dependency */
+  outdatedRanges: string[];
 }
 
 const readPackageJson = (packageJsonPath: string) => {
@@ -40,6 +41,12 @@ const findWorkspaceMembers = (packageJsonPaths: string[]) => {
   return undefined;
 };
 
+const DEPENDENCY_FIELDS = [
+  ['dependencies', ''],
+  ['devDependencies', ''],
+  ['peerDependencies', ' (peer)'],
+] as const;
+
 const isOutdatedRange = (
   packageName: string,
   range: string | undefined,
@@ -47,11 +54,11 @@ const isOutdatedRange = (
 ) =>
   Object.hasOwn(versions, packageName) &&
   !!range &&
-  !!validRange(range) &&
+  !!isValidRange(range) &&
   // A range entirely on 0.x targets the separate early line of packages such as @storybook/mcp
   // and @storybook/addon-mcp, which is not versioned with a Storybook major.
-  !gtr('1.0.0', range, { includePrerelease: true }) &&
-  gtr(storybookVersion, range, { includePrerelease: true });
+  !isGreaterThanRange('1.0.0', range, { includePrerelease: true }) &&
+  isGreaterThanRange(storybookVersion, range, { includePrerelease: true });
 
 export const getOutdatedWorkspacePackages = ({
   packageJsonPaths,
@@ -72,14 +79,16 @@ export const getOutdatedWorkspacePackages = ({
 
   return workspace.members.flatMap((packageJsonPath) => {
     const packageJson = readPackageJson(packageJsonPath);
-    const outdatedRanges = Object.entries({
-      ...packageJson?.dependencies,
-      ...packageJson?.devDependencies,
-    })
-      .filter((entry): entry is [string, string] =>
-        isOutdatedRange(entry[0], entry[1], storybookVersion)
-      )
-      .sort(([a], [b]) => a.localeCompare(b));
+    const outdated = new Map<string, string>();
+    for (const [field, suffix] of DEPENDENCY_FIELDS) {
+      for (const [name, range] of Object.entries(packageJson?.[field] ?? {})) {
+        const entry = `${name} ${range}`;
+        if (!outdated.has(entry) && isOutdatedRange(name, range, storybookVersion)) {
+          outdated.set(entry, `${entry}${suffix}`);
+        }
+      }
+    }
+    const outdatedRanges = [...outdated.values()].sort();
 
     return outdatedRanges.length > 0
       ? [{ packageJsonPath: relative(workspace.root, packageJsonPath), outdatedRanges }]
@@ -106,8 +115,7 @@ export const getOutdatedWorkspacePackagesSummary = (
     `These workspaces of your monorepo still declare Storybook packages that exclude ${storybookVersion}:`,
     '',
     ...outdatedPackages.map(
-      ({ packageJsonPath, outdatedRanges }) =>
-        `- ${packageJsonPath}: ${outdatedRanges.map(([name, range]) => `${name} ${range}`).join(', ')}`
+      ({ packageJsonPath, outdatedRanges }) => `- ${packageJsonPath}: ${outdatedRanges.join(', ')}`
     ),
     '',
     'Storybook packages of different versions in one install can load each other at the wrong version, which can stop Storybook from starting.',

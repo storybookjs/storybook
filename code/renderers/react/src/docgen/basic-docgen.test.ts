@@ -1,3 +1,5 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
+import { utimesSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -29,6 +31,16 @@ const stories = {
   Tooltip: dedent`
     import { Tooltip } from './barrel';
     export default { component: Tooltip };
+    export const Default = {};
+  `,
+  KitInput: dedent`
+    import { Input } from './kit';
+    export default { component: Input };
+    export const Default = {};
+  `,
+  KitPlain: dedent`
+    import { Plain } from './kit';
+    export default { component: Plain };
     export const Default = {};
   `,
   Card: dedent`
@@ -151,6 +163,18 @@ const stories = {
     export default { component: Button as React.FC<{ label: string }> };
     export const Default = {};
   `,
+  ButtonAsSubcomponent: dedent`
+    import { Button } from './Button';
+    export default { subcomponents: { Button } };
+    export const Default = {};
+  `,
+  ButtonWrapper: dedent`
+    import React from 'react';
+    import { Button } from './Button';
+    const Wrapper = () => <div />;
+    export default { component: Wrapper, subcomponents: { Button } };
+    export const Default = {};
+  `,
 };
 
 let tempDir: string;
@@ -158,7 +182,10 @@ let entries: Record<keyof typeof stories, IndexEntry>;
 
 // The name and docs of a basic request, which a listing shows.
 const summarize = async (entry: IndexEntry) => {
-  const payload = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const payload = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+    detail: 'basic',
+  });
   return (
     payload && { name: payload.name, description: payload.description, summary: payload.summary }
   );
@@ -196,6 +223,7 @@ beforeAll(() => {
       );
     `,
     'barrel.ts': `export { RTooltip as Tooltip } from './Tooltip';`,
+    'kit.ts': `export * from './Button';\nexport * from './Input';\nexport * from './Plain';`,
     'Card.tsx': dedent`
       import React from 'react';
       /** A card that groups related content. */
@@ -324,8 +352,13 @@ it.each(Object.keys(stories) as (keyof typeof stories)[])(
   { timeout: 60_000 },
   async (name) => {
     const entry = entries[name];
-    const docgen = await createDocgenProvider()(async () => undefined)({ entry });
-    const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+    const docgen = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+      entry,
+    });
+    const basic = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+      entry,
+      detail: 'basic',
+    });
 
     expect(basicFields(basic)).toEqual(basicFields(docgen));
   }
@@ -344,6 +377,16 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
       {
         "description": "A tooltip that replaces the title attribute.",
         "name": "Tooltip",
+        "summary": undefined,
+      },
+      {
+        "description": "A text input.",
+        "name": "Input",
+        "summary": undefined,
+      },
+      {
+        "description": undefined,
+        "name": "Plain",
         "summary": undefined,
       },
       {
@@ -449,6 +492,66 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
         "name": "Button as React.FC<{ label: string }>",
         "summary": "for user actions",
       },
+      {
+        "description": "A button for the main action in a view.",
+        "name": "ButtonAsSubcomponent",
+        "summary": "for user actions",
+      },
+      {
+        "description": "A button for the main action in a view.",
+        "name": "Wrapper",
+        "summary": "for user actions",
+      },
     ]
   `);
+});
+
+it.each(['basic', 'full'] as const)(
+  'describes the components of one call at %s detail as it describes each alone',
+  { timeout: 60_000 },
+  async (detail) => {
+    const nothingBelow = forEachInput(async () => undefined);
+    const inputs = Object.values(entries).map((entry) => ({ entry, detail }));
+    const together = (await createDocgenProvider()(nothingBelow)(inputs)).map((result) =>
+      result.status === 'fulfilled' ? result.value : result.reason
+    );
+    const extractAlone = forOneInput(createDocgenProvider()(nothingBelow));
+    const alone: (DocgenPayload | undefined)[] = [];
+    for (const input of inputs) {
+      alone.push(await extractAlone(input));
+    }
+
+    expect(together).toEqual(alone);
+  }
+);
+
+it('reads the docs again after the component file changes, in a provider that stays up', async () => {
+  const files = writeFiles(tempDir, {
+    'Mutable.tsx': `/** Before the change. */\nexport const Mutable = () => null;`,
+    'Mutable.stories.tsx': dedent`
+      import { Mutable } from './Mutable';
+      export default { component: Mutable };
+      export const Default = {};
+    `,
+  });
+  const entry: IndexEntry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'mutable--default',
+    name: 'Default',
+    title: 'Components/Mutable',
+    importPath: `./${path.relative(tempDir, files['Mutable.stories.tsx'])}`,
+  };
+  const provider = forOneInput(createDocgenProvider()(forEachInput(async () => undefined)));
+  const readDescription = async () => (await provider({ entry, detail: 'basic' }))?.description;
+
+  // Keep one mtime across the edit, as a coarse filesystem clock can.
+  const mtime = new Date(2020, 0, 1);
+  utimesSync(files['Mutable.tsx'], mtime, mtime);
+  expect(await readDescription()).toBe('Before the change.');
+  writeFiles(tempDir, {
+    'Mutable.tsx': `/** After the change. */\nexport const Mutable = () => null;`,
+  });
+  utimesSync(files['Mutable.tsx'], mtime, mtime);
+  expect(await readDescription()).toBe('After the change.');
 });

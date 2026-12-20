@@ -172,6 +172,7 @@ describe('StoryIndexGenerator', () => {
             "render": 0,
             "storyFn": 0,
             "tags": 1,
+            "userTags": 1,
           }
         `);
       });
@@ -713,6 +714,7 @@ describe('StoryIndexGenerator', () => {
             "render": 1,
             "storyFn": 1,
             "tags": 5,
+            "userTags": 2,
           }
         `);
       });
@@ -1044,6 +1046,7 @@ describe('StoryIndexGenerator', () => {
             "render": 1,
             "storyFn": 1,
             "tags": 5,
+            "userTags": 2,
           }
         `);
       });
@@ -2444,6 +2447,22 @@ describe('StoryIndexGenerator', () => {
     });
 
     describe('file changed', () => {
+      it('returns the same index object until a file changes, and a new one after', async () => {
+        const specifier: NormalizedStoriesSpecifier = normalizeStoriesEntry(
+          './src/**/*.stories.(ts|js|mjs|jsx)',
+          options
+        );
+        const generator = new StoryIndexGenerator([specifier], options);
+        await generator.initialize();
+        const index = await generator.getIndex();
+
+        expect(await generator.getIndex()).toBe(index);
+
+        generator.invalidate('./src/B.stories.ts', false);
+
+        expect(await generator.getIndex()).not.toBe(index);
+      });
+
       it('calls extract csf file for just the one file', async () => {
         const specifier: NormalizedStoriesSpecifier = normalizeStoriesEntry(
           './src/**/*.stories.(ts|js|mjs|jsx)',

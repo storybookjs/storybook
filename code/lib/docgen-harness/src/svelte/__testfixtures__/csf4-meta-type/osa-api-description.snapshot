@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type AvatarProps = {
+export interface AvatarProps {
   /** Name shown as the image text alternative. */
   name: string;
   /** Image URL. */

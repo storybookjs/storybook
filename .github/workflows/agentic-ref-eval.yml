@@ -69,14 +69,18 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      # agent-eval is its own Yarn project, which the root install leaves out.
+      - name: Install agent-eval dependencies
+        run: yarn --cwd agent-eval install --immutable
+
       # Sandbox setup compiles these again, but inside each eval's timeout, so warm the nx cache here.
       - name: Compile the Storybook packages the sandboxes install
         env:
           NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
-        run: yarn workspace agent-eval run compile:checkout
+        run: yarn --cwd agent-eval run compile:checkout
 
       - name: Type check agent eval config
-        run: yarn workspace agent-eval run typecheck
+        run: yarn --cwd agent-eval run typecheck
 
       - name: Validate credentials
         shell: bash
@@ -120,7 +124,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: yarn workspace agent-eval run eval:agentic-ref
+        run: yarn --cwd agent-eval run eval:agentic-ref
 
       - name: Compute metrics and archive results
         if: ${{ always() && inputs.dry == false }}

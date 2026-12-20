@@ -65,7 +65,6 @@ export function getBaseSWCOptions({
       parser: parserConfig,
       experimental: {
         keepImportAttributes: true,
-        emitAssertForImportAttributes: true,
         plugins,
         cacheRoot: swcCacheDir,
       },
@@ -101,7 +100,6 @@ export function getBaseSWCOptions({
         },
       },
     },
-    sourceMaps: true,
     removeConsole: compiler?.removeConsole,
     reactRemoveProperties: false,
     relay: compiler?.relay,

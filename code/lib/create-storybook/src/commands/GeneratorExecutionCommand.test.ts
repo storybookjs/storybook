@@ -110,6 +110,26 @@ describe('GeneratorExecutionCommand', () => {
       expect(mockAddonService.getAddonsForFeatures).toHaveBeenCalledWith(selectedFeatures);
     });
 
+    it('returns the config dir of a generator that skips the base generator', async () => {
+      mockGenerator.configure.mockResolvedValue({
+        storybookConfigFolder: '.rnstorybook',
+        skipGenerator: true,
+        storybookCommand: null,
+        shouldRunDev: false,
+      });
+
+      const result = await command.execute({
+        projectType: ProjectType.REACT_NATIVE,
+        frameworkInfo: mockFrameworkInfo,
+        language: SupportedLanguage.TYPESCRIPT,
+        options: { packageManager: PackageManagerName.NPM },
+        selectedFeatures: new Set(),
+      });
+
+      expect(baseGenerator).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ configDir: '.rnstorybook', shouldRunDev: false });
+    });
+
     it('should throw error if generator not found', async () => {
       vi.mocked(generatorRegistry.get).mockReturnValue(undefined);
       const selectedFeatures = new Set([]);

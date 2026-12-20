@@ -46,28 +46,62 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.js" renderer="solid" language="js"
-export default {
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
+
+export default definePreview({
+  addons: [/* ... */],
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         <Story />
       </div>
-    ),
+    )),
+  ],
+});
+```
+
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { createJSXDecorator } from 'storybook-solidjs-vite';
+
+export default {
+  decorators: [
+    createJSXDecorator((Story) => (
+      <div style={{ margin: '3em' }}>
+        <Story />
+      </div>
+    )),
   ],
 };
 ```
 
-```js filename=".storybook/preview.tsx" renderer="solid" language="ts"
-import type { Preview } from 'storybook-solidjs-vite';
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
 
-const preview: Preview = {
+export default definePreview({
+  addons: [/* ... */],
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <div style={{ margin: '3em' }}>
         <Story />
       </div>
-    ),
+    )),
+  ],
+});
+```
+
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { createJSXDecorator, type Preview } from 'storybook-solidjs-vite';
+
+const preview: Preview = {
+  decorators: [
+    createJSXDecorator((Story) => (
+      <div style={{ margin: '3em' }}>
+        <Story />
+      </div>
+    )),
   ],
 };
 

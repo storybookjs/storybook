@@ -26,10 +26,29 @@ afterEach(() => {
   cleanup();
 });
 
-type SettledPromise = Promise<unknown> & { __value?: unknown; __settled?: boolean };
+type SettledPromise = Promise<unknown> & {
+  __value?: unknown;
+  __settled?: boolean;
+  __tracked?: boolean;
+};
 
 // React 18 types don't know about `use`, see the mock above.
 const use = vi.mocked((React as unknown as { use: (promise: Promise<unknown>) => unknown }).use);
+
+const trackPromise = (promise: SettledPromise) => {
+  if (!promise.__tracked) {
+    promise.__tracked = true;
+    promise.then(
+      (value) => {
+        promise.__value = value;
+        promise.__settled = true;
+      },
+      () => {
+        promise.__settled = true;
+      }
+    );
+  }
+};
 
 beforeEach(() => {
   // Stand-in for React 19's `use()`: return the settled value of a promise, throw it otherwise.
@@ -37,6 +56,7 @@ beforeEach(() => {
     if (promise.__settled) {
       return promise.__value;
     }
+    trackPromise(promise);
     throw promise;
   });
 });
@@ -78,7 +98,7 @@ describe('isStructurallyEqual', () => {
     expect(isStructurallyEqual(NaN, NaN)).toBe(true);
   });
 
-  it('compares functions by identity only', () => {
+  it('compares functions by source, name and arity', () => {
     const fn = () => 1;
     expect(isStructurallyEqual(fn, fn)).toBe(true);
     expect(
@@ -86,11 +106,17 @@ describe('isStructurallyEqual', () => {
         () => 1,
         () => 1
       )
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isStructurallyEqual(
         () => 1,
         () => 2
+      )
+    ).toBe(false);
+    expect(
+      isStructurallyEqual(
+        function a() {},
+        function b() {}
       )
     ).toBe(false);
   });
@@ -152,13 +178,13 @@ describe('getAsyncComponentPromise', () => {
     expect(component).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps two parents passing closures capturing different values isolated', async () => {
+  it('keeps two parents passing closures capturing different values isolated by instance key', async () => {
     const cache = createAsyncComponentCache();
     const Child = async ({ read }: { read: () => string }) => <>{read()}</>;
     const makeClosure = (value: string) => () => value;
 
-    const first = getAsyncComponentPromise(Child, { read: makeClosure('first') }, null, cache);
-    const second = getAsyncComponentPromise(Child, { read: makeClosure('second') }, null, cache);
+    const first = getAsyncComponentPromise(Child, { read: makeClosure('first') }, ':r1:', cache);
+    const second = getAsyncComponentPromise(Child, { read: makeClosure('second') }, ':r2:', cache);
 
     expect(first).not.toBe(second);
     await expect(first).resolves.toEqual(<>first</>);
@@ -236,6 +262,7 @@ describe('wrapAsyncComponent', () => {
     };
     use.mockImplementationOnce((promise: SettledPromise) => {
       pendingPromise = promise as Promise<React.ReactNode>;
+      trackPromise(promise);
       throw promise;
     });
     const Wrapper = wrapAsyncComponent(asComponent(Async));
@@ -290,6 +317,54 @@ describe('wrapAsyncComponent', () => {
     );
 
     expect(runs).toBe(2);
+  });
+
+  it('converges when a story render function recreates an inline callback prop across Suspense retries', async () => {
+    let runs = 0;
+    const AsyncList = async ({ onSelect }: { onSelect: (id: number) => string }) => {
+      runs += 1;
+      return <span>{onSelect(1)}</span>;
+    };
+    const WrappedList = wrapAsyncComponent(asComponent(AsyncList));
+    const renderFn = () => <WrappedList onSelect={(id) => `item-${id}`} />;
+    const { container } = renderDom(
+      <AsyncComponentCacheProvider>
+        <React.Suspense fallback={<span>loading</span>}>
+          {React.createElement(renderFn)}
+        </React.Suspense>
+      </AsyncComponentCacheProvider>
+    );
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toBe('item-1');
+    });
+    expect(runs).toBe(1);
+  });
+
+  it('converges when a story render function passes children with an inline handler across Suspense retries', async () => {
+    let runs = 0;
+    const AsyncLayout = async ({ children }: { children: React.ReactNode }) => {
+      runs += 1;
+      return <div>{children}</div>;
+    };
+    const WrappedLayout = wrapAsyncComponent(asComponent(AsyncLayout));
+    const renderFn = () => (
+      <WrappedLayout>
+        <button onClick={() => {}}>Save</button>
+      </WrappedLayout>
+    );
+    const { container } = renderDom(
+      <AsyncComponentCacheProvider>
+        <React.Suspense fallback={<span>loading</span>}>
+          {React.createElement(renderFn)}
+        </React.Suspense>
+      </AsyncComponentCacheProvider>
+    );
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toBe('Save');
+    });
+    expect(runs).toBe(1);
   });
 });
 

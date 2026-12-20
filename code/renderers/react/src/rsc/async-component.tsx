@@ -102,8 +102,16 @@ const comparePropsValue = (a: unknown, b: unknown): boolean | undefined => {
     return true;
   }
   if (typeof a === 'function' || typeof b === 'function') {
-    // Compare functions by identity only; closures capturing different values must not collide.
-    return false;
+    // Story render functions recreate inline callbacks on every Suspense retry; match by
+    // source, name and arity so retries converge while `useId()` keeps separate tree instances
+    // in distinct cache buckets.
+    return (
+      typeof a === 'function' &&
+      typeof b === 'function' &&
+      a.toString() === b.toString() &&
+      a.name === b.name &&
+      a.length === b.length
+    );
   }
   if (isReactElement(a) || isReactElement(b)) {
     return (

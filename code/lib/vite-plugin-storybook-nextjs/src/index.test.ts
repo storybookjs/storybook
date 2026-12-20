@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
+import type { Plugin } from 'vite';
+
+const createRequireMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    resolve: requireResolveMock,
+  }))
+);
 
 const requireResolveMock = vi.hoisted(() => vi.fn((id: string) => `/resolved/${id}`));
 const loadConfigMock = vi.hoisted(() => vi.fn());
@@ -14,9 +21,7 @@ const getNextjsMajorVersionMock = vi.hoisted(() => vi.fn());
 const getViteMajorVersionMock = vi.hoisted(() => vi.fn());
 
 vi.mock('node:module', () => ({
-  createRequire: () => ({
-    resolve: requireResolveMock,
-  }),
+  createRequire: createRequireMock,
 }));
 
 vi.mock('next/dist/build/load-jsconfig.js', () => ({
@@ -185,8 +190,14 @@ describe('VitePlugin', () => {
         jsxDevRuntime: '/shim/jsx-dev-runtime.js',
       },
     });
-    const configPlugin = plugins[1];
-    const config = await configPlugin?.config?.({});
+    const configPlugin = plugins.find(
+      (plugin): plugin is Plugin =>
+        typeof plugin === 'object' &&
+        plugin !== null &&
+        'name' in plugin &&
+        plugin.name === 'vite-plugin-storybook-nextjs'
+    );
+    const config = await (configPlugin?.config as ((cfg: unknown) => Promise<any>) | undefined)?.({});
     const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
 
     expect(aliases).toEqual(
@@ -205,7 +216,7 @@ describe('VitePlugin', () => {
     );
   });
 
-  it('aliases jsxRuntime and sb-original to react runtimes in Vitest when jsxRuntime is set', async () => {
+  it('aliases jsxRuntime and sb-original to project react runtimes in Vitest when jsxRuntime is set', async () => {
     process.env.VITEST = 'true';
     const { default: VitePlugin } = await import('./index.ts');
 
@@ -216,10 +227,17 @@ describe('VitePlugin', () => {
         jsxDevRuntime: '/shim/jsx-dev-runtime.js',
       },
     });
-    const configPlugin = plugins[1];
-    const config = await configPlugin?.config?.({});
+    const configPlugin = plugins.find(
+      (plugin): plugin is Plugin =>
+        typeof plugin === 'object' &&
+        plugin !== null &&
+        'name' in plugin &&
+        plugin.name === 'vite-plugin-storybook-nextjs'
+    );
+    const config = await (configPlugin?.config as ((cfg: unknown) => Promise<any>) | undefined)?.({});
     const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
 
+    expect(createRequireMock).toHaveBeenCalledWith('/root/package.json');
     expect(aliases).toEqual([
       { find: /^react\/jsx-runtime$/, replacement: '/shim/jsx-runtime.js' },
       { find: /^react\/jsx-dev-runtime$/, replacement: '/shim/jsx-dev-runtime.js' },

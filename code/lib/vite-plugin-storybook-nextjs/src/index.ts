@@ -146,24 +146,29 @@ function VitePlugin({ dir = process.cwd(), image, jsxRuntime }: PluginOptions = 
               },
             ]
           : jsxRuntime
-            ? [
-                {
-                  find: /^react\/jsx-runtime$/,
-                  replacement: jsxRuntime.jsxRuntime,
-                },
-                {
-                  find: /^react\/jsx-dev-runtime$/,
-                  replacement: jsxRuntime.jsxDevRuntime,
-                },
-                {
-                  find: /^sb-original\/react\/jsx-runtime$/,
-                  replacement: require.resolve('react/jsx-runtime'),
-                },
-                {
-                  find: /^sb-original\/react\/jsx-dev-runtime$/,
-                  replacement: require.resolve('react/jsx-dev-runtime'),
-                },
-              ]
+            ? (() => {
+                // Resolve `react` from the user's project directory so strict package managers
+                // (e.g. Yarn PnP / pnpm) don't fail looking up `react` in this plugin's deps.
+                const projectRequire = createRequire(resolve(resolvedDir, 'package.json'));
+                return [
+                  {
+                    find: /^react\/jsx-runtime$/,
+                    replacement: jsxRuntime.jsxRuntime,
+                  },
+                  {
+                    find: /^react\/jsx-dev-runtime$/,
+                    replacement: jsxRuntime.jsxDevRuntime,
+                  },
+                  {
+                    find: /^sb-original\/react\/jsx-runtime$/,
+                    replacement: projectRequire.resolve('react/jsx-runtime'),
+                  },
+                  {
+                    find: /^sb-original\/react\/jsx-dev-runtime$/,
+                    replacement: projectRequire.resolve('react/jsx-dev-runtime'),
+                  },
+                ];
+              })()
             : undefined;
 
         const resolveConfig = {

@@ -81,7 +81,7 @@ describe('renderToCanvas', () => {
 
     expect(canvas.innerHTML).toBe('<p id="a">Hello</p>');
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
   });
 
@@ -93,7 +93,7 @@ describe('renderToCanvas', () => {
 
     expect(canvas.querySelector('[id="a"]')).not.toBeNull();
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
 
     renderToCanvas(context, canvas);
@@ -109,7 +109,29 @@ describe('renderToCanvas', () => {
 
     expect(canvas.firstChild).toBe(element);
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
+  });
+
+  it('does not clear a newer story when an older teardown runs late', () => {
+    const canvas = document.createElement('div');
+    const oldTeardown = renderToCanvas(createContext('<p id="old">Old</p>'), canvas);
+
+    const teardown = renderToCanvas(createContext('<p id="new">New</p>'), canvas);
+    oldTeardown();
+
+    expect(canvas.innerHTML).toBe('<p id="new">New</p>');
+    teardown();
+    expect(canvas.innerHTML).toBe('');
+  });
+
+  it('shows an error and returns a teardown for an invalid story result', () => {
+    const canvas = document.createElement('div');
+    const context = createContext(undefined);
+
+    const teardown = renderToCanvas(context, canvas);
+
+    expect(context.showError).toHaveBeenCalled();
+    expect(teardown).toBeTypeOf('function');
   });
 });

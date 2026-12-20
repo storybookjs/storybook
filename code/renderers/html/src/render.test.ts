@@ -24,7 +24,7 @@ describe('renderToCanvas', () => {
 
     expect(canvas.innerHTML).toBe('<p id="a">Hello</p>');
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
   });
 
@@ -36,7 +36,7 @@ describe('renderToCanvas', () => {
 
     expect(canvas.firstChild).toBe(element);
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
   });
 
@@ -49,7 +49,7 @@ describe('renderToCanvas', () => {
 
     expect(canvas.firstChild).toBe(element);
     expect(teardown).toBeTypeOf('function');
-    teardown?.();
+    teardown();
     expect(canvas.innerHTML).toBe('');
   });
 
@@ -61,5 +61,17 @@ describe('renderToCanvas', () => {
 
     expect(context.showError).toHaveBeenCalled();
     expect(teardown).toBeTypeOf('function');
+  });
+
+  it('does not clear a newer story when an older teardown runs late', () => {
+    const canvas = document.createElement('div');
+    const oldTeardown = renderToCanvas(createContext('<p id="old">Old</p>'), canvas);
+
+    const teardown = renderToCanvas(createContext('<p id="new">New</p>'), canvas);
+    oldTeardown();
+
+    expect(canvas.innerHTML).toBe('<p id="new">New</p>');
+    teardown();
+    expect(canvas.innerHTML).toBe('');
   });
 });

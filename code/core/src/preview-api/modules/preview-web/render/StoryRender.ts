@@ -339,11 +339,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
-        const stopListening = () => {
-          this.disableKeyListeners = false;
-          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
-          window?.removeEventListener?.('error', onError);
-        };
         try {
           if (!isMountDestructured) {
             context.mount = async () => {
@@ -374,10 +369,13 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           });
 
           if (this.story.parameters.throwPlayFunctionExceptions !== false) {
-            stopListening();
             throw error;
           }
           console.error(error);
+        } finally {
+          this.disableKeyListeners = false;
+          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
+          window?.removeEventListener?.('error', onError);
         }
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
@@ -385,7 +383,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             Array.from(unhandledErrors).map(serializeError)
           );
         }
-        stopListening();
 
         if (abortSignal.aborted) {
           return;

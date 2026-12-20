@@ -311,7 +311,18 @@ describe('docs.showStory', () => {
     const outcome = await toolset.methods.showStory.handler({ storyId: 'button--primary' }, mcpCtx);
 
     expect(outcome.ok).toBe(true);
-    expect(outcome.data.entry?.kind).toBe('component');
+    expect(outcome.markdown).toBe(
+      "# Button - Primary\n\n```\nimport { Button } from './Button'\n\n<Button />\n```"
+    );
+    expect(outcome.data.entry).toEqual({
+      kind: 'component',
+      component: {
+        id: 'button',
+        name: 'Button',
+        import: "import { Button } from './Button'",
+        stories: [{ id: 'button--primary', name: 'Primary', snippet: '<Button />' }],
+      },
+    });
 
     const byName = await toolset.methods.showStory.handler(
       { componentId: 'button', storyName: 'Primary' },

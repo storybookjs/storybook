@@ -1,62 +1,61 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { checkRef, getRefs } from './get-storybook-refs.ts';
+import { checkRef, checkRefs, getUncheckedRefs } from './get-storybook-refs.ts';
 
 // getAutoRefs walks upward from configDir looking for a package manifest to auto-discover refs
 // from. Pin it to nothing so the test cannot pick up refs from the host filesystem.
 vi.mock('empathic/package', () => ({ up: () => undefined }));
 
 describe('checkRef', () => {
+  type Answer = (signal: AbortSignal) => Promise<Response>;
+  // How the ref answers the plain request and the request for JSON; tests replace these.
+  let answerPlain: Answer;
+  let answerJson: Answer;
+  // Fake timers do not drive `AbortSignal.timeout`, so its signal is stubbed and aborted by hand.
+  let timeout: AbortController;
+
+  const hang: Answer = (signal) =>
+    new Promise((_resolve, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason))
+    );
+  const timeOut = () => timeout.abort(new DOMException('timed out', 'TimeoutError'));
+
+  beforeEach(() => {
+    answerPlain = async () => new Response('<html>Storybook</html>');
+    answerJson = async () => Response.json({});
+    timeout = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const asksForJson = new Headers(init?.headers).get('Accept') === 'application/json';
+      return (asksForJson ? answerJson : answerPlain)(init!.signal!);
+    });
+  });
+
   afterEach(() => vi.restoreAllMocks());
 
-  it('returns true when fetch returns 200', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({}),
-    } as Response);
+  it('returns true when both requests answer 200', async () => {
     expect(await checkRef('https://chromatic.com')).toBe(true);
   });
 
-  it('returns false when fetch returns 401', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 401 } as Response);
+  it('returns false when the ref answers 401', async () => {
+    answerPlain = answerJson = async () => new Response('no', { status: 401 });
     expect(await checkRef('https://chromatic.com')).toBe(false);
   });
 
-  it('returns false when fetch returns 200 with loginUrl', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ loginUrl: 'https://chromatic.com/login' }),
-    } as Response);
+  it('returns false when the JSON answer has a loginUrl', async () => {
+    answerJson = async () => Response.json({ loginUrl: 'https://chromatic.com/login' });
     expect(await checkRef('https://chromatic.com')).toBe(false);
   });
 
   it('gives up on a ref that does not answer in time', async () => {
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockImplementation(
-        (_url, init) =>
-          new Promise((_resolve, reject) =>
-            init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
-          )
-      );
-    // Fake timers do not drive `AbortSignal.timeout`, so its signal is stubbed and aborted by hand.
-    const controller = new AbortController();
-    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    answerPlain = answerJson = hang;
     const pending = checkRef('https://chromatic.com');
-    controller.abort(new DOMException('timed out', 'TimeoutError'));
+    timeOut();
     expect(await pending).toBe(false);
-    expect(timeoutSpy).toHaveBeenCalledWith(3_000);
-    expect(fetchSpy).toHaveBeenCalledWith(
-      'https://chromatic.com/iframe.html',
-      expect.objectContaining({ signal: controller.signal })
-    );
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(3_000);
   });
 
   it('returns false when the timeout aborts the JSON body after headers arrive', async () => {
-    const controller = new AbortController();
-    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
     let body!: ReadableStreamDefaultController<Uint8Array>;
     const response = new Response(
       new ReadableStream<Uint8Array>({
@@ -67,55 +66,109 @@ describe('checkRef', () => {
       })
     );
     const readJson = vi.spyOn(response, 'json');
-    vi.spyOn(global, 'fetch')
-      .mockResolvedValueOnce(new Response('iframe'))
-      .mockImplementationOnce(async (_url, init) => {
-        init?.signal?.addEventListener('abort', () => body.error(init.signal!.reason));
-        return response;
-      });
+    answerJson = async (signal) => {
+      signal.addEventListener('abort', () => body.error(signal.reason));
+      return response;
+    };
 
     const pending = checkRef('https://chromatic.com');
     await vi.waitFor(() => expect(readJson).toHaveBeenCalledOnce());
-    controller.abort(new DOMException('timed out', 'TimeoutError'));
+    timeOut();
 
     expect(await pending).toBe(false);
   });
 
-  it('keeps non-JSON iframe responses publicly reachable', async () => {
-    vi.spyOn(global, 'fetch').mockImplementation(
-      async () => new Response('<html>Storybook</html>')
-    );
-
+  it('keeps a ref that ignores the request for JSON publicly reachable', async () => {
+    answerJson = answerPlain;
     expect(await checkRef('https://chromatic.com')).toBe(true);
   });
 
-  it('returns false when fetch fails', async () => {
-    vi.spyOn(global, 'fetch').mockRejectedValue(new Error('Network error'));
+  it('returns false when both requests fail', async () => {
+    answerPlain = answerJson = async () => {
+      throw new TypeError('fetch failed');
+    };
     expect(await checkRef('https://chromatic.com')).toBe(false);
   });
 
-  it('returns false when the JSON follow-up fetch fails after a 200 response', async () => {
-    vi.spyOn(global, 'fetch')
-      .mockResolvedValueOnce({ ok: true, status: 200 } as Response)
-      .mockRejectedValueOnce(new TypeError('fetch failed'));
+  it('returns false when the JSON request fails after a 200', async () => {
+    answerJson = async () => {
+      throw new TypeError('fetch failed');
+    };
     expect(await checkRef('https://chromatic.com')).toBe(false);
+  });
+
+  it('returns false when the ref is not found and the JSON request fails', async () => {
+    answerPlain = async () => new Response('no', { status: 404 });
+    answerJson = async () => {
+      throw new TypeError('fetch failed');
+    };
+    expect(await checkRef('https://chromatic.com')).toBe(false);
+  });
+
+  it('ignores a JSON answer when the plain request is not a 200', async () => {
+    answerPlain = async () => new Response('no', { status: 401 });
+    expect(await checkRef('https://chromatic.com')).toBe(false);
+  });
+
+  it('sends both requests before either answers', async () => {
+    answerPlain = answerJson = hang;
+
+    const pending = checkRef('https://chromatic.com');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledWith(
+      'https://chromatic.com/iframe.html',
+      expect.objectContaining({ headers: { Accept: 'application/json' } })
+    );
+
+    timeOut();
+    expect(await pending).toBe(false);
+  });
+
+  it('aborts the other request once the answer is known', async () => {
+    let jsonSignal!: AbortSignal;
+    answerPlain = async () => {
+      throw new TypeError('fetch failed');
+    };
+    answerJson = (signal) => {
+      jsonSignal = signal;
+      return hang(signal);
+    };
+
+    expect(await checkRef('https://chromatic.com')).toBe(false);
+    expect(jsonSignal.aborted).toBe(true);
+    expect(timeout.signal.aborted).toBe(false);
   });
 });
 
-describe('getRefs', () => {
+describe('checkRefs', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('normalizes camelCase ref keys to lowercase and drops the original entry', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 401 } as Response);
+  it('types each ref by whether it is publicly reachable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (url) =>
+        new Response('', { status: String(url).startsWith('https://public.test') ? 200 : 401 })
+    );
 
-    const refs = await getRefs({
+    const refs = await checkRefs({
+      open: { id: 'open', title: 'Open', url: 'https://public.test', version: '' },
+      closed: { id: 'closed', title: 'Closed', url: 'https://private.test', version: '' },
+    });
+
+    expect(refs.open.type).toBe('server-checked');
+    expect(refs.closed.type).toBe('unknown');
+  });
+});
+
+describe('getUncheckedRefs', () => {
+  it('normalizes camelCase ref keys to lowercase and drops the original entry', async () => {
+    const refs = await getUncheckedRefs({
       configDir: 'storybook-get-refs-config-dir',
       presets: {
         apply: async () => ({
           qaWorking: { title: 'QA', url: 'http://localhost:6007' },
         }),
       },
-    } as unknown as Parameters<typeof getRefs>[0]);
+    } as unknown as Parameters<typeof getUncheckedRefs>[0]);
 
     expect(Object.keys(refs)).toEqual(['qaworking']);
     expect(refs.qaworking).toMatchObject({

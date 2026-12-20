@@ -92,11 +92,25 @@ jobs:
             map(select(startswith("ci:")) | ltrimstr("ci:") | select(IN("focus", "normal", "docs", "daily", "windows")))
             | join(",")')
           echo "workflow=$WORKFLOW" >> "$GITHUB_OUTPUT"
+      # Reading team memberships needs an org token, which GITHUB_TOKEN can't be.
+      # Without a token the author counts as untrusted, and CircleCI still starts.
+      - name: Create a storybookjs team membership token
+        id: membership-token
+        if: steps.workflow.outputs.workflow != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: storybook
+          permission-members: read
       - id: trusted-author
+        if: steps.workflow.outputs.workflow != ''
         env:
           USER_TYPE: ${{ github.event.pull_request.user.type }}
           USER_LOGIN: ${{ github.event.pull_request.user.login }}
-          GITHUB_API_TOKEN: ${{ secrets.STORYBOOKJS_ORG_MEMBERSHIP_TOKEN }}
+          GITHUB_API_TOKEN: ${{ steps.membership-token.outputs.token }}
         run: |
           # These commits are made by the release actions, which are gated to core team members.
           if [ "$USER_LOGIN" = "github-actions[bot]" ] && [ "$USER_TYPE" = "Bot" ]; then

@@ -49,7 +49,11 @@ export async function injectExportOrderPlugin() {
         s.append(`;export const __namedExportsOrder = ${JSON.stringify(orderedExports)};`);
         return {
           code: s.toString(),
-          map: s.generateMap({ hires: true, source: id }).toString(),
+          // In dev this can be a story's only map; without it Vite serves one showing the transformed code.
+          map:
+            this.environment.mode === 'dev'
+              ? s.generateMap({ hires: true, source: id }).toString()
+              : null,
         };
       },
     },

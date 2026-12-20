@@ -106,21 +106,35 @@ jobs:
       check: ${{ steps.is-next-release-branch.outputs.result }}
 
   request-create-frontpage-branch:
-    if: ${{ always() && github.repository_owner == 'storybookjs' }}
+    if: >-
+      ${{ always() && github.repository_owner == 'storybookjs' &&
+      needs.branch-checks.outputs.is-actionable-branch == 'true' &&
+      needs.branch-checks.outputs.is-latest-branch == 'false' &&
+      needs.next-release-branch-check.outputs.check == 'false' }}
     needs:
       [branch-checks, next-release-branch-check, create-next-release-branch]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - if: ${{ needs.branch-checks.outputs.is-actionable-branch == 'true' && needs.branch-checks.outputs.is-latest-branch == 'false' && needs.next-release-branch-check.outputs.check == 'false' }}
-        env:
+      - name: Create a storybookjs/frontpage token
+        id: frontpage-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: frontpage
+          # A repository dispatch needs write access to the contents
+          permission-contents: write
+
+      - env:
           BRANCH: ${{ needs.create-next-release-branch.outputs.branch || needs.branch-checks.outputs.branch }}
-          FRONTPAGE_TOKEN: ${{ secrets.FRONTPAGE_ACCESS_TOKEN }}
+          FRONTPAGE_TOKEN: ${{ steps.frontpage-token.outputs.token }}
         run: |
           DISPATCH_PAYLOAD=$(jq -n --arg branch "$BRANCH" \
             '{event_type: "request-create-frontpage-branch", client_payload: {branch: $branch}}')
-          curl -X POST https://api.github.com/repos/storybookjs/frontpage/dispatches \
+          curl -sS --fail-with-body -X POST https://api.github.com/repos/storybookjs/frontpage/dispatches \
             -H 'Accept: application/vnd.github.v3+json' \
-            -u "$FRONTPAGE_TOKEN" \
+            -H "Authorization: Bearer $FRONTPAGE_TOKEN" \
             --data "$DISPATCH_PAYLOAD"

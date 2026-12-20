@@ -126,7 +126,39 @@ export const Primary = {
 };
 ```
 
-```jsx filename="Button.stories.js|jsx" renderer="solid" language="js"
+```jsx filename="Button.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { createSignal } from 'solid-js';
+
+import preview from '../.storybook/preview';
+
+import { Button } from './Button';
+
+const meta = preview.meta({
+  component: Button,
+});
+
+const ButtonWithHooks = () => {
+  // Sets the signals for both the label and primary props
+  const [value, setValue] = createSignal('Secondary');
+  const [isPrimary, setIsPrimary] = createSignal(false);
+
+  // Sets a click handler to change the label's value
+  const handleOnChange = () => {
+    if (!isPrimary()) {
+      setIsPrimary(true);
+      setValue('Primary');
+    }
+  };
+  return <Button primary={isPrimary()} onClick={handleOnChange} label={value()} />;
+};
+
+export const Primary = meta.story({
+  render: () => <ButtonWithHooks />,
+});
+```
+
+```jsx filename="Button.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { createSignal } from 'solid-js';
 
 import { Button } from './Button';
@@ -155,7 +187,39 @@ export const Primary = {
 };
 ```
 
-```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts"
+```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { createSignal } from 'solid-js';
+
+import preview from '../.storybook/preview';
+
+import { Button } from './Button';
+
+const meta = preview.meta({
+  component: Button,
+});
+
+const ButtonWithHooks = () => {
+  // Sets the signals for both the label and primary props
+  const [value, setValue] = createSignal('Secondary');
+  const [isPrimary, setIsPrimary] = createSignal(false);
+
+  // Sets a click handler to change the label's value
+  const handleOnChange = () => {
+    if (!isPrimary()) {
+      setIsPrimary(true);
+      setValue('Primary');
+    }
+  };
+  return <Button primary={isPrimary()} onClick={handleOnChange} label={value()} />;
+};
+
+export const Primary = meta.story({
+  render: () => <ButtonWithHooks />,
+});
+```
+
+```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Meta, StoryObj } from 'storybook-solidjs-vite';
 
 import { createSignal } from 'solid-js';

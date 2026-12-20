@@ -4,7 +4,7 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { dirname } from 'pathe';
 import picocolors from 'picocolors';
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 export type UnmetPeerDependency = {
   packageName: string;
@@ -16,13 +16,13 @@ export type UnmetPeerDependency = {
 
 // `X.Y.Z-pre` also passes as `X.Y.Z`; `0.0.0-*` builds and unparsable versions always pass
 const satisfiesPeerRange = (installedVersion: string, peerRange: string) => {
-  const version = semver.parse(installedVersion);
+  const version = verkit.tryParse(installedVersion);
   if (!version || (version.major === 0 && version.minor === 0 && version.patch === 0)) {
     return true;
   }
   return (
-    semver.satisfies(version, peerRange) ||
-    semver.satisfies(`${version.major}.${version.minor}.${version.patch}`, peerRange)
+    verkit.satisfies(version, peerRange) ||
+    verkit.satisfies(`${version.major}.${version.minor}.${version.patch}`, peerRange)
   );
 };
 
@@ -55,7 +55,7 @@ export const findUnmetPeerDependencies = async ({
       if (
         isCorePackage(peerName) ||
         !peerRange ||
-        !semver.validRange(peerRange) ||
+        !verkit.isValidRange(peerRange) ||
         skipPeer(peerName)
       ) {
         return null;

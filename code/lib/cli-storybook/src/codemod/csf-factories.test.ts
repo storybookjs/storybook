@@ -3,8 +3,7 @@ import { dirname, posix, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { syncStorybookAddons } from 'storybook/internal/common';
-import type { JsPackageManager } from 'storybook/internal/common';
+import { type JsPackageManager, syncStorybookAddons } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
 // eslint-disable-next-line depend/ban-dependencies
@@ -231,8 +230,7 @@ async function migrateProject(
   {
     storyFiles = ['stories/Button.stories.tsx'],
     glob,
-    dryRun = false,
-  }: { storyFiles?: string[]; glob?: string; dryRun?: boolean } = {}
+  }: { storyFiles?: string[]; glob?: string } = {}
 ) {
   const configDir = resolve(projectDir, configFolder);
   const paths = {
@@ -264,9 +262,7 @@ async function migrateProject(
     `
   );
 
-  const writePackageJson = vi.fn();
   await csfFactories.run({
-    dryRun,
     configDir,
     mainConfigPath: paths.main,
     previewConfigPath: paths.preview,
@@ -278,7 +274,7 @@ async function migrateProject(
         operationDir: projectDir,
         packageJsonPath: resolve(projectDir, 'package.json'),
       },
-      writePackageJson,
+      writePackageJson: vi.fn(),
     } as unknown as JsPackageManager,
     result: null,
     storybookVersion: '11.0.0',
@@ -286,7 +282,7 @@ async function migrateProject(
     glob,
   });
 
-  return { paths, written, writePackageJson };
+  return { paths, written };
 }
 
 describe('a .rnstorybook config without a framework', () => {
@@ -345,15 +341,13 @@ describe('a main config that names stories outside the package of its config', (
   const migrate = (
     configFolder: string,
     {
-      dryRun = false,
       operationDir = appDir,
       storiesPaths = [appStory, looseStory, uiStory],
       glob,
-    }: { dryRun?: boolean; operationDir?: string; storiesPaths?: string[]; glob?: string } = {}
+    }: { operationDir?: string; storiesPaths?: string[]; glob?: string } = {}
   ) => {
     const configDir = resolve(operationDir, configFolder);
     return csfFactories.run({
-      dryRun,
       glob,
       configDir,
       mainConfigPath: resolve(configDir, 'main.ts'),
@@ -398,18 +392,6 @@ describe('a main config that names stories outside the package of its config', (
 
       expect(written.get(appStory)).toContain("import preview from '#.storybook/preview';");
       expect(afterRun(uiStory)).toBe(csf3Story);
-    });
-
-    it('writes no package.json in a dry run and still names the stories it would leave', async () => {
-      await migrate('.rnstorybook', { dryRun: true });
-
-      expect(writePackageJson).not.toHaveBeenCalled();
-      expect(vi.mocked(logger.step)).toHaveBeenCalledWith(
-        expect.stringContaining('Would add an imports map in')
-      );
-      expect(warnings()).toEqual([
-        expect.stringMatching(/^Would leave 2 story files unchanged[\s\S]*Label\.stories\.tsx/),
-      ]);
     });
 
     it('leaves a story of its package that reuses the args of a story outside it', async () => {
@@ -547,17 +529,6 @@ describe('in a sandbox', () => {
     expect(vi.mocked(globby)).toHaveBeenCalledWith(SANDBOX_STORIES_GLOB, expect.anything());
     expect(written.get(starterStory)).toContain('export const Primary = meta.story(');
   });
-
-  it('writes no imports map in a dry run', async () => {
-    vi.mocked(globby).mockResolvedValue([starterStory]);
-
-    const { writePackageJson } = await migrateProject('.storybook', { dryRun: true });
-
-    expect(writePackageJson).not.toHaveBeenCalled();
-    expect(vi.mocked(logger.step)).toHaveBeenCalledWith(
-      expect.stringContaining('Would add an imports map in')
-    );
-  });
 });
 
 describe('a .storybook config without a framework next to a .rnstorybook folder', () => {
@@ -586,7 +557,6 @@ it('logs Windows preview and package.json paths with forward slashes', async () 
   const step = vi.mocked(logger.step).mockImplementation(() => {});
 
   await csfFactories.run({
-    dryRun: true,
     yes: false,
     glob: '**/*.stories.tsx',
     mainConfig: {} as any,

@@ -1,11 +1,10 @@
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getBundledVersion } from 'storybook/internal/common';
+import { getBundledVersion, getProjectRelativePath } from 'storybook/internal/common';
 import { CLI_COLORS } from 'storybook/internal/node-logger';
 
 import picocolors from 'picocolors';
-import { lt } from 'semver';
+import { isLessThan } from 'verkit';
 
-import { shortenPath } from '../util.ts';
 import type { AutoblockerResult } from './types.ts';
 
 export type OutdatedPackage<PackageName extends string = string> = {
@@ -48,7 +47,7 @@ export async function findOutdatedPackages<M extends Record<string, string>>(
 
   return list.filter(
     (item): item is OutdatedPackage<keyof M & string> =>
-      !!item.installedVersion && lt(item.installedVersion, item.minimumVersion)
+      !!item.installedVersion && isLessThan(item.installedVersion, item.minimumVersion)
   );
 }
 
@@ -111,7 +110,7 @@ export function processAutoblockerResults<
   if (autoblockerMessages.length > 0) {
     const formatConfigDirs = (configDirs: string[]) => {
       const baseMessage = 'Affected projects:';
-      const relativeDirs = configDirs.map((dir) => shortenPath(dir) || '.');
+      const relativeDirs = configDirs.map((dir) => getProjectRelativePath(dir));
       if (relativeDirs.length <= 3) {
         return `${baseMessage} ${relativeDirs.join(', ')}`;
       }

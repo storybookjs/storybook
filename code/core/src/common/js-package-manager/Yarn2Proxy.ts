@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import { prompt } from 'storybook/internal/node-logger';
 import {
   FindPackageVersionsError,
@@ -28,6 +30,10 @@ import {
   readPackageVersions,
   STORYBOOK_PACKAGE_PATTERNS,
 } from './util.ts';
+
+// Yarn forces colours on GitHub Actions regardless of FORCE_COLOR, so disable them explicitly
+// for every command whose output is parsed.
+const PLAIN_OUTPUT_ENV = { FORCE_COLOR: 'false', YARN_ENABLE_COLORS: 'false' };
 
 // more info at https://yarnpkg.com/advanced/error-codes
 const CRITICAL_YARN2_ERROR_CODES = {
@@ -145,6 +151,7 @@ export class Yarn2Proxy extends JsPackageManager {
       args: [command, ...args],
       cwd: cwd ?? this.cwd,
       stdio,
+      ...(stdio === 'pipe' && { env: PLAIN_OUTPUT_ENV }),
     });
   }
 
@@ -159,9 +166,7 @@ export class Yarn2Proxy extends JsPackageManager {
       const childProcess = await executeCommand({
         command: 'yarn',
         args: yarnArgs.concat(pattern),
-        env: {
-          FORCE_COLOR: 'false',
-        },
+        env: PLAIN_OUTPUT_ENV,
         cwd: this.instanceDir,
       });
       const commandResult = typeof childProcess.stdout === 'string' ? childProcess.stdout : '';
@@ -398,7 +403,8 @@ export class Yarn2Proxy extends JsPackageManager {
   }
 
   protected mapDependencies(input: string, pattern: string[]): InstallationMetadata {
-    const lines = input.split('\n');
+    // A colour escape left in a line coerces to a bogus version (`\x1b[39m` reads as 39.0.0).
+    const lines = stripVTControlCharacters(input).split('\n');
     const acc: Record<string, PackageMetadata[]> = {};
     const existingVersions: Record<string, string[]> = {};
     const duplicatedDependencies: Record<string, string[]> = {};

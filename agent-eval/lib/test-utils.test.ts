@@ -10,6 +10,7 @@ import {
   expectDevServerLeftRunning,
   findDevServerKillCommands,
   parseWorkflowToolResults,
+  propertyPattern,
 } from './test-utils.ts';
 
 describe('parseWorkflowToolResults', () => {
@@ -641,5 +642,36 @@ describe('expectDevServerLeftRunning', () => {
     }) as typeof readFileSync);
 
     expect(() => expectDevServerLeftRunning()).toThrow(/only for plugin.*integration=mcp/);
+  });
+});
+
+describe('propertyPattern', () => {
+  test('matches the property whether the agent quoted its key or not', () => {
+    const pattern = propertyPattern('dark', /['"]dark['"]/);
+    expect("themes: { light: '', dark: 'dark' }").toMatch(pattern);
+    expect(`themes: { 'light': '', 'dark': "dark" }`).toMatch(pattern);
+    expect('themes: {\n  dark :\n    "dark",\n}').toMatch(pattern);
+  });
+
+  test('does not match a longer key that ends with the name, nor another value', () => {
+    const pattern = propertyPattern('dark', /['"]dark['"]/);
+    expect("isdark: 'dark'").not.toMatch(pattern);
+    expect("data-dark: 'dark'").not.toMatch(pattern);
+    expect("dark: 'theme-dark'").not.toMatch(pattern);
+  });
+
+  test('matches a key that is not an identifier literally', () => {
+    const pattern = propertyPattern('$schema', /['"]\S+['"]/);
+    expect(`'$schema': 'https://example.test/schema.json'`).toMatch(pattern);
+    expect(`xschema: 'https://example.test/schema.json'`).not.toMatch(pattern);
+  });
+
+  test("keeps the value pattern's capture groups and flags", () => {
+    const pattern = propertyPattern('value', /['"]var\((--[\w-]+)\)['"]/g);
+    const source = "a: { value: 'var(--bg-page)' }, b: { 'value': 'var(--bg-card)' }";
+    expect([...source.matchAll(pattern)].map(([, name]) => name)).toEqual([
+      '--bg-page',
+      '--bg-card',
+    ]);
   });
 });

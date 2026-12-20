@@ -37,7 +37,7 @@ Each step names the skill that does the work. Read that skill when you reach the
      - **Performance a user notices:** a side-by-side recording with the timings or metrics on screen. It can record the UI, the terminal output, or both. This is strongly recommended.
      - **Code behaviour:** consumer code, such as a story in CSF or a call to a public API, and what it gave before and gives now, or how that code must change. Do not copy the PR's diff.
 
-     Use the tools that work on your system, for example the [`record-video`](../record-video/SKILL.md) skill or headless Playwright. Attach the media with the [`github-attachments`](../github-attachments/SKILL.md) skill when you have it. When you cannot capture something, describe the before and after in words, and say so in the hand-over.
+     Use the tools that work on your system, for example a `record-video` skill or headless Playwright. Attach the media with a `github-attachments` skill when you have one. When you cannot capture something, describe the before and after in words, and say so in the hand-over.
    - Assign the PR to the user who invoked this skill.
    - Ask Greptile for a review, as [Pull requests](../../guidelines/pull-requests.md) says.
    - Run [`second-opinion`](../second-opinion/SKILL.md) on the PR.

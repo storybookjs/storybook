@@ -1,5 +1,5 @@
-```ts filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+```ts filename=".storybook/preview.ts|tsx" renderer="common" language="ts" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
 
 import { sb } from 'storybook/test';
@@ -15,8 +15,8 @@ export default definePreview({
 });
 ```
 
-```js filename=".storybook/preview.jsx" renderer="react" language="js" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+```js filename=".storybook/preview.js|jsx" renderer="common" language="js" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
 
 import { sb } from 'storybook/test';
@@ -25,86 +25,6 @@ import { sb } from 'storybook/test';
 sb.mock('../lib/session.js');
 // 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
 sb.mock('uuid');
-
-export default definePreview({
-  addons: [/* ... */],
-  // ...
-});
-```
-
-```ts filename=".storybook/preview.tsx" renderer="vue" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/vue3-vite';
-
-import { sb } from 'storybook/test';
-
-// 👇 Replaces imports of this module with imports to `../lib/__mocks__/session.ts`
-sb.mock(import('../lib/session.ts'));
-// 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
-sb.mock(import('uuid'));
-
-export default definePreview({
-  addons: [/* ... */],
-  // ...
-});
-```
-
-```js filename=".storybook/preview.jsx" renderer="vue" language="js" tabTitle="CSF 4"
-import { definePreview } from '@storybook/vue3-vite';
-
-import { sb } from 'storybook/test';
-
-// 👇 Replaces imports of this module with imports to `../lib/__mocks__/session.ts`
-sb.mock('../lib/session.js');
-// 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
-sb.mock('uuid');
-
-export default definePreview({
-  addons: [/* ... */],
-  // ...
-});
-```
-
-```ts filename=".storybook/preview.tsx" renderer="angular" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/angular';
-
-import { sb } from 'storybook/test';
-
-// 👇 Replaces imports of this module with imports to `../lib/__mocks__/session.ts`
-sb.mock(import('../lib/session.ts'));
-// 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
-sb.mock(import('uuid'));
-
-export default definePreview({
-  addons: [/* ... */],
-  // ...
-});
-```
-
-```js filename=".storybook/preview.jsx" renderer="web-components" language="js" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
-
-import { sb } from 'storybook/test';
-
-// 👇 Replaces imports of this module with imports to `../lib/__mocks__/session.ts`
-sb.mock('../lib/session.js');
-// 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
-sb.mock('uuid');
-
-export default definePreview({
-  addons: [/* ... */],
-  // ...
-});
-```
-
-```ts filename=".storybook/preview.tsx" renderer="web-components" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
-
-import { sb } from 'storybook/test';
-
-// 👇 Replaces imports of this module with imports to `../lib/__mocks__/session.ts`
-sb.mock(import('../lib/session.ts'));
-// 👇 Replaces imports of this module with imports to `../__mocks__/uuid.ts`
-sb.mock(import('uuid'));
 
 export default definePreview({
   addons: [/* ... */],

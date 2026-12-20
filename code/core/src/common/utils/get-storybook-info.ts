@@ -8,6 +8,8 @@ import type {
 } from 'storybook/internal/types';
 import { CoreWebpackCompiler, SupportedRenderer } from 'storybook/internal/types';
 
+import { readConfig } from 'storybook/internal/csf-tools';
+
 import invariant from 'tiny-invariant';
 
 import { RN_FRAMEWORK_PACKAGE } from '../../shared/constants/config-folder.ts';
@@ -91,6 +93,59 @@ export const getConfigInfo = (configDir?: string) => {
   };
 };
 
+/**
+ * Reads the framework name from the main config source, without evaluating the config. Returns
+ * undefined when there is no main config, it cannot be parsed, or it names no framework.
+ */
+export const readFrameworkNameFromSource = async (configDir: string) => {
+  const { mainConfigPath } = getConfigInfo(configDir);
+  if (!mainConfigPath) {
+    return undefined;
+  }
+  try {
+    return (await readConfig(mainConfigPath)).getNameFromPath(['framework']);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Maps a framework package to its framework, renderer and builder. It reads only the built-in
+ * registries, so it works before the project's dependencies are installed.
+ */
+export const getFrameworkPackageInfo = async (
+  frameworkPackage: string
+): Promise<
+  Pick<
+    CoreCommon_StorybookInfo,
+    'framework' | 'renderer' | 'builder' | 'frameworkPackage' | 'rendererPackage' | 'builderPackage'
+  >
+> => {
+  if (frameworkPackage === RN_FRAMEWORK_PACKAGE) {
+    return {
+      frameworkPackage,
+      rendererPackage: RN_FRAMEWORK_PACKAGE,
+      renderer: SupportedRenderer.REACT_NATIVE,
+    };
+  }
+
+  const framework = frameworkPackages[frameworkPackage];
+  const renderer = await extractRenderer(frameworkPackage);
+  const builder = frameworkToBuilder[framework];
+
+  const rendererPackage = renderer ? rendererRegistry[renderer].packageName : undefined;
+  const builderPackage = builder ? builderRegistry[builder].packageName : undefined;
+
+  return {
+    framework,
+    renderer: renderer ?? undefined,
+    builder: builder ?? undefined,
+    frameworkPackage,
+    rendererPackage,
+    builderPackage,
+  };
+};
+
 export const getStorybookInfo = async (
   configDir = '.storybook',
   cwd?: string,
@@ -126,29 +181,5 @@ export const getStorybookInfo = async (
     return base;
   }
 
-  if (frameworkPackage === RN_FRAMEWORK_PACKAGE) {
-    return {
-      ...base,
-      frameworkPackage,
-      rendererPackage: RN_FRAMEWORK_PACKAGE,
-      renderer: SupportedRenderer.REACT_NATIVE,
-    };
-  }
-
-  const framework = frameworkPackages[frameworkPackage];
-  const renderer = await extractRenderer(frameworkPackage);
-  const builder = frameworkToBuilder[framework];
-
-  const rendererPackage = renderer ? rendererRegistry[renderer].packageName : undefined;
-  const builderPackage = builder ? builderRegistry[builder].packageName : undefined;
-
-  return {
-    ...base,
-    framework,
-    renderer: renderer ?? undefined,
-    builder: builder ?? undefined,
-    frameworkPackage,
-    rendererPackage,
-    builderPackage,
-  };
+  return { ...base, ...(await getFrameworkPackageInfo(frameworkPackage)) };
 };

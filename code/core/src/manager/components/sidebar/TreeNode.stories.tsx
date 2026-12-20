@@ -273,6 +273,7 @@ export const SelectLeafOnClick: Story = {
     const leaf = await canvas.findByText('Secondary variant');
     await expect(leaf.closest('a')).toHaveAttribute('href', '?path=/story/button-secondary');
     await userEvent.click(leaf);
+    await expect(leaf.closest('[data-item-id]')).toHaveFocus();
     await expect(args.onSelectStoryId).toHaveBeenCalledTimes(1);
     await expect(args.onSelectStoryId).toHaveBeenCalledWith('button-secondary');
   },

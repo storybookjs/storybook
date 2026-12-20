@@ -177,6 +177,17 @@ const keepBrowserPress = (event: React.MouseEvent) => {
   }
 };
 
+const handleLeafMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  if (isBrowserLinkPress(event)) {
+    event.stopPropagation();
+    return;
+  }
+
+  // Keep ordinary pointer focus on the tree row without suppressing its selection handling.
+  event.preventDefault();
+  event.currentTarget.closest<HTMLElement>('[data-item-id]')?.focus({ preventScroll: true });
+};
+
 const handleLeafClick = (event: React.MouseEvent) => {
   if (isBrowserLinkPress(event)) {
     event.stopPropagation();
@@ -227,8 +238,10 @@ function StoryLink({
     <LeafLink
       href={href}
       tabIndex={-1}
+      // This native link is a pointer target, not another stop in react-aria's row arrow navigation.
+      data-react-aria-prevent-focus
       onPointerDown={keepBrowserPress}
-      onMouseDown={keepBrowserPress}
+      onMouseDown={handleLeafMouseDown}
       onClick={handleLeafClick}
     >
       {children}

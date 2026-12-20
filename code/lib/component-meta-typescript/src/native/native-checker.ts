@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { Node } from 'typescript-native/ast';
+import type { Node, TypeNode } from 'typescript-native/ast';
 import type { InterfaceType, Type as NativeType, TypeReference } from 'typescript-native/sync';
 
 import type { DocgenTypeChecker } from '../docgen-typescript.ts';
@@ -13,14 +13,17 @@ const CACHED_QUERIES = [
   'getBaseTypes',
   'getDeclaredTypeOfSymbol',
   'getExportsOfModule',
+  'getIndexTypeOfType',
   'getMergedSymbol',
   'getPropertyOfType',
   'getResolvedSignature',
+  'getRootSymbols',
   'getShorthandAssignmentValueSymbol',
   'getSignatureFromDeclaration',
   'getSymbolAtLocation',
   'getTypeArguments',
   'getTypeAtLocation',
+  'getTypeFromTypeNode',
   'getTypeOfSymbol',
   'resolveName',
 ] as const satisfies readonly (keyof DocgenTypeChecker)[];
@@ -52,12 +55,19 @@ export function createDocgenChecker(facades: NativeFacades): DocgenTypeChecker {
       facades.type(checker.getDeclaredTypeOfSymbol(unwrapSymbol(symbol))),
     getExportsOfModule: (symbol) =>
       checker.getExportsOfModule(unwrapSymbol(symbol)).map((exported) => facades.symbol(exported)),
+    getIndexTypeOfType: (type, kind) => {
+      const native = unwrapType(type);
+      return native && facades.type(checker.getIndexTypeOfType(native, kind as number));
+    },
     getMergedSymbol: (symbol) => facades.symbol(checker.getMergedSymbol(unwrapSymbol(symbol))),
     getPropertyOfType: (type, name) => {
       const native = unwrapType(type);
       return native && facades.symbol(checker.getPropertyOfType(native, name));
     },
     getResolvedSignature: (node) => facades.signature(checker.getResolvedSignature(asNode(node))),
+    getReturnTypeOfSignature: (signature) => signature.getReturnType(),
+    getRootSymbols: (symbol) =>
+      checker.getRootSymbols(unwrapSymbol(symbol)).map((root) => facades.symbol(root)),
     getShorthandAssignmentValueSymbol: (node) =>
       node ? facades.symbol(checker.getShorthandAssignmentValueSymbol(asNode(node))) : undefined,
     getSignatureFromDeclaration: (node) => {
@@ -70,10 +80,13 @@ export function createDocgenChecker(facades: NativeFacades): DocgenTypeChecker {
         .getTypeArguments(unwrapNativeType(type) as TypeReference)
         .map((argument) => facades.type(argument)),
     getTypeAtLocation: (node) => facades.type(checker.getTypeAtLocation(asNode(node))),
+    getTypeFromTypeNode: (node) =>
+      facades.type(checker.getTypeFromTypeNode(node as unknown as TypeNode)),
     getTypeOfSymbol: (symbol) => facades.type(checker.getTypeOfSymbol(unwrapSymbol(symbol))),
     getTypeOfSymbolAtLocation: (symbol, node) =>
       facades.type(facades.typeOfSymbolAtLocation(unwrapSymbol(symbol), asNode(node))),
     getVoidType: () => facades.type(checker.getVoidType()),
+    isUndefinedSymbol: (symbol) => checker.isUndefinedSymbol(unwrapSymbol(symbol)),
     // The native API takes `meaning` before `location`.
     resolveName: (name, location, meaning, excludeGlobals) =>
       facades.symbol(

@@ -1,5 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
-
 import {
   isExportStory,
   isValidPreviewPath,
@@ -19,6 +17,7 @@ import type {
 import { dedent } from 'ts-dedent';
 
 import { Tag } from '../shared/constants/tags.ts';
+import * as effects from '../common/utils/effects.ts';
 import type { PrintResultType } from './PrintResultType.ts';
 import {
   type CsfMutationDiagnostic,
@@ -66,6 +65,7 @@ type CsfMutationState = {
 };
 
 const mutationStates = new WeakMap<CsfFile, CsfMutationState>();
+const builtInTags = new Set<string>(Object.values(Tag));
 
 export { isCanonicalCsf2BindCall, withoutTypeCalls, isCsfFactoryCall, csfFactoryReceiver };
 
@@ -1136,6 +1136,7 @@ export class CsfFile {
           if (isValidPreviewPath(configParent.source.value)) {
             this._metaIsFactory = true;
             this._metaFactoryCall = node;
+            this._metaStatement = ancestors.find((ancestor) => ancestor.type !== 'Program');
             const metaDeclarator = ancestors.findLast(
               (ancestor): ancestor is E.VariableDeclarator => ancestor.type === 'VariableDeclarator'
             );
@@ -1255,6 +1256,10 @@ export class CsfFile {
         ['play', 'render', 'loaders', 'beforeEach', 'globals', 'tags'].forEach((annotation) => {
           stats[annotation as keyof IndexInputStats] =
             !!storyAnnotations[annotation] || !!this._metaAnnotations[annotation];
+        });
+        stats.userTags = [...(this._meta?.tags ?? []), ...(acc[key].tags ?? [])].some((tag) => {
+          const name = tag.startsWith('!') ? tag.slice(1) : tag;
+          return !!name.trim() && !builtInTags.has(name);
         });
         const storyExport = this.getStoryExport(key);
         stats.storyFn = !!(
@@ -1484,7 +1489,7 @@ export const printCsf = (csf: CsfFile): PrintResultType => {
 };
 
 export const readCsf = async (fileName: string, options: CsfOptions) => {
-  const code = (await readFile(fileName, 'utf-8')).toString();
+  const code = await effects.readFile(fileName);
   return loadCsf(code, { ...options, fileName });
 };
 
@@ -1494,7 +1499,7 @@ export const writeCsf = async (csf: CsfFile, fileName?: string) => {
   if (!fname) {
     throw new Error('Please specify a fileName for writeCsf');
   }
-  await writeFile(fname, printCsf(csf).code);
+  await effects.writeFile(fname, printCsf(csf).code);
 };
 
 export { isFunction };

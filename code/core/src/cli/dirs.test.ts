@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type JsPackageManager, temporaryDirectory } from 'storybook/internal/common';
-import { SupportedRenderer } from 'storybook/internal/types';
+import { SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
 import { resolvePackageDir } from '../shared/utils/module.ts';
-import { getRendererDir } from './dirs.ts';
+import { getRendererDir, getTemplatePackageName } from './dirs.ts';
 
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('../shared/utils/module.ts', { spy: true });
@@ -41,5 +41,12 @@ describe('getRendererDir', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       'https://registry.npmjs.org/@storybook/react-native/-/react-native-11.0.0-next.5.tgz'
     );
+  });
+});
+
+describe('getTemplatePackageName', () => {
+  it('returns the package that holds the example stories', () => {
+    expect(getTemplatePackageName(SupportedFramework.SOLID)).toBe('storybook-solidjs-vite');
+    expect(getTemplatePackageName(SupportedRenderer.REACT)).toBe('@storybook/react');
   });
 });

@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 
-import wrapAnsi from 'wrap-ansi';
+import { wrapAnsi } from 'fast-wrap-ansi';
 
 function getTerminalWidth(): number {
   // Default terminal width, fallback for when we can't determine it

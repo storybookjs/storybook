@@ -343,7 +343,9 @@ export const resolvedReact = async (existing: any) => {
   }
 };
 
-const noStoryDocs: StoryDocsProvider = { extract: async () => undefined };
+const noStoryDocs: StoryDocsProvider = {
+  extract: async (inputs) => inputs.map(() => ({ status: 'fulfilled', value: undefined })),
+};
 
 async function getPrintHoleModule(options: Options): Promise<string | undefined> {
   const features = await options.presets.apply('features');
@@ -461,8 +463,8 @@ export const services = async (_value: void, options: Options): Promise<void> =>
     ]);
 
     // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
-    // the dev-server event loop. The worker composes the descriptor chain; here we forward one
-    // component to it. When the compiled worker script is unavailable (e.g. running from source
+    // the dev-server event loop. The worker composes the descriptor chain; here we forward the
+    // components of a call to it. When the compiled worker script is unavailable (e.g. running from source
     // without a build) the client is undefined and we skip docgen registration rather than
     // extracting on the main thread.
     const docgenWorker =
@@ -471,7 +473,7 @@ export const services = async (_value: void, options: Options): Promise<void> =>
     if (docgenWorker) {
       registerDocgenService({
         getIndex,
-        docgenProvider: (input) => docgenWorker.extract(input.entry, input.detail),
+        docgenProvider: (inputs) => docgenWorker.extract(inputs),
       });
       devServerSubscriptions.push(() =>
         subscribeDocgenToModuleGraphChanges({
@@ -514,7 +516,6 @@ export const services = async (_value: void, options: Options): Promise<void> =>
   // Registration-based selection between the docgen services and the inline manifests, shared
   // with addon-mcp's composed local source so both read this Storybook the same way.
   const localDocsAccess = createLocalDocsAccess({
-    storyIndex,
     getManifests: () => loadManifests(options.presets),
   });
 

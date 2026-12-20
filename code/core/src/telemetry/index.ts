@@ -1,3 +1,4 @@
+import { effects } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { notify } from './notify.ts';
@@ -37,6 +38,8 @@ export { getSessionId, SESSION_TIMEOUT } from './session-id.ts';
 export { addToGlobalContext } from './telemetry.ts';
 
 export { detectAgent, type AgentInfo } from './detect-agent.ts';
+
+export { detectRunEnvironment, type RunEnvironment } from './run-environment.ts';
 
 /** Is this story part of the CLI generated examples, including user-created stories in those files */
 export const isExampleStoryId = (storyId: string) =>
@@ -151,6 +154,11 @@ async function _processAndSend(
   payloadInput: PayloadInput,
   options: Partial<Options> = {}
 ) {
+  // A dry run sends no telemetry, including the events queued before it started.
+  if (effects.isDryRun()) {
+    return;
+  }
+
   let payload: Payload;
 
   try {

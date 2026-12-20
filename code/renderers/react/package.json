@@ -1,6 +1,6 @@
 {
   "name": "@storybook/react",
-  "version": "11.1.0-alpha.0",
+  "version": "11.1.0-alpha.2",
   "description": "Storybook React renderer",
   "keywords": [
     "storybook"
@@ -65,7 +65,6 @@
     "acorn-jsx": "^5.3.1",
     "acorn-walk": "^7.2.0",
     "babel-plugin-react-docgen": "^4.2.1",
-    "comment-parser": "^1.4.1",
     "empathic": "^2.0.0",
     "es-toolkit": "^1.43.0",
     "escodegen": "^2.1.0",
@@ -79,7 +78,7 @@
     "require-from-string": "^2.0.2",
     "ts-dedent": "^2.2.0",
     "type-fest": "^5.6.0",
-    "typescript-native": "npm:typescript@7.1.0-beta"
+    "typescript-native": "npm:typescript@7.1.2"
   },
   "peerDependencies": {
     "@types/react": "^18.0.0 || ^19.0.0",

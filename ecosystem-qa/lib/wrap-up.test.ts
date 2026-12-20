@@ -1,6 +1,28 @@
+import { execFileSync } from 'node:child_process';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+
+import { fs as memfs, vol } from 'memfs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { stopAfterSilence, stopAtTimeLimit, within, wrapUpPrompt } from './wrap-up.ts';
+import {
+  saveStoppedClaudeSession,
+  stopAfterSilence,
+  stopAtTimeLimit,
+  within,
+  wrapUpPrompt,
+} from './wrap-up.ts';
+
+vi.mock('node:child_process', { spy: true });
+vi.mock('node:fs', { spy: true });
 
 describe('within', () => {
   beforeEach(() => {
@@ -46,5 +68,56 @@ describe('wrapUpPrompt', () => {
     expect(wrapUpPrompt(stopAfterSilence(15))).toContain(
       '`skip` with the note `the run was stopped after 15 minutes without output`'
     );
+  });
+});
+
+describe('saveStoppedClaudeSession', () => {
+  const session = {
+    container: 'sandcastle-test',
+    sessionId: 'abc',
+    sandboxCwd: '/home/agent/workspace',
+    sandboxHome: '/home/agent',
+    hostCwd: '/clone',
+    hostFile: '/home/runner/.claude/projects/-clone/abc.jsonl',
+  };
+  const inSandbox = '/home/agent/.claude/projects/-home-agent-workspace/abc.jsonl';
+
+  // Stands in for `docker cp <container>:<path> <copy>`.
+  const dockerCpHands = (handOver: (copy: string) => void) =>
+    vi.mocked(execFileSync).mockImplementation(((_file: string, args: string[]) => {
+      handOver(args[2]!);
+      return '';
+    }) as typeof execFileSync);
+
+  beforeEach(() => {
+    vol.reset();
+    vol.mkdirSync(tmpdir(), { recursive: true });
+    vi.mocked(lstatSync).mockImplementation(memfs.lstatSync as typeof lstatSync);
+    vi.mocked(mkdirSync).mockImplementation(memfs.mkdirSync as typeof mkdirSync);
+    vi.mocked(mkdtempSync).mockImplementation(memfs.mkdtempSync as typeof mkdtempSync);
+    vi.mocked(readFileSync).mockImplementation(memfs.readFileSync as typeof readFileSync);
+    vi.mocked(rmSync).mockImplementation(memfs.rmSync as typeof rmSync);
+    vi.mocked(unlinkSync).mockImplementation(memfs.unlinkSync as typeof unlinkSync);
+    vi.mocked(writeFileSync).mockImplementation(memfs.writeFileSync as typeof writeFileSync);
+  });
+
+  it('writes the session with the paths of the host', () => {
+    dockerCpHands((copy) =>
+      memfs.writeFileSync(copy, '{"cwd":"/home/agent/workspace","type":"user"}\n')
+    );
+
+    saveStoppedClaudeSession(session);
+
+    expect(memfs.readFileSync(session.hostFile, 'utf8')).toBe('{"cwd":"/clone","type":"user"}\n');
+  });
+
+  it('refuses a session that the sandbox handed over as a symlink, and writes nothing', () => {
+    vol.fromJSON({ '/proc-stand-in/environ': 'PROVIDER_KEY=made-up-value' });
+    dockerCpHands((copy) => memfs.symlinkSync('/proc-stand-in/environ', copy));
+
+    expect(() => saveStoppedClaudeSession(session)).toThrow(
+      `The sandbox handed over ${inSandbox} as something other than a regular file`
+    );
+    expect(memfs.existsSync(session.hostFile)).toBe(false);
   });
 });

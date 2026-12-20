@@ -23,7 +23,7 @@ import {
 
 import path from 'path';
 import picocolors from 'picocolors';
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { findFilesUp } from '../../util.ts';
@@ -114,7 +114,7 @@ export const vitestSetupFile: Fix<VitestSetupFileOptions> = {
 
     const vitestVersion = await packageManager.getInstalledVersion('vitest');
     const inheritsRootByDefault: ExtendsDefault =
-      vitestVersion === null ? 'unknown' : semver.major(vitestVersion) >= 5;
+      vitestVersion === null ? 'unknown' : verkit.getMajor(vitestVersion) >= 5;
 
     const candidateSetupFiles = new Set(
       SETUP_FILE_EXTENSIONS.map((extension) =>

@@ -18,7 +18,8 @@ Each framework has three test files:
 - `*-legacy-gaps.test.ts` pins known legacy defects as `test.fails` red markers. They turn into hard requirements once `baseline-path.ts` flips from `'legacy'` to `'osa'`.
 - `*-render.test.ts` smoke-mounts the fixtures.
 
-`vitest.config.native-typescript.ts` runs `angular-component-meta-baselines.test.ts` again with the analyzer on the native API of TypeScript 7.1, held to the same `acm-` snapshots.
+`vitest.config.native-typescript.ts` runs `angular-component-meta-baselines.test.ts` and the Svelte server-docgen tests (`svelte-osa-baselines.test.ts`, `server-metadata.test.ts`) again on the native API of TypeScript 7.1, held to the same `acm-` and `osa-` snapshots.
+TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper, so `src/svelte/__testfixtures__/tsconfig.json` declares it for every Svelte fixture.
 The daily CI tier runs it; the root vitest config leaves it out, so it does not run on every pull request:
 
 ```bash
@@ -62,6 +63,7 @@ src/
 │                                 # argtypes.snapshot, argtypes-filtered.snapshot, snippet-<story>.snapshot
 ├── svelte/
 │   ├── svelte-baselines.test.ts
+│   ├── __testfixtures__/tsconfig.json  # the Svelte content mapper, for TypeScript 7.1
 │   ├── svelte-legacy-gaps.test.ts
 │   ├── svelte-osa-baselines.test.ts
 │   ├── svelte-render.test.ts
@@ -369,7 +371,7 @@ yarn bench:docgen-perf --json /tmp/results.json                 # where the resu
 
 The default run is `react-legacy`, `react-osa`, `react-osa-native`, `vue-docgen-api`, `vue-component-meta`, `svelte-legacy`, `svelte-component-meta`, `compodoc`, `angular-cm` and `angular-cm-native`.
 The two `-native` engines read types through the native API of TypeScript 7.1, so the daily gate guards that path too.
-Two ids sit outside it and only measure when named: `react-legacy-rdt` (the `react-docgen-typescript` parser) and `vue-component-meta-next` (the version-pair alias).
+Three ids sit outside it and only measure when named: `react-legacy-rdt` (the `react-docgen-typescript` parser), `vue-component-meta-next` (the version-pair alias) and `svelte-component-meta-native` (Svelte on TypeScript 7.1, which has no budget yet).
 A ratio only appears when both sides of a control pair measured in the same invocation, so naming one side gives you a table row and no comparison.
 
 Compodoc is skipped with a message when its CLI does not resolve; every other engine reads from the workspace, so a missing one is a failure rather than a skip.

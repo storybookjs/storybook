@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type PanelProps = {
+export interface PanelProps {
   /** Visible label text. */
   label: string;
   /** Numeric count. */

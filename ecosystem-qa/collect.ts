@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 import { collectedTarget } from './lib/target.ts';
-import { listQaIssues, releasePublishedAt } from './lib/github.ts';
+import { listQaIssues, releasePublishedAt, storybookCommit } from './lib/github.ts';
 import { clusterFindings, identityGrouping } from './lib/grouping.ts';
 import { CHECKOUT_GUIDE } from './lib/migration-guide.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
@@ -76,10 +76,13 @@ const runUrl =
 
 const { loaded, groups } = loadFindingGroups(results, target, scope);
 const issues = listQaIssues(repo, QA_LABEL);
-const publishedAt = releasePublishedAt(repo, version);
+// A build holds every fix merged before its commit, whatever release its version names.
+const publishedAt = target.build
+  ? storybookCommit(target.build).commit.committer.date
+  : releasePublishedAt(repo, version);
 console.log(
   publishedAt
-    ? `${version} was published at ${publishedAt}; an issue closed as completed after that counts as known.`
+    ? `${target.build ? `The build of ${target.build} was committed` : `${version} was published`} at ${publishedAt}; an issue closed as completed after that counts as known.`
     : `${repo} has no release v${version}, so a bug fixed after it is filed again.`
 );
 const parsed = values.groups

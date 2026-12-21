@@ -891,6 +891,10 @@ The version of a build must be on the line of the plan, as a given `version` mus
 Every run of the sweep gets `--build` with the full commit, and collect, group, track and the printed dispatches get it too, so a chained batch runs the same build and a dry collect files it.
 A collect of a build takes only the records of that build, and a collect of a release ignores every record of a build.
 An issue of a build names the version as the cycle does, `<version>-build-<first 10 characters of the commit>`, so a finding of a build is never a sighting of the release, and it carries the label of the line of its version.
+An issue closed as completed before the build's commit counts as fixed in that build, so a finding that matches it is filed again: the fix did not hold.
+An issue closed after the commit counts as known, as one closed after a release was published does for that release.
+A build of a pull request that has not merged `next` for a while misses fixes merged to `next` between its base and its commit, and such a fix is filed again too.
+Give a build the same way each time, such as always the short SHA: the concurrency group of the static sweep takes the field as it is written, so two spellings of one build can run at once and write the same cycle branches.
 
 ### Prove a fix on a build
 

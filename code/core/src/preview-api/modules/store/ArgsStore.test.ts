@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { DocgenPayload, StrictArgTypes } from 'storybook/internal/types';
+
+import { clearChannel, setChannel } from '../../../channels/channel-slot.ts';
+import { Channel } from '../../../channels/main.ts';
+import { clearRegistry, registerService } from '../../../shared/open-service/service-registry.ts';
+import { docgenServiceDef } from '../../../shared/open-service/services/docgen/definition.ts';
 import { parseArgsParam } from '../preview-web/parseArgsParam.ts';
 import { ArgsStore } from './ArgsStore.ts';
 
@@ -230,7 +236,46 @@ describe('ArgsStore', () => {
     // Server docgen keeps `argTypes` annotation-only, so a plain `args` entry arrives here without
     // a type and would be dropped rather than applied.
     describe('with docgenServer', () => {
+      const createDocgenPayload = (id: string, argTypes: StrictArgTypes): DocgenPayload => ({
+        id,
+        name: 'Button',
+        path: './Button.tsx',
+        jsDocTags: {},
+        argTypes,
+      });
+
+      const registerMockDocgenService = (initialComponents: Record<string, DocgenPayload> = {}) => {
+        setChannel(new Channel({}));
+        const components: Record<string, DocgenPayload | undefined> = { ...initialComponents };
+        const service = registerService(docgenServiceDef, {
+          commands: {
+            extractDocgen: {
+              handler: async ({ id }, ctx) => {
+                const payload = components[id];
+                ctx.self.setState((draft) => {
+                  if (payload) {
+                    draft.components[id] = payload;
+                  } else {
+                    delete draft.components[id];
+                  }
+                });
+                return payload;
+              },
+            },
+          },
+        });
+
+        const seed = async (id: string, payload: DocgenPayload | undefined) => {
+          components[id] = payload;
+          await service.commands.extractDocgen({ id });
+        };
+
+        return { service, seed };
+      };
+
       afterEach(() => {
+        clearRegistry();
+        clearChannel();
         vi.unstubAllGlobals();
       });
 
@@ -244,28 +289,31 @@ describe('ArgsStore', () => {
         expect(store.get('id')).toEqual({ a: 'Hello world', b: 42 });
       });
 
-      it('applies persisted args for component props known only to server docgen', () => {
+      it('applies persisted args for component props known only to server docgen', async () => {
         vi.stubGlobal('FEATURES', { docgenServer: true });
+        const docgenArgTypes: StrictArgTypes = {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+          disabled: { name: 'disabled', type: { name: 'boolean' } },
+          count: { name: 'count', type: { name: 'number' } },
+        };
+        const { seed } = registerMockDocgenService();
+        await seed('example-button', createDocgenPayload('example-button', docgenArgTypes));
+
         const store = new ArgsStore();
         const story = {
           id: 'example-button--primary',
+          componentId: 'example-button',
           initialArgs: { primary: true, label: 'Button' },
           argTypes: { backgroundColor: { control: 'color' } },
         } as any;
-        const docgenArgTypes = {
-          size: {
-            type: { name: 'enum', value: ['small', 'medium', 'large'] },
-            options: ['small', 'medium', 'large'],
-          },
-          disabled: { type: { name: 'boolean' } },
-          count: { type: { name: 'number' } },
-        };
         store.setInitial(story);
 
         store.updateFromPersisted(
           story,
-          parseArgsParam('size:large;label:Changed;disabled:true;count:3'),
-          docgenArgTypes
+          parseArgsParam('size:large;label:Changed;disabled:true;count:3')
         );
 
         expect(store.get(story.id)).toEqual({
@@ -279,55 +327,112 @@ describe('ArgsStore', () => {
         expect(story.argTypes).toEqual({ backgroundColor: { control: 'color' } });
       });
 
-      it('validates server-docgen options and lets story argTypes override them', () => {
+      it('drops invalid enum values against real provider docgen output without explicit options', async () => {
         vi.stubGlobal('FEATURES', { docgenServer: true });
+        const docgenArgTypes: StrictArgTypes = {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+        };
+        const { seed } = registerMockDocgenService();
+        await seed('example-button', createDocgenPayload('example-button', docgenArgTypes));
+
         const store = new ArgsStore();
         const story = {
           id: 'example-button--primary',
+          componentId: 'example-button',
+          initialArgs: { label: 'Button' },
+          argTypes: {},
+        } as any;
+        store.setInitial(story);
+
+        store.updateFromPersisted(story, parseArgsParam('size:huge;label:Changed'));
+        expect(store.get(story.id)).toEqual({ label: 'Changed' });
+
+        store.updateFromPersisted(story, parseArgsParam('size:large'));
+        expect(store.get(story.id)).toEqual({ label: 'Changed', size: 'large' });
+      });
+
+      it('keeps hidden args excluded from controls during persisted arg validation', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const docgenArgTypes: StrictArgTypes = {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+        };
+        const { seed } = registerMockDocgenService();
+        await seed('example-button', createDocgenPayload('example-button', docgenArgTypes));
+
+        const store = new ArgsStore();
+        const story = {
+          id: 'example-button--primary',
+          componentId: 'example-button',
+          initialArgs: { label: 'Button' },
+          argTypes: {},
+          parameters: { controls: { exclude: ['size'] } },
+        } as any;
+        store.setInitial(story);
+
+        store.updateFromPersisted(story, parseArgsParam('size:large'));
+        expect(store.get(story.id)).toEqual({ label: 'Button', size: 'large' });
+      });
+
+      it('validates server-docgen options and lets story argTypes override them', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const docgenArgTypes: StrictArgTypes = {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+        };
+        const { seed } = registerMockDocgenService();
+        await seed('example-button', createDocgenPayload('example-button', docgenArgTypes));
+
+        const store = new ArgsStore();
+        const story = {
+          id: 'example-button--primary',
+          componentId: 'example-button',
           initialArgs: { label: 'Button' },
           argTypes: {
             size: { options: ['small', 'large'] },
           },
         } as any;
-        const docgenArgTypes = {
-          size: {
-            type: { name: 'enum', value: ['small', 'medium', 'large'] },
-            options: ['small', 'medium', 'large'],
-          },
-        };
         store.setInitial(story);
 
         // 'medium' is allowed by docgen, but excluded by the story's explicit argTypes override
-        store.updateFromPersisted(
-          story,
-          parseArgsParam('size:medium;label:Changed'),
-          docgenArgTypes
-        );
+        store.updateFromPersisted(story, parseArgsParam('size:medium;label:Changed'));
         expect(store.get(story.id)).toEqual({ label: 'Changed' });
 
-        store.updateFromPersisted(story, parseArgsParam('size:large'), docgenArgTypes);
+        store.updateFromPersisted(story, parseArgsParam('size:large'));
         expect(store.get(story.id)).toEqual({ label: 'Changed', size: 'large' });
       });
 
-      it('retains docgen-typed persisted args when initialArgs change on reload', () => {
+      it('retains docgen-typed persisted args when initialArgs change on reload', async () => {
         vi.stubGlobal('FEATURES', { docgenServer: true });
+        const docgenArgTypes: StrictArgTypes = {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+        };
+        const { seed } = registerMockDocgenService();
+        await seed('example-button', createDocgenPayload('example-button', docgenArgTypes));
+
         const store = new ArgsStore();
         const initialStory = {
           id: 'example-button--primary',
+          componentId: 'example-button',
           initialArgs: { label: 'Button' },
           argTypes: {},
         } as any;
-        const docgenArgTypes = {
-          size: {
-            type: { name: 'enum', value: ['small', 'medium', 'large'] },
-            options: ['small', 'medium', 'large'],
-          },
-        };
         store.setInitial(initialStory);
-        store.updateFromPersisted(initialStory, parseArgsParam('size:large'), docgenArgTypes);
+        store.updateFromPersisted(initialStory, parseArgsParam('size:large'));
 
         const reloadedStory = {
           id: 'example-button--primary',
+          componentId: 'example-button',
           initialArgs: { label: 'Updated Button' },
           argTypes: {},
         } as any;
@@ -336,6 +441,62 @@ describe('ArgsStore', () => {
         expect(store.get(reloadedStory.id)).toEqual({
           label: 'Updated Button',
           size: 'large',
+        });
+      });
+
+      it('drops persisted args when server docgen removes the prop or narrows its options on reload', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const { seed } = registerMockDocgenService();
+        await seed(
+          'example-button',
+          createDocgenPayload('example-button', {
+            size: {
+              name: 'size',
+              type: { name: 'enum', value: ['small', 'medium', 'large'] },
+            },
+            variant: {
+              name: 'variant',
+              type: { name: 'enum', value: ['solid', 'outline'] },
+            },
+          })
+        );
+
+        const store = new ArgsStore();
+        const initialStory = {
+          id: 'example-button--primary',
+          componentId: 'example-button',
+          initialArgs: { label: 'Button' },
+          argTypes: {},
+        } as any;
+        store.setInitial(initialStory);
+        store.updateFromPersisted(initialStory, parseArgsParam('size:large;variant:outline'));
+        expect(store.get(initialStory.id)).toEqual({
+          label: 'Button',
+          size: 'large',
+          variant: 'outline',
+        });
+
+        // Component edit removes `variant` and narrows `size` options to exclude `large`
+        await seed(
+          'example-button',
+          createDocgenPayload('example-button', {
+            size: {
+              name: 'size',
+              type: { name: 'enum', value: ['small', 'medium'] },
+            },
+          })
+        );
+
+        const reloadedStory = {
+          id: 'example-button--primary',
+          componentId: 'example-button',
+          initialArgs: { label: 'Updated Button' },
+          argTypes: {},
+        } as any;
+        store.setInitial(reloadedStory);
+
+        expect(store.get(reloadedStory.id)).toEqual({
+          label: 'Updated Button',
         });
       });
     });

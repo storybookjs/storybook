@@ -1,30 +1,43 @@
 import type { ArgTypes, PreparedStory } from 'storybook/internal/types';
 import type { Args, StoryId } from 'storybook/internal/types';
 
+import { getService } from '../../../shared/open-service/preview.ts';
 import { DEEPLY_EQUAL, combineArgs, deepDiff, mapArgsToTypes, validateOptions } from './args.ts';
-import { inferArgTypes } from './inferArgTypes.ts';
-import { combineParameters } from './parameters.ts';
+import { mergeDocgenArgTypes } from './mergeDocgenArgTypes.ts';
 
 function deleteUndefined(obj: Record<string, any>) {
   Object.keys(obj).forEach((key) => obj[key] === undefined && delete obj[key]);
   return obj;
 }
 
+const getDocgenArgTypes = (story: PreparedStory<any>): ArgTypes | undefined => {
+  if (!story.componentId) {
+    return undefined;
+  }
+
+  try {
+    return getService('core/docgen', { internal: true }).queries.docgen.get({
+      id: story.componentId,
+    })?.argTypes;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Both validation passes below drop args they have no `argType` for, so every arg needs one.
  *
  * `prepareStory` skips the inference pass under server docgen to keep `argTypes` annotation-only
  * for `mergeServiceArgTypes`, which leaves plain `args` and component-only props without a type.
- * Layering any server-docgen `argTypes` underneath `story.argTypes` and inferring here restores
- * the types those passes need without putting them back on the story.
+ * Reading the live `core/docgen` service state and normalizing via `mergeDocgenArgTypes` restores
+ * the types and enum `options` those passes need without putting them back on the story.
  */
-const argTypesForValidation = (story: PreparedStory<any>, docgenArgTypes?: ArgTypes): ArgTypes =>
+export const argTypesForValidation = (story: PreparedStory<any>): ArgTypes =>
   globalThis.FEATURES?.docgenServer
-    ? inferArgTypes({
-        id: story.id,
-        argTypes: docgenArgTypes
-          ? combineParameters(docgenArgTypes, story.argTypes)
-          : story.argTypes,
+    ? mergeDocgenArgTypes({
+        docgenArgTypes: getDocgenArgTypes(story),
+        customArgTypes: story.argTypes,
+        storyId: story.id,
         initialArgs: story.initialArgs,
       })
     : story.argTypes;
@@ -33,8 +46,6 @@ export class ArgsStore {
   initialArgsByStoryId: Record<StoryId, Args> = {};
 
   argsByStoryId: Record<StoryId, Args> = {};
-
-  private docgenArgTypesByStoryId: Record<StoryId, ArgTypes> = {};
 
   get(storyId: StoryId): Args {
     if (!(storyId in this.argsByStoryId)) {
@@ -60,13 +71,9 @@ export class ArgsStore {
     }
   }
 
-  updateFromDelta(story: PreparedStory<any>, delta: Args, docgenArgTypes?: ArgTypes) {
-    const resolvedDocgenArgTypes = docgenArgTypes ?? this.docgenArgTypesByStoryId[story.id];
+  updateFromDelta(story: PreparedStory<any>, delta: Args) {
     // Use the argType to ensure we setting a type with defined options to something outside of that
-    const validatedDelta = validateOptions(
-      delta,
-      argTypesForValidation(story, resolvedDocgenArgTypes)
-    );
+    const validatedDelta = validateOptions(delta, argTypesForValidation(story));
 
     // NOTE: we use `combineArgs` here rather than `combineParameters` because changes to arg
     // array values are persisted in the URL as sparse arrays, and we have to take that into
@@ -74,19 +81,12 @@ export class ArgsStore {
     this.argsByStoryId[story.id] = combineArgs(this.argsByStoryId[story.id], validatedDelta);
   }
 
-  updateFromPersisted(story: PreparedStory<any>, persisted: Args, docgenArgTypes?: ArgTypes) {
-    if (docgenArgTypes) {
-      this.docgenArgTypesByStoryId[story.id] = docgenArgTypes;
-    }
-    const resolvedDocgenArgTypes = docgenArgTypes ?? this.docgenArgTypesByStoryId[story.id];
+  updateFromPersisted(story: PreparedStory<any>, persisted: Args) {
     // Use the argType to ensure we aren't persisting the wrong type of value to the type.
     // For instance you could try and set a string-valued arg to a number by changing the URL
-    const mappedPersisted = mapArgsToTypes(
-      persisted,
-      argTypesForValidation(story, resolvedDocgenArgTypes)
-    );
+    const mappedPersisted = mapArgsToTypes(persisted, argTypesForValidation(story));
 
-    return this.updateFromDelta(story, mappedPersisted, resolvedDocgenArgTypes);
+    return this.updateFromDelta(story, mappedPersisted);
   }
 
   update(storyId: StoryId, argsUpdate: Partial<Args>) {

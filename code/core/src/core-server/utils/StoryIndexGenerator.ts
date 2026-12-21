@@ -274,14 +274,32 @@ export class StoryIndexGenerator {
     // Read once per pass, and only by a pass that extracts a stories file
     let tsconfigPaths: TsconfigPathsResult | undefined;
     const getTsconfigPaths = () => (tsconfigPaths ??= this.readTsconfigPaths());
-    return Promise.all(
-      [...this.specifierToSlots].flatMap(([specifier, slots]) =>
-        [...slots].map(async ([absolutePath, slot]) => {
-          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, getTsconfigPaths);
-          return { specifier, absolutePath, extracted: await slot.extracted };
-        })
-      )
-    );
+    const files: ExtractedFile[] = [];
+    const { revision, specifierToSlots } = this;
+
+    function* pendingFiles() {
+      let index = 0;
+      for (const [specifier, slots] of specifierToSlots) {
+        for (const [absolutePath, slot] of slots) {
+          yield { index: index++, specifier, absolutePath, slot };
+        }
+      }
+    }
+
+    const pending = pendingFiles();
+    const run = async () => {
+      for (const { index, specifier, absolutePath, slot } of pending) {
+        // An invalidated pass must not fill new slots with stale project tags.
+        if (this.revision !== revision) {
+          return;
+        }
+        slot.extracted ??= this.extract(specifier, absolutePath, projectTags, getTsconfigPaths);
+        files[index] = { specifier, absolutePath, extracted: await slot.extracted };
+      }
+    };
+
+    await Promise.all(Array.from({ length: 16 }, run));
+    return files;
   }
 
   private async extract(

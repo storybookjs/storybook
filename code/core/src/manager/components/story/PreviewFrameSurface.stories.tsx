@@ -14,12 +14,7 @@ import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
-import {
-  deliverToPreviewFrame,
-  getPreviewFrame,
-  hasPreviewFrameSender,
-} from '../../../channels/postmessage/frames.ts';
-import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
+import { deliverToPreviewFrame, getPreviewFrame } from '../../../channels/postmessage/frames.ts';
 import { clearSpareCanvasFrames, listSpareCanvasFrames } from '../preview/utils/canvasSeat.ts';
 import {
   type FramePlacement,
@@ -27,7 +22,7 @@ import {
   useFrameSurface,
 } from './PreviewFrameSurface.tsx';
 import { Story } from './Story.tsx';
-import { getMockPreviewUrl, readMockPreview } from './mockPreview.ts';
+import { ensureTransport, getMockPreviewUrl, readMockPreview, mockManager } from './mockPreview.ts';
 
 const STORY_A = 'button-component--base';
 const STORY_B = 'button-component--variants';
@@ -76,17 +71,11 @@ const refs = new Proxy(
   }
 );
 
-const managerContext: any = {
-  state: {},
-  api: { getStoryHrefs, getUserGlobals: () => TOOLBAR_GLOBALS, getRefs: () => refs },
-};
-
-// Story tests have no channel transport of their own; a running Storybook has the preview's.
-const ensureTransport = () => {
-  if (!hasPreviewFrameSender()) {
-    new PostMessageTransport({ page: 'manager' }).setHandler(() => {});
-  }
-};
+const managerContext = mockManager({
+  getStoryHrefs,
+  getUserGlobals: () => TOOLBAR_GLOBALS,
+  getRefs: () => refs,
+});
 
 const PoolStats: FC = () => {
   const surface = useFrameSurface();
@@ -1122,20 +1111,17 @@ const knownStories = { current: true };
 const selectStory = fn().mockName('api::selectStory');
 
 // A manager that shows a page without a canvas, and that knows the story or not.
-const pageContext: any = {
-  state: {},
-  api: {
-    ...managerContext.api,
-    getUserGlobals: () => ({}),
-    getData: (id: string) =>
-      knownStories.current ? { type: 'story', id, initialArgs: { children: 'Button' } } : undefined,
-    getCurrentStoryData: () => undefined,
-    getUrlState: () => ({ viewMode: 'settings' }),
-    getChannel: () => undefined,
-    setQueryParams: fn().mockName('api::setQueryParams'),
-    selectStory,
-  },
-};
+const pageContext = mockManager({
+  ...managerContext.api,
+  getUserGlobals: () => ({}),
+  getData: (id: string) =>
+    knownStories.current ? { type: 'story', id, initialArgs: { children: 'Button' } } : undefined,
+  getCurrentStoryData: () => undefined,
+  getUrlState: () => ({ viewMode: 'settings' }),
+  getChannel: () => undefined,
+  setQueryParams: fn().mockName('api::setQueryParams'),
+  selectStory,
+});
 
 /** A story gives its frame to the canvas only when the canvas is going to show the story. */
 export const GivesItsFrameForAKnownStoryOnly = meta.story({

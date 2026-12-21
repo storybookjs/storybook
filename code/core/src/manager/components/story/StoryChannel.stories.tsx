@@ -1,6 +1,5 @@
 import React, { type FC, useState } from 'react';
 
-import { getChannel } from 'storybook/internal/channels';
 import {
   GLOBALS_UPDATED,
   MANAGER_INERT_ATTRIBUTE_CHANGED,
@@ -13,14 +12,16 @@ import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
-import {
-  broadcastToPreviewFrames,
-  getPreviewFrame,
-  hasPreviewFrameSender,
-} from '../../../channels/postmessage/frames.ts';
-import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
+import { broadcastToPreviewFrames, getPreviewFrame } from '../../../channels/postmessage/frames.ts';
 import { Story } from './Story.tsx';
-import { getMockPreviewUrl, readMockPreview } from './mockPreview.ts';
+import {
+  getInstanceFrame,
+  getMockPreviewUrl,
+  onGlobalChannel,
+  readMockPreview,
+  watchGlobalChannel,
+  mockManager,
+} from './mockPreview.ts';
 import type { StoryInstanceState } from './storyInstance.ts';
 
 const STORY_ID = 'button-component--base';
@@ -50,32 +51,13 @@ const getStoryHrefs = fn((id: string, { queryParams, embed, refId }: HrefOptions
 const handleKeydownEvent = fn().mockName('api::handleKeydownEvent');
 const emit = fn().mockName('api::emit');
 
-const managerContext: any = {
-  state: {},
-  api: {
-    getStoryHrefs,
-    handleKeydownEvent,
-    emit,
-    getUserGlobals: () => ({}),
-    getRefs: () => ({ docs: { id: 'docs' }, [OLD_REF_ID]: { id: OLD_REF_ID } }),
-  },
-};
-
-// What reached the channel every addon listens to, instead of the channel of one instance.
-const onGlobalChannel = fn().mockName('global channel');
-
-// Story tests have no channel transport of their own; a running Storybook has the preview's.
-const watchGlobalChannel = () => {
-  if (!hasPreviewFrameSender()) {
-    new PostMessageTransport({ page: 'manager' }).setHandler((event) =>
-      onGlobalChannel(event.type)
-    );
-  }
-  const channel = getChannel();
-  const listeners = WATCHED_EVENTS.map((type) => [type, () => onGlobalChannel(type)] as const);
-  listeners.forEach(([type, listener]) => channel?.on(type, listener));
-  return () => listeners.forEach(([type, listener]) => channel?.off(type, listener));
-};
+const managerContext = mockManager({
+  getStoryHrefs,
+  handleKeydownEvent,
+  emit,
+  getUserGlobals: () => ({}),
+  getRefs: () => ({ docs: { id: 'docs' }, [OLD_REF_ID]: { id: OLD_REF_ID } }),
+});
 
 const GlobalsBench: FC = () => {
   const [globals, setGlobals] = useState<Globals>({ theme: 'dark' });
@@ -134,22 +116,16 @@ const meta = preview.meta({
       </ManagerContext.Provider>
     ),
   ],
-  beforeEach: () => {
-    onGlobalChannel.mockClear();
-    return watchGlobalChannel();
-  },
+  beforeEach: () => watchGlobalChannel(WATCHED_EVENTS),
   parameters: {
     chromatic: { disableSnapshot: true },
   },
 });
 
-const getFrame = (canvasElement: HTMLElement, testId: string) =>
-  within(canvasElement).getByTestId(testId).querySelector('iframe') as HTMLIFrameElement;
-
 /** The frame of a holder, once its stand-in preview rendered the story. */
-const getRenderedFrame = (canvasElement: HTMLElement, testId: string) =>
+const getRenderedFrame = (canvasElement: HTMLElement, name: string) =>
   waitFor(() => {
-    const frame = getFrame(canvasElement, testId);
+    const frame = getInstanceFrame(canvasElement, name);
     expect(readMockPreview(frame).story).toBe(STORY_ID);
     return frame;
   });
@@ -162,9 +138,9 @@ export const GlobalsOfOneInstance = meta.story({
   render: () => <GlobalsBench />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    const own = await getRenderedFrame(canvasElement, 'instance-own');
-    const other = await getRenderedFrame(canvasElement, 'instance-other');
-    const frozen = await getRenderedFrame(canvasElement, 'instance-static');
+    const own = await getRenderedFrame(canvasElement, 'own');
+    const other = await getRenderedFrame(canvasElement, 'other');
+    const frozen = await getRenderedFrame(canvasElement, 'static');
     const ownWindow = own.contentWindow;
     const ownSrc = own.getAttribute('src');
     const managerUrl = window.location.href;
@@ -187,7 +163,7 @@ export const GlobalsOfOneInstance = meta.story({
       await waitFor(() =>
         expect(readMockPreview(own).globals).toEqual({ theme: 'dark', locale: 'fr' })
       );
-      await expect(getFrame(canvasElement, 'instance-own')).toBe(own);
+      await expect(getInstanceFrame(canvasElement, 'own')).toBe(own);
       await expect(own.contentWindow).toBe(ownWindow);
       await expect(own.getAttribute('src')).toBe(ownSrc);
       await expect(readMockPreview(own).mounts).toBe(1);
@@ -205,7 +181,7 @@ export const GlobalsOfOneInstance = meta.story({
 
     await step('a static instance loads its new globals in a new frame', async () => {
       const after = await waitFor(() => {
-        const frame = getFrame(canvasElement, 'instance-static');
+        const frame = getInstanceFrame(canvasElement, 'static');
         expect(frame.getAttribute('src')).toContain('&globals=locale:fr&embed=true');
         return frame;
       });
@@ -242,9 +218,9 @@ export const ShortcutFromInsideAFrame = meta.story({
     </>
   ),
   play: async ({ canvasElement, step }) => {
-    const live = await getRenderedFrame(canvasElement, 'instance-live');
-    const ref = await getRenderedFrame(canvasElement, 'instance-ref');
-    const frozen = await getRenderedFrame(canvasElement, 'instance-static');
+    const live = await getRenderedFrame(canvasElement, 'live');
+    const ref = await getRenderedFrame(canvasElement, 'ref');
+    const frozen = await getRenderedFrame(canvasElement, 'static');
     const key = { key: 'f', code: 'KeyF', keyCode: 70, shiftKey: true };
     handleKeydownEvent.mockClear();
 
@@ -304,8 +280,8 @@ export const InertManager = meta.story({
     </>
   ),
   play: async ({ canvasElement, step }) => {
-    const live = await getRenderedFrame(canvasElement, 'instance-live');
-    const frozen = await getRenderedFrame(canvasElement, 'instance-static');
+    const live = await getRenderedFrame(canvasElement, 'live');
+    const frozen = await getRenderedFrame(canvasElement, 'static');
 
     await step('a frame that boots while the manager is inert is told so', async () => {
       await waitFor(() => expect(readMockPreview(live).inert).toBe(true));
@@ -331,7 +307,7 @@ export const GlobalsThePreviewDoesNotConfirm = meta.story({
     </>
   ),
   play: async ({ canvasElement, step }) => {
-    const old = await getRenderedFrame(canvasElement, 'instance-old');
+    const old = await getRenderedFrame(canvasElement, 'old');
 
     await step('a composed Storybook boots with the globals of its instance', async () => {
       await expect(old.getAttribute('src')).toBe(
@@ -380,7 +356,7 @@ export const UnknownComposedStorybook = meta.story({
       expect(gone).toHaveTextContent('error There is no composed Storybook with the id "gone"')
     );
     await expect(gone.querySelector('iframe')).toBeNull();
-    await getRenderedFrame(canvasElement, 'instance-live');
+    await getRenderedFrame(canvasElement, 'live');
     await expect(getStoryHrefs).not.toHaveBeenCalledWith(
       STORY_ID,
       expect.objectContaining({ refId: 'gone' })

@@ -13,7 +13,6 @@ import {
 import type { StepFunction } from 'storybook/internal/csf';
 
 import {
-  type Combo,
   ManagerContext,
   addons,
   internal_fullStatusStore,
@@ -37,8 +36,6 @@ import {
 } from '../../../../../addons/vitest/src/constants.ts';
 import { Title as ActionsTitle } from '../../../actions/components/Title.tsx';
 import ActionLogger from '../../../actions/containers/ActionLogger/index.tsx';
-import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
-import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
 import { Panel as InteractionsPanel } from '../../../component-testing/components/Panel.tsx';
 import { PanelTitle as InteractionsTitle } from '../../../component-testing/components/PanelTitle.tsx';
 import { ControlsPanel } from '../../../controls/components/ControlsPanel.tsx';
@@ -49,7 +46,15 @@ import { FrameToolbar } from './FrameToolbar.tsx';
 import { PreviewFrameSurface, useFrameSurface } from './PreviewFrameSurface.tsx';
 import { PreviewInstanceScope } from './PreviewInstanceScope.tsx';
 import { Story } from './Story.tsx';
-import { getMockPreviewUrl, readMockPreview } from './mockPreview.ts';
+import {
+  getInstanceFrame,
+  getMockPreviewUrl,
+  onGlobalChannel,
+  readMockPreview,
+  realPreviewHref,
+  watchGlobalChannel,
+  mockManager,
+} from './mockPreview.ts';
 
 const STORY_ID = 'button-component--base';
 const PLAY_STORY_ID = 'core-component-test-basics--type-and-clear';
@@ -104,26 +109,7 @@ const hostApi = {
   updateGlobals: fn().mockName('api::updateGlobals'),
 };
 
-const managerContext = {
-  state: { storyId: STORY_ID, path: '/settings/about' },
-  api: hostApi,
-} as unknown as Combo;
-
-// What reached the channel every addon listens to, instead of the channel of one instance.
-const onGlobalChannel = fn().mockName('global channel');
-
-// Story tests have no channel transport of their own; a running Storybook has the preview's.
-const watchGlobalChannel = () => {
-  if (!hasPreviewFrameSender()) {
-    new PostMessageTransport({ page: 'manager' }).setHandler((event) =>
-      onGlobalChannel(event.type)
-    );
-  }
-  const channel = getChannel();
-  const listeners = WATCHED_EVENTS.map((type) => [type, () => onGlobalChannel(type)] as const);
-  listeners.forEach(([type, listener]) => channel?.on(type, listener));
-  return () => listeners.forEach(([type, listener]) => channel?.off(type, listener));
-};
+const managerContext = mockManager(hostApi, { storyId: STORY_ID, path: '/settings/about' });
 
 interface ProbeProps {
   name: string;
@@ -213,10 +199,9 @@ const meta = preview.meta({
     ),
   ],
   beforeEach: () => {
-    onGlobalChannel.mockClear();
     Object.values(hostApi).forEach((member) => 'mockClear' in member && member.mockClear());
     [saveStory, createStory].forEach((mock) => mock.mockClear());
-    return watchGlobalChannel();
+    return watchGlobalChannel(WATCHED_EVENTS);
   },
   parameters: {
     chromatic: { disableSnapshot: true },
@@ -227,11 +212,6 @@ const readProbe = (canvasElement: HTMLElement, name: string) =>
   JSON.parse(
     within(within(canvasElement).getByTestId(`probe-${name}`)).getByRole('status').textContent ?? ''
   );
-
-const getFrame = (canvasElement: HTMLElement, name: string) =>
-  within(canvasElement)
-    .getByTestId(`instance-${name}`)
-    .querySelector('iframe') as HTMLIFrameElement;
 
 const getRoot = (frame: HTMLIFrameElement) =>
   frame.contentDocument?.getElementById('storybook-root') as HTMLElement;
@@ -262,12 +242,12 @@ const playProbes =
       };
       await expect(read('A')).toMatchObject(own);
       await expect(read('B')).toMatchObject(own);
-      await expect(getRoot(getFrame(canvasElement, 'A'))).toHaveTextContent('Instance A');
-      await expect(getRoot(getFrame(canvasElement, 'B'))).toHaveTextContent('Instance B');
+      await expect(getRoot(getInstanceFrame(canvasElement, 'A'))).toHaveTextContent('Instance A');
+      await expect(getRoot(getInstanceFrame(canvasElement, 'B'))).toHaveTextContent('Instance B');
     });
 
-    const a = getFrame(canvasElement, 'A');
-    const b = getFrame(canvasElement, 'B');
+    const a = getInstanceFrame(canvasElement, 'A');
+    const b = getInstanceFrame(canvasElement, 'B');
     const aWindow = a.contentWindow;
     const beforeB = read('B');
 
@@ -426,8 +406,8 @@ const playControls = async ({
     canvas
       .getByTestId(`controls-${name}`)
       .querySelector('textarea[name="children"]') as HTMLTextAreaElement;
-  const a = getFrame(canvasElement, 'A');
-  const b = getFrame(canvasElement, 'B');
+  const a = getInstanceFrame(canvasElement, 'A');
+  const b = getInstanceFrame(canvasElement, 'B');
 
   await step('the panel of a frame shows the args of that frame', async () => {
     await waitFor(() => expect(getControl('A')).toHaveValue('Instance A'), { timeout: 10_000 });
@@ -495,13 +475,8 @@ const playControls = async ({
 };
 
 // The canvas of the page shows the same story as the frames, and has not played it.
-const playPageContext = {
-  state: { storyId: PLAY_STORY_ID, path: `/story/${PLAY_STORY_ID}` },
-  api: {
-    ...hostApi,
-    getUrlState: () => ({ storyId: PLAY_STORY_ID, path: `/story/${PLAY_STORY_ID}` }),
-  },
-} as unknown as Combo;
+const playPage = { storyId: PLAY_STORY_ID, path: `/story/${PLAY_STORY_ID}` };
+const playPageContext = mockManager({ ...hostApi, getUrlState: () => ({ ...playPage }) }, playPage);
 
 // The Interactions panel and its tab title as the manager registers them.
 const StockInteractions: FC<{ name: string }> = ({ name }) => {
@@ -575,7 +550,7 @@ const playLateInteractions = async ({ canvasElement }: { canvasElement: HTMLElem
   const canvas = within(canvasElement);
   await waitFor(
     () => {
-      expect(readMockPreview(getFrame(canvasElement, 'late')).playEnded).toBeDefined();
+      expect(readMockPreview(getInstanceFrame(canvasElement, 'late')).playEnded).toBeDefined();
       expect(readProbe(canvasElement, 'late').rendered).toBe(1);
     },
     { timeout: 20_000 }
@@ -622,8 +597,8 @@ const playInteractions =
       }
     };
     const played = { done: PLAY_STEPS, waiting: 0, badge: 'Pass' };
-    const a = getFrame(canvasElement, 'A');
-    const b = getFrame(canvasElement, 'B');
+    const a = getInstanceFrame(canvasElement, 'A');
+    const b = getInstanceFrame(canvasElement, 'B');
 
     await step('the panel of a frame lists the play of that frame', async () => {
       await waitFor(
@@ -755,9 +730,8 @@ const toolPageContext = ({ globalKey, items, previewHref }: ToolsBenchProps) => 
   const globals = { [globalKey]: items[0].value, outline: false, measureEnabled: false };
   const channel = getChannel();
 
-  return {
-    state: { storyId: STORY_ID, path: `/story/${STORY_ID}` },
-    api: {
+  return mockManager(
+    {
       ...hostApi,
       getGlobals: () => globals,
       getUserGlobals: () => globals,
@@ -773,7 +747,8 @@ const toolPageContext = ({ globalKey, items, previewHref }: ToolsBenchProps) => 
       on: (type: string, listener: () => void) => channel?.on(type, listener),
       off: (type: string, listener: () => void) => channel?.off(type, listener),
     },
-  } as unknown as Combo;
+    { storyId: STORY_ID, path: `/story/${STORY_ID}` }
+  );
 };
 
 const StockActions: FC<{ name: string }> = ({ name }) => (
@@ -837,8 +812,8 @@ const playTools =
     const outline = (name: string) => toolbar(name).getByRole('switch', { name: 'Outline tool' });
     const measure = (name: string) => toolbar(name).getByRole('switch', { name: 'Measure tool' });
     const actions = (name: string) => within(canvas.getByTestId(`actions-${name}`));
-    const a = getFrame(canvasElement, 'A');
-    const b = getFrame(canvasElement, 'B');
+    const a = getInstanceFrame(canvasElement, 'A');
+    const b = getInstanceFrame(canvasElement, 'B');
     const address = window.location.href;
 
     await step('the toolbar of a frame has the menus that frame declares', async () => {
@@ -930,20 +905,24 @@ interface ReuseBenchProps {
   globalKey?: string;
 }
 
+const storyHrefs =
+  (href: ReuseBenchProps['previewHref']) =>
+  (id: string, { queryParams }: HrefOptions = {}) => ({
+    managerHref: '',
+    previewHref: href(id, queryParams?.args),
+  });
+
 const reusePageContext = (previewHref: ReuseBenchProps['previewHref']) =>
-  ({
-    state: { path: '/settings/about' },
-    api: {
+  mockManager(
+    {
       ...hostApi,
       // A warm frame takes the globals of the toolbar: it has none here.
       getUserGlobals: () => ({}),
       setAddonShortcut: async () => {},
-      getStoryHrefs: (id: string, { queryParams }: HrefOptions = {}) => ({
-        managerHref: '',
-        previewHref: previewHref(id, queryParams?.args),
-      }),
+      getStoryHrefs: storyHrefs(previewHref),
     },
-  }) as unknown as Combo;
+    { path: '/settings/about' }
+  );
 
 const StockPanels: FC<Pick<ReuseBenchProps, 'docgenService' | 'globalKey'>> = ({
   docgenService,
@@ -1160,18 +1139,18 @@ const playReuse =
 
 const mockReuseHref = (id: string, args?: string) =>
   `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}&only=${PLAY_STORY_ID}${args ? `&args=${args}` : ''}`;
-const realReuseHref = (id: string, args?: string) =>
-  `iframe.html?id=${id}&viewMode=story${args ? `&args=${args}` : ''}`;
+const mockPreviewHref = (id: string, args?: string) =>
+  `${getMockPreviewUrl()}#id=${id}${args ? `&args=${args}` : ''}`;
+const playHref = (id: string) => `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`;
+
+const withPreview = (href: ReuseBenchProps['previewHref']) => () => {
+  hostApi.getStoryHrefs.mockImplementation(storyHrefs(href));
+};
 
 /** Two scopes over two live instances of one story: hook-based panel code talks to its own frame. */
 export const TwoScopesOverOneStory = meta.story({
   render: () => <Bench globalKey="theme" parameterKey="layout" />,
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
-      managerHref: '',
-      previewHref: `${getMockPreviewUrl()}#id=${id}${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
-    }));
-  },
+  beforeEach: withPreview(mockPreviewHref),
   play: playProbes({ argTypes: ['children', 'size'], parameter: 'centered' }),
 });
 
@@ -1179,12 +1158,7 @@ export const TwoScopesOverOneStory = meta.story({
 export const TwoScopesOverRealPreviews = meta.story({
   tags: ['!vitest'],
   render: () => <Bench globalKey="sb_theme" parameterKey="__isArgsStory" />,
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
-      managerHref: '',
-      previewHref: `iframe.html?id=${id}&viewMode=story${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
-    }));
-  },
+  beforeEach: withPreview(realPreviewHref),
   // The arg types of this Storybook come from its docgen service, not from the preview.
   play: playProbes({ argTypes: [], parameter: true }),
 });
@@ -1194,10 +1168,7 @@ export const ControlsOfTwoFrames = meta.story({
   render: () => <ControlsBench docgenService={() => mockDocgenService} />,
   beforeEach: () => {
     queryDocgen.mockClear();
-    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
-      managerHref: '',
-      previewHref: `${getMockPreviewUrl()}#id=${id}${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
-    }));
+    hostApi.getStoryHrefs.mockImplementation(storyHrefs(mockPreviewHref));
   },
   play: playControls,
 });
@@ -1208,36 +1179,21 @@ export const ControlsOfTwoRealPreviews = meta.story({
   render: () => (
     <ControlsBench docgenService={() => getService('core/docgen', { internal: true })} />
   ),
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string, { queryParams }: HrefOptions = {}) => ({
-      managerHref: '',
-      previewHref: `iframe.html?id=${id}&viewMode=story${queryParams?.args ? `&args=${queryParams.args}` : ''}`,
-    }));
-  },
+  beforeEach: withPreview(realPreviewHref),
   play: playControls,
 });
 
 /** The stock Interactions panel in two scopes over one story: each debugs its own frame. */
 export const InteractionsOfTwoFrames = meta.story({
   render: () => <InteractionsBench />,
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
-      managerHref: '',
-      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
-    }));
-  },
+  beforeEach: withPreview(playHref),
   play: playInteractions({ isReal: false }),
 });
 
 /** An Interactions panel that mounts after its frame played lists the whole play. */
 export const InteractionsOpenedAfterThePlay = meta.story({
   render: () => <LateInteractions />,
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
-      managerHref: '',
-      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
-    }));
-  },
+  beforeEach: withPreview(playHref),
   play: playLateInteractions,
 });
 
@@ -1247,10 +1203,7 @@ const onTestChannel = fn().mockName('test channel of the page');
 export const InteractionsUnlikeTheTestRun = meta.story({
   render: () => <Debugged name="A" />,
   beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
-      managerHref: '',
-      previewHref: `${getMockPreviewUrl()}#id=${id}&steps=${PLAY_STEPS}`,
-    }));
+    hostApi.getStoryHrefs.mockImplementation(storyHrefs(playHref));
     onTestChannel.mockClear();
     addons.getChannel().on(STORYBOOK_ADDON_TEST_CHANNEL, onTestChannel);
     internal_fullStatusStore.set([
@@ -1289,12 +1242,7 @@ export const InteractionsUnlikeTheTestRun = meta.story({
 export const InteractionsOfTwoRealPreviews = meta.story({
   tags: ['!vitest'],
   render: () => <InteractionsBench />,
-  beforeEach: () => {
-    hostApi.getStoryHrefs.mockImplementation((id: string) => ({
-      managerHref: '',
-      previewHref: `iframe.html?id=${id}&viewMode=story`,
-    }));
-  },
+  beforeEach: withPreview((id) => realPreviewHref(id)),
   play: playInteractions({ isReal: true }),
 });
 
@@ -1419,7 +1367,7 @@ export const PanelsOfAReusedRealPreview = meta.story({
   render: () => (
     <ReuseBench
       docgenService={() => getService('core/docgen', { internal: true })}
-      previewHref={realReuseHref}
+      previewHref={realPreviewHref}
       shared={false}
       globalKey="sb_theme"
     />
@@ -1432,7 +1380,7 @@ export const PanelsFollowAReusedRealPreview = meta.story({
   render: () => (
     <ReuseBench
       docgenService={() => getService('core/docgen', { internal: true })}
-      previewHref={realReuseHref}
+      previewHref={realPreviewHref}
       shared
       globalKey="sb_theme"
     />

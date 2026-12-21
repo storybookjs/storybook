@@ -328,7 +328,7 @@ describe('a preview instance scope', () => {
     const scope = createInstanceScope();
     const scoped = createScopedApi(createHost().api, scope);
     const heard = vi.fn();
-    scoped.on('addon/event', heard);
+    const unsubscribe = scoped.on('addon/event', heard);
     const detach = scope.attach(connect(A));
     receive(A, 'addon/event', 'first');
 
@@ -336,6 +336,8 @@ describe('a preview instance scope', () => {
     scope.attach(connect(B));
     receive(A, 'addon/event', 'left behind');
     receive(B, 'addon/event', 'second');
+    unsubscribe();
+    receive(B, 'addon/event', 'after unsubscribe');
 
     expect(heard.mock.calls).toEqual([['first'], ['second']]);
   });

@@ -1,3 +1,45 @@
+import { getChannel } from 'storybook/internal/channels';
+
+import type { Combo } from 'storybook/manager-api';
+import { fn, within } from 'storybook/test';
+
+import { hasPreviewFrameSender } from '../../../channels/postmessage/frames.ts';
+import { PostMessageTransport } from '../../../channels/postmessage/index.ts';
+
+// Each story provides only the manager methods its panels and frames can call.
+export function mockManager(
+  api: Partial<Record<keyof Combo['api'], unknown>>,
+  state: Partial<Combo['state']> = {}
+): Combo {
+  return { api, state } as Combo;
+}
+
+export const onGlobalChannel = fn().mockName('global channel');
+
+// Story tests have no channel transport of their own. A running Storybook has the preview's.
+export function ensureTransport() {
+  if (!hasPreviewFrameSender()) {
+    new PostMessageTransport({ page: 'manager' }).setHandler((event) =>
+      onGlobalChannel(event.type)
+    );
+  }
+}
+
+export function watchGlobalChannel(events: string[]) {
+  onGlobalChannel.mockClear();
+  ensureTransport();
+  const channel = getChannel();
+  const listeners = events.map((type) => [type, () => onGlobalChannel(type)] as const);
+  listeners.forEach(([type, listener]) => channel?.on(type, listener));
+  return () => listeners.forEach(([type, listener]) => channel?.off(type, listener));
+}
+
+export const getInstanceFrame = (canvas: HTMLElement, name: string) =>
+  within(canvas).getByTestId(`instance-${name}`).querySelector('iframe') as HTMLIFrameElement;
+
+export const realPreviewHref = (id: string, args?: string) =>
+  `iframe.html?id=${id}&viewMode=story${args ? `&args=${args}` : ''}`;
+
 // A stand-in preview document. URL options: `hold=<ms>` keeps renders in their rendering phase,
 // `legacy=1` acts as an older preview (no user globals, unselect or play turns), `play=<ms>` adds
 // a play function, `deaf=<event>` ignores that event, `steps=<n>` adds a play of n steppable

@@ -10,6 +10,7 @@ import {
   isRetiredPreviewFrameWindow,
 } from '../../../channels/postmessage/frames.ts';
 import { Story } from './Story.tsx';
+import { getInstanceFrame, realPreviewHref, mockManager } from './mockPreview.ts';
 import type { StoryInstanceState } from './storyInstance.ts';
 
 const STORY_ID = 'button-component--base';
@@ -20,14 +21,13 @@ type HrefOptions = { queryParams?: { args?: string }; embed?: boolean; freeze?: 
 const getStoryHrefs = fn((id: string, { queryParams, embed, freeze }: HrefOptions = {}) => ({
   managerHref: '',
   previewHref: [
-    `iframe.html?id=${id}&viewMode=story`,
-    queryParams?.args ? `&args=${queryParams.args}` : '',
+    realPreviewHref(id, queryParams?.args),
     embed ? '&embed=true' : '',
     freeze ? '&freeze=finished' : '',
   ].join(''),
 })).mockName('api::getStoryHrefs');
 
-const managerContext: any = { state: {}, api: { getStoryHrefs } };
+const managerContext = mockManager({ getStoryHrefs });
 
 const LiveStory = ({ name }: { name: string }) => {
   const [label, setLabel] = useState(`Instance ${name}`);
@@ -74,19 +74,16 @@ const selectStory = fn().mockName('api::selectStory');
 const setQueryParams = fn().mockName('api::setQueryParams');
 
 // A manager that shows a page: no canvas is mounted, and no preview answers.
-const pageContext: any = {
-  state: {},
-  api: {
-    getStoryHrefs,
-    getData: (id: string) => ({ type: 'story', id, initialArgs: { children: 'Button' } }),
-    getCurrentStoryData: () => undefined,
-    getUrlState: () => ({ viewMode: 'settings' }),
-    getUserGlobals: () => ({}),
-    getChannel: () => undefined,
-    setQueryParams,
-    selectStory,
-  },
-};
+const pageContext = mockManager({
+  getStoryHrefs,
+  getData: (id: string) => ({ type: 'story', id, initialArgs: { children: 'Button' } }),
+  getCurrentStoryData: () => undefined,
+  getUrlState: () => ({ viewMode: 'settings' }),
+  getUserGlobals: () => ({}),
+  getChannel: () => undefined,
+  setQueryParams,
+  selectStory,
+});
 
 const meta = preview.meta({
   component: Story,
@@ -102,11 +99,11 @@ const meta = preview.meta({
   },
 });
 
-const getFrame = (canvasElement: HTMLElement, testId: string) =>
+const getFrame = (canvasElement: HTMLElement, name: string) =>
   waitFor(() => {
-    const frame = within(canvasElement).getByTestId(testId).querySelector('iframe');
+    const frame = getInstanceFrame(canvasElement, name);
     expect(frame).not.toBeNull();
-    return frame as HTMLIFrameElement;
+    return frame;
   });
 
 /** Two live previews of one story, each with its own args, next to a static one. */
@@ -121,9 +118,9 @@ export const SameStoryTwice = meta.story({
     </>
   ),
   play: async ({ canvasElement, step }) => {
-    const a = await getFrame(canvasElement, 'instance-A');
-    const b = await getFrame(canvasElement, 'instance-B');
-    const frozen = await getFrame(canvasElement, 'instance-static');
+    const a = await getFrame(canvasElement, 'A');
+    const b = await getFrame(canvasElement, 'B');
+    const frozen = await getFrame(canvasElement, 'static');
 
     await step('each frame is registered under its own instance id', async () => {
       await expect(new Set([a.id, b.id, frozen.id]).size).toBe(3);
@@ -152,7 +149,7 @@ export const SameStoryTwice = meta.story({
       const src = a.getAttribute('src');
       await userEvent.click(within(canvasElement).getByRole('button', { name: 'Change A' }));
 
-      const after = await getFrame(canvasElement, 'instance-A');
+      const after = await getFrame(canvasElement, 'A');
       await expect(after).toBe(a);
       await expect(after.getAttribute('src')).toBe(src);
       await expect(getPreviewFrame(a.id)?.element).toBe(a);
@@ -167,12 +164,12 @@ export const NewDocumentInNewFrame = meta.story({
     const canvas = within(canvasElement);
 
     await step('a new story id replaces the live iframe', async () => {
-      const before = await getFrame(canvasElement, 'instance-live');
+      const before = await getFrame(canvasElement, 'live');
       const beforeWindow = before.contentWindow;
       await userEvent.click(canvas.getByRole('button', { name: 'Switch story' }));
 
       const after = await waitFor(async () => {
-        const frame = await getFrame(canvasElement, 'instance-live');
+        const frame = await getFrame(canvasElement, 'live');
         expect(frame.getAttribute('src')).toContain(`id=${OTHER_STORY_ID}`);
         return frame;
       });
@@ -184,11 +181,11 @@ export const NewDocumentInNewFrame = meta.story({
     });
 
     await step('new args replace the static iframe', async () => {
-      const before = await getFrame(canvasElement, 'instance-static');
+      const before = await getFrame(canvasElement, 'static');
       await userEvent.click(canvas.getByRole('button', { name: 'Change static args' }));
 
       const after = await waitFor(async () => {
-        const frame = await getFrame(canvasElement, 'instance-static');
+        const frame = await getFrame(canvasElement, 'static');
         expect(frame.getAttribute('src')).toContain('args=children:Second');
         return frame;
       });

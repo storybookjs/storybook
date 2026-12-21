@@ -6,7 +6,7 @@ import { join } from 'pathe';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { cycleBranchName } from './cycle.ts';
-import { buildUrl, buildVersion, resolveBuild, upgradeTarget } from './target.ts';
+import { buildUrl, collectedTarget, resolveBuild, upgradeTarget } from './target.ts';
 
 const COMMIT = '3435e27065c0fd8e123c0251783882de4db00c1f';
 
@@ -32,16 +32,80 @@ const packed = (manifest: object | string): Buffer => {
 const answering = (status: number, body: Buffer | null = null) =>
   vi.fn(async (_url: string) => new Response(body, { status }));
 
-describe('buildVersion', () => {
-  it('reads the version from the package.json in the tarball of the build', async () => {
-    const load = answering(200, packed({ name: 'storybook', version: '11.0.0-beta.3' }));
+const SHORT = COMMIT.slice(0, 7);
+const TARBALL = packed({ name: 'storybook', version: '11.1.0-alpha.2' });
+const committed = (sha: string) =>
+  vi.fn((_ref: string) => ({ sha, commit: { committer: { date: '2026-12-14T10:00:00Z' } } }));
+const noLookup = vi.fn((ref: string): never => {
+  throw new Error(`asked GitHub for ${ref}`);
+});
 
-    await expect(buildVersion(COMMIT, load)).resolves.toEqual({ version: '11.0.0-beta.3' });
-    expect(load).toHaveBeenCalledWith(`https://pkg.pr.new/storybook@${COMMIT}`);
+describe('resolveBuild', () => {
+  it.each([
+    SHORT,
+    `https://pkg.pr.new/storybook@${SHORT}`,
+    `https://pkg.pr.new/create-storybook@${SHORT}`,
+    `https://pkg.pr.new/storybookjs/storybook/storybook@${SHORT}`,
+    ` ${SHORT}\n`,
+  ])(
+    'resolves %j, as a canary comment names a build, to its full commit and version',
+    async (given) => {
+      const load = answering(200, TARBALL);
+      const commitOf = committed(COMMIT);
+
+      await expect(resolveBuild(given, load, commitOf)).resolves.toEqual({
+        commit: COMMIT,
+        version: '11.1.0-alpha.2',
+      });
+      expect(commitOf).toHaveBeenCalledWith(SHORT);
+      expect(load).toHaveBeenCalledWith(buildUrl(COMMIT));
+    }
+  );
+
+  it('takes a full SHA as it is, without asking GitHub', async () => {
+    await expect(resolveBuild(COMMIT, answering(200, TARBALL), noLookup)).resolves.toEqual({
+      commit: COMMIT,
+      version: '11.1.0-alpha.2',
+    });
+  });
+
+  it.each([
+    'f9e865',
+    'F9E865B',
+    'main',
+    `${SHORT}; echo hi`,
+    `https://example.com/storybook@${SHORT}`,
+  ])('refuses %j before it asks anything', async (given) => {
+    const load = answering(200, TARBALL);
+
+    await expect(resolveBuild(given, load, noLookup)).resolves.toEqual({
+      refusal: expect.stringMatching(/^A build is the commit SHA .* found "/),
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('refuses a SHA that names no commit, with why gh failed', async () => {
+    const load = answering(200, TARBALL);
+    const commitOf = vi.fn((ref: string): never => {
+      throw new Error(`Command failed: gh api repos/storybookjs/storybook/commits/${ref}`);
+    });
+
+    await expect(resolveBuild(SHORT, load, commitOf)).resolves.toEqual({
+      refusal: `No commit ${SHORT} in storybookjs/storybook: Command failed: gh api repos/storybookjs/storybook/commits/${SHORT}`,
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer that names another commit than the short SHA', async () => {
+    const other = 'f'.repeat(40);
+
+    await expect(resolveBuild(SHORT, answering(200, TARBALL), committed(other))).resolves.toEqual({
+      refusal: `GitHub answered the commit ${other} for ${SHORT}.`,
+    });
   });
 
   it('refuses a build that pkg.pr.new does not have and says how one comes to exist', async () => {
-    const found = await buildVersion(COMMIT, answering(404));
+    const found = await resolveBuild(COMMIT, answering(404), noLookup);
 
     expect(found).toEqual({
       refusal: expect.stringMatching(
@@ -50,21 +114,9 @@ describe('buildVersion', () => {
     });
   });
 
-  it.each(['3435e27', 'main', `${COMMIT} `])(
-    'refuses %j before it asks pkg.pr.new, because only a full SHA names one commit',
-    async (commit) => {
-      const load = answering(200);
-
-      await expect(buildVersion(commit, load)).resolves.toEqual({
-        refusal: expect.stringContaining('full 40-character SHA'),
-      });
-      expect(load).not.toHaveBeenCalled();
-    }
-  );
-
   it('refuses a tarball whose package.json carries no Storybook version', async () => {
     await expect(
-      buildVersion(COMMIT, answering(200, packed({ name: 'storybook', version: 'next' })))
+      resolveBuild(COMMIT, answering(200, packed({ name: 'storybook', version: 'next' })), noLookup)
     ).resolves.toEqual({
       refusal: `${buildUrl(COMMIT)} holds no package.json with a Storybook version.`,
     });
@@ -81,107 +133,31 @@ describe('buildVersion', () => {
       /fetch failed: getaddrinfo ENOTFOUND/,
     ],
   ])('refuses %s and names the cause', async (_case, load, cause) => {
-    const found = await buildVersion(COMMIT, load);
+    const found = await resolveBuild(COMMIT, load, noLookup);
 
     expect(found).toEqual({ refusal: expect.stringContaining(`${buildUrl(COMMIT)} `) });
     expect(found).toEqual({ refusal: expect.stringMatching(cause) });
   });
 });
 
-describe('resolveBuild', () => {
-  const SHORT = COMMIT.slice(0, 7);
-  const COMMITS_API = `https://api.github.com/repos/storybookjs/storybook/commits/${SHORT}`;
-  const TARBALL = packed({ name: 'storybook', version: '11.1.0-alpha.2' });
-  // The commits API for the short SHA, and pkg.pr.new for the full one.
-  const serving = (api: Response) =>
-    vi.fn(async (url: string, _init?: RequestInit) =>
-      url === COMMITS_API ? api : new Response(TARBALL, { status: 200 })
-    );
+describe('collectedTarget', () => {
+  it('takes a release, or a build by its full SHA', () => {
+    expect(collectedTarget('11.1.0-alpha.2', undefined)).toEqual({ version: '11.1.0-alpha.2' });
+    expect(collectedTarget('11.1.0-alpha.2', COMMIT)).toEqual({
+      version: '11.1.0-alpha.2',
+      build: COMMIT,
+    });
+  });
 
-  it.each([
-    SHORT,
-    `https://pkg.pr.new/storybook@${SHORT}`,
-    `https://pkg.pr.new/create-storybook@${SHORT}`,
-    `https://pkg.pr.new/storybookjs/storybook/storybook@${SHORT}`,
-    ` ${SHORT}\n`,
-  ])(
-    'resolves %j, as a canary comment names a build, to its full commit and version',
-    async (given) => {
-      const load = serving(Response.json({ sha: COMMIT }));
-
-      await expect(resolveBuild(given, load, 'token')).resolves.toEqual({
-        commit: COMMIT,
-        version: '11.1.0-alpha.2',
-      });
-      expect(load).toHaveBeenCalledWith(COMMITS_API, {
-        headers: { accept: 'application/vnd.github+json', authorization: 'Bearer token' },
-      });
-      expect(load).toHaveBeenCalledWith(buildUrl(COMMIT));
+  it.each([SHORT, '', `https://pkg.pr.new/storybook@${SHORT}`])(
+    'refuses the build %j, because only the plan job resolves a short one',
+    (build) => {
+      expect(() => collectedTarget('11.1.0-alpha.2', build)).toThrow('full 40-character SHA');
     }
   );
 
-  it('asks the commits API without a token when none is set', async () => {
-    const load = serving(Response.json({ sha: COMMIT }));
-
-    await resolveBuild(SHORT, load, undefined);
-
-    expect(load).toHaveBeenCalledWith(COMMITS_API, {
-      headers: { accept: 'application/vnd.github+json' },
-    });
-  });
-
-  it('takes a full SHA as it is, without the commits API', async () => {
-    const load = serving(Response.json({}, { status: 500 }));
-
-    await expect(resolveBuild(COMMIT, load, undefined)).resolves.toEqual({
-      commit: COMMIT,
-      version: '11.1.0-alpha.2',
-    });
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    'f9e865',
-    'F9E865B',
-    'main',
-    `${SHORT}; echo hi`,
-    `https://example.com/storybook@${SHORT}`,
-  ])('refuses %j before it asks anything', async (given) => {
-    const load = serving(Response.json({ sha: COMMIT }));
-
-    await expect(resolveBuild(given, load, undefined)).resolves.toEqual({
-      refusal: expect.stringMatching(/^A build is the commit SHA .* found "/),
-    });
-    expect(load).not.toHaveBeenCalled();
-  });
-
-  it('refuses a SHA that names no commit, with what GitHub says', async () => {
-    const load = serving(
-      Response.json({ message: `No commit found for SHA: ${SHORT}` }, { status: 422 })
-    );
-
-    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
-      refusal: `No commit found for SHA: ${SHORT} in storybookjs/storybook.`,
-    });
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses an answer that names another commit than the short SHA', async () => {
-    const load = serving(Response.json({ sha: 'f'.repeat(40) }));
-
-    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
-      refusal: `${COMMITS_API} answered HTTP 200 without the commit ${SHORT}.`,
-    });
-  });
-
-  it('refuses a commit that pkg.pr.new holds no build of', async () => {
-    const load = vi.fn(async (url: string, _init?: RequestInit) =>
-      url === COMMITS_API ? Response.json({ sha: COMMIT }) : new Response(null, { status: 404 })
-    );
-
-    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
-      refusal: expect.stringContaining(`${buildUrl(COMMIT)} does not exist.`),
-    });
+  it('refuses a version that is no Storybook version', () => {
+    expect(() => collectedTarget('next', COMMIT)).toThrow();
   });
 });
 

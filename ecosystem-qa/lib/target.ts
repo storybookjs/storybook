@@ -1,6 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 
 import { SEMVER, versionLine } from './cycle.ts';
+import { storybookCommit, type StorybookCommit } from './github.ts';
 import type { CatalogEntry } from './schema.ts';
 
 // A run upgrades to a release on npm, or with `build` to the build that pkg.pr.new holds of one
@@ -16,7 +17,7 @@ export const BUILD_COMMIT = /^[0-9a-f]{40}$/;
 // The release or build whose records a collect reads, from its --version and --build.
 export const collectedTarget = (version: string, build: string | undefined): Target => {
   versionLine(version);
-  if (build === undefined || build === '') {
+  if (build === undefined) {
     return { version };
   }
   if (!BUILD_COMMIT.test(build)) {
@@ -95,7 +96,7 @@ const tarEntry = (tar: Buffer, wanted: string): Buffer | undefined => {
   return undefined;
 };
 
-type Load = (url: string, init?: RequestInit) => Promise<Response>;
+type Load = (url: string) => Promise<Response>;
 
 const reasonOf = (error: unknown) => {
   const { message, cause } = error as Error;
@@ -104,15 +105,10 @@ const reasonOf = (error: unknown) => {
 
 // Read the version that the build of `commit` installs, from the package.json in its tarball, or
 // the one line that says why there is none.
-export const buildVersion = async (
+const buildVersion = async (
   commit: string,
-  load: Load = fetch
+  load: Load
 ): Promise<{ version: string } | { refusal: string }> => {
-  if (!BUILD_COMMIT.test(commit)) {
-    return {
-      refusal: `--build takes the full 40-character SHA of a commit of storybookjs/storybook, found "${commit}".`,
-    };
-  }
   const url = buildUrl(commit);
   try {
     const response = await load(url);
@@ -135,36 +131,17 @@ export const buildVersion = async (
   }
 };
 
-const COMMIT_API = 'https://api.github.com/repos/storybookjs/storybook/commits/';
-
-const fullCommit = async (
+const fullCommit = (
   ref: string,
-  load: Load,
-  token: string | undefined
-): Promise<{ commit: string } | { refusal: string }> => {
-  const url = `${COMMIT_API}${ref}`;
+  commitOf: (ref: string) => StorybookCommit
+): { commit: string } | { refusal: string } => {
   try {
-    const response = await load(url, {
-      headers: {
-        accept: 'application/vnd.github+json',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    const body: unknown = await response.json().catch(() => undefined);
-    const field = (name: string) =>
-      body && typeof body === 'object' && name in body
-        ? String((body as Record<string, unknown>)[name])
-        : undefined;
-    if (response.status === 404 || response.status === 422) {
-      return { refusal: `${field('message') ?? `No commit ${ref}`} in storybookjs/storybook.` };
-    }
-    const sha = field('sha');
-    if (!response.ok || !sha || !BUILD_COMMIT.test(sha) || !sha.startsWith(ref)) {
-      return { refusal: `${url} answered HTTP ${response.status} without the commit ${ref}.` };
-    }
-    return { commit: sha };
+    const { sha } = commitOf(ref);
+    return sha.startsWith(ref)
+      ? { commit: sha }
+      : { refusal: `GitHub answered the commit ${sha} for ${ref}.` };
   } catch (error) {
-    return { refusal: `${url} could not be read: ${reasonOf(error)}.` };
+    return { refusal: `No commit ${ref} in storybookjs/storybook: ${reasonOf(error)}` };
   }
 };
 
@@ -173,7 +150,7 @@ const fullCommit = async (
 export const resolveBuild = async (
   given: string,
   load: Load = fetch,
-  token: string | undefined = process.env.GH_TOKEN
+  commitOf: (ref: string) => StorybookCommit = storybookCommit
 ): Promise<{ commit: string; version: string } | { refusal: string }> => {
   const ref = BUILD_REF.exec(given.trim())?.[1];
   if (!ref) {
@@ -181,7 +158,7 @@ export const resolveBuild = async (
       refusal: `A build is the commit SHA of a build of storybookjs/storybook, short or full, or its address such as ${buildUrl('f9e865b')}, found "${given}".`,
     };
   }
-  const resolved = ref.length === 40 ? { commit: ref } : await fullCommit(ref, load, token);
+  const resolved = ref.length === 40 ? { commit: ref } : fullCommit(ref, commitOf);
   if ('refusal' in resolved) {
     return resolved;
   }

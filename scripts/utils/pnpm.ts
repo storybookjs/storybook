@@ -2,7 +2,7 @@ import { access, readFile, rm, writeFile } from 'node:fs/promises';
 
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
-import { join, relative, resolve } from 'pathe';
+import { isAbsolute, join, relative, resolve } from 'pathe';
 import yml from 'yaml';
 
 import { STORYBOOK_PACKAGE_PATTERNS } from '../../code/core/src/common/js-package-manager/util.ts';
@@ -292,6 +292,13 @@ export const linkMonorepoPackages = async ({ cwd, dryRun, debug }: SandboxPmOpti
     return;
   }
 
+  // Between two Windows drives there is no relative path, and pnpm misreads an absolute `file:` one.
+  if (isAbsolute(relative(cwd, CODE_DIRECTORY))) {
+    throw new Error(
+      `Sandbox ${cwd} is on a different drive than the Storybook checkout ${ROOT_DIRECTORY}, and pnpm cannot install \`file:\` packages across drives. Set STORYBOOK_SANDBOX_ROOT to a directory on the same drive as the checkout or create the sandbox with --no-link.`
+    );
+  }
+
   const workspaces = await getCodeWorkspaces(false);
   const resolutions: Record<string, string> = {};
 
@@ -334,12 +341,13 @@ async function getLinkedPackageNames(cwd: string, key: string): Promise<string[]
     );
   }
   return Object.entries(resolutions)
-    .filter(
-      ([, spec]) =>
-        typeof spec === 'string' &&
-        spec.startsWith('file:') &&
-        !relative(CODE_DIRECTORY, join(cwd, spec.slice('file:'.length))).startsWith('..')
-    )
+    .filter(([, spec]) => {
+      if (typeof spec !== 'string' || !spec.startsWith('file:')) {
+        return false;
+      }
+      const path = relative(CODE_DIRECTORY, resolve(cwd, spec.slice('file:'.length)));
+      return !path.startsWith('..') && !isAbsolute(path);
+    })
     .map(([name]) => name);
 }
 

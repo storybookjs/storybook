@@ -29,14 +29,27 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
     hash: HASH,
     line: '11.0',
     version: '11.0.0-beta.3',
+    planVersion: '11.0.0-beta.3',
   });
   const discussion = (number: number, body: string, author = HARNESS) => ({
     ...comment(body, author),
     number,
   });
 
-  it('titles the discussion by the major and the plan', () => {
-    expect(thread.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md');
+  it('titles the discussion by the major, the plan and the version in its header', () => {
+    expect(thread.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3');
+  });
+
+  it('keeps the version of the header in the title when the first batch runs on another', () => {
+    const later = renderTrackingThread({
+      file: '11.0.md',
+      hash: HASH,
+      line: '11.0',
+      version: '11.0.0-rc.3',
+      planVersion: '11.0.0-beta.3',
+    });
+    expect(later.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3');
+    expect(later.body).toContain('first run on Storybook 11.0.0-rc.3');
   });
 
   it('lists the discussions the workflow wrote for the hash, oldest first', () => {
@@ -67,6 +80,7 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
       hash: HASH,
       line: '11.0',
       version: '11.0.0-beta.3',
+      planVersion: '11.0.0-beta.3',
       manualDiscussion: 37627,
     });
 

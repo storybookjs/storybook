@@ -489,35 +489,42 @@ describe('createStoryInstance', () => {
   });
 });
 
-describe('createStoryInstance in a re-used frame', () => {
-  const OTHER = 'button-component--variants';
-  const INITIAL_GLOBALS = { theme: 'light', locale: 'en' };
+const OTHER = 'button-component--variants';
+const INITIAL_GLOBALS = { theme: 'light', locale: 'en' };
 
-  const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
-  const phase = (storyId: string, newPhase: string) =>
-    receive(A, STORY_RENDER_PHASE_CHANGED, { storyId, newPhase });
-  const argsUpdated = (storyId: string, args: object) =>
-    receive(A, STORY_ARGS_UPDATED, { storyId, args });
-  const globalsUpdated = (userGlobals: object) =>
-    receive(A, GLOBALS_UPDATED, { userGlobals, initialGlobals: INITIAL_GLOBALS });
+const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
+const phase = (storyId: string, newPhase: string) =>
+  receive(A, STORY_RENDER_PHASE_CHANGED, { storyId, newPhase });
+const argsUpdated = (storyId: string, args: object) =>
+  receive(A, STORY_ARGS_UPDATED, { storyId, args });
+const globalsUpdated = (userGlobals: object) =>
+  receive(A, GLOBALS_UPDATED, { userGlobals, initialGlobals: INITIAL_GLOBALS });
 
-  const adopt = ({
-    shows = OTHER as string | undefined,
-    args = {},
-    globals = undefined as object | undefined,
-    getPrepared = undefined as ((storyId: string) => unknown) | undefined,
-  } = {}) => {
-    registerLiveFrame(A);
-    const instance = createStoryInstance({
-      instanceId: A,
-      storyId: STORY_ID,
-      adopt: { shows, getPrepared },
-    });
-    instance.setArgs(args);
-    instance.setGlobals(globals);
-    const disconnect = instance.connect();
-    return { instance, disconnect };
+const adopt = ({
+  shows = OTHER as string | undefined,
+  args = {},
+  globals = undefined as object | undefined,
+  getPrepared = undefined as ((storyId: string) => unknown) | undefined,
+} = {}) => {
+  registerLiveFrame(A);
+  const instance = createStoryInstance({
+    instanceId: A,
+    storyId: STORY_ID,
+    adopt: { shows, getPrepared },
+  });
+  instance.setArgs(args);
+  instance.setGlobals(globals);
+  const disconnect = instance.connect();
+  return { instance, disconnect };
+};
+const useFakeTimers = () => {
+  vi.useFakeTimers();
+  return () => {
+    vi.useRealTimers();
   };
+};
+
+describe('createStoryInstance in a re-used frame', () => {
   const heardOnChannel = (instance: ReturnType<typeof createStoryInstance>, type: string) => {
     const heard: unknown[] = [];
     instance.channel.on(type, (payload: unknown) =>
@@ -526,13 +533,7 @@ describe('createStoryInstance in a re-used frame', () => {
     return heard;
   };
 
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  beforeEach(useFakeTimers);
 
   it('is hidden from the start and sends nothing before it connects', () => {
     registerLiveFrame(A);
@@ -892,31 +893,43 @@ describe('createStoryInstance in a re-used frame', () => {
     expect(sent().at(-1)).toEqual([RESET_STORY_ARGS, { storyId: OTHER }]);
   });
 
-  it('sends no globals to a document that has them, so its story does not render again', () => {
-    const { instance } = setup();
-    receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
-    globalsUpdated({ theme: 'dark', locale: 'en' });
-    instance.setGlobals({ theme: 'dark' });
-    phase(STORY_ID, 'finished');
-    sender.mockClear();
+  it.each([
+    { locale: 'en', expected: [RESET_STORY_ARGS, { storyId: OTHER }] },
+    { locale: 'fr', expected: [UPDATE_GLOBALS, { globals: { theme: 'dark' } }] },
+  ])(
+    'only updates globals on a story switch if the previous holder changed locale ($locale)',
+    ({ locale, expected }) => {
+      const { instance } = setup();
+      receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
+      globalsUpdated({ theme: 'dark', locale });
+      instance.setGlobals({ theme: 'dark' });
+      phase(STORY_ID, 'finished');
+      sender.mockClear();
 
-    instance.setStory(OTHER);
+      instance.setStory(OTHER);
 
-    expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: OTHER }]]);
-  });
+      expect(sent()).toEqual([expected]);
+    }
+  );
 
-  it('sends no globals to a warm frame whose document is known to have them', () => {
-    registerLiveFrame(A);
-    const instance = createStoryInstance({
-      instanceId: A,
-      storyId: STORY_ID,
-      adopt: { shows: OTHER, globals: INITIAL_GLOBALS, initialGlobals: INITIAL_GLOBALS },
-    });
-    instance.setGlobals({});
-    instance.connect();
+  it.each([
+    { globals: INITIAL_GLOBALS, expected: [RESET_STORY_ARGS, { storyId: STORY_ID }] },
+    { globals: { ...INITIAL_GLOBALS, locale: 'fr' }, expected: [UPDATE_GLOBALS, { globals: {} }] },
+  ])(
+    'only updates globals on adoption if the warm frame changed locale ($globals.locale)',
+    ({ globals, expected }) => {
+      registerLiveFrame(A);
+      const instance = createStoryInstance({
+        instanceId: A,
+        storyId: STORY_ID,
+        adopt: { shows: OTHER, globals, initialGlobals: INITIAL_GLOBALS },
+      });
+      instance.setGlobals({});
+      instance.connect();
 
-    expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: STORY_ID }]]);
-  });
+      expect(sent()).toEqual([expected]);
+    }
+  );
 
   it('has the globals and the global types its document announced, from the start to the end', () => {
     const globalTypes = { theme: { name: 'Theme', defaultValue: 'light' } };
@@ -941,36 +954,6 @@ describe('createStoryInstance in a re-used frame', () => {
 
     expect(sent().at(-1)).toEqual([FORCE_REMOUNT, { storyId: STORY_ID }]);
     expect(instance.getState()).toEqual({ status: 'prepared', args: {}, ...known });
-  });
-
-  it('sends its globals to a warm frame whose document has globals of another holder', () => {
-    registerLiveFrame(A);
-    const instance = createStoryInstance({
-      instanceId: A,
-      storyId: STORY_ID,
-      adopt: {
-        shows: OTHER,
-        globals: { ...INITIAL_GLOBALS, locale: 'fr' },
-        initialGlobals: INITIAL_GLOBALS,
-      },
-    });
-    instance.setGlobals({});
-    instance.connect();
-
-    expect(sent()).toEqual([[UPDATE_GLOBALS, { globals: {} }]]);
-  });
-
-  it('sends its globals to a document that has globals of another holder', () => {
-    const { instance } = setup();
-    receive(A, STORY_PREPARED, { id: STORY_ID, args: {} });
-    globalsUpdated({ theme: 'dark', locale: 'fr' });
-    instance.setGlobals({ theme: 'dark' });
-    phase(STORY_ID, 'finished');
-    sender.mockClear();
-
-    instance.setStory(OTHER);
-
-    expect(sent()).toEqual([[UPDATE_GLOBALS, { globals: { theme: 'dark' } }]]);
   });
 
   it('moves on when the preview does not answer a step', () => {
@@ -1244,6 +1227,26 @@ describe('createStoryInstance in a re-used frame', () => {
     expect(broken.instance.isRevealed()).toBe(true);
   });
 
+  it('keeps owner args but drops panel edits and resets when switching before connection', () => {
+    registerLiveFrame(A);
+    const instance = createStoryInstance({ instanceId: A, storyId: STORY_ID });
+    instance.setArgs({ size: 'small', label: 'Owner' });
+    instance.resetArgs(['size']);
+    instance.updateArgs({ label: 'Panel' });
+    expect(instance.getArgs()).toEqual({ label: 'Panel' });
+
+    instance.setStory(OTHER);
+    expect(instance.isRevealed()).toBe(false);
+    expect(sender).not.toHaveBeenCalled();
+    instance.connect();
+    argsUpdated(OTHER, {});
+
+    expect(sent()).toEqual([
+      [RESET_STORY_ARGS, { storyId: OTHER }],
+      [UPDATE_STORY_ARGS, { storyId: OTHER, updatedArgs: { size: 'small', label: 'Owner' } }],
+    ]);
+  });
+
   it('shows another story in the same document', () => {
     const { instance } = setup();
     instance.setArgs({ children: 'First' });
@@ -1350,31 +1353,7 @@ describe('createStoryInstance in a re-used frame', () => {
 });
 
 describe('a story instance and the frame it shares', () => {
-  const OTHER = 'button-component--variants';
-
-  const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
-  const phase = (storyId: string, newPhase: string) =>
-    receive(A, STORY_RENDER_PHASE_CHANGED, { storyId, newPhase });
-
-  const adopt = (globals?: object) => {
-    registerLiveFrame(A);
-    const instance = createStoryInstance({
-      instanceId: A,
-      storyId: STORY_ID,
-      adopt: { shows: OTHER },
-    });
-    instance.setGlobals(globals);
-    instance.connect();
-    return instance;
-  };
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  beforeEach(useFakeTimers);
 
   it('tells its frame to unselect the story', () => {
     const { instance } = setup();
@@ -1393,16 +1372,16 @@ describe('a story instance and the frame it shares', () => {
     connected.disconnect();
     expect(connected.instance.unselect()).toBe(false);
 
-    const converging = adopt();
+    const { instance: converging } = adopt();
     sender.mockClear();
     expect(converging.unselect()).toBe(false);
     expect(sender).not.toHaveBeenCalled();
   });
 
   it('has not failed to converge while the preview answers every step', () => {
-    const instance = adopt({});
+    const { instance } = adopt({ globals: {} });
     receive(A, GLOBALS_UPDATED, { userGlobals: {}, initialGlobals: {} });
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    argsUpdated(STORY_ID, {});
     phase(STORY_ID, 'rendering');
     phase(STORY_ID, 'finished');
 
@@ -1413,7 +1392,7 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has failed once its story rendered while a step was never answered', () => {
-    const instance = adopt();
+    const { instance } = adopt();
     const failed: boolean[] = [];
     instance.subscribe(() => failed.push(instance.didConvergeFail()));
     expect(sent()).toEqual([[RESET_STORY_ARGS, { storyId: STORY_ID }]]);
@@ -1431,10 +1410,10 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has not failed when the answer to a step comes late', () => {
-    const instance = adopt();
+    const { instance } = adopt();
     vi.advanceTimersByTime(CONVERGE_STEP_TIMEOUT_MS);
 
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    argsUpdated(STORY_ID, {});
     phase(STORY_ID, 'rendering');
     phase(STORY_ID, 'finished');
 
@@ -1443,7 +1422,7 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has not failed, at any moment, for a story the preview does not have', () => {
-    const instance = adopt();
+    const { instance } = adopt();
     const failed: boolean[] = [];
     instance.subscribe(() => failed.push(instance.didConvergeFail()));
 
@@ -1456,7 +1435,7 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has not failed for a story that is slow to load', () => {
-    const instance = adopt();
+    const { instance } = adopt();
     const failed: boolean[] = [];
     instance.subscribe(() => failed.push(instance.didConvergeFail()));
 
@@ -1486,9 +1465,9 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('does not count a frame that stays busy as an unanswered step', () => {
-    const instance = adopt();
+    const { instance } = adopt();
     phase(OTHER, 'playing');
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    argsUpdated(STORY_ID, {});
 
     vi.advanceTimersByTime(CONVERGE_STEP_TIMEOUT_MS);
     phase(STORY_ID, 'rendering');
@@ -1499,8 +1478,8 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has failed to converge when no render starts before it gives up', () => {
-    const instance = adopt();
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    const { instance } = adopt();
+    argsUpdated(STORY_ID, {});
     expect(instance.didConvergeFail()).toBe(false);
 
     vi.advanceTimersByTime(CONVERGE_TIMEOUT_MS);
@@ -1510,8 +1489,8 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('has not failed when a render that started outlasts the wait', () => {
-    const instance = adopt();
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    const { instance } = adopt();
+    argsUpdated(STORY_ID, {});
     phase(STORY_ID, 'loading');
 
     vi.advanceTimersByTime(CONVERGE_TIMEOUT_MS);
@@ -1521,8 +1500,8 @@ describe('a story instance and the frame it shares', () => {
   });
 
   it('is shown once its story is mounted and waits for its turn to play', () => {
-    const instance = adopt();
-    receive(A, STORY_ARGS_UPDATED, { storyId: STORY_ID, args: {} });
+    const { instance } = adopt();
+    argsUpdated(STORY_ID, {});
 
     receive(A, 'previewInstancePlayTurnRequested', { storyId: STORY_ID, token: 't1' });
     expect(instance.isRevealed()).toBe(false);
@@ -1537,12 +1516,7 @@ describe('a story instance and the frame it shares', () => {
 });
 
 describe('the globals of a story instance', () => {
-  const INITIAL_GLOBALS = { theme: 'light', locale: 'en' };
-
-  const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const booted = (globals: object) => receive(A, SET_GLOBALS, { globals, globalTypes: {} });
-  const globalsUpdated = (userGlobals: object) =>
-    receive(A, GLOBALS_UPDATED, { userGlobals, initialGlobals: INITIAL_GLOBALS });
 
   it('sends nothing before the preview reported its globals', () => {
     const { instance } = setup();
@@ -1684,9 +1658,6 @@ describe('the globals of a story instance', () => {
 });
 
 describe('a story instance and the manager around it', () => {
-  const OTHER = 'button-component--variants';
-
-  const sent = () => sender.mock.calls.map(([, event]) => [event.type, event.args[0]]);
   const addRoot = (isInert: boolean) => {
     const root = document.createElement('div');
     root.id = 'root';
@@ -1783,13 +1754,7 @@ describe('a story instance and the manager around it', () => {
 });
 
 describe('a story instance whose document loaded', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  beforeEach(useFakeTimers);
 
   it('reports an error when the document never sends an event', () => {
     const { instance } = setup();
@@ -2059,10 +2024,15 @@ describe('what a story instance tells a panel', () => {
     expect(sender).not.toHaveBeenCalled();
   });
 
-  it('sends an update of some args and leaves the other args alone', () => {
+  const preparedWith = (args: object) => {
     const { instance } = setup();
-    instance.setArgs({ children: 'Owner', size: 'small' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'small' } });
+    instance.setArgs(args);
+    receive(A, STORY_PREPARED, { ...PREPARED, args: { ...PREPARED.args, ...args } });
+    return instance;
+  };
+
+  it('sends an update of some args and leaves the other args alone', () => {
+    const instance = preparedWith({ children: 'Owner', size: 'small' });
 
     instance.updateArgs({ children: 'Panel' });
 
@@ -2121,9 +2091,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('sends an updated arg again when the story prepares anew', () => {
-    const { instance } = setup();
-    instance.setArgs({ size: 'small' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    const instance = preparedWith({ size: 'small' });
     instance.updateArgs({ children: 'Panel' });
     sender.mockClear();
 
@@ -2136,9 +2104,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('keeps an updated arg when the same args are set again', () => {
-    const { instance } = setup();
-    instance.setArgs({ children: 'Owner' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'medium' } });
+    const instance = preparedWith({ children: 'Owner' });
     instance.updateArgs({ children: 'Panel' });
     sender.mockClear();
 
@@ -2148,9 +2114,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('gives an updated arg up to a new value that is set for it', () => {
-    const { instance } = setup();
-    instance.setArgs({ children: 'Owner' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'medium' } });
+    const instance = preparedWith({ children: 'Owner' });
     instance.updateArgs({ children: 'Panel', size: 'large' });
     sender.mockClear();
 
@@ -2162,9 +2126,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('resets the named args to the initial args of the story', () => {
-    const { instance } = setup();
-    instance.setArgs({ children: 'Owner', size: 'small' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Owner', size: 'small' } });
+    const instance = preparedWith({ children: 'Owner', size: 'small' });
     instance.updateArgs({ children: 'Panel' });
     sender.mockClear();
 
@@ -2175,9 +2137,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('resets every arg when no arg is named', () => {
-    const { instance } = setup();
-    instance.setArgs({ size: 'small' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    const instance = preparedWith({ size: 'small' });
     instance.updateArgs({ children: 'Panel' });
     sender.mockClear();
 
@@ -2187,9 +2147,7 @@ describe('what a story instance tells a panel', () => {
   });
 
   it('leaves a reset arg at its initial value when the story prepares anew', () => {
-    const { instance } = setup();
-    instance.setArgs({ size: 'small' });
-    receive(A, STORY_PREPARED, { ...PREPARED, args: { children: 'Button', size: 'small' } });
+    const instance = preparedWith({ size: 'small' });
     instance.resetArgs(['size']);
     sender.mockClear();
 
@@ -2197,6 +2155,31 @@ describe('what a story instance tells a panel', () => {
     receive(A, STORY_PREPARED, PREPARED);
 
     expect(sender).not.toHaveBeenCalled();
+  });
+
+  it('resets restored panel edits in prop order when the owner removes the args', () => {
+    const instance = preparedWith({ children: 'Owner', size: 'small' });
+    instance.resetArgs(['children']);
+    instance.updateArgs({ children: 'Panel' });
+    sender.mockClear();
+
+    instance.setArgs({});
+
+    expect(sent()).toEqual([
+      [A, RESET_STORY_ARGS, { storyId: STORY_ID, argNames: ['children', 'size'] }],
+    ]);
+  });
+
+  it('keeps an independent global edit when the owner drops its globals', () => {
+    const { instance } = setup();
+    instance.setGlobals({ theme: 'dark' });
+    receive(A, SET_GLOBALS, { globals: { theme: 'dark', locale: 'en' } });
+    instance.updateGlobals({ theme: 'panel', locale: 'fr' });
+    sender.mockClear();
+
+    instance.setGlobals(undefined);
+
+    expect(sent()).toEqual([[A, UPDATE_GLOBALS, { globals: { theme: undefined } }]]);
   });
 
   it('sends an update of some globals and leaves the other globals alone', () => {

@@ -160,6 +160,28 @@ const describeError = (error: unknown): string => {
   return text.length ? text.join(': ') : 'The preview reported an error';
 };
 
+// A panel edit or reset stands until the owner changes that key, including adding or removing it.
+function reconcileEdits(
+  previous: Args = {},
+  next: Args = {},
+  wanted: Args = {},
+  patch?: Args
+): Args {
+  const edited = patch ? { ...wanted, ...patch } : wanted;
+  const values = [];
+  // Keep the owner's key order even when Controls restores a previously reset arg.
+  for (const key of new Set([...Object.keys(next), ...Object.keys(edited)])) {
+    const changed =
+      Object.hasOwn(previous, key) !== Object.hasOwn(next, key) ||
+      !isEqual(previous[key], next[key]);
+    const source = changed ? next : edited;
+    if (Object.hasOwn(source, key)) {
+      values.push([key, source[key]]);
+    }
+  }
+  return Object.fromEntries(values);
+}
+
 export function createStoryInstance({
   instanceId,
   storyId: initialStoryId,
@@ -193,12 +215,8 @@ export function createStoryInstance({
   };
   let wantedArgs: Args = {};
   let wantedGlobals: Globals | undefined;
-  // The wanted values add the update patches to these.
   let ownerArgs: Args = {};
   let ownerGlobals: Globals | undefined;
-  let patchedArgs: Args = {};
-  let patchedGlobals: Globals = {};
-  const resetArgNames = new Set<string>();
   // The document was booted for another holder or another story.
   let isForeignDocument = !!adopt;
   let shows = adopt?.shows;
@@ -239,20 +257,18 @@ export function createStoryInstance({
   };
 
   // A panel edit can undo an unconfirmed write or restore a value the story changed itself.
-  const keysToSend = (wanted: Args, sent: Args, reported?: Args, patch?: Args) =>
-    Object.keys(wanted).filter((key) => {
+  const changesToSend = (wanted: Args, sent: Args, reported?: Args, patch?: Args) =>
+    Object.entries(wanted).filter(([key, value]) => {
       if (patch && key in patch && reported) {
-        return (
-          !isEqual(wanted[key], reported[key]) || (key in sent && !isEqual(wanted[key], sent[key]))
-        );
+        return !isEqual(value, reported[key]) || (key in sent && !isEqual(value, sent[key]));
       }
-      return !isEqual(wanted[key], sent[key]);
+      return !isEqual(value, sent[key]);
     });
 
   const sendArgs = (reference: Args, resettable: string[], patch?: Args) => {
-    const changed = keysToSend(wantedArgs, reference, state.args, patch);
+    const changed = changesToSend(wantedArgs, reference, state.args, patch);
     if (changed.length) {
-      const updatedArgs = Object.fromEntries(changed.map((key) => [key, wantedArgs[key]]));
+      const updatedArgs = Object.fromEntries(changed);
       emit?.(UPDATE_STORY_ARGS, { storyId, updatedArgs });
     }
     const removed = resettable.filter((key) => !(key in wantedArgs));
@@ -261,38 +277,24 @@ export function createStoryInstance({
     }
     hasUnreportedArgs ||= !!emit && changed.length + removed.length > 0;
     syncedArgs = wantedArgs;
+    return changed.length > 0;
   };
 
-  const composeArgs = () => {
-    if (!resetArgNames.size && !Object.keys(patchedArgs).length) {
-      return ownerArgs;
-    }
-    const kept = Object.entries(ownerArgs).filter(([key]) => !resetArgNames.has(key));
-    return { ...Object.fromEntries(kept), ...patchedArgs };
-  };
-
-  const composeGlobals = () =>
-    Object.keys(patchedGlobals).length ? { ...ownerGlobals, ...patchedGlobals } : ownerGlobals;
-
-  const changedKeys = (
-    next: Record<string, unknown> = {},
-    previous: Record<string, unknown> = {}
-  ) =>
-    Array.from(new Set([...Object.keys(next), ...Object.keys(previous)])).filter(
-      (key) => key in next !== key in previous || !isEqual(next[key], previous[key])
-    );
-
-  const wantArgs = (patch?: Args) => {
-    wantedArgs = composeArgs();
+  const wantArgs = (args: Args, patch?: Args) => {
+    wantedArgs = reconcileEdits(ownerArgs, args, wantedArgs, patch);
+    ownerArgs = args;
     Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
     if (isPrepared) {
       sendArgs(syncedArgs ?? {}, Object.keys(syncedArgs ?? {}), patch);
     }
   };
 
-  const wantGlobals = (patch?: Globals) => {
-    wantedGlobals = composeGlobals();
-    Object.keys(wantedGlobals ?? {}).forEach((key) => everWantedGlobals.add(key));
+  const wantGlobals = (globals: Globals | undefined, patch?: Globals) => {
+    const next = reconcileEdits(ownerGlobals, globals, wantedGlobals, patch);
+    ownerGlobals = globals;
+    const keys = Object.keys(next);
+    wantedGlobals = globals || keys.length ? next : undefined;
+    keys.forEach((key) => everWantedGlobals.add(key));
     sendGlobals(patch);
   };
 
@@ -303,7 +305,7 @@ export function createStoryInstance({
       return;
     }
     const wanted = wantedGlobals;
-    const changed = keysToSend(wanted, reference, state.globals, patch);
+    const changed = changesToSend(wanted, reference, state.globals, patch);
     const removed = syncedGlobals
       ? Object.keys(syncedGlobals).filter((key) => !(key in wanted))
       : Array.from(everWantedGlobals).filter(
@@ -313,7 +315,7 @@ export function createStoryInstance({
     if (changed.length || removed.length) {
       emit?.(UPDATE_GLOBALS, {
         globals: Object.fromEntries([
-          ...changed.map((key) => [key, wanted[key]]),
+          ...changed,
           ...removed.map((key) => [key, initialGlobals?.[key]]),
         ]),
       });
@@ -444,23 +446,6 @@ export function createStoryInstance({
 
   // Retargeting a frame whose render is still pending makes the preview reload its document.
   const selectWhenQuiet = () => whenQuiet(select);
-
-  const seedArgs = (reference: Args) => {
-    const changed = Object.keys(wantedArgs).filter(
-      (key) => !isEqual(wantedArgs[key], reference[key])
-    );
-    syncedArgs = wantedArgs;
-    if (!changed.length) {
-      selectWhenQuiet();
-      return;
-    }
-    emit?.(UPDATE_STORY_ARGS, {
-      storyId,
-      updatedArgs: Object.fromEntries(changed.map((key) => [key, wantedArgs[key]])),
-    });
-    hasUnreportedArgs = true;
-    waitFor('args', selectWhenQuiet);
-  };
 
   const resetArgs = () => {
     emit?.(RESET_STORY_ARGS, { storyId });
@@ -612,7 +597,11 @@ export function createStoryInstance({
         setState({ args: payload.args });
         answered('reset', 'args');
         if (convergence?.step === 'reset') {
-          seedArgs(payload.args);
+          if (sendArgs(payload.args, [])) {
+            waitFor('args', selectWhenQuiet);
+          } else {
+            selectWhenQuiet();
+          }
         } else if (convergence?.step === 'args') {
           selectWhenQuiet();
         }
@@ -758,28 +747,11 @@ export function createStoryInstance({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    setArgs: (args) => {
-      changedKeys(args, ownerArgs).forEach((key) => {
-        delete patchedArgs[key];
-        resetArgNames.delete(key);
-      });
-      ownerArgs = args;
-      wantArgs();
-    },
-    updateArgs: (patch) => {
-      Object.keys(patch).forEach((key) => resetArgNames.delete(key));
-      patchedArgs = { ...patchedArgs, ...patch };
-      wantArgs(patch);
-    },
+    setArgs: (args) => wantArgs(args),
+    updateArgs: (patch) => wantArgs(ownerArgs, patch),
     resetArgs: (argNames) => {
-      const names = argNames ?? Object.keys({ ...ownerArgs, ...patchedArgs });
-      names.forEach((name) => {
-        delete patchedArgs[name];
-        if (name in ownerArgs) {
-          resetArgNames.add(name);
-        }
-      });
-      wantedArgs = composeArgs();
+      wantedArgs = argNames ? { ...wantedArgs } : {};
+      argNames?.forEach((name) => delete wantedArgs[name]);
       if (isPrepared) {
         emit?.(RESET_STORY_ARGS, { storyId, argNames });
         hasUnreportedArgs ||= !!emit;
@@ -792,9 +764,7 @@ export function createStoryInstance({
       }
       storyId = nextStoryId;
       isForeignDocument = true;
-      patchedArgs = {};
-      resetArgNames.clear();
-      wantedArgs = composeArgs();
+      wantedArgs = ownerArgs;
       everWanted.clear();
       Object.keys(wantedArgs).forEach((key) => everWanted.add(key));
       if (emit) {
@@ -808,15 +778,8 @@ export function createStoryInstance({
     getArgs: () =>
       state.args && !hasUnreportedArgs ? state.args : { ...state.args, ...wantedArgs },
     getInitialArgs: () => reportedInitialArgs,
-    setGlobals: (globals) => {
-      changedKeys(globals, ownerGlobals).forEach((key) => delete patchedGlobals[key]);
-      ownerGlobals = globals;
-      wantGlobals();
-    },
-    updateGlobals: (patch) => {
-      patchedGlobals = { ...patchedGlobals, ...patch };
-      wantGlobals(patch);
-    },
+    setGlobals: (globals) => wantGlobals(globals),
+    updateGlobals: (patch) => wantGlobals(ownerGlobals, patch),
     isRevealed: () => revealed,
     isIdle: () => !convergence && !!state.phase && activity.isQuiet(state.phase),
     isPlaying: () => activity.hasTurns || framePhase === 'playing',

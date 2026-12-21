@@ -1,4 +1,4 @@
-import { Channel, type ChannelEvent } from 'storybook/internal/channels';
+import { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
   FORCE_REMOUNT,
@@ -31,8 +31,8 @@ import type {
 import { isEqual } from 'es-toolkit/predicate';
 
 import {
-  createInstanceChannel,
   getPreviewFrame,
+  isPreviewFrameId,
   sendToPreviewFrame,
   subscribeToPreviewFrame,
 } from '../../../channels/postmessage/frames.ts';
@@ -558,6 +558,198 @@ export function createStoryInstance({
     notify();
   };
 
+  const onRenderError = (error: unknown) => {
+    setState({ status: 'error', error: describeError(error) });
+    if (convergence?.step === 'render') {
+      reveal(false);
+    }
+  };
+
+  const handlers: Record<string, (payload: unknown, from: string) => void> = {
+    [STORY_PREPARED](payload) {
+      if (!isRecord(payload) || payload.id !== storyId || !isRecord(payload.args)) {
+        return;
+      }
+      const { args } = payload;
+      const initialArgs = isRecord(payload.initialArgs) ? payload.initialArgs : {};
+      reportedInitialArgs = initialArgs;
+      isPrepared = true;
+      hasUnreportedArgs = false;
+      stateBeforePreparing = undefined;
+      setState({ status: 'prepared', args, ...readPrepared(payload), error: undefined });
+      // A foreign document can carry args of an earlier holder, in its URL or in its store.
+      const candidates = isForeignDocument ? Object.keys(args) : Array.from(everWanted);
+      sendArgs(
+        args,
+        candidates.filter((key) => key in args && !isEqual(args[key], initialArgs[key]))
+      );
+      sendInert();
+    },
+    [STORY_UNCHANGED](id) {
+      if (id !== storyId) {
+        return;
+      }
+      isPrepared = true;
+      if (stateBeforePreparing) {
+        const { status, phase, error } = stateBeforePreparing;
+        stateBeforePreparing = undefined;
+        setState({ status, phase, error });
+      }
+      sendArgs(
+        syncedArgs ?? state.args ?? {},
+        syncedArgs ? Object.keys(syncedArgs) : Array.from(everWanted)
+      );
+      // The frame had the story selected already: only a remount shows how it renders now.
+      if (convergence?.step === 'render') {
+        convergence.sawRenderStart = false;
+        showPrepared({ error: undefined });
+        emit?.(FORCE_REMOUNT, { storyId });
+      }
+    },
+    [STORY_ARGS_UPDATED](payload) {
+      if (isRecord(payload) && payload.storyId === storyId && isRecord(payload.args)) {
+        hasUnreportedArgs = false;
+        setState({ args: payload.args });
+        answered('reset', 'args');
+        if (convergence?.step === 'reset') {
+          seedArgs(payload.args);
+        } else if (convergence?.step === 'args') {
+          selectWhenQuiet();
+        }
+      }
+    },
+    [GLOBALS_UPDATED](payload) {
+      if (!isRecord(payload)) {
+        return;
+      }
+      if (isRecord(payload.initialGlobals)) {
+        ({ initialGlobals } = payload);
+      }
+      // Older previews report their globals without telling the user's apart.
+      const userGlobals = isRecord(payload.userGlobals) ? payload.userGlobals : payload.globals;
+      if (!isRecord(userGlobals)) {
+        return;
+      }
+      setState({
+        globals: userGlobals,
+        storyGlobals: isRecord(payload.storyGlobals) ? payload.storyGlobals : undefined,
+      });
+      answered('globals', 'stray-globals');
+      if (convergence?.step === 'globals') {
+        resetStrayGlobals(
+          userGlobals,
+          isRecord(payload.initialGlobals) ? payload.initialGlobals : {}
+        );
+      } else if (convergence?.step === 'stray-globals') {
+        resetArgs();
+      }
+    },
+    [SET_GLOBALS](payload, from) {
+      if (!isRecord(payload) || !isRecord(payload.globals)) {
+        return;
+      }
+      // Hot updates announce globals on the existing channel. A reload creates a new sender.
+      const isNewDocument = !previewSender || from !== previewSender;
+      if (isNewDocument) {
+        activity.cancelPending();
+        activity = new FrameActivity();
+        framePhase = undefined;
+        previewSender = from;
+      }
+      syncedGlobals = undefined;
+      setState({
+        globals: payload.globals,
+        ...(isNewDocument && { phase: undefined, storyGlobals: undefined }),
+        globalTypes: isRecord(payload.globalTypes)
+          ? (payload.globalTypes as GlobalTypes)
+          : undefined,
+      });
+      if (isNewDocument && convergence) {
+        if (convergence.restarts < MAX_CONVERGE_RESTARTS) {
+          shows = undefined;
+          converge(convergence.restarts + 1);
+        }
+      } else if (isNewDocument && isForeignDocument) {
+        shows = undefined;
+        converge();
+      } else {
+        sendGlobals();
+      }
+    },
+    [STORY_RENDER_PHASE_CHANGED](payload) {
+      if (!isRecord(payload) || typeof payload.newPhase !== 'string') {
+        return;
+      }
+      const { newPhase } = payload;
+      framePhase = newPhase;
+      activity.recordPhase(newPhase);
+      if (newPhase === 'completed') {
+        activity.legacyEnd(onLegacyEnd);
+      }
+      if (payload.storyId === storyId) {
+        if (newPhase === 'preparing') {
+          if (isPrepared) {
+            stateBeforePreparing = state;
+          }
+          isPrepared = false;
+          setState({ status: 'booting', phase: newPhase, error: undefined });
+        } else if (newPhase === 'errored') {
+          setState({ status: 'error', phase: newPhase });
+        } else {
+          setState({ phase: newPhase });
+        }
+        if (convergence?.step === 'render') {
+          convergence.sawSelection = true;
+          if (RENDER_START_PHASES.has(newPhase)) {
+            convergence.sawRenderStart = true;
+          } else if (convergence.sawRenderStart && REVEAL_PHASES.has(newPhase)) {
+            reveal();
+          }
+        }
+      }
+      checkQuiet();
+    },
+    [STORY_RENDERED](id) {
+      if (id === storyId) {
+        if (!convergence) {
+          shows = storyId;
+        }
+        setState({ status: 'rendered', error: undefined });
+      }
+    },
+    // A story that waits for its turn to play is mounted: it can be shown.
+    [PLAY_TURN_REQUESTED](payload) {
+      activity.requestTurn(payload);
+      notify();
+      if (
+        isRecord(payload) &&
+        payload.storyId === storyId &&
+        convergence?.step === 'render' &&
+        convergence.sawRenderStart
+      ) {
+        reveal();
+      }
+    },
+    [PLAY_TURN_ENDED](payload) {
+      if (activity.endTurn(payload)) {
+        checkQuiet();
+        notify();
+      }
+    },
+    [PREVIEW_KEYDOWN](payload) {
+      if (revealed) {
+        onKeydown?.(payload);
+      }
+    },
+    [STORY_MISSING]: () => fail(`Story "${storyId}" was not found`),
+    [CONFIG_ERROR]: fail,
+    [STORY_ERRORED]: onRenderError,
+    [STORY_THREW_EXCEPTION](error) {
+      activity.legacyEnd(onLegacyEnd);
+      onRenderError(error);
+    },
+  };
+
   return {
     id: instanceId,
     channel: consumerChannel,
@@ -655,198 +847,18 @@ export function createStoryInstance({
     },
     didConvergeFail: () => hasUnansweredStep,
     connect: () => {
-      const { channel, dispose } = createInstanceChannel(instanceId);
-      const stopHearing = subscribeToPreviewFrame(instanceId, onAnswer);
-      const stopRelaying = subscribeToPreviewFrame(instanceId, (event) => receive?.(event));
-      emit = (type, payload) => channel.emit(type, payload);
-
-      channel.on(STORY_PREPARED, (payload: unknown) => {
-        if (!isRecord(payload) || payload.id !== storyId || !isRecord(payload.args)) {
-          return;
+      if (!isPreviewFrameId(instanceId)) {
+        return () => {};
+      }
+      // Holder commands must not echo to the panels listening on the consumer channel.
+      const from = Math.random().toString(16).slice(2);
+      emit = (type, payload) => sendToPreviewFrame(instanceId, { type, args: [payload], from }, {});
+      const unsubscribe = subscribeToPreviewFrame(instanceId, (event) => {
+        if (Object.hasOwn(handlers, event.type)) {
+          handlers[event.type](event.args?.[0], event.from);
         }
-        const { args } = payload;
-        const initialArgs = isRecord(payload.initialArgs) ? payload.initialArgs : {};
-        reportedInitialArgs = initialArgs;
-        isPrepared = true;
-        hasUnreportedArgs = false;
-        stateBeforePreparing = undefined;
-        setState({ status: 'prepared', args, ...readPrepared(payload), error: undefined });
-        // A foreign document can carry args of an earlier holder, in its URL or in its store.
-        const candidates = isForeignDocument ? Object.keys(args) : Array.from(everWanted);
-        sendArgs(
-          args,
-          candidates.filter((key) => key in args && !isEqual(args[key], initialArgs[key]))
-        );
-        sendInert();
-      });
-      channel.on(STORY_UNCHANGED, (id: unknown) => {
-        if (id !== storyId) {
-          return;
-        }
-        isPrepared = true;
-        if (stateBeforePreparing) {
-          const { status, phase, error } = stateBeforePreparing;
-          stateBeforePreparing = undefined;
-          setState({ status, phase, error });
-        }
-        sendArgs(
-          syncedArgs ?? state.args ?? {},
-          syncedArgs ? Object.keys(syncedArgs) : Array.from(everWanted)
-        );
-        // The frame had the story selected already: only a remount shows how it renders now.
-        if (convergence?.step === 'render') {
-          convergence.sawRenderStart = false;
-          showPrepared({ error: undefined });
-          emit?.(FORCE_REMOUNT, { storyId });
-        }
-      });
-      channel.on(STORY_ARGS_UPDATED, (payload: unknown) => {
-        if (isRecord(payload) && payload.storyId === storyId && isRecord(payload.args)) {
-          hasUnreportedArgs = false;
-          setState({ args: payload.args });
-          answered('reset', 'args');
-          if (convergence?.step === 'reset') {
-            seedArgs(payload.args);
-          } else if (convergence?.step === 'args') {
-            selectWhenQuiet();
-          }
-        }
-      });
-      channel.on(GLOBALS_UPDATED, (payload: unknown) => {
-        if (!isRecord(payload)) {
-          return;
-        }
-        if (isRecord(payload.initialGlobals)) {
-          ({ initialGlobals } = payload);
-        }
-        // Older previews report their globals without telling the user's apart.
-        const userGlobals = isRecord(payload.userGlobals) ? payload.userGlobals : payload.globals;
-        if (!isRecord(userGlobals)) {
-          return;
-        }
-        setState({
-          globals: userGlobals,
-          storyGlobals: isRecord(payload.storyGlobals) ? payload.storyGlobals : undefined,
-        });
-        answered('globals', 'stray-globals');
-        if (convergence?.step === 'globals') {
-          resetStrayGlobals(
-            userGlobals,
-            isRecord(payload.initialGlobals) ? payload.initialGlobals : {}
-          );
-        } else if (convergence?.step === 'stray-globals') {
-          resetArgs();
-        }
-      });
-      channel.on(SET_GLOBALS, function onSetGlobals(this: ChannelEvent, payload: unknown) {
-        if (!isRecord(payload) || !isRecord(payload.globals)) {
-          return;
-        }
-        // Hot updates announce globals on the existing channel. A reload creates a new sender.
-        const isNewDocument = !previewSender || this.from !== previewSender;
-        if (isNewDocument) {
-          activity.cancelPending();
-          activity = new FrameActivity();
-          framePhase = undefined;
-          previewSender = this.from;
-        }
-        syncedGlobals = undefined;
-        setState({
-          globals: payload.globals,
-          ...(isNewDocument && { phase: undefined, storyGlobals: undefined }),
-          globalTypes: isRecord(payload.globalTypes)
-            ? (payload.globalTypes as GlobalTypes)
-            : undefined,
-        });
-        if (isNewDocument && convergence) {
-          if (convergence.restarts < MAX_CONVERGE_RESTARTS) {
-            shows = undefined;
-            converge(convergence.restarts + 1);
-          }
-        } else if (isNewDocument && isForeignDocument) {
-          shows = undefined;
-          converge();
-        } else {
-          sendGlobals();
-        }
-      });
-      channel.on(STORY_RENDER_PHASE_CHANGED, (payload: unknown) => {
-        if (!isRecord(payload) || typeof payload.newPhase !== 'string') {
-          return;
-        }
-        const { newPhase } = payload;
-        framePhase = newPhase;
-        activity.recordPhase(newPhase);
-        if (newPhase === 'completed') {
-          activity.legacyEnd(onLegacyEnd);
-        }
-        if (payload.storyId === storyId) {
-          if (newPhase === 'preparing') {
-            if (isPrepared) {
-              stateBeforePreparing = state;
-            }
-            isPrepared = false;
-            setState({ status: 'booting', phase: newPhase, error: undefined });
-          } else if (newPhase === 'errored') {
-            setState({ status: 'error', phase: newPhase });
-          } else {
-            setState({ phase: newPhase });
-          }
-          if (convergence?.step === 'render') {
-            convergence.sawSelection = true;
-            if (RENDER_START_PHASES.has(newPhase)) {
-              convergence.sawRenderStart = true;
-            } else if (convergence.sawRenderStart && REVEAL_PHASES.has(newPhase)) {
-              reveal();
-            }
-          }
-        }
-        checkQuiet();
-      });
-      channel.on(STORY_RENDERED, (id: unknown) => {
-        if (id === storyId) {
-          if (!convergence) {
-            shows = storyId;
-          }
-          setState({ status: 'rendered', error: undefined });
-        }
-      });
-      // A story that waits for its turn to play is mounted: it can be shown.
-      channel.on(PLAY_TURN_REQUESTED, (payload: unknown) => {
-        activity.requestTurn(payload);
-        notify();
-        if (
-          isRecord(payload) &&
-          payload.storyId === storyId &&
-          convergence?.step === 'render' &&
-          convergence.sawRenderStart
-        ) {
-          reveal();
-        }
-      });
-      channel.on(PLAY_TURN_ENDED, (payload: unknown) => {
-        if (activity.endTurn(payload)) {
-          checkQuiet();
-          notify();
-        }
-      });
-      channel.on(PREVIEW_KEYDOWN, (payload: unknown) => {
-        if (revealed) {
-          onKeydown?.(payload);
-        }
-      });
-      channel.on(STORY_MISSING, () => fail(`Story "${storyId}" was not found`));
-      channel.on(CONFIG_ERROR, fail);
-      const onRenderError = (error: unknown) => {
-        setState({ status: 'error', error: describeError(error) });
-        if (convergence?.step === 'render') {
-          reveal(false);
-        }
-      };
-      channel.on(STORY_ERRORED, onRenderError);
-      channel.on(STORY_THREW_EXCEPTION, (error: unknown) => {
-        activity.legacyEnd(onLegacyEnd);
-        onRenderError(error);
+        onAnswer();
+        receive?.(event);
       });
 
       if (isForeignDocument) {
@@ -858,9 +870,7 @@ export function createStoryInstance({
         clearTimeout(bootTimer);
         activity.cancelPending();
         bootTimer = undefined;
-        stopHearing();
-        stopRelaying();
-        dispose();
+        unsubscribe();
         emit = undefined;
         isPrepared = false;
         syncedArgs = undefined;

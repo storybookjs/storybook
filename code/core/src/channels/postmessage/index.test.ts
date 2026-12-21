@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Mock } from 'vitest';
 
+import { createStoryInstance } from '../../manager/components/story/storyInstance.ts';
 import { InvalidChannelPageError } from '../../preview-errors.ts';
 import { serializationCases } from '../serialization-test-fixtures.ts';
 import type { ChannelHandler, Config } from '../types.ts';
 import {
   broadcastToPreviewFrames,
-  createInstanceChannel,
   registerPreviewFrame,
   subscribeToPreviewFrame,
 } from './frames.ts';
@@ -28,6 +28,12 @@ const EVIL_ORIGIN = 'https://evil.example.com';
 describe('PostMessageTransport origin validation', () => {
   let handler: Mock<ChannelHandler>;
   let messageListener: (event: MessageEvent) => void;
+
+  const connectInstance = (instanceId: string) => {
+    const instance = createStoryInstance({ instanceId, storyId: 'a--b' });
+    instance.connect();
+    return instance;
+  };
 
   const createTransport = (
     page: 'manager' | 'preview',
@@ -715,7 +721,7 @@ describe('PostMessageTransport origin validation', () => {
         const a = registerFrame(A);
         const main = renderUnregisteredFrame();
         const transport = createTransport('manager');
-        const { channel } = createInstanceChannel(A);
+        const { channel } = connectInstance(A);
 
         a.unregister();
         channel.emit('someEvent');
@@ -773,7 +779,7 @@ describe('PostMessageTransport origin validation', () => {
           const b = registerFrame(B);
           const main = renderUnregisteredFrame();
           createTransport('manager');
-          const { channel } = createInstanceChannel(A);
+          const { channel } = connectInstance(A);
           const echo = vi.fn();
           channel.on('updateStoryArgs', echo);
 
@@ -793,7 +799,7 @@ describe('PostMessageTransport origin validation', () => {
           const a = registerFrame(A);
           const b = registerFrame(B);
           createTransport('manager');
-          const { channel } = createInstanceChannel(A);
+          const { channel } = connectInstance(A);
           const listener = vi.fn();
           channel.on('storyArgsUpdated', listener);
 
@@ -1313,7 +1319,7 @@ describe('PostMessageTransport origin validation', () => {
           const main = createRegisteredFrame(MAIN);
           renderFrames(main);
           createTransport('manager');
-          const { channel } = createInstanceChannel(MAIN);
+          const { channel } = connectInstance(MAIN);
 
           channel.emit('someEvent');
 

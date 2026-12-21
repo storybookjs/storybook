@@ -9,7 +9,6 @@ import {
   getPlayTurnToken,
 } from '../../shared/constants/preview-instance.ts';
 import type { PlayTurnToken } from '../../shared/constants/preview-instance.ts';
-import { Channel } from '../main.ts';
 import type { ChannelEvent, ChannelHandler } from '../types.ts';
 
 export type PreviewFrameKind = 'main' | 'ref' | 'instance';
@@ -30,11 +29,6 @@ export type PreviewFrameSender = (
   event: ChannelEvent,
   options?: unknown
 ) => void;
-
-export interface InstanceChannel {
-  channel: Channel;
-  dispose: () => void;
-}
 
 interface FrameRegistry {
   createId: () => string;
@@ -429,33 +423,4 @@ export function sendToPreviewFrame(id: string, event: ChannelEvent, options?: un
 // The main preview and refs are not preview instances.
 export function broadcastToPreviewFrames(type: string, ...args: unknown[]): void {
   getRegistry().broadcast({ type, args, from: 'manager' });
-}
-
-export function createInstanceChannel(id: string): InstanceChannel {
-  let unsubscribe: (() => void) | undefined;
-  let disposed = false;
-
-  const channel = new Channel({
-    transport: {
-      send: (event, options) => {
-        if (!disposed) {
-          sendToPreviewFrame(id, event, options);
-        }
-      },
-      setHandler: (handler) => {
-        unsubscribe?.();
-        unsubscribe =
-          disposed || !isPreviewFrameId(id) ? undefined : subscribeToPreviewFrame(id, handler);
-      },
-    },
-  });
-
-  return {
-    channel,
-    dispose: () => {
-      disposed = true;
-      unsubscribe?.();
-      unsubscribe = undefined;
-    },
-  };
 }

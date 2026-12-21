@@ -9,7 +9,6 @@ import {
   PLAY_TURN_LIMIT_MS,
   PLAY_TURN_WAITING_LIMIT,
   broadcastToPreviewFrames,
-  createInstanceChannel,
   createPreviewFrameId,
   deliverToPreviewFrame,
   getPreviewFrame,
@@ -219,14 +218,17 @@ describe('preview frame registry', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('stops delivering after unsubscribe', () => {
+  it('stops delivering only to the subscriber that leaves', () => {
     const handler = vi.fn<ChannelHandler>();
     const unsubscribe = subscribeToPreviewFrame(A, handler);
+    const remaining = vi.fn<ChannelHandler>();
+    subscribeToPreviewFrame(A, remaining);
 
     unsubscribe();
     deliverToPreviewFrame(A, createEvent(), {});
 
     expect(handler).not.toHaveBeenCalled();
+    expect(remaining).toHaveBeenCalledOnce();
   });
 
   it('sends through the installed sender to a registered id only', () => {
@@ -711,66 +713,6 @@ describe('preview frame registry', () => {
     });
   });
 
-  describe('createInstanceChannel', () => {
-    it('emits to its frame and echoes to its own listeners', () => {
-      const { element } = createFrame();
-      registerPreviewFrame(element, { id: A, kind: 'instance', mode: 'live' });
-      const sender = vi.fn<PreviewFrameSender>();
-      setPreviewFrameSender(sender);
-      const { channel } = createInstanceChannel(A);
-      const other = createInstanceChannel(B);
-      const listener = vi.fn();
-      const otherListener = vi.fn();
-      channel.on('updateStoryArgs', listener);
-      other.channel.on('updateStoryArgs', otherListener);
-
-      channel.emit('updateStoryArgs', { storyId: 'a--b' });
-
-      expect(sender).toHaveBeenCalledExactlyOnceWith(
-        getPreviewFrame(A),
-        expect.objectContaining({ type: 'updateStoryArgs', args: [{ storyId: 'a--b' }] }),
-        {}
-      );
-      expect(listener).toHaveBeenCalledExactlyOnceWith({ storyId: 'a--b' });
-      expect(otherListener).not.toHaveBeenCalled();
-    });
-
-    it('hears the events of its frame, with the event as this', () => {
-      const { channel } = createInstanceChannel(A);
-      const received: unknown[] = [];
-      channel.on('storyRendered', function listener(this: ChannelEvent, ...args: unknown[]) {
-        received.push({ instanceId: this.instanceId, args });
-      });
-
-      deliverToPreviewFrame(
-        A,
-        { ...createEvent('storyRendered'), args: ['a--b'], instanceId: A },
-        {}
-      );
-      deliverToPreviewFrame(B, { ...createEvent('storyRendered'), instanceId: B }, {});
-
-      expect(received).toEqual([{ instanceId: A, args: ['a--b'] }]);
-      expect(channel.last('storyRendered')).toEqual(['a--b']);
-    });
-
-    it('neither sends nor hears after dispose', () => {
-      const { element } = createFrame();
-      registerPreviewFrame(element, { id: A, kind: 'instance', mode: 'live' });
-      const sender = vi.fn<PreviewFrameSender>();
-      setPreviewFrameSender(sender);
-      const { channel, dispose } = createInstanceChannel(A);
-      const listener = vi.fn();
-      channel.on('storyRendered', listener);
-
-      dispose();
-      channel.emit('updateStoryArgs', {});
-      deliverToPreviewFrame(A, createEvent('storyRendered'), {});
-
-      expect(sender).not.toHaveBeenCalled();
-      expect(listener).not.toHaveBeenCalled();
-    });
-  });
-
   describe('canvas and ref frames', () => {
     const REF = 'storybook-ref-docs';
 
@@ -965,24 +907,18 @@ describe('preview frame registry', () => {
       expect(getPreviewFrameByWindow(contentWindow)?.id).toBe(MAIN_FRAME_ID);
     });
 
-    it('gives a main frame subscribers, but no sender and no instance channel', () => {
+    it('gives a main frame subscribers but no frame sender', () => {
       const { element } = createCanvasFrame(MAIN_FRAME_ID);
       registerPreviewFrame(element, { id: MAIN_FRAME_ID, kind: 'main', mode: 'live' });
       const sender = vi.fn<PreviewFrameSender>();
       setPreviewFrameSender(sender);
       const handler = vi.fn<ChannelHandler>();
-      const listener = vi.fn();
-
       const unsubscribe = subscribeToPreviewFrame(MAIN_FRAME_ID, handler);
-      const { channel } = createInstanceChannel(MAIN_FRAME_ID);
-      channel.on('storyRendered', listener);
       sendToPreviewFrame(MAIN_FRAME_ID, createEvent());
-      channel.emit('updateStoryArgs', {});
       deliverToPreviewFrame(MAIN_FRAME_ID, createEvent('storyRendered'), {});
 
       expect(sender).not.toHaveBeenCalled();
       expect(handler).toHaveBeenCalledOnce();
-      expect(listener).not.toHaveBeenCalled();
       expect(unsubscribe).not.toThrow();
     });
   });
@@ -1237,8 +1173,9 @@ describe('preview frame registry', () => {
     it('does not let a subscriber hear a composed Storybook', () => {
       const handler = vi.fn<ChannelHandler>();
 
-      subscribeToPreviewFrame('storybook-ref-docs', handler);
+      const unsubscribe = subscribeToPreviewFrame('storybook-ref-docs', handler);
       deliverToPreviewFrame('storybook-ref-docs', createEvent(), {});
+      unsubscribe();
 
       expect(handler).not.toHaveBeenCalled();
     });

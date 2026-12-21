@@ -24,6 +24,7 @@ import {
 } from 'storybook/internal/core-events';
 
 import {
+  MAIN_FRAME_ID,
   type PreviewFrameSender,
   deliverToPreviewFrame,
   registerPreviewFrame,
@@ -1954,6 +1955,16 @@ describe('what a story instance tells a panel', () => {
     });
   });
 
+  it('keeps the last reported globals when a preview sends a malformed update', () => {
+    const { instance } = setup();
+    receive(A, SET_GLOBALS, { globals: { theme: 'dark' } });
+
+    receive(A, SET_GLOBALS, { globals: null });
+    receive(A, GLOBALS_UPDATED, null);
+
+    expect(instance.getState().globals).toEqual({ theme: 'dark' });
+  });
+
   it('hears the events of its own frame on its channel, after it took them in', () => {
     const { instance } = setup(A);
     setup(B);
@@ -1965,6 +1976,65 @@ describe('what a story instance tells a panel', () => {
 
     expect(heard).toHaveBeenCalledTimes(1);
     expect(heard).toHaveReturnedWith(PREPARED.args);
+    expect(heard.mock.contexts[0]).toMatchObject({ instanceId: A, from: 'preview' });
+    expect(instance.channel.last(STORY_PREPARED)).toEqual([PREPARED]);
+  });
+
+  it('keeps canvas events off a story channel given the main frame id', () => {
+    const instance = createStoryInstance({ instanceId: MAIN_FRAME_ID, storyId: STORY_ID });
+    const heard = vi.fn();
+    instance.channel.on(STORY_RENDERED, heard);
+    const disconnect = instance.connect();
+
+    receive(MAIN_FRAME_ID, STORY_RENDERED, STORY_ID);
+    disconnect();
+
+    expect(instance.getState().status).toBe('booting');
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('sends holder commands privately with one sender per connection', () => {
+    const { instance, disconnect } = setup();
+    const echo = vi.fn();
+    instance.channel.on(UPDATE_STORY_ARGS, echo);
+
+    receive(A, STORY_PREPARED, PREPARED);
+    instance.updateArgs({ children: 'One' });
+    instance.updateArgs({ children: 'Two' });
+    disconnect();
+    instance.connect();
+    receive(A, STORY_PREPARED, PREPARED);
+
+    const [first, second, reconnected] = sender.mock.calls.map(([, event]) => event.from);
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+    expect(reconnected).toBeTruthy();
+    expect(reconnected).not.toBe(first);
+    expect(echo).not.toHaveBeenCalled();
+  });
+
+  it('echoes a panel command only on its own channel and forwards its transport options', () => {
+    const { instance } = setup(A);
+    const { instance: other } = setup(B);
+    const echo = vi.fn();
+    const otherEcho = vi.fn();
+    instance.channel.on(UPDATE_STORY_ARGS, echo);
+    other.channel.on(UPDATE_STORY_ARGS, otherEcho);
+
+    const payload = {
+      storyId: STORY_ID,
+      updatedArgs: { children: 'Panel' },
+      options: { maxDepth: 5 },
+    };
+    instance.channel.emit(UPDATE_STORY_ARGS, payload);
+
+    expect(sender).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: A }),
+      expect.objectContaining({ type: UPDATE_STORY_ARGS, args: [payload] }),
+      payload.options
+    );
+    expect(echo).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(otherEcho).not.toHaveBeenCalled();
   });
 
   it('sends what its channel emits to its own frame only', () => {

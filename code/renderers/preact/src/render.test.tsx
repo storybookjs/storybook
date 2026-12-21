@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderContext } from 'storybook/internal/types';
 
 import * as preact from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 
 import { renderToCanvas } from './render.tsx';
@@ -130,5 +130,29 @@ describe('renderToCanvas', () => {
     });
 
     expect(canvasElement.querySelector('button')?.textContent).toBe('Count: 0');
+  });
+
+  it('returns a teardown that unmounts the story', async () => {
+    const cleanup = vi.fn();
+    const WithEffect = () => {
+      useEffect(() => cleanup, []);
+      return h('p', null, 'mounted');
+    };
+    let teardown: (() => void) | void;
+    await act(() => {
+      teardown = renderToCanvas(
+        makeRenderContext(() => h(WithEffect, {}), { label: '' }, true),
+        canvasElement
+      );
+    });
+    expect(canvasElement.textContent).toBe('mounted');
+    expect(teardown!).toBeTypeOf('function');
+
+    await act(() => {
+      teardown!();
+    });
+
+    expect(cleanup).toHaveBeenCalledOnce();
+    expect(canvasElement.innerHTML).toBe('');
   });
 });

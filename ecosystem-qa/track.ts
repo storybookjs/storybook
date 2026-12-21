@@ -56,7 +56,8 @@ proposal of --proposals. It creates the discussion for the first batch of a plan
 comment of the batch when the same runs are reported again.
 --runs are the workflow runs whose artifacts hold the results; the comment names the day the first
 of their result artifacts expires.
---build is the full SHA of the build that the batch ran in place of the release --version.
+--build is the full SHA of the build that the batch ran in place of a release, and --version the
+version that build installs.
 Then it starts the next batch with gh workflow run, with the same plan hash and build, unless the plan has no
 next batch, --no-chain is given, the batch was reported before, it left no result, the spend of the
 plan may be short of what it spent, the discussion holds a report of a later batch, or the plan has

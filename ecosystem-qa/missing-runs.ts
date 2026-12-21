@@ -18,7 +18,9 @@ Names every job of a sweep that left no result under --results that can be read.
 A job whose runner stops answering uploads nothing, so the plan is the only place that still knows
 it was meant to run. Exits 0 whatever it finds: the results that are there are still collected.
 --plan, --batch and --tier count only the results of that batch of the plan, as collect.ts loads
-them.`;
+them.
+--build is the full SHA of the build that the sweep ran in place of a release, and --version the
+version that build installs.`;
 
 const { values } = parseArgs({
   options: {

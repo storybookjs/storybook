@@ -31,6 +31,7 @@ import { copyRedacted } from './lib/redact.ts';
 import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
 import { pushTokenEnv } from './lib/push-targets.ts';
 import { Proposal } from './lib/schema.ts';
+import { collectedTarget } from './lib/target.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import {
   collectOf,
@@ -296,8 +297,7 @@ const dryCollect = (): Collect => {
   }
   const collect = collectOf({
     ref: process.env.GITHUB_REF_NAME ?? '',
-    version: values.version ?? '',
-    build: values.build,
+    ...(values.version ? collectedTarget(values.version, values.build) : { version: '' }),
     fromRuns: values['from-runs'],
     runId: values['run-id'],
     groups:

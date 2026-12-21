@@ -34,4 +34,6 @@ export function renderToCanvas(
 
   // `unboundStoryFn` is stable per story, so Preact updates the story in place.
   preactRender(preact.h(unboundStoryFn, storyContext), canvasElement);
+
+  return () => preactRender(null, canvasElement);
 }

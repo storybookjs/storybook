@@ -27,7 +27,6 @@ import {
   type PanelStore,
   createPanelStore,
   getPanelState,
-  pruneToggles,
 } from './panelStore.ts';
 
 const playStatusMap: Record<
@@ -148,25 +147,16 @@ type SessionApi = Pick<API, 'on'> & {
   getChannel?: () => FrameChannel | undefined;
 };
 
-// What a mounted panel adds to the list of calls: the ones it collapsed.
-export type InteractionsView = Pick<
-  Parameters<typeof getPanelState>[1],
-  'collapsed' | 'setCollapsed' | 'toggles'
->;
-
-const NO_VIEW: InteractionsView = { collapsed: new Set(), setCollapsed: () => {} };
-
 export interface InteractionsSession {
+  id: number;
   store: PanelStore<PanelState>;
-  getCalls: () => Map<Call['id'], Omit<Call, 'status'>>;
-  recordCall: (call: Call) => void;
-  // Lists the calls as the panel shows them until the returned function is called.
-  setView: (view: InteractionsView) => () => void;
+  calls: Map<Call['id'], Omit<Call, 'status'>>;
   // Keeps the session current with the story `api` shows, also while no panel is mounted.
   listen: (api: SessionApi) => void;
 }
 
-// What the panel and its tab title know of the play of one preview frame.
+let nextSessionId = 0;
+
 export const createInteractionsSession = (): InteractionsSession => {
   const store = createPanelStore<PanelState>(INITIAL_PANEL_STATE);
   let renderTracker: RenderTracker = {};
@@ -174,9 +164,8 @@ export const createInteractionsSession = (): InteractionsSession => {
   const calls = new Map<Call['id'], Omit<Call, 'status'>>([
     [INTERNAL_RENDER_CALL_ID, getInternalRenderCall('')],
   ]);
-  let view = NO_VIEW;
-  const list = (state: PanelState) => getPanelState(state, { log, calls, ...view });
-  const recordCall = ({ status, ...call }: Call) => {
+  const list = (state: PanelState) => getPanelState(state, log, calls);
+  const recordCall = ({ status: _status, ...call }: Call) => {
     calls.set(call.id, call);
   };
 
@@ -248,9 +237,6 @@ export const createInteractionsSession = (): InteractionsSession => {
         return;
       }
       log = [getInternalRenderLogItem(CallStates.DONE), ...payload.logItems];
-      if (view.toggles) {
-        pruneToggles(view.toggles, log);
-      }
       store.setState((state) =>
         list({
           ...state,
@@ -268,6 +254,7 @@ export const createInteractionsSession = (): InteractionsSession => {
         list({
           ...state,
           hasException: true,
+          revision: state.revision + 1,
           caughtException: undefined,
           unhandledErrors: undefined,
           controlStates: INITIAL_CONTROL_STATES,
@@ -288,21 +275,7 @@ export const createInteractionsSession = (): InteractionsSession => {
     });
   };
 
-  return {
-    store,
-    getCalls: () => calls,
-    recordCall,
-    setView: (next) => {
-      view = next;
-      store.setState(list);
-      return () => {
-        if (view === next) {
-          view = NO_VIEW;
-        }
-      };
-    },
-    listen,
-  };
+  return { id: nextSessionId++, store, calls, listen };
 };
 
 const sessions = new WeakMap<object, InteractionsSession>();

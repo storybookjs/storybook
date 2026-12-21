@@ -314,7 +314,7 @@ describe('createInteractionsSession', () => {
   });
 
   it("drops the previous story's calls when a render starts, except retained ones", () => {
-    const { phases } = listen('next--story');
+    const { phases, emit } = listen('next--story');
     const previousCall = (id: string, retain: boolean): Call => ({
       id,
       storyId: 'previous--story',
@@ -326,12 +326,12 @@ describe('createInteractionsSession', () => {
       interceptable: false,
       retain,
     });
-    session.recordCall(previousCall('previous--story [0] action', true));
-    session.recordCall(previousCall('previous--story [1] click', false));
+    emit(EVENTS.CALL, previousCall('previous--story [0] action', true));
+    emit(EVENTS.CALL, previousCall('previous--story [1] click', false));
 
     phases(['preparing', 'loading', 'rendering']);
 
-    expect(new Set(session.getCalls().keys())).toEqual(
+    expect(new Set(session.calls.keys())).toEqual(
       new Set([INTERNAL_RENDER_CALL_ID, 'previous--story [0] action'])
     );
   });
@@ -368,39 +368,38 @@ describe('createInteractionsSession', () => {
     });
     phases(['played', 'completing', 'completed']);
 
-    const { status, interactions, interactionsCount, controlStates } = session.store.getState();
+    const { status, log, interactionsCount, controlStates } = session.store.getState();
     expect({ status, interactionsCount, start: controlStates.start }).toEqual({
       status: 'completed',
       interactionsCount: 1,
       start: true,
     });
-    expect(interactions.map(({ id, status: callStatus }) => [id, callStatus])).toEqual([
+    expect(log.map(({ callId, status: callStatus }) => [callId, callStatus])).toEqual([
       [INTERNAL_RENDER_CALL_ID, CallStates.DONE],
       [step, CallStates.DONE],
       [click, CallStates.DONE],
     ]);
   });
 
-  it('lists the calls as the panel that set its view collapsed them, until it leaves', () => {
+  it('publishes the new call data when a retry repeats the same log', () => {
     const { emit, phases } = listen('played--story');
-    const [step, click] = ['played--story [0] step', 'played--story [1] click'];
+    const id = 'played--story [0] step';
     phases(['rendering', 'playing']);
-    emit(EVENTS.CALL, playCall(step));
-    emit(EVENTS.CALL, playCall(click, [step]));
-    emit(EVENTS.SYNC, {
-      storyId: 'played--story',
-      logItems: playLog([step, click], step),
-      controlStates: INITIAL_CONTROL_STATES,
-    });
-    const isHidden = () =>
-      session.store.getState().interactions.find(({ id }) => id === click)?.isHidden;
-
-    const leave = session.setView({ collapsed: new Set([step]), setCollapsed: () => {} });
-    expect(isHidden()).toBe(true);
-
-    leave();
-    phases(['completed']);
-    expect(isHidden()).toBe(false);
+    const sync = () =>
+      emit(EVENTS.SYNC, {
+        storyId: 'played--story',
+        logItems: playLog([id], id),
+        controlStates: INITIAL_CONTROL_STATES,
+      });
+    emit(EVENTS.CALL, playCall(id));
+    sync();
+    const before = session.store.getState();
+    emit(EVENTS.CALL, { ...playCall(id), args: ['retried'] });
+    sync();
+    const after = session.store.getState();
+    expect(after.log).toEqual(before.log);
+    expect(after).not.toBe(before);
+    expect(session.calls.get(id)?.args).toEqual(['retried']);
   });
 
   it('records a render error with the story it shows', () => {
@@ -408,16 +407,24 @@ describe('createInteractionsSession', () => {
     phases(['rendering']);
     emit(STORY_THREW_EXCEPTION, { name: 'Error', message: 'Broken', stack: '' });
 
-    const { hasException, interactions } = session.store.getState();
+    const { hasException, log } = session.store.getState();
     expect(hasException).toBe(true);
-    expect(interactions).toMatchObject([
-      {
-        id: INTERNAL_RENDER_CALL_ID,
-        storyId: 'broken--story',
-        status: CallStates.ERROR,
-        exception: { message: 'Broken', callId: INTERNAL_RENDER_CALL_ID },
-      },
-    ]);
+    expect(log).toMatchObject([{ callId: INTERNAL_RENDER_CALL_ID, status: CallStates.ERROR }]);
+    expect(session.calls.get(INTERNAL_RENDER_CALL_ID)).toMatchObject({
+      id: INTERNAL_RENDER_CALL_ID,
+      storyId: 'broken--story',
+      exception: { message: 'Broken', callId: INTERNAL_RENDER_CALL_ID },
+    });
+  });
+
+  it('updates the panel when a second render error replaces the first', () => {
+    const { emit, phases } = listen('broken--story');
+    phases(['rendering']);
+    emit(STORY_THREW_EXCEPTION, { name: 'Error', message: 'First', stack: '' });
+    const first = session.store.getState();
+    emit(STORY_THREW_EXCEPTION, { name: 'Error', message: 'Second', stack: '' });
+    expect(session.store.getState()).not.toBe(first);
+    expect(session.calls.get(INTERNAL_RENDER_CALL_ID)?.exception?.message).toBe('Second');
   });
 
   it('keeps the play of its own frame when another session hears the same story', () => {
@@ -427,14 +434,14 @@ describe('createInteractionsSession', () => {
     const call = { id: 'same--story [0] click', storyId: 'same--story' } as Call;
 
     first.phases(['preparing', 'loading', 'rendering', 'playing']);
-    firstSession.recordCall({ ...call, args: ['first'] });
+    first.emit(EVENTS.CALL, { ...call, args: ['first'] });
     second.phases(['preparing', 'loading', 'rendering', 'playing', 'completed']);
-    session.recordCall({ ...call, args: ['second'] });
+    second.emit(EVENTS.CALL, { ...call, args: ['second'] });
 
     expect(firstSession.store.getState().status).toBe('playing');
-    expect(firstSession.getCalls().get(call.id)?.args).toEqual(['first']);
+    expect(firstSession.calls.get(call.id)?.args).toEqual(['first']);
     expect(session.store.getState().status).toBe('completed');
-    expect(session.getCalls().get(call.id)?.args).toEqual(['second']);
+    expect(session.calls.get(call.id)?.args).toEqual(['second']);
   });
 });
 

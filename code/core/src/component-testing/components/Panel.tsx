@@ -1,4 +1,4 @@
-import React, { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { FORCE_REMOUNT } from 'storybook/internal/core-events';
 import type { StatusValue } from 'storybook/internal/types';
@@ -18,8 +18,8 @@ import {
 import { EVENTS } from '../../instrumenter/EVENTS.ts';
 import { type Call, CallStates } from '../../instrumenter/types.ts';
 import { InteractionsPanel } from './InteractionsPanel.tsx';
-import { INITIAL_CONTROL_STATES, usePanelState } from './panelStore.ts';
-import { getInteractionsSession } from './renderLifecycle.ts';
+import { getInteractions, usePanelState } from './panelStore.ts';
+import { type InteractionsSession, getInteractionsSession } from './renderLifecycle.ts';
 
 const storyStatusMap: Record<CallStates, StatusValue> = {
   [CallStates.DONE]: 'status-value:success',
@@ -28,8 +28,15 @@ const storyStatusMap: Record<CallStates, StatusValue> = {
   [CallStates.WAITING]: 'status-value:pending',
 };
 
-export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>(
-  function PanelMemoized({ refId, storyId, storyUrl }) {
+type PanelProps = { refId?: string; storyId: string; storyUrl: string };
+
+export const Panel = (props: PanelProps) => {
+  const session = getInteractionsSession(useStorybookApi());
+  return <SessionPanel key={session.id} session={session} {...props} />;
+};
+
+const SessionPanel = memo<PanelProps & { session: InteractionsSession }>(
+  function SessionPanelMemoized({ session, refId, storyId, storyUrl }) {
     const { statusValue, testRunId } = experimental_useStatusStore((state) => {
       const storyStatus = refId ? undefined : state[storyId]?.[STATUS_TYPE_ID_COMPONENT_TEST];
       return {
@@ -38,52 +45,36 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
       };
     });
 
-    // shared state
     const state = useStorybookState();
     const api = useStorybookApi();
     const data = api.getData(state.storyId, state.refId);
     const importPath = data?.importPath as string | undefined;
     const canOpenInEditor = globalThis.CONFIG_TYPE === 'DEVELOPMENT' && !state.refId;
 
-    const session = getInteractionsSession(api);
-    const panelState = usePanelState(session.store);
-
-    // local state
     const [scrollTarget, setScrollTarget] = useState<HTMLElement | undefined>(undefined);
     const [collapsed, setCollapsed] = useState<Set<Call['id']>>(new Set());
     const [hasResultMismatch, setResultMismatch] = useState(false);
 
-    const {
-      status = 'rendering',
-      controlStates = INITIAL_CONTROL_STATES,
-      interactions = [],
-      pausedAt = undefined,
-      caughtException = undefined,
-      unhandledErrors = undefined,
-    } = panelState;
-
-    const toggles = useRef(new Map<Call['id'], () => void>()).current;
-
-    const endRef = useRef<HTMLDivElement>();
-    useEffect(() => {
-      let observer: IntersectionObserver;
-      if (globalThis.IntersectionObserver) {
-        observer = new globalThis.IntersectionObserver(
-          ([end]: any) => setScrollTarget(end.isIntersecting ? undefined : end.target),
-          { root: endRef.current?.closest('[role="tabpanel"]') }
-        );
-
-        if (endRef.current) {
-          observer.observe(endRef.current);
-        }
-      }
-      return () => observer?.disconnect();
-    }, []);
-
-    useEffect(
-      () => session.setView({ collapsed, setCollapsed, toggles }),
-      [session, collapsed, toggles]
+    const { status, controlStates, log, pausedAt, caughtException, unhandledErrors } =
+      usePanelState(session.store);
+    const interactions = useMemo(
+      () => getInteractions({ log, calls: session.calls, collapsed, setCollapsed }),
+      [log, session, collapsed]
     );
+
+    const endRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+      const target = endRef.current;
+      if (!target || !globalThis.IntersectionObserver) {
+        return;
+      }
+      const observer = new globalThis.IntersectionObserver(
+        ([entry]) => setScrollTarget(entry.isIntersecting ? undefined : target),
+        { root: target.closest('[role="tabpanel"]') }
+      );
+      observer.observe(target);
+      return () => observer.disconnect();
+    }, []);
 
     const controls = useMemo(
       () => ({
@@ -158,29 +149,26 @@ export const Panel = memo<{ refId?: string; storyId: string; storyUrl: string }>
     }, [browserTestStatus, statusValue, storyId, testRunId]);
 
     return (
-      <Fragment key="component-tests">
-        <InteractionsPanel
-          storyUrl={storyUrl}
-          status={status}
-          hasResultMismatch={hasResultMismatch}
-          browserTestStatus={browserTestStatus}
-          calls={session.getCalls()}
-          controls={controls}
-          controlStates={panelControlStates}
-          interactions={interactions}
-          fileName={fileName}
-          hasException={hasException}
-          caughtException={caughtException}
-          unhandledErrors={unhandledErrors}
-          pausedAt={pausedAt}
-          // @ts-expect-error TODO
-          endRef={endRef}
-          onScrollToEnd={scrollTarget ? scrollToTarget : undefined}
-          importPath={importPath}
-          canOpenInEditor={canOpenInEditor}
-          api={api}
-        />
-      </Fragment>
+      <InteractionsPanel
+        storyUrl={storyUrl}
+        status={status}
+        hasResultMismatch={hasResultMismatch}
+        browserTestStatus={browserTestStatus}
+        calls={session.calls}
+        controls={controls}
+        controlStates={panelControlStates}
+        interactions={interactions}
+        fileName={fileName}
+        hasException={hasException}
+        caughtException={caughtException}
+        unhandledErrors={unhandledErrors}
+        pausedAt={pausedAt}
+        endRef={endRef}
+        onScrollToEnd={scrollTarget ? scrollToTarget : undefined}
+        importPath={importPath}
+        canOpenInEditor={canOpenInEditor}
+        api={api}
+      />
     );
   }
 );

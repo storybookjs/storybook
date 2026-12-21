@@ -71,14 +71,16 @@ const SCRIPT = `(() => {
 
   let pending;
 
-  const callId = (storyId, index) => storyId + ' [' + index + '] click';
+  const isStep = (index) => params.has('nested') && index === 0;
+  const callId = (storyId, index) => storyId + ' [' + index + '] ' + (isStep(index) ? 'step' : 'click');
+  const ancestors = (storyId, index) => params.has('nested') && index ? [callId(storyId, 0)] : [];
   const sync = (storyId, done, isPaused) =>
     emit('storybook/instrumenter/sync', {
       storyId,
       logItems: Array.from({ length: steps }, (_, index) => ({
         callId: callId(storyId, index),
         status: index < done ? 'done' : 'waiting',
-        ancestors: [],
+        ancestors: ancestors(storyId, index),
       })),
       controlStates: {
         detached: false,
@@ -131,10 +133,10 @@ const SCRIPT = `(() => {
             id: callId(storyId, index),
             cursor: index,
             storyId,
-            ancestors: [],
+            ancestors: ancestors(storyId, index),
             path: [],
-            method: 'click',
-            args: [],
+            method: isStep(index) ? 'step' : 'click',
+            args: isStep(index) ? ['Setup'] : [],
             interceptable: true,
             retain: false,
           });

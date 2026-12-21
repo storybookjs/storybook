@@ -20,7 +20,6 @@ export interface PanelStore<T> {
   subscribe: (listener: () => void) => () => void;
 }
 
-/** A call of the instrumenter log, as the panel lists it. */
 export type Interaction = Call & {
   childCallIds?: Call['id'][];
   isHidden: boolean;
@@ -31,14 +30,10 @@ export type Interaction = Call & {
 export interface PanelState {
   status: PlayStatus;
   controlStates: ControlStates;
-  interactions: Interaction[];
+  log: LogItem[];
   interactionsCount: number;
   hasException: boolean;
-  /**
-   * Incremented on every sync from the instrumenter. A sync can carry a log equal to the previous
-   * one while a call it references has new arguments (an `expect` retried by `waitFor`), and the
-   * store would otherwise drop it as an equal state.
-   */
+  // An equal log can reference changed calls, e.g. an expect retried by waitFor.
   revision: number;
   pausedAt?: Call['id'];
   caughtException?: Error;
@@ -57,7 +52,7 @@ export const INITIAL_CONTROL_STATES: ControlStates = {
 export const INITIAL_PANEL_STATE: PanelState = {
   status: 'rendering',
   controlStates: INITIAL_CONTROL_STATES,
-  interactions: [],
+  log: [],
   interactionsCount: 0,
   hasException: false,
   revision: 0,
@@ -80,8 +75,6 @@ export const createPanelStore = <T>(initialState: T): PanelStore<T> => {
 
   return {
     getState: () => state,
-    // Handlers rebuild the state from the instrumenter log on most story events, often to the same
-    // value. An equal state is not published, so subscribers keep their memoized output.
     setState: (update) => {
       const next = typeof update === 'function' ? (update as (state: T) => T)(state) : update;
       if (next === state || isEqual(next, state)) {
@@ -107,35 +100,15 @@ export const getInteractions = ({
   calls,
   collapsed,
   setCollapsed,
-  toggles,
 }: {
   log: LogItem[];
   calls: Map<Call['id'], Call>;
   collapsed: Set<Call['id']>;
   setCollapsed: Dispatch<SetStateAction<Set<string>>>;
-  toggles?: Map<Call['id'], () => void>;
 }): Interaction[] => {
-  const callsById = new Map<Call['id'], Call>();
+  const statuses = new Map<Call['id'], Call['status']>();
   const childCallMap = new Map<Call['id'], Call['id'][]>();
-  const getToggleCollapsed = (id: Call['id']) => {
-    const cached = toggles?.get(id);
-    if (cached) {
-      return cached;
-    }
-    const toggle = () =>
-      setCollapsed((ids) => {
-        if (ids.has(id)) {
-          ids.delete(id);
-        } else {
-          ids.add(id);
-        }
-        return new Set(ids);
-      });
-    toggles?.set(id, toggle);
-    return toggle;
-  };
-
-  const interactions = log
+  return log
     .map(({ callId, ancestors, status }) => {
       let isHidden = false;
       ancestors.forEach((ancestor) => {
@@ -150,52 +123,45 @@ export const getInteractions = ({
       const status =
         call.status === CallStates.ERROR &&
         call.ancestors &&
-        callsById.get(call.ancestors.slice(-1)[0])?.status === CallStates.ACTIVE
+        statuses.get(call.ancestors.slice(-1)[0]) === CallStates.ACTIVE
           ? CallStates.ACTIVE
           : call.status;
-      callsById.set(call.id, { ...call, status });
+      statuses.set(call.id, status);
       return {
         ...call,
         status,
         childCallIds: childCallMap.get(call.id),
         isCollapsed: collapsed.has(call.id),
-        toggleCollapsed: getToggleCollapsed(call.id),
+        toggleCollapsed: () =>
+          setCollapsed((ids) => {
+            const next = new Set(ids);
+            if (!next.delete(call.id)) {
+              next.add(call.id);
+            }
+            return next;
+          }),
       };
     });
-
-  return interactions;
-};
-
-export const pruneToggles = (toggles: Map<Call['id'], () => void>, log: LogItem[]) => {
-  const live = new Set(log.map((item) => item.callId));
-  toggles.forEach((_, id) => {
-    if (!live.has(id)) {
-      toggles.delete(id);
-    }
-  });
 };
 
 export const getPanelState = (
   state: PanelState,
-  options: Parameters<typeof getInteractions>[0]
-): PanelState =>
-  getInteractions(options).reduce(
-    (acc, interaction) => {
-      if (interaction.id === INTERNAL_RENDER_CALL_ID) {
-        acc.interactions.push(interaction);
-      } else if (state.status !== 'rendering') {
-        acc.controlStates = state.controlStates;
-        acc.interactions.push(interaction);
-        if (interaction.method !== 'step') {
-          acc.interactionsCount++;
-        }
+  log: LogItem[],
+  calls: Map<Call['id'], Call>
+): PanelState => {
+  const visible =
+    state.status === 'rendering'
+      ? log.filter(({ callId }) => callId === INTERNAL_RENDER_CALL_ID)
+      : log;
+  let controlStates = INITIAL_CONTROL_STATES;
+  let interactionsCount = 0;
+  for (const { callId } of visible) {
+    if (callId !== INTERNAL_RENDER_CALL_ID) {
+      controlStates = state.controlStates;
+      if (calls.get(callId)?.method !== 'step') {
+        interactionsCount++;
       }
-      return acc;
-    },
-    {
-      ...state,
-      controlStates: INITIAL_CONTROL_STATES,
-      interactions: [] as Interaction[],
-      interactionsCount: 0,
     }
-  );
+  }
+  return { ...state, log: visible, controlStates, interactionsCount };
+};

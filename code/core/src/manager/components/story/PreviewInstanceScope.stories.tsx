@@ -1361,6 +1361,46 @@ export const PanelsFollowAReusedFrame = meta.story({
   play: playReuse({ shared: true }),
 });
 
+export const NestedStepsOfAReusedFrame = meta.story({
+  render: () => (
+    <ReuseBench
+      docgenService={() => mockDocgenService}
+      previewHref={(id) => `${getMockPreviewUrl()}#id=${id}&steps=2&nested`}
+      shared
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const panel = within(canvas.getByTestId('interactions-held'));
+    const nested = { name: /Interaction row: click/ };
+    const toggle = { name: 'Collapse nested interaction steps for Setup' };
+    const frame = () =>
+      canvas
+        .getByTestId('holder')
+        .querySelector('[data-preview-frame-slot]')
+        ?.getAttribute('data-frame-id');
+    await panel.findByRole('button', nested);
+    const first = frame();
+    await expect(first).toBeTruthy();
+    await userEvent.click(panel.getByRole('button', toggle));
+    await waitFor(() => expect(panel.queryByRole('button', nested)).toBeNull());
+    await expect(canvas.getByTestId('interactions-title-held')).toHaveTextContent('Interactions1');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Unmount' }));
+    await waitFor(() =>
+      expect(JSON.parse(canvas.getByTestId('pool-stats').textContent ?? '{}')).toMatchObject({
+        parked: 1,
+      })
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Mount next' }));
+
+    await panel.findByText('Setup');
+    await expect(frame()).toBe(first);
+    await expect(panel.getByRole('button', toggle)).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByRole('button', nested)).toBeVisible();
+  },
+});
+
 /** A frame that still has the story of the holder before does not prepare it for the next one. */
 export const PanelsOfAFrameThatKeptItsStory = meta.story({
   render: () => (

@@ -24,6 +24,7 @@ import type { Simplify } from 'type-fest';
 import * as vueAnnotations from './entry-preview.ts';
 import * as vueDocsAnnotations from './entry-preview-docs.ts';
 import { type Args, type ComponentPropsAndSlots } from './public-types.ts';
+import { commitPendingSetupFunctions } from './render.ts';
 import { type VueTypes } from './types.ts';
 
 /**
@@ -48,6 +49,8 @@ import { type VueTypes } from './types.ts';
 export function __definePreview<Addons extends PreviewAddonEntry[]>(
   input: { addons: Addons } & ProjectAnnotations<VueTypes & InferTypes<Addons>>
 ): VuePreview<VueTypes & InferTypes<Addons>> {
+  commitPendingSetupFunctions();
+
   const preview = definePreviewBase({
     ...input,
     addons: [vueAnnotations, vueDocsAnnotations, ...(input.addons ?? [])],

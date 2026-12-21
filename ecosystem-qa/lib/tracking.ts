@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { byHarness, type Actor, type RunArtifact } from './github.ts';
 import { USD_PER_RUN } from './plan-runs.ts';
+import type { Target } from './target.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
 import { PLAN_SWEEP_WORKFLOW, STATIC_SWEEP_WORKFLOW } from './workflows.ts';
 
@@ -156,15 +157,12 @@ export type PlannedJob = z.infer<typeof PlannedMatrix>['include'][number];
 const enginesOf = (planned: PlannedJob[]) =>
   [...new Set(planned.map(({ engine }) => engine))].toSorted().join(',');
 
-export type BatchInput = {
+export type BatchInput = Target & {
   plan: { file: string; hash: string };
   // The branch the batch ran on, which every later dispatch of the plan runs on too.
   ref: string;
   batch: number;
   batches: number;
-  version: string;
-  // The full commit of the pkg.pr.new build that the batch ran in place of the release `version`.
-  build?: string | undefined;
   runs: string[];
   // The attempt of the workflow run in `runs` that reports its own batch, which "Re-run failed
   // jobs" raises while the run id stays.
@@ -514,23 +512,19 @@ type CommentContext = {
 
 // The inputs that make a dispatch with `from_runs` collect the results of `runs` again as they were
 // collected. Without a plan nothing else of a sweep plays a part once no agent runs.
-export type Collect = {
+export type Collect = Target & {
   ref: string;
-  version: string;
-  build?: string | undefined;
   runs: string[];
   groups: string | undefined;
 } & (
-  | { plan: { file: string; hash: string }; batch: number; engines: string }
-  | { plan?: undefined }
-);
+    | { plan: { file: string; hash: string }; batch: number; engines: string }
+    | { plan?: undefined }
+  );
 
-export type CollectInput = {
+export type CollectInput = Target & {
   // The branch of this workflow run, the only branch besides the default one whose runs a collect
   // takes results from.
   ref: string;
-  version: string;
-  build?: string | undefined;
   fromRuns: string | undefined;
   runId: string | undefined;
   groups: string | undefined;
@@ -578,7 +572,7 @@ export const shellLine = (args: string[]): string =>
 export const MAX_GROUPS_CHARACTERS = 32_768;
 
 // A sweep of a build passes the build, whose version the sweep reads from pkg.pr.new again.
-const targetInput = ({ version, build }: { version: string; build?: string | undefined }) =>
+const targetInput = ({ version, build }: Target) =>
   build ? ['-f', `build=${build}`] : ['-f', `version=${version}`];
 
 const fileCommand = (collect: Collect, groups: string | undefined): string =>

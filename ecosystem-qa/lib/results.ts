@@ -17,7 +17,7 @@ import {
   type Finding,
   type PlanRecord,
 } from './schema.ts';
-import { cycleName } from './target.ts';
+import { cycleName, type Target } from './target.ts';
 
 export interface LoadedResult {
   resultPath: string;
@@ -27,22 +27,18 @@ export interface LoadedResult {
   systemInfo?: string;
 }
 
-interface RunKey {
+type RunKey = Target & {
   entry: CatalogEntry;
   os: Os;
   engine: Engine;
   part?: number;
-  version: string;
-  build?: string | undefined;
-}
+};
 
-interface LoadOptions {
-  version: string;
-  build?: string | undefined;
+type LoadOptions = Target & {
   catalog: CatalogEntry[];
   plan?: PlanScope;
   warn: (message: string) => void;
-}
+};
 
 // Only the artifact and local run directories below hold a record the runner wrote.
 type RunPlace = Pick<RunKey, 'entry' | 'os' | 'engine'> & { part?: number };

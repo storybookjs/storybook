@@ -1,6 +1,6 @@
 {
   "name": "@storybook/nextjs-vite",
-  "version": "11.1.0-alpha.1",
+  "version": "11.1.0-alpha.2",
   "description": "Storybook for Next.js and Vite: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -99,8 +99,8 @@
     "lilconfig": "^3.0.0",
     "next": "^16.0.0",
     "postcss-load-config": "^6.0.1",
-    "semver": "^7.7.3",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "verkit": "^0.5.0"
   },
   "peerDependencies": {
     "@joshwooding/vite-plugin-react-docgen-typescript": "^0.7.0",

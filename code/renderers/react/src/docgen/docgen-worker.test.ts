@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
@@ -49,7 +50,7 @@ it(
     });
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
 
-    const docgen = await createDocgenProvider()(async () => undefined)({
+    const docgen = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
       entry: {
         type: 'story',
         subtype: 'story',
@@ -87,7 +88,7 @@ const docgenOfButton = (files: Record<string, string>, sizeImport: string) => {
     ...files,
   });
   const dir = tempDir;
-  const docgen = createDocgenProvider()(async () => undefined);
+  const docgen = forOneInput(createDocgenProvider()(forEachInput(async () => undefined)));
   const entry = {
     type: 'story',
     subtype: 'story',

@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type CardProps = {
+export interface CardProps {
   /** Default body content. */
   children?: Snippet<[]>;
   /** Header content. */

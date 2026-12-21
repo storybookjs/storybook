@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { JsPackageManager } from 'storybook/internal/common';
+import type { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
 
 import {
   checkPackageCompatibility,

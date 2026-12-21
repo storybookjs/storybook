@@ -5,7 +5,7 @@ import {
   isCorePackage,
 } from 'storybook/internal/common';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { isCanaryVersion } from '../util.ts';
@@ -128,7 +128,7 @@ function excludesVersion(range: string, version: string): boolean {
   const semverRange = range.startsWith('npm:') ? range.slice('npm:'.length) : range;
   // `satisfies` is also false for values that are not ranges (`$ref`, `-`, aliases, protocols).
   return (
-    semver.validRange(semverRange) !== null &&
-    !semver.satisfies(version, semverRange, { includePrerelease: true })
+    verkit.isValidRange(semverRange) &&
+    !verkit.satisfies(version, semverRange, { includePrerelease: true })
   );
 }

@@ -21,6 +21,7 @@ import type {
 import { buildStoryDocsPayload } from '../docgen/story-docs/build-story-docs.ts';
 
 import type { HtmlHole, HtmlHolePlace, HtmlSnippetTemplate } from '../snippet-holes.ts';
+import type { CodeSnippetFormat } from '../types.ts';
 import { slotText } from '../snippet-values.ts';
 import { printHole } from './print-hole.ts';
 
@@ -64,6 +65,9 @@ describe('a changed arg', () => {
     { kind: 'style', selector: 'x-el::part(p)' },
     { kind: 'prop', name: 'items' },
     { kind: 'guard' },
+    { kind: 'attr', name: 'label', mode: 'render', language: 'html' },
+    { kind: 'slot', name: 'actions', language: 'html' },
+    { kind: 'script', properties: [{ arg: 'v', name: 'items' }], listeners: [], language: 'html' },
   ];
 
   // Each place a story prints an arg in, as the arg `x` (or the member `v` of it, where `member`),
@@ -132,6 +136,7 @@ describe('a changed arg', () => {
       // A rule a control clears leaves the `<style>` empty.
       values: (value) => value !== '' && value !== null && value !== undefined,
     },
+    { name: 'a property', story: '', values: () => true },
   ];
   const argOf: Record<string, string> = {
     'an attribute': 'label',
@@ -148,7 +153,11 @@ describe('a changed arg', () => {
   });
 
   // The static snippet and the template of a story whose own arg is `value`, from the build.
-  const build = async (place: (typeof places)[number], value: unknown) => {
+  const build = async (
+    place: (typeof places)[number],
+    value: unknown,
+    codeSnippetFormat: CodeSnippetFormat
+  ) => {
     const arg = argOf[place.name] ?? 'x';
     const dir = mkdtempSync(join(tmpdir(), 'wc-fill-'));
     dirs.push(dir);
@@ -176,20 +185,26 @@ describe('a changed arg', () => {
     };
     const payload = await buildStoryDocsPayload(
       { entry },
-      { getDocgenPayload: async () => docgen, resolvePath: (path) => path }
+      { getDocgenPayload: async () => docgen, resolvePath: (path) => path, codeSnippetFormat }
     );
     return { arg, own, story: Object.values(payload!.stories)[0]! };
   };
 
   // A template is laid out for the story's own args; a changed value is printed in that layout. A
   // story written with a line break in a value breaks its start tag, which the seed's does not.
-  it.each(places.map((place) => [place.name, place] as const))(
-    'prints a value in %s as the static snippet of a story written with it',
-    async (_name, place) => {
-      const { own: seedArg, story: seed } = await build(place, 'Seed');
+  it.each(
+    places.flatMap((place) =>
+      (place.story ? ['lit'] : ['lit', 'html']).map(
+        (format) => [place.name, format as CodeSnippetFormat, place] as const
+      )
+    )
+  )(
+    'prints a value in %s as the static %s snippet of a story written with it',
+    async (_name, format, place) => {
+      const { own: seedArg, story: seed } = await build(place, 'Seed', format);
       const sameLayout = (value: unknown) => !(JSON.stringify(value) ?? '').includes('\\n');
       for (const value of values.filter(place.values).filter(sameLayout)) {
-        const { arg, own, story } = await build(place, value);
+        const { arg, own, story } = await build(place, value, format);
         const filled = fillTemplate(
           seed.template as HtmlSnippetTemplate,
           argChanges({ initialArgs: { [arg]: seedArg }, unmappedArgs: { [arg]: own } }),
@@ -202,11 +217,12 @@ describe('a changed arg', () => {
 
   it.each(holePlaces)('cannot print a function or lit value in a hole of %j', (place) => {
     for (const value of unprintable) {
-      // A spread hole gets the args a control set.
-      const changed = place.kind === 'cssattr' ? { v: value } : value;
-      expect(() => printHole({ ...place, arg: 'v' }, changed)).toThrow(
-        new UnprintableArgError('v')
-      );
+      // A spread or `args` hole gets the args a control set.
+      const changed = place.kind === 'cssattr' || place.kind === 'script' ? { v: value } : value;
+      const hole = (
+        place.kind === 'script' ? { ...place, args: ['v'] } : { ...place, arg: 'v' }
+      ) as HtmlHole;
+      expect(() => printHole(hole, changed)).toThrow(new UnprintableArgError('v'));
     }
   });
 
@@ -311,6 +327,223 @@ describe('a changed arg', () => {
     },
   ])('slots each top-level node as Storybook does: $name', ({ value, expected }) => {
     expect(printHole({ kind: 'slot', arg: 'v', name: 'actions' }, value)).toBe(expected);
+  });
+
+  it.each([
+    {
+      name: 'a Lit object',
+      hole: { kind: 'attr', arg: 'variant', mode: 'render' },
+      expected: '.variant=${{ a: 1 }}',
+    },
+    {
+      name: 'an html object, which the script sets',
+      hole: { kind: 'attr', arg: 'variant', mode: 'render', language: 'html' },
+      expected: '',
+    },
+    {
+      name: 'a Lit object on an `-attr` key, which the render drops',
+      hole: { kind: 'attr', arg: 'mode-attr', name: 'mode', mode: 'render', attrOnly: true },
+      expected: '',
+    },
+    {
+      name: 'a Lit object on an `-attr` key that names a property, which the render sets',
+      hole: { kind: 'attr', arg: 'data-attr', mode: 'field' },
+      expected: '.data-attr=${{ a: 1 }}',
+    },
+    {
+      name: 'an html object on an `-attr` key, which the render drops',
+      hole: {
+        kind: 'attr',
+        arg: 'mode-attr',
+        name: 'mode',
+        mode: 'render',
+        attrOnly: true,
+        language: 'html',
+      },
+      expected: '',
+    },
+  ] satisfies { name: string; hole: HtmlHole; expected: string }[])(
+    'prints an object on an attribute as the render binds it: $name',
+    ({ hole, expected }) => {
+      expect(printHole(hole, { a: 1 })).toBe(expected);
+    }
+  );
+
+  it.each([
+    {
+      name: 'Lit',
+      hole: { kind: 'attr', arg: 'active', mode: 'field', trueDefault: true },
+      expected: '.active=${false}',
+    },
+    {
+      name: 'html, which the script sets',
+      hole: { kind: 'attr', arg: 'active', mode: 'field', trueDefault: true, language: 'html' },
+      expected: '',
+    },
+    {
+      name: 'the html script',
+      hole: {
+        kind: 'script',
+        args: ['active'],
+        properties: [{ name: 'active', arg: 'active', attribute: 'object-or-false' }],
+        listeners: [],
+        language: 'html',
+      },
+      expected: [
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        '    host.active = false;',
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+  ] satisfies { name: string; hole: HtmlHole; expected: string }[])(
+    'prints false for a field that defaults to true as a property: $name',
+    ({ hole, expected }) => {
+      expect(printHole(hole, hole.kind === 'script' ? { active: false } : false)).toBe(expected);
+    }
+  );
+
+  it.each([
+    {
+      hole: { kind: 'rule', arg: 'panel-part', selector: 'x::part(panel)', language: 'html' },
+      expected: '  x::part(panel) { content: "<\\/STYLE>" }',
+    },
+    {
+      hole: { kind: 'style', arg: 'panel-part', selector: 'x::part(panel)', language: 'html' },
+      expected: '<style>\n  x::part(panel) { content: "<\\/STYLE>" }\n</style>\n',
+    },
+  ] satisfies { hole: HtmlHole; expected: string }[])(
+    'escapes a closing style tag in a $hole.kind hole',
+    ({ hole, expected }) => {
+      expect(printHole(hole, 'content: "</STYLE>"')).toBe(expected);
+    }
+  );
+
+  it('prints html markup unescaped', () => {
+    expect(
+      printHole(
+        { kind: 'attr', arg: 'v', name: 'label', mode: 'render', language: 'html' },
+        'a `b` ${c}'
+      )
+    ).toBe('label="a `b` ${c}"');
+  });
+
+  it.each([
+    {
+      name: 'a changed property, and one as the story sets it',
+      changed: { items: ["it's", '</script>'] },
+      expected: [
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        "    host.items = ['it\\'s', '\\x3C/script>'];",
+        "    host['data-x'] = 1;",
+        "    host.addEventListener('click', go);",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+    {
+      name: 'an object on an attribute',
+      changed: { items: null, variant: { a: 1 } },
+      expected: [
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        "    host['data-x'] = 1;",
+        '    host.variant = { a: 1 };',
+        "    host.addEventListener('click', go);",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+  ] satisfies { name: string; changed: Record<string, unknown>; expected: string }[])(
+    'prints the html `<script>`: $name',
+    ({ changed, expected }) => {
+      const hole: HtmlHole = {
+        kind: 'script',
+        args: ['items', 'variant'],
+        properties: [
+          { name: 'items', arg: 'items', code: "['a']" },
+          { name: 'data-x', code: '1' },
+          { name: 'variant', arg: 'variant', attribute: 'object' },
+        ],
+        listeners: [{ event: 'click', handler: 'go' }],
+        language: 'html',
+      };
+      expect(printHole(hole, changed)).toBe(expected);
+    }
+  );
+
+  it.each([
+    {
+      name: 'a value that reads `host` names the element otherwise',
+      changed: { items: ['host'] },
+      listeners: [{ event: 'click', handler: '() => host.go()' }],
+      expected: [
+        '<script>',
+        '  {',
+        '    const host2 = document.currentScript.previousElementSibling;',
+        "    host2.items = ['host'];",
+        "    host2.addEventListener('click', () => host.go());",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+    {
+      name: 'a closing script tag keeps its case',
+      changed: { items: ['</SCRIPT><!--'] },
+      listeners: [],
+      expected: [
+        '<script>',
+        '  {',
+        '    const host = document.currentScript.previousElementSibling;',
+        "    host.items = ['\\x3C/SCRIPT>\\x3C!--'];",
+        '  }',
+        '</script>',
+      ].join('\n'),
+    },
+  ])('prints the html `<script>` safely: $name', ({ changed, listeners, expected }) => {
+    const hole: HtmlHole = {
+      kind: 'script',
+      args: ['items'],
+      properties: [{ name: 'items', arg: 'items' }],
+      listeners,
+      language: 'html',
+    };
+    expect(printHole(hole, changed)).toBe(expected);
+  });
+
+  it('cannot print a Lit value nested in a property of the html `<script>`', () => {
+    const hole: HtmlHole = {
+      kind: 'script',
+      args: ['items'],
+      properties: [{ name: 'items', arg: 'items' }],
+      listeners: [],
+      language: 'html',
+    };
+    expect(() =>
+      printHole(hole, { items: [{ _$litType$: 1, strings: ['<b>x</b>'], values: [] }] })
+    ).toThrow(new UnprintableArgError('items'));
+  });
+
+  it.each([
+    { name: 'a cleared property', changed: { items: undefined } },
+    { name: 'and a string on an attribute', changed: { items: undefined, variant: 'b' } },
+  ])('prints no `<script>` without a statement: $name', ({ changed }) => {
+    const hole: HtmlHole = {
+      kind: 'script',
+      args: ['items', 'variant'],
+      properties: [
+        { name: 'items', arg: 'items', code: "['a']" },
+        { name: 'variant', arg: 'variant', attribute: 'object' },
+      ],
+      listeners: [],
+      language: 'html',
+    };
+    expect(printHole(hole, changed)).toBe('');
   });
 });
 

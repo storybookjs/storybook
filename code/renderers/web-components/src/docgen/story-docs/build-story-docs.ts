@@ -3,6 +3,7 @@ import { storyNameFromExport } from 'storybook/internal/csf';
 import type {
   CsfFile,
   ESTreeNode as Node,
+  ImportRef,
   StoryArgsResolver,
   StoryReferences,
 } from 'storybook/internal/csf-tools';
@@ -18,6 +19,7 @@ import {
   reindent,
   unresolvedWarning,
   unwrapExpression,
+  walk,
 } from 'storybook/internal/csf-tools';
 import type {
   StoryDoc,
@@ -29,28 +31,37 @@ import { createHoleMarks, printValue, withHoleSpace } from 'storybook/internal/d
 
 import { resolve } from 'node:path';
 
+import type { CodeSnippetFormat } from '../../types.ts';
 import type { WebComponentsDocgenPayload } from '../component-docgen/build-docgen.ts';
-import { IDENTIFIER } from '../component-docgen/api-description.ts';
 import type { ManifestDeclaration } from '../component-docgen/manifest/types.ts';
 import {
   parseStoryFile,
   resolveStoryComponent,
 } from '../component-docgen/resolve-component/resolve-component.ts';
+
 import type { HtmlHolePlace, HtmlSnippetTemplate } from '../../snippet-holes.ts';
-import { type ArgValue, evaluateArgValue } from './arg-values.ts';
+import { SCRIPT_BREAK, attributeBinding, isObjectValue } from '../../snippet-values.ts';
+import { type ArgValue, evaluateArgValue, isFunctionNode } from './arg-values.ts';
 import { classifyArg, type ArgBinding } from './classify-args.ts';
-import { parseArgKey } from '../../arg-keys.ts';
-import type { ElementSnippet } from './print-element.ts';
-import { printLitSnippet } from './print-element.ts';
+import { IDENTIFIER, parseArgKey } from '../../arg-keys.ts';
+import {
+  type ElementSnippet,
+  type MarkupFormat,
+  HTML,
+  LIT,
+  printSnippet,
+} from './print-element.ts';
 import { renderSnippet } from './render-snippet.ts';
 
 export interface BuildStoryDocsContext {
   getDocgenPayload: (componentId: string) => Promise<WebComponentsDocgenPayload | undefined>;
   resolvePath?: (importPath: string) => string;
+  codeSnippetFormat: CodeSnippetFormat;
 }
 
 interface StoryDocDeps {
   csf: CsfFile;
+  format: SnippetFormat;
   declaration: ManifestDeclaration;
   docgenPayload: WebComponentsDocgenPayload;
   resolveStoryArgs: StoryArgsResolver;
@@ -62,7 +73,52 @@ interface StoryDocDeps {
 type SnippetResult = { snippet?: string; template?: HtmlSnippetTemplate; warning?: string };
 type ResolvedStoryArgs = ReturnType<StoryArgsResolver['resolve']>;
 type AuthoredFallback = (resolved: ResolvedStoryArgs) => SnippetResult;
+type ScriptProblem = 'typescript' | 'module' | 'raw';
+// Why the snippet leaves an arg out, while it still prints the element.
+type OmitReason = 'object' | 'markup' | ScriptProblem;
+// What the snippet does with an arg.
+type ArgOutcome = 'added' | 'skipped' | 'unbound' | 'unknown' | 'unresolved' | OmitReason;
 
+// How a snippet format prints the element, and which args it can print.
+interface SnippetFormat {
+  markup: MarkupFormat;
+  // Whether it prints an undeclared key, which Storybook's render sets as a property.
+  bindsAsProperty: (key: string) => boolean;
+  // Whether an attribute or a slot can hold code.
+  markupCode: boolean;
+  // Why it cannot print code as written.
+  codeProblem: (node: Node) => ScriptProblem | undefined;
+  // The names code reads that the page the snippet goes in must define.
+  storyNames: (node: Node, csf: CsfFile, imports: ImportRef[]) => string[];
+  unbound: string;
+}
+
+const FORMATS: Record<CodeSnippetFormat, SnippetFormat> = {
+  lit: {
+    markup: LIT,
+    // Every category key holds a `-`, so none binds as a Lit property.
+    bindsAsProperty: (key) => IDENTIFIER.test(key),
+    markupCode: true,
+    codeProblem: () => undefined,
+    storyNames: () => [],
+    unbound: 'functions a Lit template cannot bind',
+  },
+  html: {
+    markup: HTML,
+    bindsAsProperty: (key) => parseArgKey(key) === undefined,
+    markupCode: false,
+    codeProblem: (node) => scriptProblem(node),
+    storyNames: (node, csf, imports) => storyFileNames(node, csf, imports),
+    unbound: 'functions HTML cannot bind',
+  },
+};
+const OMIT_MESSAGES: [OmitReason, string][] = [
+  ['object', 'objects an attribute cannot hold'],
+  ['typescript', 'TypeScript a `<script>` cannot run'],
+  ['module', 'module code a classic `<script>` cannot run'],
+  ['raw', 'raw template text a `<script>` cannot hold'],
+  ['markup', 'code an HTML attribute or slot cannot hold'],
+];
 const NO_COMPONENT_WARNING = 'No static snippet: `meta.component` is not set.';
 // Storybook's render sets these as a property, never as an attribute.
 const OBJECT_TYPES = new Set(['array', 'object']);
@@ -75,6 +131,17 @@ const BELOW_NULLISH = new Set([
   'ArrowFunctionExpression',
   'YieldExpression',
 ]);
+
+// TypeScript-only flags a node can set; `optional` on any other node than these is one too.
+const TYPESCRIPT_FLAGS = [
+  'abstract',
+  'accessibility',
+  'declare',
+  'definite',
+  'override',
+  'readonly',
+];
+const OPTIONAL_CHAIN = new Set(['MemberExpression', 'CallExpression']);
 
 const openStoryReferences = createStoryReferenceResolver();
 
@@ -112,7 +179,13 @@ export async function buildStoryDocsPayload(
   }
   const declaration = docgenPayload?.customElementsManifest?.declaration;
   const snippetFor: (exportName: string) => SnippetResult = declaration
-    ? renderedSnippetFactory(csf, declaration, docgenPayload, storyFilePath)
+    ? renderedSnippetFactory(
+        csf,
+        declaration,
+        docgenPayload,
+        storyFilePath,
+        context.codeSnippetFormat
+      )
     : authoredSnippetFactory(csf, storyFilePath, () => ({
         warning: `No static snippet: ${
           docgenPayload.error?.message ??
@@ -149,11 +222,13 @@ const renderedSnippetFactory = (
   csf: CsfFile,
   declaration: ManifestDeclaration,
   docgenPayload: WebComponentsDocgenPayload,
-  storyFilePath: string
+  storyFilePath: string,
+  format: CodeSnippetFormat
 ): ((exportName: string) => SnippetResult) => {
   const references = storyReferences(storyFilePath);
   const deps: StoryDocDeps = {
     csf,
+    format: FORMATS[format],
     declaration,
     docgenPayload,
     resolveStoryArgs: createStoryArgsResolver(csf, references),
@@ -265,14 +340,7 @@ const renderedArgsSnippet = (
     warnings.push(unresolvedWarning(unresolvedRenderSource(render, resolved)));
   }
 
-  const args = argsSnippet(
-    resolved.args,
-    deps.declaration,
-    deps.docgenPayload.argTypes ?? {},
-    deps.tag,
-    resolved.unresolved,
-    render.kind !== 'missing'
-  );
+  const args = argsSnippet(resolved, render.kind !== 'missing', deps);
   warnings.push(args.warning);
 
   return {
@@ -293,13 +361,12 @@ const unresolvedRenderSource = (
 };
 
 const argsSnippet = (
-  args: Record<string, Node>,
-  declaration: ManifestDeclaration,
-  argTypes: WebComponentsDocgenPayload['argTypes'],
-  tag: string,
-  resolvedUnresolved: string[],
-  customRender: boolean
+  resolved: Pick<ResolvedStoryArgs, 'args' | 'imports' | 'unresolved'>,
+  customRender: boolean,
+  { csf, declaration, docgenPayload, tag, format }: StoryDocDeps
 ): SnippetResult => {
+  const { args } = resolved;
+  const argTypes = docgenPayload.argTypes ?? {};
   const snippet: ElementSnippet = {
     tag,
     attributes: [],
@@ -309,78 +376,128 @@ const argsSnippet = (
     slots: [],
     styleRules: [],
   };
-  const unresolved: string[] = [];
-  const unbound: string[] = [];
-  const unknown: string[] = [];
-
+  const outcomes: Record<ArgOutcome, string[]> = {
+    added: [],
+    skipped: [],
+    unbound: [],
+    unknown: [],
+    unresolved: [],
+    object: [],
+    markup: [],
+    typescript: [],
+    module: [],
+    raw: [],
+  };
+  const storyNames: string[] = [];
   for (const [key, node] of Object.entries(args)) {
     const value = evaluateArgValue(node);
     if (value.kind === 'unset') {
       continue;
     }
-    const binding = classifyArg(key, value.kind === 'function', argTypes ?? {}, declaration);
-    switch (binding.kind) {
-      case 'listener':
-      case 'unknown': {
-        // Storybook's render listens with a function given to an `-event` key, and sets any
-        // other key as a property.
-        const event = parseArgKey(key);
-        if (event?.category === 'events') {
-          if (value.kind !== 'value') {
-            snippet.listeners.push({ event: event.name, handler: codeText(node), tag });
-          }
-        } else if (bindsAsProperty(key)) {
-          snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
-        } else {
-          (binding.kind === 'listener' ? unbound : unknown).push(key);
-        }
-        break;
-      }
-      case 'property':
-        snippet.properties.push({ name: binding.name, expression: argCode(node, value), arg: key });
-        break;
-      case 'method':
-        break;
-      case 'attribute':
-      case 'cssProperty':
-      case 'slot':
-      case 'cssPart':
-      case 'cssState':
-        if (binding.kind === 'attribute' && setsProperty(binding, value)) {
-          addAttributeExpression(snippet, binding, key, argCode(node, value)!, `.${key}`);
-        } else if (value.kind === 'value') {
-          addBoundValue(snippet, binding, key, value.value, tag);
-        } else if (
-          value.kind === 'unresolved' &&
-          !addExpression(snippet, binding, key, node, argTypes?.[key])
-        ) {
-          unresolved.push(value.source);
-        }
-        break;
-      default: {
-        const exhaustive: never = binding;
-        return exhaustive;
-      }
+    const outcome = addArg(snippet, key, node, value, { argTypes, declaration, format, tag });
+    outcomes[outcome].push(
+      value.kind === 'unresolved' && outcome === 'unresolved' ? value.source : key
+    );
+    if (outcome === 'added' && value.kind !== 'value') {
+      storyNames.push(...format.storyNames(node, csf, resolved.imports));
     }
   }
 
   const warnings = [
-    incompleteList(unbound, 'functions a Lit template cannot bind'),
-    incompleteList(unknown, `args not declared by \`${tag}\``),
+    incompleteList(outcomes.unbound, format.unbound),
+    ...OMIT_MESSAGES.map(([reason, message]) => incompleteList(outcomes[reason], message)),
+    incompleteList(outcomes.unknown, `args not declared by \`${tag}\``),
   ];
-  const allUnresolved = [...resolvedUnresolved, ...unresolved];
-  const printed = hasSnippetContent(snippet) || allUnresolved.length === 0;
+  const allUnresolved = [...resolved.unresolved, ...outcomes.unresolved];
+  warnings.push(storyNamesWarning(storyNames, allUnresolved));
+  // An arg the snippet leaves out still prints its element.
+  const omits = OMIT_MESSAGES.some(([reason]) => outcomes[reason].length > 0);
+  const printed = hasSnippetContent(snippet) || omits || allUnresolved.length === 0;
   warnings.push(printed ? unresolvedWarning(allUnresolved) : noSnippetWarning(allUnresolved));
 
   if (!printed) {
     return joinWarnings(warnings);
   }
-  const code = printLitSnippet(snippet);
+  const code = printSnippet(snippet, format.markup);
   return {
     snippet: code,
-    template: elementTemplate(code, snippet, args, argTypes, declaration, customRender),
+    template: elementTemplate(code, snippet, args, customRender, { declaration, argTypes, format }),
     ...joinWarnings(warnings),
   };
+};
+
+// Adds an arg to the snippet as Storybook's render binds it, or says why it does not.
+const addArg = (
+  snippet: ElementSnippet,
+  key: string,
+  node: Node,
+  value: Exclude<ArgValue, { kind: 'unset' }>,
+  {
+    argTypes,
+    declaration,
+    format,
+    tag,
+  }: Pick<StoryDocDeps, 'declaration' | 'format' | 'tag'> & { argTypes: StrictArgTypes }
+): ArgOutcome => {
+  const problem = value.kind === 'value' ? undefined : format.codeProblem(node);
+  const binding = classifyArg(key, value.kind === 'function', argTypes, declaration);
+  switch (binding.kind) {
+    case 'listener':
+    case 'unknown': {
+      // Storybook's render listens with a function given to an `-event` key, and sets any other key
+      // as a property.
+      const event = parseArgKey(key);
+      if (event?.category === 'events') {
+        if (value.kind === 'value') {
+          return 'skipped';
+        }
+        if (problem) {
+          return problem;
+        }
+        snippet.listeners.push({ event: event.name, handler: codeText(node), tag });
+        return 'added';
+      }
+      if (!format.bindsAsProperty(key)) {
+        return binding.kind === 'listener' ? 'unbound' : 'unknown';
+      }
+      if (problem) {
+        return problem;
+      }
+      snippet.properties.push({ name: key, expression: argCode(node, value), arg: key });
+      return 'added';
+    }
+    case 'property':
+      if (problem) {
+        return problem;
+      }
+      snippet.properties.push({ name: binding.name, expression: argCode(node, value), arg: key });
+      return 'added';
+    case 'method':
+      return 'skipped';
+    case 'attribute':
+    case 'cssProperty':
+    case 'slot':
+    case 'cssPart':
+    case 'cssState':
+      if (binding.kind === 'attribute' && dropsObject(binding, node, value)) {
+        return 'object';
+      }
+      if (value.kind === 'value') {
+        if (binding.kind === 'attribute' && isPropertyValue(binding, value.value)) {
+          addAttributeExpression(snippet, binding, key, argCode(node, value)!, `.${key}`);
+        } else {
+          addBoundValue(snippet, binding, key, value.value, tag);
+        }
+        return 'added';
+      }
+      return value.kind === 'unresolved'
+        ? addExpression(snippet, binding, key, node, argTypes[key], format, problem)
+        : 'skipped';
+    default: {
+      const exhaustive: never = binding;
+      return exhaustive;
+    }
+  }
 };
 
 // An arg the template cannot follow gets a `guard` hole: one an unreadable custom render reads, or
@@ -389,9 +506,12 @@ const elementTemplate = (
   code: string,
   snippet: ElementSnippet,
   args: Record<string, Node>,
-  argTypes: WebComponentsDocgenPayload['argTypes'],
-  declaration: ManifestDeclaration,
-  customRender: boolean
+  customRender: boolean,
+  {
+    declaration,
+    argTypes,
+    format,
+  }: Pick<StoryDocDeps, 'declaration' | 'format'> & { argTypes: StrictArgTypes }
 ): HtmlSnippetTemplate | undefined => {
   const kinds = new Map(
     Object.entries(args).map(([key, node]) => [key, evaluateArgValue(node).kind])
@@ -405,24 +525,22 @@ const elementTemplate = (
     styleRules: [...snippet.styleRules],
   };
   const guarded: string[] = [];
-  for (const key of new Set([...Object.keys(args), ...Object.keys(argTypes ?? {})])) {
-    const binding = classifyArg(key, kinds.get(key) === 'function', argTypes ?? {}, declaration);
+  for (const key of new Set([...Object.keys(args), ...Object.keys(argTypes)])) {
+    const binding = classifyArg(key, kinds.get(key) === 'function', argTypes, declaration);
     switch (binding.kind) {
       case 'attribute':
       case 'cssProperty':
       case 'slot':
       case 'cssPart':
       case 'cssState':
-        // The snippet prints the value of an arg the story sets to a value.
-        if (kinds.get(key) !== 'value') {
-          addBoundValue(template, binding, key, undefined, snippet.tag, true);
-        }
+        // An arg the snippet already prints keeps its entry; one it leaves out gets an empty one.
+        addBoundValue(template, binding, key, undefined, snippet.tag, true);
         break;
       case 'property':
       case 'unknown':
         if (customRender) {
           guarded.push(key);
-        } else if (binding.kind === 'unknown' && !bindsAsProperty(key)) {
+        } else if (binding.kind === 'unknown' && !format.bindsAsProperty(key)) {
           if (parseArgKey(key)) {
             guarded.push(key);
           }
@@ -439,8 +557,7 @@ const elementTemplate = (
     }
   }
   const marks = createHoleMarks<HtmlHolePlace>([code]);
-  const guards = guarded.map((arg) => marks.mark({ kind: 'guard', arg }, '')).join('');
-  return marks.toTemplate(guards + printLitSnippet(template, marks));
+  return marks.toTemplate(printSnippet(template, format.markup, marks, guarded));
 };
 
 // The code of an arg the snippet binds as a Lit expression: its value, or its source as written.
@@ -452,18 +569,95 @@ const argCode = (node: Node, value: ArgValue): string | undefined =>
       : printValue(value.value, '', { quote: "'" })
     : codeText(node);
 
-// Storybook's render sets an object, or a field's `false`, as a property, so a `true` default
-// does not win.
-const setsProperty = (
+// Storybook's render drops an object an `-attr` key holds.
+const dropsObject = (
   binding: Extract<ArgBinding, { kind: 'attribute' }>,
+  node: Node,
   value: ArgValue
 ): boolean =>
-  value.kind === 'value' &&
-  ((typeof value.value === 'object' && value.value !== null) ||
-    (value.value === false && trueDefault(binding)));
+  binding.attrOnly === true &&
+  (value.kind === 'value' ? isObjectValue(value.value) : isObjectLiteral(node));
+
+// Names `node` reads that the story file declares or imports at its top, or that code the resolver
+// brought in from elsewhere imports.
+const storyFileNames = (node: Node, csf: CsfFile, imports: ImportRef[]): string[] => {
+  const { scopes } = csf.editor;
+  const imported = new Set(imports.flatMap((ref) => [ref.localImportName, ref.namespace]));
+  const names: string[] = [];
+  walk(node, (child, parent) => {
+    if (child.type !== 'Identifier' || isPropertyName(child, parent)) {
+      return true;
+    }
+    const binding = scopes.bindingOf(child);
+    if (binding ? binding.scope === scopes.program : imported.has(child.name)) {
+      names.push(child.name);
+    }
+    return true;
+  });
+  return names;
+};
+
+const isPropertyName = (node: Node, parent: Node | null): boolean =>
+  (parent?.type === 'MemberExpression' && !parent.computed && parent.property === node) ||
+  (parent?.type === 'Property' && !parent.computed && !parent.shorthand && parent.key === node);
+
+// Why a classic `<script>` cannot hold `node` as written: TypeScript syntax, syntax only a module
+// allows, or a tagged template whose raw text holds what the `<script>` must escape.
+const scriptProblem = (node: Node): ScriptProblem | undefined => {
+  if (hasTypeScript(node)) {
+    return 'typescript';
+  }
+  let problem: ScriptProblem | undefined;
+  walk(node, (child) => {
+    if (child.type === 'MetaProperty' && child.meta.name === 'import') {
+      problem = 'module';
+    } else if (
+      child.type === 'TaggedTemplateExpression' &&
+      child.quasi.quasis.some((quasi) => SCRIPT_BREAK.test(quasi.value.raw))
+    ) {
+      problem ??= 'raw';
+    }
+    return problem !== 'module';
+  });
+  return problem ?? (hasTopLevelAwait(node) ? 'module' : undefined);
+};
+
+const hasTopLevelAwait = (node: Node): boolean => {
+  let found = false;
+  walk(node, (child) => {
+    found ||= child.type === 'AwaitExpression';
+    return !found && !isFunctionNode(child);
+  });
+  return found;
+};
+
+const hasTypeScript = (node: Node): boolean => {
+  let found = false;
+  walk(node, (child) => {
+    const flags = child as unknown as Record<string, unknown>;
+    found ||=
+      child.type.startsWith('TS') ||
+      TYPESCRIPT_FLAGS.some((flag) => flags[flag]) ||
+      (flags.optional === true && !OPTIONAL_CHAIN.has(child.type));
+    return !found;
+  });
+  return found;
+};
+
+const isObjectLiteral = (node: Node): boolean => {
+  const { type } = unwrapExpression(node);
+  return type === 'ArrayExpression' || type === 'ObjectExpression';
+};
+
+// Storybook's render sets an object, or a field's `false`, as a property, so a `true` default
+// does not win.
+const isPropertyValue = (
+  binding: Extract<ArgBinding, { kind: 'attribute' }>,
+  value: unknown
+): boolean => attributeBinding(value, trueDefault(binding), binding.attrOnly) === 'property';
 
 const trueDefault = (binding: Extract<ArgBinding, { kind: 'attribute' }>): boolean =>
-  binding.viaField === true && binding.defaultValue === 'true';
+  binding.viaField === true && binding.defaultValue === 'true' && !binding.attrOnly;
 
 // Whether code yields a string, which `unsafeHTML` needs; other values get `String`, as Storybook's
 // render does, and `null` or `undefined` none.
@@ -483,38 +677,44 @@ const isStringCode = (node: Node): boolean => {
   }
 };
 
-// Every category key holds a `-`, so none passes.
-const bindsAsProperty = (key: string): boolean => IDENTIFIER.test(key);
-
-// `false` where an expression cannot go.
+// `markup` where the format cannot print the code, the problem where its `<script>` cannot hold it,
+// `unresolved` where no format can.
 const addExpression = (
   snippet: ElementSnippet,
   binding: Exclude<ArgBinding, { kind: 'listener' | 'property' | 'method' | 'unknown' }>,
   key: string,
   node: Node,
-  argType: StrictArgTypes[string] | undefined
-): boolean => {
+  argType: StrictArgTypes[string] | undefined,
+  format: SnippetFormat,
+  problem: ScriptProblem | undefined
+): Extract<ArgOutcome, 'added' | 'markup' | 'unresolved' | ScriptProblem> => {
   const code = codeText(node);
   switch (binding.kind) {
     case 'attribute': {
-      const literal = unwrapExpression(node).type;
+      // Storybook's render sets an object as the property of the arg's name, which an `-attr` key
+      // never reaches.
+      const property =
+        !binding.attrOnly &&
+        (binding.viaField || OBJECT_TYPES.has(argType?.type?.name ?? '') || isObjectLiteral(node));
+      if (!property && !format.markupCode) {
+        return 'markup';
+      }
+      if (property && problem) {
+        return problem;
+      }
       addAttributeExpression(
         snippet,
         binding,
         key,
         code,
-        binding.viaField ||
-          OBJECT_TYPES.has(argType?.type?.name ?? '') ||
-          literal === 'ArrayExpression' ||
-          literal === 'ObjectExpression'
-          ? `.${key}`
-          : argType?.type?.name === 'boolean'
-            ? `?${binding.name}`
-            : binding.name
+        property ? `.${key}` : argType?.type?.name === 'boolean' ? `?${binding.name}` : binding.name
       );
-      return true;
+      return 'added';
     }
     case 'slot':
+      if (!format.markupCode) {
+        return 'markup';
+      }
       upsertByName(snippet.slots, {
         name: binding.name,
         html: undefined,
@@ -523,9 +723,9 @@ const addExpression = (
           : `String(${BELOW_NULLISH.has(node.type) ? `(${code})` : code} ?? '')`,
         arg: key,
       });
-      return true;
+      return 'added';
     default:
-      return false;
+      return 'unresolved';
   }
 };
 
@@ -543,6 +743,7 @@ const addAttributeExpression = (
     expressionName,
     viaField: binding.viaField,
     trueDefault: trueDefault(binding),
+    ...(binding.attrOnly && { attrOnly: true }),
     arg: key,
   });
 
@@ -565,6 +766,7 @@ const addBoundValue = (
         value,
         viaField: binding.viaField,
         trueDefault: trueDefault(binding),
+        ...(binding.attrOnly && { attrOnly: true }),
         arg: source,
       });
       break;
@@ -639,6 +841,14 @@ const incompleteList = (names: string[], suffix: string): string | undefined =>
   names.length === 0
     ? undefined
     : `Incomplete snippet: ${suffix}: ${names.map((name) => `\`${name}\``).join(', ')}.`;
+
+// A name already reported as unresolved is not reported again.
+const storyNamesWarning = (names: string[], unresolved: string[]): string | undefined => {
+  const unreported = [...new Set(names)].filter((name) => !unresolved.includes(name));
+  return unreported.length === 0
+    ? undefined
+    : `Snippet reads names from the story file: ${unreported.map((name) => `\`${name}\``).join(', ')}.`;
+};
 
 const joinWarnings = (parts: (string | undefined)[]): { warning?: string } => {
   const warning = [...new Set(parts.filter((part) => part !== undefined))].join('\n');

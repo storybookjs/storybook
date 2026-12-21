@@ -103,6 +103,7 @@ describe('openStoryInCanvas', () => {
     it('waits for the composed frame even when the host prepares the same story first', () => {
       const args = { ...INITIAL_ARGS, label: 'Hello <b>' };
       open({ refId: 'docs', args, initialArgs: INITIAL_ARGS });
+      channel.emit(SET_CURRENT_STORY, { storyId: STORY, options: { target: 'docs' } });
       expect(api.setQueryParams).toHaveBeenCalledWith({ args: null });
       hears(STORY_PREPARED, { id: STORY, args });
 
@@ -159,6 +160,17 @@ describe('openStoryInCanvas', () => {
 
       hears(STORY_PREPARED, { id: 'button--secondary', args: {} });
       hears(STORY_PREPARED, { id: STORY, args: {} }, 'docs');
+
+      expect(api.updateStoryArgs).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [undefined, 'docs'],
+      ['docs', undefined],
+    ])('stops waiting when the same story ID switches from %s to %s', (refId, target) => {
+      open({ refId, args: { label: 'Hello' } });
+      channel.emit(SET_CURRENT_STORY, { storyId: STORY, options: { target } });
+      hears(STORY_PREPARED, { id: STORY, args: {} }, refId);
 
       expect(api.updateStoryArgs).not.toHaveBeenCalled();
     });

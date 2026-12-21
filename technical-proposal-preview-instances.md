@@ -15,7 +15,7 @@ Two copies of a story may share an index entry. Two successive stories may share
 | [Frame registry](./code/core/src/channels/postmessage/frames.ts) | One per JavaScript realm. Records the current address, element, role and mode. Coordinates play turns. |
 | [Frame host](./code/core/src/manager/components/story/frameHost.ts) | One per surface. Owns the DOM elements and tracks the events of each live frame across leases. |
 | [Frame pool](./code/core/src/manager/components/story/framePool.ts) | One per surface. Assigns leases, queues requests and decides which documents can stay warm. |
-| [Story instance](./code/core/src/manager/components/story/storyInstance.ts) | One live holder. Owns the requested values, outstanding edits, reported state and the channel its panels hear. |
+| [Story instance](./code/core/src/manager/components/story/storyInstance.ts) | One live holder. A single subscription updates the holder's state and outstanding edits before passing events to its panels. |
 | [Instance scope](./code/core/src/manager/components/story/PreviewInstanceScope.tsx) | One React subtree. Connects the manager hooks in that subtree to the current holder. |
 | [Canvas](./code/core/src/manager/components/preview/FramesRenderer.tsx) | Follows the route. Keeps the existing manager API and DOM addresses for the host and composed previews. |
 
@@ -71,7 +71,7 @@ These are scheduling choices. A timed-out boot can still be loading when the nex
 
 [`PreviewFrameSurface`](./code/core/src/manager/components/story/PreviewFrameSurface.tsx) keeps the pool and host together. The lifecycle of a lease is as follows.
 
-1. Observe the nearest scrolling container. Acquire near the viewport and release farther away to avoid churn. Visible requests have priority, and offscreen holders can yield under pressure.
+1. Live stories and review thumbnails [observe the nearest scrolling container](./code/core/src/manager/components/story/useFrameVisibility.ts). They acquire near the viewport and release farther away to avoid churn. Each free boot slot goes to the oldest currently visible request first. Offscreen holders can yield under pressure.
 2. Prefer a warm match within the host or the requested ref's partition. Otherwise reuse an eligible frame there, evict the oldest parked frame if needed, or wait. A different ref always needs its own partition.
 3. For a fresh frame, read the current URL again when the scheduler grants the boot. A selection made while queued can change that URL. Cancellation frees the slot. URL construction errors go to the requester and the queue continues.
 4. On release, detach the panel scope and hide the frame. Defer final disposal so the same holder can resume its `StorySession` during an immediate remount. A different holder gets a new connection.
@@ -146,7 +146,7 @@ The main canvas, older previews without this protocol and inline docs renders ca
 | Consumer | State and behavior |
 | --- | --- |
 | [Controls](./code/core/src/controls/components/ControlsPanel.tsx) | Edits target the current instance. Delayed writes through an entry owned by a previous instance or story are ignored. Save and create controls are hidden. |
-| [Interactions](./code/core/src/component-testing/components/renderLifecycle.ts) | The tab title and panel share a session keyed by the scoped channel. The page has a separate session. A title mounted during play can populate a panel opened later. |
+| [Interactions](./code/core/src/component-testing/components/renderLifecycle.ts) | The tab title and panel share a session keyed by the scoped channel. The page has a separate session. A title mounted during play records calls for a panel opened later. The panel resets collapsed steps when its session changes. |
 | [Actions](./code/core/src/actions/containers/ActionLogger/index.tsx) | The mounted panel keeps its own log. A holder change clears it even when both holders show the same story. |
 | [Frame toolbar](./code/core/src/manager/components/story/FrameToolbar.tsx) | Global tools, including Outline and Measure when enabled, read and update the instance through manager hooks. |
 
@@ -169,7 +169,7 @@ The [instrumenter](./code/core/src/instrumenter/instrumenter.ts) stores debugger
 
 ### State transfer
 
-The target must be an indexed story. For an already prepared, visible selection the manager can apply changes directly. Otherwise it selects the story with URL-safe args and globals, then sends remaining differences after matching preparation and globals reports. Pending work stops on another promotion, a different story selection or a 15-second deadline.
+The target must be an indexed story. For an already prepared, visible selection the manager can apply changes directly. Otherwise it selects the story with URL-safe args and globals, then sends remaining differences after matching preparation and globals reports. Another promotion, a different story or ref selection, or a 15-second deadline cancels pending work and retires the navigation's unclaimed frame.
 
 The manager omits function-valued args from the patch. A ref carries its story and args. For a host story, `experimental_openInCanvas({ globals: false })` preserves the page toolbar's choices.
 
@@ -183,7 +183,7 @@ Only a pooled, revealed, same-origin host instance showing the selected story ca
 4. Keep incoming events scoped through the swap. On navigation, deliver the selection locally so manager listeners run without asking the preview to select twice. After mount, register the element as main and replay the recorded reports into the page channel.
 5. Replay the host announcement if needed, selection, preparation with current args, globals, and reports from the last play and latest render. Include relevant Interactions, accessibility and snippet reports. Exclude commands. Reset edits left on other stories in the document.
 
-The retained render log is limited to 2,000 events. Overflow or missing preparation prevents adoption. If replay becomes impossible during the handoff, the canvas reloads the document.
+Only live local frames in browsers with `moveBefore` keep a render log, limited to 2,000 events. Overflow or missing preparation prevents adoption. The canvas checks the document again before replay and reloads if the document changed or replay is no longer possible.
 
 ## Verification and further work
 

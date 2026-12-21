@@ -1,84 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, onTestFinished } from 'vitest';
 
-import type { PreviewHandle } from '../review/components/previewScheduler.ts';
 import { type FrameLease, type FrameRequest, createFramePool } from './framePool.ts';
 
 const BOOT_CAP = 3;
 
-// A scheduler like review's previewScheduler, with its state local to one test.
-const createScheduler = () => {
-  const queue: Array<() => void> = [];
-  let active = 0;
-  let peak = 0;
-
-  const pump = () => {
-    while (active < BOOT_CAP && queue.length) {
-      active += 1;
-      peak = Math.max(peak, active);
-      queue.shift()?.();
-    }
-  };
-
-  const tasks = new Map<PreviewHandle, () => void>();
-
-  const prioritizeBoot = (handle: PreviewHandle) => {
-    const task = tasks.get(handle);
-    const index = task ? queue.indexOf(task) : -1;
-    if (task && index > 0) {
-      queue.splice(index, 1);
-      queue.unshift(task);
-    }
-  };
-
-  const enqueueBoot = (start: () => void): PreviewHandle => {
-    let state: 'queued' | 'started' | 'released' = 'queued';
-    const task = () => {
-      state = 'started';
-      start();
-    };
-    queue.push(task);
-    const handle = createHandle(
-      () => state,
-      (next) => (state = next),
-      task
-    );
-    tasks.set(handle, task);
-    pump();
-    return handle;
-  };
-
-  const createHandle = (
-    getState: () => 'queued' | 'started' | 'released',
-    setState: (next: 'released') => void,
-    task: () => void
-  ): PreviewHandle => {
-    const state = getState;
-    return {
-      forceStart: () => {},
-      release: () => {
-        if (state() === 'started') {
-          active -= 1;
-        } else if (state() === 'queued') {
-          queue.splice(queue.indexOf(task), 1);
-        }
-        setState('released');
-        pump();
-      },
-    };
-  };
-
-  return { enqueueBoot, prioritizeBoot, getPeak: () => peak, getActive: () => active };
+const expectAllSlotsFree = () => {
+  const { acquire, pool } = setup();
+  for (let n = 0; n < BOOT_CAP; n++) expect(acquire('probe' + n).lease).toBeDefined();
+  pool.dispose();
 };
 
 const setup = (options: { maxFrames?: number; maxParked?: number } = {}) => {
-  const scheduler = createScheduler();
   const deferred: Array<() => void> = [];
   const timers = new Set<() => void>();
   let lastId = 0;
   const pool = createFramePool({
     ...options,
-    enqueueBoot: scheduler.enqueueBoot,
-    prioritizeBoot: scheduler.prioritizeBoot,
     createId: () => {
       lastId += 1;
       return `storybook-instance-${lastId}`;
@@ -91,6 +28,7 @@ const setup = (options: { maxFrames?: number; maxParked?: number } = {}) => {
       return () => timers.delete(fn);
     },
   });
+  onTestFinished(pool.dispose);
   const flush = () => deferred.splice(0).forEach((fn) => fn());
   const expire = () => Array.from(timers).forEach((fn) => fn());
   const request = (storyId: string, overrides: Partial<FrameRequest> = {}): FrameRequest => ({
@@ -134,7 +72,7 @@ const setup = (options: { maxFrames?: number; maxParked?: number } = {}) => {
     return watcher;
   };
 
-  return { pool, scheduler, flush, expire, acquire, park, watch, ids };
+  return { pool, flush, expire, acquire, park, watch, ids };
 };
 
 describe('createFramePool', () => {
@@ -475,7 +413,7 @@ describe('createFramePool', () => {
   });
 
   it('never boots more frames at once than the scheduler allows', () => {
-    const { pool, scheduler, acquire, ids } = setup();
+    const { pool, acquire, ids } = setup();
     const holders = ['one', 'two', 'three', 'four', 'five', 'six'].map((name) =>
       acquire(`a--${name}`)
     );
@@ -489,15 +427,17 @@ describe('createFramePool', () => {
     expect(holders.filter((holder) => holder.lease)).toHaveLength(BOOT_CAP + 1);
     expect(pool.getStats()).toMatchObject({ booting: 5 });
 
-    holders.forEach((holder) => holder.lease && pool.reportLoad(holder.lease.frame.id));
-    holders.forEach((holder) => holder.lease && pool.reportLoad(holder.lease.frame.id));
+    holders.forEach((holder, i) => {
+      pool.reportLoad(holder.lease!.frame.id);
+      expect(ids()).toHaveLength(Math.min(holders.length, i + 1 + BOOT_CAP));
+    });
     expect(holders.every((holder) => holder.lease)).toBe(true);
-    expect(scheduler.getPeak()).toBe(BOOT_CAP);
+
     expect(ids()).toEqual(holders.map((holder) => holder.lease?.frame.id));
   });
 
   it('withdraws a request that waits for a boot slot or for a frame', () => {
-    const { pool, scheduler, acquire, flush } = setup({ maxFrames: 4 });
+    const { pool, acquire, flush } = setup({ maxFrames: 4 });
     const holders = ['one', 'two', 'three', 'four', 'five'].map((name) => acquire(`a--${name}`));
     expect(pool.getStats()).toMatchObject({ total: 4, queued: 1 });
 
@@ -508,7 +448,7 @@ describe('createFramePool', () => {
     expect(pool.getStats()).toMatchObject({ total: 3 });
     holders.slice(0, 3).forEach((holder) => pool.reportLoad(holder.lease!.frame.id));
     expect(holders[3].lease).toBeUndefined();
-    expect(scheduler.getActive()).toBe(0);
+    expectAllSlotsFree();
 
     holders[0].cancel();
     flush();
@@ -546,7 +486,7 @@ describe('createFramePool', () => {
   });
 
   it('drops everything on dispose and can be used again', () => {
-    const { pool, scheduler, acquire, flush } = setup({ maxFrames: 1 });
+    const { pool, acquire, flush } = setup({ maxFrames: 1 });
     const first = acquire('a--one');
     const waiting = acquire('a--two');
     first.lease!.release({ idle: true, storyId: 'a--one' });
@@ -557,7 +497,7 @@ describe('createFramePool', () => {
     expect(pool.getFrames()).toEqual([]);
     expect(pool.getStats()).toEqual({ total: 0, leased: 0, parked: 0, booting: 0, queued: 0 });
     expect(waiting.lease).toBeUndefined();
-    expect(scheduler.getActive()).toBe(0);
+    expectAllSlotsFree();
 
     first.lease!.release({ idle: true, storyId: 'a--one' });
     const again = acquire('a--one');
@@ -795,6 +735,25 @@ describe('createFramePool', () => {
 
       expect(arriving.lease).toBeDefined();
       expect(below.lease).toBeUndefined();
+    });
+
+    it('gives a free boot slot to the story still on screen after scrolling', () => {
+      const { pool, acquire } = setup();
+      const first = acquire('one');
+      acquire('two');
+      acquire('three');
+      let scrolled = false;
+      const a = acquire('a', { isVisible: () => !scrolled });
+      const b = acquire('b', { isVisible: () => scrolled });
+      expect(a.lease).toBeUndefined();
+      expect(b.lease).toBeUndefined();
+
+      scrolled = true;
+      pool.refresh();
+      pool.reportLoad(first.lease!.frame.id);
+
+      expect(b.lease).toBeDefined();
+      expect(a.lease).toBeUndefined();
     });
 
     it('asks one holder that is off screen to yield for each story that waits on screen', () => {
@@ -1039,31 +998,33 @@ describe('createFramePool', () => {
   });
 
   it('boots the frame a holder waits for past the limit on boots, when asked to', () => {
-    const forced: string[] = [];
-    const starts = new Map<string, () => void>();
-    const pool = createFramePool({
-      enqueueBoot: (start) => {
-        const name = `boot-${starts.size + 1}`;
-        starts.set(name, start);
-        return { forceStart: () => forced.push(name), release: () => {} };
-      },
-    });
-    const request = (holder: object): FrameRequest => ({
-      partition: 'host',
-      storyId: 'a--one',
-      getSrc: () => 'iframe.html',
-      title: 'One',
-      holder,
-    });
+    const { pool, acquire } = setup();
     const [first, second] = [{}, {}];
-    pool.acquire(request(first), () => {});
-    pool.acquire(request(second), () => {});
-    starts.get('boot-1')?.();
-
+    acquire('one', { holder: first });
+    acquire('two');
+    acquire('three');
+    const fourth = acquire('four');
+    const fifth = acquire('five', { holder: second });
     pool.bootNow(first);
-    pool.bootNow(second);
     pool.bootNow({});
+    expect(fifth.lease).toBeUndefined();
+    pool.bootNow(second);
+    expect(fifth.lease).toBeDefined();
+    expect(fourth.lease).toBeUndefined();
+  });
 
-    expect(forced).toEqual(['boot-2']);
+  it('retains the order of queued visible frames across repeated refreshes', () => {
+    const { pool, acquire } = setup();
+    const first = acquire('one');
+    acquire('two');
+    acquire('three');
+    acquire('four');
+    const fifth = acquire('five', { isVisible: () => true });
+    const sixth = acquire('six', { isVisible: () => true });
+    pool.refresh();
+    pool.refresh();
+    pool.reportLoad(first.lease!.frame.id);
+    expect(fifth.lease).toBeDefined();
+    expect(sixth.lease).toBeUndefined();
   });
 });

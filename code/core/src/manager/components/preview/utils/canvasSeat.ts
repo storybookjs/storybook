@@ -62,7 +62,7 @@ interface Seat {
   element: HTMLIFrameElement;
   options: CanvasSeatOptions;
   // Set while the frame is the canvas but its events are not passed on yet.
-  pending?: { id: string; facts: FrameFactsTracker; mode: ReplayMode; resets: StoryId[] };
+  pending?: { id: string; facts: FrameFactsTracker; mode: ReplayMode; document: Document | null };
   stop: () => void;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -71,7 +71,7 @@ interface CanvasSeatStore {
   hasSpare: (mount: CanvasSeatMount) => boolean;
   mount: (element: HTMLIFrameElement, options: CanvasSeatOptions) => CanvasSeatHandle;
   reseat: (selection: CanvasSelection) => boolean;
-  offer: (offer: DetachedFrame) => boolean;
+  offer: (offer: DetachedFrame) => (() => void) | undefined;
   list: () => SpareFrameInfo[];
   clear: () => void;
 }
@@ -250,7 +250,7 @@ function createStore(): CanvasSeatStore {
     watchFocus();
     current.element = spare.element;
     const { id, facts } = spare;
-    current.pending = { id, facts, mode, resets: facts.getEditedStories() };
+    current.pending = { id, facts, mode, document: spare.element.contentDocument };
     current.stop = subscribeToPreviewFrame(id, facts.record);
     current.options.onElement(spare.element);
   };
@@ -260,10 +260,11 @@ function createStore(): CanvasSeatStore {
     if (seat !== current || !current.pending) {
       return;
     }
-    const { facts, mode, resets } = current.pending;
+    const { facts, mode, document } = current.pending;
     const { api } = current.options;
     const announcement = announced ? undefined : facts.getAnnouncement();
-    const replayed = facts.getReplay(mode);
+    // A replacement may have already announced and prepared a different story.
+    const replayed = document === current.element.contentDocument && facts.getReplay(mode);
     feed(current);
     if (!replayed) {
       // The document cannot be described anymore: a new one describes itself.
@@ -276,9 +277,11 @@ function createStore(): CanvasSeatStore {
       channel?.receive?.(announcement);
     }
     replayed.forEach((event) => channel?.receive?.(event));
-    resets.forEach((storyId) =>
-      api.emit(RESET_STORY_ARGS, { storyId, options: { target: MAIN_FRAME_ID } })
-    );
+    facts
+      .getEditedStories()
+      .forEach((storyId) =>
+        api.emit(RESET_STORY_ARGS, { storyId, options: { target: MAIN_FRAME_ID } })
+      );
   };
 
   const releaseSoon = (current: Seat) => {
@@ -412,12 +415,16 @@ function createStore(): CanvasSeatStore {
         record.mode === 'live' &&
         !record.refId;
       if (!isLiveInstance || !canWait(element, facts)) {
-        return false;
+        return undefined;
       }
       hide(element);
       const spare: SpareFrame = { id, element, facts, stop: () => {} };
       keepSpare(spare);
-      return spares.includes(spare);
+      return () => {
+        if (spares.includes(spare)) {
+          evict(spare);
+        }
+      };
     },
     list: () => spares.map(({ id, facts }) => ({ id, ...facts.get().shows })),
     clear: () => {
@@ -456,8 +463,8 @@ export function reseatCanvas(selection: CanvasSelection): boolean {
   return getStore().reseat(selection);
 }
 
-// Returns whether the canvas keeps the frame.
-export function offerFrameToCanvas(offer: DetachedFrame): boolean {
+// A navigation can withdraw its own frame until the canvas takes it.
+export function offerFrameToCanvas(offer: DetachedFrame) {
   return getStore().offer(offer);
 }
 

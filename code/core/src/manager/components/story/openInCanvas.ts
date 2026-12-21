@@ -54,15 +54,11 @@ const hasKeys = (value: object) => Object.keys(value).length > 0;
 
 let cancelPending: (() => void) | undefined;
 
-export const canOpenStoryInCanvas = (
-  api: Pick<API, 'getData'>,
-  { storyId, refId }: Pick<CanvasPromotion, 'storyId' | 'refId'>
-): boolean => api.getData(storyId, refId)?.type === 'story';
-
 // Navigates with what a URL can carry, then sends what the canvas lacks once it prepared the story.
 export function openStoryInCanvas(
   api: PromotionApi,
-  { storyId, refId, args, initialArgs, globals }: CanvasPromotion
+  { storyId, refId, args, initialArgs, globals }: CanvasPromotion,
+  offerFrame?: () => (() => void) | undefined
 ): (() => void) | undefined {
   const entry = api.getData(storyId, refId);
   if (entry?.type !== 'story') {
@@ -74,8 +70,9 @@ export function openStoryInCanvas(
   const wantedGlobals = refId ? undefined : globals;
   const previousGlobals = api.getUserGlobals() ?? {};
   const current = api.getCurrentStoryData();
+  const hasCanvas = !!getPreviewFrame(MAIN_FRAME_ID)?.element.isConnected;
   const isShown =
-    !!getPreviewFrame(MAIN_FRAME_ID)?.element.isConnected &&
+    hasCanvas &&
     api.getUrlState().viewMode === 'story' &&
     current?.type === 'story' &&
     current.id === storyId &&
@@ -108,12 +105,14 @@ export function openStoryInCanvas(
     return () => {};
   }
 
+  const withdraw = !refId && (!hasCanvas || current?.id !== storyId) ? offerFrame?.() : undefined;
   const channel = api.getChannel();
   let isPrepared = false;
   let isNewDocument = false;
 
   const stop = () => {
     clearTimeout(timer);
+    withdraw?.();
     channel?.off(STORY_PREPARED, onPrepared);
     channel?.off(GLOBALS_UPDATED, onGlobals);
     channel?.off(SET_GLOBALS, onAnnounced);
@@ -144,8 +143,11 @@ export function openStoryInCanvas(
     sendGlobals(payload?.userGlobals ?? {}, isNewDocument);
     stop();
   }
-  function onSelected(selection: { storyId?: string }) {
-    if (selection?.storyId !== storyId) {
+  function onSelected(selection: { storyId?: string; options?: { target?: string } }) {
+    if (
+      selection?.storyId !== storyId ||
+      (selection.options && selection.options.target !== refId)
+    ) {
       stop();
     }
   }

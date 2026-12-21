@@ -18,18 +18,14 @@ import type { Args, Globals, StoryId } from 'storybook/internal/types';
 import type { API } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
-import {
-  MAIN_FRAME_ID,
-  getPreviewFrame,
-  unregisterPreviewFrame,
-} from '../../../channels/postmessage/frames.ts';
-import { canCanvasTakeFrames, offerFrameToCanvas } from '../preview/utils/canvasSeat.ts';
+import { getPreviewFrame, unregisterPreviewFrame } from '../../../channels/postmessage/frames.ts';
+import { offerFrameToCanvas } from '../preview/utils/canvasSeat.ts';
 import { type FrameSurface, useFrameSurface } from './PreviewFrameSurface.tsx';
 import { useHostApi, useInstanceScope } from './PreviewInstanceScope.tsx';
 import { forwardPreviewKeydown } from './forwardKeydown.ts';
 import { isSameState } from './frameFacts.ts';
 import type { FrameLease } from './framePool.ts';
-import { canOpenStoryInCanvas, openStoryInCanvas } from './openInCanvas.ts';
+import { openStoryInCanvas } from './openInCanvas.ts';
 import {
   type StoryInstance,
   type StoryInstanceState,
@@ -37,6 +33,7 @@ import {
   createStoryInstance,
 } from './storyInstance.ts';
 import { type StoryMode, getStorySrc } from './storySrc.ts';
+import { useFrameVisibility } from './useFrameVisibility.ts';
 import { usePreviewFrame } from './usePreviewFrame.ts';
 
 export type { StoryMode };
@@ -112,21 +109,9 @@ const WithCanvasControl: FC<{
 );
 
 const HOST_PARTITION = 'host';
-const ACQUIRE_ROOT_MARGIN = '100% 0px';
-const RELEASE_ROOT_MARGIN = '200% 0px';
 
 // Composed Storybooks whose preview left a step of a convergence unanswered: no warm frames there.
 const refsWithoutReuse = new Set<string>();
-
-const getScrollRoot = (element: HTMLElement): HTMLElement | null => {
-  for (let current = element.parentElement; current; current = current.parentElement) {
-    const { overflowY } = window.getComputedStyle(current);
-    if (overflowY === 'auto' || overflowY === 'scroll') {
-      return current;
-    }
-  }
-  return null;
-};
 
 const useLatest = <T,>(value: T) => {
   const ref = useRef(value);
@@ -146,6 +131,42 @@ const getKeydownHandler = (api: { current: API }, frameId: string, refId: string
           forwardPreviewKeydown(api.current, frame, payload);
         }
       };
+
+function useOpenInCanvas(
+  handleRef: Ref<StoryHandle>,
+  story: Pick<StoryProps, 'id' | 'refId' | 'args' | 'globals'> & {
+    api: API;
+    instance?: StoryInstance;
+  },
+  offer?: (carryGlobals: boolean) => (() => void) | undefined
+) {
+  const latest = useLatest({ story, offer });
+  const handle = useMemo<StoryHandle>(
+    () => ({
+      experimental_openInCanvas: (options) => {
+        const {
+          story: { api, id, refId, instance, args, globals },
+          offer,
+        } = latest.current;
+        const carryGlobals = options?.globals !== false;
+        openStoryInCanvas(
+          api,
+          {
+            storyId: id,
+            refId,
+            args: instance?.getArgs() ?? args,
+            initialArgs: instance?.getInitialArgs(),
+            globals: carryGlobals ? (instance?.getState().globals ?? globals) : undefined,
+          },
+          offer && (() => offer(carryGlobals))
+        );
+      },
+    }),
+    [latest]
+  );
+  useImperativeHandle(handleRef, () => handle, [handle]);
+  return handle.experimental_openInCanvas;
+}
 
 const InlineStory: FC<InnerProps> = ({
   id,
@@ -192,11 +213,7 @@ const InlineStory: FC<InnerProps> = ({
     [isLive, instanceId, id, refId, latestApi]
   );
 
-  const onStateChangeRef = useRef(onStateChange);
-  useEffect(() => {
-    onStateChangeRef.current = onStateChange;
-  });
-
+  const onStateChangeRef = useLatest(onStateChange);
   useEffect(() => {
     if (!instance) {
       return undefined;
@@ -211,7 +228,7 @@ const InlineStory: FC<InnerProps> = ({
       disconnect();
       unsubscribe();
     };
-  }, [instance, scope, refId]);
+  }, [instance, scope, refId, onStateChangeRef]);
 
   useEffect(() => {
     instance?.setArgs(args ?? {});
@@ -221,28 +238,10 @@ const InlineStory: FC<InnerProps> = ({
     instance?.setGlobals(globals);
   }, [instance, globals]);
 
-  const latest = useLatest({ id, args, globals, refId, instance });
-  const handle = useMemo<StoryHandle>(
-    () => ({
-      // React owns this iframe, so the canvas takes what it shows and not the frame.
-      experimental_openInCanvas: (options) => {
-        const current = latest.current;
-        const state = current.instance?.getState();
-        openStoryInCanvas(latestApi.current, {
-          storyId: current.id,
-          refId: current.refId,
-          args: current.instance?.getArgs() ?? current.args,
-          initialArgs: current.instance?.getInitialArgs(),
-          ...(options?.globals !== false && { globals: state?.globals ?? current.globals }),
-        });
-      },
-    }),
-    [latest, latestApi]
-  );
-  useImperativeHandle(handleRef, () => handle, [handle]);
+  const open = useOpenInCanvas(handleRef, { api, id, refId, args, globals, instance });
 
   return (
-    <WithCanvasControl control={control} open={handle.experimental_openInCanvas}>
+    <WithCanvasControl control={control} open={open}>
       <Frame
         key={frameKey}
         ref={frameRef}
@@ -283,12 +282,8 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
   const api = useHostApi();
   const scope = useInstanceScope();
   const slotRef = useRef<HTMLDivElement>(null);
-  const [isNear, setIsNear] = useState(false);
   const [holding, setHolding] = useState<Holding>();
   const [isRevealed, setIsRevealed] = useState(false);
-  const [yields, setYields] = useState(0);
-  const isInAcquireRange = useRef(false);
-  const isOnScreen = useRef(false);
   const latest = useLatest({ api, id, args, globals, title, onStateChange });
   const latestApi = useLatest(api);
   const partition = refId ? `ref:${refId}` : HOST_PARTITION;
@@ -297,57 +292,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
   // The frame leaves the element before React takes the element out of the document.
   useLayoutEffect(() => (slotRef.current ? surface.mount(slotRef.current) : undefined), [surface]);
 
-  useEffect(() => {
-    const slot = slotRef.current;
-    if (!slot) {
-      return undefined;
-    }
-    const root = getScrollRoot(slot);
-    const visible = new IntersectionObserver(
-      (entries) => {
-        isOnScreen.current = !!entries.at(-1)?.isIntersecting;
-        pool.refresh();
-      },
-      { root }
-    );
-    const acquire = new IntersectionObserver(
-      (entries) => {
-        isInAcquireRange.current = !!entries.at(-1)?.isIntersecting;
-        if (isInAcquireRange.current) {
-          setIsNear(true);
-        } else if (pool.getStats().queued > 0) {
-          setIsNear(false);
-        }
-      },
-      { root, rootMargin: ACQUIRE_ROOT_MARGIN }
-    );
-    const release = new IntersectionObserver(
-      (entries) => !entries.at(-1)?.isIntersecting && setIsNear(false),
-      { root, rootMargin: RELEASE_ROOT_MARGIN }
-    );
-    visible.observe(slot);
-    acquire.observe(slot);
-    release.observe(slot);
-    return () => {
-      visible.disconnect();
-      acquire.disconnect();
-      release.disconnect();
-    };
-  }, [pool]);
-
-  // A story out of the acquire range gives way to any waiting one; off screen, to one on screen.
-  useEffect(() => {
-    if (!isNear) {
-      return undefined;
-    }
-    return pool.subscribe(() => {
-      if (!isInAcquireRange.current && pool.getStats().queued > 0) {
-        setIsNear(false);
-      } else if (holding && pool.shouldYield(slotRef.current)) {
-        setYields((count) => count + 1);
-      }
-    });
-  }, [isNear, pool, holding]);
+  const { isNear, onScreen, revision, reacquire } = useFrameVisibility(slotRef, pool, 'live');
 
   useEffect(() => {
     const slot = slotRef.current;
@@ -364,7 +309,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
         refId,
         reusable: !refId || !refsWithoutReuse.has(refId),
         holder: slot,
-        isVisible: () => isOnScreen.current,
+        isVisible: () => onScreen.current,
         getSrc: () => {
           const { api: currentApi, id: currentId, args: currentArgs, globals } = latest.current;
           return getStorySrc(currentApi, currentId, 'live', { args: currentArgs, globals, refId });
@@ -406,7 +351,7 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
           if (refId && lease.reused && !isUnfit && instance.didConvergeFail()) {
             isUnfit = true;
             refsWithoutReuse.add(refId);
-            setYields((count) => count + 1);
+            reacquire();
           }
           if (isUnfit) {
             return;
@@ -459,7 +404,19 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
       cancel();
       cleanup?.();
     };
-  }, [isNear, yields, pool, surface, partition, refId, latest, latestApi, scope]);
+  }, [
+    isNear,
+    revision,
+    onScreen,
+    reacquire,
+    pool,
+    surface,
+    partition,
+    refId,
+    latest,
+    latestApi,
+    scope,
+  ]);
 
   const instance = holding?.instance;
 
@@ -491,64 +448,38 @@ const PooledStory: FC<InnerProps & { surface: FrameSurface }> = ({
     }
   }, [instance, globals]);
 
-  const latestHolding = useLatest(holding);
-  const handle = useMemo<StoryHandle>(() => {
-    // The canvas takes the frame only if the manager can be told all the frame shows.
-    const giveFrame = (carriesGlobals: boolean) => {
-      const held = latestHolding.current;
-      const { api: currentApi, id: storyId } = latest.current;
-      const facts = held && surface.getFacts(held.lease.frame.id);
+  const open = useOpenInCanvas(
+    handleRef,
+    { api, id, refId, args, globals, instance },
+    (carryGlobals) => {
+      if (!holding?.instance.isRevealed()) {
+        return;
+      }
+      const frameId = holding.lease.frame.id;
+      const facts = surface.getFacts(frameId);
       const { shows, userGlobals } = facts?.get() ?? {};
-      const shown = currentApi.getCurrentStoryData();
-      const isInCanvas =
-        !!getPreviewFrame(MAIN_FRAME_ID)?.element.isConnected && shown?.id === storyId;
       if (
-        !held ||
-        !facts ||
-        refId ||
-        isInCanvas ||
-        !canCanvasTakeFrames() ||
-        !held.instance.isRevealed() ||
+        !facts?.canReplay() ||
         !facts.isIdle() ||
-        shows?.storyId !== storyId ||
+        shows?.storyId !== id ||
         shows.viewMode !== 'story' ||
-        !facts.canReplay() ||
-        !(carriesGlobals || isSameState(userGlobals, currentApi.getUserGlobals()))
+        (!carryGlobals && !isSameState(userGlobals, api.getUserGlobals()))
       ) {
         return;
       }
-      const detached = surface.detach(held.lease.frame.id);
-      if (detached && !offerFrameToCanvas(detached)) {
+      const detached = surface.detach(frameId);
+      const withdraw = detached && offerFrameToCanvas(detached);
+      if (detached && !withdraw) {
         unregisterPreviewFrame(detached.id);
         detached.element.remove();
       }
-      setYields((count) => count + 1);
-    };
-
-    return {
-      experimental_openInCanvas: (options) => {
-        const current = latest.current;
-        const state = latestHolding.current?.instance.getState();
-        const carriesGlobals = options?.globals !== false;
-        const promotion = {
-          storyId: current.id,
-          refId,
-          args: latestHolding.current?.instance.getArgs() ?? current.args,
-          initialArgs: latestHolding.current?.instance.getInitialArgs(),
-          ...(carriesGlobals && { globals: state?.globals ?? current.globals }),
-        };
-        // A frame is given only for a story the canvas is going to show.
-        if (canOpenStoryInCanvas(current.api, promotion)) {
-          giveFrame(carriesGlobals);
-        }
-        openStoryInCanvas(current.api, promotion);
-      },
-    };
-  }, [latest, latestHolding, surface, refId]);
-  useImperativeHandle(handleRef, () => handle, [handle]);
+      reacquire();
+      return withdraw;
+    }
+  );
 
   return (
-    <WithCanvasControl control={control} open={handle.experimental_openInCanvas}>
+    <WithCanvasControl control={control} open={open}>
       <Slot
         ref={slotRef}
         style={{ height }}

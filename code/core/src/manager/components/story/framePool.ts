@@ -1,11 +1,7 @@
 import type { StoryId } from 'storybook/internal/types';
 
 import { createPreviewFrameId } from '../../../channels/postmessage/frames.ts';
-import {
-  type PreviewHandle,
-  enqueuePreview,
-  prioritizePreview,
-} from '../review/components/previewScheduler.ts';
+import { type PreviewHandle, enqueuePreview } from '../review/components/previewScheduler.ts';
 
 export const DEFAULT_MAX_FRAMES = 8;
 export const DEFAULT_MAX_PARKED = 3;
@@ -94,8 +90,6 @@ export interface FramePool<TResume = unknown> {
 export interface FramePoolOptions {
   maxFrames?: number;
   maxParked?: number;
-  enqueueBoot?: (start: () => void) => PreviewHandle;
-  prioritizeBoot?: (handle: PreviewHandle) => void;
   createId?: () => string;
   defer?: (fn: () => void) => void;
   wait?: (fn: () => void, ms: number) => () => void;
@@ -130,8 +124,6 @@ const isOnScreen = (request: FrameRequest): boolean => request.isVisible?.() ===
 export function createFramePool<TResume = unknown>({
   maxFrames = DEFAULT_MAX_FRAMES,
   maxParked = DEFAULT_MAX_PARKED,
-  enqueueBoot = enqueuePreview,
-  prioritizeBoot = prioritizePreview,
   createId = createPreviewFrameId,
   defer = (fn) => {
     setTimeout(fn, 0);
@@ -283,7 +275,7 @@ export function createFramePool<TResume = unknown>({
       onGrant,
     };
     entries.push(entry);
-    entry.boot = enqueueBoot(() => {
+    entry.boot = enqueuePreview(() => {
       if (!entries.includes(entry) || entry.state !== 'queued') {
         return;
       }
@@ -301,10 +293,7 @@ export function createFramePool<TResume = unknown>({
       const granted = lease(entry, request, false);
       notify();
       onGrant(granted);
-    });
-    if (entry.state === 'queued' && isOnScreen(request)) {
-      prioritizeBoot(entry.boot);
-    }
+    }, request.isVisible);
   };
 
   // A holder that remounts gets the frame it just released back, warm or not.
@@ -455,11 +444,6 @@ export function createFramePool<TResume = unknown>({
         .some((entry) => entry.holder === holder);
     },
     refresh: () => {
-      entries.forEach((entry) => {
-        if (entry.state === 'queued' && entry.boot && isOnScreen(entry.request)) {
-          prioritizeBoot(entry.boot);
-        }
-      });
       drain();
       notify();
     },

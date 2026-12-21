@@ -25,6 +25,7 @@ import {
   unregisterPreviewFrame,
 } from '../../../../channels/postmessage/frames.ts';
 import { createFrameFacts, trackFrameFacts } from '../../story/frameFacts.ts';
+import { OPEN_IN_CANVAS_TIMEOUT_MS, openStoryInCanvas } from '../../story/openInCanvas.ts';
 import {
   type CanvasSeatMount,
   MAX_SPARE_CANVAS_FRAMES,
@@ -135,7 +136,7 @@ describe('canvas seat', () => {
 
   const offerStoryFrame = (storyId: string, events?: ChannelEvent[]) => {
     const frame = prepareStoryFrame(storyId, events);
-    return { ...frame, kept: offerFrameToCanvas(frame) };
+    return { ...frame, kept: !!offerFrameToCanvas(frame) };
   };
 
   beforeEach(() => {
@@ -226,6 +227,49 @@ describe('canvas seat', () => {
   });
 
   describe('a waiting story frame', () => {
+    const navigate = (frame: ReturnType<typeof prepareStoryFrame>) =>
+      openStoryInCanvas(
+        {
+          getData: vi.fn().mockReturnValue({ type: 'story', id: STORY }),
+          getUserGlobals: vi.fn(),
+          getCurrentStoryData: vi.fn(),
+          getChannel: vi.fn(),
+          getUrlState: vi.fn(),
+          selectStory: vi.fn(),
+          setQueryParams: vi.fn(),
+          updateGlobals: vi.fn(),
+          updateStoryArgs: vi.fn(),
+        },
+        { storyId: STORY },
+        () => offerFrameToCanvas(frame)
+      );
+
+    it('retires an unclaimed frame when navigation times out', () => {
+      const frame = prepareStoryFrame(STORY);
+      const { id, element } = frame;
+      navigate(frame);
+      expect(hasSpareCanvasFrame(getMount())).toBe(true);
+      vi.advanceTimersByTime(OPEN_IN_CANVAS_TIMEOUT_MS);
+
+      expect(element.isConnected).toBe(false);
+      expect(getPreviewFrame(id)).toBeUndefined();
+      expect(hasSpareCanvasFrame(getMount())).toBe(false);
+    });
+
+    it('a superseded navigation releases only its own offer, even for the same story', () => {
+      const first = prepareStoryFrame(STORY);
+      const cancelFirst = navigate(first);
+      const second = prepareStoryFrame(STORY);
+      const cancelSecond = navigate(second);
+      cancelFirst?.();
+      expect(first.element.isConnected).toBe(false);
+      expect(listSpareCanvasFrames()).toEqual([expect.objectContaining({ id: second.id })]);
+
+      mountCanvas();
+      cancelSecond?.();
+      expect(getCanvas()).toBe(second.element);
+    });
+
     it('gives the frame to the next canvas and tells the manager what it shows', () => {
       const { element: kept } = offerStoryFrame(STORY, bootEvents(STORY, { label: 'Edited' }));
 
@@ -386,7 +430,7 @@ describe('canvas seat', () => {
       const frame = prepareStoryFrame(STORY);
       replaceDocument(frame.element);
 
-      expect(offerFrameToCanvas(frame)).toBe(false);
+      expect(offerFrameToCanvas(frame)).toBeUndefined();
     });
 
     it('drops a frame whose document was replaced while it waited', () => {
@@ -530,7 +574,7 @@ describe('canvas seat', () => {
       const facts = createFrameFacts();
       bootEvents(STORY).forEach(facts.record);
 
-      expect(offerFrameToCanvas({ id, element, facts })).toBe(false);
+      expect(offerFrameToCanvas({ id, element, facts })).toBeUndefined();
       expect(listSpareCanvasFrames()).toEqual([]);
       expect(element.hasAttribute('inert')).toBe(false);
     });
@@ -539,21 +583,21 @@ describe('canvas seat', () => {
       const { id, facts } = offerStoryFrame(STORY);
       const other = document.body.appendChild(document.createElement('iframe'));
 
-      expect(offerFrameToCanvas({ id, element: other, facts })).toBe(false);
+      expect(offerFrameToCanvas({ id, element: other, facts })).toBeUndefined();
     });
 
     it('requires a registered iframe', () => {
       const frame = prepareStoryFrame(STORY);
       unregisterPreviewFrame(frame.id);
 
-      expect(offerFrameToCanvas(frame)).toBe(false);
+      expect(offerFrameToCanvas(frame)).toBeUndefined();
     });
 
     it('requires an attached iframe', () => {
       const frame = prepareStoryFrame(STORY);
       frame.element.remove();
 
-      expect(offerFrameToCanvas(frame)).toBe(false);
+      expect(offerFrameToCanvas(frame)).toBeUndefined();
     });
 
     it('pushes out the frame that waited longest', () => {
@@ -614,7 +658,11 @@ describe('canvas seat', () => {
       expect(getCanvas()).toBe(previous);
     });
 
-    it('reloads instead of replaying a document replaced during the handoff', () => {
+    it.each([
+      ['before it announces itself', []],
+      ['after it announces itself', [event(SET_GLOBALS, { globals: {} })]],
+      ['after it prepares another story', bootEvents(OTHER)],
+    ] as const)('reloads a replacement document %s during handoff', (_, events) => {
       show();
       const { id, element } = offerStoryFrame(STORY);
       expect(reseatCanvas({ storyId: STORY, viewMode: 'story' })).toBe(true);
@@ -622,7 +670,7 @@ describe('canvas seat', () => {
         .spyOn(element.contentWindow!.location, 'reload')
         .mockImplementation(() => {});
       replaceDocument(element);
-      says(id, [event(SET_GLOBALS, { globals: {} })]);
+      says(id, [...events]);
       vi.runAllTimers();
 
       expect(reload).toHaveBeenCalledOnce();

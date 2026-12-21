@@ -16,6 +16,7 @@ import {
   type IframeResizeDimensions,
 } from '../../../../shared/constants/iframe-resize.ts';
 import { useFrameSurface } from '../../story/PreviewFrameSurface.tsx';
+import { useFrameVisibility } from '../../story/useFrameVisibility.ts';
 import { PREVIEW_SETTLE_TIMEOUT_MS } from './previewScheduler.ts';
 import {
   initialThumbnailState,
@@ -29,31 +30,7 @@ import {
  */
 const PREVIEW_SCALE_SETTLE_FALLBACK_MS = PREVIEW_SETTLE_TIMEOUT_MS * 3;
 
-// IntersectionObserver `rootMargin`s for the preview lifecycle: mount a cell's
-// iframe well before it scrolls into view, evict it only much further out.
-// The gap is hysteresis so scrolling near a boundary doesn't thrash.
-const PREVIEW_MOUNT_ROOT_MARGIN = '50% 0px';
-const PREVIEW_EVICT_ROOT_MARGIN = '150% 0px';
-
 const THUMBNAIL_PARTITION = 'static';
-
-// Percentage rootMargins are relative to the observer root, so anchor the
-// observers to the nearest scroll container rather than the window.
-const getScrollRoot = (element: HTMLElement): HTMLElement | null => {
-  const radixViewport = element.closest<HTMLElement>('[data-radix-scroll-area-viewport]');
-  if (radixViewport) {
-    return radixViewport;
-  }
-  let current = element.parentElement;
-  while (current) {
-    const { overflowY } = window.getComputedStyle(current);
-    if (overflowY === 'auto' || overflowY === 'scroll') {
-      return current;
-    }
-    current = current.parentElement;
-  }
-  return null;
-};
 
 export type UsePreviewThumbnailOptions = {
   storyId: string;
@@ -83,9 +60,6 @@ export const usePreviewThumbnail = ({
   const [slot, slotRef] = useState<HTMLDivElement | null>(null);
   const [frame, setFrame] = useState<HTMLIFrameElement>();
   const leasedId = useRef<string>();
-  const [isInView, setIsInView] = useState(false);
-  const [yields, setYields] = useState(0);
-  const isOnScreen = useRef(false);
   const [state, dispatch] = useReducer(thumbnailReducer, initialThumbnailState);
   const settleRafRef = useRef({ raf1: 0, raf2: 0 });
   const titleRef = useRef(title);
@@ -93,48 +67,11 @@ export const usePreviewThumbnail = ({
 
   const { src, bootId } = state;
 
-  // Visibility: mount near the viewport, evict far outside it. While the summary
-  // overlay is hidden (`summaryHidden`), the whole subsystem freezes so loaded
-  // previews are neither evicted nor re-observed.
-  useEffect(() => {
-    const host = cellRef.current;
-    if (!host || summaryHidden) {
-      return undefined;
-    }
-    const scrollRoot = getScrollRoot(host);
-    const root = scrollRoot && scrollRoot.clientHeight > 0 ? scrollRoot : null;
-    const onScreenObserver = new IntersectionObserver(
-      (entries) => {
-        isOnScreen.current = !!entries.at(-1)?.isIntersecting;
-        pool?.refresh();
-      },
-      { root }
-    );
-    const mountObserver = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsInView(true);
-        }
-      },
-      { root, rootMargin: PREVIEW_MOUNT_ROOT_MARGIN }
-    );
-    const evictObserver = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) {
-          setIsInView(false);
-        }
-      },
-      { root, rootMargin: PREVIEW_EVICT_ROOT_MARGIN }
-    );
-    onScreenObserver.observe(host);
-    mountObserver.observe(host);
-    evictObserver.observe(host);
-    return () => {
-      onScreenObserver.disconnect();
-      mountObserver.disconnect();
-      evictObserver.disconnect();
-    };
-  }, [summaryHidden, pool]);
+  const {
+    isNear: isInView,
+    onScreen,
+    revision,
+  } = useFrameVisibility(cellRef, pool, 'static', summaryHidden);
 
   useEffect(() => {
     if (!isInView) {
@@ -144,18 +81,6 @@ export const usePreviewThumbnail = ({
 
   // The frame leaves the element before React takes the element out of the document.
   useLayoutEffect(() => (slot ? surface?.mount(slot) : undefined), [surface, slot]);
-
-  // A thumbnail off screen gives its frame to one that waits for a frame on screen.
-  useEffect(() => {
-    if (!isInView || !pool) {
-      return undefined;
-    }
-    return pool.subscribe(() => {
-      if (pool.shouldYield(cellRef.current)) {
-        setYields((count) => count + 1);
-      }
-    });
-  }, [isInView, pool]);
 
   const handleResize = useCallback((dimensions: IframeResizeDimensions) => {
     dispatch({ type: 'resized', dimensions });
@@ -188,7 +113,7 @@ export const usePreviewThumbnail = ({
         exact: true,
         title: titleRef.current,
         holder,
-        isVisible: () => isOnScreen.current,
+        isVisible: () => onScreen.current,
         getSrc: () => previewHref,
       },
       (lease) => {
@@ -244,7 +169,7 @@ export const usePreviewThumbnail = ({
       cancel();
       cleanup?.();
     };
-  }, [isInView, yields, storyId, getPreviewHref, surface, slot, handleResize]);
+  }, [isInView, revision, onScreen, storyId, getPreviewHref, surface, slot, handleResize]);
 
   useEffect(() => {
     titleRef.current = title;

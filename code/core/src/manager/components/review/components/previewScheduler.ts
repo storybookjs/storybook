@@ -19,13 +19,12 @@ export interface PreviewHandle {
 interface Task {
   start: () => void;
   state: 'queued' | 'started' | 'released';
-  isAhead?: boolean;
+  isVisible?: () => boolean;
   deadline?: ReturnType<typeof setTimeout>;
 }
 
 let activePreviewLoads = 0;
 const previewQueue: Task[] = [];
-const tasksByHandle = new WeakMap<PreviewHandle, Task>();
 
 function startTask(task: Task): void {
   task.state = 'started';
@@ -36,7 +35,9 @@ function startTask(task: Task): void {
 
 function startQueuedPreviews(): void {
   while (activePreviewLoads < MAX_CONCURRENT_PREVIEWS && previewQueue.length > 0) {
-    startTask(previewQueue.shift()!);
+    const visible = previewQueue.findIndex((task) => task.isVisible?.());
+    const [next] = previewQueue.splice(Math.max(0, visible), 1);
+    startTask(next);
   }
 }
 
@@ -58,11 +59,11 @@ function releaseTask(task: Task): void {
  * Queue a preview boot. `start` runs (synchronously or later) once a concurrency slot frees up. The
  * slot is held until `release()` or the settle deadline, whichever comes first.
  */
-export function enqueuePreview(start: () => void): PreviewHandle {
-  const task: Task = { start, state: 'queued' };
+export function enqueuePreview(start: () => void, isVisible?: () => boolean): PreviewHandle {
+  const task: Task = { start, isVisible, state: 'queued' };
   previewQueue.push(task);
   startQueuedPreviews();
-  const handle: PreviewHandle = {
+  return {
     forceStart: () => {
       if (task.state !== 'queued') {
         return;
@@ -72,17 +73,4 @@ export function enqueuePreview(start: () => void): PreviewHandle {
     },
     release: () => releaseTask(task),
   };
-  tasksByHandle.set(handle, task);
-  return handle;
-}
-
-// Moves a queued preview ahead of the ones not moved ahead themselves; the cap stays in force.
-export function prioritizePreview(handle: PreviewHandle): void {
-  const task = tasksByHandle.get(handle);
-  if (task?.state === 'queued' && !task.isAhead) {
-    task.isAhead = true;
-    previewQueue.splice(previewQueue.indexOf(task), 1);
-    const behind = previewQueue.findIndex((other) => !other.isAhead);
-    previewQueue.splice(behind === -1 ? previewQueue.length : behind, 0, task);
-  }
 }

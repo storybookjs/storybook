@@ -14,7 +14,8 @@ describe('previewScheduler', () => {
   const enqueue = (count: number) =>
     Array.from({ length: count }, () => {
       const start = vi.fn();
-      return { start, handle: scheduler.enqueuePreview(start) };
+      const cell = { visible: false };
+      return { start, cell, handle: scheduler.enqueuePreview(start, () => cell.visible) };
     });
 
   it('starts three previews and queues the rest in the order they came', () => {
@@ -54,7 +55,7 @@ describe('previewScheduler', () => {
   it('starts a prioritized preview before the ones that came earlier', () => {
     const [first, , , fourth, fifth, sixth] = enqueue(6);
 
-    scheduler.prioritizePreview(sixth.handle);
+    sixth.cell.visible = true;
     first.handle.release();
 
     expect(sixth.start).toHaveBeenCalledTimes(1);
@@ -65,10 +66,9 @@ describe('previewScheduler', () => {
   it('starts prioritized previews in the order they came', () => {
     const [first, second, third, fourth, fifth, sixth, seventh] = enqueue(7);
 
-    scheduler.prioritizePreview(fifth.handle);
-    scheduler.prioritizePreview(sixth.handle);
-    scheduler.prioritizePreview(seventh.handle);
-    scheduler.prioritizePreview(fifth.handle);
+    seventh.cell.visible = true;
+    sixth.cell.visible = true;
+    fifth.cell.visible = true;
     first.handle.release();
     second.handle.release();
 
@@ -86,7 +86,7 @@ describe('previewScheduler', () => {
   it('starts no preview above the cap when one is prioritized', () => {
     const [, , , fourth] = enqueue(4);
 
-    scheduler.prioritizePreview(fourth.handle);
+    fourth.cell.visible = true;
 
     expect(fourth.start).not.toHaveBeenCalled();
   });
@@ -95,8 +95,8 @@ describe('previewScheduler', () => {
     const [first, second, , fourth, fifth] = enqueue(5);
     fifth.handle.release();
 
-    scheduler.prioritizePreview(first.handle);
-    scheduler.prioritizePreview(fifth.handle);
+    first.cell.visible = true;
+    fifth.cell.visible = true;
     second.handle.release();
 
     expect(first.start).toHaveBeenCalledTimes(1);

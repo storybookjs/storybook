@@ -782,7 +782,7 @@ export class StoryIndexGenerator {
   }
 
   private async buildIndex(files: ExtractedFile[], projectTags: Tag[]): Promise<IndexAndStats> {
-    const storiesFiles = indexStoriesFilesByImport(files);
+    let storiesFiles: StoriesFilesByImport | undefined;
     const stats = {} as IndexStatsSummary;
     const errors: IndexingError[] = [];
     const entries: IndexEntry[] = [];
@@ -792,6 +792,7 @@ export class StoryIndexGenerator {
         errors.push(extracted.err);
       } else if (extracted?.type === 'docs') {
         try {
+          storiesFiles ??= indexStoriesFilesByImport(files);
           entries.push(
             this.resolveDocs(specifier, absolutePath, extracted.analysis, storiesFiles, projectTags)
           );

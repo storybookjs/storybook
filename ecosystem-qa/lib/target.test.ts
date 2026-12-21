@@ -6,7 +6,7 @@ import { join } from 'pathe';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { cycleBranchName } from './cycle.ts';
-import { buildUrl, buildVersion, upgradeTarget } from './target.ts';
+import { buildUrl, buildVersion, resolveBuild, upgradeTarget } from './target.ts';
 
 const COMMIT = '3435e27065c0fd8e123c0251783882de4db00c1f';
 
@@ -85,6 +85,103 @@ describe('buildVersion', () => {
 
     expect(found).toEqual({ refusal: expect.stringContaining(`${buildUrl(COMMIT)} `) });
     expect(found).toEqual({ refusal: expect.stringMatching(cause) });
+  });
+});
+
+describe('resolveBuild', () => {
+  const SHORT = COMMIT.slice(0, 7);
+  const COMMITS_API = `https://api.github.com/repos/storybookjs/storybook/commits/${SHORT}`;
+  const TARBALL = packed({ name: 'storybook', version: '11.1.0-alpha.2' });
+  // The commits API for the short SHA, and pkg.pr.new for the full one.
+  const serving = (api: Response) =>
+    vi.fn(async (url: string, _init?: RequestInit) =>
+      url === COMMITS_API ? api : new Response(TARBALL, { status: 200 })
+    );
+
+  it.each([
+    SHORT,
+    `https://pkg.pr.new/storybook@${SHORT}`,
+    `https://pkg.pr.new/create-storybook@${SHORT}`,
+    `https://pkg.pr.new/storybookjs/storybook/storybook@${SHORT}`,
+    ` ${SHORT}\n`,
+  ])(
+    'resolves %j, as a canary comment names a build, to its full commit and version',
+    async (given) => {
+      const load = serving(Response.json({ sha: COMMIT }));
+
+      await expect(resolveBuild(given, load, 'token')).resolves.toEqual({
+        commit: COMMIT,
+        version: '11.1.0-alpha.2',
+      });
+      expect(load).toHaveBeenCalledWith(COMMITS_API, {
+        headers: { accept: 'application/vnd.github+json', authorization: 'Bearer token' },
+      });
+      expect(load).toHaveBeenCalledWith(buildUrl(COMMIT));
+    }
+  );
+
+  it('asks the commits API without a token when none is set', async () => {
+    const load = serving(Response.json({ sha: COMMIT }));
+
+    await resolveBuild(SHORT, load, undefined);
+
+    expect(load).toHaveBeenCalledWith(COMMITS_API, {
+      headers: { accept: 'application/vnd.github+json' },
+    });
+  });
+
+  it('takes a full SHA as it is, without the commits API', async () => {
+    const load = serving(Response.json({}, { status: 500 }));
+
+    await expect(resolveBuild(COMMIT, load, undefined)).resolves.toEqual({
+      commit: COMMIT,
+      version: '11.1.0-alpha.2',
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'f9e865',
+    'F9E865B',
+    'main',
+    `${SHORT}; echo hi`,
+    `https://example.com/storybook@${SHORT}`,
+  ])('refuses %j before it asks anything', async (given) => {
+    const load = serving(Response.json({ sha: COMMIT }));
+
+    await expect(resolveBuild(given, load, undefined)).resolves.toEqual({
+      refusal: expect.stringMatching(/^A build is the commit SHA .* found "/),
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('refuses a SHA that names no commit, with what GitHub says', async () => {
+    const load = serving(
+      Response.json({ message: `No commit found for SHA: ${SHORT}` }, { status: 422 })
+    );
+
+    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
+      refusal: `No commit found for SHA: ${SHORT} in storybookjs/storybook.`,
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an answer that names another commit than the short SHA', async () => {
+    const load = serving(Response.json({ sha: 'f'.repeat(40) }));
+
+    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
+      refusal: `${COMMITS_API} answered HTTP 200 without the commit ${SHORT}.`,
+    });
+  });
+
+  it('refuses a commit that pkg.pr.new holds no build of', async () => {
+    const load = vi.fn(async (url: string, _init?: RequestInit) =>
+      url === COMMITS_API ? Response.json({ sha: COMMIT }) : new Response(null, { status: 404 })
+    );
+
+    await expect(resolveBuild(SHORT, load, undefined)).resolves.toEqual({
+      refusal: expect.stringContaining(`${buildUrl(COMMIT)} does not exist.`),
+    });
   });
 });
 

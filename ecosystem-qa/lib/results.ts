@@ -17,6 +17,7 @@ import {
   type Finding,
   type PlanRecord,
 } from './schema.ts';
+import { cycleName } from './target.ts';
 
 export interface LoadedResult {
   resultPath: string;
@@ -32,10 +33,12 @@ interface RunKey {
   engine: Engine;
   part?: number;
   version: string;
+  build?: string | undefined;
 }
 
 interface LoadOptions {
   version: string;
+  build?: string | undefined;
   catalog: CatalogEntry[];
   plan?: PlanScope;
   warn: (message: string) => void;
@@ -236,7 +239,7 @@ const readCycle = (
   recordedStartSha: string,
   warn: (message: string) => void
 ): Cycle => {
-  const branch = cycleBranchName(key.version, key.os, key.engine);
+  const branch = cycleBranchName(cycleName(key), key.os, key.engine);
   const noCommits = {
     repo: cycleRepo(key.entry),
     branch,
@@ -293,7 +296,7 @@ const loadRun = (
   const { request } = parsed.data;
   // A build usually carries the version of the last prerelease, so its record would pass for a
   // sighting of that release.
-  if (request.build) {
+  if (request.build && !key.build) {
     warn(
       `${resultPath} ran the build of commit ${request.build}, which proves a fix for a pull request and is never a finding of a release; ignoring it.`
     );
@@ -304,6 +307,7 @@ const loadRun = (
     request.os !== key.os && 'os',
     request.engine !== key.engine && 'engine',
     request.version !== key.version && 'version',
+    request.build !== key.build && 'build',
     request.plan?.part !== key.part && 'part',
   ].filter(Boolean);
   if (mismatch.length > 0) {
@@ -346,10 +350,10 @@ const loadRun = (
 // and evidence that is missing, a symlink or outside its run's evidence directory is dropped.
 export const loadResults = (
   resultsDir: string,
-  { version, catalog, plan, warn }: LoadOptions
+  { version, build, catalog, plan, warn }: LoadOptions
 ): LoadedResult[] =>
   runPlaces(resultsDir, catalog).flatMap((place) => {
-    const key = { ...place, version };
+    const key = { ...place, version, build };
     return [artifactRunDir(resultsDir, place), localRunDir(resultsDir, place)]
       .filter((dir) => existsSync(join(dir, 'result.json')))
       .flatMap((dir) => loadRun(dir, key, { plan, warn }) ?? []);

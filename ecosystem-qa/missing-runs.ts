@@ -5,13 +5,13 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 import { loadEntries } from './lib/catalog.ts';
-import { versionLine } from './lib/cycle.ts';
+import { collectedTarget } from './lib/target.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { loadResults } from './lib/results.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import { withoutResult } from './lib/sweep-matrix.ts';
 
-const HELP = `Usage: node ecosystem-qa/missing-runs.ts --results <dir> --version <storybook version> --planned <matrix> [--plan <file> --batch <n> [--tier <tier>]]
+const HELP = `Usage: node ecosystem-qa/missing-runs.ts --results <dir> --version <storybook version> [--build <full SHA>] --planned <matrix> [--plan <file> --batch <n> [--tier <tier>]]
 
 Names every job of a sweep that left no result under --results that can be read.
 --planned is the job matrix of the sweep, as plan.ts prints it. A job of a plan run names its part.
@@ -24,6 +24,7 @@ const { values } = parseArgs({
   options: {
     results: { type: 'string' },
     version: { type: 'string' },
+    build: { type: 'string' },
     planned: { type: 'string' },
     plan: { type: 'string' },
     batch: { type: 'string' },
@@ -40,7 +41,7 @@ if (!results || !version || !planned) {
   console.error(`Missing one of --results, --version, --planned.\n\n${HELP}`);
   process.exit(1);
 }
-versionLine(version);
+const target = collectedTarget(version, values.build);
 const scope = readPlanScope(values);
 
 const Planned = z.object({
@@ -56,7 +57,7 @@ const Planned = z.object({
 const { include } = Planned.parse(JSON.parse(planned));
 // The collect names every record it cannot read, with the reason.
 const loaded = loadResults(results, {
-  version,
+  ...target,
   catalog: loadEntries(scope?.plan),
   ...(scope ? { plan: scope } : {}),
   warn: () => {},

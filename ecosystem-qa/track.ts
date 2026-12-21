@@ -8,7 +8,7 @@ import { basename } from 'pathe';
 import { z } from 'zod';
 
 import { loadEntries } from './lib/catalog.ts';
-import { versionLine } from './lib/cycle.ts';
+import { collectedTarget } from './lib/target.ts';
 import { fail } from './lib/fail.ts';
 import {
   addDiscussionComment,
@@ -46,7 +46,7 @@ import {
   trackingThreadsOf,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--groups <groups.json>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
+const HELP = `Usage: node ecosystem-qa/track.ts --results <dir> --plan <file> --batch <n> --version <storybook version> [--build <full SHA>] --planned <matrix> --repo <owner/name> [--proposals <proposals.json>] [--runs <run id>[,...]] --filing <dry|pending|filed|failed> [--filed <filed.json>] [--groups <groups.json>] [--cap-usd <dollars>] [--budget-minutes <n>] [--no-chain] [--print]
        node ecosystem-qa/track.ts --ended <hash|gone> --plan <file> --batch <n> --hash <hash> --runs <run id> --repo <owner/name> [--print]
 
 Writes the numbers of one batch of a QA plan into the tracking discussion of the plan, in the
@@ -56,7 +56,8 @@ proposal of --proposals. It creates the discussion for the first batch of a plan
 comment of the batch when the same runs are reported again.
 --runs are the workflow runs whose artifacts hold the results; the comment names the day the first
 of their result artifacts expires.
-Then it starts the next batch with gh workflow run, with the same plan hash, unless the plan has no
+--build is the full SHA of the build that the batch ran in place of the release --version.
+Then it starts the next batch with gh workflow run, with the same plan hash and build, unless the plan has no
 next batch, --no-chain is given, the batch was reported before, it left no result, the spend of the
 plan may be short of what it spent, the discussion holds a report of a later batch, or the plan has
 spent --cap-usd (default ${DEFAULT_CAP_USD}). It never writes over a comment that someone else edited,
@@ -83,6 +84,7 @@ const { values } = parseArgs({
     plan: { type: 'string' },
     batch: { type: 'string' },
     version: { type: 'string' },
+    build: { type: 'string' },
     planned: { type: 'string' },
     runs: { type: 'string', default: '' },
     repo: { type: 'string' },
@@ -158,7 +160,7 @@ const filing = z.enum(['dry', 'pending', 'filed', 'failed']).safeParse(values.fi
 if (!filing) {
   fail(`--filing is dry, pending, filed or failed, found "${values.filing}".`);
 }
-versionLine(version);
+const target = collectedTarget(version, values.build);
 const scope = readPlanScope(values)!;
 const runs = values.runs === '' ? [] : values.runs.split(',');
 if (runs.some((id) => !/^\d+$/.test(id))) {
@@ -172,7 +174,7 @@ if (!Number.isFinite(capUsd) || capUsd < 0) {
 const jobs = PlannedMatrix.parse(JSON.parse(planned)).include;
 
 const loaded = loadResults(results, {
-  version: version,
+  ...target,
   catalog: loadEntries(scope.plan),
   plan: scope,
   warn,
@@ -205,7 +207,7 @@ const report = batchReport({
   ref: process.env.GITHUB_REF_NAME ?? PLANS_BRANCH,
   batch: scope.batch,
   batches: planBatches(scope.plan).length,
-  version: version,
+  ...target,
   runs,
   attempt: attemptOf(runs, process.env),
   budgetMinutes: values['budget-minutes'],

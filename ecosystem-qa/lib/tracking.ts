@@ -163,6 +163,8 @@ export type BatchInput = {
   batch: number;
   batches: number;
   version: string;
+  // The full commit of the pkg.pr.new build that the batch ran in place of the release `version`.
+  build?: string | undefined;
   runs: string[];
   // The attempt of the workflow run in `runs` that reports its own batch, which "Re-run failed
   // jobs" raises while the run id stays.
@@ -515,6 +517,7 @@ type CommentContext = {
 export type Collect = {
   ref: string;
   version: string;
+  build?: string | undefined;
   runs: string[];
   groups: string | undefined;
 } & (
@@ -527,6 +530,7 @@ export type CollectInput = {
   // takes results from.
   ref: string;
   version: string;
+  build?: string | undefined;
   fromRuns: string | undefined;
   runId: string | undefined;
   groups: string | undefined;
@@ -537,6 +541,7 @@ export type CollectInput = {
 export const collectOf = ({
   ref,
   version,
+  build,
   fromRuns,
   runId,
   groups,
@@ -545,17 +550,17 @@ export const collectOf = ({
   const runs = (fromRuns ? fromRuns.split(',') : runId ? [runId] : []).toSorted(
     (a, b) => Number(a) - Number(b)
   );
+  const target = { ref, version, ...(build ? { build } : {}) };
   return plan
     ? {
-        ref,
-        version,
+        ...target,
         runs,
         groups,
         plan: { file: plan.scope.file, hash: plan.scope.hash },
         batch: plan.scope.batch,
         engines: enginesOf(plan.planned),
       }
-    : { ref, version, runs, groups };
+    : { ...target, runs, groups };
 };
 
 const shellQuoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -572,6 +577,10 @@ export const shellLine = (args: string[]): string =>
 // prints the dispatch. The grouping gets half, so the other inputs and the rest of the comment fit.
 export const MAX_GROUPS_CHARACTERS = 32_768;
 
+// A sweep of a build passes the build, whose version the sweep reads from pkg.pr.new again.
+const targetInput = ({ version, build }: { version: string; build?: string | undefined }) =>
+  build ? ['-f', `build=${build}`] : ['-f', `version=${version}`];
+
 const fileCommand = (collect: Collect, groups: string | undefined): string =>
   shellLine([
     ...['gh', 'workflow', 'run'],
@@ -579,10 +588,10 @@ const fileCommand = (collect: Collect, groups: string | undefined): string =>
       ? [
           ...[PLAN_SWEEP_WORKFLOW, '--ref', collect.ref],
           ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],
-          ...['-f', `plan_hash=${collect.plan.hash}`, '-f', `version=${collect.version}`],
+          ...['-f', `plan_hash=${collect.plan.hash}`, ...targetInput(collect)],
           ...['-f', `engines=${collect.engines}`],
         ]
-      : [STATIC_SWEEP_WORKFLOW, '--ref', collect.ref, '-f', `version=${collect.version}`]),
+      : [STATIC_SWEEP_WORKFLOW, '--ref', collect.ref, ...targetInput(collect)]),
     ...(groups ? ['-f', `groups=${groups}`] : []),
     ...['-f', `from_runs=${collect.runs.join(',')}`, '-f', 'dry=false'],
   ]);
@@ -638,7 +647,8 @@ export const batchDispatch = (report: BatchReport, batch: number): string[] => [
   ...['workflow', 'run', PLAN_SWEEP_WORKFLOW, '--ref', report.ref],
   ...['-f', `plan=${report.plan.file}`, '-f', `batch=${batch}`],
   ...['-f', `plan_hash=${report.plan.hash}`, '-f', 'chain=true'],
-  ...['-f', `version=${report.version}`, '-f', `engines=${report.engines}`],
+  ...targetInput(report),
+  ...['-f', `engines=${report.engines}`],
   ...(report.budgetMinutes ? ['-f', `budget_minutes=${report.budgetMinutes}`] : []),
 ];
 
@@ -662,7 +672,7 @@ export const renderBatchComment = (
     ),
     `<!-- sb-qa-total usd=${(spend.usd + gone.usd).toFixed(6)} runs=${spend.runs + gone.runs} -->`,
     `<!-- sb-qa-filing ${report.filing} -->`,
-    `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}`,
+    `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}${report.build ? `, the build of commit ${report.build}` : ''}`,
     '',
     `${runCount(report.planned)} planned, ${report.lines.length - lost} finished, ${lost} without a result, ${report.runs.length > 0 ? `from workflow run ${report.runs.join(', ')}` : 'from local results'}.`,
     '',

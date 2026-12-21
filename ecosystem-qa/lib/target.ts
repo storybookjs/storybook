@@ -1,19 +1,41 @@
 import { gunzipSync } from 'node:zlib';
 
-import { SEMVER } from './cycle.ts';
+import { SEMVER, versionLine } from './cycle.ts';
 import type { CatalogEntry } from './schema.ts';
 
 // A run upgrades to a release on npm, or with `build` to the build that pkg.pr.new holds of one
 // commit of storybookjs/storybook. A build carries the version of the monorepo at that commit, which
 // is usually the last prerelease, so only `build` tells the two apart.
-interface Target {
+export interface Target {
   version: string;
   build?: string | undefined;
 }
 
 export const BUILD_COMMIT = /^[0-9a-f]{40}$/;
 
+// The release or build whose records a collect reads, from its --version and --build.
+export const collectedTarget = (version: string, build: string | undefined): Target => {
+  versionLine(version);
+  if (build === undefined || build === '') {
+    return { version };
+  }
+  if (!BUILD_COMMIT.test(build)) {
+    throw new Error(`--build takes the full 40-character SHA of the build, found "${build}".`);
+  }
+  return { version, build };
+};
+
+// The name of a cycle in its branches and in the issues it files, so the findings of a build are
+// never sightings of the release whose version it carries.
+export const cycleName = ({ version, build }: Target): string =>
+  build ? `${version}-build-${build.slice(0, 10)}` : version;
+
 export const buildUrl = (commit: string): string => `https://pkg.pr.new/storybook@${commit}`;
+
+// A build the way a canary comment of a pull request names it: its commit SHA, short or full, or
+// its address on pkg.pr.new.
+const BUILD_REF =
+  /^(?:https:\/\/pkg\.pr\.new\/(?:storybookjs\/storybook\/)?(?:create-)?storybook@)?([0-9a-f]{7,40})$/;
 
 const RELEASE_CLI: Record<CatalogEntry['packageManager'], (version: string) => string> = {
   npm: (version) => `npx storybook@${version}`,
@@ -47,7 +69,7 @@ export const upgradeTarget = (
     upgradeNote:
       ' In each changed `package.json` the Storybook packages name an address on pkg.pr.new in place of a version range: that is how a build installs, and no finding.',
     guideRef: build,
-    cycleName: `${version}-build-${build.slice(0, 10)}`,
+    cycleName: cycleName({ version, build }),
   };
 };
 
@@ -73,11 +95,18 @@ const tarEntry = (tar: Buffer, wanted: string): Buffer | undefined => {
   return undefined;
 };
 
+type Load = (url: string, init?: RequestInit) => Promise<Response>;
+
+const reasonOf = (error: unknown) => {
+  const { message, cause } = error as Error;
+  return cause instanceof Error ? `${message}: ${cause.message}` : message;
+};
+
 // Read the version that the build of `commit` installs, from the package.json in its tarball, or
 // the one line that says why there is none.
 export const buildVersion = async (
   commit: string,
-  load: (url: string) => Promise<Response> = fetch
+  load: Load = fetch
 ): Promise<{ version: string } | { refusal: string }> => {
   if (!BUILD_COMMIT.test(commit)) {
     return {
@@ -102,8 +131,60 @@ export const buildVersion = async (
       ? { version }
       : { refusal: `${url} holds no package.json with a Storybook version.` };
   } catch (error) {
-    const { message, cause } = error as Error;
-    const reason = cause instanceof Error ? `${message}: ${cause.message}` : message;
-    return { refusal: `${url} could not be read: ${reason}.` };
+    return { refusal: `${url} could not be read: ${reasonOf(error)}.` };
   }
+};
+
+const COMMIT_API = 'https://api.github.com/repos/storybookjs/storybook/commits/';
+
+const fullCommit = async (
+  ref: string,
+  load: Load,
+  token: string | undefined
+): Promise<{ commit: string } | { refusal: string }> => {
+  const url = `${COMMIT_API}${ref}`;
+  try {
+    const response = await load(url, {
+      headers: {
+        accept: 'application/vnd.github+json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const body: unknown = await response.json().catch(() => undefined);
+    const field = (name: string) =>
+      body && typeof body === 'object' && name in body
+        ? String((body as Record<string, unknown>)[name])
+        : undefined;
+    if (response.status === 404 || response.status === 422) {
+      return { refusal: `${field('message') ?? `No commit ${ref}`} in storybookjs/storybook.` };
+    }
+    const sha = field('sha');
+    if (!response.ok || !sha || !BUILD_COMMIT.test(sha) || !sha.startsWith(ref)) {
+      return { refusal: `${url} answered HTTP ${response.status} without the commit ${ref}.` };
+    }
+    return { commit: sha };
+  } catch (error) {
+    return { refusal: `${url} could not be read: ${reasonOf(error)}.` };
+  }
+};
+
+// Resolve a build as a canary comment names it to its full commit, which names one build and one
+// migration guide, and to the version that build installs.
+export const resolveBuild = async (
+  given: string,
+  load: Load = fetch,
+  token: string | undefined = process.env.GH_TOKEN
+): Promise<{ commit: string; version: string } | { refusal: string }> => {
+  const ref = BUILD_REF.exec(given.trim())?.[1];
+  if (!ref) {
+    return {
+      refusal: `A build is the commit SHA of a build of storybookjs/storybook, short or full, or its address such as ${buildUrl('f9e865b')}, found "${given}".`,
+    };
+  }
+  const resolved = ref.length === 40 ? { commit: ref } : await fullCommit(ref, load, token);
+  if ('refusal' in resolved) {
+    return resolved;
+  }
+  const found = await buildVersion(resolved.commit, load);
+  return 'version' in found ? { commit: resolved.commit, version: found.version } : found;
 };

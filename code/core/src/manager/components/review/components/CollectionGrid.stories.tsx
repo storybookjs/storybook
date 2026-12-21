@@ -579,8 +579,11 @@ export const ThumbnailFrameIsReusedAfterScrolling = meta.story({
         expect(getPreviewFrameByWindow(booted.contentWindow)?.mode).toBe('muted');
         return;
       }
-      await waitFor(() => expect(cell.querySelector('iframe')).toBe(frame));
-      expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
+      // The pool can return the frame before React renders the loader over it.
+      await waitFor(() => {
+        expect(cell.querySelector('iframe')).toBe(frame);
+        expect(within(cell).getByTestId('review-preview-loading')).toBeInTheDocument();
+      });
       await waitForCellPreviewSettled(cell, { width: 300, height: 200 });
       expect(frame.contentDocument).toBe(shownDocument);
       expect(readMockPreview(frame)).toMatchObject({ story: storyId, mounts: 1 });

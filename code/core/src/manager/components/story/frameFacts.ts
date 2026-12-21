@@ -54,6 +54,7 @@ export type ReplayMode = 'boot' | 'navigate';
 export interface FrameFactsOptions {
   // Tells a preview that announces itself again apart from a new document.
   getDocument?: () => unknown;
+  recordReplay?: boolean;
 }
 
 export interface FrameFactsTracker {
@@ -122,7 +123,10 @@ interface Segment {
   played: boolean;
 }
 
-export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): FrameFactsTracker {
+export function createFrameFacts({
+  getDocument,
+  recordReplay = true,
+}: FrameFactsOptions = {}): FrameFactsTracker {
   let connected = false;
   let documents = 0;
   let announcedDocument: unknown;
@@ -138,7 +142,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
   let segments: Segment[] = [];
   let activity = new FrameActivity();
   const prepared = new Map<StoryId, ChannelEvent>();
-  const snippets = new Map<StoryId, ChannelEvent>();
+  const snippets = recordReplay ? new Map<StoryId, ChannelEvent>() : undefined;
   const args = new Map<StoryId, Args>();
   const initialArgs = new Map<StoryId, Args>();
 
@@ -155,7 +159,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
     globalsEvent = undefined;
     initialGlobals = undefined;
     prepared.clear();
-    snippets.clear();
+    snippets?.clear();
     args.clear();
     initialArgs.clear();
     activity = new FrameActivity();
@@ -164,20 +168,6 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
 
   const startRender = () => {
     segments = [...segments.filter((segment) => segment.played), { events: [], played: false }];
-  };
-
-  const keep = (event: ChannelEvent) => {
-    if (!isReplayed(event.type)) {
-      return;
-    }
-    if (segments.reduce((count, segment) => count + segment.events.length, 0) >= FACTS_LOG_LIMIT) {
-      overflowed = true;
-      return;
-    }
-    if (!segments.length) {
-      startRender();
-    }
-    segments[segments.length - 1].events.push(event);
   };
 
   const getAnnouncement = (): ChannelEvent | undefined => {
@@ -242,7 +232,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
       case GLOBALS_UPDATED: {
         if (isRecord(payload)) {
           const reported = isRecord(payload.userGlobals) ? payload.userGlobals : payload.globals;
-          globalsEvent = event;
+          globalsEvent = recordReplay ? event : undefined;
           userGlobals = isRecord(reported) ? reported : userGlobals;
           initialGlobals = isRecord(payload.initialGlobals)
             ? payload.initialGlobals
@@ -255,8 +245,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
           const { newPhase } = payload;
           if (newPhase === 'preparing') {
             forgetRenders();
-            startRender();
-          } else if (newPhase === 'loading' && phase !== 'preparing') {
+          } else if (recordReplay && newPhase === 'loading' && phase !== 'preparing') {
             startRender();
           }
           if (typeof newPhase === 'string') {
@@ -269,19 +258,14 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
             segments = [current];
           }
         }
-        keep(event);
-        return;
+        break;
       }
-      case STORY_RENDERED: {
+      case STORY_RENDERED:
         rendered ||= payload === shows?.storyId;
-        keep(event);
-        return;
-      }
-      case DOCS_RENDERED: {
+        break;
+      case DOCS_RENDERED:
         rendered = true;
-        keep(event);
-        return;
-      }
+        break;
       case PLAY_TURN_REQUESTED:
         activity.requestTurn(payload);
         return;
@@ -290,17 +274,27 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         return;
       case SNIPPET_RENDERED: {
         if (isRecord(payload) && typeof payload.id === 'string') {
-          snippets.set(payload.id, event);
+          snippets?.set(payload.id, event);
         }
         return;
       }
-      default: {
-        keep(event);
-      }
     }
+
+    if (!recordReplay || !isReplayed(event.type)) {
+      return;
+    }
+    if (segments.reduce((count, segment) => count + segment.events.length, 0) >= FACTS_LOG_LIMIT) {
+      overflowed = true;
+      return;
+    }
+    if (!segments.length) {
+      startRender();
+    }
+    segments[segments.length - 1].events.push(event);
   };
 
-  const replaySource = () => (shows && !overflowed ? prepared.get(shows.storyId) : undefined);
+  const replaySource = () =>
+    recordReplay && shows && !overflowed ? prepared.get(shows.storyId) : undefined;
 
   return {
     record,
@@ -346,6 +340,7 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         args: [payload],
       });
       const shownArgs = args.get(storyId);
+      const snippet = snippets?.get(storyId);
       const [preparedPayload] = preparedEvent.args;
       // A document that prepares the story again reports the args it has by then.
       const preparedNow = shownArgs
@@ -359,14 +354,18 @@ export function createFrameFacts({ getDocument }: FrameFactsOptions = {}): Frame
         ...(shownArgs ? [synthetic(STORY_ARGS_UPDATED, { storyId, args: shownArgs })] : []),
         ...(globalsEvent ? [withoutInstance(globalsEvent)] : []),
         ...segments.flatMap((segment) => segment.events.map(withoutInstance)),
-        ...(snippets.has(storyId) ? [withoutInstance(snippets.get(storyId)!)] : []),
+        ...(snippet ? [withoutInstance(snippet)] : []),
       ];
     },
   };
 }
 
-export const trackFrameFacts = (element: HTMLIFrameElement): FrameFactsTracker =>
+export const trackFrameFacts = (
+  element: HTMLIFrameElement,
+  recordReplay = true
+): FrameFactsTracker =>
   createFrameFacts({
+    recordReplay,
     getDocument: () => {
       try {
         return element.contentDocument ?? undefined;

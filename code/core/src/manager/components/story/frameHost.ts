@@ -231,7 +231,7 @@ export function createFrameHost({
     const item: Hosted = { frame, element };
     if (!isMuted) {
       item.unregister = register(item);
-      item.facts = trackFrameFacts(element);
+      item.facts = trackFrameFacts(element, !frame.refId && canMoveFrames());
       item.stopFacts = subscribeToPreviewFrame(frame.id, item.facts.record);
     }
     hosted.set(frame.id, item);

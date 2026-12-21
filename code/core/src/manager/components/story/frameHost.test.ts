@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   deliverToPreviewFrame,
   getPreviewFrame,
   isRetiredPreviewFrameWindow,
 } from '../../../channels/postmessage/frames.ts';
+import { FACTS_LOG_LIMIT } from './frameFacts.ts';
 import { type FramePlacement, createFrameHost } from './frameHost.ts';
 import type { PoolFrame } from './framePool.ts';
 
@@ -39,6 +40,16 @@ describe('createFrameHost', () => {
   };
   const getFrame = (id: string) => document.getElementById(id) as HTMLIFrameElement;
   const getParking = () => document.querySelector<HTMLElement>('[data-preview-frame-parking]');
+  // happy-dom has no moveBefore.
+  const allowMoving = () => {
+    Object.defineProperty(Element.prototype, 'moveBefore', {
+      configurable: true,
+      value: Element.prototype.insertBefore,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, 'moveBefore');
+    });
+  };
 
   beforeEach(() => {
     vi.stubGlobal(Symbol.for('storybook.channels.preview-frames'), undefined);
@@ -50,6 +61,50 @@ describe('createFrameHost', () => {
   afterEach(() => {
     document.body.replaceChildren();
   });
+
+  it.each([
+    { moving: true, refId: undefined, replay: true },
+    { moving: true, refId: 'docs', replay: false },
+    { moving: false, refId: undefined, replay: false },
+  ])(
+    'tracks reuse and records only transferable frames (moveBefore $moving, ref $refId)',
+    ({ moving, refId, replay }) => {
+      if (moving) {
+        allowMoving();
+      }
+      const { host } = setup('layer');
+      host.sync([createPoolFrame(A, { src: 'about:blank', refId })]);
+      const facts = host.getFacts(A)!;
+      const send = (type: string, payload: unknown) =>
+        deliverToPreviewFrame(A, { type, args: [payload], from: 'preview' }, {});
+      const storyId = 'a--one';
+      const story = { id: storyId, args: { label: 'One' } };
+      send('setGlobals', { globals: { theme: 'light' } });
+      send('currentStoryWasSet', { storyId });
+      send('storyPrepared', story);
+      send('globalsUpdated', {
+        userGlobals: { theme: 'dark' },
+        initialGlobals: { theme: 'light' },
+      });
+      send('storybook/docs/snippet-rendered', { id: storyId, source: '<Button />' });
+      expect(facts.getPrepared(storyId)).toEqual(story);
+      expect(facts.getAnnouncement()?.from).toBe('preview');
+      expect(facts.get()).toMatchObject({
+        args: story.args,
+        userGlobals: { theme: 'dark' },
+        initialGlobals: { theme: 'light' },
+      });
+      expect(facts.canReplay()).toBe(replay);
+      expect(facts.getReplay('boot')?.at(-1)?.type).toBe(
+        replay ? 'storybook/docs/snippet-rendered' : undefined
+      );
+
+      for (let id = 0; id <= FACTS_LOG_LIMIT; id++) {
+        send('storybook/instrumenter/call', { id, storyId });
+      }
+      expect(facts.get().overflowed).toBe(replay);
+    }
+  );
 
   describe.each(['slot', 'layer'] as const)('with %s placement', (placement) => {
     it('creates one registered iframe for each frame of the pool', () => {
@@ -242,18 +297,6 @@ describe('createFrameHost', () => {
         background: 'white',
         onLoad: vi.fn(),
       });
-
-    // happy-dom has no `moveBefore`: this stands in for a browser that moves an iframe as it is.
-    const prototype = Element.prototype as unknown as Record<string, unknown>;
-    const allowMoving = () => {
-      prototype.moveBefore = function moveBefore(this: Element, node: Node, child: Node | null) {
-        this.insertBefore(node, child);
-      };
-    };
-
-    afterEach(() => {
-      delete prototype.moveBefore;
-    });
 
     it('creates an iframe that takes no pointer, focus or scroll, and has no name', () => {
       allowMoving();

@@ -398,7 +398,9 @@ describe('getStoryHrefs', () => {
     const { api, state } = initURL({
       store,
       provider: { channel: new EventEmitter() },
-      state: { location: { pathname: '/', search: '?args=a:!date(2024-01-02T03:04:05.000Z);:x;y;b:2' } },
+      state: {
+        location: { pathname: '/', search: '?args=a:!date(2024-01-02T03:04:05.000Z);:x;y;b:2' },
+      },
       navigate: vi.fn(),
       fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
     });

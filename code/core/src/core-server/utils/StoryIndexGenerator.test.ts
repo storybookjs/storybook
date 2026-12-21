@@ -3,7 +3,7 @@ import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { basename } from 'pathe';
+import { basename, relative } from 'pathe';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,7 +22,7 @@ import { Tag } from '../../shared/constants/tags.ts';
 import { StorybookError } from '../../storybook-error.ts';
 import { csfIndexer } from '../presets/common-preset.ts';
 import type { StoryIndexGeneratorOptions } from './StoryIndexGenerator.ts';
-import { StoryIndexGenerator } from './StoryIndexGenerator.ts';
+import { MAX_CONCURRENT_EXTRACTIONS, StoryIndexGenerator } from './StoryIndexGenerator.ts';
 
 vi.mock('../utils/constants', () => {
   return {
@@ -112,6 +112,85 @@ describe('StoryIndexGenerator', () => {
       Tag.MANIFEST,
     ]);
     expect(once.warn).not.toHaveBeenCalled();
+  });
+
+  describe('concurrent extraction', () => {
+    const startPass = async () => {
+      const specifier = normalizeStoriesEntry('./**/*.stories.*', options);
+      const files = Object.keys(
+        await StoryIndexGenerator.findMatchingFiles(specifier, options.workingDir)
+      );
+      expect(files.length).toBeGreaterThan(MAX_CONCURRENT_EXTRACTIONS);
+      const paths = files.map((file) => './' + relative(options.workingDir, file));
+      const full = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      const started: string[] = [];
+      let active = 0;
+      let peak = 0;
+      const indexer: Indexer = {
+        test: /\.stories\./,
+        createIndex: async (file) => {
+          started.push(file);
+          peak = Math.max(peak, ++active);
+          if (active === MAX_CONCURRENT_EXTRACTIONS) {
+            full.resolve();
+          }
+          await gate.promise;
+          active--;
+          return [{ type: 'story', title: 'File ' + files.indexOf(file), exportName: 'Example' }];
+        },
+      };
+      const generator = new StoryIndexGenerator([specifier], { ...options, indexers: [indexer] });
+      const initialized = generator.initialize();
+      await full.promise;
+      return {
+        generator,
+        files,
+        paths,
+        started,
+        peak: () => peak,
+        release: gate.resolve,
+        initialized,
+      };
+    };
+
+    it('bounds active extractions and indexes every file in discovery order', async () => {
+      const pass = await startPass();
+      pass.release();
+      await pass.initialized;
+      const { entries } = await pass.generator.getIndex();
+      expect(pass.peak()).toBe(MAX_CONCURRENT_EXTRACTIONS);
+      expect(pass.started).toHaveLength(pass.files.length);
+      expect(Object.values(entries).map((entry) => entry.importPath)).toEqual(pass.paths);
+    });
+
+    it('uses the new project tags when all files are invalidated with work queued', async () => {
+      const pass = await startPass();
+      vi.spyOn(pass.generator, 'getProjectTags').mockReturnValue(['updated']);
+      pass.generator.invalidateAll();
+      const index = pass.generator.getIndex();
+      pass.release();
+      await pass.initialized;
+      const entries = Object.values((await index).entries);
+      expect(entries.map((entry) => entry.importPath)).toEqual(pass.paths);
+      for (const entry of entries) {
+        expect(entry.tags).toContain('updated');
+      }
+    });
+
+    it('does not restore a file removed while waiting for extraction', async () => {
+      const pass = await startPass();
+      const queued = MAX_CONCURRENT_EXTRACTIONS;
+      const waiting = !pass.started.includes(pass.files[queued]);
+      pass.generator.invalidate(pass.paths[queued], true);
+      const index = pass.generator.getIndex();
+      pass.release();
+      await pass.initialized;
+      expect(waiting).toBe(true);
+      expect(Object.values((await index).entries).map((entry) => entry.importPath)).toEqual(
+        pass.paths.filter((_, i) => i !== queued)
+      );
+    });
   });
 
   describe('extraction', () => {

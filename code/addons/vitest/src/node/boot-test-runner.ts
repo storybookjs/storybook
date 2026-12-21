@@ -61,9 +61,12 @@ const killChild = () => {
 };
 
 const forwardUniversalStoreEvent =
-  (storeEventName: string) => (event: any, eventInfo: EventInfo) => {
+  (storeEventName: string, childActorIds: Set<string>) => (event: any, eventInfo: EventInfo) => {
     // Until the child is ready, runTestRunner queues run events and sends them after the story index
     if (!ready && event.type === 'TRIGGER_RUN') {
+      return;
+    }
+    if (childActorIds.has(eventInfo.actor.id)) {
       return;
     }
     child?.send({
@@ -134,14 +137,17 @@ const bootTestRunner = async ({
   const crashAlreadyReported = new Error('The test runner process crashed');
 
   const startChildProcess = async () => {
-    const storyIndexGenerator =
-      await options.presets.apply<Promise<StoryIndexGenerator>>('storyIndexGenerator');
     const previewAnnotations = await getPreviewAnnotations(options);
     if (bootGeneration !== generation) {
       throw crashAlreadyReported;
     }
 
     await new Promise<void>((resolve, reject) => {
+      // Not awaited: the process boots while the story files are indexed.
+      const storyIndexGeneratorPromise =
+        options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
+      storyIndexGeneratorPromise.catch(reject);
+
       child = executeNodeCommand({
         scriptPath: vitestModulePath,
         options: {
@@ -149,6 +155,7 @@ const bootTestRunner = async ({
             VITEST: 'true',
             TEST: 'true',
             VITEST_CHILD_PROCESS: 'true',
+            VITEST_STORYBOOK_ONE_SHOT: options.oneShot ? 'true' : undefined,
             NODE_ENV: process.env.NODE_ENV ?? 'test',
             STORYBOOK_CONFIG_DIR: normalize(options.configDir),
             STORYBOOK_CONFIG_LOADER: configLoader,
@@ -186,8 +193,10 @@ const bootTestRunner = async ({
         }
       });
 
+      // The child's stores ignore their own events, so the bridge does not send those back.
+      const childActorIds = new Set<string>();
       unsubscribeBridges = universalStoreBridges.map((bridge) =>
-        bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName))
+        bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName, childActorIds))
       );
 
       child.on('message', (event: any) => {
@@ -195,7 +204,7 @@ const bootTestRunner = async ({
           return;
         }
         if (event.type === 'ready') {
-          refreshStoryIndex(storyIndexGenerator).then(() => {
+          storyIndexGeneratorPromise.then(refreshStoryIndex).then(() => {
             if (child !== spawnedChild) {
               return;
             }
@@ -215,6 +224,7 @@ const bootTestRunner = async ({
           });
           reject(crashAlreadyReported);
         } else if (bridgedEventNames.has(event.type)) {
+          childActorIds.add(event.args[0].eventInfo.actor.id);
           // Give the event to local store listeners only. emit() would also send it to browsers,
           // and the store leader already forwards that copy once.
           channel.receive(event);

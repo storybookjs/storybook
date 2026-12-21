@@ -3,7 +3,11 @@ import { inject, type RunnerTask, type TaskMeta, type TestContext } from 'vitest
 import { type Meta, type Story, getStoryChildren, isStory } from 'storybook/internal/csf';
 import type { ComponentAnnotations, ComposedStoryFn, Renderer } from 'storybook/internal/types';
 
-import { type Report, composeStory, getCsfFactoryAnnotations } from 'storybook/preview-api';
+import {
+  type Report,
+  composeStory,
+  getCsfFactoryAnnotations,
+} from 'storybook/internal/preview-api/portable';
 
 import {
   STORYBOOK_CORE_GHOST_STORIES_PROVIDE_KEY,

@@ -41,7 +41,7 @@ describe('generateProjectAnnotationsCodeFromPreviews', () => {
   it('imports a CSF 3 preview file as it is without a module importer', () => {
     expect(generateProjectAnnotationsCodeFromPreviews({ ...options, isCsf4: false }))
       .toMatchInlineSnapshot(`
-      "import { composeConfigs } from 'storybook/preview-api';
+      "import { composeConfigs } from 'storybook/internal/preview-api/portable';
 
       import * as preview_3900539004 from "/project/addon/preview.js";
       import * as preview_2178760794 from "/project/.storybook/preview.ts";

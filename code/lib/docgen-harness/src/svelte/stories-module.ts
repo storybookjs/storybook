@@ -8,7 +8,7 @@ import type {
   StoryAnnotationsOrFn,
 } from 'storybook/internal/types';
 
-import { composeStory } from 'storybook/internal/preview-api';
+import { composeStory } from 'storybook/internal/preview-api/portable';
 
 import { setProjectAnnotations } from '../../../../renderers/svelte/src/portable-stories.ts';
 import type { SvelteRenderer } from '../../../../renderers/svelte/src/types.ts';

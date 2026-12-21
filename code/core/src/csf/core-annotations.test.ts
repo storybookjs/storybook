@@ -5,6 +5,7 @@ import {
   hasCoreAnnotations,
   markAsComposedWithCoreAnnotations,
 } from './core-annotations.ts';
+import { composeConfigs } from '../preview-api/modules/store/csf/composeConfigs.ts';
 
 describe('core annotations marker', () => {
   it('marks an object as composed with core annotations', () => {
@@ -35,5 +36,11 @@ describe('core annotations marker', () => {
     const core = getCoreAnnotations();
     expect(Array.isArray(core)).toBe(true);
     expect(core.length).toBeGreaterThan(0);
+  });
+
+  it('leaves out the annotations that only the Storybook UI drives', () => {
+    const { initialGlobals } = composeConfigs(getCoreAnnotations());
+
+    expect(Object.keys(initialGlobals!).sort()).toEqual(['backgrounds', 'viewport']);
   });
 });

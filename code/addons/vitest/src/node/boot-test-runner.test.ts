@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Channel, type ChannelTransport } from 'storybook/internal/channels';
 import { executeNodeCommand } from 'storybook/internal/common';
@@ -14,7 +14,7 @@ import {
   storeOptions,
 } from '../constants.ts';
 import { log } from '../logger.ts';
-import type { StoreEvent } from '../types.ts';
+import type { Store, StoreEvent } from '../types.ts';
 import type { StoreState } from '../types.ts';
 import { killTestRunner, runTestRunner, sendStoryIndexToTestRunner } from './boot-test-runner.ts';
 
@@ -160,6 +160,39 @@ describe('bootTestRunner', () => {
     await promise;
   });
 
+  it('tells the test runner process when the host is one-shot', async () => {
+    const promise = runTestRunner({
+      channel: mockChannel,
+      store: mockStore,
+      options: { ...mockOptions, oneShot: true },
+    });
+    await childSpawned();
+    expect(vi.mocked(executeNodeCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          env: expect.objectContaining({ VITEST_STORYBOOK_ONE_SHOT: 'true' }),
+        }),
+      })
+    );
+    message({ type: 'ready' });
+    await promise;
+  });
+
+  it('clears a one-shot mark that a host that stays inherited from its own environment', async () => {
+    const promise = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
+    await childSpawned();
+    expect(vi.mocked(executeNodeCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          extendEnv: true,
+          env: expect.objectContaining({ VITEST_STORYBOOK_ONE_SHOT: undefined }),
+        }),
+      })
+    );
+    message({ type: 'ready' });
+    await promise;
+  });
+
   it('should log stdout and stderr', async () => {
     const promise = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
     await childSpawned();
@@ -259,46 +292,71 @@ describe('bootTestRunner', () => {
     );
   });
 
-  it('should broadcast child store events to clients exactly once, via the leader forward', async () => {
-    const promise = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
-    await childSpawned();
-    message({ type: 'ready' });
-    await promise;
+  describe('with the store leader on the channel', () => {
+    let leader: Store;
+    const setStateBy = (actorId: string) => ({
+      type: STORE_CHANNEL_EVENT_NAME,
+      args: [
+        {
+          event: { type: '__SET_STATE', payload: { state: leader.getState() } },
+          eventInfo: { actor: { id: actorId, type: 'FOLLOWER', environment: 'SERVER' } },
+        },
+      ],
+    });
 
-    const { internal_UniversalStore } = await import('storybook/internal/core-server');
-    (internal_UniversalStore as any).__prepare(
-      mockChannel,
-      internal_UniversalStore.Environment.SERVER
-    );
-    const leader = internal_UniversalStore.create({ ...storeOptions, leader: true });
-    try {
+    beforeAll(async () => {
+      const { internal_UniversalStore } = await import('storybook/internal/core-server');
+      (internal_UniversalStore as any).__prepare(
+        mockChannel,
+        internal_UniversalStore.Environment.SERVER
+      );
+      leader = internal_UniversalStore.create<StoreState, StoreEvent>({
+        ...storeOptions,
+        leader: true,
+      });
       await leader.untilReady();
+    });
+
+    afterAll(() => {
+      mockChannel.removeAllListeners(STORE_CHANNEL_EVENT_NAME);
+    });
+
+    it('should broadcast child store events to clients exactly once, via the leader forward', async () => {
+      const promise = runTestRunner({
+        channel: mockChannel,
+        store: mockStore,
+        options: mockOptions,
+      });
+      await childSpawned();
+      message({ type: 'ready' });
+      await promise;
       transport.send.mockClear();
 
-      message({
-        type: 'UNIVERSAL_STORE:storybook/test',
-        args: [
-          {
-            event: { type: '__SET_STATE', payload: { state: leader.getState() } },
-            eventInfo: {
-              actor: {
-                id: 'child-follower',
-                type: internal_UniversalStore.ActorType.FOLLOWER,
-                environment: internal_UniversalStore.Environment.SERVER,
-              },
-            },
-          },
-        ],
-      });
+      message(setStateBy('child-follower'));
 
       expect(transport.send).toHaveBeenCalledTimes(1);
       const [forwarded] = transport.send.mock.calls[0];
-      expect(forwarded.type).toBe('UNIVERSAL_STORE:storybook/test');
+      expect(forwarded.type).toBe(STORE_CHANNEL_EVENT_NAME);
       expect(forwarded.args[0].eventInfo.actor.id).toBe('child-follower');
       expect(forwarded.args[0].eventInfo.forwardingActor).toBeDefined();
-    } finally {
-      mockChannel.removeAllListeners('UNIVERSAL_STORE:storybook/test');
-    }
+    });
+
+    it('should not send the child the store events that came from it', async () => {
+      const promise = runTestRunner({ channel: mockChannel, store: leader, options: mockOptions });
+      await childSpawned();
+      message({ type: 'ready' });
+      await promise;
+      child.send.mockClear();
+
+      message(setStateBy('child-follower'));
+      expect(child.send).not.toHaveBeenCalled();
+
+      mockChannel.receive({ ...setStateBy('browser-follower'), from: 'manager' });
+      expect(child.send).toHaveBeenCalledWith({
+        ...setStateBy('browser-follower'),
+        from: 'server',
+      });
+    });
   });
 
   it('should resend init event', async () => {
@@ -456,6 +514,7 @@ describe('bootTestRunner', () => {
     const onReady = deferredIndex();
     storyIndexGenerator.getIndex.mockReturnValueOnce(onReady.promise);
     message({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
     storyIndexGenerator.getIndex.mockResolvedValueOnce(indexV2);
     await sendStoryIndexToTestRunner(storyIndexGenerator as never);
     onReady.resolve(indexV1);
@@ -516,13 +575,21 @@ describe('bootTestRunner', () => {
     expect(sentTypes()).toEqual(['index:']);
   });
 
-  it('should report a fatal error when the story index generator cannot be loaded', async () => {
+  it('should report a fatal error and kill the child when the story index generator cannot be loaded', async () => {
     const fatalErrors = vi.fn();
     mockStore.subscribe('FATAL_ERROR', fatalErrors);
     const options = {
       ...mockOptions,
-      presets: { apply: vi.fn().mockRejectedValue(new Error('no index')) },
+      presets: {
+        apply: vi.fn(async (key: string, fallback?: unknown) => {
+          if (key === 'storyIndexGenerator') {
+            throw new Error('no index');
+          }
+          return mockOptions.presets.apply(key, fallback);
+        }),
+      },
     } as unknown as Options;
+    child.kill.mockClear();
 
     await expect(
       runTestRunner({ channel: mockChannel, store: mockStore, options })
@@ -534,6 +601,38 @@ describe('bootTestRunner', () => {
       }),
       expect.anything()
     );
+    expect(child.kill).toHaveBeenCalled();
+  });
+
+  it('should start the child while the story index is still being built', async () => {
+    let indexBuilt!: (generator: typeof storyIndexGenerator) => void;
+    const options = {
+      ...mockOptions,
+      presets: {
+        apply: vi.fn((key: string, fallback?: unknown) =>
+          key === 'storyIndexGenerator'
+            ? new Promise((resolve) => {
+                indexBuilt = resolve;
+              })
+            : mockOptions.presets.apply(key, fallback)
+        ),
+      },
+    } as unknown as Options;
+
+    const promise = runTestRunner({ channel: mockChannel, store: mockStore, options });
+    await childSpawned();
+    message({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(child.send).not.toHaveBeenCalled();
+
+    indexBuilt(storyIndexGenerator);
+    await promise;
+
+    expect(child.send).toHaveBeenCalledWith({
+      type: STORY_INDEX_CHANNEL_EVENT_NAME,
+      args: [storyIndex],
+      from: 'server',
+    });
   });
 
   it('should boot a new child after the child dies, and run the trigger that boots it', async () => {

@@ -34,6 +34,13 @@ export type CreateToolsOptions = {
   mode?: ToolsMode;
   /** Whether the SDK may start a child host in the target project's own environment. */
   autoSpawn?: boolean;
+  /**
+   * Set when this process makes one `call` and then exits, as the `storybook tools` CLI does. A
+   * local host then leaves out what only a later call would use, such as watching files, and
+   * that holds for every later host of the process. An attached host ignores it: the running
+   * Storybook outlives the call.
+   */
+  oneShot?: boolean;
   clientInfo?: ToolsClientInfo;
 };
 

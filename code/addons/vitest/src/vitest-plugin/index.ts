@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'vitest/config';
@@ -10,7 +11,6 @@ import {
   HandledError,
   extractRenderer,
   getInterpretedFile,
-  normalizeStories,
   optionalEnvToBoolean,
   resolvePathInStorybookCache,
   validateConfigurationFiles,
@@ -18,7 +18,6 @@ import {
 } from 'storybook/internal/common';
 import {
   type ProjectObservation,
-  StoryIndexGenerator,
   Tag,
   experimental_loadStorybook,
   mapStaticDir,
@@ -36,7 +35,7 @@ import {
 } from 'storybook/internal/telemetry';
 import type { Presets } from 'storybook/internal/types';
 
-import { match } from 'micromatch';
+import { matcher } from 'micromatch';
 import { join, normalize, relative, resolve, sep } from 'pathe';
 import path from 'pathe';
 import picocolors from 'picocolors';
@@ -83,46 +82,32 @@ const extractTagsFromPreview = async (configDir: string) => {
   return tags;
 };
 
-const getStoryGlobsAndFiles = async (
-  presets: Presets,
-  directories: { configDir: string; workingDir: string }
-) => {
-  const stories = await presets.apply('stories', []);
+const ADDON_DOCS_STUB_ID = '\0storybook:addon-docs-stub';
 
-  const normalizedStories = normalizeStories(stories, {
-    configDir: directories.configDir,
-    workingDir: directories.workingDir,
-  });
-
-  const matchingStoryFiles = await StoryIndexGenerator.findMatchingFilesForSpecifiers(
-    normalizedStories,
-    directories.workingDir
-  );
-
-  return {
-    storiesGlobs: stories,
-    storiesFiles: StoryIndexGenerator.storyFileNames(
-      new Map(matchingStoryFiles.map(([specifier, cache]) => [specifier, cache]))
-    ),
-  };
-};
-
-/**
- * Plugin to stub MDX imports during testing This prevents the need to process MDX files in the test
- * environment
- */
-const mdxStubPlugin: Plugin = {
-  name: 'storybook:stub-mdx-plugin',
+// `@storybook/addon-docs` exports `DocsRenderer` next to the `addonDocs()` preview addon, so a
+// preview that lists `addonDocs()` would load every docs block into the frame of each story file.
+const docsStubPlugin: Plugin = {
+  name: 'storybook:stub-docs-plugin',
   enforce: 'pre',
-  resolveId(id) {
+  resolveId(id, importer) {
     if (id.endsWith('.mdx')) {
       return id;
+    }
+    // A package keeps the real addon: once Vite pre-bundles it, this hook never sees its imports.
+    if (id === '@storybook/addon-docs' && !importer?.includes('node_modules')) {
+      return ADDON_DOCS_STUB_ID;
     }
     return null;
   },
   load(id) {
     if (id.endsWith('.mdx')) {
       return `export default {};`;
+    }
+    if (id === ADDON_DOCS_STUB_ID) {
+      return dedent`
+        export default () => ({});
+        export class DocsRenderer {}
+      `;
     }
     return null;
   },
@@ -242,6 +227,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   const { presets } = await experimental_loadStorybook({
     configDir: finalOptions.configDir,
     packageJson: {},
+    build: finalOptions.disableAddonDocs
+      ? { test: { disabledAddons: ['@storybook/addon-docs'] } }
+      : undefined,
   });
 
   const stories = await presets.apply('stories', []);
@@ -250,7 +238,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   const [
     corePlugins,
-    { storiesGlobs },
     framework,
     viteConfigFromStorybook,
     staticDirs,
@@ -259,7 +246,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     features,
   ] = await Promise.all([
     presets.apply<PluginOption[]>('viteCorePlugins', []),
-    getStoryGlobsAndFiles(presets, directories),
     presets.apply('framework', undefined),
     presets.apply<{ plugins?: Plugin[]; root: string }>('viteFinal', commonConfig),
     presets.apply('staticDirs', []),
@@ -271,6 +257,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   await setTelemetryEnabled(!core?.disableTelemetry);
 
   const pluginsToIgnore = [
+    // Vitest's tester page sets its own `__vitest_mocker__`, which replaces the runtime's.
+    'vite:storybook-inject-mocker-runtime',
     'storybook:react-docgen-plugin',
     'vite:react-docgen-typescript', // aka @joshwooding/vite-plugin-react-docgen-typescript
     'storybook:svelte-docgen-plugin',
@@ -278,17 +266,18 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   ];
 
   if (finalOptions.disableAddonDocs) {
-    pluginsToIgnore.push('storybook:package-deduplication', 'storybook:mdx-plugin');
+    // The docs addon can be registered under a path that `disabledAddons` does not match.
+    pluginsToIgnore.push('storybook:package-deduplication', 'storybook:mdx-plugin', 'plugin-csf');
   }
 
   // filter out plugins that we know are unnecesary for tests, eg. docgen plugins
   const plugins: Plugin[] = [
-    ...(corePlugins as Plugin[]),
+    ...(await withoutVitePlugins(corePlugins as Plugin[], pluginsToIgnore)),
     ...(await withoutVitePlugins(viteConfigFromStorybook.plugins ?? [], pluginsToIgnore)),
   ];
 
   if (finalOptions.disableAddonDocs) {
-    plugins.push(mdxStubPlugin);
+    plugins.push(docsStubPlugin);
   }
 
   let observation: Promise<ProjectObservation | undefined> | undefined;
@@ -296,6 +285,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   let withinAgenticSetupSession = false;
 
   let userApiPermissions: ApiPermissions = {};
+  let storyGlobMatchers: ReturnType<typeof matcher>[] = [];
 
   const storybookTestPlugin: Plugin = {
     name: 'vite-plugin-storybook-test',
@@ -349,30 +339,25 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       // `viteFinal`), not the root it was invoked with. When those differ — a Vitest config
       // above `configDir/..`, as in a monorepo — relativizing against the invoking root points
       // every glob outside the project and silently matches no files.
-      finalOptions.vitestRoot =
-        testConfig?.dir ||
-        testConfig?.root ||
-        viteConfigFromStorybook.root ||
-        nonMutableInputConfig.root ||
-        process.cwd();
+      const viteRoot = viteConfigFromStorybook.root || nonMutableInputConfig.root || process.cwd();
+      finalOptions.vitestRoot = testConfig?.dir || testConfig?.root || viteRoot;
 
-      const includeStories = stories
-        .map((story) => {
-          let storyPath;
+      const storyGlobs = stories.map((story) => {
+        let storyPath;
 
-          if (typeof story === 'string') {
-            storyPath = story;
-          } else {
-            storyPath = `${story.directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
-          }
+        if (typeof story === 'string') {
+          storyPath = story;
+        } else {
+          storyPath = `${story.directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
+        }
 
-          return join(finalOptions.configDir, storyPath);
-        })
-        .map((story) => {
-          return relative(finalOptions.vitestRoot, story);
-        });
+        return join(finalOptions.configDir, storyPath);
+      });
+      const includeStories = storyGlobs.map((story) => {
+        return relative(finalOptions.vitestRoot, story);
+      });
 
-      finalOptions.includeStories = includeStories;
+      storyGlobMatchers = includeStories.map((glob) => matcher(glob));
 
       // The renderer, not a substring of the framework name: '@storybook/preact-vite' contains
       // 'react', which used to add react-dom/test-utils to Preact projects (#36685/#36686).
@@ -386,6 +371,12 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         cacheDir: resolvePathInStorybookCache('sb-vitest', projectId),
         test: {
           expect: { requireAssertions: false },
+
+          // Storybook has to start Vitest in watch mode, where Vitest halves the number of test
+          // files it runs in parallel. This is how many `vitest run` runs at once in one browser.
+          ...(isVitestStorybook && testConfig?.maxWorkers === undefined
+            ? { maxWorkers: Math.max(Math.min(12, availableParallelism() - 1), 1) }
+            : {}),
 
           onStackTrace: (error, frame) => {
             if (isStorybookInternalFrame(frame.file)) {
@@ -443,6 +434,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           ],
 
           browser: {
+            // TODO(Storybook 12): Remove this fallback and use Vitest's default viewport.
+            viewport: testConfig?.browser?.viewport ?? { width: 1200, height: 900 },
+
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
             ...(nonMutableInputConfig.test?.browser &&
             nonMutableInputConfig.test.browser.screenshotFailures === undefined
@@ -466,15 +460,27 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         },
 
         optimizeDeps: {
+          // Vitest makes its test files entries too, but unescaped: Vite reads a folder such as
+          // `(group)` in those paths as a glob and never scans the story files below it.
+          entries: storyGlobs.map((story) => relative(viteRoot, story)),
           include: [
             '@storybook/addon-vitest/internal/setup-file',
             '@storybook/addon-vitest/internal/setup-file.browser.4',
             '@storybook/addon-vitest/internal/global-setup',
             '@storybook/addon-vitest/internal/test-utils',
             'storybook/preview-api',
-            // imported by the setup files; without pinning, its CJS-only deps (via
-            // @testing-library/dom) reach the browser raw on hoisted node_modules layouts
+            // imported by the setup file with project annotations, which is not pre-bundled; pinned
+            // so that it shares the instance that the pre-bundled test-utils imports
+            'storybook/internal/csf',
+            // storybook/test, and the parts of it that Storybook itself imports, are reached from
+            // the setup files. Without pinning, Vite discovers them mid-run and reloads the tests,
+            // and their CJS-only deps (via @testing-library/dom) reach the browser raw on hoisted
+            // node_modules layouts.
             'storybook/test',
+            'storybook/internal/test/spy',
+            'storybook/internal/test/expect',
+            'storybook/internal/test/dom',
+            'storybook/internal/test/user-event',
             ...(renderer === 'react' ? ['react-dom/test-utils'] : []),
           ],
           // Vitest only excludes these when coverage is enabled at startup. Storybook can enable
@@ -601,13 +607,13 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     async transform(code, id) {
       const relativeId = relative(finalOptions.vitestRoot, id);
 
-      if (match([relativeId], finalOptions.includeStories).length > 0) {
+      if (storyGlobMatchers.some((isStoryFile) => isStoryFile(relativeId))) {
         return vitestTransform({
           code,
           fileName: id,
           configDir: finalOptions.configDir,
           tagsFilter: finalOptions.tags,
-          stories: storiesGlobs,
+          stories,
           previewLevelTags,
         });
       }
@@ -622,23 +628,17 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
 
   // When running tests via the Storybook UI, we need
   // to find the right project to run, thus we override
-  // with a unique identifier using the path to the config dir
-  if (isVitestStorybook) {
-    const projectName = `storybook:${normalize(finalOptions.configDir)}`;
-    plugins.push({
-      name: 'storybook:workspace-name-override',
-      config: {
-        order: 'pre',
-        handler: () => {
-          return {
-            test: {
-              name: projectName,
-            },
-          };
-        },
-      },
-    });
-  }
+  // with a unique identifier using the path to the config dir.
+  // Registered for every run, so runs by Storybook and by the Vitest CLI have the same plugin
+  // names: Vite's dependency cache key includes them, and on Vitest 4 the two share that cache.
+  const projectName = `storybook:${normalize(finalOptions.configDir)}`;
+  plugins.push({
+    name: 'storybook:workspace-name-override',
+    config: {
+      order: 'pre',
+      handler: () => (isVitestStorybook ? { test: { name: projectName } } : undefined),
+    },
+  });
   return plugins;
 };
 

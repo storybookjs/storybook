@@ -9,12 +9,12 @@ import type {
   StoryAnnotationsOrFn,
 } from 'storybook/internal/types';
 
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
 import {
   composeStories as originalComposeStories,
   composeStory as originalComposeStory,
-  setProjectAnnotations as originalSetProjectAnnotations,
   setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+} from 'storybook/internal/preview-api/portable';
 import { h } from 'vue';
 
 import * as defaultProjectAnnotations from './entry-preview.ts';

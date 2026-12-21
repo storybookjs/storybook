@@ -11,16 +11,15 @@ import type {
   StoryAnnotationsOrFn,
 } from 'storybook/internal/types';
 
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
 import {
   composeConfigs,
   composeStories as originalComposeStories,
   composeStory as originalComposeStory,
-  setProjectAnnotations as originalSetProjectAnnotations,
   setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+} from 'storybook/internal/preview-api/portable';
 
 import * as reactProjectAnnotations from './entry-preview.tsx';
-import * as reactArgTypesAnnotations from './entry-preview-argtypes.ts';
 import type { Meta } from './public-types.ts';
 import type { ReactRenderer } from './types.ts';
 
@@ -58,7 +57,6 @@ export function setProjectAnnotations(
 export const INTERNAL_DEFAULT_PROJECT_ANNOTATIONS: ProjectAnnotations<ReactRenderer> =
   composeConfigs([
     reactProjectAnnotations,
-    reactArgTypesAnnotations,
     {
       /** @deprecated */
       renderToCanvas: async (renderContext, canvasElement) => {

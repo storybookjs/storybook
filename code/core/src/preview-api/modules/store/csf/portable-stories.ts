@@ -1,8 +1,6 @@
-import { type CleanupCallback, isExportStory } from 'storybook/internal/csf';
-import {
-  MountMustBeDestructuredError,
-  ProjectAnnotationsAlreadyAppliedError,
-} from 'storybook/internal/preview-errors';
+import type { CleanupCallback } from 'storybook/internal/csf';
+import { isExportStory } from 'storybook/internal/csf/csf-utils';
+import { MountMustBeDestructuredError } from 'storybook/internal/preview-errors';
 import type {
   Args,
   Canvas,
@@ -10,7 +8,6 @@ import type {
   ComposeStoryFn,
   ComposedStoryFn,
   LegacyStoryAnnotationsOrFn,
-  NamedOrDefaultProjectAnnotations,
   NormalizedProjectAnnotations,
   Parameters,
   PreparedStory,
@@ -33,7 +30,6 @@ import {
 } from '../../preview-web/render/animation-utils.ts';
 import { ReporterAPI } from '../reporter-api.ts';
 import { composeConfigs } from './composeConfigs.ts';
-import { composeProjectAnnotationsWithCore } from './composeProjectAnnotationsWithCore.ts';
 import { getCsfFactoryAnnotations } from './csf-factory-utils.ts';
 import { normalizeComponentAnnotations } from './normalizeComponentAnnotations.ts';
 import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
@@ -45,9 +41,6 @@ import { prepareContext, prepareStory } from './prepareStory.ts';
 declare global {
   var globalProjectAnnotations: NormalizedProjectAnnotations<any>;
   var defaultProjectAnnotations: ProjectAnnotations<any>;
-  // Set by @storybook/addon-vitest once its setup file has applied the project annotations.
-  var __STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__: boolean | undefined;
-  var __STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__: boolean | undefined;
 }
 
 export function setDefaultProjectAnnotations<TRenderer extends Renderer = Renderer>(
@@ -59,29 +52,6 @@ export function setDefaultProjectAnnotations<TRenderer extends Renderer = Render
 
 const DEFAULT_STORY_TITLE = 'ComposedStory';
 const DEFAULT_STORY_NAME = 'Unnamed Story';
-
-export function setProjectAnnotations<TRenderer extends Renderer = Renderer>(
-  projectAnnotations:
-    | NamedOrDefaultProjectAnnotations<TRenderer>
-    | NamedOrDefaultProjectAnnotations<TRenderer>[]
-): NormalizedProjectAnnotations<TRenderer> {
-  if (globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__) {
-    throw new ProjectAnnotationsAlreadyAppliedError();
-  }
-  globalThis.__STORYBOOK_SET_PROJECT_ANNOTATIONS_CALLED__ = true;
-
-  const annotations = Array.isArray(projectAnnotations) ? projectAnnotations : [projectAnnotations];
-  // Pass the raw annotation modules (which may use `default` and/or named exports, e.g. from
-  // `import * as annotations from '.storybook/preview'`) straight through: `composeConfigs` unwraps
-  // those, and `composeProjectAnnotationsWithCore` detects the CSF4 marker (set by `definePreview`,
-  // which is what e.g. addon-vitest passes here) so core annotations are never applied twice.
-  globalThis.globalProjectAnnotations = composeProjectAnnotationsWithCore<TRenderer>([
-    globalThis.defaultProjectAnnotations ?? {},
-    ...annotations,
-  ]);
-
-  return globalThis.globalProjectAnnotations ?? {};
-}
 
 const cleanups: CleanupCallback[] = [];
 

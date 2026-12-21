@@ -14,12 +14,12 @@ import PreviewRender from '@storybook/svelte/internal/PreviewRender.svelte';
 // @ts-ignore Typed through JSDoc and `allowJs`. Packages that type-check this file without `allowJs` see an untyped module.
 import { createReactiveProps } from '@storybook/svelte/internal/createReactiveProps';
 
+import { setProjectAnnotations as originalSetProjectAnnotations } from 'storybook/internal/csf';
 import {
   composeStories as originalComposeStories,
   composeStory as originalComposeStory,
-  setProjectAnnotations as originalSetProjectAnnotations,
   setDefaultProjectAnnotations,
-} from 'storybook/preview-api';
+} from 'storybook/internal/preview-api/portable';
 
 import * as svelteProjectAnnotations from './entry-preview.ts';
 import type { Meta } from './public-types.ts';

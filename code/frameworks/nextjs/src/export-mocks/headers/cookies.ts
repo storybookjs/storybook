@@ -6,7 +6,7 @@
 import { headers } from '@storybook/nextjs/headers.mock';
 
 import { RequestCookies } from 'next/dist/compiled/@edge-runtime/cookies/index.js';
-import { fn } from 'storybook/test';
+import { fn } from 'storybook/internal/test/spy';
 
 class RequestCookiesMock extends RequestCookies {
   get = fn(super.get.bind(this)).mockName('next/headers::cookies().get');

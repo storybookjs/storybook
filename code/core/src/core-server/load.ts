@@ -16,6 +16,7 @@ import type {
   LoadOptions,
   Options,
   PresetConfig,
+  TestBuildConfig,
 } from 'storybook/internal/types';
 import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 
@@ -41,6 +42,8 @@ export async function loadStorybook(
        * settings the project cannot know about, such as the Vite `base` it is mounted under.
        */
       overridePresets?: PresetConfig[];
+      /** The test build flags that the presets are loaded with, as `storybook build --test` does. */
+      build?: TestBuildConfig;
     }
 ): Promise<Options> {
   const configDir = resolve(options.configDir);

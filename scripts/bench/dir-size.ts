@@ -8,8 +8,8 @@ export async function getDirSize(dirPath: string) {
   const stats = await Promise.all(
     entries
       .filter((entry) => entry.isFile())
-      .map((entry) => stat(join(entry.parentPath, entry.name)))
+      .map((entry) => stat(join(entry.parentPath, entry.name), { bigint: true }))
   );
-  const files = new Map(stats.map(({ dev, ino, size }) => [`${dev}:${ino}`, size]));
+  const files = new Map(stats.map(({ dev, ino, size }) => [`${dev}:${ino}`, Number(size)]));
   return [...files.values()].reduce((total, size) => total + size, 0);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseArgsParam } from '../preview-web/parseArgsParam.ts';
 import { ArgsStore } from './ArgsStore.ts';
@@ -230,6 +230,10 @@ describe('ArgsStore', () => {
     // Server docgen keeps `argTypes` annotation-only, so a plain `args` entry arrives here without
     // a type and would be dropped rather than applied.
     describe('with docgenServer', () => {
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
       it('types args from their initial value when the story declares no argTypes', () => {
         vi.stubGlobal('FEATURES', { docgenServer: true });
         const store = new ArgsStore();
@@ -238,6 +242,101 @@ describe('ArgsStore', () => {
 
         store.updateFromPersisted(story, { a: 'Hello world', b: '42' });
         expect(store.get('id')).toEqual({ a: 'Hello world', b: 42 });
+      });
+
+      it('applies persisted args for component props known only to server docgen', () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const store = new ArgsStore();
+        const story = {
+          id: 'example-button--primary',
+          initialArgs: { primary: true, label: 'Button' },
+          argTypes: { backgroundColor: { control: 'color' } },
+        } as any;
+        const docgenArgTypes = {
+          size: {
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+            options: ['small', 'medium', 'large'],
+          },
+          disabled: { type: { name: 'boolean' } },
+          count: { type: { name: 'number' } },
+        };
+        store.setInitial(story);
+
+        store.updateFromPersisted(
+          story,
+          parseArgsParam('size:large;label:Changed;disabled:true;count:3'),
+          docgenArgTypes
+        );
+
+        expect(store.get(story.id)).toEqual({
+          primary: true,
+          label: 'Changed',
+          size: 'large',
+          disabled: true,
+          count: 3,
+        });
+        // Story argTypes remain annotation-only and unmutated
+        expect(story.argTypes).toEqual({ backgroundColor: { control: 'color' } });
+      });
+
+      it('validates server-docgen options and lets story argTypes override them', () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const store = new ArgsStore();
+        const story = {
+          id: 'example-button--primary',
+          initialArgs: { label: 'Button' },
+          argTypes: {
+            size: { options: ['small', 'large'] },
+          },
+        } as any;
+        const docgenArgTypes = {
+          size: {
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+            options: ['small', 'medium', 'large'],
+          },
+        };
+        store.setInitial(story);
+
+        // 'medium' is allowed by docgen, but excluded by the story's explicit argTypes override
+        store.updateFromPersisted(
+          story,
+          parseArgsParam('size:medium;label:Changed'),
+          docgenArgTypes
+        );
+        expect(store.get(story.id)).toEqual({ label: 'Changed' });
+
+        store.updateFromPersisted(story, parseArgsParam('size:large'), docgenArgTypes);
+        expect(store.get(story.id)).toEqual({ label: 'Changed', size: 'large' });
+      });
+
+      it('retains docgen-typed persisted args when initialArgs change on reload', () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const store = new ArgsStore();
+        const initialStory = {
+          id: 'example-button--primary',
+          initialArgs: { label: 'Button' },
+          argTypes: {},
+        } as any;
+        const docgenArgTypes = {
+          size: {
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+            options: ['small', 'medium', 'large'],
+          },
+        };
+        store.setInitial(initialStory);
+        store.updateFromPersisted(initialStory, parseArgsParam('size:large'), docgenArgTypes);
+
+        const reloadedStory = {
+          id: 'example-button--primary',
+          initialArgs: { label: 'Updated Button' },
+          argTypes: {},
+        } as any;
+        store.setInitial(reloadedStory);
+
+        expect(store.get(reloadedStory.id)).toEqual({
+          label: 'Updated Button',
+          size: 'large',
+        });
       });
     });
   });

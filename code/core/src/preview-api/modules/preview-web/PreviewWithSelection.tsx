@@ -26,9 +26,11 @@ import {
   NoStoryMatchError,
 } from 'storybook/internal/preview-errors';
 import type {
+  ArgTypes,
   Args,
   Globals,
   ModuleImportFn,
+  PreparedStory,
   ProjectAnnotations,
   Renderer,
   StoryId,
@@ -39,6 +41,7 @@ import type {
 import invariant from 'tiny-invariant';
 
 import { Tag } from '../../../shared/constants/tags.ts';
+import { getService } from '../../../shared/open-service/preview.ts';
 import { isMdxEntry } from '../../../shared/utils/story-index-filters.ts';
 import type { StorySpecifier } from '../store/StoryIndexStore.ts';
 import type { MaybePromise } from './Preview.tsx';
@@ -462,7 +465,15 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     if (persistedArgs && isStoryRender(render)) {
       invariant(!!render.story);
-      this.storyStoreValue.args.updateFromPersisted(render.story, persistedArgs);
+      let docgenArgTypes: ArgTypes | undefined;
+      if (globalThis.FEATURES?.docgenServer && Object.keys(persistedArgs).length > 0) {
+        docgenArgTypes = await this.loadDocgenArgTypes(render.story);
+        if (isSuperseded()) {
+          if (!render.torndown) await this.teardownRender(render);
+          return;
+        }
+      }
+      this.storyStoreValue.args.updateFromPersisted(render.story, persistedArgs, docgenArgTypes);
     }
 
     // Don't re-render the story if nothing has changed to justify it
@@ -648,5 +659,22 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     this.view.showErrorDisplay({ message: title, stack: description });
     logger.error(`Error rendering story ${title}: ${description}`);
+  }
+
+  private async loadDocgenArgTypes(story: PreparedStory<TRenderer>): Promise<ArgTypes | undefined> {
+    if (!story.componentId) {
+      return undefined;
+    }
+
+    try {
+      const docgenService = getService('core/docgen', { internal: true });
+      const cached = docgenService.queries.docgen.get({ id: story.componentId });
+      const payload =
+        cached ?? (await docgenService.queries.docgen.loaded({ id: story.componentId }));
+      return payload?.argTypes;
+    } catch (err) {
+      logger.debug('Failed to load server docgen argTypes for persisted args', err);
+      return undefined;
+    }
   }
 }

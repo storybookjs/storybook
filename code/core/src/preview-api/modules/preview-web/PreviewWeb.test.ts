@@ -34,6 +34,8 @@ import type { ModuleImportFn, ProjectAnnotations, Renderer } from 'storybook/int
 
 import { toMerged } from 'es-toolkit/object';
 
+import { clearRegistry, registerService } from '../../../shared/open-service/service-registry.ts';
+import { docgenServiceDef } from '../../../shared/open-service/services/docgen/definition.ts';
 import { addons } from '../addons/index.ts';
 import type { StoryStore } from '../store/index.ts';
 import { PreviewWeb } from './PreviewWeb.tsx';
@@ -232,6 +234,129 @@ describe('PreviewWeb', () => {
           args: { foo: 'url', one: 1 },
         })
       );
+    });
+
+    describe('with docgenServer', () => {
+      afterEach(() => {
+        clearRegistry();
+        vi.unstubAllGlobals();
+      });
+
+      const registerMockDocgenService = (extractDocgen: (input: { id: string }) => Promise<any>) =>
+        registerService(docgenServiceDef, {
+          commands: {
+            extractDocgen: {
+              handler: async (input, ctx) => {
+                const payload = await extractDocgen(input);
+                if (payload) {
+                  ctx.self.setState((draft) => {
+                    draft.components[input.id] = payload;
+                  });
+                }
+                return payload;
+              },
+            },
+          },
+        });
+
+      it('applies URL args for props known only to server docgen without mutating story argTypes', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async ({ id }: { id: string }) => ({
+          id,
+          name: 'ComponentOne',
+          path: './src/ComponentOne.stories.js',
+          jsDocTags: {},
+          argTypes: {
+            size: {
+              name: 'size',
+              type: { name: 'enum', value: ['small', 'medium', 'large'] },
+              options: ['small', 'medium', 'large'],
+            },
+          },
+        }));
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(extractDocgen).toHaveBeenCalledWith({ id: 'component-one' });
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+          size: 'large',
+        });
+        const storyPreparedCall = mockChannel.emit.mock.calls.find(
+          ([event]) => event === STORY_PREPARED
+        );
+        expect(storyPreparedCall?.[1]).toEqual(
+          expect.objectContaining({
+            id: 'component-one--a',
+            args: { foo: 'url', one: 1, size: 'large' },
+          })
+        );
+        expect(storyPreparedCall?.[1].argTypes).not.toHaveProperty('size');
+      });
+
+      it('drops invalid URL arg options against server docgen argTypes', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        registerMockDocgenService(async ({ id }) => ({
+          id,
+          name: 'ComponentOne',
+          path: './src/ComponentOne.stories.js',
+          jsDocTags: {},
+          argTypes: {
+            size: {
+              name: 'size',
+              type: { name: 'enum', value: ['small', 'medium', 'large'] },
+              options: ['small', 'medium', 'large'],
+            },
+          },
+        }));
+
+        location.search = '?id=component-one--a&args=size:huge;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+      });
+
+      it('does not query server docgen when the URL has no args parameter', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async () => undefined);
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a';
+
+        await createAndRenderPreview();
+
+        expect(extractDocgen).not.toHaveBeenCalled();
+      });
+
+      it('falls back to initialArgs inference when core/docgen is unavailable', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+      });
     });
 
     it('calls getProjectAnnotations before the constructor returns', () => {

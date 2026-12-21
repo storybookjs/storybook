@@ -95,7 +95,7 @@ describe.skipIf(process.platform === 'win32')('the step that checks the files of
   const run = () =>
     spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
       encoding: 'utf8',
-      env: { ...process.env, QA_LINE: '12.9', RUNNER_TEMP: temp },
+      env: { ...process.env, QA_NAME: '12.9', RUNNER_TEMP: temp },
     });
 
   it('accepts the plan, its window and the check output as regular files', () => {
@@ -201,7 +201,7 @@ describe.skipIf(process.platform === 'win32')('the step that checks the inputs',
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const run = (inputs: { line: string; version?: string; ref?: string }) => {
+  const run = (inputs: { line: string; version?: string; from?: string; ref?: string }) => {
     const { status, stdout, stderr } = spawnSync(
       'bash',
       ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
@@ -216,17 +216,41 @@ describe.skipIf(process.platform === 'win32')('the step that checks the inputs',
           QA_DEFAULT_BRANCH: 'next',
           QA_LINE: inputs.line,
           QA_VERSION: inputs.version ?? '',
+          QA_FROM: inputs.from ?? '',
         },
       }
     );
     return { status, stdout, stderr, output: readFileSync(join(dir, 'output'), 'utf8') };
   };
 
-  it('writes the line and the version as outputs', () => {
+  it('writes the name of the plan and the inputs as outputs', () => {
     expect(run({ line: '12.9', version: '12.9.0-beta.2' })).toMatchObject({
       status: 0,
-      output: 'line=12.9\nversion=12.9.0-beta.2\n',
+      output: 'name=12.9\nline=12.9\nversion=12.9.0-beta.2\nfrom=\n',
     });
+  });
+
+  it('names the plan of a patch after the patch', () => {
+    expect(run({ line: '12.9', version: '12.9.3', from: '12.9.1' })).toMatchObject({
+      status: 0,
+      output: 'name=12.9.3\nline=12.9\nversion=12.9.3\nfrom=12.9.1\n',
+    });
+  });
+
+  it('writes the start of the window that a patch takes without a given start', () => {
+    expect(run({ line: '12.9', version: '12.9.3' })).toMatchObject({
+      status: 0,
+      output: 'name=12.9.3\nline=12.9\nversion=12.9.3\nfrom=12.9.2\n',
+    });
+  });
+
+  it('refuses a start of the window on another line', () => {
+    const ran = run({ line: '12.9', version: '12.9.3', from: '12.8.0' });
+
+    expect(ran).toMatchObject({ status: 1, output: '' });
+    expect(ran.stderr).toContain(
+      '::error::from "12.8.0" is on the line 12.8, not on the line 12.9.'
+    );
   });
 
   it('refuses a line that holds a command before it runs anything or writes an output', () => {
@@ -254,7 +278,7 @@ describe.skipIf(process.platform === 'win32')('the step that checks the inputs',
     const ran = run({ line: '12.9' });
 
     expect(ran).toMatchObject({ status: 1, output: '' });
-    expect(ran.stdout).toContain('::error::qa/plans has a plan for 12.9 already.');
+    expect(ran.stdout).toContain('::error::qa/plans has the plan 12.9.md already.');
   });
 
   it('refuses a checkout without qa/plans, which cannot tell whether the line has a plan', () => {
@@ -324,7 +348,7 @@ describe.skipIf(process.platform === 'win32')('the step that opens the plan PR',
         GITHUB_REPOSITORY: 'storybookjs/storybook',
         GITHUB_RUN_ID: '42',
         GITHUB_SERVER_URL: 'https://github.com',
-        QA_LINE: '12.9',
+        QA_NAME: '12.9',
         RUNNER_TEMP: temp,
         STUB_BODY: join(temp, 'body-sent.md'),
         STUB_EXISTING: existing,
@@ -363,7 +387,7 @@ describe.skipIf(process.platform === 'win32')('the step that opens the plan PR',
     const ran = run();
 
     expect(ran.status).toBe(1);
-    expect(ran.stdout).toContain('::error::qa/plans has a plan for 12.9 already');
+    expect(ran.stdout).toContain('::error::qa/plans has the plan 12.9.md already');
     expect(ran.log).not.toMatch(/^git push/m);
   });
 

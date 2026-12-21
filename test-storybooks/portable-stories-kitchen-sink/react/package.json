@@ -82,7 +82,9 @@
     "identity-obj-proxy": "^3.0.0",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
+    "pathe": "^2.0.3",
     "storybook": "^10.0.0",
+    "tar": "^8.1.7",
     "typescript": "^5.8.3",
     "vite": "^7",
     "vitest": "4.0.4"

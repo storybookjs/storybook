@@ -14,6 +14,7 @@ import { generateReactNativeEntrypoint } from './generateEntrypoint.ts';
 import { runMetroCodemodOrFallback } from './metroConfig.ts';
 import { detectReactNativeEntrypointTemplateVariant } from './index.ts';
 import { resolveReactNativeOnDeviceVersion } from './onDevicePackages.ts';
+import { scaffoldReactNativeCsf4 } from './scaffoldCsf4.ts';
 
 vi.mock('storybook/internal/cli', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
@@ -21,6 +22,7 @@ vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('./generateEntrypoint', { spy: true });
 vi.mock('./metroConfig', { spy: true });
 vi.mock('./onDevicePackages.ts', { spy: true });
+vi.mock('./scaffoldCsf4.ts', { spy: true });
 
 describe('REACT_NATIVE generator module', () => {
   const telemetryService = new TelemetryService();
@@ -42,7 +44,8 @@ describe('REACT_NATIVE generator module', () => {
 
   beforeEach(() => {
     vi.mocked(resolveReactNativeOnDeviceVersion).mockResolvedValue('11.0.0-next.5');
-    vi.mocked(copyTemplateFiles).mockResolvedValue();
+    vi.mocked(scaffoldReactNativeCsf4).mockResolvedValue();
+    vi.mocked(copyTemplateFiles).mockResolvedValue([]);
     vi.mocked(generateReactNativeEntrypoint).mockResolvedValue({
       targetPath: '.rnstorybook/index.js',
       extension: 'js',
@@ -92,6 +95,7 @@ describe('REACT_NATIVE generator module', () => {
     expect(copyTemplateFiles).toHaveBeenCalledWith(
       expect.objectContaining({ templateVersion: '11.0.0-next.5' })
     );
+    expect(scaffoldReactNativeCsf4).toHaveBeenCalledWith('.rnstorybook', []);
     expect(packageManager.addScripts).toHaveBeenCalledWith({
       'storybook:ios': 'cross-env STORYBOOK_ENABLED=true react-native run-ios',
       'storybook:android': 'cross-env STORYBOOK_ENABLED=true react-native run-android',

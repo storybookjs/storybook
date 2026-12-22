@@ -53,8 +53,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: "yarn storybook",
+    command: "pnpm storybook --ci --exact-port --no-version-updates",
     url: "http://127.0.0.1:6006",
-    reuseExistingServer: true,
   },
 });

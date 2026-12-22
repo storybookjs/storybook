@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -14,7 +15,7 @@ import {
   TypeScriptWithoutCompilerApiError,
 } from 'storybook/internal/server-errors';
 
-import { join } from 'pathe';
+import { dirname, join } from 'pathe';
 import type ts from 'typescript';
 
 import type { NativeTypeScriptModules } from './native/native-typescript.ts';
@@ -30,17 +31,22 @@ export type ImportTypeScriptEntry = (subpath: string) => Promise<unknown>;
 const NATIVE_ENTRY_POINTS = { sync: './sync', ast: './ast', factory: './ast/factory' } as const;
 
 export async function loadNativeTypeScriptModules(
-  importEntry: ImportTypeScriptEntry
+  importEntry: ImportTypeScriptEntry,
+  packageDir: string
 ): Promise<NativeTypeScriptModules> {
   const [sync, ast, factory] = await Promise.all(
     Object.values(NATIVE_ENTRY_POINTS).map((subpath) => importEntry(subpath))
   );
-  return { sync, ast, factory } as NativeTypeScriptModules;
+  return { sync, ast, factory, packageDir } as NativeTypeScriptModules;
 }
+
+const typeScriptPackageDir = () =>
+  dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 
 export async function loadTypeScriptForDocgen(
   importEntry: ImportTypeScriptEntry,
-  specifier?: string
+  specifier?: string,
+  packageDir: () => string = typeScriptPackageDir
 ): Promise<LoadedDocgenTypeScript> {
   let typescript: typeof ts;
   try {
@@ -57,7 +63,7 @@ export async function loadTypeScriptForDocgen(
     throw new TypeScriptWithoutCompilerApiError({ version, apis: DOCGEN_APIS, specifier });
   }
   return getTypeScriptDocgenApi(version) === 'native'
-    ? { api: 'native', typescript: await loadNativeTypeScriptModules(importEntry) }
+    ? { api: 'native', typescript: await loadNativeTypeScriptModules(importEntry, packageDir()) }
     : { api: 'compiler', typescript };
 }
 
@@ -83,7 +89,8 @@ export function loadDocgenTypeScript(
     const typeScriptPackage = readTypeScriptPackageForDocgen(typeScriptSpecifier, DOCGEN_APIS);
     return loadTypeScriptForDocgen(
       (subpath) => importPackageEntry(typeScriptPackage, subpath),
-      typeScriptSpecifier.specifier
+      typeScriptSpecifier.specifier,
+      () => typeScriptPackage.packageDir
     );
   }
   return loadTypeScriptForDocgen((subpath) => import(`typescript${subpath.slice(1)}`));

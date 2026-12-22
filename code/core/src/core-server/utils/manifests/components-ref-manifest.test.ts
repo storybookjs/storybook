@@ -6,9 +6,9 @@ import { vol } from 'memfs';
 
 import { buildStaticFiles, clearRegistry } from '../../../shared/open-service/server.ts';
 import { docgenManifestRef } from '../../../shared/open-service/services/docgen/paths.ts';
-import { registerDocgenService } from '../../../shared/open-service/services/docgen/server.ts';
+import { registerDocgenServiceForEachInput as registerDocgenService } from '../../../shared/open-service/services/docgen/docgen.test-helpers.ts';
 import { storyDocsManifestRef } from '../../../shared/open-service/services/story-docs/paths.ts';
-import { registerStoryDocsService } from '../../../shared/open-service/services/story-docs/server.ts';
+import { registerStoryDocsServiceForEachInput as registerStoryDocsService } from '../../../shared/open-service/services/story-docs/story-docs.test-helpers.ts';
 import type { DocgenPayload } from '../../../shared/open-service/services/docgen/types.ts';
 import type { StoryDocsPayload } from '../../../shared/open-service/services/story-docs/types.ts';
 import type { StoryIndex } from '../../../types/modules/indexer.ts';

@@ -244,6 +244,41 @@ describe('typescript-compiler-api', () => {
   it('stays quiet for a renderer without TypeScript docgen', async () => {
     await expect(checkTs('@storybook/preact-vite', { typescript: '^7.0.2' })).resolves.toBeNull();
   });
+
+  it('prefers the TypeScript version resolved from configDir over the declared specifier', async () => {
+    vi.mocked(readTypeScriptPackageForDocgen).mockReturnValueOnce({
+      version: '6.0.2',
+      packageDir: '/project/node_modules/typescript',
+    });
+
+    await expect(
+      checkFix(typescriptCompilerApi, {
+        mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+        packageManager: packageManagerWith({ typescript: '^7.0.2' }),
+        configDir: '/project/.storybook',
+        ...upgrade,
+      } as CheckOptions)
+    ).resolves.toBeNull();
+    expect(readTypeScriptPackageForDocgen).toHaveBeenCalledWith({
+      specifier: 'typescript',
+      configDir: '/project/.storybook',
+    });
+  });
+
+  it('falls back to the declared specifier when TypeScript cannot be resolved from configDir', async () => {
+    vi.mocked(readTypeScriptPackageForDocgen).mockImplementationOnce(() => {
+      throw new Error('Cannot find module');
+    });
+
+    await expect(
+      checkFix(typescriptCompilerApi, {
+        mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+        packageManager: packageManagerWith({ typescript: '^7.0.2' }),
+        configDir: '/project/.storybook',
+        ...upgrade,
+      } as CheckOptions)
+    ).resolves.toEqual({ version: '7.0.2' });
+  });
 });
 
 describe('when the main config sets typescript.docgenSpecifier', () => {

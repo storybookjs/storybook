@@ -23,6 +23,15 @@ export async function getDocgenTypeScriptVersion({
   const specifier = (mainConfig.typescript as { docgenSpecifier?: string } | undefined)
     ?.docgenSpecifier;
   if (!specifier) {
+    if (configDir) {
+      try {
+        return {
+          version: readTypeScriptPackageForDocgen({ specifier: 'typescript', configDir }).version,
+        };
+      } catch {
+        // Fall back to the package manager lookup when TypeScript cannot be resolved from configDir.
+      }
+    }
     const declaredVersion = await packageManager.getDeclaredVersionSpecifier('typescript');
     const coercedVersion = declaredVersion ? coerce(declaredVersion) : null;
     const version = coercedVersion ? normalize(coercedVersion) : null;

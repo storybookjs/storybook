@@ -1,0 +1,31 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  Doctoring Storybook
+│
+◇  Checking the health of your Storybook..
+│
+▲  .storybook: 1 issue found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [33m@storybook/addon-designs[39m                                                  │
+│ │    - 11.1.3 requires Storybook ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 ||        │
+│ │  ^10.2.0-0, which excludes 11.1.0-alpha.2                                  │
+│ │    Homepage: https://github.com/storybookjs/addon-designs                  │
+│ │                                                                            │
+│ │  [33m@chromatic-com/storybook[39m                                                  │
+│ │    - 5.1.2 requires Storybook ^0.0.0-0 || ^10.1.0 || ^10.1.0-0 ||          │
+│ │  ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0, which excludes 11.1.0-alpha.2        │
+│ │                                                                            │
+│ │  - Update the incompatible packages, or ask their maintainers about        │
+│ │  compatibility: https://github.com/storybookjs/storybook/issues/36283      │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+└  Done
+

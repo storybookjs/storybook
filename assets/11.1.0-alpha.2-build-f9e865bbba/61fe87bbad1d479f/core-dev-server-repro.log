@@ -1,0 +1,112 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  storybook v11.1.0-alpha.2
+│
+▲  These packages need attention:
+│
+│  [33m@storybook/addon-designs[39m
+│  - 11.1.3 requires Storybook ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 ||
+│  ^10.2.0-0, which excludes 11.1.0-alpha.2
+│  Homepage: https://github.com/storybookjs/addon-designs
+│
+│  [33m@chromatic-com/storybook[39m
+│  - 5.1.2 requires Storybook ^0.0.0-0 || ^10.1.0 || ^10.1.0-0 ||
+│  ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0, which excludes 11.1.0-alpha.2
+│
+│  - Update the incompatible packages, or ask their maintainers about
+│  compatibility: https://github.com/storybookjs/storybook/issues/36283
+│
+●  Starting...
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "FlexBar"
+
+    node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js:1:248:
+      1 │ ...{AddonPanel,Placeholder,Link,FlexBar,Separator,Tabs,IconButton}f...
+        ╵                                 ~~~~~~~
+
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "Tabs"
+
+    node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js:1:266:
+      1 │ ...holder,Link,FlexBar,Separator,Tabs,IconButton}from'storybook/int...
+        ╵                                  ~~~~
+
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "IconButton"
+
+    node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js:1:271:
+      1 │ ...ink,FlexBar,Separator,Tabs,IconButton}from'storybook/internal/co...
+        ╵                               ~~~~~~~~~~
+
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "WithTooltip"
+
+    node_modules/@chromatic-com/storybook/dist/manager.mjs:5:9:
+      5 │ import { WithTooltip, TooltipMessage, ActionList, Button, Code, Pro...
+        ╵          ~~~~~~~~~~~
+
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "TooltipMessage"
+
+    node_modules/@chromatic-com/storybook/dist/manager.mjs:5:22:
+      5 │ import { WithTooltip, TooltipMessage, ActionList, Button, Code, Pro...
+        ╵                       ~~~~~~~~~~~~~~
+
+✘ [ERROR] No matching export in "global-externals:storybook/internal/components" for import "IconButton"
+
+    node_modules/@chromatic-com/storybook/dist/manager.mjs:5:87:
+      5 │ ...de, ProgressSpinner, Link, IconButton, PopoverProvider, Loader }...
+        ╵                               ~~~~~~~~~~
+
+│
+■  [38;2;241;97;97mSB_CORE-SERVER_0004 (NoMatchingExportError): An import in your
+│  Storybook setup could not be resolved while building Storybook's UI.
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "WithTooltip"
+│  imported from node_modules/@chromatic-com/storybook/dist/manager.mjs
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "TooltipMessage"
+│  imported from node_modules/@chromatic-com/storybook/dist/manager.mjs
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "IconButton"
+│  imported from node_modules/@chromatic-com/storybook/dist/manager.mjs
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "FlexBar"
+│  imported from
+│  node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "Tabs"
+│  imported from
+│  node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js
+│
+│  No matching export in "global-externals:storybook/internal/components"
+│  for import "IconButton"
+│  imported from
+│  node_modules/@storybook/addon-designs/dist/chunk-FEXYGUPS.js
+│
+│  This usually happens because the installed Storybook core package
+│  versions don't match, or an addon you're using is built for an older
+│  Storybook version. Run `npx storybook doctor` to identify version
+│  discrepancies.
+│
+│  More info:
+│  [39m
+│  at buildOrThrow
+│  (file://./node_modules/storybook/dist/core-server/index.js:1645:15)
+│  at process.processTicksAndRejections
+│  (node:internal/process/task_queues:104:5)
+│  at async buildDevStandalone
+│  (file://./node_modules/storybook/dist/core-server/index.js:6552:41)
+│  at async withTelemetry
+│  (file://./node_modules/storybook/dist/_node-chunks/chunk-Q5NRTCRS.js:4089:12)
+│  at async dev (file://./node_modules/storybook/dist/bin/core.js:4178:3)
+│  at async _Command.<anonymous>
+│  (file://./node_modules/storybook/dist/bin/core.js:4250:3)
+│
+▲  Broken build, fix the error above.
+│  You may need to refresh the browser.
+│
+│  Debug logs are written to: /home/agent/workspace/debug-storybook.log
+│
+└  Storybook exited with an error
+

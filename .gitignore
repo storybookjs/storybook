@@ -25,15 +25,7 @@ tsconfig.dts-tmp-*.json
 
 .env.local
 
-# https://yarnpkg.com/getting-started/qa#which-files-should-be-gitignored
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
-
-# For sandboxes
+# Folders that a Yarn run in the repository leaves behind
 /**/.yarn/*
 !/**/.yarn/patches
 !/**/.yarn/plugins
@@ -53,6 +45,7 @@ coverage/
 /**/LICENSE
 code/docs/public
 package-lock.json
+!/.github/actions/setup-node-and-install/package-managers/package-lock.json
 storybook-static
 .jest-test-results.json
 *.jar
@@ -80,6 +73,8 @@ CLAUDE.local.md
 .claude/*
 !.claude/skills/
 !.claude/skills/**
+!.claude/agents/
+!.claude/agents/**
 .cursor/mcp.json
 .vscode/mcp.json
 .mcp.json

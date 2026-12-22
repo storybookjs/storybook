@@ -6,6 +6,7 @@ import { templateCompilation } from './vue-template.ts';
 
 async function resolve(id: string) {
   const server = await createServer({
+    root: import.meta.dirname,
     configFile: false,
     logLevel: 'silent',
     server: { middlewareMode: true },

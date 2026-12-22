@@ -105,6 +105,24 @@ describe('PNPM Proxy', () => {
     expect(pnpmProxy.type).toEqual('pnpm');
   });
 
+  describe('getDependencyFilePaths', () => {
+    it('lists pnpm-workspace.yaml after the package.json files, because it holds the catalogs', () => {
+      pnpmProxy.packageJsonPaths = [`${PROJECT_DIR}/package.json`];
+      vol.writeFileSync(WORKSPACE_YAML, 'catalog:\n  storybook: ^10.3.0\n');
+
+      expect(pnpmProxy.getDependencyFilePaths()).toEqual([
+        `${PROJECT_DIR}/package.json`,
+        WORKSPACE_YAML,
+      ]);
+    });
+
+    it('lists only the package.json files without pnpm-workspace.yaml', () => {
+      pnpmProxy.packageJsonPaths = [`${PROJECT_DIR}/package.json`];
+
+      expect(pnpmProxy.getDependencyFilePaths()).toEqual([`${PROJECT_DIR}/package.json`]);
+    });
+  });
+
   describe('installed packages in a workspace whose root declares storybook', () => {
     const CHILD_DIR = `${PROJECT_DIR}/packages/child`;
 
@@ -638,6 +656,7 @@ describe('PNPM Proxy', () => {
 
   describe('addDependencies', () => {
     it('with devDep it should run `pnpm add -D storybook`', async () => {
+      vi.spyOn(pnpmProxy, 'detectWorkspaceRoot').mockReturnValue(false);
       const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({ stdout: '6.0.0' } as any);
 
       await pnpmProxy.addDependencies({ type: 'devDependencies' }, ['storybook']);

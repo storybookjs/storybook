@@ -7,9 +7,9 @@
 
 ## Rule Details
 
-This rule checks if all addons registered in `.storybook/main.js|ts` are properly listed in the root `package.json` of your project.
+This rule checks if all addons registered in `.storybook/main.js|mjs|ts` are properly listed in the root `package.json` of your project.
 
-For instance, if the `@storybook/addon-links` is in the `.storybook/main.js|ts` file but is not listed in the project's `package.json`, this rule will notify the user to install it.
+For instance, if the `@storybook/addon-links` is in the `.storybook/main.js|mjs|ts` file but is not listed in the project's `package.json`, this rule will notify the user to install it.
 
 As an important side note, this rule checks for the `package.json` file at the **root level** of your project. You can customize the location of the `package.json` by [setting the `packageJsonLocation` option](#configure).
 

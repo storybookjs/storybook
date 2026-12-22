@@ -140,6 +140,8 @@ export const experimental_serverChannel = async (channel: Channel, options: Opti
         initArgs: [{ event, eventInfo }],
         options,
         configLoader: configLoader || undefined,
+      }).catch(() => {
+        // bootTestRunner already reports FATAL_ERROR before rejecting.
       });
     }
   });

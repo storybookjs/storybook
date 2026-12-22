@@ -172,6 +172,7 @@ describe('StoryIndexGenerator', () => {
             "render": 0,
             "storyFn": 0,
             "tags": 1,
+            "userTags": 1,
           }
         `);
       });
@@ -773,6 +774,7 @@ describe('StoryIndexGenerator', () => {
             "render": 1,
             "storyFn": 1,
             "tags": 5,
+            "userTags": 2,
           }
         `);
       });
@@ -1104,6 +1106,7 @@ describe('StoryIndexGenerator', () => {
             "render": 1,
             "storyFn": 1,
             "tags": 5,
+            "userTags": 2,
           }
         `);
       });

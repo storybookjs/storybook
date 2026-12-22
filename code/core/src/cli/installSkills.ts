@@ -48,6 +48,7 @@ export function supportsSkills(
     renderer === SupportedRenderer.SOLID ||
     renderer === SupportedRenderer.ASTRO ||
     framework === SupportedFramework.VUE3_VITE ||
+    framework === SupportedFramework.NUXT ||
     framework === SupportedFramework.ANGULAR_VITE
   );
 }

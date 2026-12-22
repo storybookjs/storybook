@@ -18,7 +18,7 @@ Use the Storybook CLI to install it in a single command. Run this inside your pr
   }}
 >
 
-Ask your AI agent to [set up Storybook for you](../ai/setup.mdx).
+Ask your AI agent to [set up Storybook for you](../ai/skills/setup.mdx).
 
 </Callout>
 
@@ -38,16 +38,17 @@ Storybook is designed to work with a variety of frameworks and environments. If 
 - Node.js 22.12+
 - npm 10+
 - pnpm 9+
-- Preact 10.8.0+
+- Preact 10.9.0+
+- Solid 1.8+
 - React Native 0.72+
 - React Native Web 0.19+
 - Svelte 5+
 - SvelteKit 3+
-- TypeScript 5.9 or 6.x
+- TypeScript 5.9 or newer
 - Vite 5+
 - Vitest 3+
 - Vue 3+
-- Webpack 5+
+- Webpack 5.101+
 - Yarn 4
 
 </div>
@@ -77,6 +78,12 @@ Some package managers ([pnpm 11](https://pnpm.io/settings#minimumreleaseage) and
 On the day a new Storybook version is published (e.g. `11.1.0`), `storybook@latest` can still resolve to the previous version (`11.0.x`) with Yarn, or to the most recent pre-release (`11.1.0-alpha.x`) with pnpm, until the new version is old enough.
 
 You can exempt Storybook from this wait. Each list below includes `create-storybook` (the package behind `create storybook`), along with the `storybook` binary itself.
+
+Storybook's packages depend on each other at exact versions, so the exemption has to cover all of them. Packages outside the `@storybook` scope need their own entry: add `eslint-plugin-storybook`, `vite-plugin-storybook-nextjs` (a dependency of `@storybook/nextjs-vite`), and `storybook-addon-pseudo-states` if your project installs them.
+
+With Yarn, pnpm, and Bun, you do not have to write the list yourself. When `storybook upgrade` or `create storybook` finds that the wait would block the release, it offers to add the exemptions for you. It adds them without asking when you pass `--yes`, when it runs without a terminal or in CI, and when an AI agent runs `create storybook`.
+
+Storybook looks for an exemption for every package it publishes, and for `chromatic` and `@chromatic-com/storybook`. So it also offers to complete a list that you wrote yourself, even when that list already covers what your project installs.
 
 <details>
 <summary>pnpm</summary>
@@ -130,11 +137,11 @@ min-release-age-exclude[]=@storybook/*
 <details>
 <summary>Bun</summary>
 
-Bun does not wait unless you set [`minimumReleaseAge`](https://bun.com/docs/pm/cli/install#minimum-release-age). If you have set it, exempt packages with `minimumReleaseAgeExcludes` under `[install]` in `bunfig.toml`. An entry is a package name, or one exact version of a package. Bun's docs do not describe glob patterns for this setting, so list `@storybook` packages by name if you need them exempted too:
+Bun does not wait unless you set [`minimumReleaseAge`](https://bun.com/docs/pm/cli/install#minimum-release-age). If you have set it, exempt packages with `minimumReleaseAgeExcludes` under `[install]` in `bunfig.toml`. An entry is a package name, or one exact version of a package. Bun does not support wildcards for this setting ([oven-sh/bun#23689](https://github.com/oven-sh/bun/issues/23689)), so list each `@storybook` package by name, including the ones your framework depends on:
 
 ```toml title="bunfig.toml"
 [install]
-minimumReleaseAgeExcludes = ["storybook", "create-storybook", "@storybook/react-vite"]
+minimumReleaseAgeExcludes = ["storybook", "create-storybook", "@storybook/react-vite", "@storybook/react", "@storybook/builder-vite"]
 ```
 
 </details>
@@ -251,6 +258,7 @@ If auto‑detection fails or you’re using a custom setup, pass the project typ
 | Type                   | Framework            |
 | ---------------------- | -------------------- |
 | `angular`              | Angular              |
+| `astro`                | Astro                |
 | `ember`                | Ember                |
 | `html`                 | HTML                 |
 | `nextjs`               | Next.js              |
@@ -318,34 +326,6 @@ Vue 2 entered [End of Life](https://v2.vuejs.org/lts/) (EOL) on December 31st, 2
 
 </If>
 
-<If renderer="svelte">
-
-#### Writing native Svelte stories
-
-Storybook provides a Svelte [addon](https://storybook.js.org/addons/@storybook/addon-svelte-csf) maintained by the community, enabling you to write stories for your Svelte components using the template syntax. Starting with Storybook 8.2, the addon is automatically installed and configured when you initialize your project with the Svelte framework. However, if you installed a [specific version](#custom-storybook-version) of Storybook, you'll need to take additional steps to enable this feature.
-
-Run the following command to install the addon.
-
-<CodeSnippets path="svelte-csf-addon-install.md" />
-
-<Callout variant="info">
-
-The CLI's [`add`](../api/cli-options.mdx#add) command automates the addon's installation and setup. To install it manually, see our [documentation](../addons/install-addons.mdx#manual-installation) on how to install addons.
-
-</Callout>
-
-Update your Storybook configuration file (i.e., `.storybook/main.js|ts`) to enable support for this format.
-
-<CodeSnippets path="main-config-svelte-csf-register.md" />
-
-<Callout variant="info" style={{ marginBottom: "2rem" }}>
-
-The community actively maintains the Svelte CSF addon but still lacks some features currently available in the official Storybook Svelte framework support. For more information, see the [addon's documentation](https://github.com/storybookjs/addon-svelte-csf).
-
-</Callout>
-
-</If>
-
 #### The installation process seems flaky and keeps failing
 
 If you're still running into some issues during the installation process, we encourage you to check out the following resources:
@@ -395,7 +375,7 @@ If you're still running into some issues during the installation process, we enc
 
 <If renderer="solid">
 
-- [Storybook's SolidJS README](https://github.com/solidjs-community/storybook) for more information on how to set up Storybook in your SolidJS project.
+- [Storybook's SolidJS README](https://github.com/solidjs-community/storybook) for more information on how to set up Storybook in your SolidJS project with Vite.
 - [Storybook's help documentation](https://storybook.js.org/community#support) to contact the community and ask for help.
 
 </If>

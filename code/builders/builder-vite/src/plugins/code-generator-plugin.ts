@@ -11,6 +11,7 @@ import { generateImportFnScriptCode } from '../codegen-importfn-script.ts';
 import { generateModernIframeScriptCode } from '../codegen-modern-iframe-script.ts';
 import { generateAddonSetupCode } from '../codegen-set-addon-channel.ts';
 import { transformIframeHtml } from '../transform-iframe-html.ts';
+import { getModuleImporter } from '../utils/module-importer.ts';
 import {
   applyChunkedPreviewRuntime,
   bundlerOptionsKey,
@@ -25,6 +26,7 @@ import {
 export function codeGeneratorPlugin(options: Options) {
   const iframePath = fileURLToPath(importMetaResolve('@storybook/builder-vite/input/iframe.html'));
   let iframeId: string;
+  let base = '/';
   const storyIndexGeneratorPromise: Promise<StoryIndexGenerator> =
     options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
 
@@ -68,6 +70,7 @@ export function codeGeneratorPlugin(options: Options) {
     },
     configResolved(config) {
       iframeId = `${config.root}/iframe.html`;
+      base = config.base;
     },
     resolveId(source) {
       if (SB_VIRTUAL_FILE_IDS.includes(source)) {
@@ -84,7 +87,7 @@ export function codeGeneratorPlugin(options: Options) {
         case getResolvedVirtualModuleId(SB_VIRTUAL_FILES.VIRTUAL_STORIES_FILE): {
           const storyIndexGenerator = await storyIndexGeneratorPromise;
           const index = await storyIndexGenerator?.getIndex();
-          return generateImportFnScriptCode(index);
+          return generateImportFnScriptCode(index, await getModuleImporter(options));
         }
 
         case getResolvedVirtualModuleId(SB_VIRTUAL_FILES.VIRTUAL_ADDON_SETUP_FILE): {
@@ -105,7 +108,7 @@ export function codeGeneratorPlugin(options: Options) {
       if (ctx.path !== '/iframe.html') {
         return undefined;
       }
-      return transformIframeHtml(html, options);
+      return transformIframeHtml(html, options, base);
     },
   } satisfies Plugin;
 }

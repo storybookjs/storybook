@@ -5,18 +5,22 @@ import { executeCommand } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedFramework, SupportedLanguage } from 'storybook/internal/types';
 
+import { versions } from 'storybook/internal/common';
+
 import { DependencyCollector } from '../../dependency-collector.ts';
 import { TelemetryService } from '../../services/TelemetryService.ts';
 import reactNativeGenerator from './index.ts';
 import { generateReactNativeEntrypoint } from './generateEntrypoint.ts';
 import { runMetroCodemodOrFallback } from './metroConfig.ts';
 import { detectReactNativeEntrypointTemplateVariant } from './index.ts';
+import { resolveReactNativeOnDeviceVersion } from './onDevicePackages.ts';
 
 vi.mock('storybook/internal/cli', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('./generateEntrypoint', { spy: true });
 vi.mock('./metroConfig', { spy: true });
+vi.mock('./onDevicePackages.ts', { spy: true });
 
 describe('REACT_NATIVE generator module', () => {
   const telemetryService = new TelemetryService();
@@ -37,6 +41,7 @@ describe('REACT_NATIVE generator module', () => {
     }) as any;
 
   beforeEach(() => {
+    vi.mocked(resolveReactNativeOnDeviceVersion).mockResolvedValue('11.0.0-next.5');
     vi.mocked(copyTemplateFiles).mockResolvedValue();
     vi.mocked(generateReactNativeEntrypoint).mockResolvedValue({
       targetPath: '.rnstorybook/index.js',
@@ -71,8 +76,21 @@ describe('REACT_NATIVE generator module', () => {
       language: SupportedLanguage.JAVASCRIPT,
     });
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
-      expect.arrayContaining(['cross-env']),
-      { storybookVersionSpecifier: undefined }
+      expect.arrayContaining([
+        'cross-env',
+        '@storybook/react-native@^11.0.0-next.5',
+        '@storybook/react-native-ui-lite@^11.0.0-next.5',
+      ])
+    );
+    expect(packageManager.getVersionedPackages).not.toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringMatching(/^@storybook\/addon-ondevice-/)])
+    );
+    expect(resolveReactNativeOnDeviceVersion).toHaveBeenCalledWith(
+      packageManager,
+      versions.storybook
+    );
+    expect(copyTemplateFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ templateVersion: '11.0.0-next.5' })
     );
     expect(packageManager.addScripts).toHaveBeenCalledWith({
       'storybook:ios': 'cross-env STORYBOOK_ENABLED=true react-native run-ios',
@@ -179,8 +197,7 @@ describe('REACT_NATIVE generator module', () => {
 
     expect(packageManager.addScripts).toHaveBeenCalledWith({});
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
-      expect.not.arrayContaining(['cross-env']),
-      { storybookVersionSpecifier: undefined }
+      expect.not.arrayContaining(['cross-env'])
     );
 
     const logged = String(vi.mocked(logger.log).mock.calls.at(-1)?.[0] ?? '');
@@ -209,8 +226,7 @@ describe('REACT_NATIVE generator module', () => {
     });
 
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
-      expect.not.arrayContaining(['cross-env']),
-      { storybookVersionSpecifier: undefined }
+      expect.not.arrayContaining(['cross-env'])
     );
   });
 });

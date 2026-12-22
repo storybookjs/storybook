@@ -64,7 +64,7 @@
     "terser-webpack-plugin": "^5.3.17",
     "verkit": "^0.5.0",
     "webpack": "^5.101.0",
-    "webpack-dev-middleware": "^8.3.0",
+    "webpack-dev-middleware": "^8.4.0",
     "webpack-hot-middleware": "^2.25.1",
     "webpack-virtual-modules": "^0.6.0"
   },

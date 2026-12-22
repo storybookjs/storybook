@@ -106,7 +106,7 @@
     "sveltedoc-parser": "^4.2.1",
     "typescript": "^6.0.3",
     "typescript-native": "npm:typescript@7.1.2",
-    "vite": "^7.3.8",
+    "vite": "^8.1.7",
     "zimmerframe": "^1.1.2"
   },
   "peerDependencies": {

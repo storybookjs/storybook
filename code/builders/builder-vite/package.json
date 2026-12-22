@@ -50,7 +50,7 @@
     "@types/node": "^22.19.1",
     "empathic": "^2.0.0",
     "es-module-lexer": "^1.5.0",
-    "glob": "^10.5.0",
+    "glob": "^14.0.6",
     "knitwork": "^1.1.0",
     "magic-string": "^1.1.0",
     "memfs": "^4.11.1",
@@ -59,7 +59,7 @@
     "rollup": "^4.43.0",
     "tinyglobby": "^0.2.15",
     "ts-dedent": "^2.2.0",
-    "vite": "^7.3.8"
+    "vite": "^8.1.7"
   },
   "peerDependencies": {
     "storybook": "workspace:^",

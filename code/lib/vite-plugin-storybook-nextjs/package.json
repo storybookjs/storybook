@@ -74,7 +74,7 @@
     "magic-string": "^0.30.11",
     "module-alias": "^2.2.3",
     "pathe": "^2.0.3",
-    "probe-image-size": "^7.3.0",
+    "probe-image-size": "^7.5.0",
     "ts-dedent": "^2.2.0",
     "verkit": "^0.5.0"
   },
@@ -83,12 +83,12 @@
     "@types/probe-image-size": "^7.2.5",
     "@types/react": "^18.0.37",
     "memfs": "^4.11.1",
-    "next": "^16.0.0",
+    "next": "^16.4.5",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "rollup": "^4.43.0",
     "typescript": "^6.0.3",
-    "vite": "^7.3.8",
+    "vite": "^8.1.7",
     "vite-tsconfig-paths": "^6.1.1"
   },
   "peerDependencies": {

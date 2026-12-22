@@ -89,7 +89,7 @@
     "pathe": "^2.0.3",
     "react-dom": "^18.2.0",
     "typescript": "^6.0.3",
-    "vite": "^7.3.8"
+    "vite": "^8.1.7"
   },
   "peerDependencies": {
     "@joshwooding/vite-plugin-react-docgen-typescript": "^0.7.0",

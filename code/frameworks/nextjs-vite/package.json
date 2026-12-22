@@ -97,7 +97,7 @@
   "devDependencies": {
     "@types/node": "^22.19.1",
     "lilconfig": "^3.0.0",
-    "next": "^16.0.0",
+    "next": "^16.4.5",
     "postcss-load-config": "^6.0.1",
     "react-dom": "^18.2.0",
     "typescript": "^6.0.3",

@@ -147,12 +147,5 @@ process.on(
   createUnhandledErrorHandler('Unhandled rejection in the test runner process')
 );
 
-process.on('exit', () => {
-  channel?.removeAllListeners();
-});
-process.on('SIGINT', () => {
-  void shutdown(0);
-});
-process.on('SIGTERM', () => {
-  void shutdown(0);
-});
+process.on('SIGINT', () => exit(0));
+process.on('SIGTERM', () => exit(0));

@@ -168,19 +168,12 @@ describe('vitest child process lifecycle', () => {
   });
 
   it.each(['SIGINT', 'SIGTERM'] as const)(
-    'gracefully closes Vitest on %s and ignores duplicate signals while closing',
+    'exits immediately on %s, also while a shutdown is in progress',
     async (signal) => {
       await loadChild();
-      let resolveClose!: () => void;
-      vitestMock.close.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveClose = resolve;
-          })
-      );
-
-      for (const listener of addedListeners(signal)) {
-        listener();
+      vitestMock.close.mockImplementationOnce(() => new Promise(() => {}));
+      for (const listener of addedListeners('message')) {
+        listener({ type: 'shutdown' });
       }
       await vi.waitFor(() => expect(vitestMock.close).toHaveBeenCalledTimes(1));
       expect(exitSpy).not.toHaveBeenCalled();
@@ -188,11 +181,7 @@ describe('vitest child process lifecycle', () => {
       for (const listener of addedListeners(signal)) {
         listener();
       }
-      expect(exitSpy).not.toHaveBeenCalled();
-      expect(vitestMock.close).toHaveBeenCalledTimes(1);
-
-      resolveClose();
-      await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
+      expect(exitSpy).toHaveBeenCalledWith(0);
     }
   );
 
@@ -221,8 +210,8 @@ describe('vitest child process lifecycle', () => {
     await loadChild();
     vitestMock.close.mockImplementationOnce(() => new Promise(() => {}));
 
-    for (const listener of addedListeners('SIGTERM')) {
-      listener();
+    for (const listener of addedListeners('message')) {
+      listener({ type: 'shutdown' });
     }
     await vi.waitFor(() => expect(vitestMock.close).toHaveBeenCalledTimes(1));
     expect(exitSpy).not.toHaveBeenCalled();

@@ -1272,34 +1272,5 @@ describe('TestManager', () => {
       await watchPromise;
       expect(busyChanges).toEqual([true, false]);
     });
-
-    it('should strip Vitest onExit and Vite parentSigtermCallback listeners while keeping plugin listeners', async () => {
-      const vitestOnExit = { onExit() {} }.onExit;
-      const pluginOnExit = { onExit() {} }.onExit;
-      const parentSigtermCallback = () => {};
-      createVitest.mockImplementationOnce(async () => {
-        process.once('SIGINT', vitestOnExit);
-        process.once('SIGTERM', vitestOnExit);
-        process.once('exit', vitestOnExit);
-        process.once('SIGTERM', parentSigtermCallback);
-        process.on('SIGINT', pluginOnExit);
-        process.on('SIGTERM', pluginOnExit);
-        return vitest;
-      });
-
-      try {
-        await startWithIndex();
-
-        expect(process.listeners('SIGINT')).not.toContain(vitestOnExit);
-        expect(process.listeners('SIGTERM')).not.toContain(vitestOnExit);
-        expect(process.listeners('SIGTERM')).not.toContain(parentSigtermCallback);
-        expect(process.listeners('SIGINT')).toContain(pluginOnExit);
-        expect(process.listeners('SIGTERM')).toContain(pluginOnExit);
-      } finally {
-        process.off('exit', vitestOnExit);
-        process.off('SIGINT', pluginOnExit);
-        process.off('SIGTERM', pluginOnExit);
-      }
-    });
   });
 });

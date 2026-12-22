@@ -127,9 +127,6 @@ export class VitestManager {
 
     const vitestConfigFallbackLocation = firstVitestConfig || packageRoot || process.cwd();
 
-    const sigintBefore = new Set(process.listeners('SIGINT'));
-    const sigtermBefore = new Set(process.listeners('SIGTERM'));
-    const exitBefore = new Set(process.listeners('exit'));
     try {
       this.vitest = await createVitest('test', {
         root: vitestConfigLocation ?? vitestConfigFallbackLocation,
@@ -160,28 +157,6 @@ export class VitestManager {
       }
 
       throw err;
-    } finally {
-      // Strip Vitest's 1ms onExit and Vite's parentSigtermCallback so vitest.ts can await vitest.close() on signals.
-      const addedSigint = process.listeners('SIGINT').filter((l) => !sigintBefore.has(l));
-      const addedSigterm = process.listeners('SIGTERM').filter((l) => !sigtermBefore.has(l));
-      const addedExit = new Set<unknown>(
-        process.listeners('exit').filter((l) => !exitBefore.has(l))
-      );
-      for (const listener of addedSigint) {
-        if (
-          addedSigterm.includes(listener) &&
-          addedExit.has(listener) &&
-          listener.name === 'onExit'
-        ) {
-          process.off('SIGINT', listener);
-          process.off('SIGTERM', listener);
-        }
-      }
-      for (const listener of addedSigterm) {
-        if (listener.name === 'parentSigtermCallback') {
-          process.off('SIGTERM', listener);
-        }
-      }
     }
 
     if (this.vitest) {

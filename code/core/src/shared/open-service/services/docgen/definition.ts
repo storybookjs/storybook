@@ -4,17 +4,30 @@ import * as v from 'valibot';
 
 import { defineService } from 'storybook/open-service';
 import type { ServiceInstanceOf } from '../../types.ts';
+import { getOwn } from '../../plain-object.ts';
 import { readComponent } from '../component-state-key.ts';
 import { covers } from '../extraction-detail.ts';
 import type { DocgenDetail, DocgenPayload } from './types.ts';
 import { docgenQueryStaticPath } from './paths.ts';
 
+export type DocgenScope = 'all' | 'manifest';
+
 const docgenDetailSchema = v.picklist(['basic', 'full']);
+const docgenScopeSchema = v.picklist(['all', 'manifest']);
 // A payload without the field is full: an older Storybook in a composition stores none.
 export const detailOf = (payload: { detail?: DocgenDetail }): DocgenDetail =>
   payload.detail ?? 'full';
-const docgenInputSchema = v.object({ id: v.string(), detail: v.optional(docgenDetailSchema) });
-const allDocgenInputSchema = v.optional(v.object({ detail: v.optional(docgenDetailSchema) }));
+const docgenInputSchema = v.object({
+  id: v.string(),
+  detail: v.optional(docgenDetailSchema),
+  scope: v.optional(docgenScopeSchema),
+});
+const allDocgenInputSchema = v.optional(
+  v.object({
+    detail: v.optional(docgenDetailSchema),
+    scope: v.optional(docgenScopeSchema),
+  })
+);
 // Typed as `StrictArgTypes` (a static Storybook construct) but validated loosely: spelling out the
 // full recursive valibot shape is deferred, so this only checks "is a plain object" at runtime
 // while keeping the payload's `argTypes` typed for consumers.
@@ -51,8 +64,12 @@ const manifestIndexSchema: v.GenericSchema<ManifestIndex> = v.object({
 });
 
 type DocgenServiceState = {
-  /** Extracted docgen keyed by component id. Populated by the `extractDocgen` command. */
+  /** Extracted docgen keyed by component id. Holds manifest payloads when a component is split. */
   components: Record<string, DocgenPayload>;
+  /** Full-index docgen payloads for components whose full-index entry differs from their manifest entry. */
+  nonManifestComponents?: Record<string, DocgenPayload>;
+  /** Marks component ids that have distinct manifest and full-index entries. */
+  split?: Record<string, true>;
 };
 
 const docgenErrorSchema = v.object({
@@ -103,9 +120,14 @@ const docgenPayloadSchema = v.looseObject({
 const docgenOutputSchema = v.optional(docgenPayloadSchema);
 
 // Annotated for the same reason as `manifestIndexSchema`.
-const manyDocgenInputSchema: v.GenericSchema<{ ids: string[]; detail?: DocgenDetail }> = v.object({
+const manyDocgenInputSchema: v.GenericSchema<{
+  ids: string[];
+  detail?: DocgenDetail;
+  scope?: DocgenScope;
+}> = v.object({
   ids: v.array(v.string()),
   detail: v.optional(docgenDetailSchema),
+  scope: v.optional(docgenScopeSchema),
 });
 const docgenPayloadsSchema: v.GenericSchema<DocgenPayload[]> = v.array(docgenPayloadSchema);
 
@@ -144,8 +166,12 @@ export const docgenServiceDef = defineService({
         'Returns the docgen payload for one component id, or undefined when not loaded at the detail asked for.',
       input: docgenInputSchema,
       output: docgenOutputSchema,
-      handler: ({ id, detail = 'full' }, ctx) => {
-        const payload = readComponent(ctx.self.state.components, id);
+      handler: ({ id, detail = 'full', scope = 'all' }, ctx) => {
+        const { components, nonManifestComponents, split } = ctx.self.state;
+        const payload =
+          scope === 'all' && split && readComponent(split, id)
+            ? nonManifestComponents && readComponent(nonManifestComponents, id)
+            : readComponent(components, id);
         return payload && covers(detailOf(payload), detail) ? payload : undefined;
       },
       load: async (input, ctx) => {
@@ -159,12 +185,32 @@ export const docgenServiceDef = defineService({
       input: allDocgenInputSchema,
       output: v.record(v.string(), docgenPayloadSchema),
       handler: (input, ctx) => {
-        const { components } = ctx.self.state;
+        const { components, nonManifestComponents, split } = ctx.self.state;
+        const scope = input?.scope ?? 'all';
+        const selected =
+          scope === 'manifest' || !split
+            ? components
+            : (() => {
+                const merged: Record<string, DocgenPayload> = {};
+                for (const [key, payload] of Object.entries(components)) {
+                  if (!getOwn(split, key)) {
+                    merged[key] = payload;
+                  }
+                }
+                if (nonManifestComponents) {
+                  for (const [key, payload] of Object.entries(nonManifestComponents)) {
+                    if (getOwn(split, key)) {
+                      merged[key] = payload;
+                    }
+                  }
+                }
+                return merged;
+              })();
         // Every stored payload covers basic detail.
         return input?.detail === 'basic'
-          ? components
+          ? selected
           : Object.fromEntries(
-              Object.entries(components).filter(([, payload]) => detailOf(payload) === 'full')
+              Object.entries(selected).filter(([, payload]) => detailOf(payload) === 'full')
             );
       },
       load: async (input, ctx) => {

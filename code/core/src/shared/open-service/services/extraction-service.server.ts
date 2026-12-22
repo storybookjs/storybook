@@ -7,6 +7,7 @@ import { getComponentIdFromEntry } from '../../../common/utils/component-id.ts';
 import {
   getStoryImportPathFromEntry,
   isEligibleStoryEntry,
+  isManifestEntry,
   selectComponentEntriesByComponentId,
 } from '../../../common/utils/select-component-entry.ts';
 import { OpenServiceDocgenMissingComponentError } from '../../../server-errors.ts';
@@ -38,16 +39,31 @@ type RunningExtraction = { state: object; extraction: Promise<unknown>; detail: 
 // One extraction of a component, from its start until its payload is written or dropped.
 type Run = { detail: ExtractionDetail; settled: Promise<void> };
 
+export type ExtractionScope = 'all' | 'manifest';
+
+export type ExtractionSlot = {
+  /** Which state slot this extraction writes to. */
+  slot: 'components' | 'nonManifestComponents';
+  /** The index entry passed to the provider for this slot. */
+  entry: IndexEntry;
+  /** Whether the component currently has distinct manifest and full-index entries. */
+  split: boolean;
+};
+
+const slotKeyOf = (id: string, slot: ExtractionSlot['slot']): string =>
+  slot === 'components' ? `c:${id}` : `n:${id}`;
+
 type RegisteredExtraction = {
-  // The detail to extract a component at once it is back in the index.
+  // The detail to extract a component at once it is back in the index, keyed by slot key.
   idsToExtractAgain: Map<string, ExtractionDetail>;
-  // By component id. A call joins the one running in its runtime when that one extracts at least
+  // By slot key. A call joins the one running in its runtime when that one extracts at least
   // the detail the call asks for; a refresh never joins.
   running: Map<string, RunningExtraction>;
   storySignature: (entry: IndexEntry) => string;
   detailOf: (payload: unknown) => ExtractionDetail;
-  // The fullest detail among the extractions of a component that have not settled.
-  unsettledDetail: (id: string) => ExtractionDetail | undefined;
+  // The fullest detail among the extractions of a slot that have not settled.
+  unsettledDetail: (slotKey: string) => ExtractionDetail | undefined;
+  hasSplit?: (input: ExtractionInput) => boolean;
 };
 
 const registeredExtractions = new WeakMap<object, RegisteredExtraction>();
@@ -55,6 +71,8 @@ const registeredExtractions = new WeakMap<object, RegisteredExtraction>();
 export type ExtractionInput = {
   /** The entry {@link selectComponentEntriesByComponentId} picks for the component. */
   entry: IndexEntry;
+  /** The entry {@link selectComponentEntriesByComponentId} picks among manifest-tagged entries. */
+  manifestEntry?: IndexEntry;
   /** Every story of the component, which spans several CSF files when they share a title. */
   storyEntries: readonly IndexEntry[];
   /** The detail asked for, for a service that extracts at more than one. */
@@ -115,10 +133,18 @@ export type RegisterExtractionServiceOptions<
    * By default it extracts every component again.
    */
   reuseStored?: (stored: TPayload, detail: ExtractionDetail) => boolean;
+  /**
+   * Whether a component has distinct manifest and full-index entries that should be stored in
+   * separate slots (`components` for manifest, `nonManifestComponents` for full-index).
+   */
+  hasSplit?: (input: ExtractionInput) => boolean;
+  /** Reads the stored payload for a given slot, when split slots are enabled. */
+  readSlot?: (state: TState, key: string, slot: ExtractionSlot['slot']) => TPayload | undefined;
   writeComponent?: (
     state: TState,
     key: string,
-    extracted: { payload: TPayload; input: ExtractionInput } | undefined
+    extracted: { payload: TPayload; input: ExtractionInput } | undefined,
+    target?: { slot: ExtractionSlot['slot']; split: boolean }
   ) => void;
   storySignature?: (entry: IndexEntry) => string;
   // Handlers for the service's commands other than the two extraction ones.
@@ -162,62 +188,127 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   const allQuery: AllComponentsQuery = runtime.queries[options.allQueryName];
   const registered = registeredExtractions.get(runtime);
   invariant(registered, `Extraction service "${definition.id}" is not registered.`);
-  const { idsToExtractAgain, running, storySignature, detailOf, unsettledDetail } = registered;
+  const { idsToExtractAgain, running, storySignature, detailOf, unsettledDetail, hasSplit } =
+    registered;
+  const resolveSlotFor = (
+    input: ExtractionInput,
+    scope: ExtractionScope
+  ): ExtractionSlot | undefined => {
+    if (!hasSplit) {
+      return { slot: 'components', entry: input.entry, split: false };
+    }
+    const split = hasSplit(input);
+    if (scope === 'manifest') {
+      return input.manifestEntry
+        ? { slot: 'components', entry: input.manifestEntry, split }
+        : undefined;
+    }
+    return split
+      ? { slot: 'nonManifestComponents', entry: input.entry, split: true }
+      : { slot: 'components', entry: input.entry, split: false };
+  };
+  const hasAnySplit = (index: StoryIndex | undefined): boolean => {
+    if (!hasSplit || !index) {
+      return false;
+    }
+    for (const input of getExtractionInputs(index).values()) {
+      if (hasSplit(input)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const slotKeyFor = (id: string, index: StoryIndex | undefined, scope: ExtractionScope) => {
+    if (!hasSplit) {
+      return slotKeyOf(id, 'components');
+    }
+    const input = index ? getExtractionInputs(index).get(id) : undefined;
+    const slot = input ? resolveSlotFor(input, scope)?.slot : undefined;
+    return slotKeyOf(id, slot ?? (scope === 'manifest' ? 'components' : 'nonManifestComponents'));
+  };
   // The detail of each stored component. Every read of the query validates and copies all stored
   // components.
-  const readStoredDetails = (): ReadonlyMap<string, ExtractionDetail> =>
-    new Map(
-      Object.entries(allQuery.get(options.allQueryInput) as Record<string, unknown>).map(
-        ([key, payload]) => [fromComponentStateKey(key), detailOf(payload)]
-      )
+  const readStoredDetails = (scope: ExtractionScope = 'all'): ReadonlyMap<string, ExtractionDetail> => {
+    const queryInput =
+      scope === 'manifest'
+        ? { ...(options.allQueryInput as Record<string, unknown> | undefined), scope: 'manifest' }
+        : options.allQueryInput;
+    return new Map(
+      Object.entries(allQuery.get(queryInput) as Record<string, unknown>).map(([key, payload]) => [
+        fromComponentStateKey(key),
+        detailOf(payload),
+      ])
     );
+  };
   const extractMany = (
     runtime.commands as Record<
       string,
-      (input: { ids: string[]; detail?: ExtractionDetail }) => Promise<unknown>
+      (input: { ids: string[]; detail?: ExtractionDetail; scope?: ExtractionScope }) => Promise<unknown>
     >
   )[options.extractManyCommand];
   // At the fullest detail that is stored, still being extracted, or was stored when the component
   // left the index, so that its payload replaces what those read before the change.
   const refreshDetail = (
-    id: string,
+    slotKey: string,
     storedDetail: ExtractionDetail | undefined
   ): ExtractionDetail => {
-    const details = [storedDetail, unsettledDetail(id), idsToExtractAgain.get(id)];
+    const details = [storedDetail, unsettledDetail(slotKey), idsToExtractAgain.get(slotKey)];
     return details.includes('basic') && !details.includes('full') ? 'basic' : 'full';
   };
 
-  // One call of the provider for the components that one change refreshes at one detail.
+  // One call of the provider for the components that one change refreshes at one detail and scope.
   const refreshComponents = (
     ids: string[],
-    storedDetails: ReadonlyMap<string, ExtractionDetail | undefined>
+    storedDetails: ReadonlyMap<string, ExtractionDetail | undefined>,
+    scope: ExtractionScope,
+    index: StoryIndex | undefined
   ) => {
-    const idsByDetail = Map.groupBy(ids, (id) => refreshDetail(id, storedDetails.get(id)));
+    const idsByDetail = Map.groupBy(ids, (id) =>
+      refreshDetail(slotKeyFor(id, index, scope), storedDetails.get(id))
+    );
     // A refresh never joins an extraction that is running: it read the files before the change.
-    ids.forEach((id) => running.delete(id));
+    ids.forEach((id) => running.delete(slotKeyFor(id, index, scope)));
     return Promise.all(
       Array.from(idsByDetail, ([detail, idsAtDetail]) =>
-        extractMany(detail === 'basic' ? { ids: idsAtDetail, detail } : { ids: idsAtDetail }).catch(
-          () => undefined
-        )
+        extractMany({
+          ids: idsAtDetail,
+          ...(detail === 'basic' ? { detail } : {}),
+          ...(scope === 'manifest' ? { scope } : {}),
+        }).catch(() => undefined)
       )
     );
   };
 
-  const refreshExtracted = async (componentIds: Iterable<string>) => {
+  const refreshExtracted = async (
+    componentIds: Iterable<string>,
+    index: StoryIndex | undefined
+  ) => {
     const ids = Array.from(componentIds);
     if (ids.length === 0) {
       return;
     }
-    const storedDetails = readStoredDetails();
+    const storedDetails = readStoredDetails('all');
     // An extraction still running read the files before the change, so it is refreshed too.
     const idsToRefresh = ids.filter(
-      (id) => storedDetails.has(id) || unsettledDetail(id) !== undefined
+      (id) =>
+        storedDetails.has(id) || unsettledDetail(slotKeyFor(id, index, 'all')) !== undefined
     );
-    if (idsToRefresh.length === 0) {
-      return;
+    const tasks: Promise<unknown>[] = [];
+    if (idsToRefresh.length > 0) {
+      tasks.push(refreshComponents(idsToRefresh, storedDetails, 'all', index));
     }
-    await refreshComponents(idsToRefresh, storedDetails);
+    if (hasAnySplit(index) || hasAnySplit(previousIndex)) {
+      const manifestDetails = readStoredDetails('manifest');
+      const manifestIdsToRefresh = ids.filter(
+        (id) =>
+          manifestDetails.has(id) ||
+          unsettledDetail(slotKeyFor(id, index, 'manifest')) !== undefined
+      );
+      if (manifestIdsToRefresh.length > 0) {
+        tasks.push(refreshComponents(manifestIdsToRefresh, manifestDetails, 'manifest', index));
+      }
+    }
+    await Promise.all(tasks);
   };
 
   moduleGraph.queries.latestStoryChanges.subscribe(undefined, async ({ data }) => {
@@ -244,14 +335,16 @@ export function subscribeExtractionServiceToModuleGraphChanges<
             );
           });
 
-    await refreshExtracted(new Set(affectedEntries.map(getComponentIdFromEntry)));
+    await refreshExtracted(new Set(affectedEntries.map(getComponentIdFromEntry)), index);
   });
 
   // The story signatures of each component at the last sweep, so a component whose stories changed (a
   // renamed title in one of its files) is extracted again.
+  let previousIndex: StoryIndex | undefined;
   let previousSignatures: Map<string, string> | undefined;
   void options.getIndex().then(
     (index) => {
+      previousIndex ??= index;
       previousSignatures ??= getStorySignatureByComponent(index, storySignature);
     },
     () => undefined
@@ -264,21 +357,58 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     }
 
     const signatures = getStorySignatureByComponent(index, storySignature);
-    const storedDetails = readStoredDetails();
+    const storedDetails = readStoredDetails('all');
     for (const [id, detail] of storedDetails) {
       if (
         !signatures.has(id) ||
         (previousSignatures !== undefined && previousSignatures.get(id) !== signatures.get(id))
       ) {
-        idsToExtractAgain.set(id, detail);
+        idsToExtractAgain.set(slotKeyFor(id, index, 'all'), detail);
       }
     }
+    const splitSweep = hasAnySplit(index) || hasAnySplit(previousIndex);
+    const manifestDetails = splitSweep ? readStoredDetails('manifest') : undefined;
+    if (manifestDetails) {
+      for (const [id, detail] of manifestDetails) {
+        if (
+          !signatures.has(id) ||
+          (previousSignatures !== undefined && previousSignatures.get(id) !== signatures.get(id))
+        ) {
+          idsToExtractAgain.set(slotKeyFor(id, index, 'manifest'), detail);
+        }
+      }
+    }
+    previousIndex = index;
     previousSignatures = signatures;
 
-    await refreshComponents(
-      [...idsToExtractAgain.keys()].filter((id) => signatures.has(id) || storedDetails.has(id)),
-      storedDetails
-    );
+    const allRefreshIds = new Set<string>();
+    for (const slotKey of idsToExtractAgain.keys()) {
+      const id = slotKey.slice(2);
+      if (signatures.has(id) || storedDetails.has(id)) {
+        allRefreshIds.add(id);
+      }
+    }
+    const tasks: Promise<unknown>[] = [
+      refreshComponents([...allRefreshIds], storedDetails, 'all', index),
+    ];
+    if (manifestDetails) {
+      const manifestRefreshIds = new Set<string>();
+      for (const slotKey of idsToExtractAgain.keys()) {
+        const id = slotKey.slice(2);
+        if (
+          manifestDetails.has(id) &&
+          getExtractionInputs(index).get(id)?.manifestEntry !== undefined
+        ) {
+          manifestRefreshIds.add(id);
+        }
+      }
+      if (manifestRefreshIds.size > 0) {
+        tasks.push(
+          refreshComponents([...manifestRefreshIds], manifestDetails, 'manifest', index)
+        );
+      }
+    }
+    await Promise.all(tasks);
   });
 }
 
@@ -293,11 +423,19 @@ const getExtractionInputs = (index: StoryIndex): ReadonlyMap<string, ExtractionI
   }
   const entries = Object.values(index.entries);
   const storyEntries = Map.groupBy(entries.filter(isEligibleStoryEntry), getComponentIdFromEntry);
+  const manifestEntries = selectComponentEntriesByComponentId(entries.filter(isManifestEntry));
   inputs = new Map(
-    Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => [
-      id,
-      { entry, storyEntries: Object.freeze(storyEntries.get(id) ?? []) },
-    ])
+    Array.from(selectComponentEntriesByComponentId(entries), ([id, entry]) => {
+      const manifestEntry = manifestEntries.get(id);
+      return [
+        id,
+        {
+          entry,
+          ...(manifestEntry ? { manifestEntry } : {}),
+          storyEntries: Object.freeze(storyEntries.get(id) ?? []),
+        },
+      ];
+    })
   );
   inputsByIndex.set(index, inputs);
   return inputs;
@@ -308,9 +446,11 @@ const getStorySignatureByComponent = (
   storySignature: (entry: IndexEntry) => string
 ): Map<string, string> =>
   new Map(
-    Array.from(getExtractionInputs(index), ([id, { entry, storyEntries }]) => [
+    Array.from(getExtractionInputs(index), ([id, { entry, manifestEntry, storyEntries }]) => [
       id,
-      [entry, ...storyEntries].map(storySignature).join('\n'),
+      [entry, ...(manifestEntry ? [manifestEntry] : []), ...storyEntries]
+        .map(storySignature)
+        .join('\n'),
     ])
   );
 
@@ -345,6 +485,8 @@ export function registerExtractionService<
     toQueryInput,
     detailOf = () => 'full',
     reuseStored = () => false,
+    hasSplit,
+    readSlot = (state, key) => state.components[key] as TState['components'][string] | undefined,
     writeComponent = (state, key, extracted) => {
       if (extracted) {
         state.components[key] = extracted.payload;
@@ -354,6 +496,24 @@ export function registerExtractionService<
     },
     storySignature = (entry: IndexEntry) => entry.id,
   } = options;
+
+  const resolveSlot = (
+    input: ExtractionInput,
+    scope: ExtractionScope = 'all'
+  ): ExtractionSlot | undefined => {
+    if (!hasSplit) {
+      return { slot: 'components', entry: input.entry, split: false };
+    }
+    const split = hasSplit(input);
+    if (scope === 'manifest') {
+      return input.manifestEntry
+        ? { slot: 'components', entry: input.manifestEntry, split }
+        : undefined;
+    }
+    return split
+      ? { slot: 'nonManifestComponents', entry: input.entry, split: true }
+      : { slot: 'components', entry: input.entry, split: false };
+  };
 
   // The registration object below is built with computed keys and cast to `ServiceRegistrationOptions`,
   // which defeats TS's per-key checking. Assert the names exist on the definition so a typo fails here
@@ -371,23 +531,23 @@ export function registerExtractionService<
 
   const idsToExtractAgain = new Map<string, ExtractionDetail>();
   const running = new Map<string, RunningExtraction>();
-  // The latest extraction of each component in each runtime, and its latest at full detail, so an
+  // The latest extraction of each slot in each runtime, and its latest at full detail, so an
   // older one that finishes later does not overwrite the payload of one that covers it. The static
   // build runs these handlers on runtimes of its own.
   const latestRunsByState = new WeakMap<object, Map<string, { any: Run; full?: Run }>>();
-  // The runs of each component that have not settled, in every runtime.
+  // The runs of each slot that have not settled, in every runtime.
   const unsettledRuns = new Map<string, Set<Run>>();
-  const startRun = (ctx: CommandCtx<TState>, id: string, detail: ExtractionDetail) => {
+  const startRun = (ctx: CommandCtx<TState>, slotKey: string, detail: ExtractionDetail) => {
     const runs =
       latestRunsByState.get(ctx.self.state) ?? new Map<string, { any: Run; full?: Run }>();
     latestRunsByState.set(ctx.self.state, runs);
     const settled = Promise.withResolvers<void>();
     const run: Run = { detail, settled: settled.promise };
-    runs.set(id, { any: run, full: detail === 'full' ? run : runs.get(id)?.full });
-    const unsettled = unsettledRuns.get(id) ?? new Set<Run>();
-    unsettledRuns.set(id, unsettled.add(run));
+    runs.set(slotKey, { any: run, full: detail === 'full' ? run : runs.get(slotKey)?.full });
+    const unsettled = unsettledRuns.get(slotKey) ?? new Set<Run>();
+    unsettledRuns.set(slotKey, unsettled.add(run));
     // A full run yields to a later full run only: a later basic run extracts less than it does.
-    const latest = () => runs.get(id)?.[detail === 'full' ? 'full' : 'any'];
+    const latest = () => runs.get(slotKey)?.[detail === 'full' ? 'full' : 'any'];
     const isLatest = () => latest() === run;
     return {
       isLatest,
@@ -399,7 +559,7 @@ export function registerExtractionService<
         }
         unsettled.delete(run);
         if (unsettled.size === 0) {
-          unsettledRuns.delete(id);
+          unsettledRuns.delete(slotKey);
         }
         settled.resolve();
       },
@@ -414,13 +574,17 @@ export function registerExtractionService<
   // each by its id. An index that cannot be read fails each extraction, which reads it too.
   const provide = (
     ids: readonly string[],
-    detail: ExtractionDetail
+    detail: ExtractionDetail,
+    scope: ExtractionScope
   ): Promise<ReadonlyMap<string, ExtractionResult<TPayload>>> =>
     resolveInputs().then(
       async (inputs) => {
         const indexed = ids.flatMap((id) => {
           const input = inputs.get(id);
-          return input ? [{ id, input: { ...input, detail } }] : [];
+          const target = input ? resolveSlot(input, scope) : undefined;
+          return input && target
+            ? [{ id, input: { ...input, entry: target.entry, detail } }]
+            : [];
         });
         const results = await settleList(
           indexed.map(({ input }) => input),
@@ -434,9 +598,10 @@ export function registerExtractionService<
   const writePayload = (
     state: TState,
     id: string,
-    extracted: { payload: TState['components'][string]; input: ExtractionInput } | undefined
+    extracted: { payload: TState['components'][string]; input: ExtractionInput } | undefined,
+    target?: { slot: ExtractionSlot['slot']; split: boolean }
   ): void => {
-    writeComponent(state, toComponentStateKey(id), extracted);
+    writeComponent(state, toComponentStateKey(id), extracted, target);
   };
 
   // `provided` is what the provider has for the component, from a call that may have asked for
@@ -444,22 +609,33 @@ export function registerExtractionService<
   const extractComponent = async (
     id: string,
     detail: ExtractionDetail,
+    scope: ExtractionScope,
+    slotKey: string,
+    target: ExtractionSlot | undefined,
     ctx: CommandCtx<TState>,
     isLatestRun: () => boolean,
     provided: Promise<ExtractionResult<TPayload> | undefined>
   ) => {
     const extractionInput = (await resolveInputs()).get(id);
-    if (!extractionInput) {
+    const resolvedTarget = target ?? (extractionInput ? resolveSlot(extractionInput, scope) : undefined);
+    if (!extractionInput || !resolvedTarget) {
       if (isLatestRun()) {
-        idsToExtractAgain.set(id, detail);
-        ctx.self.setState((state) => writePayload(state, id, undefined));
+        idsToExtractAgain.set(slotKey, detail);
+        ctx.self.setState((state) =>
+          writePayload(state, id, undefined, resolvedTarget && { slot: resolvedTarget.slot, split: resolvedTarget.split })
+        );
       }
       throw new OpenServiceDocgenMissingComponentError({ id });
     }
+    const providerInput: ExtractionInput = {
+      ...extractionInput,
+      entry: resolvedTarget.entry,
+      detail,
+    };
     // The call that `provided` comes from read the index when this extraction did. Should it not
     // have the component, the extraction asks for it itself.
     const result =
-      (await provided) ?? (await settleList([{ ...extractionInput, detail }], provider))[0];
+      (await provided) ?? (await settleList([providerInput], provider))[0];
     if (result.status === 'rejected') {
       throw result.reason;
     }
@@ -470,19 +646,26 @@ export function registerExtractionService<
       (inputs) => inputs.get(id),
       () => extractionInput
     );
-    const indexed = latestInput !== undefined;
+    const latestTarget = latestInput ? resolveSlot(latestInput, scope) : undefined;
+    const indexed = latestInput !== undefined && latestTarget !== undefined;
     if (isLatestRun()) {
+      const targetMeta = latestTarget
+        ? { slot: latestTarget.slot, split: latestTarget.split }
+        : { slot: resolvedTarget.slot, split: resolvedTarget.split };
       ctx.self.setState((state) =>
         writePayload(
           state,
           id,
-          payload && latestInput && { payload, input: { ...latestInput, detail } }
+          payload && latestInput && latestTarget
+            ? { payload, input: { ...latestInput, entry: latestTarget.entry, detail } }
+            : undefined,
+          targetMeta
         )
       );
       if (indexed) {
-        idsToExtractAgain.delete(id);
+        idsToExtractAgain.delete(slotKey);
       } else {
-        idsToExtractAgain.set(id, detail);
+        idsToExtractAgain.set(slotKey, detail);
       }
     }
     if (!indexed) {
@@ -491,10 +674,10 @@ export function registerExtractionService<
     return payload;
   };
 
-  // The extraction of a component that a call joins: one that runs in its runtime, at a detail
+  // The extraction of a slot that a call joins: one that runs in its runtime, at a detail
   // that covers the one the call asks for.
-  const joinable = (id: string, detail: ExtractionDetail, ctx: CommandCtx<TState>) => {
-    const joined = running.get(id);
+  const joinable = (slotKey: string, detail: ExtractionDetail, ctx: CommandCtx<TState>) => {
+    const joined = running.get(slotKey);
     return joined?.state === ctx.self.state && covers(joined.detail, detail)
       ? (joined.extraction as Promise<TPayload | undefined>)
       : undefined;
@@ -503,33 +686,51 @@ export function registerExtractionService<
   const startExtraction = (
     id: string,
     detail: ExtractionDetail,
+    scope: ExtractionScope,
+    slotKey: string,
+    target: ExtractionSlot | undefined,
     ctx: CommandCtx<TState>,
     provided: Promise<ExtractionResult<TPayload> | undefined>
   ): Promise<TPayload | undefined> => {
-    const run = startRun(ctx, id, detail);
-    const extraction = extractComponent(id, detail, ctx, run.isLatest, provided).finally(
-      async () => {
-        if (running.get(id)?.extraction === extraction) {
-          running.delete(id);
-        }
-        await run.settle();
+    const run = startRun(ctx, slotKey, detail);
+    const extraction = extractComponent(
+      id,
+      detail,
+      scope,
+      slotKey,
+      target,
+      ctx,
+      run.isLatest,
+      provided
+    ).finally(async () => {
+      if (running.get(slotKey)?.extraction === extraction) {
+        running.delete(slotKey);
       }
-    );
-    running.set(id, { state: ctx.self.state, extraction, detail });
+      await run.settle();
+    });
+    running.set(slotKey, { state: ctx.self.state, extraction, detail });
     return extraction;
   };
 
   // The extraction of each of `ids`: the one it joins, or a new one. The new ones start now, before
   // the index is read, and share one call of the provider.
-  const extractMany = (
+  const extractMany = async (
     ids: readonly string[],
     detail: ExtractionDetail,
+    scope: ExtractionScope,
     ctx: CommandCtx<TState>
   ) => {
+    const inputs = hasSplit ? await resolveInputs().catch(() => undefined) : undefined;
     const provided = Promise.withResolvers<ReadonlyMap<string, ExtractionResult<TPayload>>>();
     const started: string[] = [];
     const extractions = Array.from(new Set(ids), (id) => {
-      const joined = joinable(id, detail, ctx);
+      const input = inputs?.get(id);
+      const target = input ? resolveSlot(input, scope) : undefined;
+      const slotKey = slotKeyOf(
+        id,
+        target?.slot ?? (hasSplit && scope === 'all' ? 'nonManifestComponents' : 'components')
+      );
+      const joined = joinable(slotKey, detail, ctx);
       if (joined) {
         return joined;
       }
@@ -537,51 +738,71 @@ export function registerExtractionService<
       return startExtraction(
         id,
         detail,
+        scope,
+        slotKey,
+        target,
         ctx,
         provided.promise.then((results) => results.get(id))
       );
     });
-    provided.resolve(provide(started, detail));
+    provided.resolve(provide(started, detail, scope));
     return extractions;
   };
 
   // Every component is resolved first and the state written once: one sync entry for the whole
   // extraction instead of one per component.
   const extractAllComponents = async (
-    inputs: ReadonlyMap<string, ExtractionInput>,
+    items: ReadonlyArray<{ id: string; slotKey: string; input: ExtractionInput; target: ExtractionSlot }>,
     detail: ExtractionDetail,
+    scope: ExtractionScope,
     ctx: CommandCtx<TState>,
-    isLatestRun: (id: string) => boolean
+    isLatestRun: (slotKey: string) => boolean
   ) => {
     const provided = await settleList(
-      Array.from(inputs.values(), (input) => ({ ...input, detail })),
+      items.map(({ input, target }) => ({ ...input, entry: target.entry, detail })),
       provider
     );
     // A provider is not required to be total, so one component's failure must not discard every
     // other component's payload.
-    const results = Array.from(inputs, ([id, input], index) => {
+    const results = items.map(({ id, slotKey, target }, index) => {
       const result = provided[index];
-      return [
+      return {
         id,
-        result.status === 'fulfilled'
-          ? result.value
-          : buildErrorPayload({ id, entry: input.entry, error: toExtractionError(result.reason) }),
-      ] as const;
+        slotKey,
+        target,
+        payload:
+          result.status === 'fulfilled'
+            ? result.value
+            : buildErrorPayload({ id, entry: target.entry, error: toExtractionError(result.reason) }),
+      };
     });
     // A component that left the index while the providers ran does not get its payload back.
-    const current = await resolveInputs().catch(() => inputs);
-    const latestResults = results.filter(([id]) => isLatestRun(id));
-    for (const [id] of latestResults) {
-      if (current.has(id)) {
-        idsToExtractAgain.delete(id);
+    const current = await resolveInputs().catch(
+      () => new Map(items.map(({ id, input }) => [id, input] as const))
+    );
+    const latestResults = results.filter(({ slotKey }) => isLatestRun(slotKey));
+    for (const { id, slotKey } of latestResults) {
+      const latestInput = current.get(id);
+      if (latestInput && resolveSlot(latestInput, scope)) {
+        idsToExtractAgain.delete(slotKey);
       } else {
-        idsToExtractAgain.set(id, detail);
+        idsToExtractAgain.set(slotKey, detail);
       }
     }
     ctx.self.setState((state) => {
-      for (const [id, payload] of latestResults) {
+      for (const { id, payload, target } of latestResults) {
         const input = current.get(id);
-        writePayload(state, id, payload && input && { payload, input: { ...input, detail } });
+        const latestTarget = input ? resolveSlot(input, scope) : undefined;
+        writePayload(
+          state,
+          id,
+          payload && input && latestTarget
+            ? { payload, input: { ...input, entry: latestTarget.entry, detail } }
+            : undefined,
+          latestTarget
+            ? { slot: latestTarget.slot, split: latestTarget.split }
+            : { slot: target.slot, split: target.split }
+        );
       }
     });
   };
@@ -591,21 +812,46 @@ export function registerExtractionService<
   // one provider call for every eligible component and subsequent static-build calls in the wave
   // await the same promise, so the provider runs once per static build while each snapshot still
   // flows through `load`, command output validation, and `writeComponent`.
-  type StaticPrefetch = { input: ExtractionInput; result: ExtractionResult<TPayload> };
+  type StaticPrefetch = {
+    input: ExtractionInput;
+    result: ExtractionResult<TPayload>;
+    target: ExtractionSlot;
+  };
   let staticBuildBatch: Promise<ReadonlyMap<string, StaticPrefetch>> | undefined;
   let staticBuildUsers = 0;
 
   const prefetchStaticBuild = async (): Promise<ReadonlyMap<string, StaticPrefetch>> => {
-    const inputs = Array.from(await resolveInputs(), ([id, input]) => ({
-      id,
-      input: { ...input, detail: 'full' as const },
-    }));
+    const entries: Array<{ slotKey: string; input: ExtractionInput; target: ExtractionSlot }> = [];
+    for (const [id, input] of await resolveInputs()) {
+      const split = hasSplit ? hasSplit(input) : false;
+      if (split && input.manifestEntry) {
+        entries.push({
+          slotKey: slotKeyOf(id, 'components'),
+          input: { ...input, entry: input.manifestEntry, detail: 'full' as const },
+          target: { slot: 'components', entry: input.manifestEntry, split: true },
+        });
+        entries.push({
+          slotKey: slotKeyOf(id, 'nonManifestComponents'),
+          input: { ...input, entry: input.entry, detail: 'full' as const },
+          target: { slot: 'nonManifestComponents', entry: input.entry, split: true },
+        });
+      } else {
+        entries.push({
+          slotKey: slotKeyOf(id, 'components'),
+          input: { ...input, detail: 'full' as const },
+          target: { slot: 'components', entry: input.entry, split: false },
+        });
+      }
+    }
     const results = await settleList(
-      inputs.map(({ input }) => input),
+      entries.map(({ input }) => input),
       provider
     );
     return new Map(
-      inputs.map(({ id, input }, index) => [id, { input, result: results[index] }] as const)
+      entries.map(({ slotKey, input, target }, index) => [
+        slotKey,
+        { input, result: results[index], target },
+      ] as const)
     );
   };
 
@@ -619,23 +865,45 @@ export function registerExtractionService<
       ...options.commands,
       [extractCommand]: {
         handler: async (
-          { id, detail = 'full' }: { id: string; detail?: ExtractionDetail },
+          {
+            id,
+            detail = 'full',
+            scope = 'all',
+          }: { id: string; detail?: ExtractionDetail; scope?: ExtractionScope },
           ctx: CommandCtx<TState>
         ) => {
           if (detail === 'full' && ctx.isStaticBuild) {
             staticBuildUsers += 1;
             const batch = (staticBuildBatch ??= prefetchStaticBuild());
             try {
-              const prefetched = (await batch).get(id);
-              if (prefetched) {
-                if (prefetched.result.status === 'rejected') {
-                  throw prefetched.result.reason;
-                }
-                const payload = prefetched.result.value;
-                ctx.self.setState((state) =>
-                  writePayload(state, id, payload && { payload, input: prefetched.input })
+              const allPrefetched = await batch;
+              const manifestPrefetched = allPrefetched.get(slotKeyOf(id, 'components'));
+              const nonManifestPrefetched = allPrefetched.get(
+                slotKeyOf(id, 'nonManifestComponents')
+              );
+              const requested =
+                scope === 'all' && nonManifestPrefetched
+                  ? nonManifestPrefetched
+                  : manifestPrefetched;
+              if (requested) {
+                const slotsToWrite = [manifestPrefetched, nonManifestPrefetched].filter(
+                  (item): item is StaticPrefetch => item !== undefined && item.result.status === 'fulfilled'
                 );
-                return payload;
+                if (slotsToWrite.length > 0) {
+                  ctx.self.setState((state) => {
+                    for (const item of slotsToWrite) {
+                      const value = item.result.status === 'fulfilled' ? item.result.value : undefined;
+                      writePayload(state, id, value && { payload: value, input: item.input }, {
+                        slot: item.target.slot,
+                        split: item.target.split,
+                      });
+                    }
+                  });
+                }
+                if (requested.result.status === 'rejected') {
+                  throw requested.result.reason;
+                }
+                return requested.result.value;
               }
             } finally {
               staticBuildUsers -= 1;
@@ -644,15 +912,20 @@ export function registerExtractionService<
               }
             }
           }
-          return extractMany([id], detail, ctx)[0];
+          const extractions = await extractMany([id], detail, scope, ctx);
+          return extractions[0];
         },
       },
       [extractManyCommand]: {
         handler: async (
-          { ids, detail = 'full' }: { ids: string[]; detail?: ExtractionDetail },
+          {
+            ids,
+            detail = 'full',
+            scope = 'all',
+          }: { ids: string[]; detail?: ExtractionDetail; scope?: ExtractionScope },
           ctx: CommandCtx<TState>
         ) => {
-          const extractions = await Promise.allSettled(extractMany(ids, detail, ctx));
+          const extractions = await Promise.allSettled(await extractMany(ids, detail, scope, ctx));
           // The payloads there are. A component that failed, as one that has none, is left out.
           return extractions.flatMap((extraction) =>
             extraction.status === 'fulfilled' && extraction.value ? [extraction.value] : []
@@ -661,32 +934,51 @@ export function registerExtractionService<
       },
       [extractAllCommand]: {
         handler: async (
-          input: { detail?: ExtractionDetail } | undefined,
+          input: { detail?: ExtractionDetail; scope?: ExtractionScope } | undefined,
           ctx: CommandCtx<TState>
         ) => {
           const detail = input?.detail ?? 'full';
+          const scope = input?.scope ?? 'all';
           const allInputs = await resolveInputs();
-          const reusedIds = new Set(
-            Array.from(allInputs.keys()).filter((id) => {
-              const stored = ctx.self.state.components[toComponentStateKey(id)];
-              return (
-                stored !== undefined &&
-                !idsToExtractAgain.has(id) &&
-                reuseStored(stored as TState['components'][string], detail)
-              );
-            })
+          const candidates = Array.from(allInputs).flatMap(([id, extractionInput]) => {
+            const target = resolveSlot(extractionInput, scope);
+            if (!target) {
+              return [];
+            }
+            const slotKey = slotKeyOf(id, target.slot);
+            return [{ id, slotKey, input: extractionInput, target }];
+          });
+          const reusedSlotKeys = new Set(
+            candidates
+              .filter(({ id, slotKey, target }) => {
+                const stored = readSlot(ctx.self.state, toComponentStateKey(id), target.slot);
+                return (
+                  stored !== undefined &&
+                  !idsToExtractAgain.has(slotKey) &&
+                  reuseStored(stored as TState['components'][string], detail)
+                );
+              })
+              .map(({ slotKey }) => slotKey)
           );
-          const inputs = new Map(Array.from(allInputs).filter(([id]) => !reusedIds.has(id)));
+          const toExtract = candidates.filter(({ slotKey }) => !reusedSlotKeys.has(slotKey));
           // The runs that a reused payload still waits for: a refresh writes before the caller reads.
           const latestRuns = latestRunsByState.get(ctx.self.state);
-          const refreshes = Array.from(reusedIds).flatMap((id) => {
-            const latest = latestRuns?.get(id);
+          const refreshes = Array.from(reusedSlotKeys).flatMap((slotKey) => {
+            const latest = latestRuns?.get(slotKey);
             return [latest?.any.settled, latest?.full?.settled];
           });
-          const runs = new Map(Array.from(inputs.keys(), (id) => [id, startRun(ctx, id, detail)]));
+          const runs = new Map(
+            toExtract.map(({ slotKey }) => [slotKey, startRun(ctx, slotKey, detail)])
+          );
           try {
             await Promise.all([
-              extractAllComponents(inputs, detail, ctx, (id) => runs.get(id)?.isLatest() === true),
+              extractAllComponents(
+                toExtract,
+                detail,
+                scope,
+                ctx,
+                (slotKey) => runs.get(slotKey)?.isLatest() === true
+              ),
               ...refreshes,
             ]);
           } finally {
@@ -703,8 +995,9 @@ export function registerExtractionService<
       running,
       storySignature,
       detailOf: detailOf as (payload: unknown) => ExtractionDetail,
-      unsettledDetail: (id) => {
-        const details = Array.from(unsettledRuns.get(id) ?? [], (run) => run.detail);
+      hasSplit,
+      unsettledDetail: (slotKey) => {
+        const details = Array.from(unsettledRuns.get(slotKey) ?? [], (run) => run.detail);
         return details.includes('full') ? 'full' : details[0];
       },
     });

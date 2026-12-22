@@ -91,7 +91,10 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
   ): Promise<Record<string, ComponentManifestV1>> {
     // Every component must be listed even without a prior extraction, so load rather than read.
     // A listing shows no props, so it asks for the detail that needs no type checker.
-    const allDocgen = await getDocgen().queries.docgenForAllComponents.loaded({ detail: 'basic' });
+    const allDocgen = await getDocgen().queries.docgenForAllComponents.loaded({
+      detail: 'basic',
+      scope: 'manifest',
+    });
 
     const components: Record<string, ComponentManifestV1> = {};
     for (const { id, storyBased, stories } of entries) {
@@ -136,7 +139,7 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
   }: ManifestIndex['components'][number]): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
     const [docgenPayload, storyDocsPayload] = await Promise.all([
-      loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id })),
+      loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id, scope: 'manifest' })),
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       ),

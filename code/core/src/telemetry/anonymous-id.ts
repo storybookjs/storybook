@@ -1,10 +1,12 @@
-import { relative } from 'node:path';
+import { realpathSync } from 'node:fs';
 
 import { executeCommandSync, getProjectRoot } from 'storybook/internal/common';
 
+import { relative, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
+import { readOriginUrlFromGitConfig } from './git-origin-url.ts';
 import { oneWayHash } from './one-way-hash.ts';
 
 export function normalizeGitUrl(rawUrl: string) {
@@ -41,11 +43,13 @@ export const getAnonymousProjectId = () => {
   try {
     const projectRootPath = relative(getProjectRoot(), process.cwd());
 
-    const result = executeCommandSync({
-      command: 'git',
-      args: ['config', '--get', 'remote.origin.url'],
-      timeout: 1000,
-    });
+    const result =
+      readOriginUrlFromGitConfig(process.cwd()) ??
+      executeCommandSync({
+        command: 'git',
+        args: ['config', '--get', 'remote.origin.url'],
+        timeout: 1000,
+      });
 
     anonymousProjectId = oneWayHash(unhashedProjectId(result, projectRootPath));
   } catch (_) {
@@ -53,4 +57,38 @@ export const getAnonymousProjectId = () => {
   }
 
   return anonymousProjectId;
+};
+
+const configIds = new Map<string, string | undefined>();
+
+// Like the anonymous project id, but for one config dir: two Storybooks that run from the same
+// working directory get two ids. Undefined without an `origin` remote.
+export const getConfigId = (configDir: string): string | undefined => {
+  const key = resolve(configDir);
+  if (configIds.has(key)) {
+    return configIds.get(key);
+  }
+
+  let configId: string | undefined;
+  try {
+    const remoteUrl =
+      readOriginUrlFromGitConfig(process.cwd()) ??
+      executeCommandSync({
+        command: 'git',
+        args: ['config', '--get', 'remote.origin.url'],
+        timeout: 1000,
+      });
+    // The native realpath returns the case on disk. The JS one keeps the case that was typed, so on
+    // Windows `-c .Storybook` and `-c .storybook` would give two ids.
+    const relativeConfigDir = relative(
+      realpathSync.native(getProjectRoot()),
+      realpathSync.native(configDir)
+    );
+    configId = oneWayHash(unhashedProjectId(remoteUrl, relativeConfigDir));
+  } catch (_) {
+    //
+  }
+
+  configIds.set(key, configId);
+  return configId;
 };

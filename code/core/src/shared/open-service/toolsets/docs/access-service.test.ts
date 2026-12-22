@@ -8,8 +8,9 @@ import {
 } from '../../../../server-errors.ts';
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
-import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
-import { registerStoryDocsService } from '../../services/story-docs/server.ts';
+import { registerDocgenServiceForEachInput as registerDocgenService } from '../../services/docgen/docgen.test-helpers.ts';
+import { toManifestIndex } from '../../services/docgen/server.ts';
+import { registerStoryDocsServiceForEachInput as registerStoryDocsService } from '../../services/story-docs/story-docs.test-helpers.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';
@@ -377,6 +378,47 @@ describe('createServiceDocsAccess resolve', () => {
     mdxAvailable = false;
 
     await expect(createAccess().resolve('guide--docs')).resolves.toBeUndefined();
+  });
+});
+
+describe('showStory over createServiceDocsAccess', () => {
+  it('returns the asked story alone, read from story docs without docgen or MDX', async () => {
+    const toolset = createDocsToolset({ docsAccess: createAccess() });
+
+    const outcome = await toolset.methods.showStory.handler(
+      { storyId: 'alpha--primary' },
+      { transport: 'mcp', getService: () => ({}) as never }
+    );
+
+    expect(outcome.markdown).toBe(
+      "# Alpha - Primary\n\n```\nimport { Alpha } from './alpha'\n\n<Alpha />\n```"
+    );
+    expect(outcome.data.entry).toEqual({
+      kind: 'component',
+      component: {
+        id: 'alpha',
+        name: 'Alpha',
+        import: "import { Alpha } from './alpha'",
+        stories: [{ id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' }],
+      },
+    });
+    expect(docgen).not.toHaveBeenCalled();
+    expect(mdxForComponent).not.toHaveBeenCalled();
+  });
+
+  it('returns the story without a snippet, and still without docgen, when it has no story docs', async () => {
+    storyDocs.mockResolvedValue(undefined);
+    const toolset = createDocsToolset({ docsAccess: createAccess() });
+
+    const outcome = await toolset.methods.showStory.handler(
+      { storyId: 'alpha--primary' },
+      { transport: 'mcp', getService: () => ({}) as never }
+    );
+
+    expect(outcome.markdown).toBe(
+      '# alpha - Primary\n\nStory ID: alpha--primary\n\nNo code snippet was extracted for this story.'
+    );
+    expect(docgen).not.toHaveBeenCalled();
   });
 });
 

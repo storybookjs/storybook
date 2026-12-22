@@ -1,6 +1,6 @@
 {
   "name": "@storybook/addon-mcp",
-  "version": "11.1.0-alpha.0",
+  "version": "11.1.0-alpha.5",
   "description": "Help agents automatically write and test stories for your UI components",
   "keywords": [
     "ai",
@@ -24,13 +24,13 @@
   "author": "Storybook Core Team",
   "type": "module",
   "exports": {
-    "./internal/preview-stories-app-script": "./dist/tools/preview-stories/preview-stories-app-script.js",
     "./package.json": "./package.json",
     "./preset": "./dist/preset.js"
   },
   "files": [
     "dist/**/*",
     "README.md",
+    "CHANGELOG.md",
     "*.js",
     "*.d.ts",
     "!src/**/*"
@@ -42,6 +42,7 @@
     "valibot": "^1.4.0"
   },
   "devDependencies": {
+    "@standard-schema/spec": "^1.1.0",
     "@storybook/addon-a11y": "workspace:*",
     "@storybook/addon-vitest": "workspace:*",
     "storybook": "workspace:*",

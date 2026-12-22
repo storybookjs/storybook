@@ -182,7 +182,10 @@ const addonsShortcuts: API_AddonShortcuts = {};
 
 function shouldSkipShortcut(event: KeyboardEvent) {
   const target = event.target as Element;
-  if (/input|textarea/i.test(target.tagName) || target.getAttribute('contenteditable') !== null) {
+  if (
+    /input|textarea|select/i.test(target.tagName) ||
+    target.getAttribute('contenteditable') !== null
+  ) {
     return true;
   }
   const dialogElement = target.closest('dialog[open]');

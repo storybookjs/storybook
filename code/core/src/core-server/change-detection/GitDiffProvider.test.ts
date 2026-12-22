@@ -137,10 +137,10 @@ describe('GitDiffProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     repoRootResult = resolved('/repo');
-    stagedResult = resolved('src/Button.tsx\n');
-    unstagedResult = resolved('src/Button.tsx\n');
-    untrackedResult = resolved('src/Button.css\n');
-    stagedAddedResult = resolved('src/NewButton.stories.tsx\n');
+    stagedResult = resolved('src/Button.tsx\0');
+    unstagedResult = resolved('src/Button.tsx\0');
+    untrackedResult = resolved('src/Button.css\0');
+    stagedAddedResult = resolved('src/NewButton.stories.tsx\0');
     intentToAddResult = resolved('');
     headCommitResult = resolved('abc123\n');
     statusPorcelainResult = resolved('');
@@ -151,15 +151,15 @@ describe('GitDiffProvider', () => {
       const result =
         gitArgs === 'rev-parse --show-toplevel'
           ? repoRootResult
-          : gitArgs === 'diff --name-only --diff-filter=ad --cached'
+          : gitArgs === 'diff --name-only -z --diff-filter=ad --cached'
             ? stagedResult
-            : gitArgs === 'diff --name-only --diff-filter=ad'
+            : gitArgs === 'diff --name-only -z --diff-filter=ad'
               ? unstagedResult
-              : gitArgs === 'ls-files --others --exclude-standard'
+              : gitArgs === 'ls-files --others --exclude-standard -z'
                 ? untrackedResult
-                : gitArgs === 'diff --name-only --diff-filter=A --cached'
+                : gitArgs === 'diff --name-only -z --diff-filter=A --cached'
                   ? stagedAddedResult
-                  : gitArgs === 'diff --name-only --diff-filter=A'
+                  : gitArgs === 'diff --name-only -z --diff-filter=A'
                     ? intentToAddResult
                     : gitArgs === 'rev-parse HEAD'
                       ? headCommitResult
@@ -193,7 +193,7 @@ describe('GitDiffProvider', () => {
   });
 
   it('includes intent-to-add files in new', async () => {
-    intentToAddResult = resolved('src/IntentToAdd.ts\n');
+    intentToAddResult = resolved('src/IntentToAdd.ts\0');
     const provider = new GitDiffProvider('/repo');
 
     await expect(provider.getChangedFiles()).resolves.toEqual({
@@ -241,7 +241,9 @@ describe('GitDiffProvider', () => {
     await expect(provider.getChangedFiles()).rejects.toEqual(
       expect.objectContaining({
         name: 'ChangeDetectionFailureError',
-        message: expect.stringContaining('git diff --name-only --diff-filter=ad --cached failed'),
+        message: expect.stringContaining(
+          'git diff --name-only -z --diff-filter=ad --cached failed'
+        ),
       })
     );
     await expect(provider.getChangedFiles()).rejects.toBeInstanceOf(ChangeDetectionFailureError);

@@ -19,8 +19,14 @@ import {
 
 import { getStorybookData as sourceGetStorybookData } from '../../../core/src/cli/getStorybookData.ts';
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
+import { type Fix, FixStatus } from './automigrate/types.ts';
 import type { UpgradeOptions } from './upgrade.ts';
-import { checkVersionConsistency, getStorybookVersion, withNpmForceFallback } from './upgrade.ts';
+import {
+  checkVersionConsistency,
+  getStorybookVersion,
+  logUpgradeResults,
+  withNpmForceFallback,
+} from './upgrade.ts';
 import {
   type CollectProjectsErrorResult,
   collectProjects,
@@ -119,6 +125,40 @@ describe('checkVersionConsistency', () => {
     // must not repeat them.
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('deprecated'));
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('MIGRATION.md'));
+  });
+});
+
+describe('logUpgradeResults', () => {
+  it('links only the executed automigrations that have a link', () => {
+    const log = vi.spyOn(logger, 'log').mockImplementation(() => {});
+    const step = vi.spyOn(logger, 'step').mockImplementation(() => {});
+    onTestFinished(() => {
+      log.mockRestore();
+      step.mockRestore();
+    });
+    const fixes = [
+      { id: 'without-link' },
+      { id: 'with-link', link: 'https://storybook.js.org/docs/with-link' },
+    ] as Fix[];
+
+    logUpgradeResults(
+      {
+        '.storybook': {
+          automigrationStatuses: Object.fromEntries(
+            fixes.map((fix) => [fix.id, FixStatus.SUCCEEDED])
+          ),
+          automigrationErrors: {},
+          fileFailures: [],
+        },
+      },
+      fixes.map((fix) => ({ fix, reports: [] })),
+      {}
+    );
+
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).toContain('with-link: https://storybook.js.org/docs/with-link');
+    expect(output).not.toContain('without-link');
+    expect(output).not.toContain('undefined');
   });
 });
 

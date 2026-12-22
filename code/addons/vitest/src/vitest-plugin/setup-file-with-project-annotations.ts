@@ -14,7 +14,9 @@ if (
 
 globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = false;
 
-setProjectAnnotations(getProjectAnnotations());
+// With `internal_moduleImporter`, getProjectAnnotations returns a promise: the preview file
+// is imported through the importer first. Without it, it returns the annotations directly.
+setProjectAnnotations(await getProjectAnnotations());
 
 // Later user calls would replace these annotations, so `setProjectAnnotations` refuses them from now on.
 globalThis.__STORYBOOK_ADDON_VITEST_PROJECT_ANNOTATIONS_APPLIED__ = true;

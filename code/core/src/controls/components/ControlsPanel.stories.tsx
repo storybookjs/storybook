@@ -188,6 +188,263 @@ export const RefStoryControlsLoad: Story = {
   },
 };
 
+const button = { background: '#334455', disabled: false, id: 'submit' };
+const assets = { images: [] };
+const nestedStory = {
+  ...storyData,
+  args: { button, assets },
+  initialArgs: { button, assets },
+  argTypes: {
+    assets: {
+      name: 'assets',
+      table: { readonly: true },
+      control: { type: 'object', fields: { images: { control: 'file' } } },
+    },
+    button: {
+      name: 'button',
+      control: {
+        type: 'object',
+        fields: { background: { control: 'color' }, disabled: {} },
+      },
+    },
+  },
+};
+const updateNestedArgs = fn();
+
+export const NestedFieldEdits: Story = {
+  decorators: [
+    (Story) => (
+      <ManagerContext.Provider
+        value={{
+          ...managerContext,
+          api: {
+            ...managerContext.api,
+            getCurrentStoryData: () => nestedStory,
+            updateStoryArgs: updateNestedArgs,
+          },
+        }}
+      >
+        <Story />
+      </ManagerContext.Provider>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const color = await canvas.findByRole('textbox', { name: 'button.background' });
+    await expect(canvas.getByLabelText('assets.images')).toBeDisabled();
+    const toggle = canvas.getByRole('switch', { name: 'button.disabled' });
+    await userEvent.click(color);
+    await userEvent.paste('#ff0000');
+    await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(updateNestedArgs).toHaveBeenLastCalledWith(nestedStory, {
+        button: { background: '#ff0000', disabled: true, id: 'submit' },
+      })
+    );
+    await expect(toggle).toBeChecked();
+  },
+};
+
+interface ArgsStoryData {
+  args: Record<string, unknown>;
+  initialArgs: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+// Keeps the story's args in state, as the manager does, so edits and resets reach the panel.
+function StatefulArgs({
+  story,
+  onUpdate,
+  children,
+}: {
+  story: ArgsStoryData;
+  onUpdate: (update: Record<string, unknown>) => void;
+  children: React.ReactNode;
+}) {
+  const [current, setCurrent] = React.useState(story);
+  return (
+    <ManagerContext.Provider
+      value={{
+        ...managerContext,
+        api: {
+          ...managerContext.api,
+          getCurrentStoryData: () => current,
+          updateStoryArgs: (_story: unknown, update: Record<string, unknown>) => {
+            onUpdate(update);
+            setCurrent((data) => ({ ...data, args: { ...data.args, ...update } }));
+          },
+          resetStoryArgs: () => setCurrent((data) => ({ ...data, args: data.initialArgs })),
+        },
+      }}
+    >
+      {children}
+    </ManagerContext.Provider>
+  );
+}
+
+const nullFieldsStory = {
+  ...storyData,
+  args: { card: { background: null, tags: null, size: null, id: 'card' } },
+  initialArgs: { card: { background: null, tags: null, size: null, id: 'card' } },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          background: { control: 'color' },
+          tags: { control: 'check', options: ['news', 'sale'] },
+          size: { control: { type: 'range', min: 8, max: 32 } },
+        },
+      },
+    },
+  },
+};
+const updateNullFields = fn();
+
+export const NestedFieldsWithNull: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={nullFieldsStory} onUpdate={updateNullFields}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    // Each field keeps its configured control while its value is empty.
+    await expect(await canvas.findByRole('textbox', { name: 'card.background' })).toBeVisible();
+    await expect(canvas.getByRole('slider', { name: 'card.size' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Set object' })).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'sale' }));
+    await expect(updateNullFields).toHaveBeenLastCalledWith({
+      card: { background: null, tags: ['sale'], size: null, id: 'card' },
+    });
+  },
+};
+
+const partialControls = { count: 4, variant: 'sm', style: { radius: 2, id: 'card-style' } };
+const partialControlsStory = {
+  ...storyData,
+  args: { card: partialControls },
+  initialArgs: { card: partialControls },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          count: { control: { min: 0, max: 10 } },
+          variant: { options: ['sm', 'lg'], control: { labels: { sm: 'Small', lg: 'Large' } } },
+          style: { control: { fields: { radius: { name: 'Corner radius' } } } },
+        },
+      },
+    },
+  },
+};
+const updatePartialControls = fn();
+
+export const NestedFieldsWithoutControlType: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={partialControlsStory} onUpdate={updatePartialControls}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const count = await canvas.findByRole('spinbutton', { name: 'count' });
+    await expect(count).toHaveAttribute('min', '0');
+    await expect(count).toHaveAttribute('max', '10');
+    await expect(canvas.getByRole('spinbutton', { name: 'Corner radius' })).toHaveValue(2);
+    await expect(canvas.queryByRole('textbox', { name: 'id' })).not.toBeInTheDocument();
+
+    const variant = canvas.getByRole('combobox', { name: 'card.variant' });
+    await expect(variant).toHaveDisplayValue('Small');
+    await userEvent.selectOptions(variant, 'Large');
+    await expect(updatePartialControls).toHaveBeenLastCalledWith({
+      card: { ...partialControls, variant: 'lg' },
+    });
+  },
+};
+
+const missingValuesStory = {
+  ...storyData,
+  args: { card: { label: 'Save', size: null } },
+  initialArgs: { card: { label: 'Save', size: null } },
+  argTypes: {
+    card: {
+      name: 'card',
+      control: {
+        type: 'object',
+        fields: {
+          label: {},
+          disabled: {},
+          size: {},
+          count: { control: 'number' },
+          variant: { options: ['sm', 'lg'] },
+          style: { control: { fields: { radius: {} } } },
+        },
+      },
+    },
+  },
+};
+const updateMissingValues = fn();
+
+export const NestedFieldsWithoutValue: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={missingValuesStory} onUpdate={updateMissingValues}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('textbox', { name: 'label' })).toHaveValue('Save');
+    await expect(canvas.getByText('disabled').nextElementSibling).toHaveTextContent(/^-$/);
+    await expect(canvas.getByText('size').nextElementSibling).toHaveTextContent(/^-$/);
+    await expect(canvas.getByRole('button', { name: 'Set number' })).toBeVisible();
+    await expect(canvas.getByRole('combobox', { name: 'card.variant' })).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Set object' }));
+    await expect(updateMissingValues).toHaveBeenLastCalledWith({
+      card: { label: 'Save', size: null, style: {} },
+    });
+  },
+};
+
+const resetStory = {
+  ...storyData,
+  args: { button: { background: '#334455', label: 'Save' } },
+  initialArgs: { button: null },
+  argTypes: {
+    button: {
+      name: 'button',
+      control: { type: 'object', fields: { background: { control: 'color' }, label: {} } },
+    },
+  },
+};
+const updateAfterReset = fn();
+
+export const NestedFieldEditAfterReset: Story = {
+  decorators: [
+    (Story) => (
+      <StatefulArgs story={resetStory} onUpdate={updateAfterReset}>
+        <Story />
+      </StatefulArgs>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('textbox', { name: 'button.background' }));
+    await userEvent.paste('#ff0000');
+    // The color control reports its change 200ms later, after the reset removed the fields.
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset controls' }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    await expect(updateAfterReset).not.toHaveBeenCalled();
+    await expect(canvas.getByRole('button', { name: 'Set object' })).toBeVisible();
+  },
+};
+
 export const ServiceDocgenControlsLoad: Story = {
   args: { docgenService },
   // Build mode (no dev render gate), so docgen loads and merges into the table immediately.

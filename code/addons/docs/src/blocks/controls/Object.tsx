@@ -312,10 +312,14 @@ const RawJsonEditor: FC<RawJsonEditorProps> = ({
   );
 };
 
-export type ObjectProps = ControlProps<ObjectValue> & ObjectConfig;
+export type ObjectProps = ControlProps<ObjectValue> &
+  ObjectConfig & {
+    fieldEditor?: React.ReactNode;
+  };
 
 export const ObjectControl: FC<ObjectProps> = ({
   name,
+  fieldEditor,
   storyId,
   controlsId,
   value,
@@ -414,7 +418,7 @@ export const ObjectControl: FC<ObjectProps> = ({
           <EditIcon />
         </EditorSwitchButton>
       )}
-      {!showRaw ? (
+      {(showRaw ? rawJSONForm : fieldEditor) ?? (
         <JsonTree
           readOnly={readonly || !isObjectOrArray}
           isCollapsed={isObjectOrArray ? /* default value */ undefined : () => true}
@@ -442,8 +446,6 @@ export const ObjectControl: FC<ObjectProps> = ({
           }
           fallback={rawJSONForm}
         />
-      ) : (
-        rawJSONForm
       )}
     </Wrapper>
   );

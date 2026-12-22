@@ -1,0 +1,370 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+➤ YN0000: · Yarn 4.18.0
+➤ YN0000: ┌ Resolution step
+➤ YN0085: │ + @storybook/cli@https://pkg.pr.new/@storybook/cli@f9e865bbbaeadec2b9424fd816043e2c9bda7de6, @emnapi/core@npm:1.11.0, @emnapi/runtime@npm:1.11.0, and 76 more.
+➤ YN0000: └ Completed in 1s 758ms
+➤ YN0000: ┌ Post-resolution validation
+➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Fetch step
+➤ YN0013: │ 10 packages were added to the project (+ 7.01 MiB).
+➤ YN0000: └ Completed in 0s 280ms
+➤ YN0000: ┌ Link step
+➤ YN0004: │ esbuild@npm:0.28.2 lists build scripts, but all build scripts have been disabled.
+➤ YN0000: └ Completed in 0s 270ms
+➤ YN0000: · Done with warnings in 2s 323ms
+
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  Detecting projects: 2 projects
+│
+│  2 projects detected
+│
+│  Multiple Storybook projects found. Storybook can only upgrade all
+│  projects at once:
+│  ✔ suite-native-app/storybook/.rnstorybook
+│  ✔ suite-native-app/storybook/.storybook
+│
+●  Upgrading the following projects:
+│  suite-native-app/storybook/.rnstorybook: 10.6.2 -> 11.1.0-alpha.2
+│  suite-native-app/storybook/.storybook: 10.6.2 -> 11.1.0-alpha.2
+│
+│  suite-native-app/storybook/package.json
+│  package.json
+│  suite-native/toasts/package.json
+│  suite-native/navigation/package.json
+│  suite-native/link/package.json
+│  suite-native/atoms/package.json
+│  suite-native/alerts/package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for suite-native-app/storybook/.rnstorybook...
+│
+│  Checking automigrations for suite-native-app/storybook/.storybook...
+│
+│
+│  Automigrations detected:
+│
+│  ✔ eslintPlugin
+│
+│  ✔ upgrade-storybook-related-dependencies
+│
+│  ✔ globaltypes-default-value
+│
+│  ✔ wrap-getAbsolutePath
+│
+│  ✔ skills
+│
+│  5 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - eslintPlugin (suite-native-app/storybook/.rnstorybook and 1 more...)
+│
+│  - upgrade-storybook-related-dependencies
+│  (suite-native-app/storybook/.rnstorybook and 1 more...)
+│
+│  - globaltypes-default-value (suite-native-app/storybook/.storybook)
+│
+│  - wrap-getAbsolutePath (suite-native-app/storybook/.storybook)
+│
+│  - skills (suite-native-app/storybook/.storybook)
+│
+│  ✔ eslintPlugin
+│
+│  ✔ upgrade-storybook-related-dependencies
+│
+│  (1/2) Completed automigrations for
+│  suite-native-app/storybook/.rnstorybook
+│
+│  yarn dlx skills@latest add storybookjs/skills#v11.1.0-alpha.2 --yes
+│  --agent claude-code universal --copy
+│
+│  Added a Storybook section to AGENTS.md and CLAUDE.md that tells agents
+│  when to use the skills. Storybook keeps it current on upgrade: remove
+│  its markers to keep your own edits, or remove the section to opt out
+│  of the workflow.
+│
+│  If you want to remove the Storybook skills, run "yarn dlx
+│  skills@latest remove"
+│
+│  ✔ eslintPlugin
+│
+│  ✔ upgrade-storybook-related-dependencies
+│
+│  ✔ globaltypes-default-value
+│
+│  ✔ wrap-getAbsolutePath
+│
+│  ✔ skills
+│
+│  (2/2) Completed automigrations for
+│  suite-native-app/storybook/.storybook
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: ➤ YN0000: · Yarn 4.18.0
+│
+│  Installing dependencies...: ➤ YN0000: ┌ Resolution st
+│
+│  Installing dependencies...: ➤ YN0085: │ + @storybook/
+│
+│  Installing dependencies...: ➤ YN0085: │ - @joshwoodin
+│
+│  Installing dependencies...: ➤ YN0000: └ Completed in
+│
+│  Installing dependencies...: ➤ YN0000: ┌ Post-resoluti
+│
+│  Installing dependencies...: ➤ YN0060: │ expo is liste
+│
+│  Installing dependencies...: ➤ YN0086: │ Some peer dep
+│
+│  Installing dependencies...: ➤ YN0086: │ Some peer dep
+│
+│  Installing dependencies...: ➤ YN0013: │ 43 packages w
+│
+│  Installing dependencies...: ➤ YN0000: ┌ Link step
+│
+│  Installing dependencies...: ➤ YN0000: └ Completed in
+│
+│  Installing dependencies...: ➤ YN0000: · Done with war
+│
+│  Dependencies installed
+│
+▲  Since you are in a monorepo, we advise you to deduplicate your
+│  dependencies. We can do this for you but it might take some time.
+│
+│  Deduplicating dependencies...
+│
+│  ➤ YN0000: ┌ Deduplication step
+│
+│  ➤ YN0000: │ @typescript-eslint/tsconfig-utils@npm:^8.71.0 can be
+│  deduped from @typescript-eslint/tsconfig-utils@npm:8.71.1 to
+│  @typescript-eslint/tsconfig-utils@npm:8.77.0
+│
+│  ➤ YN0000: │ @typescript-eslint/tsconfig-utils@npm:^8.71.1 can be
+│  deduped from @typescript-eslint/tsconfig-utils@npm:8.71.1 to
+│  @typescript-eslint/tsconfig-utils@npm:8.77.0
+│  ➤ YN0000: │ @typescript-eslint/types@npm:^8.71.0 can be deduped from
+│  @typescript-eslint/types@npm:8.71.1 to
+│  @typescript-eslint/types@npm:8.77.0
+│  ➤ YN0000: │ @typescript-eslint/types@npm:^8.71.1 can be deduped from
+│  @typescript-eslint/types@npm:8.71.1 to
+│  @typescript-eslint/types@npm:8.77.0
+│
+│  ➤ YN0000: │ es-toolkit@npm:^1.45.1 can be deduped from
+│  es-toolkit@npm:1.52.0 to es-toolkit@npm:1.54.0
+│  ➤ YN0000: │ es-toolkit@npm:^1.49.0 can be deduped from
+│  es-toolkit@npm:1.52.0 to es-toolkit@npm:1.54.0
+│
+│  ➤ YN0000: │ valibot@npm:^1.1.0 can be deduped from valibot@npm:1.5.0
+│  to valibot@npm:1.6.0
+│
+│  ➤ YN0000: │ valibot@npm:^1.4.0 can be deduped from valibot@npm:1.5.0
+│  to valibot@npm:1.6.0
+│  ➤ YN0000: │ valibot@npm:^1.4.2 can be deduped from valibot@npm:1.5.0
+│  to valibot@npm:1.6.0
+│
+│  ➤ YN0000: │ ws@npm:^8.11.0 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.12.1 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.18.0 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.18.3 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.19.0 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.20.0 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.21.1 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.21.3 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│  ➤ YN0000: │ ws@npm:^8.22.0 can be deduped from ws@npm:8.22.0 to
+│  ws@npm:8.23.4
+│
+│  ➤ YN0000: │ brace-expansion@npm:^5.0.2 can be deduped from
+│  brace-expansion@npm:5.0.12 to brace-expansion@npm:5.1.6
+│
+│  ➤ YN0000: │ brace-expansion@npm:^5.0.5 can be deduped from
+│  brace-expansion@npm:5.0.12 to brace-expansion@npm:5.1.6
+│  ➤ YN0000: │ brace-expansion@npm:^5.0.8 can be deduped from
+│  brace-expansion@npm:5.0.12 to brace-expansion@npm:5.1.6
+│
+│  ➤ YN0000: │ magic-string@npm:^1.1.0 can be deduped from
+│  magic-string@npm:1.4.3 to magic-string@npm:1.5.2
+│
+│  ➤ YN0000: │ @tmcp/adapter-valibot@npm:^0.1.5 can be deduped from
+│  @tmcp/adapter-valibot@npm:0.1.6 to @tmcp/adapter-valibot@npm:0.1.7
+│  ➤ YN0000: │ @tmcp/adapter-valibot@npm:^0.1.6 can be deduped from
+│  @tmcp/adapter-valibot@npm:0.1.6 to @tmcp/adapter-valibot@npm:0.1.7
+│
+│  ➤ YN0000: │ @typescript-eslint/utils@npm:^8.0.0 can be deduped from
+│  @typescript-eslint/utils@npm:8.71.1 to
+│  @typescript-eslint/utils@npm:8.77.0
+│  ➤ YN0000: │ @typescript-eslint/utils@npm:^8.71.0 can be deduped from
+│  @typescript-eslint/utils@npm:8.71.1 to
+│  @typescript-eslint/utils@npm:8.77.0
+│
+│  ➤ YN0000: │ tmcp@npm:^1.19.4 can be deduped from tmcp@npm:1.20.0 to
+│  tmcp@npm:1.20.1
+│
+│  ➤ YN0000: │ 27 packages can be deduped using the highest strategy
+│
+│  ➤ YN0000: └ Completed in 0s 266ms
+│
+│  ➤ YN0000: · Yarn 4.18.0
+│
+│  ➤ YN0000: ┌ Resolution step
+│
+│  ➤ YN0085: │ - @tmcp/adapter-valibot@npm:0.1.6,
+│  @typescript-eslint/project-service@npm:8.71.1,
+│  @typescript-eslint/scope-manager@npm:8.71.1, and 11 more.
+│
+│  ➤ YN0000: └ Completed in 0s 433ms
+│
+│  ➤ YN0000: ┌ Post-resolution validation
+│  ➤ YN0060: │ eslint is listed by your project with version 10.11.0
+│  (p839408), which doesn't satisfy what eslint-plugin-import and other
+│  dependencies request (but they have non-overlapping ranges!).
+│  ➤ YN0060: │ expo is listed by your project with version 58.0.21
+│  (pc3d84d), which doesn't satisfy what @config-plugins/detox and other
+│  dependencies request (but they have non-overlapping ranges!).
+│
+│  ➤ YN0060: │ jest is listed by your project with version 29.7.0
+│  (p045a51), which doesn't satisfy what jest-watch-typeahead (via
+│  jest-expo) and other dependencies request (^30.0.0).
+│  ➤ YN0060: │ react is listed by your project with version 19.3.0
+│  (p489096), which doesn't satisfy what react-inspector and other
+│  dependencies request (but they have non-overlapping ranges!).
+│  ➤ YN0060: │ react is listed by your project with version 19.3.0
+│  (pe6e487), which doesn't satisfy what @theguild/remark-mermaid (via
+│  nextra) and other dependencies request (but they have non-overlapping
+│  ranges!).
+│
+│  ➤ YN0086: │ Some peer dependencies are incorrectly met by your
+│  project; run yarn explain peer-requirements <hash> for details, where
+│  <hash> is the six-letter p-prefixed code.
+│  ➤ YN0086: │ Some peer dependencies are incorrectly met by
+│  dependencies; run yarn explain peer-requirements for details.
+│
+│  ➤ YN0000: └ Completed
+│  ➤ YN0000: ┌ Fetch step
+│
+│  ➤ YN0013: │ No new packages added to the project, but 14 were removed
+│  (- 2.98 MiB).
+│  ➤ YN0000: └ Completed in 1s 717ms
+│
+│  ➤ YN0000: ┌ Link step
+│
+│  ➤ YN0008: │ nx@npm:23.2.1 [01787] must be rebuilt because its
+│  dependency tree changed
+│
+│  ➤ YN0008: │ trezor-suite@workspace:. must be rebuilt because its
+│  dependency tree changed
+│
+│  ➤ YN0008: │
+│  @trezor/connect-explorer-theme@workspace:packages/connect-explorer-theme
+│  must be rebuilt because its dependency tree changed
+│
+│  ➤ YN0000: └ Completed in 12s 417ms
+│
+│  ➤ YN0000: · Done with warnings in 15s 127ms
+│
+│  Dependencies deduplicated
+│
+◇  Checking the health of your project(s)..
+│
+▲  Found 2 issues across 2 projects
+│ ┌─Package Issues─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  @storybook/mcp                                                            │
+│ │    - 11.0.7 is installed, but storybook is 11.1.0-alpha.2                  │
+│ │                                                                            │
+│ │  @storybook/react                                                          │
+│ │    - 11.0.7 is installed, but storybook is 11.1.0-alpha.2                  │
+│ │    - installed in 3 versions: https://pkg.pr.new/@storybook/react@f9e865b  │
+│ │  bbaeadec2b9424fd816043e2c9bda7de6, https://pkg.pr.new/storybookjs/storyb  │
+│ │  ook/@storybook/react@f9e865bbbaeadec2b9424fd816043e2c9bda7de6, 11.0.7     │
+│ │  (this might cause unexpected behavior)                                    │
+│ │                                                                            │
+│ │  - Set each Storybook package to the version of storybook in your          │
+│ │  package.json, or run npx storybook@11.1.0-alpha.2 upgrade.                │
+│ │  - Deduplicate the packages installed in several versions by running yarn  │
+│ │   dedupe, or by regenerating your lockfile. yarn why <package-name> shows  │
+│ │   why a package is installed.                                              │
+│ │                                                                            │
+│ │  Affected projects: suite-native-app/storybook/.rnstorybook,               │
+│ │  suite-native-app/storybook/.storybook                                     │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│ ┌─Outdated Workspace Packages────────────────────────────────────────────────┐
+│ │  These workspaces of your monorepo still declare Storybook packages that   │
+│ │  exclude 11.1.0-alpha.2:                                                   │
+│ │                                                                            │
+│ │  - packages/components/package.json: @storybook/addon-docs ^10.6.2,        │
+│ │  @storybook/addon-links ^10.6.2, @storybook/react ^10.6.2,                 │
+│ │  @storybook/react-webpack5 ^10.6.2, storybook ^10.6.2                      │
+│ │  - packages/product-components/package.json: @storybook/react ^10.6.2,     │
+│ │  storybook ^10.6.2                                                         │
+│ │  - suite-app/storybook/package.json: @storybook/addon-docs ^10.6.2,        │
+│ │  @storybook/addon-links ^10.6.2, @storybook/react ^10.6.2,                 │
+│ │  @storybook/react-webpack5 ^10.6.2, storybook ^10.6.2                      │
+│ │  - suite-native-app/app/package.json: storybook ^10.6.2                    │
+│ │  - suite/feature-feedback/package.json: @storybook/react ^10.6.2,          │
+│ │  storybook ^10.6.2                                                         │
+│ │                                                                            │
+│ │  Storybook packages of different versions in one install can load each     │
+│ │  other at the wrong version, which can stop Storybook from starting.       │
+│ │  Update these entries to ^11.1.0-alpha.2, or upgrade the Storybook they    │
+│ │  belong to with `yarn dlx storybook@11.1.0-alpha.2 upgrade --config-dir    │
+│ │  <its config directory>`.                                                  │
+│ │  Then run `yarn install`, then `yarn dedupe`, as an install alone can      │
+│ │  keep the old version in your lockfile.                                    │
+│ │                                                                            │
+│ │  Affected projects: suite-native-app/storybook/.rnstorybook,               │
+│ │  suite-native-app/storybook/.storybook                                     │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  npx storybook doctor
+│
+◇  Your project(s) have been upgraded successfully, but some issues were
+│  found which need your attention, please check Storybook doctor logs
+│  above.
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • eslintPlugin:
+│  https://storybook.js.org/docs/configure/integration/eslint-plugin
+│  • globaltypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed
+│  • wrap-getAbsolutePath:
+│  https://storybook.js.org/docs/faq#how-do-i-fix-module-resolution-in-special-environments
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  https://storybook.js.org/docs/releases/migration-guide?ref=upgrade
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+└  Storybook upgrade completed!
+
+│
+│  Debug logs are written to:
+│  suite-native-app/storybook/debug-storybook.log
+│
+└  Done!
+
+exit=0

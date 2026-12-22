@@ -1,0 +1,72 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+➤ YN0000: · Yarn 4.18.0
+➤ YN0000: ┌ Resolution step
+➤ YN0085: │ + @storybook/cli@https://pkg.pr.new/@storybook/cli@f9e865bbbaeadec2b9424fd816043e2c9bda7de6, @emnapi/core@npm:1.11.0, @emnapi/runtime@npm:1.11.0, and 76 more.
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Post-resolution validation
+➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Fetch step
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Link step
+➤ YN0004: │ esbuild@npm:0.28.2 lists build scripts, but all build scripts have been disabled.
+➤ YN0000: └ Completed in 0s 270ms
+➤ YN0000: · Done with warnings in 0s 463ms
+
+
+┌  Doctoring Storybook
+│
+◇  Checking the health of your Storybook..
+│
+▲  suite-native-app/storybook/.storybook: 2 issues found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [33m@storybook/mcp[39m                                                            │
+│ │    - 11.0.7 is installed, but storybook is 11.1.0-alpha.2                  │
+│ │                                                                            │
+│ │  [33m@storybook/react[39m                                                          │
+│ │    - 11.0.7 is installed, but storybook is 11.1.0-alpha.2                  │
+│ │    - installed in 3 versions: https://pkg.pr.new/@storybook/react@f9e865b  │
+│ │  bbaeadec2b9424fd816043e2c9bda7de6, https://pkg.pr.new/storybookjs/storyb  │
+│ │  ook/@storybook/react@f9e865bbbaeadec2b9424fd816043e2c9bda7de6, 11.0.7     │
+│ │  (this might cause unexpected behavior)                                    │
+│ │                                                                            │
+│ │  - Set each Storybook package to the version of storybook in your          │
+│ │  package.json, or run [36mnpx storybook@11.1.0-alpha.2 upgrade[39m.                │
+│ │  - Deduplicate the packages installed in several versions by running [36myarn[39m  │
+│ │  [36m dedupe[39m, or by regenerating your lockfile. [36myarn why <package-name>[39m shows  │
+│ │   why a package is installed.                                              │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│ ┌─[33mOutdated Workspace Packages[39m────────────────────────────────────────────────┐
+│ │  These workspaces of your monorepo still declare Storybook packages that   │
+│ │  exclude 11.1.0-alpha.2:                                                   │
+│ │                                                                            │
+│ │  - packages/components/package.json: @storybook/addon-docs ^10.6.2,        │
+│ │  @storybook/addon-links ^10.6.2, @storybook/react ^10.6.2,                 │
+│ │  @storybook/react-webpack5 ^10.6.2, storybook ^10.6.2                      │
+│ │  - packages/product-components/package.json: @storybook/react ^10.6.2,     │
+│ │  storybook ^10.6.2                                                         │
+│ │  - suite-app/storybook/package.json: @storybook/addon-docs ^10.6.2,        │
+│ │  @storybook/addon-links ^10.6.2, @storybook/react ^10.6.2,                 │
+│ │  @storybook/react-webpack5 ^10.6.2, storybook ^10.6.2                      │
+│ │  - suite-native-app/app/package.json: storybook ^10.6.2                    │
+│ │  - suite/feature-feedback/package.json: @storybook/react ^10.6.2,          │
+│ │  storybook ^10.6.2                                                         │
+│ │                                                                            │
+│ │  Storybook packages of different versions in one install can load each     │
+│ │  other at the wrong version, which can stop Storybook from starting.       │
+│ │  Update these entries to ^11.1.0-alpha.2, or upgrade the Storybook they    │
+│ │  belong to with `yarn dlx storybook@11.1.0-alpha.2 upgrade --config-dir    │
+│ │  <its config directory>`.                                                  │
+│ │  Then run `yarn install`, then `yarn dedupe`, as an install alone can      │
+│ │  keep the old version in your lockfile.                                    │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+└  Done
+

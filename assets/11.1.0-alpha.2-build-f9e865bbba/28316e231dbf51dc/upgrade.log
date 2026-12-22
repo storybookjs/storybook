@@ -1,0 +1,473 @@
+.../mxyhg9vm-2ko                         | Progress: resolved 0, reused 1, downloaded 0, added 0
+Error: ERR_PNPM_EXOTIC_SUBDEP
+
+  × adding a new package
+  ╰─▶ Failed to resolve dependency tree: Exotic dependency "create-
+      storybook" (resolved via url) is not allowed in subdependencies when
+      blockExoticSubdeps is enabled
+
+npm notice
+npm notice New major version of npm available! 10.9.8 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+--- attempt 2: env pnpm_config_block_exotic_subdeps=false
+.../mxyhgp41-5ak                         | Progress: resolved 0, reused 1, downloaded 0, added 0
+Packages are copied from the content-addressable store to the virtual store.
+  Content-addressable store is at: D:\.pnpm-store\v11
+  Virtual store is at:             ../../../../../../../../../../C:/Users/runneradmin/AppData/Local/pnpm-cache/dlx/29bdd903d6dea48a2a52e3c76d033688/mxyhgp41-5ak/node_modules/.pacquet
+.../mxyhgp41-5ak                         | Progress: resolved 13, reused 17, downloaded 2, added 13, done
+.../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+
+dependencies:
++ @storybook/cli 11.1.0-alpha.2
+
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.3.3[22m to [1m11.1.0-alpha.2[22m
+│
+■  Blockers detected
+│
+│  Storybook has found potential blockers that need to be resolved before
+│  upgrading:
+│
+│  [33mVitest 4 required by @storybook/addon-vitest[39m
+│
+│  The addon requires Vitest 4.0.0 or higher. You are currently using
+│  Vitest 3.2.6.
+│
+│  Please upgrade Vitest to 4.0.0 or higher before upgrading Storybook:
+│  1. Update vitest (and any @vitest/* packages) in your project to
+│  version 4
+│  2. Run your test suite to verify the migration
+│
+│  Affected projects: packages/ui-svelte/.storybook
+│
+│  More information:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#vitest-addon-requires-vitest-40-or-higher
+│
+│  [33mRequire SvelteKit v3 and up[39m
+│
+│  Support for SvelteKit < 3 has been removed.
+│  Run `npx sv migrate sveltekit-3` to upgrade SvelteKit first, then
+│  upgrade Storybook.
+│  Please see the migration guide for more information:
+│
+│  Affected projects: packages/ui-svelte/.storybook
+│
+│  More information:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#sveltekit-require-v3-and-up
+│
+│  [33mUnsupported peer dependency versions[39m
+│
+│  The installed versions of these peer dependencies are outside the
+│  range Storybook supports:
+│
+│  - [1m@storybook/sveltekit@11.1.0-alpha.2[22m requires [1m@sveltejs/kit@^3.0.0[22m,
+│  but [1m2.52.2[22m is installed
+│  - [1m@storybook/sveltekit@11.1.0-alpha.2[22m requires [1mvite@^8.0.0[22m, but [1m6.4.3[22m
+│  is installed
+│
+│  Upgrade these dependencies to a version in the required range first,
+│  then upgrade Storybook.
+│
+│  Affected projects: packages/ui-svelte/.storybook
+│
+│  ---
+│
+│  After addressing this, you can try running the upgrade command again.
+│  You can also rerun the upgrade command with the [36m--force[39m flag to skip
+│  the blocker check and to proceed with the upgrade.
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+│  Debug logs are written to: packages/ui-svelte/debug-storybook.log
+│
+└  
+
+--- attempt 3: env pnpm_config_block_exotic_subdeps=false, --force (skips preflight blockers: vitest 3.2.6 vs addon-vitest needs 4; sveltekit 2.52.2 vs needs 3)
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.3.3[22m to [1m11.1.0-alpha.2[22m
+│
+│  packages/ui-svelte/package.json
+│  package.json
+│  D:/a/_temp/qa-work/gitbutler/package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for packages/ui-svelte/.storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m addon-svelte-csf-to-core[39m
+│
+│  [32m[32m✔[32m wrap-getAbsolutePath[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  5 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - upgrade-storybook-related-dependencies
+│  (packages/ui-svelte/.storybook)
+│
+│  - globaltypes-default-value (packages/ui-svelte/.storybook)
+│
+│  - addon-svelte-csf-to-core (packages/ui-svelte/.storybook)
+│
+│  - wrap-getAbsolutePath (packages/ui-svelte/.storybook)
+│
+│  - skills (packages/ui-svelte/.storybook)
+│ ┌─addon-svelte-csf-to-core (packages/ui-svelte/.storybook)───────────────────┐
+│ │  Migrate from [35m@storybook/addon-svelte-csf[39m to the Svelte CSF built into     │
+│ │  your framework                                                            │
+│ │                                                                            │
+│ │  Files that change, besides package.json:                                  │
+│ │  - packages/ui-svelte/.storybook/main.ts                                   │
+│ │  - packages/ui-svelte/src/stories/components/AccountButton.stories.svelte  │
+│ │  - packages/ui-svelte/src/stories/components/AddForgeAccountButton.storie  │
+│ │  s.svelte                                                                  │
+│ │  - packages/ui-svelte/src/stories/components/AllButton.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/AllFileIcons.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/Avatar.stories.svelte         │
+│ │  - packages/ui-svelte/src/stories/components/AvatarGroup.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/Badge.stories.svelte          │
+│ │  - packages/ui-svelte/src/stories/components/ButPcAvatar.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/Button.stories.svelte         │
+│ │  - packages/ui-svelte/src/stories/components/CardGroup.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/Checkbox.stories.svelte       │
+│ │  - packages/ui-svelte/src/stories/components/ChipToast.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/Codeblock.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/CommitLines.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/CommitStatusBadge.stories.sv  │
+│ │  elte                                                                      │
+│ │  - packages/ui-svelte/src/stories/components/ContextMenu.stories.svelte    │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/DropdownButton.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/EmailTextbox.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/EmojiPicker.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/EmptyStatePlaceholder.storie  │
+│ │  s.svelte                                                                  │
+│ │  - packages/ui-svelte/src/stories/components/FileIcon.stories.svelte       │
+│ │  - packages/ui-svelte/src/stories/components/FileListItem.stories.svelte   │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/FileStatusBadge.stories.svelte  │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/FileViewHeader.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/FileViewHeaderStickyTest.sto  │
+│ │  ries.svelte                                                               │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/FolderListItem.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/ForgeUserCard.stories.svelte  │
+│ │  - packages/ui-svelte/src/stories/components/HunkDiff.stories.svelte       │
+│ │  - packages/ui-svelte/src/stories/components/HunkDiffRow.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/HunkDiffSkeleton.stories.sve  │
+│ │  lte                                                                       │
+│ │  - packages/ui-svelte/src/stories/components/Icon.stories.svelte           │
+│ │  - packages/ui-svelte/src/stories/components/ImageDiff.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/InfoButton.stories.svelte     │
+│ │  - packages/ui-svelte/src/stories/components/InfoMessage.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/IntegrationSeriesRow.stories  │
+│ │  .svelte                                                                   │
+│ │  - packages/ui-svelte/src/stories/components/KebabButton.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/LineStats.stories.svelte      │
+│ │  - packages/ui-svelte/src/stories/components/Modal.stories.svelte          │
+│ │  - packages/ui-svelte/src/stories/components/NotificationButton.stories.s  │
+│ │  velte                                                                     │
+│ │  - packages/ui-svelte/src/stories/components/ProfilePictureUpload.stories  │
+│ │  .svelte                                                                   │
+│ │  - packages/ui-svelte/src/stories/components/RadioButton.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/RangeInput.stories.svelte     │
+│ │  - packages/ui-svelte/src/stories/components/ReviewBadge.stories.svelte    │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/RichTextEditor.stories.svelte   │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/SegmentControl.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/Select.stories.svelte         │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/SeriesLabelsRow.stories.svelte  │
+│ │  -                                                                         │
+│ │  packages/ui-svelte/src/stories/components/SimpleCommitRow.stories.svelte  │
+│ │  - packages/ui-svelte/src/stories/components/SimpleCommitRowList.stories.  │
+│ │  svelte                                                                    │
+│ │  - packages/ui-svelte/src/stories/components/SimpleCommitRowSkeleton.stor  │
+│ │  ies.svelte                                                                │
+│ │  - packages/ui-svelte/src/stories/components/SkeletonBone.stories.svelte   │
+│ │  - packages/ui-svelte/src/stories/components/Spacer.stories.svelte         │
+│ │  - packages/ui-svelte/src/stories/components/TagInput.stories.svelte       │
+│ │  - packages/ui-svelte/src/stories/components/Textarea.stories.svelte       │
+│ │  - packages/ui-svelte/src/stories/components/Textbox.stories.svelte        │
+│ │  - packages/ui-svelte/src/stories/components/TimeAgo.stories.svelte        │
+│ │  - packages/ui-svelte/src/stories/components/Toggle.stories.svelte         │
+│ │  - packages/ui-svelte/src/stories/components/Tooltip.stories.svelte        │
+│ │  - packages/ui-svelte/src/stories/components/VirtualList.stories.svelte    │
+│ │  - packages/ui-svelte/src/stories/components/scrollbarContainer.stories.s  │
+│ │  velte                                                                     │
+│ │  - packages/ui-svelte/src/stories/utils/Sticky.stories.svelte              │
+│ │                                                                            │
+│ │  Change other files that import the addon by hand.                         │
+│ │                                                                            │
+│ │  More info: https://github.com/storybookjs/storybook/blob/next/MIGRATION.  │
+│ │  md#svelte-csf-is-built-into-the-svelte-frameworks                         │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+│  [36mpnpm --allow-build=esbuild dlx skills@latest add[39m
+│  [36mstorybookjs/skills#v11.1.0-alpha.2 --yes --agent claude-code universal[39m
+│  [36m--copy[39m
+│
+│  Added a Storybook section to AGENTS.md and CLAUDE.md that tells agents
+│  when to use the skills. Storybook keeps it current on upgrade: remove
+│  its markers to keep your own edits, or remove the section to opt out
+│  of the workflow.
+│
+│  If you want to remove the Storybook skills, run "pnpm
+│  --allow-build=esbuild dlx skills@latest remove"
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m addon-svelte-csf-to-core[39m
+│
+│  [32m[32m✔[32m wrap-getAbsolutePath[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for packages/ui-svelte/.storybook
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: Scope: all 14 workspace p
+│
+│  Installing dependencies...: ✓ Lockfile at ../../pnpm-
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: [WARN] 18 deprecated subd
+│
+│  Installing dependencies...: Downloading node@runtime:
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: .../core-js@3.50.0/node_m
+│
+│  Installing dependencies...: .../core-js@3.50.0/node_m
+│
+│  Installing dependencies...: .../core-js@3.50.0/node_m
+│
+│  Installing dependencies...: .../core-js@3.50.0/node_m
+│
+│  Installing dependencies...: ../svelte-comment-injecto
+│
+│  Installing dependencies...: ../no-cross-domain-import
+│
+│  Installing dependencies...: ../no-relative-imports pr
+│
+│  Installing dependencies...: . prepare$ svelte-kit syn
+│
+│  Installing dependencies...: ../svelte-comment-injecto
+│
+│  Installing dependencies...: ../no-relative-imports pr
+│
+│  Installing dependencies...: ../no-cross-domain-import
+│
+│  Installing dependencies...: . prepare: Done
+│
+│  Installing dependencies...: ../shared prepare$ svelte
+│
+│  Installing dependencies...: ../no-relative-imports pr
+│
+│  Installing dependencies...: ../svelte-comment-injecto
+│
+│  Installing dependencies...: ../no-cross-domain-import
+│
+│  Installing dependencies...: ../.. prepare$ pnpm --fil
+│
+│  Installing dependencies...: ../.. prepare: $ svelte-k
+│
+│  Installing dependencies...: ../shared prepare: Done
+│
+│  Installing dependencies...: ../../apps/web prepare$ s
+│
+│  Installing dependencies...: ../../apps/desktop prepar
+│
+│  Installing dependencies...: ../.. prepare: Done
+│
+│  Installing dependencies...: ../../apps/desktop prepar
+│
+│  Installing dependencies...: ../../apps/web prepare: D
+│
+│  Installing dependencies...: [WARN] Issues with peer d
+│
+│  Installing dependencies...: devDependencies:
+│  - @story
+│
+│  Installing dependencies...: Done in 12.9s using pnpm
+│
+│  Dependencies installed
+│
+▲  Since you are in a monorepo, we advise you to deduplicate your
+│  dependencies. We can do this for you but it might take some time.
+│
+│  Deduplicating dependencies...
+│
+│  ✓ Lockfile at ../../pnpm-lock.yaml passes supply-chain policies
+│  (verified 5s ago)
+│
+│  ../..                                    | [WARN] deprecated
+│  eslint@9.39.5
+│
+│  ../../apps/desktop                       | [WARN] deprecated
+│  @gitbutler/design-core@2.2.2
+│
+│  ../..                                    | Progress: resolved 1298,
+│  reused 2210, downloaded 0, added 0
+│
+│  ../..                                    | Progress: resolved 1591,
+│  reused 2784, downloaded 0, added 0
+│
+│  [WARN] 21 deprecated subdependencies found:
+│  @opentelemetry/sdk-trace-base@2.6.0, @sentry/cli@2.58.5,
+│  abstract-leveldown@6.2.3, abstract-leveldown@6.3.0,
+│  deferred-leveldown@5.3.0, encoding-down@6.3.0, glob@10.5.0,
+│  glob@11.1.0, glob@13.0.6, glob@8.1.0, inflight@1.0.6,
+│  level-codec@9.0.2, level-concat-iterator@2.0.1, level-errors@2.0.1,
+│  level-js@5.0.2, level-packager@5.1.1, leveldown@5.6.0, levelup@4.4.0,
+│  uuid@8.3.2, uuid@9.0.1, whatwg-encoding@3.1.1
+│
+│  ../..                                    | Progress: resolved 1820,
+│  reused 3084, downloaded 0, added 44, done
+│
+│  .../core-js@3.50.0/node_modules/core-js postinstall$ node -e
+│  "try{require('./postinstall')}catch(e){}"
+│
+│  .../core-js@3.50.0/node_modules/core-js postinstall: Done
+│
+│  ../svelte-comment-injector prepare$ pnpm build
+│
+│  ../no-relative-imports prepare$ pnpm package
+│
+│  . prepare$ svelte-kit sync
+│
+│  ../no-cross-domain-imports prepare$ pnpm package
+│
+│  ../no-relative-imports prepare: $ tsc
+│
+│  ../no-cross-domain-imports prepare: $ tsc
+│
+│  ../svelte-comment-injector prepare: $ tsc
+│
+│  ../svelte-comment-injector prepare: Done
+│
+│  . prepare: Done
+│
+│  ../shared prepare$ svelte-kit sync
+│
+│  ../no-relative-imports prepare: Done
+│
+│  ../no-cross-domain-imports prepare: Done
+│
+│  ../.. prepare$ pnpm --filter @gitbutler/desktop run prepare
+│
+│  ../.. prepare: $ svelte-kit sync
+│
+│  ../shared prepare: Done
+│
+│  ../../apps/web prepare$ svelte-kit sync
+│
+│  ../../apps/desktop prepare$ svelte-kit sync
+│
+│  ../.. prepare: Done
+│
+│  ../../apps/desktop prepare: Done
+│
+│  ../../apps/web prepare: Done
+│
+│  [WARN] Issues with peer dependencies found. Run "pnpm peers check" to
+│  list them.
+│
+│  Done in 11.4s using pnpm v12.5.1
+│
+│  [32mDependencies deduplicated[39m
+│
+◇  Checking the health of your project(s)..
+│
+▲  packages/ui-svelte/.storybook: 1 issue found
+│ ┌─[33mUnmet Peer Dependencies[39m────────────────────────────────────────────────────┐
+│ │  The installed versions of these peer dependencies are outside the range   │
+│ │  Storybook supports:                                                       │
+│ │                                                                            │
+│ │  - [1m@storybook/addon-vitest@11.1.0-alpha.2[22m requires [1m@vitest/browser@^4.0.0[22m  │
+│ │  [1m || ^5.0.0[22m, but [1m3.2.7[22m is installed                                        │
+│ │  - [1m@storybook/addon-vitest@11.1.0-alpha.2[22m requires [1mvitest@^4.0.0 || [22m       │
+│ │  [1m^5.0.0[22m, but [1m3.2.6[22m is installed                                            │
+│ │  - [1m@storybook/sveltekit@11.1.0-alpha.2[22m requires [1m@sveltejs/kit@^3.0.0[22m, but  │
+│ │   [1m2.52.2[22m is installed                                                      │
+│ │  - [1m@storybook/sveltekit@11.1.0-alpha.2[22m requires [1mvite@^8.0.0[22m, but [1m6.4.3[22m is  │
+│ │   installed                                                                │
+│ │                                                                            │
+│ │  Install a version in the required range.                                  │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+◇  [33mYour project(s) have been upgraded successfully, but some issues were[39m
+│  [33mfound which need your attention, please check Storybook doctor logs[39m
+│  [33mabove.[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • globaltypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed
+│  • addon-svelte-csf-to-core:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#svelte-csf-is-built-into-the-svelte-frameworks
+│  • wrap-getAbsolutePath:
+│  https://storybook.js.org/docs/faq#how-do-i-fix-module-resolution-in-special-environments
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+└  Storybook upgrade completed!
+
+│
+│  Debug logs are written to: packages/ui-svelte/debug-storybook.log
+│
+└  [32mDone![39m
+
+Done in 32.1s using pnpm v12.5.1

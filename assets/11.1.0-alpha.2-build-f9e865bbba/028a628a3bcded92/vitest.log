@@ -1,0 +1,32 @@
+[31mfailed to load config from D:\a\_temp\qa-work\mealdrop\.sandcastle\worktrees\qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude\vitest.config.ts[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯
+Error: Build failed with 1 error:
+
+[plugin externalize-deps]
+Error: Missing "./vitest-plugin" specifier in "storybook" package
+    at e (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:7062:8)
+    at n (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:7074:14)
+    at o (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:7102:10)
+    at resolveExportsOrImports (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:29264:45)
+    at resolveDeepImport (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:29278:22)
+    at tryNodeResolve (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:29145:70)
+    at nodeResolveWithVite (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:29407:9)
+    at PluginContextImpl.handler (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:37757:19)
+    at plugin (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/rolldown/dist/shared/bindingify-input-options-XrReX_BJ.mjs:1460:30)
+    at file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/rolldown/dist/shared/bindingify-input-options-XrReX_BJ.mjs:1932:21
+    at aggregateBindingErrorsIntoJsError (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/rolldown/dist/shared/error-C7pxws0W.mjs:48:18)
+    at unwrapBindingResult (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/rolldown/dist/shared/error-C7pxws0W.mjs:18:128)
+    at #build (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/rolldown/dist/shared/rolldown-CgWItHdG.mjs:133:34)
+    at async bundleConfigFile (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:37813:12)
+    at async bundleAndLoadConfigFile (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:37709:18)
+    at async loadConfigFromFile (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:37670:42)
+    at async resolveConfig (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:37271:22)
+    at async _createServer (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vite/dist/node/chunks/node.js:24632:65)
+    at async createViteServer (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vitest/dist/chunks/cli-api.CnMVyzaz.js:8902:17)
+    at async createVitest (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/vitest/dist/chunks/cli-api.CnMVyzaz.js:14288:18) {
+  errors: [Getter/Setter]
+}
+
+
+

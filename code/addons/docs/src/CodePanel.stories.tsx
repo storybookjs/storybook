@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 
-import { Channel } from 'storybook/internal/channels';
+import { Channel, type ChannelHandler } from 'storybook/internal/channels';
 import { STORY_PREPARED } from 'storybook/internal/core-events';
 import { SNIPPET_RENDERED } from 'storybook/internal/docs-tools';
 import { ManagerContext } from 'storybook/manager-api';
@@ -13,8 +13,20 @@ import type { SourceParameters } from './blocks/blocks/Source.tsx';
 import { CodePanel } from './CodePanel.tsx';
 
 const CodePanelFixture = () => {
-  const [channel] = useState(() => new Channel({}));
+  const receive = useRef<ChannelHandler>(() => {});
+  const [channel] = useState(
+    () =>
+      new Channel({
+        transport: {
+          setHandler: (handler) => {
+            receive.current = handler;
+          },
+          send: () => {},
+        },
+      })
+  );
   const [storyId, setStoryId] = useState('example--first');
+  const [refId, setRefId] = useState<string>();
   const source = useRef<SourceParameters>({ originalSource: 'original first story' });
   const [managerContext] = useState(
     () =>
@@ -35,6 +47,14 @@ const CodePanelFixture = () => {
 
   const emit = (text: string, language?: 'html' | 'json' | 'css', id = storyId) =>
     channel.emit(SNIPPET_RENDERED, { id, source: text, language });
+
+  const emitFromRef = (text: string) =>
+    receive.current({
+      type: SNIPPET_RENDERED,
+      from: 'ref',
+      args: [{ id: storyId, source: text, language: 'css' }],
+      refId: 'composed',
+    } as Parameters<ChannelHandler>[0]);
 
   return (
     <ManagerContext.Provider value={managerContext}>
@@ -64,9 +84,12 @@ const CodePanelFixture = () => {
       <button onClick={() => emit('stale snippet', 'css', 'example--first')}>
         Emit previous story
       </button>
+      <button onClick={() => emitFromRef('composed snippet')}>Emit same story of the ref</button>
+      <button onClick={() => setRefId('composed')}>Select same story of the ref</button>
       <CodePanel
         active
         currentStoryId={storyId}
+        currentRefId={refId}
         lastEvent={undefined}
         storyParameters={undefined}
         storyPrepared
@@ -166,5 +189,20 @@ export const KeepsSnippetWhenPreviousStoryEmitsLate: Story = {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     );
     expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet');
+  },
+};
+
+export const KeepsSnippetsOfSameStoryIdApartByRef: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit HTML' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit same story of the ref' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Select same story of the ref' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-css')).toHaveTextContent('composed snippet')
+    );
   },
 };

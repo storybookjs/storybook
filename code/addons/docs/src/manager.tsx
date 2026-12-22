@@ -65,6 +65,7 @@ addons.register(ADDON_ID, (api) => {
       const currentStory = api.getCurrentStoryData();
       const props = {
         currentStoryId: currentStory?.id,
+        currentRefId: currentStory?.refId,
         storyParameters: currentStory?.parameters,
         storyPrepared: currentStory?.prepared,
         lastEvent: channel?.last(SNIPPET_RENDERED)?.[0],

@@ -31,10 +31,13 @@ type SnippetRenderedEvent = {
 
 type LiveSnippet = ReturnType<StoryDocsService['queries']['liveSnippet']['get']>;
 
+const snippetKey = (id: StoryId, refId?: string) => `${refId ?? ''}::${id}`;
+
 export const CodePanel = ({
   active,
   lastEvent,
   currentStoryId,
+  currentRefId,
   storyParameters,
   storyPrepared,
   liveSnippet,
@@ -42,16 +45,18 @@ export const CodePanel = ({
   active: boolean | undefined;
   lastEvent: SnippetRenderedEvent | undefined;
   currentStoryId: string | undefined;
+  currentRefId?: string;
   storyParameters: StoryDocsCodePanelParameters | undefined;
   storyPrepared: boolean | undefined;
   liveSnippet?: LiveSnippet;
 }) => {
-  // Kept per story: the next story's snippet can arrive before the panel renders that story, and the
-  // previous story's after it.
-  const [snippetsByStory, setSnippetsByStory] = useState<Record<StoryId, SnippetRenderedEvent>>(
-    lastEvent?.id === undefined ? {} : { [lastEvent.id]: lastEvent }
+  const currentKey = snippetKey(currentStoryId ?? '', currentRefId);
+  // Kept per story: a snippet can arrive before the panel switches to its story, and a late one from
+  // the previous story must not replace the current one.
+  const [snippetsByStory, setSnippetsByStory] = useState<Record<string, SnippetRenderedEvent>>(
+    lastEvent && lastEvent.id === currentStoryId ? { [currentKey]: lastEvent } : {}
   );
-  const codeSnippet = (currentStoryId && snippetsByStory[currentStoryId]) || {};
+  const codeSnippet = snippetsByStory[currentKey] ?? {};
 
   const parameter = useParameter(PARAM_KEY, {
     source: { code: '' } as SourceParameters,
@@ -60,10 +65,15 @@ export const CodePanel = ({
 
   useChannel(
     {
-      [SNIPPET_RENDERED]: ({ id, source, format, language, warning, previewOnly }) => {
+      [SNIPPET_RENDERED]: function handler(this: { refId?: string }, event: SnippetRenderedEvent) {
+        const { id, source, format, language, warning, previewOnly } = event;
+        if (id === undefined) {
+          return;
+        }
+        const key = snippetKey(id, this.refId);
         setSnippetsByStory((snippets) => ({
           ...snippets,
-          [id]: { source, format, language, warning, previewOnly },
+          [key]: { source, format, language, warning, previewOnly },
         }));
       },
     },

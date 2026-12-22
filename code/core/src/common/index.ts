@@ -42,6 +42,7 @@ export * from './utils/readTemplate.ts';
 export {
   type ExportOrigin,
   type ExportReader,
+  createExportIndex,
   followBinding,
   followExport,
   resolveFileOrUndefined,
@@ -63,6 +64,7 @@ export * from './utils/get-story-id.ts';
 export * from './utils/component-id.ts';
 export * from './utils/select-component-entry.ts';
 export * from './utils/lazy-docgen-middleware.ts';
+export * from './utils/provider-list.ts';
 export * from './utils/typescript-for-docgen.ts';
 export * from './utils/typescript-7-1-stable.ts';
 export * from './utils/typescript-7-react-docgen-fallback.ts';

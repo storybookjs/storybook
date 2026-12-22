@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 
@@ -58,7 +59,7 @@ const entries = new Map(
   )
 );
 
-const provider = createDocgenProvider()(async () => undefined);
+const provider = forOneInput(createDocgenProvider()(forEachInput(async () => undefined)));
 
 const withoutOwnSnapshots = (
   payload: DocgenPayload | undefined

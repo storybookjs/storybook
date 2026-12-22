@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { buildStoryDocsPayload } from './story-docs/build-story-docs.ts';
@@ -44,10 +45,10 @@ const options = (): Options =>
 describe('experimental_storyDocsProvider', () => {
   it('logs file-level story-docs failures before falling back', async () => {
     vi.mocked(buildStoryDocsPayload).mockRejectedValue(new Error('parse failed'));
-    const nextStoryDocs = { extract: vi.fn(async () => ({ id: 'downstream' })) };
+    const nextStoryDocs = { extract: vi.fn(forEachInput(async () => ({ id: 'downstream' }))) };
     const provider = await experimental_storyDocsProvider(nextStoryDocs as never, options());
 
-    await expect(provider.extract({ entry })).resolves.toEqual({ id: 'downstream' });
+    await expect(forOneInput(provider.extract)({ entry })).resolves.toEqual({ id: 'downstream' });
 
     expect(logger.debug).toHaveBeenCalledWith(
       expect.stringContaining(

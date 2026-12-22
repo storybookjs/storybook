@@ -9,6 +9,7 @@ vi.mock('../paths.ts', { spy: true });
 import {
   findTsconfigPathForFile,
   findTsconfigPathForPath,
+  getTsconfigCustomConditions,
   getTsconfigPathsBaseDir,
 } from '../tsconfig.ts';
 import * as paths from '../paths.ts';
@@ -305,6 +306,103 @@ describe('getTsconfigPathsBaseDir', () => {
     expect(getTsconfigPathsBaseDir(join(dir, 'test-app/tsconfig.json'))).toBe(
       join(dir, 'test-app')
     );
+  });
+});
+
+describe('getTsconfigCustomConditions', () => {
+  it('reads the customConditions of a tsconfig', () => {
+    const dir = createTempProject({
+      'tsconfig.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual(['source']);
+  });
+
+  it('inherits customConditions through extends', () => {
+    const dir = createTempProject({
+      'tsconfig.base.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+      'app/tsconfig.json': JSON.stringify({ extends: '../tsconfig.base.json' }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'app/tsconfig.json'))).toEqual(['source']);
+  });
+
+  it.each([
+    ['by the path of a file in it', '@repo/tsconfig/base.json', {}],
+    ['by that path without the extension', '@repo/tsconfig/base', {}],
+    ['by the `tsconfig` field of its package.json', '@repo/tsconfig', { tsconfig: './base.json' }],
+  ])('inherits customConditions from a config in a package, %s', (_, specifier, fields) => {
+    const dir = createTempProject({
+      'node_modules/@repo/tsconfig/package.json': JSON.stringify({
+        name: '@repo/tsconfig',
+        ...fields,
+      }),
+      'node_modules/@repo/tsconfig/base.json': JSON.stringify({
+        compilerOptions: { customConditions: ['source'] },
+      }),
+      'app/tsconfig.json': JSON.stringify({ extends: specifier }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'app/tsconfig.json'))).toEqual(['source']);
+  });
+
+  it('inherits customConditions from the tsconfig.json of a package', () => {
+    const dir = createTempProject({
+      'node_modules/@repo/tsconfig/package.json': JSON.stringify({ name: '@repo/tsconfig' }),
+      'node_modules/@repo/tsconfig/tsconfig.json': JSON.stringify({
+        compilerOptions: { customConditions: ['source'] },
+      }),
+      'app/tsconfig.json': JSON.stringify({ extends: '@repo/tsconfig' }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'app/tsconfig.json'))).toEqual(['source']);
+  });
+
+  it('leaves the files a tsconfig owns as they were when it extends a config in a package', () => {
+    const dir = createTempProject({
+      'node_modules/@repo/tsconfig/base.json': JSON.stringify({
+        compilerOptions: { customConditions: ['source'] },
+        include: ['${configDir}/src'],
+      }),
+      'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }),
+      'tsconfig.app.json': JSON.stringify({ extends: '@repo/tsconfig/base.json' }),
+      'src/Button.tsx': '',
+    });
+
+    expect(findTsconfigPathForFile(dir, join(dir, 'src/Button.tsx'))).toBe(
+      join(dir, 'tsconfig.app.json')
+    );
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.app.json'))).toEqual(['source']);
+  });
+
+  it('lets a leaf override the customConditions it extends', () => {
+    const dir = createTempProject({
+      'tsconfig.base.json': JSON.stringify({ compilerOptions: { customConditions: ['source'] } }),
+      'tsconfig.lib.json': JSON.stringify({
+        extends: './tsconfig.base.json',
+        compilerOptions: { customConditions: [] },
+      }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.lib.json'))).toEqual([]);
+  });
+
+  it('takes the last of several extended configs, also when two of them extend the same one', () => {
+    const dir = createTempProject({
+      'shared.json': JSON.stringify({ compilerOptions: { customConditions: ['shared'] } }),
+      'override.json': JSON.stringify({ compilerOptions: { customConditions: ['override'] } }),
+      'left.json': JSON.stringify({ extends: ['./shared.json', './override.json'] }),
+      'right.json': JSON.stringify({ extends: './shared.json' }),
+      'tsconfig.json': JSON.stringify({ extends: ['./left.json', './right.json'] }),
+    });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual(['shared']);
+  });
+
+  it('returns no conditions for a tsconfig without any', () => {
+    const dir = createTempProject({ 'tsconfig.json': JSON.stringify({ compilerOptions: {} }) });
+
+    expect(getTsconfigCustomConditions(join(dir, 'tsconfig.json'))).toEqual([]);
   });
 });
 

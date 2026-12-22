@@ -23,6 +23,7 @@ import { groupByToMap } from '../utils.ts';
 import type { RawCompilerOptions } from 'typescript-native/sync';
 
 import {
+  type ComparedFiles,
   type ComponentMetaBackend,
   type LoadedDocgenTypeScript,
   createComponentMetaBackend,
@@ -158,7 +159,11 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
    * Batch-extract component props across all entries, grouping by tsconfig project so each project
    * builds its TS program only once.
    */
-  batchExtract(entries: StoryRef[], batchFiles?: Map<ManagedProject, string[]>): void {
+  batchExtract(
+    entries: StoryRef[],
+    batchFiles?: Map<ManagedProject, string[]>,
+    compared?: ComparedFiles
+  ): void {
     const byProject = groupByToMap(entries.filter(isExtractable), (storyRef) =>
       this.getProjectForFile(storyRef.storyPath)
     );
@@ -166,7 +171,7 @@ export class ComponentMetaManager extends BaseComponentMetaManager<
     for (const [project, projectEntries] of byProject) {
       this.addBatchFiles(project, batchFiles);
       try {
-        project.extractPropsFromStories(projectEntries, this.requestFiles());
+        project.extractPropsFromStories(projectEntries, this.requestFiles(), compared);
       } catch (err) {
         logger.debug(`[reactComponentMeta] Batch extraction failed: ${err}`);
       }

@@ -9,6 +9,7 @@ import { dedent } from 'ts-dedent';
 import type { StoryRef } from '../getComponentImports.ts';
 import { ComponentMetaManager } from './ComponentMetaManager.ts';
 import { cleanup, createTempDir, tsconfigJSON, writeFiles } from './test-helpers.ts';
+import { type ComparedFiles, NativeProject } from '@storybook/component-meta-typescript';
 import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 const typescript = await loadTestTypeScript();
@@ -18,6 +19,7 @@ describe('freshness without onFilesChanged', () => {
   let manager: ComponentMetaManager;
 
   afterEach(() => {
+    vi.restoreAllMocks();
     manager?.dispose();
     if (tempDir) {
       cleanup(tempDir);
@@ -111,6 +113,84 @@ describe('freshness without onFilesChanged', () => {
       manager.batchExtract([entry('Card')]);
 
       expect(invalidate).toHaveBeenCalledOnce();
+    }
+  );
+
+  // What compares the files of a project with the disk, for each TypeScript API. The native
+  // project keeps its comparison to itself.
+  type Comparer = { ensureFresh(fileNames: string[]): boolean };
+  it.each([
+    ['compiler', ProjectFileTracker.prototype as Comparer],
+    ['native', NativeProject.prototype as unknown as Comparer],
+  ] as const)(
+    'compares the files that the stories of one call share with the disk once, with the %s API',
+    { timeout: 30_000 },
+    async (api, comparer) => {
+      const names = ['Button', 'Card', 'Icon'];
+      tempDir = createTempDir();
+      // Every story imports its component through one barrel, as the stories of a library do.
+      const files = writeFiles(tempDir, {
+        'tsconfig.json': tsconfigJSON(),
+        'index.ts': names.map((name) => `export * from './${name}';`).join('\n'),
+        ...Object.fromEntries(
+          names.flatMap((name) => [
+            [`${name}.props.ts`, `export interface ${name}Props { label: string }`],
+            [
+              `${name}.tsx`,
+              dedent`
+                import React from 'react';
+                import type { ${name}Props } from './${name}.props';
+                export const ${name} = (_props: ${name}Props) => <div />;
+              `,
+            ],
+            [
+              `${name}.stories.tsx`,
+              `import { ${name} } from './index';\nexport default { component: ${name} };`,
+            ],
+          ])
+        ),
+      });
+      manager = new ComponentMetaManager(await loadTestTypeScript(api));
+      const ensureFresh = vi.spyOn(comparer, 'ensureFresh');
+      // One story after another, with what the call compared, as the docgen worker extracts the
+      // components that are asked for together. Gives the files compared after each story.
+      const extractInOneCall = () => {
+        const entries = names.map((name): StoryRef => ({
+          storyPath: files[`${name}.stories.tsx`],
+          component: {
+            componentName: name,
+            importName: name,
+            path: files[`${name}.tsx`],
+            isPackage: false,
+          },
+        }));
+        ensureFresh.mockClear();
+        const compared: ComparedFiles = new Map();
+        return entries.map((entry) => {
+          manager.batchExtract([entry], undefined, compared);
+          return {
+            props: Object.keys(entry.component?.reactComponentMeta?.props ?? {}),
+            compared: ensureFresh.mock.calls.flat(2).length,
+          };
+        });
+      };
+      extractInOneCall();
+
+      fs.writeFileSync(
+        files['Card.props.ts'],
+        'export interface CardProps { label: string; elevated?: boolean }'
+      );
+      const later = new Date(Date.now() + 10_000);
+      fs.utimesSync(files['Card.props.ts'], later, later);
+      const [button, card, icon] = extractInOneCall();
+
+      // The next call reads the edit.
+      expect(card.props).toEqual(['label', 'elevated']);
+      // The first story compares the barrel and all it forwards. A later one compares its own
+      // story and component, and nothing of that again.
+      expect(button.compared).toBeGreaterThanOrEqual(8);
+      expect(card.compared - button.compared).toBeLessThanOrEqual(3);
+      expect(icon.compared - card.compared).toBeLessThanOrEqual(3);
     }
   );
 

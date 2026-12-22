@@ -655,6 +655,41 @@ describe('buildDocgenPayloads', () => {
     ]);
   });
 
+  it(
+    'documents the components that the stories of a batch import through one barrel as it documents each alone',
+    { timeout: 30_000 },
+    async () => {
+      const names = ['Button', 'Card', 'Icon'];
+      const { inputs, context, file } = setup(names);
+      writeFiles(path.dirname(file('ui.ts')), {
+        'ui.ts': names.map((name) => `export * from './${name}';`).join('\n'),
+        ...Object.fromEntries(
+          names.map((name) => [
+            `${name}.stories.tsx`,
+            `import { ${name} } from './ui';\nexport default { component: ${name}, title: '${name}' };\nexport const Primary = {};`,
+          ])
+        ),
+      });
+
+      // As the docgen worker extracts the components that are asked for together.
+      const together = await buildDocgenPayloads(inputs, context);
+      // They read through the same readers, which read the barrel once.
+      const readers = vi
+        .mocked(resolveStoryFileComponents)
+        .mock.calls.map(([file]) => file.readers);
+      expect(new Set(readers)).toEqual(new Set([expect.any(Function)]));
+      const alone = [];
+      for (const input of inputs) {
+        alone.push(...(await buildDocgenPayloads([input], context)));
+      }
+
+      expect(together).toMatchObject(
+        names.map((name) => ({ value: { name, argTypes: { label: { name: 'label' } } } }))
+      );
+      expect(together).toEqual(alone);
+    }
+  );
+
   it('parses the story file of a single input once', { timeout: 30_000 }, async () => {
     const { inputs, context } = setup(['Button', 'Card']);
 

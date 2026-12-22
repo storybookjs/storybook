@@ -12,10 +12,16 @@ import { createReconciler } from '../../service-sync.ts';
 import { readAllComponents } from '../component-state-key.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
 import { storyDocsServiceDef } from './definition.ts';
-import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from './server.ts';
+import { subscribeStoryDocsToModuleGraphChanges } from './server.ts';
 import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
-import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
-import { makeGetIndex, makeStoryDocsPayload, makeStoryEntry } from './story-docs.test-helpers.ts';
+import type { StoryDocsPayload } from './types.ts';
+import {
+  type StoryDocsProviderForOneInput as StoryDocsProvider,
+  makeGetIndex,
+  makeStoryDocsPayload,
+  makeStoryEntry,
+  registerStoryDocsServiceForEachInput as registerStoryDocsService,
+} from './story-docs.test-helpers.ts';
 
 // `<Button label="…" />` with its label in a hole.
 const buttonTemplate = (

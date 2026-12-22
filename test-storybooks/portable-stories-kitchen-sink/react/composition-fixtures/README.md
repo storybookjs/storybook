@@ -27,5 +27,5 @@ with its own fixture servers. Verify both viewports from the React kitchen sink
 directory before committing the archives.
 
 ```sh
-yarn playwright-e2e composition.spec.ts --retries=0
+pnpm playwright-e2e composition.spec.ts --retries=0
 ```

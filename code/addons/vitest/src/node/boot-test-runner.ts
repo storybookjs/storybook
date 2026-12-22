@@ -5,9 +5,11 @@ import type { Channel } from 'storybook/internal/channels';
 import { executeNodeCommand, loadPreviewOrConfigFile } from 'storybook/internal/common';
 import {
   type StoryIndexGenerator,
+  experimental_getTestProviderStore,
   internal_universalStatusStore,
   internal_universalTestProviderStore,
 } from 'storybook/internal/core-server';
+import { logger } from 'storybook/internal/node-logger';
 import type { EventInfo, Options, PreviewAnnotation, StoryIndex } from 'storybook/internal/types';
 
 import type { BuilderOptions } from '@storybook/builder-vite';
@@ -16,16 +18,21 @@ import { normalize } from 'pathe';
 
 import { importMetaResolve } from '../../../../core/src/shared/utils/module.ts';
 import {
+  ADDON_ID,
+  CHILD_SHUTDOWN_TIMEOUT_MS,
   STATUS_STORE_CHANNEL_EVENT_NAME,
   STORE_CHANNEL_EVENT_NAME,
   STORY_INDEX_CHANNEL_EVENT_NAME,
   TEST_PROVIDER_STORE_CHANNEL_EVENT_NAME,
+  storeOptions,
 } from '../constants.ts';
 import { log } from '../logger.ts';
 import { errorToErrorLike } from '../utils.ts';
 import type { Store } from '../types.ts';
 
 const MAX_START_TIME = 30000;
+export const IDLE_SHUTDOWN_MS = 2 * 60 * 1000;
+export const GRACEFUL_SHUTDOWN_TIMEOUT_MS = CHILD_SHUTDOWN_TIMEOUT_MS + 1000;
 
 // This path is a bit confusing, but essentially `boot-test-runner` gets bundled into the preset bundle
 // which is at the root. Then, from the root, we want to load `node/vitest.mjs`
@@ -39,32 +46,133 @@ type UniversalStoreBridge = {
   subscribe: (listener: (event: any, eventInfo: EventInfo) => void) => () => void;
 };
 
+type ShuttingDownChild = {
+  exitPromise: Promise<void>;
+  resolveExit: () => void;
+  fallbackTimer?: ReturnType<typeof setTimeout>;
+};
+
 let child: null | ChildProcess;
 let ready = false;
+let childBusy = false;
 let unsubscribeBridges: Array<() => void> = [];
 let processExitHandled = false;
-const storesKillingOnFatalError = new WeakSet<Store>();
+const registeredStores = new WeakSet<Store>();
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+const shuttingDownChildren = new Map<ChildProcess, ShuttingDownChild>();
 // A kill ends the current boot: its later timeout, rejection, or exit must not touch the next one.
 let generation = 0;
 let booting: { generation: number; promise: Promise<void> } | undefined;
 
-const killChild = () => {
+const clearIdleTimer = () => {
+  if (idleTimer !== undefined) {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+};
+
+const markChildBusy = () => {
+  childBusy = true;
+  clearIdleTimer();
+};
+
+const finishShuttingDown = (target: ChildProcess) => {
+  const entry = shuttingDownChildren.get(target);
+  if (!entry) {
+    return;
+  }
+  if (entry.fallbackTimer !== undefined) {
+    clearTimeout(entry.fallbackTimer);
+  }
+  shuttingDownChildren.delete(target);
+  entry.resolveExit();
+};
+
+const detachChild = (): ChildProcess | null => {
+  clearIdleTimer();
+  childBusy = false;
   for (const unsubscribe of unsubscribeBridges) {
     unsubscribe();
   }
   unsubscribeBridges = [];
-  child?.kill();
+  const previous = child;
   child = null;
   ready = false;
   eventQueue.length = 0;
   generation++;
+  return previous;
+};
+
+const killChild = () => {
+  const previous = detachChild();
+  if (previous) {
+    previous.kill();
+  }
+  for (const target of [...shuttingDownChildren.keys()]) {
+    finishShuttingDown(target);
+    target.kill();
+  }
+};
+
+const shutdownIdleChild = () => {
+  const previous = detachChild();
+  if (!previous) {
+    return;
+  }
+  logger.debug('Shutting down idle Vitest test runner process to release memory');
+  let resolveExit!: () => void;
+  const exitPromise = new Promise<void>((resolve) => {
+    resolveExit = resolve;
+  });
+  const entry: ShuttingDownChild = { exitPromise, resolveExit };
+  shuttingDownChildren.set(previous, entry);
+
+  if (previous.connected) {
+    previous.send({ type: 'shutdown' });
+  } else {
+    previous.kill();
+  }
+
+  const timer = setTimeout(() => {
+    previous.kill('SIGKILL');
+    finishShuttingDown(previous);
+  }, GRACEFUL_SHUTDOWN_TIMEOUT_MS);
+  timer.unref();
+  entry.fallbackTimer = timer;
+};
+
+const isStoreEventOfType = (message: { type: string; args?: unknown[] }, eventType: string) =>
+  message.type === STORE_CHANNEL_EVENT_NAME &&
+  (message.args?.[0] as { event?: { type?: string } } | undefined)?.event?.type === eventType;
+
+const syncIdleShutdown = (store: Store) => {
+  if (!child || !ready || childBusy || store.getState().watching) {
+    clearIdleTimer();
+    return;
+  }
+  if (idleTimer !== undefined) {
+    return;
+  }
+  idleTimer = setTimeout(() => {
+    idleTimer = undefined;
+    if (child && ready && !childBusy && !store.getState().watching) {
+      shutdownIdleChild();
+    }
+  }, IDLE_SHUTDOWN_MS);
+  idleTimer.unref();
 };
 
 const forwardUniversalStoreEvent =
   (storeEventName: string) => (event: any, eventInfo: EventInfo) => {
-    // Until the child is ready, runTestRunner queues run events and sends them after the story index
-    if (!ready && event.type === 'TRIGGER_RUN') {
+    // Until the child is ready, runTestRunner queues run events and sends them after the story index.
+    if (!ready && (event.type === 'TRIGGER_RUN' || event.type === 'CANCEL_RUN')) {
       return;
+    }
+    if (
+      storeEventName === STORE_CHANNEL_EVENT_NAME &&
+      (event.type === 'TRIGGER_RUN' || event.type === 'CANCEL_RUN')
+    ) {
+      markChildBusy();
     }
     child?.send({
       type: storeEventName,
@@ -102,8 +210,8 @@ const bootTestRunner = async ({
 
   let stderr: string[] = [];
 
-  if (!storesKillingOnFatalError.has(store)) {
-    storesKillingOnFatalError.add(store);
+  if (!registeredStores.has(store)) {
+    registeredStores.add(store);
     store.subscribe('FATAL_ERROR', () => {
       const childWasReady = ready;
       killChild();
@@ -115,6 +223,29 @@ const bootTestRunner = async ({
           () => store.setState((s) => ({ ...s, fatalError: undefined })),
           () => {}
         );
+      }
+    });
+    store.subscribe('CANCEL_RUN', (event, eventInfo) => {
+      if (ready) {
+        return;
+      }
+      let cancelledQueuedRun = false;
+      for (let i = eventQueue.length - 1; i >= 0; i--) {
+        if (isStoreEventOfType(eventQueue[i], 'TRIGGER_RUN')) {
+          eventQueue.splice(i, 1);
+          cancelledQueuedRun = true;
+        }
+      }
+      if (cancelledQueuedRun) {
+        experimental_getTestProviderStore(ADDON_ID).setState('test-provider-state:pending');
+        return;
+      }
+      if (child) {
+        child.send({
+          type: STORE_CHANNEL_EVENT_NAME,
+          args: [{ event, eventInfo }],
+          from: 'server',
+        });
       }
     });
   }
@@ -137,12 +268,15 @@ const bootTestRunner = async ({
     const storyIndexGenerator =
       await options.presets.apply<Promise<StoryIndexGenerator>>('storyIndexGenerator');
     const previewAnnotations = await getPreviewAnnotations(options);
+    if (shuttingDownChildren.size > 0) {
+      await Promise.all(Array.from(shuttingDownChildren.values(), (entry) => entry.exitPromise));
+    }
     if (bootGeneration !== generation) {
       throw crashAlreadyReported;
     }
 
     await new Promise<void>((resolve, reject) => {
-      child = executeNodeCommand({
+      const spawnedChild = executeNodeCommand({
         scriptPath: vitestModulePath,
         options: {
           env: {
@@ -159,11 +293,18 @@ const bootTestRunner = async ({
           buffer: { ipc: false },
         },
       });
+      // Forward spawn errors (no 'exit' event fires) while swallowing expected kill rejections.
+      spawnedChild.catch((error) => {
+        if (child === spawnedChild) {
+          reject(error);
+        }
+      });
+      child = spawnedChild;
       sentStoryIndex = undefined;
       stderr = [];
 
-      const spawnedChild = child;
       spawnedChild.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+        finishShuttingDown(spawnedChild);
         // A child the server already cleared was killed after a reported fatal error or on shutdown.
         if (child === spawnedChild) {
           store.send({
@@ -186,9 +327,12 @@ const bootTestRunner = async ({
         }
       });
 
-      unsubscribeBridges = universalStoreBridges.map((bridge) =>
-        bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName))
-      );
+      unsubscribeBridges = [
+        ...universalStoreBridges.map((bridge) =>
+          bridge.subscribe(forwardUniversalStoreEvent(bridge.eventName))
+        ),
+        store.onStateChange(() => syncIdleShutdown(store)),
+      ];
 
       child.on('message', (event: any) => {
         if (child !== spawnedChild) {
@@ -204,10 +348,17 @@ const bootTestRunner = async ({
             // Resend events that triggered (during) the boot sequence, now that Vitest is ready
             while (eventQueue.length) {
               const { type, args } = eventQueue.shift()!;
+              if (isStoreEventOfType({ type, args }, 'TRIGGER_RUN')) {
+                markChildBusy();
+              }
               child?.send({ type, args, from: 'server' });
             }
+            syncIdleShutdown(store);
             resolve();
           }, reject);
+        } else if (event.type === 'runner-busy') {
+          childBusy = Boolean(event.busy);
+          syncIdleShutdown(store);
         } else if (event.type === 'uncaught-error') {
           store.send({
             type: 'FATAL_ERROR',
@@ -268,6 +419,18 @@ export const runTestRunner = async ({
 }) => {
   if (!ready && initEvent) {
     eventQueue.push({ type: initEvent, args: initArgs });
+    if (
+      isStoreEventOfType({ type: initEvent, args: initArgs }, 'TRIGGER_RUN') &&
+      store.getState().currentRun.startedAt !== undefined
+    ) {
+      store.setState((s) => ({
+        ...s,
+        currentRun: {
+          ...storeOptions.initialState.currentRun,
+          config: s.config,
+        },
+      }));
+    }
   }
   if (!child && booting?.generation !== generation) {
     const boot = {

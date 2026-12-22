@@ -577,6 +577,23 @@ describe('trackBatch', () => {
     ]);
   });
 
+  it('starts the next batch of a build on that build, whose version the sweep reads again', () => {
+    const report = batchReport(input({ build: '3435e27065c0fd8e123c0251783882de4db00c1f' }));
+
+    expect(batchDispatch(report, 2)).toEqual([
+      ...['workflow', 'run', 'ecosystem-qa.yml'],
+      ...['--ref', 'qa/plans', '-f', 'plan=11.0.md', '-f', 'batch=2', '-f', `plan_hash=${HASH}`],
+      ...[
+        '-f',
+        'chain=true',
+        '-f',
+        'build=3435e27065c0fd8e123c0251783882de4db00c1f',
+        '-f',
+        'engines=claude',
+      ],
+    ]);
+  });
+
   it('starts no batch from the first report of a later attempt of a run, whose earlier attempts may have spent', () => {
     const tracked = track(batchTwo(1, { attempt: 2 }), [batchOne], 250);
     const reported = comment(track(batchTwo(1), [batchOne], 250).body);

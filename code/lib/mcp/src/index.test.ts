@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-  createStorybookMcpHandler,
-  getDocumentationToolMetadata,
-  getListAllDocumentationToolMetadata,
-  getStoryDocumentationToolMetadata,
-} from './index.ts';
+import { createStorybookMcpHandler, getDocumentationToolMetadata } from './index.ts';
 import type { StorybookContext } from './types.ts';
 import smallManifestFixture from '../fixtures/small-manifest.fixture.json' with { type: 'json' };
 import smallDocsManifestFixture from '../fixtures/small-docs-manifest.fixture.json' with { type: 'json' };
@@ -288,17 +283,17 @@ describe('createStorybookMcpHandler', () => {
       for (const multiSource of [false, true]) {
         context.sources = multiSource ? sources : undefined;
         const { tools } = await client.listTools();
-        const metadata = [
-          getListAllDocumentationToolMetadata({ multiSource }),
-          getDocumentationToolMetadata({ multiSource }),
-          getStoryDocumentationToolMetadata({ multiSource }),
-        ];
 
-        for (const { name, annotations } of metadata) {
-          expect(annotations).toMatchObject({ readOnlyHint: true });
-          expect(tools.find((tool) => tool.name === name)?.annotations).toEqual(annotations);
+        for (const name of ['docs-list', 'docs-show', 'docs-show-story']) {
+          expect(tools.find((tool) => tool.name === name)?.annotations).toEqual({
+            readOnlyHint: true,
+          });
         }
       }
+    });
+
+    it('exposes the read-only hint to embedders', () => {
+      expect(getDocumentationToolMetadata().annotations).toEqual({ readOnlyHint: true });
     });
 
     async function listedStorybookIdInputs() {

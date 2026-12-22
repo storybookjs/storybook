@@ -110,7 +110,12 @@ export type DocsToolMetadata = {
   name: string;
   title: string;
   description: string;
-  annotations: { readOnlyHint: true };
+  annotations: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
   schema: GenericSchema;
   outputSchema?: GenericSchema;
 };

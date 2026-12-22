@@ -1,0 +1,433 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.6.6[22m to [1m11.1.0-alpha.2[22m
+│
+│  storybook/package.json
+│  package.json
+│  packages/widget-primitives/package.json
+│  packages/widget-dashboard/package.json
+│  packages/ui/package.json
+│  packages/theme/package.json
+│  packages/media-fields/package.json
+│  packages/media-editor/package.json
+│  packages/image-editor/package.json
+│  packages/image-cropper/package.json
+│  packages/icons/package.json
+│  packages/grid/package.json
+│  packages/global-styles-ui/package.json
+│  packages/editor/package.json
+│  packages/dataviews/package.json
+│  packages/data/package.json
+│  packages/components/package.json
+│  packages/block-editor/package.json
+│  packages/admin-ui/package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m eslintPlugin[39m
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m argtypes-default-value[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m tag-filter-api[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  7 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - eslintPlugin (storybook)
+│
+│  - upgrade-storybook-related-dependencies (storybook)
+│
+│  - argtypes-default-value (storybook)
+│
+│  - globaltypes-default-value (storybook)
+│
+│  - story-sort-to-main (storybook)
+│
+│  - tag-filter-api (storybook)
+│
+│  - skills (storybook)
+│
+│  [36mnpx skills@latest add storybookjs/skills#v11.1.0-alpha.2 --yes --agent[39m
+│  [36mclaude-code universal --copy[39m
+│
+│  Added a Storybook section to AGENTS.md that tells agents when to use
+│  the skills. Storybook keeps it current on upgrade: remove its markers
+│  to keep your own edits, or remove the section to opt out of the
+│  workflow.
+│
+│  If you want to remove the Storybook skills, run "npx skills@latest
+│  remove"
+│
+│  [32m[32m✔[32m eslintPlugin[39m
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m argtypes-default-value[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m tag-filter-api[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for storybook
+│
+│  Installing dependencies...
+│
+■  [31mInstallation of dependencies failed![39m
+│
+■  npm error peer storybook@"^11.0.0" from
+│  storybook-addon-tag-badges@4.1.2
+│  npm error node_modules/storybook-addon-tag-badges
+│  npm error   dev storybook-addon-tag-badges@"^4.1.2" from
+│  @wordpress/storybook@0.0.0
+│  npm error   storybook
+│  npm error     @wordpress/storybook@0.0.0
+│  npm error     node_modules/@wordpress/storybook
+│  npm error       workspace storybook from the root project
+│  npm error       1 more (@wordpress/storybook-playwright)
+│  npm error
+│  npm error Fix the upstream dependency conflict, or retry this command
+│  with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept
+│  an incorrect (and potentially broken) dependency resolution.
+│  npm error
+│  npm error
+│  npm error For a full report see:
+│  npm error
+│  /home/agent/.npm/_logs/2026-12-22T09_09_26_825Z-eresolve-report.txt
+│  npm error A complete log of this run can be found in:
+│  /home/agent/.npm/_logs/2026-12-22T09_09_26_825Z-debug-0.log
+│
+▲  Peer dependency conflict detected; retrying with --legacy-peer-deps
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 a
+│
+│  Installing dependencies...: > @wordpress/agent-tools@
+│
+│  Installing dependencies...: Generated: .claude/skills
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: husky - Git hooks install
+│
+│  Installing dependencies...: added 188 packages, chang
+│
+│  Installing dependencies...: 585 packages are looking
+│
+│  Installing dependencies...: 92 vulnerabilities (8 low
+│
+│  Dependencies installed
+│
+│  Installing again, as --legacy-peer-deps leaves out peer dependencies
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 a
+│
+│  Installing dependencies...: > @wordpress/agent-tools@
+│
+│  Installing dependencies...: Generated: .claude/skills
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: husky - Git hooks install
+│
+│  Installing dependencies...: added 180 packages, chang
+│
+│  Installing dependencies...: 585 packages are looking
+│
+│  Installing dependencies...: 92 vulnerabilities (8 low
+│
+│  Dependencies installed
+│
+▲  Since you are in a monorepo, we advise you to deduplicate your
+│  dependencies. We can do this for you but it might take some time.
+│
+│  Deduplicating dependencies...
+│
+│  [31mCommand failed: npm dedupe
+│
+│  Command failed with exit code 1: npm dedupe
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code ERESOLVE
+│  npm error ERESOLVE could not resolve
+│  npm error
+│  npm error While resolving: @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error Found: storybook@10.6.6
+│  npm error node_modules/storybook
+│  npm error   peer storybook@"^10.6.6" from
+│  @storybook/builder-vite@10.6.6
+│  npm error   node_modules/@storybook/builder-vite
+│  npm error     @storybook/builder-vite@"10.6.6" from
+│  @storybook/react-vite@10.6.6
+│  npm error     node_modules/@storybook/react-vite
+│  npm error       dev @storybook/react-vite@"^10.6.6" from
+│  @wordpress/storybook-playwright@0.0.0
+│  npm error       test/storybook-playwright
+│  npm error         @wordpress/storybook-playwright@0.0.0
+│  npm error         node_modules/@wordpress/storybook-playwright
+│  npm error   peer storybook@"^10.6.6" from @storybook/react@10.6.6
+│  npm error   node_modules/@storybook/react
+│  npm error     @storybook/react@"10.6.6" from
+│  @storybook/react-vite@10.6.6
+│  npm error     node_modules/@storybook/react-vite
+│  npm error       dev @storybook/react-vite@"^10.6.6" from
+│  @wordpress/storybook-playwright@0.0.0
+│  npm error       test/storybook-playwright
+│  npm error         @wordpress/storybook-playwright@0.0.0
+│  npm error         node_modules/@wordpress/storybook-playwright
+│  npm error   3 more (@storybook/react-dom-shim, @storybook/react-vite,
+│  @wordpress/storybook-playwright)
+│  npm error
+│  npm error Could not resolve dependency:
+│  npm error peer storybook@"^11.1.0-alpha.2" from
+│  @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error node_modules/@storybook/addon-a11y
+│  npm error   dev
+│  @storybook/addon-a11y@"https://pkg.pr.new/@storybook/addon-a11y@f9e865bbbaeadec2b9424fd816043e2c9bda7de6"
+│  from @wordpress/storybook@0.0.0
+│  npm error   storybook
+│  npm error     @wordpress/storybook@0.0.0
+│  npm error     node_modules/@wordpress/storybook
+│  npm error       workspace storybook from the root project
+│  npm error       1 more (@wordpress/storybook-playwright)
+│  npm error
+│  npm error Conflicting peer dependency: storybook@11.1.0-alpha.2
+│  npm error node_modules/storybook
+│  npm error   peer storybook@"^11.1.0-alpha.2" from
+│  @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error   node_modules/@storybook/addon-a11y
+│  npm error     dev
+│  @storybook/addon-a11y@"https://pkg.pr.new/@storybook/addon-a11y@f9e865bbbaeadec2b9424fd816043e2c9bda7de6"
+│  from @wordpress/storybook@0.0.0
+│  npm error     storybook
+│  npm error       @wordpress/storybook@0.0.0
+│  npm error       node_modules/@wordpress/storybook
+│  npm error         workspace storybook from the root project
+│  npm error         1 more (@wordpress/storybook-playwright)
+│  npm error
+│  npm error Fix the upstream dependency conflict, or retry this command
+│  with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept
+│  an incorrect (and potentially broken) dependency resolution.
+│  npm error
+│  npm error
+│  npm error For a full report see:
+│  npm error
+│  /home/agent/.npm/_logs/2026-12-22T09_10_37_012Z-eresolve-report.txt
+│  npm error A complete log of this run can be found in:
+│  /home/agent/.npm/_logs/2026-12-22T09_10_37_012Z-debug-0.log
+│  Command failed with exit code 1: npm dedupe
+│
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code ERESOLVE
+│  npm error ERESOLVE could not resolve
+│  npm error
+│  npm error While resolving: @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error Found: storybook@10.6.6
+│  npm error node_modules/storybook
+│  npm error   peer storybook@"^10.6.6" from
+│  @storybook/builder-vite@10.6.6
+│  npm error   node_modules/@storybook/builder-vite
+│  npm error     @storybook/builder-vite@"10.6.6" from
+│  @storybook/react-vite@10.6.6
+│  npm error     node_modules/@storybook/react-vite
+│  npm error       dev @storybook/react-vite@"^10.6.6" from
+│  @wordpress/storybook-playwright@0.0.0
+│  npm error       test/storybook-playwright
+│  npm error         @wordpress/storybook-playwright@0.0.0
+│  npm error         node_modules/@wordpress/storybook-playwright
+│  npm error   peer storybook@"^10.6.6" from @storybook/react@10.6.6
+│  npm error   node_modules/@storybook/react
+│  npm error     @storybook/react@"10.6.6" from
+│  @storybook/react-vite@10.6.6
+│  npm error     node_modules/@storybook/react-vite
+│  npm error       dev @storybook/react-vite@"^10.6.6" from
+│  @wordpress/storybook-playwright@0.0.0
+│  npm error       test/storybook-playwright
+│  npm error         @wordpress/storybook-playwright@0.0.0
+│  npm error         node_modules/@wordpress/storybook-playwright
+│  npm error   3 more (@storybook/react-dom-shim, @storybook/react-vite,
+│  @wordpress/storybook-playwright)
+│  npm error
+│  npm error Could not resolve dependency:
+│  npm error peer storybook@"^11.1.0-alpha.2" from
+│  @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error node_modules/@storybook/addon-a11y
+│  npm error   dev
+│  @storybook/addon-a11y@"https://pkg.pr.new/@storybook/addon-a11y@f9e865bbbaeadec2b9424fd816043e2c9bda7de6"
+│  from @wordpress/storybook@0.0.0
+│  npm error   storybook
+│  npm error     @wordpress/storybook@0.0.0
+│  npm error     node_modules/@wordpress/storybook
+│  npm error       workspace storybook from the root project
+│  npm error       1 more (@wordpress/storybook-playwright)
+│  npm error
+│  npm error Conflicting peer dependency: storybook@11.1.0-alpha.2
+│  npm error node_modules/storybook
+│  npm error   peer storybook@"^11.1.0-alpha.2" from
+│  @storybook/addon-a11y@11.1.0-alpha.2
+│  npm error   node_modules/@storybook/addon-a11y
+│  npm error     dev
+│  @storybook/addon-a11y@"https://pkg.pr.new/@storybook/addon-a11y@f9e865bbbaeadec2b9424fd816043e2c9bda7de6"
+│  from @wordpress/storybook@0.0.0
+│  npm error     storybook
+│  npm error       @wordpress/storybook@0.0.0
+│  npm error       node_modules/@wordpress/storybook
+│  npm error         workspace storybook from the root project
+│  npm error         1 more (@wordpress/storybook-playwright)
+│  npm error
+│  npm error Fix the upstream dependency conflict, or retry this command
+│  with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept
+│  an incorrect (and potentially broken) dependency resolution.
+│  npm error
+│  npm error
+│  npm error For a full report see:
+│  npm error
+│  /home/agent/.npm/_logs/2026-12-22T09_10_37_012Z-eresolve-report.txt
+│  npm error A complete log of this run can be found in:
+│  /home/agent/.npm/_logs/2026-12-22T09_10_37_012Z-debug-0.log[39m
+│
+▲  Peer dependency conflict detected; retrying with --legacy-peer-deps
+│
+│  Deduplicating dependencies...
+│
+│  added 516 packages, changed 36 packages, and audited 3568 packages in
+│  2m
+│
+│  588 packages are looking for funding
+│  run `npm fund` for details
+│
+│  64 vulnerabilities (8 low, 34 moderate, 19 high, 3 critical)
+│
+│  To address issues that do not require attention, run:
+│  npm audit fix
+│
+│  To address all issues (including breaking changes), run:
+│  npm audit fix --force
+│
+│  Run `npm audit` for details.
+│
+│  [32mDependencies deduplicated[39m
+│
+│  Installing again, as --legacy-peer-deps leaves out peer dependencies
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 a
+│
+│  Installing dependencies...: > @wordpress/agent-tools@
+│
+│  Installing dependencies...: Generated: .claude/skills
+│
+│  Installing dependencies...: > gutenberg@24.4.0-rc.1 p
+│
+│  Installing dependencies...: husky - Git hooks install
+│
+│  Installing dependencies...: added 339 packages, chang
+│
+│  Installing dependencies...: 588 packages are looking
+│
+│  Installing dependencies...: 86 vulnerabilities (8 low
+│
+│  Dependencies installed
+│
+◇  Checking the health of your project(s)..
+│
+▲  storybook: 2 issues found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [1m[31mstorybook[39m[22m                                                                 │
+│ │    - installed in 2 versions: 11.1.0-alpha.2, 10.6.11 ([31mthis WILL cause [39m    │
+│ │  [31munexpected behavior[39m)                                                      │
+│ │                                                                            │
+│ │  - Two major versions of a package can't be deduplicated. Find what        │
+│ │  requires the older one with [36mnpm ls <package-name>[39m and update it.          │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│ ┌─[33mOutdated Workspace Packages[39m────────────────────────────────────────────────┐
+│ │  These workspaces of your monorepo still declare Storybook packages that   │
+│ │  exclude 11.1.0-alpha.2:                                                   │
+│ │                                                                            │
+│ │  - test/storybook-playwright/package.json: @storybook/react-vite ^10.6.6,  │
+│ │   storybook ^10.6.6                                                        │
+│ │  - tools/eslint/package.json: eslint-plugin-storybook ^10.6.3              │
+│ │                                                                            │
+│ │  Storybook packages of different versions in one install can load each     │
+│ │  other at the wrong version, which can stop Storybook from starting.       │
+│ │  Update these entries to ^11.1.0-alpha.2, or upgrade the Storybook they    │
+│ │  belong to with `npx storybook@11.1.0-alpha.2 upgrade --config-dir <its    │
+│ │  config directory>`.                                                       │
+│ │  Then run `npm install`, then `npm dedupe`, as an install alone can keep   │
+│ │  the old version in your lockfile.                                         │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+◇  [33mYour project(s) have been upgraded successfully, but some issues were[39m
+│  [33mfound which need your attention, please check Storybook doctor logs[39m
+│  [33mabove.[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • eslintPlugin:
+│  https://storybook.js.org/docs/configure/integration/eslint-plugin
+│  • argtypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#argtypes-defaultvalue-removed
+│  • globaltypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed
+│  • story-sort-to-main:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main
+│  • tag-filter-api:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#tag-filtering-api
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+└  Storybook upgrade completed!
+
+│
+│  Debug logs are written to: storybook/debug-storybook.log
+│
+└  [32mDone![39m
+

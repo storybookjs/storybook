@@ -1,0 +1,37 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> gutenberg@24.4.0-rc.1 postinstall
+> npm run agents:setup -- --if-safe
+
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> gutenberg@24.4.0-rc.1 agents:setup
+> npm run --workspace @wordpress/agent-tools setup -- --if-safe
+
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/agent-tools@0.0.0 setup
+> node ./setup-skills.mjs --if-safe
+
+Generated: .claude/skills
+
+> gutenberg@24.4.0-rc.1 prepare
+> husky install
+
+error: could not write config file /home/runner/work/_temp/qa-work/gutenberg/.git/config: Device or resource busy
+husky - Git hooks installed
+
+added 52 packages, changed 12 packages, and audited 3568 packages in 19s
+
+588 packages are looking for funding
+  run `npm fund` for details
+
+86 vulnerabilities (8 low, 42 moderate, 32 high, 4 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.

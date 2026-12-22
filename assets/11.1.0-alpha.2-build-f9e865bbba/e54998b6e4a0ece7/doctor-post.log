@@ -1,0 +1,42 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  Doctoring Storybook
+│
+◇  Checking the health of your Storybook..
+│
+▲  storybook: 2 issues found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [1m[31mstorybook[39m[22m                                                                 │
+│ │    - installed in 2 versions: 11.1.0-alpha.2, 10.6.11 ([31mthis WILL cause [39m    │
+│ │  [31munexpected behavior[39m)                                                      │
+│ │                                                                            │
+│ │  - Two major versions of a package can't be deduplicated. Find what        │
+│ │  requires the older one with [36mnpm ls <package-name>[39m and update it.          │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│ ┌─[33mOutdated Workspace Packages[39m────────────────────────────────────────────────┐
+│ │  These workspaces of your monorepo still declare Storybook packages that   │
+│ │  exclude 11.1.0-alpha.2:                                                   │
+│ │                                                                            │
+│ │  - test/storybook-playwright/package.json: @storybook/react-vite ^10.6.6,  │
+│ │   storybook ^10.6.6                                                        │
+│ │  - tools/eslint/package.json: eslint-plugin-storybook ^10.6.3              │
+│ │                                                                            │
+│ │  Storybook packages of different versions in one install can load each     │
+│ │  other at the wrong version, which can stop Storybook from starting.       │
+│ │  Update these entries to ^11.1.0-alpha.2, or upgrade the Storybook they    │
+│ │  belong to with `npx storybook@11.1.0-alpha.2 upgrade --config-dir <its    │
+│ │  config directory>`.                                                       │
+│ │  Then run `npm install`, then `npm dedupe`, as an install alone can keep   │
+│ │  the old version in your lockfile.                                         │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+└  Done
+

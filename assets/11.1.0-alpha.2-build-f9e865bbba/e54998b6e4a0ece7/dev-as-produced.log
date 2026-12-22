@@ -1,0 +1,72 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @wordpress/storybook@0.0.0 storybook:dev
+> storybook dev -c . -p 50240 --ci --exact-port -p 6006
+
+
+┌  storybook v11.1.0-alpha.2
+│
+●  Starting...
+│
+▲  No story files found for the specified pattern:
+│  [34m../packages/fields/src/**/stories/*.story.@(tsx|mdx)[39m
+✘ [ERROR] Could not resolve "storybook/internal/docs-tools/snippets"
+
+    ../node_modules/.store/@storybook/addon-docs@11.1.0-alpha.2-WEAwyrZ8KbJU6HQYfvUV8w/node_modules/@storybook/addon-docs/dist/manager.js:17:27:
+      17 │ import { argChanges } from "storybook/internal/docs-tools/snippets";
+         ╵                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+  The path "./internal/docs-tools/snippets" is not exported by package "storybook":
+
+    ../node_modules/.store/@storybook/addon-docs@11.1.0-alpha.2-WEAwyrZ8KbJU6HQYfvUV8w/node_modules/storybook/package.json:48:13:
+      48 │   "exports": {
+         ╵              ^
+
+  You can mark the path "storybook/internal/docs-tools/snippets" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle.
+
+│
+▲  Multiple story files share the component id 'icons-icon':
+│  - ../packages/icons/src/icon/stories/index.story.tsx
+│  - ./stories/icons/library.story.tsx
+│  The props table and description for this id are generated from
+│  './stories/icons/library.story.tsx' only. If these files document
+│  different components, give each file a unique title so every component
+│  keeps its docs.
+│
+■  [38;2;241;97;97mError: Build failed with 1 error:
+│  ../node_modules/.store/@storybook/addon-docs@11.1.0-alpha.2-WEAwyrZ8KbJU6HQYfvUV8w/node_modules/@storybook/addon-docs/dist/manager.js:17:27:
+│  ERROR: Could not resolve "storybook/internal/docs-tools/snippets"[39m
+│  at failureErrorWithLog
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:1467:15)
+│  at
+│  /home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:926:25
+│  at runOnEndCallbacks
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:1307:45)
+│  at buildResponseToResult
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:924:7)
+│  at
+│  /home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:951:16
+│  at responseCallbacks.<computed>
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:603:9)
+│  at handleIncomingPacket
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:658:12)
+│  at Socket.readFromStdout
+│  (/home/agent/workspace/node_modules/.store/esbuild@0.27.2-PnZe3LVlmkZ0M1B3ACsQCg/node_modules/esbuild/lib/main.js:581:7)
+│  at Socket.emit (node:events:514:28)
+│  at addChunk (node:internal/streams/readable:567:12)
+│
+▲  Broken build, fix the error above.
+│  You may need to refresh the browser.
+│
+│  Debug logs are written to:
+│  /home/agent/workspace/storybook/debug-storybook.log
+│
+└  Storybook exited with an error
+
+npm error Lifecycle script `storybook:dev` failed with error:
+npm error code 1
+npm error path /home/agent/workspace/storybook
+npm error workspace @wordpress/storybook@0.0.0
+npm error location /home/agent/workspace/storybook
+npm error command failed
+npm error command sh -c storybook dev -c . -p 50240 --ci --exact-port -p 6006

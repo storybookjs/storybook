@@ -67,8 +67,9 @@ type ArgTypesBlockParameters = {
   include?: string[] | RegExp;
 
   /**
-   * Specifies which story to get the arg types from. If a CSF file exports is provided, it will use
-   * the primary (first) story in the file.
+   * Specifies where to get the arg types from. A story export shows that story's arg types. CSF file
+   * exports show the meta-level arg types, without arg types defined on individual stories. A
+   * component shows the arg types inferred from it.
    */
   of: ModuleExport | ModuleExports;
 

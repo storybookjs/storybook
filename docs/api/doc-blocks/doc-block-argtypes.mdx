@@ -64,9 +64,15 @@ Specifies which arg types to include in the args table. Any arg types whose name
 
 ### `of`
 
-Type: Story export or CSF file exports
+Type: Story export, CSF file exports, or component
 
-Specifies which story to get the arg types from. If a CSF file exports is provided, it will use the primary (first) story in the file.
+Specifies where to get the arg types from:
+
+- **Story export** (for example, `of={ButtonStories.Primary}`): shows the arg types of that story, including any `argTypes` defined on the story itself.
+- **CSF file exports** (for example, `of={ButtonStories}`): shows the meta-level arg types, combining the project, the meta, and the arg types inferred from the meta's `component`. Arg types defined on individual stories are not included.
+- **Component** (for example, `of={Button}`): shows the arg types inferred from the component. When the [`docgenServer`](../main-config/main-config-features.mdx#docgenserver) feature is enabled, the component must be the `component` of a CSF file that this docs page imports; otherwise, the block shows an error instead of the table.
+
+If `of` is omitted, the block uses the meta of the [attached](./doc-block-meta.mdx#attached-vs-unattached) CSF file, the same as passing its CSF file exports.
 
 ### `sort`
 

@@ -71,7 +71,7 @@ describe('the workflow that writes a QA plan', () => {
     ]);
     expect(pushPr.steps[0]!.with).toMatchObject({ ref: 'qa/plans', 'persist-credentials': false });
     expect(
-      pushPr.steps.filter((step) => /\b(node|yarn|npm|npx|corepack)\b/.test(step.run ?? ''))
+      pushPr.steps.filter((step) => /\b(node|yarn|npm|npx|pnpm|corepack)\b/.test(step.run ?? ''))
     ).toEqual([]);
   });
 });

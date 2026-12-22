@@ -181,6 +181,35 @@ describe('PNPMProxy catalogs', () => {
 
       expect(writtenYaml()).toContain('storybook: ^11.0.0');
     });
+
+    it('does not prepend a range modifier to URL specifiers such as pkg.pr.new', () => {
+      vol.fromJSON({
+        [WORKSPACE_YAML]:
+          'catalogs:\n  storybook:\n    storybook: ^10.5.10\n    "@storybook/vue3-vite": ~10.5.10\n',
+      });
+
+      const remaining = pnpmProxy.writeCatalogUpgrades(
+        [
+          'storybook@https://pkg.pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6',
+          '@storybook/vue3-vite@https://pkg.pr.new/@storybook/vue3-vite@f9e865bbbaeadec2b9424fd816043e2c9bda7de6',
+        ],
+        {
+          storybook: 'catalog:storybook',
+          '@storybook/vue3-vite': 'catalog:storybook',
+        }
+      );
+
+      expect(remaining).toEqual([]);
+      expect(writtenYaml()).toBe(
+        [
+          'catalogs:',
+          '  storybook:',
+          '    storybook: https://pkg.pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6',
+          '    "@storybook/vue3-vite": https://pkg.pr.new/@storybook/vue3-vite@f9e865bbbaeadec2b9424fd816043e2c9bda7de6',
+          '',
+        ].join('\n')
+      );
+    });
   });
 
   describe('applyVersionToRelatedPackages', () => {

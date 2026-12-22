@@ -9,6 +9,7 @@ import { checkPlanText } from './plan-check.ts';
 import { planBatches, planHash, planRuns } from './plan-runs.ts';
 import type { Plan, PlanEntry } from './plan-schema.ts';
 import { PlanRecord, Tier } from './schema.ts';
+import type { Target } from './target.ts';
 
 export interface PlanScope {
   file: string;
@@ -105,12 +106,7 @@ export const readPlanScope = (values: {
 // Pick the part of the scope's batch that one run of `repo` on `version` does.
 export const plannedRun = (
   { plan, file, hash, batch }: PlanScope,
-  {
-    repo,
-    version,
-    build,
-    part = '1',
-  }: { repo: string; version: string; build?: string | undefined; part?: string | undefined }
+  { repo, version, build, part = '1' }: Target & { repo: string; part?: string | undefined }
 ): PlannedRun | Refusal => {
   const number = wholeNumber('--part', part);
   if (typeof number === 'string') {

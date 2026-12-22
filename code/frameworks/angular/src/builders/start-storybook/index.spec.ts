@@ -195,6 +195,25 @@ describe('Start Storybook Builder', () => {
     );
   });
 
+  it.each(['statsJson', 'webpackStatsJson'])(
+    'treats the empty string the Angular CLI produces for a bare %s flag as true',
+    async (option) => {
+      const run = await architect.scheduleBuilder('@storybook/angular:start-storybook', {
+        tsConfig: 'path/to/tsConfig.json',
+        port: 4400,
+        compodoc: false,
+        [option]: '',
+      });
+
+      const output = await run.result;
+
+      await run.stop();
+
+      expect(output.success).toBeTruthy();
+      expect(buildDevStandalone).toHaveBeenCalledWith(expect.objectContaining({ [option]: true }));
+    }
+  );
+
   it('should throw error', async () => {
     vi.mocked(buildDevStandalone).mockRejectedValue(true);
 

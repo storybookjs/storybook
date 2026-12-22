@@ -149,6 +149,13 @@ These automigrations are new in Storybook 11. To run one again later, use `npx s
 
 An automigration stops when it cannot safely edit a file. It then prints instructions for you to make the necessary changes manually, and lists affected files in `automigrations-summary.md`.
 
+**Angular projects using Webpack:** Storybook skills require `@storybook/angular-vite`. If you skip the switch to Vite during the upgrade, Storybook skips installing the skills. To switch to Vite and install the skills later, run these commands in order.
+
+```sh
+npx storybook automigrate angular-to-angular-vite
+npx storybook automigrate skills
+```
+
 ## What changes after you upgrade
 
 These changes need no action, but can affect your project.

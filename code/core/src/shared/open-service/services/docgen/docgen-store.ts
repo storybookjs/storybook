@@ -166,6 +166,7 @@ export function createDocgenStore({
   let activeWorkerGeneration = -1;
   let activeSnapshots = new Map<number, DependencySnapshot>();
   let chainCacheable = true;
+  let lastFullBatchUncached = false;
 
   // Generation fence preventing an in-flight extraction from writing stale data after `invalidate`.
   let invalidationGen = 0;
@@ -218,9 +219,9 @@ export function createDocgenStore({
     if (disposed) {
       return;
     }
-    // Untraced provider chains (e.g. web-components or custom `experimental_docgenProvider`) never
-    // populate the store cache; keep their worker warm in dev/local rather than forcing cold boots.
-    if (mode !== 'build' && !chainCacheable) {
+    // Without cached payloads, every request after a termination is a cold start. That happens with
+    // an untraced provider chain, and when an import that every component depends on is unresolved.
+    if (mode !== 'build' && (!chainCacheable || lastFullBatchUncached)) {
       return;
     }
     const timeoutMs = mode === 'build' ? buildIdleTimeoutMs : idleTimeoutMs;
@@ -457,6 +458,19 @@ export function createDocgenStore({
   ): Set<string> => {
     const newTsconfigs = new Set<string>();
     chainCacheable = batch.chainCacheable;
+    // The worker never caches `basic` or error payloads, so they say nothing about cacheability.
+    const extractedFull = inputs.some((input, index) => {
+      const result = batch.results[index];
+      return (
+        input.detail !== 'basic' &&
+        result.status === 'fulfilled' &&
+        result.value &&
+        !result.value.error
+      );
+    });
+    if (extractedFull) {
+      lastFullBatchUncached = !batch.cache.some(Boolean);
+    }
 
     if (batch.workerGeneration !== activeWorkerGeneration) {
       activeWorkerGeneration = batch.workerGeneration;

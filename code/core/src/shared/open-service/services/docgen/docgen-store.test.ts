@@ -805,6 +805,65 @@ describe('createDocgenStore', () => {
       expect(store.getStats()).toEqual({ cachedCount: 0, sweptTsconfigs: [] });
     });
 
+    it('keeps the worker warm while the last full extraction cached nothing', async () => {
+      vi.useFakeTimers();
+      const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+      const card = makeEntry('card', 'Card', './app/Card.stories.tsx');
+
+      const { store, terminate } = createStoreHarness({
+        entries: [button, card],
+        idleTimeoutMs: 15_000,
+        onExtract: ({ inputs, defaultBatch }) => {
+          const batch = defaultBatch();
+          return {
+            ...batch,
+            cache: inputs.map(({ entry }, index) =>
+              entry.title === 'Button' ? undefined : batch.cache[index]
+            ),
+          };
+        },
+      });
+
+      await store.extract([{ entry: button, detail: 'full' }]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await store.extract([{ entry: button, detail: 'basic' }]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(terminate).not.toHaveBeenCalled();
+
+      await store.extract([{ entry: card, detail: 'full' }]);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      { name: 'basic payloads', detail: 'basic' as const, error: undefined },
+      {
+        name: 'error payloads',
+        detail: 'full' as const,
+        error: { name: 'No component found', message: '' },
+      },
+    ])('terminates an idle worker that only extracted $name', async ({ detail, error }) => {
+      vi.useFakeTimers();
+      const button = makeEntry('button', 'Button', './app/Button.stories.tsx');
+
+      const { store, terminate } = createStoreHarness({
+        entries: [button],
+        idleTimeoutMs: 15_000,
+        onExtract: ({ inputs, defaultBatch }) => ({
+          ...defaultBatch(),
+          results: inputs.map(() => ({
+            status: 'fulfilled',
+            value: { ...makePayload('button'), error },
+          })),
+          cache: inputs.map(() => undefined),
+        }),
+      });
+
+      await store.extract([{ entry: button, detail }]);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps the worker warm during edits after a sweep and terminates once idle', async () => {
       vi.useFakeTimers();
       const button = makeEntry('button', 'Button', './app/Button.stories.tsx');

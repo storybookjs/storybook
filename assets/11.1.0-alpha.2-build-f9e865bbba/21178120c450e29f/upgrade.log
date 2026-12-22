@@ -1,0 +1,232 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +15
++++++++++++++++
+Progress: resolved 80, reused 0, downloaded 21, added 15, done
+.../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.5.9[22m to [1m11.1.0-alpha.2[22m
+│
+│  package.json
+│  js/video/package.json
+│  js/uploadbutton/package.json
+│  js/upload/package.json
+│  js/textbox/package.json
+│  js/tabs/package.json
+│  js/storybook/package.json
+│  js/slider/package.json
+│  js/sidebar/package.json
+│  js/row/package.json
+│  js/radio/package.json
+│  js/plot/package.json
+│  js/number/package.json
+│  js/navbar/package.json
+│  js/nativeplot/package.json
+│  js/multimodaltextbox/package.json
+│  js/markdown/package.json
+│  js/label/package.json
+│  js/json/package.json
+│  js/imageslider/package.json
+│  js/imageeditor/package.json
+│  js/image/package.json
+│  js/html/package.json
+│  js/highlightedtext/package.json
+│  js/group/package.json
+│  js/gallery/package.json
+│  js/file/package.json
+│  js/dropdown/package.json
+│  js/downloadbutton/package.json
+│  js/column/package.json
+│  js/colorpicker/package.json
+│  js/checkboxgroup/package.json
+│  js/checkbox/package.json
+│  js/chatbot/package.json
+│  js/button/package.json
+│  js/audio/package.json
+│  js/accordion/package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for .storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m vitest-setup-file[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m addon-svelte-csf-to-core[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  5 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - upgrade-storybook-related-dependencies (.storybook)
+│
+│  - vitest-setup-file (.storybook)
+│
+│  - globaltypes-default-value (.storybook)
+│
+│  - addon-svelte-csf-to-core (.storybook)
+│
+│  - skills (.storybook)
+│ ┌─addon-svelte-csf-to-core (.storybook)──────────────────────────────────────┐
+│ │  Migrate from [35m@storybook/addon-svelte-csf[39m to the Svelte CSF built into     │
+│ │  your framework                                                            │
+│ │                                                                            │
+│ │  Files that change, besides package.json:                                  │
+│ │  - .storybook/main.ts                                                      │
+│ │  - js/accordion/Accordion.stories.svelte                                   │
+│ │  - js/audio/Audio.stories.svelte                                           │
+│ │  - js/audio/AudioExample.stories.svelte                                    │
+│ │  - js/button/Button.stories.svelte                                         │
+│ │  - js/chatbot/Chatbot.stories.svelte                                       │
+│ │  - js/checkbox/Checkbox.stories.svelte                                     │
+│ │  - js/checkboxgroup/Checkboxgroup.stories.svelte                           │
+│ │  - js/colorpicker/ColorPicker.stories.svelte                               │
+│ │  - js/colorpicker/ColorPickerExample.stories.svelte                        │
+│ │  - js/column/Column.stories.svelte                                         │
+│ │  - js/downloadbutton/DownloadButton.stories.svelte                         │
+│ │  - js/dropdown/Dropdown.stories.svelte                                     │
+│ │  - js/dropdown/Multiselect.stories.svelte                                  │
+│ │  - js/file/File.stories.svelte                                             │
+│ │  - js/file/FileUpload.stories.svelte                                       │
+│ │  - js/gallery/Gallery.stories.svelte                                       │
+│ │  - js/group/Group.stories.svelte                                           │
+│ │  - js/highlightedtext/HighlightedText.stories.svelte                       │
+│ │  - js/html/HTML.stories.svelte                                             │
+│ │  - js/image/Image.stories.svelte                                           │
+│ │  - js/image/ImageExample.stories.svelte                                    │
+│ │  - js/imageeditor/ImageEditor.stories.svelte                               │
+│ │  - js/imageslider/ImageSlider.stories.svelte                               │
+│ │  - js/json/JSON.stories.svelte                                             │
+│ │  - js/label/Label.stories.svelte                                           │
+│ │  - js/markdown/Markdown.stories.svelte                                     │
+│ │  - js/multimodaltextbox/MultimodalTextbox.stories.svelte                   │
+│ │  - js/multimodaltextbox/MultimodalTextboxExample.stories.svelte            │
+│ │  - js/nativeplot/NativePlot.stories.svelte                                 │
+│ │  - js/navbar/Navbar.stories.svelte                                         │
+│ │  - js/number/Number.stories.svelte                                         │
+│ │  - js/plot/Plot.stories.svelte                                             │
+│ │  - js/radio/Radio.stories.svelte                                           │
+│ │  - js/row/Row.stories.svelte                                               │
+│ │  - js/sidebar/Sidebar.stories.svelte                                       │
+│ │  - js/slider/Slider.stories.svelte                                         │
+│ │  - js/tabs/Tabs.stories.svelte                                             │
+│ │  - js/tabs/Walkthrough.stories.svelte                                      │
+│ │  - js/textbox/Textbox.stories.svelte                                       │
+│ │  - js/textbox/TextboxExample.stories.svelte                                │
+│ │  - js/uploadbutton/UploadButton.stories.svelte                             │
+│ │  - js/video/Video.stories.svelte                                           │
+│ │                                                                            │
+│ │  Change other files that import the addon by hand.                         │
+│ │                                                                            │
+│ │  More info: https://github.com/storybookjs/storybook/blob/next/MIGRATION.  │
+│ │  md#svelte-csf-is-built-into-the-svelte-frameworks                         │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+│  [36mpnpm --allow-build=esbuild dlx skills@latest add[39m
+│  [36mstorybookjs/skills#v11.1.0-alpha.2 --yes --agent claude-code universal[39m
+│  [36m--copy[39m
+│
+│  Added a Storybook section to AGENTS.md that tells agents when to use
+│  the skills. Storybook keeps it current on upgrade: remove its markers
+│  to keep your own edits, or remove the section to opt out of the
+│  workflow.
+│
+│  If you want to remove the Storybook skills, run "pnpm
+│  --allow-build=esbuild dlx skills@latest remove"
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m vitest-setup-file[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m addon-svelte-csf-to-core[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for .storybook
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: Scope: all 81 workspace p
+│
+│  Installing dependencies...: Progress: resolved 0, reu
+│
+│  Installing dependencies...: WARN  deprecated @types/t
+│
+│  Installing dependencies...: js/spa
+│
+│  Installing dependencies...: Progress: resolved 513, r
+│
+│  Installing dependencies...: Progress: resolved 1309,
+│
+│  Installing dependencies...: Progress: resolved 1329,
+│
+│  Installing dependencies...: WARN  3 deprecated subdep
+│
+│  Installing dependencies...: Packages: +24 -60
+│  +++++++
+│
+│  Installing dependencies...: Progress: resolved 1400,
+│
+│  Installing dependencies...: js/component-test prepare
+│
+│  Installing dependencies...: js/_website prepare$ svel
+│
+│  Installing dependencies...: js/component-test prepare
+│
+│  Installing dependencies...: js/_website prepare: Usin
+│
+│  Installing dependencies...: js/_website prepare: Done
+│
+│  Installing dependencies...: WARN  Issues with peer de
+│
+│  Installing dependencies...: devDependencies:
+│  - @chrom
+│
+│  Installing dependencies...: Done in 5.7s using pnpm v
+│
+│  Dependencies installed
+│
+◇  Checking the health of your project(s)..
+│
+│  Your Storybook project looks good!
+│
+◇  [32mYour project(s) have been upgraded successfully! 🎉[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • vitest-setup-file:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#vitest-addon-setprojectannotations-must-not-be-called-in-setup-files
+│  • globaltypes-default-value:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed
+│  • addon-svelte-csf-to-core:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#svelte-csf-is-built-into-the-svelte-frameworks
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+└  Storybook upgrade completed!
+

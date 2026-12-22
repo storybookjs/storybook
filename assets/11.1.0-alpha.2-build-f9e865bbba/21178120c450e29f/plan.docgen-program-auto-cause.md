@@ -1,0 +1,3 @@
+Cause: .storybook/preview.ts:8 imports "../js/theme/src/pollen.css", which does not exist in the repository (js/theme/src has no pollen.css and git history has no such file). Vite fails with "[plugin:vite:import-analysis] Failed to resolve import". The same import exists in the baseline (10.5.9) preview, and baseline-story.png shows the same overlay, so this is a pre-existing repository problem, not caused by the upgrade.
+Fix tried: removed only that import line from .storybook/preview.ts. The rest of the preview is unchanged.
+Second missing import: js/storybook/theme.css is not tracked by git (git ls-files shows none), so the import is removed as well. Same pre-existing cause as above.

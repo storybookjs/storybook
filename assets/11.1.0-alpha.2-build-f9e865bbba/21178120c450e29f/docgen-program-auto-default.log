@@ -1,0 +1,39 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+# Accordion
+
+ID: layout-elements-accordion
+
+## Stories
+
+### Accordion Layout
+
+Story ID: layout-elements-accordion--accordion-layout
+
+```
+<script>
+  import Accordion from './Index.svelte';
+  import Button from '../button/shared/Button.svelte';
+  import { wrapProps } from '../storybook/wrapProps';
+</script>
+
+<Accordion {...wrapProps(args)}>
+	<Button elem_id="btn" size="lg">test</Button>
+</Accordion>
+```
+
+### Accordion Open
+
+Story ID: layout-elements-accordion--accordion-open
+
+```
+<script>
+  import Accordion from './Index.svelte';
+  import Button from '../button/shared/Button.svelte';
+  import { wrapProps } from '../storybook/wrapProps';
+</script>
+
+<Accordion {...wrapProps(args)}>
+	<Button elem_id="btn" size="lg">test</Button>
+	<Button elem_id="btn2" size="lg">another button</Button>
+</Accordion>
+```

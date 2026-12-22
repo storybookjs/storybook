@@ -1,0 +1,17 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Progress: resolved 0, reused 0, downloaded 1, added 0
+Progress: resolved 77, reused 15, downloaded 3, added 0
+Packages: +15
++++++++++++++++
+Progress: resolved 80, reused 18, downloaded 3, added 15, done
+.../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+
+┌  Doctoring Storybook
+│
+◇  Checking the health of your Storybook..
+│
+│  Your Storybook project looks good!
+│
+└  Done
+

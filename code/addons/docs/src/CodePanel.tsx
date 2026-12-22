@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 import {
   AddonPanel,
@@ -46,33 +46,28 @@ export const CodePanel = ({
   storyPrepared: boolean | undefined;
   liveSnippet?: LiveSnippet;
 }) => {
-  const [codeSnippet, setSourceCode] = useState<SnippetRenderedEvent>(
-    lastEvent?.id === currentStoryId ? (lastEvent ?? {}) : {}
+  // Kept per story: the next story's snippet can arrive before the panel renders that story, and the
+  // previous story's after it.
+  const [snippetsByStory, setSnippetsByStory] = useState<Record<StoryId, SnippetRenderedEvent>>(
+    lastEvent?.id === undefined ? {} : { [lastEvent.id]: lastEvent }
   );
+  const codeSnippet = (currentStoryId && snippetsByStory[currentStoryId]) || {};
 
   const parameter = useParameter(PARAM_KEY, {
     source: { code: '' } as SourceParameters,
     theme: 'dark',
   });
 
-  useEffect(() => {
-    setSourceCode({});
-  }, [currentStoryId]);
-
   useChannel(
     {
       [SNIPPET_RENDERED]: ({ id, source, format, language, warning, previewOnly }) => {
-        // Ignore snippets emitted for other stories: a slow extraction for the previously selected
-        // story can resolve after navigation and would otherwise overwrite the current panel.
-        // `useChannel` captures this handler per `deps`, so it must list `currentStoryId` to compare
-        // against the currently selected story rather than the one selected on mount.
-        if (id !== undefined && id !== currentStoryId) {
-          return;
-        }
-        setSourceCode({ source, format, language, warning, previewOnly });
+        setSnippetsByStory((snippets) => ({
+          ...snippets,
+          [id]: { source, format, language, warning, previewOnly },
+        }));
       },
     },
-    [currentStoryId]
+    []
   );
 
   const theme = useTheme();

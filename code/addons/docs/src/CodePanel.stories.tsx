@@ -58,6 +58,9 @@ const CodePanelFixture = () => {
       >
         Next story
       </button>
+      <button onClick={() => emit('<p>second story snippet</p>', 'html', 'example--second')}>
+        Emit next story snippet
+      </button>
       <button onClick={() => emit('stale snippet', 'css', 'example--first')}>
         Emit previous story
       </button>
@@ -134,5 +137,27 @@ export const StoryNavigation: Story = {
     await waitFor(() =>
       expect(canvasElement.querySelector('.language-json')).toHaveTextContent('JSON snippet')
     );
+  },
+};
+
+export const SnippetEmittedBeforeNavigation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit JSON' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-json')).toHaveTextContent('JSON snippet')
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit next story snippet' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Next story' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-html')).toHaveTextContent(
+        'second story snippet'
+      )
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit previous story' }));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+    expect(canvasElement.querySelector('.language-html')).toHaveTextContent('second story snippet');
   },
 };

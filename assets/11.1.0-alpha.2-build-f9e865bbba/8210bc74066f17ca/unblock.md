@@ -1,0 +1,3 @@
+- pnpm-workspace.yaml: removed the caret before `https://pkg.pr.new/` in the 8 `catalogs.storybook` entries (upgrade wrote `^https://...`, which pnpm reads as a local link). Cause in upgrade.installed-version-cause.md.
+- pnpm-lock.yaml: restored from the commit before the upgrade (`git checkout HEAD~1 -- pnpm-lock.yaml`) so pnpm re-resolves the Storybook entries.
+- Install run with env `pnpm_config_block_exotic_subdeps=false`: the repo's pnpm policy `blockExoticSubdeps` (default in pnpm 12) rejects pkg.pr.new URLs as subdependencies (ERR_PNPM_EXOTIC_SUBDEP). Environment workaround, not a repo file edit. The upgrade command needed the same variable.

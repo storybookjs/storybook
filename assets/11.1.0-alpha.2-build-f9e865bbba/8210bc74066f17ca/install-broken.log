@@ -1,0 +1,23 @@
+node:internal/modules/cjs/loader:1568
+  throw err;
+  ^
+
+Error: Cannot find module 'storybook/package.json'
+Require stack:
+- /home/agent/workspace/packages/frontend/@n8n/storybook/[eval]
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    at Module._load (node:internal/modules/cjs/loader:1341:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1674:12)
+    at require (node:internal/modules/helpers:157:16)
+    at [eval]:1:1
+    at runScriptInThisContext (node:internal/vm:219:10) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [ '/home/agent/workspace/packages/frontend/@n8n/storybook/[eval]' ]
+}
+
+Node.js v24.22.2
+lrwxrwxrwx 1 agent pwuser 72 Dec 22 09:09 node_modules/storybook -> ../^https:/pkg.pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6

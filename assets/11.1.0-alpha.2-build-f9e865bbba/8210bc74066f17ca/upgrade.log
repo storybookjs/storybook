@@ -1,0 +1,564 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+.../mxyhes7d-136                         | Progress: resolved 0, reused 1, downloaded 0, added 0
+Packages are copied from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/agent/workspace/.pnpm-store/v11
+  Virtual store is at:             ../../../../../.cache/pnpm/dlx/29bdd903d6dea48a2a52e3c76d033688/mxyhes7d-136/node_modules/.pacquet
+.../mxyhes7d-136                         | Progress: resolved 13, reused 18, downloaded 1, added 13, done
+.../esbuild@0.28.2/node_modules/esbuild postinstall$ node install.js
+.../esbuild@0.28.2/node_modules/esbuild postinstall: Done
+
+dependencies:
++ @storybook/cli 11.1.0-alpha.2
+
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.5.10[22m to [1m11.1.0-alpha.2[22m
+│
+│  packages/frontend/@n8n/storybook/package.json
+│  package.json
+│  packages/frontend/@n8n/design-system/package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for
+│  packages/frontend/@n8n/storybook/.storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  [32m[32m✔[32m typescript-compiler-api[39m
+│
+│  4 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - upgrade-storybook-related-dependencies
+│  (packages/frontend/@n8n/storybook/.storybook)
+│
+│  - story-sort-to-main (packages/frontend/@n8n/storybook/.storybook)
+│
+│  - skills (packages/frontend/@n8n/storybook/.storybook)
+│
+│  - typescript-compiler-api
+│  (packages/frontend/@n8n/storybook/.storybook)
+│ ┌─typescript-compiler-api (packages/frontend/@n8n/storybook/.storybook)──────┐
+│ │  TypeScript 7 has no compiler API, so Storybook cannot read your           │
+│ │  component types. In package.json, replace the [36mtypescript[39m devDependency    │
+│ │  with [36m"@typescript/native": "npm:typescript@^7.0.2"[39m and [36m"typescript": [39m     │
+│ │  [36m"npm:@typescript/typescript6@^6.0.2"[39m. This is not automigrated.           │
+│ │                                                                            │
+│ │  More info: https://storybook.js.org/docs/configure/integration/typescrip  │
+│ │  t#typescript-7                                                            │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+│  [36mpnpm --allow-build=esbuild dlx skills@latest add[39m
+│  [36mstorybookjs/skills#v11.1.0-alpha.2 --yes --agent claude-code universal[39m
+│  [36m--copy[39m
+│
+│  Added a Storybook section to AGENTS.md that tells agents when to use
+│  the skills. Storybook keeps it current on upgrade: remove its markers
+│  to keep your own edits, or remove the section to opt out of the
+│  workflow.
+│
+│  If you want to remove the Storybook skills, run "pnpm
+│  --allow-build=esbuild dlx skills@latest remove"
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for
+│  packages/frontend/@n8n/storybook/.storybook
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: Scope: all 100 workspace
+│
+│  Installing dependencies...: ✓ Lockfile at ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: Downloading lefthook-linu
+│
+│  Installing dependencies...: Downloading @biomejs/cli-
+│
+│  Installing dependencies...: Downloading @turbo/linux-
+│
+│  Installing dependencies...: ../../../@n8n/agents
+│
+│  Installing dependencies...: ../../../@n8n/agents
+│
+│  Installing dependencies...: Downloading @typescript/t
+│
+│  Installing dependencies...: Downloading @oxlint/bindi
+│
+│  Installing dependencies...: Downloading @oxlint-tsgol
+│
+│  Installing dependencies...: Downloading @rolldown/bin
+│
+│  Installing dependencies...: Downloading js-tiktoken@1
+│
+│  Installing dependencies...: ../../../@n8n/ai-utilitie
+│
+│  Installing dependencies...: Downloading pdfjs-dist@6.
+│
+│  Installing dependencies...: Downloading @napi-rs/canv
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: Downloading @rolldown/bin
+│
+│  Installing dependencies...: Downloading typescript@4.
+│
+│  Installing dependencies...: Downloading selenium-webd
+│
+│  Installing dependencies...: ../../../@n8n/engine
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: Downloading isolated-vm@7
+│
+│  Installing dependencies...: Downloading @rolldown/bin
+│
+│  Installing dependencies...: Downloading agent-browser
+│
+│  Installing dependencies...: Downloading chromadb-js-b
+│
+│  Installing dependencies...: ../../../@n8n/nodes-langc
+│
+│  Installing dependencies...: ../../../@n8n/typeorm
+│
+│  Installing dependencies...: ../../../cli
+│
+│  Installing dependencies...: ../../../cli
+│
+│  Installing dependencies...: Downloading element-plus@
+│
+│  Installing dependencies...: Downloading @iconify/json
+│
+│  Installing dependencies...: ../../editor-ui
+│
+│  Installing dependencies...: Downloading @sentry/cli-l
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../nodes-base
+│
+│  Installing dependencies...: ../../../nodes-base
+│
+│  Installing dependencies...: Downloading @napi-rs/imag
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: [WARN] 55 deprecated subd
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: ../../../..
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../sqlite3@5.1.7/node_mo
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../sqlite3@5.1.7/node_mo
+│
+│  Installing dependencies...: .../sqlite3@5.1.7/node_mo
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../@confluentinc/kafka-j
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: .../node_modules/isolated
+│
+│  Installing dependencies...: ../../../.. preinstall$ n
+│
+│  Installing dependencies...: ../../../.. preinstall: D
+│
+│  Installing dependencies...: ../../../.. prepare$ node
+│
+│  Installing dependencies...: ../../../.. prepare: Done
+│
+│  Installing dependencies...: [WARN] Issues with peer d
+│
+│  Installing dependencies...: devDependencies:
+│  - @story
+│
+│  Installing dependencies...: Done in 1m 6.3s using pnp
+│
+│  Dependencies installed
+│
+▲  Since you are in a monorepo, we advise you to deduplicate your
+│  dependencies. We can do this for you but it might take some time.
+│
+│  Deduplicating dependencies...
+│
+│  ✓ Lockfile at ../../../../pnpm-lock.yaml passes supply-chain policies
+│  (verified 836ms ago)
+│
+│  ../../../..                              | [WARN] deprecated
+│  eslint@9.29.0
+│
+│  ../../../@n8n/agents                     | [WARN] deprecated
+│  @opentelemetry/sdk-trace-base@2.10.0
+│
+│  ../../../@n8n/agents                     | [WARN] deprecated
+│  @opentelemetry/sdk-trace-node@2.10.0
+│
+│  ../../../@n8n/ai-utilities               | [WARN] deprecated
+│  @langchain/community@1.1.27
+│
+│  ../../../@n8n/engine                     | [WARN] deprecated
+│  supertest@7.1.1
+│
+│  ../../../@n8n/nodes-langchain            | [WARN] deprecated
+│  @xata.io/client@0.28.4
+│
+│  ../../../@n8n/typeorm                    | [WARN] deprecated
+│  sinon@15.2.0
+│
+│  ../../../cli                             | [WARN] deprecated
+│  @types/uuid@11.0.0
+│
+│  ../../../cli                             | [WARN] deprecated
+│  prom-client@15.1.3
+│
+│  ../../editor-ui                          | [WARN] deprecated
+│  @vue-flow/core@1.48.0
+│
+│  ../../../nodes-base                      | [WARN] deprecated
+│  alasql@4.4.0
+│
+│  ../../../nodes-base                      | [WARN] deprecated gm@1.25.1
+│
+│  [WARN] 54 deprecated subdependencies found:
+│  @aws-sdk/middleware-websocket@3.936.0, @aws-sdk/protocol-http@3.374.0,
+│  @aws-sdk/signature-v4@3.374.0,
+│  @opentelemetry/propagator-jaeger@2.10.0,
+│  @opentelemetry/sdk-trace-base@2.12.0,
+│  @opentelemetry/sdk-trace-web@2.12.0, @otplib/plugin-crypto@12.0.1,
+│  @otplib/plugin-thirty-two@12.0.1, @otplib/preset-default@12.0.1,
+│  @sentry/cli@2.55.0, @sinonjs/text-encoding@0.7.3, @smithy/core@3.34.1,
+│  @smithy/smithy-client@4.12.7,
+│  @yuku-codegen/binding-darwin-arm64@0.6.1,
+│  @yuku-codegen/binding-darwin-x64@0.6.1,
+│  @yuku-codegen/binding-freebsd-x64@0.6.1,
+│  @yuku-codegen/binding-linux-arm-gnu@0.6.1,
+│  @yuku-codegen/binding-linux-arm-musl@0.6.1,
+│  @yuku-codegen/binding-linux-arm64-gnu@0.6.1,
+│  @yuku-codegen/binding-linux-arm64-musl@0.6.1,
+│  @yuku-codegen/binding-linux-x64-gnu@0.6.1,
+│  @yuku-codegen/binding-linux-x64-musl@0.6.1,
+│  @yuku-codegen/binding-win32-arm64@0.6.1,
+│  @yuku-codegen/binding-win32-x64@0.6.1,
+│  @yuku-parser/binding-darwin-arm64@0.6.1,
+│  @yuku-parser/binding-darwin-x64@0.6.1,
+│  @yuku-parser/binding-freebsd-x64@0.6.1,
+│  @yuku-parser/binding-linux-arm-gnu@0.6.1,
+│  @yuku-parser/binding-linux-arm-musl@0.6.1,
+│  @yuku-parser/binding-linux-arm64-gnu@0.6.1,
+│  @yuku-parser/binding-linux-arm64-musl@0.6.1,
+│  @yuku-parser/binding-linux-x64-gnu@0.6.1,
+│  @yuku-parser/binding-linux-x64-musl@0.6.1,
+│  @yuku-parser/binding-win32-arm64@0.6.1,
+│  @yuku-parser/binding-win32-x64@0.6.1, axios-retry@4.5.0,
+│  cron-parser@4.9.0, crypto-js@4.2.0, dts-resolver@2.1.3,
+│  dts-resolver@3.0.0, glob@10.5.0, glob@11.1.0, glob@13.0.6, glob@9.3.5,
+│  node-domexception@1.0.0, prebuild-install@7.1.3, q@2.0.3,
+│  sourcemap-codec@1.4.8, superagent@10.2.1, whatwg-encoding@3.1.1,
+│  yaeti@0.0.6, yuku-ast@0.1.7, yuku-codegen@0.6.1, yuku-parser@0.6.1
+│
+│  ../../../..                              | Progress: resolved 3491,
+│  reused 6086, downloaded 0, added 116, done
+│
+│  ../../../.. preinstall$ node scripts/block-npm-install.js
+│
+│  ../../../.. preinstall: Done
+│
+│  ../../../.. prepare$ node scripts/prepare.mjs
+│
+│  ../../../.. prepare: Done
+│
+│  [WARN] Issues with peer dependencies found. Run "pnpm peers check" to
+│  list them.
+│
+│  Done in 4.9s using pnpm v12.4.2
+│
+│  [32mDependencies deduplicated[39m
+│
+◇  Checking the health of your project(s)..
+│
+▲  packages/frontend/@n8n/storybook/.storybook: 1 issue found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [33m@storybook/builder-vite[39m                                                   │
+│ │    - 11.0.7 is installed, but storybook is 11.1.0-alpha.2                  │
+│ │                                                                            │
+│ │  [33m@storybook/vue3[39m                                                           │
+│ │    - installed in 3 versions: link:^https:/pkg.pr.new/@storybook/vue3@f9e  │
+│ │  865bbbaeadec2b9424fd816043e2c9bda7de6, link:../frontend/@n8n/chat/^https  │
+│ │  :/pkg.pr.new/@storybook/vue3@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,    │
+│ │  link:../../frontend/@n8n/chat/^https:/pkg.pr.new/@storybook/vue3@f9e865b  │
+│ │  bbaeadec2b9424fd816043e2c9bda7de6 (this might cause unexpected behavior)  │
+│ │                                                                            │
+│ │  [33m@storybook/addon-docs[39m                                                     │
+│ │    - installed in 3 versions: link:^https:/pkg.pr.new/@storybook/addon-do  │
+│ │  cs@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,                              │
+│ │  link:../frontend/@n8n/design-system/^https:/pkg.pr.new/@storybook/addon-  │
+│ │  docs@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,                            │
+│ │  link:../../frontend/@n8n/design-system/^https:/pkg.pr.new/@storybook/add  │
+│ │  on-docs@f9e865bbbaeadec2b9424fd816043e2c9bda7de6 (this might cause        │
+│ │  unexpected behavior)                                                      │
+│ │                                                                            │
+│ │  [33m@storybook/vue3-vite[39m                                                      │
+│ │    - installed in 5 versions: link:^https:/pkg.pr.new/@storybook/vue3-vit  │
+│ │  e@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,                               │
+│ │  link:../frontend/editor-ui/^https:/pkg.pr.new/@storybook/vue3-vite@f9e86  │
+│ │  5bbbaeadec2b9424fd816043e2c9bda7de6,                                      │
+│ │  link:../frontend/@n8n/design-system/^https:/pkg.pr.new/@storybook/vue3-v  │
+│ │  ite@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,                             │
+│ │  link:../../frontend/editor-ui/^https:/pkg.pr.new/@storybook/vue3-vite@f9  │
+│ │  e865bbbaeadec2b9424fd816043e2c9bda7de6,                                   │
+│ │  link:../../frontend/@n8n/design-system/^https:/pkg.pr.new/@storybook/vue  │
+│ │  3-vite@f9e865bbbaeadec2b9424fd816043e2c9bda7de6 (this might cause         │
+│ │  unexpected behavior)                                                      │
+│ │                                                                            │
+│ │  [33mstorybook[39m                                                                 │
+│ │    - installed in 5 versions: link:^https:/pkg.pr.new/storybook@f9e865bbb  │
+│ │  aeadec2b9424fd816043e2c9bda7de6, link:../frontend/editor-ui/^https:/pkg.  │
+│ │  pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,                │
+│ │  link:../frontend/@n8n/design-system/^https:/pkg.pr.new/storybook@f9e865b  │
+│ │  bbaeadec2b9424fd816043e2c9bda7de6, link:../../frontend/editor-ui/^https:  │
+│ │  /pkg.pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6,           │
+│ │  link:../../frontend/@n8n/design-system/^https:/pkg.pr.new/storybook@f9e8  │
+│ │  65bbbaeadec2b9424fd816043e2c9bda7de6 (this might cause unexpected         │
+│ │  behavior)                                                                 │
+│ │                                                                            │
+│ │  - Set each Storybook package to the version of storybook in your          │
+│ │  package.json, or run [36mnpx storybook@11.1.0-alpha.2 upgrade[39m.                │
+│ │  - Deduplicate the packages installed in several versions by running [36mpnpm[39m  │
+│ │  [36m dedupe[39m, or by regenerating your lockfile. [36mpnpm list --depth=1 [39m           │
+│ │  [36m<package-name>[39m shows why a package is installed.                          │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+◇  [33mYour project(s) have been upgraded successfully, but some issues were[39m
+│  [33mfound which need your attention, please check Storybook doctor logs[39m
+│  [33mabove.[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • story-sort-to-main:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+└  Storybook upgrade completed!
+
+│
+│  Debug logs are written to:
+│  packages/frontend/@n8n/storybook/debug-storybook.log
+│
+└  [32mDone![39m
+
+Done in 1m 20.7s using pnpm v12.4.2
+exit=0

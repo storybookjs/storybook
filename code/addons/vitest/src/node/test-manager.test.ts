@@ -1273,4 +1273,28 @@ describe('TestManager', () => {
       expect(busyChanges).toEqual([true, false]);
     });
   });
+
+  it('should close Vitest after a pending restart, also when cancelling the active run fails', async () => {
+    const testManager = await startWithIndex();
+    let finishRestart!: () => void;
+    vitest.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRestart = resolve;
+        })
+    );
+    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
+
+    vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
+    const closePromise = testManager.vitestManager.close();
+    await Promise.resolve();
+    expect(vitest.cancelCurrentRun).not.toHaveBeenCalled();
+
+    finishRestart();
+    await restartPromise;
+    await closePromise;
+    expect(vitest.cancelCurrentRun).toHaveBeenCalledWith('keyboard-input');
+    expect(vitest.close).toHaveBeenCalledTimes(2);
+  });
 });

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const vitestMock = vi.hoisted(() => ({
-  cancelCurrentRun: vi.fn<() => Promise<void>>(),
+import { CHILD_SHUTDOWN_TIMEOUT_MS } from '../constants.ts';
+
+const vitestManager = vi.hoisted(() => ({
   close: vi.fn<() => Promise<void>>(),
 }));
 
@@ -9,8 +10,6 @@ const testManagerState = vi.hoisted(() => ({
   options: undefined as
     | { onReady?: () => void; onBusyChange?: (busy: boolean) => void }
     | undefined,
-  vitestRestartPromise: null as Promise<void> | null,
-  vitest: vitestMock as typeof vitestMock | null,
 }));
 
 const channelState = vi.hoisted(() => ({
@@ -46,14 +45,7 @@ vi.mock('./test-manager.ts', () => ({
     testManagerState.options = options;
     return {
       storyIndex: undefined,
-      vitestManager: {
-        get vitest() {
-          return testManagerState.vitest;
-        },
-        get vitestRestartPromise() {
-          return testManagerState.vitestRestartPromise;
-        },
-      },
+      vitestManager,
     };
   }),
 }));
@@ -88,11 +80,8 @@ describe('vitest child process lifecycle', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    vitestMock.cancelCurrentRun.mockResolvedValue(undefined);
-    vitestMock.close.mockResolvedValue(undefined);
+    vitestManager.close.mockResolvedValue(undefined);
     testManagerState.options = undefined;
-    testManagerState.vitest = vitestMock;
-    testManagerState.vitestRestartPromise = null;
     channelState.transportSend = undefined;
 
     baselineListeners = Object.fromEntries(
@@ -142,7 +131,7 @@ describe('vitest child process lifecycle', () => {
     expect(sendSpy).toHaveBeenCalledWith({ type: 'store-event' });
 
     sendSpy.mockClear();
-    vitestMock.close.mockImplementationOnce(() => new Promise(() => {}));
+    vitestManager.close.mockImplementationOnce(() => new Promise(() => {}));
     for (const listener of addedListeners('message')) {
       listener({ type: 'shutdown' });
     }
@@ -151,7 +140,7 @@ describe('vitest child process lifecycle', () => {
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
-  it('cancels active runs, closes Vitest, and exits 0 on IPC shutdown', async () => {
+  it('closes Vitest and exits 0 on IPC shutdown', async () => {
     await loadChild();
 
     for (const listener of addedListeners('message')) {
@@ -160,22 +149,18 @@ describe('vitest child process lifecycle', () => {
 
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
     expect(channelState.removeAllListeners).toHaveBeenCalled();
-    expect(vitestMock.cancelCurrentRun).toHaveBeenCalledWith('keyboard-input');
-    expect(vitestMock.close).toHaveBeenCalledTimes(1);
-    expect(vitestMock.close.mock.invocationCallOrder[0]).toBeGreaterThan(
-      vitestMock.cancelCurrentRun.mock.invocationCallOrder[0]
-    );
+    expect(vitestManager.close).toHaveBeenCalledTimes(1);
   });
 
   it.each(['SIGINT', 'SIGTERM'] as const)(
     'exits immediately on %s, also while a shutdown is in progress',
     async (signal) => {
       await loadChild();
-      vitestMock.close.mockImplementationOnce(() => new Promise(() => {}));
+      vitestManager.close.mockImplementationOnce(() => new Promise(() => {}));
       for (const listener of addedListeners('message')) {
         listener({ type: 'shutdown' });
       }
-      await vi.waitFor(() => expect(vitestMock.close).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(vitestManager.close).toHaveBeenCalledTimes(1));
       expect(exitSpy).not.toHaveBeenCalled();
 
       for (const listener of addedListeners(signal)) {
@@ -188,7 +173,7 @@ describe('vitest child process lifecycle', () => {
   it('ignores duplicate IPC shutdown messages while close is already in progress', async () => {
     await loadChild();
     let resolveClose!: () => void;
-    vitestMock.close.mockImplementationOnce(
+    vitestManager.close.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           resolveClose = resolve;
@@ -199,31 +184,30 @@ describe('vitest child process lifecycle', () => {
       listener({ type: 'shutdown' });
       listener({ type: 'shutdown' });
     }
-    await vi.waitFor(() => expect(vitestMock.close).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(vitestManager.close).toHaveBeenCalledTimes(1));
     expect(exitSpy).not.toHaveBeenCalled();
 
     resolveClose();
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
   });
 
-  it('forces exit after the shutdown timeout when vitest.close hangs', async () => {
+  it('forces exit after the shutdown timeout when closing Vitest hangs', async () => {
     await loadChild();
-    vitestMock.close.mockImplementationOnce(() => new Promise(() => {}));
+    vitestManager.close.mockImplementationOnce(() => new Promise(() => {}));
 
     for (const listener of addedListeners('message')) {
       listener({ type: 'shutdown' });
     }
-    await vi.waitFor(() => expect(vitestMock.close).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(vitestManager.close).toHaveBeenCalledTimes(1));
     expect(exitSpy).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(CHILD_SHUTDOWN_TIMEOUT_MS);
     expect(exitSpy).toHaveBeenCalledWith(0);
   });
 
   it('still exits 0 and suppresses uncaught-error reports when teardown fails', async () => {
     await loadChild();
-    vitestMock.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
-    vitestMock.close.mockRejectedValueOnce(new Error('close failed'));
+    vitestManager.close.mockRejectedValueOnce(new Error('close failed'));
 
     for (const listener of addedListeners('message')) {
       listener({ type: 'shutdown' });

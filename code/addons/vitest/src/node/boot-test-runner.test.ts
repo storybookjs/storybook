@@ -1116,6 +1116,7 @@ describe('bootTestRunner', () => {
           componentTestCount: { success: 25, error: 0 },
           totalTestCount: 25,
           coverageSummary: { status: 'positive', percentage: 90 },
+          startedAt: 1000,
           finishedAt: 1200,
         },
       }));
@@ -1165,6 +1166,7 @@ describe('bootTestRunner', () => {
           ...s.currentRun,
           componentTestCount: { success: 25, error: 0 },
           totalTestCount: 25,
+          startedAt: 1000,
           finishedAt: 1200,
         },
       }));

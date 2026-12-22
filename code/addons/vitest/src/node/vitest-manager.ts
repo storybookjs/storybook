@@ -213,6 +213,12 @@ export class VitestManager {
     return this.vitestRestartPromise;
   }
 
+  async close() {
+    await this.vitestRestartPromise?.catch(() => {});
+    await this.vitest?.cancelCurrentRun('keyboard-input').catch(() => {});
+    await this.vitest?.close();
+  }
+
   async setCoverage(enabled: boolean) {
     await this.vitestRestartPromise;
     if (!this.vitest || this.coverageEnabled === enabled) {

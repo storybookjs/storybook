@@ -13,6 +13,7 @@ import type { BuilderOptions } from '@storybook/builder-vite';
 
 import {
   ADDON_ID,
+  CHILD_SHUTDOWN_TIMEOUT_MS,
   STATUS_TYPE_ID_A11Y,
   STATUS_TYPE_ID_COMPONENT_TEST,
   STORY_INDEX_CHANNEL_EVENT_NAME,
@@ -25,8 +26,6 @@ import { TestManager } from './test-manager.ts';
 const UniversalStore = internal_UniversalStore;
 const getStatusStore = experimental_getStatusStore;
 const getTestProviderStore = experimental_getTestProviderStore;
-
-const SHUTDOWN_TIMEOUT_MS = 5000;
 
 let shuttingDown = false;
 
@@ -75,40 +74,28 @@ channel.on(STORY_INDEX_CHANNEL_EVENT_NAME, (index: StoryIndex) => {
 });
 
 const exit = (code = 0) => {
-  channel?.removeAllListeners();
+  channel.removeAllListeners();
   process.exit(code);
 };
 
-const shutdown = async (code = 0) => {
+const shutdown = async () => {
   if (shuttingDown) {
     return;
   }
   shuttingDown = true;
-  channel?.removeAllListeners();
-
-  const timer = setTimeout(() => {
-    process.exit(code);
-  }, SHUTDOWN_TIMEOUT_MS);
-  timer.unref();
+  setTimeout(exit, CHILD_SHUTDOWN_TIMEOUT_MS).unref();
 
   try {
-    await testManager.vitestManager.vitestRestartPromise?.catch(() => {});
-    const vitest = testManager.vitestManager.vitest;
-    if (vitest) {
-      await vitest.cancelCurrentRun('keyboard-input').catch(() => {});
-      await vitest.close();
-    }
+    await testManager.vitestManager.close();
   } catch {
     // Ignore teardown errors; the process exits next regardless.
-  } finally {
-    clearTimeout(timer);
   }
-  process.exit(code);
+  exit();
 };
 
 process.on('message', (event: { type?: string } | null) => {
   if (event?.type === 'shutdown') {
-    void shutdown(0);
+    void shutdown();
   }
 });
 

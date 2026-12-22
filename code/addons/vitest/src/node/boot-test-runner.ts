@@ -19,6 +19,7 @@ import { normalize } from 'pathe';
 import { importMetaResolve } from '../../../../core/src/shared/utils/module.ts';
 import {
   ADDON_ID,
+  CHILD_SHUTDOWN_TIMEOUT_MS,
   STATUS_STORE_CHANNEL_EVENT_NAME,
   STORE_CHANNEL_EVENT_NAME,
   STORY_INDEX_CHANNEL_EVENT_NAME,
@@ -31,7 +32,7 @@ import type { Store } from '../types.ts';
 
 const MAX_START_TIME = 30000;
 export const IDLE_SHUTDOWN_MS = 2 * 60 * 1000;
-export const GRACEFUL_SHUTDOWN_TIMEOUT_MS = 5000;
+export const GRACEFUL_SHUTDOWN_TIMEOUT_MS = CHILD_SHUTDOWN_TIMEOUT_MS + 1000;
 
 // This path is a bit confusing, but essentially `boot-test-runner` gets bundled into the preset bundle
 // which is at the root. Then, from the root, we want to load `node/vitest.mjs`
@@ -126,14 +127,10 @@ const shutdownIdleChild = () => {
   const entry: ShuttingDownChild = { exitPromise, resolveExit };
   shuttingDownChildren.set(previous, entry);
 
-  if (!previous.connected || !previous.send) {
-    previous.kill();
+  if (previous.connected) {
+    previous.send({ type: 'shutdown' });
   } else {
-    try {
-      previous.send({ type: 'shutdown' });
-    } catch {
-      previous.kill();
-    }
+    previous.kill();
   }
 
   const timer = setTimeout(() => {
@@ -422,23 +419,17 @@ export const runTestRunner = async ({
 }) => {
   if (!ready && initEvent) {
     eventQueue.push({ type: initEvent, args: initArgs });
-    if (isStoreEventOfType({ type: initEvent, args: initArgs }, 'TRIGGER_RUN')) {
-      const { currentRun } = store.getState();
-      if (
-        currentRun.componentTestCount.success > 0 ||
-        currentRun.componentTestCount.error > 0 ||
-        currentRun.totalTestCount !== undefined ||
-        currentRun.coverageSummary !== undefined ||
-        currentRun.finishedAt !== undefined
-      ) {
-        store.setState((s) => ({
-          ...s,
-          currentRun: {
-            ...storeOptions.initialState.currentRun,
-            config: s.config,
-          },
-        }));
-      }
+    if (
+      isStoreEventOfType({ type: initEvent, args: initArgs }, 'TRIGGER_RUN') &&
+      store.getState().currentRun.startedAt !== undefined
+    ) {
+      store.setState((s) => ({
+        ...s,
+        currentRun: {
+          ...storeOptions.initialState.currentRun,
+          config: s.config,
+        },
+      }));
     }
   }
   if (!child && booting?.generation !== generation) {

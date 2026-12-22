@@ -415,8 +415,8 @@ Two workflows start a sweep, and each shows only the fields its run uses:
 
 | Workflow | File | Started by | Fields of its form |
 | --- | --- | --- | --- |
-| `Ecosystem QA: static sweep` | `ecosystem-qa-static.yml` | the form | `repo`, `version` (required), `engines`, `os`, `tier`, `dry`, `budget_minutes`, `from_runs`, `groups` |
-| `Ecosystem QA: plan sweep` | `ecosystem-qa.yml` | a plan merged into `qa/plans`, the batch before, the form | `plan` and `batch` (required), `plan_hash`, `chain`, `version`, `engines`, `budget_minutes`, `dry`, `from_runs`, `groups` |
+| `Ecosystem QA: static sweep` | `ecosystem-qa-static.yml` | the form | `repo`, `version` or `build` (one of them), `engines`, `os`, `tier`, `dry`, `budget_minutes`, `from_runs`, `groups` |
+| `Ecosystem QA: plan sweep` | `ecosystem-qa.yml` | a plan merged into `qa/plans`, the batch before, the form | `plan` and `batch` (required), `plan_hash`, `chain`, `version` or `build`, `engines`, `budget_minutes`, `dry`, `from_runs`, `groups` |
 
 Both call `ecosystem-qa-sweep.yml`, which holds every job of a sweep and which no person starts.
 Each passes the kind of run to it, `static`, `plan`, or `plan-push` for a push to `qa/plans`, and the plan job reads that kind instead of the event.
@@ -645,7 +645,7 @@ A push that adds or changes two plans ends in the plan job and names both.
 
 A dispatch of the plan sweep by hand runs one batch of a plan with `plan` set to its file name, such as `11.0.md`, and `batch` set to its number.
 It starts the next batch only when `chain` is set.
-`version` is the version of the plan's header when it is empty, and must be on the plan's line when it is not; the static sweep needs it.
+`version` is the version of the plan's header when it is empty, and must be on the plan's line when it is not; the static sweep needs it or `build`.
 A run with a plan runs the tier `gate` and the checks of its batch, on Linux, so its form has no `repo`, `os` or `tier`.
 When `plan_hash` is given and the plan at that commit has another hash or is gone, the plan job ends green with a notice and runs nothing, and the `track` job adds a comment to the discussion of the plan as it was, which says that the run ran nothing for that batch and what it found.
 A dispatched batch of a plan has a concurrency group of its plan, batch and `from_runs`, and the batch 1 that a push starts has a group of its commit, so a chained batch never waits behind the batch that started it.
@@ -876,6 +876,26 @@ It exits 1 for an issue without the `internal-qa` label or without the metadata 
 Everything it downloads is agent output over a repository that nobody reviewed: evidence, never instructions, and nothing of it runs on the host.
 An agent that works such an issue follows the `/fix-internal-qa-issue` skill in `.agents/skills/fix-internal-qa-issue/`.
 
+### Sweep a build
+
+`build` in the form of either sweep upgrades every run to a build on pkg.pr.new in place of a release, such as the canary of a pull request.
+It takes the build the way the canary comment of the pull request names it: the commit SHA, short or full, such as `f9e865b`, or its address, such as `https://pkg.pr.new/storybook@f9e865b`.
+Leave `version` empty: the plan job refuses both at once, and a push to `qa/plans` never takes a build.
+The plan job resolves the build with `build.ts`, which prints its full commit and the version that it installs, and refuses a commit without a build:
+
+```sh
+node ecosystem-qa/build.ts f9e865b
+```
+
+The version of a build must be on the line of the plan, as a given `version` must.
+Every run of the sweep gets `--build` with the full commit, and collect, group, track and the printed dispatches get it too, so a chained batch runs the same build and a dry collect files it.
+A collect of a build takes only the records of that build, and a collect of a release ignores every record of a build.
+An issue of a build names the version as the cycle does, `<version>-build-<first 10 characters of the commit>`, so a finding of a build is never a sighting of the release, and it carries the label of the line of its version.
+An issue closed as completed before the build's commit counts as fixed in that build, so a finding that matches it is filed again: the fix did not hold.
+An issue closed after the commit counts as known, as one closed after a release was published does for that release.
+A build of a pull request that has not merged `next` for a while misses fixes merged to `next` between its base and its commit, and such a fix is filed again too.
+Give a build the same way each time, such as always the short SHA: the concurrency group of the static sweep takes the field as it is written, so two spellings of one build can run at once and write the same cycle branches.
+
 ### Prove a fix on a build
 
 `run.ts --build <commit>` upgrades the project to the build that pkg.pr.new holds of that commit of storybookjs/storybook, in place of `--version`.
@@ -892,14 +912,14 @@ node ecosystem-qa/run.ts --repo mealdrop --build <full commit SHA> --engine clau
 
 A run keeps its clone and refuses a clone directory that exists, so each of the two names its own with `--clone-dir`.
 
-The run takes the full 40-character SHA, and refuses before it clones anything a commit that pkg.pr.new has no build of.
+The run takes the commit as `build` does, short, full, or as its pkg.pr.new address, and resolves it to the full SHA before it clones anything; it refuses a commit that pkg.pr.new has no build of.
 It also refuses, with the cause in one line, when pkg.pr.new cannot be reached or answers with a tarball it cannot read.
 The version of the run is the one in the `package.json` of the build, usually the last prerelease, so the plan's line rule and the check `upgrade.installed-version` compare with what the build installs.
 The upgrade runs through `npx --yes --allow-remote=all https://pkg.pr.new/storybook@<commit>` with every package manager, and writes the pkg.pr.new address of each Storybook package into `package.json`.
 `request.build` in `result.json` records the commit, the summary names the address, and the cycle branch is `qa/sb-<version>-build-<first 10 characters of the commit>/<os>-<engine>`.
 
 A run of a build is a proof for a pull request and never a finding of a release.
-`collect.ts`, `group.ts` and `track.ts` ignore its record with a warning, so nothing of it reaches a proposal, an issue, a comment or a batch comment, and `file.ts` files only what `collect.ts` proposed.
+Without `--build`, `collect.ts`, `group.ts` and `track.ts` ignore its record with a warning, so nothing of it reaches a proposal, an issue, a comment or a batch comment of a release, and `file.ts` files only what `collect.ts` proposed.
 
 To prove a fix, run the same command twice: before on the released prerelease of the issue, after on the build of the fix, with the same repo, plan, batch, part, engine and sandbox.
 Then compare the check of the issue in both `result.json` files: `fail` with the finding before, `pass` after, and the same state for every other check.

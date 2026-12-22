@@ -37,13 +37,7 @@ import { readEvidence } from './lib/evidence-file.ts';
 import { fail } from './lib/fail.ts';
 import { runFake } from './lib/fake-run.ts';
 import { outputOf, watchHost, type Report } from './lib/host-watch.ts';
-import {
-  credentialFor,
-  proxyTheKey,
-  sandboxAddresses,
-  type Credential,
-  type ProxiedKey,
-} from './lib/key-proxy.ts';
+import { credentialFor, type Credential, type ProxiedKey } from './lib/key-proxy.ts';
 import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
@@ -62,9 +56,11 @@ import { writeStepSummary } from './lib/step-summary.ts';
 import type { Outcome, RunRequest } from './lib/types.ts';
 import { redactTree } from './lib/redact.ts';
 import { upgraded } from './lib/results.ts';
+import { sandboxImageProblem } from './lib/sandbox-image.ts';
+import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { unsandboxedRefusal } from './lib/sandbox-policy.ts';
 import { stopChildren } from './lib/stop-children.ts';
-import { buildUrl, buildVersion, upgradeTarget } from './lib/target.ts';
+import { buildUrl, resolveBuild, upgradeTarget } from './lib/target.ts';
 import { usageFromStream } from './lib/usage.ts';
 import {
   saveStoppedClaudeSession,
@@ -79,9 +75,10 @@ import {
 const HELP = `Usage: node ecosystem-qa/run.ts --repo <catalog id> (--version <storybook version> | --build <commit>) --engine <claude|codex> --sandbox <docker|bwrap|seatbelt|none> --out <dir>
 
 Options:
-  --build <commit>    Upgrade to the pkg.pr.new build of this full commit SHA of storybookjs/storybook
-                      in place of a release; its version is the one in the build. The record is a
-                      proof for a pull request, and collect.ts never makes a finding of it.
+  --build <commit>    Upgrade to the pkg.pr.new build of this commit of storybookjs/storybook in place
+                      of a release: its SHA, short or full, or its address such as
+                      https://pkg.pr.new/storybook@f9e865b. Its version is the one in the build. Only a
+                      collect of that build, with --build, makes findings of the record.
   --model <id>        Model id (default: claude-haiku-5-5 for claude, gpt-6.1-sol for codex)
   --effort <level>    low, medium or high (default: low)
   --tier <tier>       must (default without --plan) runs the checks every sweep needs; extended runs
@@ -173,9 +170,9 @@ const planOfRun = (
   return typeof planned === 'string' ? fail(planned, plain) : { ...planned, tier: scope.tier };
 };
 
-const versionOfBuild = async (commit: string): Promise<string> => {
-  const found = await buildVersion(commit);
-  return 'version' in found ? found.version : fail(found.refusal, plain);
+const resolvedBuild = async (given: string) => {
+  const found = await resolveBuild(given);
+  return 'refusal' in found ? fail(found.refusal, plain) : found;
 };
 
 const git = (cwd: string, ...args: string[]) =>
@@ -212,15 +209,17 @@ const parseRequest = async () => {
   }
   const keyFromStdin = values['key-stdin'] ? readFileSync(0, 'utf8').trim() : undefined;
 
-  const { repo, build, out } = values;
+  const { repo, out } = values;
 
-  if (!repo || !(values.version || build) || !out || !values.engine || !values.sandbox) {
+  if (!repo || !(values.version || values.build) || !out || !values.engine || !values.sandbox) {
     return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.', usage);
   }
-  if (values.version && build) {
+  if (values.version && values.build) {
     return fail('Pass --version or --build, not both: a build carries its own version.', usage);
   }
-  const version = build ? await versionOfBuild(build) : values.version!;
+  const resolved = values.build ? await resolvedBuild(values.build) : undefined;
+  const build = resolved?.commit;
+  const version = resolved?.version ?? values.version!;
 
   try {
     versionLine(version);
@@ -238,7 +237,7 @@ const parseRequest = async () => {
     return fail('--fake needs ECOSYSTEM_QA_FAKE=1.', usage);
   }
 
-  const planned = planOfRun(values, repo, version);
+  const planned = planOfRun({ ...values, build }, repo, version);
   const tier = planned?.tier ?? parsedFlag(Tier, 'tier', values.tier ?? 'must');
   const engine = parsedFlag(Engine, 'engine', values.engine);
   const entries = loadEntries(planned?.plan);
@@ -272,6 +271,16 @@ const parseRequest = async () => {
     outDir,
     monorepoDir: resolve(QA_DIR, '..'),
   };
+  // Before the image check: the docker CLI it starts would inherit a key still in the environment.
+  const credential = values.fake ? undefined : credentialFor(request, process.env, keyFromStdin);
+  if (typeof credential === 'string') {
+    return fail(credential, usage);
+  }
+  const imageProblem =
+    sandbox === 'docker' && !values.fake ? sandboxImageProblem(values.image) : undefined;
+  if (imageProblem) {
+    return fail(imageProblem, plain);
+  }
   // Outside the monorepo: yarn and npm read every .yarnrc and .npmrc above the clone, and a native
   // sandbox denies the monorepo's own config files to the agent.
   const cloneDir = realPathOf(resolve(values['clone-dir'] ?? join(scratchDir(), 'work', entry.id)));
@@ -280,7 +289,7 @@ const parseRequest = async () => {
     request,
     cloneDir,
     image: values.image,
-    keyFromStdin,
+    credential,
     budget,
     checklist: checklistOf(tier, planned, repo),
   };
@@ -581,15 +590,7 @@ const runAgent = async ({
     return { kind: 'failed', error: refusal.message };
   };
   if (credential.proxied) {
-    const addresses = sandboxAddresses(
-      await outputOf('docker', ['inspect', sandbox.sandboxId ?? ''])
-    );
-    progress.keyProxy = await proxyTheKey(credential.value, {
-      host: addresses.gateway,
-      callerAddress: addresses.container,
-      upstreamOrigin: 'https://api.anthropic.com',
-      log: note,
-    });
+    progress.keyProxy = await proxyForSandbox(credential.value, sandbox, note);
   }
   const keyProxy = progress.keyProxy;
   const agent = agentFor(
@@ -598,15 +599,7 @@ const runAgent = async ({
     keyProxy?.agentEnv ?? { [credential.name]: credential.value }
   );
   if (keyProxy) {
-    const { stdout } = await within(60, 'Reading the sandbox environment', sandbox.exec('env'));
-    if (keyProxy.reaches(stdout, agent)) {
-      throw new Error(
-        'The environment of the sandbox or the variables Sandcastle exports for the agent hold the provider key, so the run stops here.'
-      );
-    }
-    note(
-      'Neither the environment of the sandbox nor the variables Sandcastle exports for the agent hold the provider key.'
-    );
+    await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
   }
   const name = `${request.entry.id}-${request.os}-${request.engine}`;
   let sessionId: string | undefined;
@@ -794,15 +787,11 @@ const runSandcastle = async (
   request: RunRequest,
   cloneDir: string,
   image: string,
-  keyFromStdin: string | undefined,
+  credential: Credential,
   startedAt: Date,
   budget: RunBudget,
   checklist: Checklist
 ): Promise<Outcome> => {
-  const credential = credentialFor(request, process.env, keyFromStdin);
-  if (typeof credential === 'string') {
-    return fail(credential, usage);
-  }
   const evidenceDir = join(request.outDir, 'evidence');
   writeFileSync(join(evidenceDir, 'budget.json'), budgetRecord(startedAt, budget));
   const target = upgradeTarget(request, request.entry.packageManager);
@@ -969,13 +958,13 @@ const summarize = (result: RunResultFile, resultPath: string): string => {
   ].join(' ');
 };
 
-const { request, cloneDir, image, keyFromStdin, budget, checklist } = await parseRequest();
+const { request, cloneDir, image, credential, budget, checklist } = await parseRequest();
 const startedAt = new Date();
 mkdirSync(join(request.outDir, 'evidence'), { recursive: true });
 writeFileSync(join(request.outDir, 'evidence/checklist.md'), `${checklist.text}\n`);
-const outcome = request.fake
-  ? runFake(request, checklist.checks, checklist.fakeFailure)
-  : await runSandcastle(request, cloneDir, image, keyFromStdin, startedAt, budget, checklist);
+const outcome = credential
+  ? await runSandcastle(request, cloneDir, image, credential, startedAt, budget, checklist)
+  : runFake(request, checklist.checks, checklist.fakeFailure);
 const result = writeResult(request, outcome, startedAt);
 // The whole output directory becomes a public artifact, agent stream and session included, and the
 // agent holds the provider key, so nothing with a credential shape may stay in it.

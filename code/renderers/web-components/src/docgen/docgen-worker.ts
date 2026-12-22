@@ -1,6 +1,10 @@
-import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
+import {
+  createLazyDocgenMiddleware,
+  forEachInput,
+  loadTypeScriptCompilerApi,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware } from 'storybook/internal/types';
+import type { DocgenMiddleware, DocgenProviderInput } from 'storybook/internal/types';
 
 import type { WebComponentsDocgenOptions } from './component-docgen/build-docgen.ts';
 import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
@@ -24,7 +28,8 @@ export const createDocgenProvider = ({
       ];
       return first ? firstMatch([first, ...rest]) : undefined;
     },
-    extract: async (resolver, input) => buildDocgenPayload(input, { resolver }),
+    extract: (resolver, inputs) =>
+      forEachInput((input: DocgenProviderInput) => buildDocgenPayload(input, { resolver }))(inputs),
   });
 
 /**

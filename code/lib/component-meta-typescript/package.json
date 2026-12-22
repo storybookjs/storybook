@@ -1,6 +1,6 @@
 {
   "name": "@storybook/component-meta-typescript",
-  "version": "11.1.0-alpha.0",
+  "version": "11.1.0-alpha.2",
   "private": true,
   "description": "The TypeScript layer of Storybook's component-meta docgen, on the compiler API and the native API of TypeScript 7.1",
   "keywords": [
@@ -46,7 +46,7 @@
   ],
   "devDependencies": {
     "typescript": "^6.0.3",
-    "typescript-native": "npm:typescript@7.1.0-beta"
+    "typescript-native": "npm:typescript@7.1.2"
   },
   "peerDependencies": {
     "storybook": "workspace:^",

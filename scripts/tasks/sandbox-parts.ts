@@ -958,6 +958,14 @@ export const extendMain: Task['run'] = async ({ template, sandboxDir }, { disabl
   await writeConfig(mainConfig);
 };
 
+export const editTsconfigs: Task['run'] = async ({ sandboxDir, template }) => {
+  for (const [path, edit] of Object.entries(template.modifications?.tsconfigs ?? {})) {
+    const tsconfigPath = join(sandboxDir, path);
+    const tsconfig = JSON5.parse(await readFile(tsconfigPath, { encoding: 'utf-8' }));
+    await writeFile(tsconfigPath, JSON.stringify(edit(tsconfig), null, 2));
+  }
+};
+
 export const addStaticDirs: Task['run'] = async ({ key, sandboxDir }) => {
   if (!isViteSandbox(key)) {
     return;

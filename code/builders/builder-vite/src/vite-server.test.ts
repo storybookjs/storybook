@@ -1,57 +1,77 @@
-import { createServer as createHttpServer } from 'node:http';
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Channel } from 'storybook/internal/channels';
+import { createServer as createHttpServer, type Server } from 'node:http';
+
 import type { Options, Presets } from 'storybook/internal/types';
+
 import { createServer } from 'vite';
-import type { ViteDevServer } from 'vite';
 
 import { devServerWsOptions } from './utils/vite-features.ts';
 import { createViteServer } from './vite-server.ts';
-import { commonConfig } from './vite-config.ts';
-import { createViteLogger } from './logger.ts';
 
-vi.mock('vite', { spy: true });
-vi.mock('./vite-config.ts', { spy: true });
-vi.mock('./logger.ts', { spy: true });
+vi.mock('vite', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vite')>()),
+  createServer: vi.fn(async (config) => config),
+}));
+vi.mock('./vite-config.ts', () => ({ commonConfig: vi.fn(async () => ({})) }));
+vi.mock('./logger.ts', () => ({ createViteLogger: vi.fn(async () => ({})) }));
 
 const createServerMock = vi.mocked(createServer);
-const commonConfigMock = vi.mocked(commonConfig);
-const createViteLoggerMock = vi.mocked(createViteLogger);
 
-const makeOptions = (): Options =>
+const optionsWith = (host: string | undefined, allowedHosts?: string[] | true): Options =>
   ({
-    configType: 'DEVELOPMENT',
-    configDir: '',
-    packageJson: {},
-    channel: new Channel({}),
+    host,
     port: 6006,
     presets: {
-      apply: async (key: string, config?: unknown) => {
-        if (key === 'viteFinal') {
-          return config;
-        }
-        return {};
-      },
+      apply: async (key: string, config: unknown) => (key === 'core' ? { allowedHosts } : config),
     } as Presets,
-    presetsList: [],
   }) as Options;
 
-describe('createViteServer', () => {
+const getAllowedHosts = async (host: string | undefined, allowedHosts?: string[] | true) => {
+  await createViteServer(optionsWith(host, allowedHosts), {} as Server);
+  return createServerMock.mock.calls.at(-1)?.[0]?.server?.allowedHosts;
+};
+
+describe('createViteServer allowedHosts', () => {
   beforeEach(() => {
-    commonConfigMock.mockResolvedValue({});
-    createViteLoggerMock.mockResolvedValue({
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    } as unknown as Awaited<ReturnType<typeof createViteLogger>>);
-    createServerMock.mockImplementation(async () => ({}) as unknown as ViteDevServer);
+    createServerMock.mockClear();
+  });
+
+  it('passes core.allowedHosts through when no host is set', async () => {
+    expect(await getAllowedHosts(undefined, ['example.com'])).toEqual(['example.com']);
+    expect(await getAllowedHosts(undefined)).toBeUndefined();
+  });
+
+  it('adds the --host hostname to the allowed hosts', async () => {
+    expect(await getAllowedHosts('devbox.local')).toEqual(['devbox.local']);
+    expect(await getAllowedHosts('devbox.local', ['example.com'])).toEqual([
+      'example.com',
+      'devbox.local',
+    ]);
+  });
+
+  it('keeps allowedHosts: true as it is', async () => {
+    expect(await getAllowedHosts('devbox.local', true)).toBe(true);
+  });
+
+  it('allows all hosts when bound to 0.0.0.0 with no allowed hosts', async () => {
+    expect(await getAllowedHosts('0.0.0.0')).toBe(true);
+    expect(await getAllowedHosts('0.0.0.0', [])).toBe(true);
+  });
+
+  it('keeps the allowed hosts as they are when bound to 0.0.0.0 with a list', async () => {
+    expect(await getAllowedHosts('0.0.0.0', ['example.com'])).toEqual(['example.com']);
+  });
+});
+
+describe('createViteServer HMR', () => {
+  beforeEach(() => {
+    createServerMock.mockClear();
   });
 
   it('does not set a WebSocket port so the HMR client uses the page port', async () => {
     const devServer = createHttpServer();
-    await createViteServer(makeOptions(), devServer);
+    await createViteServer(optionsWith(undefined), devServer);
 
     expect(createServerMock).toHaveBeenCalledTimes(1);
     expect(createServerMock.mock.lastCall?.[0]?.server).toEqual(

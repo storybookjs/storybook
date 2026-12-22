@@ -541,7 +541,7 @@ To promote a prerelease to a stable reelase, during the [Re-trigger the Workflow
 - Release type: Patch, Minor or Major
 - Prerelease ID: Leave empty
 
-This scenario is special as it will target `latest-release` instead of `next-release`, and thus merge into `main` when done, and not `next`. So it goes `next` -> `version-non-patch-from-<CURRENT-VERSION-ON_NEXT>` -> `latest-release` -> `main`.
+Like every non-patch release, this one targets `next-release` and merges into `next` when done. The publish workflow then force-pushes `next` to `latest-release` and `main`. So it goes `next` -> `version-non-patch-from-<CURRENT-VERSION-ON-NEXT>` -> `next-release` -> `next` -> `latest-release` and `main`.
 
 ### First prerelease of new major/minor - `7.1.0` -> `7.2.0-alpha.0` or `8.0.0-alpha.0`
 

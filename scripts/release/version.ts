@@ -180,7 +180,7 @@ const bumpAllPackageJsons = async ({
           `    Bumping ${picocolors.blue(pkg.name)}'s version to ${picocolors.yellow(nextVersion)}`
         );
       }
-      await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
+      await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');
     })
   );
 };

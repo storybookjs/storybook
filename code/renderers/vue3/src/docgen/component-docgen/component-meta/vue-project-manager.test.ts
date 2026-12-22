@@ -523,6 +523,8 @@ describe('VueComponentMetaManager program rooted on the stories', () => {
     expect(propNames(button)).toEqual(['label']);
 
     const stories = write('src/Button.stories.ts', `export default { title: 'Button' };\n`);
+    const later = new Date(Date.now() + 10_000);
+    utimesSync(stories, later, later);
     manager!.onFilesChanged([{ filePath: stories, type: 'changed' }]);
 
     expect(manager!.getProjectForFile(button).hasSourceFile(button)).toBe(false);

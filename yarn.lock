@@ -7947,6 +7947,7 @@ __metadata:
     storybook: "workspace:^"
     storybook-addon-pseudo-states: "workspace:*"
     ts-dedent: "npm:^2.2.0"
+    tsrs: "npm:7.1.0"
     typescript: "npm:^6.0.3"
     typescript-native: "npm:typescript@7.1.2"
     uuid: "npm:^11.1.0"
@@ -7985,6 +7986,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@storybook/component-meta-typescript@workspace:code/lib/component-meta-typescript"
   dependencies:
+    tsrs: "npm:7.1.0"
     typescript: "npm:^6.0.3"
     typescript-native: "npm:typescript@7.1.2"
   peerDependencies:
@@ -8039,6 +8041,7 @@ __metadata:
     rxjs: "npm:^7.4.0"
     storybook: "workspace:*"
     svelte: "npm:^5.39.5"
+    tsrs: "npm:7.1.0"
     typescript: "npm:^6.0.3"
     typescript-native: "npm:typescript@7.1.2"
     vue: "npm:^3.2.47"
@@ -9433,6 +9436,62 @@ __metadata:
     path-browserify: "npm:^1.0.1"
     tinyglobby: "npm:^0.2.14"
   checksum: 10c0/97ab8ca66558b817e5475a8893ee1476ab760a3ac71fa9868413d95ddbaaf909eda81716e3a8d14291cbf449e624af66de81bcddd3ec2e36525728b4edf5e8ee
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-arm64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/darwin-arm64@npm:7.1.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-x64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/darwin-x64@npm:7.1.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-gnu@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-musl@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-gnu@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-musl@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.0"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-arm64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/win32-arm64@npm:7.1.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-x64@npm:7.1.0":
+  version: 7.1.0
+  resolution: "@tsrs/win32-x64@npm:7.1.0"
+  conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
@@ -29590,6 +29649,42 @@ __metadata:
   version: 1.14.1
   resolution: "tslib@npm:1.14.1"
   checksum: 10c0/69ae09c49eea644bc5ebe1bca4fa4cc2c82b7b3e02f43b84bd891504edf66dbc6b2ec0eef31a957042de2269139e4acff911e6d186a258fb14069cd7f6febce2
+  languageName: node
+  linkType: hard
+
+"tsrs@npm:7.1.0":
+  version: 7.1.0
+  resolution: "tsrs@npm:7.1.0"
+  dependencies:
+    "@tsrs/darwin-arm64": "npm:7.1.0"
+    "@tsrs/darwin-x64": "npm:7.1.0"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.0"
+    "@tsrs/linux-arm64-musl": "npm:7.1.0"
+    "@tsrs/linux-x64-gnu": "npm:7.1.0"
+    "@tsrs/linux-x64-musl": "npm:7.1.0"
+    "@tsrs/win32-arm64": "npm:7.1.0"
+    "@tsrs/win32-x64": "npm:7.1.0"
+  dependenciesMeta:
+    "@tsrs/darwin-arm64":
+      optional: true
+    "@tsrs/darwin-x64":
+      optional: true
+    "@tsrs/linux-arm64-gnu":
+      optional: true
+    "@tsrs/linux-arm64-musl":
+      optional: true
+    "@tsrs/linux-x64-gnu":
+      optional: true
+    "@tsrs/linux-x64-musl":
+      optional: true
+    "@tsrs/win32-arm64":
+      optional: true
+    "@tsrs/win32-x64":
+      optional: true
+  bin:
+    tsrs: ./bin/tsrs
+    tsrs-lint: ./bin/tsrs-lint
+  checksum: 10c0/4bef98bb9bd5fd7f286f3a9149dd6df32bdeb3bb333fa530e5307352def7e59abde49bd519a6b7e1f0920b334626350606d82743df203410fd4b0e499ba0f74b
   languageName: node
   linkType: hard
 

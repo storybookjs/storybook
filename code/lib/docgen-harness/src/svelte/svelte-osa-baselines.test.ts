@@ -6,7 +6,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DOCGEN_TS_API } from '@storybook/component-meta-typescript/testing';
+import {
+  DOCGEN_TS_API,
+  TEST_NATIVE_TYPESCRIPT_PACKAGE,
+} from '@storybook/component-meta-typescript/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDocgenProvider } from '../../../../renderers/svelte/src/docgen/docgen-worker.ts';
@@ -64,7 +67,7 @@ const provider = forOneInput(
   createDocgenProvider({
     typeScriptSpecifier:
       DOCGEN_TS_API === 'native'
-        ? { specifier: 'typescript-native', configDir: import.meta.dirname }
+        ? { specifier: TEST_NATIVE_TYPESCRIPT_PACKAGE, configDir: import.meta.dirname }
         : undefined,
   })(forEachInput(async () => undefined))
 );

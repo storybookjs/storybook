@@ -48,9 +48,12 @@ export async function loadTypeScriptForDocgen(
   specifier?: string,
   packageDir: () => string = typeScriptPackageDir
 ): Promise<LoadedDocgenTypeScript> {
-  let typescript: typeof ts;
+  let typescript: typeof ts & { typescriptVersion?: string };
   try {
-    const imported = (await importEntry('.')) as typeof ts & { default?: typeof ts };
+    const imported = (await importEntry('.')) as typeof ts & {
+      default?: typeof ts;
+      typescriptVersion?: string;
+    };
     typescript = imported.default ?? imported;
   } catch (cause) {
     if (isModuleNotFoundError(cause)) {
@@ -58,7 +61,8 @@ export async function loadTypeScriptForDocgen(
     }
     throw cause;
   }
-  const { version } = typescript;
+  // tsrs numbers its releases apart from the TypeScript version it ports, which decides the API.
+  const version = typescript.typescriptVersion ?? typescript.version;
   if (!isTypeScriptUsableForDocgen(version, DOCGEN_APIS)) {
     throw new TypeScriptWithoutCompilerApiError({ version, apis: DOCGEN_APIS, specifier });
   }
@@ -67,13 +71,21 @@ export async function loadTypeScriptForDocgen(
     : { api: 'compiler', typescript };
 }
 
+// typescript's `exports` entries are paths, and tsrs's are `{ "default": path }`.
+const exportTarget = (entry: unknown): unknown =>
+  entry && typeof entry === 'object' ? (entry as { default?: unknown }).default : entry;
+
 // A path is not a package specifier, so Node would not apply the package's `exports` to
 // `<path>/sync`; the entry points are read from its package.json instead, for every specifier.
 const importPackageEntry = (
   { version, packageDir, main, exports }: TypeScriptPackageForDocgen,
   subpath: string
 ): Promise<unknown> => {
-  const entry = exports ? exports[subpath] : subpath === '.' ? (main ?? 'index.js') : undefined;
+  const entry = exports
+    ? exportTarget(exports[subpath])
+    : subpath === '.'
+      ? (main ?? 'index.js')
+      : undefined;
   if (typeof entry !== 'string') {
     throw new Error(
       `TypeScript ${version} at ${packageDir} has no "${subpath}" entry point that Storybook can import`

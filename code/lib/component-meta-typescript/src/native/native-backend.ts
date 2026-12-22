@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 import { once } from 'storybook/internal/node-logger';
 
@@ -66,8 +67,20 @@ export function createNativeBackend<Project extends NativeProject>(
   };
 }
 
+export function findCompilerCli(packageDir: string): string {
+  const { bin } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as {
+    bin?: { tsc?: string; tsrs?: string };
+  };
+  const cli = bin?.tsc ?? bin?.tsrs;
+  if (!cli) {
+    throw new Error(`The package at ${packageDir} has no \`tsc\` or \`tsrs\` command`);
+  }
+  return join(packageDir, cli);
+}
+
 // The files `tsconfig` includes, with those of the extensions its content mappers add. The API's
-// `parseConfigFile` leaves those out, and `tsc --showConfig` lists them without building a program.
+// `parseConfigFile` leaves those out, and the compiler's `--showConfig` lists them without building a
+// program.
 // It normally takes well under a second; the timeout keeps a mapper that hangs from blocking docgen.
 const SHOW_CONFIG_TIMEOUT_MS = 30_000;
 
@@ -75,7 +88,7 @@ function listMappedFileNames(packageDir: string, tsconfig: string): string[] | u
   try {
     const output = execFileSync(
       process.execPath,
-      [join(packageDir, 'bin', 'tsc'), '-p', tsconfig, '--showConfig', '--runExternalCode'],
+      [findCompilerCli(packageDir), '-p', tsconfig, '--showConfig', '--runExternalCode'],
       {
         encoding: 'utf8',
         maxBuffer: Infinity,
@@ -90,7 +103,7 @@ function listMappedFileNames(packageDir: string, tsconfig: string): string[] | u
     const { code, stdout, stderr } = error as { code?: string; stdout?: string; stderr?: string };
     const reason =
       code === 'ETIMEDOUT'
-        ? `\`tsc --showConfig\` did not finish in ${SHOW_CONFIG_TIMEOUT_MS / 1000} seconds`
+        ? `\`--showConfig\` did not finish in ${SHOW_CONFIG_TIMEOUT_MS / 1000} seconds`
         : stdout || stderr || error;
     once.warn(
       `TypeScript could not read ${tsconfig}, so Storybook reads its files without its content mappers:\n${reason}`

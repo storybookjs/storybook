@@ -396,8 +396,9 @@ export const node26Smoke = defineJob('Node 26 smoke', () => ({
   ],
 }));
 
-const UNIT_TEST_REPORTERS =
-  '--reporter=junit --reporter=default --outputFile=./test-results/junit.xml';
+const unitTestReporters = (junitFile = 'junit.xml') =>
+  `--reporter=junit --reporter=default --outputFile=./test-results/${junitFile}`;
+const UNIT_TEST_REPORTERS = unitTestReporters();
 
 export const testsUnit_linux = defineJob(
   'Tests (linux)',
@@ -857,6 +858,16 @@ export const docgenNativeTypeScriptFixtures = defineJob(
         run: {
           name: 'Harness fixtures on TypeScript 7.1',
           command: `yarn vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${UNIT_TEST_REPORTERS}`,
+        },
+      },
+      {
+        run: {
+          name: 'Native docgen tests and harness fixtures on tsrs',
+          command: [
+            `yarn vitest run --project react-native-typescript --project svelte-native-typescript --project angular-cm-native-typescript ${unitTestReporters('junit-tsrs.xml')}`,
+            `yarn vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${unitTestReporters('junit-tsrs-harness.xml')}`,
+          ].join(' && '),
+          environment: { STORYBOOK_DOCGEN_TS_PACKAGE: 'tsrs' },
         },
       },
       testResults.persist(`test-results`),

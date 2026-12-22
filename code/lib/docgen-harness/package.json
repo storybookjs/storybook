@@ -61,6 +61,7 @@
     "rxjs": "^7.4.0",
     "storybook": "workspace:*",
     "svelte": "^5.39.5",
+    "tsrs": "7.1.0",
     "typescript": "^6.0.3",
     "typescript-native": "npm:typescript@7.1.2",
     "vue": "^3.2.47",

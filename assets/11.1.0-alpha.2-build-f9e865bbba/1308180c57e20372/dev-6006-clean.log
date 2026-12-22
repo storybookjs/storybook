@@ -1,0 +1,105 @@
+
+┌  storybook v11.1.0-alpha.2
+│
+▲  These packages need attention:
+│
+│  @storybook/addon-designs
+│  - 11.1.4 requires Storybook ^0.0.0-0 || ^10.0.0 || ^10.0.0-0 ||
+│  ^10.1.0-0 || ^10.2.0-0 || ^10.5.0-0 || ^10.6.0-0, which excludes
+│  11.1.0-alpha.2
+│  Homepage: https://github.com/storybookjs/addon-designs
+│
+│  storybook-addon-test-codegen
+│  - 3.0.4 requires Storybook ^0.0.0-0 || ^10.0.0 || ^10.0.0-0 ||
+│  ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0, which excludes 11.1.0-alpha.2
+│  Homepage: https://github.com/igrlk/storybook-addon-test-codegen#readme
+│
+│  - Update the incompatible packages, or ask their maintainers about
+│  compatibility: https://github.com/storybookjs/storybook/issues/36283
+│
+■  SB_CORE-SERVER_0002 (CriticalPresetLoadError): Storybook failed to
+│  load the following preset: @storybook/react-vite/preset.
+│
+│  Please check whether your setup is correct, the Storybook dependencies
+│  (and their peer dependencies) are installed correctly and there are no
+│  package version clashes.
+│
+│  If you believe this is a bug, please open an issue on Github.
+│
+│  Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './preset' is
+│  not defined by "exports" in
+│  .\node_modules\@storybook\react-vite\package.json imported from
+│  .\node_modules\storybook\dist\_node-chunks\chunk-HF25KIGM.js
+│  at exportsNotFound (node:internal/modules/esm/resolve:314:10)
+│  at packageExportsResolve (node:internal/modules/esm/resolve:661:9)
+│  at packageResolve (node:internal/modules/esm/resolve:774:12)
+│  at moduleResolve (node:internal/modules/esm/resolve:855:18)
+│  at defaultResolve (node:internal/modules/esm/resolve:985:11)
+│  at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+│  at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+│  at ModuleLoader.getModuleJobForImport
+│  (node:internal/modules/esm/loader:320:38)
+│  at onImport.tracePromise.__proto__
+│  (node:internal/modules/esm/loader:680:36)
+│  at TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+│
+│  More info:
+│  
+│  at loadPreset
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:533:13)
+│  at async loadPresets
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:546:20)
+│  at async getPresets
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:576:23)
+│  at async buildDevStandalone
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/core-server/index.js:6483:52)
+│  at async withTelemetry
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/_node-chunks/chunk-Q5NRTCRS.js:4089:12)
+│  at async dev
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/bin/core.js:4178:3)
+│  at async _Command.<anonymous>
+│  (file:///D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook/dist/bin/core.js:4250:3)
+│
+▲  Broken build, fix the error above.
+│  You may need to refresh the browser.
+│
+▲  Could not resolve addon "@storybook/addon-vitest", skipping. Is it
+│  installed?
+│
+▲  Could not resolve addon "@storybook/addon-a11y", skipping. Is it
+│  installed?
+│
+▲  Could not resolve addon "@storybook/addon-docs", skipping. Is it
+│  installed?
+│
+▲  Could not resolve addon "@storybook/addon-mcp", skipping. Is it
+│  installed?
+│
+▲  Failed to load preset:
+│  {"name":"D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/node_modules/storybook-addon-test-codegen/dist/preset.js"}
+│  on level 2
+│
+■  Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath
+│  './internal/babel' is not defined by "exports" in
+│  .\node_modules\storybook\package.json imported from
+│  .\node_modules\storybook-addon-test-codegen\dist\preset.js
+│  at exportsNotFound (node:internal/modules/esm/resolve:314:10)
+│  at packageExportsResolve (node:internal/modules/esm/resolve:661:9)
+│  at packageResolve (node:internal/modules/esm/resolve:774:12)
+│  at moduleResolve (node:internal/modules/esm/resolve:855:18)
+│  at defaultResolve (node:internal/modules/esm/resolve:985:11)
+│  at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+│  at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+│  at ModuleLoader.getModuleJobForImport
+│  (node:internal/modules/esm/loader:320:38)
+│  at ModuleJob._link (node:internal/modules/esm/module_job:182:49)
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+│  Debug logs are written to:
+│  D:\a\_temp\qa-work\mealdrop\.sandcastle\worktrees\qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude\debug-storybook.log
+│
+└  Storybook exited with an error
+

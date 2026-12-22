@@ -1,0 +1,42 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+ RUN  v4.1.5 /home/agent/workspace
+
+ ❯ |storybook (chromium)| src/probes/TransitionDiag.stories.tsx (2 tests | 1 failed) 3439ms
+   × Diag Check 3022ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |storybook (chromium)| src/probes/TransitionDiag.stories.tsx > Diag Check
+AssertionError: 
+[34mClick to debug the error directly in Storybook: http://localhost:6006/?path=/story/qa-transitiondiag--diag-check&addonPanel=storybook/interactions/panel[39m
+
+expected 'start at 2972 connected=true animatio…' to be 'x' // Object.is equality
+
+Expected: [32m"x"[39m
+Received: [31m"start at 2972 connected=true animations=1 | visibility=visible hasFocus=false | transitionend at 2988 | check start at 3329 animations=0 body children=9 | check end at 6329 animations=0 count=1"[39m
+
+ ❯ Instrumenter.invoke node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2146:19
+ ❯ Instrumenter.intercept node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2049:137
+ ❯ Instrumenter.track node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2040:82
+ ❯ Proxy.toBe node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2018:150
+ ❯ play src/probes/TransitionDiag.stories.tsx:36:30
+     34|     await new Promise((r) => setTimeout(r, 3000));
+     35|     lines.push('check end at ' + Math.round(performance.now()) + ' ani…
+     36|     expect(lines.join(' | ')).toBe('x');
+       |                              ^
+     37|   },
+     38| };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  11:26:16
+   Duration  7.30s (transform 0ms, setup 2.32s, import 33ms, tests 3.44s, environment 0ms)
+
+exit=1

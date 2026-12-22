@@ -1,0 +1,72 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+ RUN  v4.1.5 /home/agent/workspace
+
+ ❯ |storybook (chromium)| src/probes/TestProbe.stories.tsx (6 tests | 2 failed) 3905ms
+   × Missing Text 27ms
+   × Transition End Check 3020ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |storybook (chromium)| src/probes/TestProbe.stories.tsx > Missing Text
+TestingLibraryElementError: 
+[34mClick to debug the error directly in Storybook: http://localhost:6006/?path=/story/qa-testprobe--missing-text&addonPanel=storybook/interactions/panel[39m
+
+Unable to find an element with the text: Missing. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style, body > .sb-wrapper
+<div>
+  <p>
+    Present text
+  </p>
+</div>
+ ❯ Object.getElementError node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:12669:52
+ ❯ node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:13099:37
+ ❯ node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:13076:12
+ ❯ node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:13111:15
+ ❯ Instrumenter.invoke node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2146:19
+ ❯ Instrumenter.track node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2040:82
+ ❯ Object.getByText node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2018:150
+ ❯ play src/probes/TestProbe.stories.tsx:37:11
+     35|   play: async ({ canvasElement }) => {
+     36|     const canvas = within(canvasElement);
+     37|     canvas.getByText('Missing');
+       |           ^
+     38|   },
+     39| };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |storybook (chromium)| src/probes/TestProbe.stories.tsx > Transition End Check
+AssertionError: 
+[34mClick to debug the error directly in Storybook: http://localhost:6006/?path=/story/qa-testprobe--transition-end-check&addonPanel=storybook/interactions/panel[39m
+
+expected +0 to be 1 // Object.is equality
+
+Expected: [32m"1"[39m
+Received: [31m"0"[39m
+
+ ❯ Instrumenter.invoke node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2146:19
+ ❯ Instrumenter.intercept node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2049:137
+ ❯ Instrumenter.track node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2040:82
+ ❯ Proxy.toBe node_modules/.cache/storybook/11.1.0-alpha.2/d8b35cbd3ce204bd033b599d3b103fd6c23d14ed609aa5368caf9a7e88d83b40/sb-vitest/deps/test-gU70q4Wa.js?v=539396e5:2018:150
+ ❯ play src/probes/TestProbe.stories.tsx:93:31
+     91|   play: async () => {
+     92|     await new Promise((resolve) => setTimeout(resolve, 3000));
+     93|     expect(transitionEndCount).toBe(1);
+       |                               ^
+     94|   },
+     95| };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 4 passed (6)
+   Start at  11:26:38
+   Duration  7.76s (transform 0ms, setup 2.30s, import 36ms, tests 3.90s, environment 0ms)
+
+exit=1

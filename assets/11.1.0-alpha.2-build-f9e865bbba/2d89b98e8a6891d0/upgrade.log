@@ -1,0 +1,170 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.6.6[22m to [1m11.1.0-alpha.2[22m
+│
+│  storybook/package.json
+│  package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m eslintPlugin[39m
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m argtypes-default-value[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m tag-filter-api[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  7 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - eslintPlugin (storybook)
+│
+│  - upgrade-storybook-related-dependencies (storybook)
+│
+│  - argtypes-default-value (storybook)
+│
+│  - globaltypes-default-value (storybook)
+│
+│  - story-sort-to-main (storybook)
+│
+│  - tag-filter-api (storybook)
+│
+│  - skills (storybook)
+│
+│  [36mnpx skills@latest add storybookjs/skills#v11.1.0-alpha.2 --yes --agent[39m
+│  [36mclaude-code universal --copy[39m
+│
+│  Added a Storybook section to AGENTS.md that tells agents when to use
+│  the skills. Storybook keeps it current on upgrade: remove its markers
+│  to keep your own edits, or remove the section to opt out of the
+│  workflow.
+│
+│  If you want to remove the Storybook skills, run "npx skills@latest
+│  remove"
+│
+│  [32m[32m✔[32m eslintPlugin[39m
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m argtypes-default-value[39m
+│
+│  [32m[32m✔[32m globaltypes-default-value[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m tag-filter-api[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for storybook
+│
+│  Installing dependencies...
+│
+■  [31mInstallation of dependencies failed![39m
+│
+■  Failed to install dependencies using npm.
+│
+│  Command failed with exit code 1: npm.cmd install
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log
+│  Command failed with exit code 1: npm.cmd install
+│
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log
+│
+■  [38;2;241;97;97mSB_CLI_INIT_0010 (PackageInstallFailedError): Failed to install
+│  dependencies using npm.
+│
+│  Command failed with exit code 1: npm.cmd install
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log
+│  Command failed with exit code 1: npm.cmd install
+│
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log[39m
+│  at categorizeExecaError
+│  (file:///C:/npm/cache/_npx/19b11430ff24049a/node_modules/.store/storybook@11.1.0-alpha.2-noEf-_4p_GzO4AWP4llu6A/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:4003:717)
+│  at categorize
+│  (file:///C:/npm/cache/_npx/19b11430ff24049a/node_modules/.store/storybook@11.1.0-alpha.2-noEf-_4p_GzO4AWP4llu6A/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:4013:31)
+│  at
+│  file:///C:/npm/cache/_npx/19b11430ff24049a/node_modules/.store/storybook@11.1.0-alpha.2-noEf-_4p_GzO4AWP4llu6A/node_modules/storybook/dist/_node-chunks/chunk-MHEQ2VOY.js:4016:61
+│
+■  SB_CLI_INIT_0010 (PackageInstallFailedError): Failed to install
+│  dependencies using npm.
+│
+│  Command failed with exit code 1: npm.cmd install
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log
+│  Command failed with exit code 1: npm.cmd install
+│
+│  npm warn Unknown env config "frozen-lockfile". This will stop working
+│  in the next major version of npm. See `npm help npmrc` for supported
+│  config options.
+│  npm error code EALLOWSCRIPTS
+│  npm error --allow-scripts is not allowed in project-scoped installs.
+│  Add the entries to the "allowScripts" field in package.json, or to
+│  .npmrc, instead.
+│  npm error A complete log of this run can be found in:
+│  C:\npm\cache\_logs\2026-12-22T09_11_42_227Z-debug-0.log
+│
+│  Debug logs are written to: storybook/debug-storybook.log
+│
+└  
+

@@ -1,0 +1,30 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm error code ERESOLVE
+npm error ERESOLVE unable to resolve dependency tree
+npm error
+npm error While resolving: @wordpress/storybook@0.0.0
+npm error Found: storybook@11.1.0-alpha.2
+npm error node_modules/storybook
+npm error   dev storybook@"https://pkg.pr.new/storybook@f9e865bbbaeadec2b9424fd816043e2c9bda7de6" from @wordpress/storybook@0.0.0
+npm error   storybook
+npm error     @wordpress/storybook@0.0.0
+npm error     node_modules/@wordpress/storybook
+npm error       workspace storybook from the root project
+npm error       1 more (@wordpress/storybook-playwright)
+npm error
+npm error Could not resolve dependency:
+npm error peer storybook@"^11.0.0" from storybook-addon-tag-badges@4.1.2
+npm error node_modules/storybook-addon-tag-badges
+npm error   dev storybook-addon-tag-badges@"^4.1.2" from @wordpress/storybook@0.0.0
+npm error   storybook
+npm error     @wordpress/storybook@0.0.0
+npm error     node_modules/@wordpress/storybook
+npm error       workspace storybook from the root project
+npm error       1 more (@wordpress/storybook-playwright)
+npm error
+npm error Fix the upstream dependency conflict, or retry this command with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept an incorrect (and potentially broken) dependency resolution.
+npm error
+npm error
+npm error For a full report see:
+npm error C:\npm\cache\_logs\2026-12-22T09_13_01_369Z-eresolve-report.txt
+npm error A complete log of this run can be found in: C:\npm\cache\_logs\2026-12-22T09_13_01_369Z-debug-0.log

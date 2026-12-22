@@ -1,0 +1,12 @@
+- upgrade.command: first run stopped with ESTRICTALLOWSCRIPTS (esbuild@0.28.2 postinstall not in allowScripts). Re-ran the same upgrade with one-off env npm_config_allow_scripts=esbuild; no repo policy file edited.
+- upgrade.command: second workaround, upgrade run with --config-dir . because the config lives in storybook/ (main.ts, -c .), not in a .storybook directory.
+- upgrade.command: the CLI's internal dependency install failed with EALLOWSCRIPTS when npm_config_allow_scripts was set, so I ran npm install --ignore-scripts from the repo root (one-off flag, no policy file edited). Automigrations had already run before that install step.
+- upgrade.command: the storybook-dir install also needs --allow-remote=all because the package.json entries point at pkg.pr.new (EALLOWREMOTE); the earlier silent exit 1 was the same. Final install: npm install --ignore-scripts --allow-remote=all.
+- upgrade.community-packages: install needed --legacy-peer-deps because storybook-addon-tag-badges@4.1.2 peer storybook@^11.0.0 does not accept 11.1.0-alpha.2 (ERESOLVE, see community-peer-eresolve.log).
+- core.hmr.stories-file: backup of stories/playground/popover-with-slotfill.story.jsx kept outside the repo at hmr-backup-popover.story.jsx.txt; the file is restored with cp after the probe.
+- test.vitest-cli: repointed node_modules/.store/@storybook/addon-vitest@11.1.0-alpha.2-IIP33lCr1kHquUYncz1Y1g/node_modules/storybook from storybook@10.6.6 to storybook@11.1.0-alpha.2 (node_modules only). Cause in test.vitest-cli-cause.md.
+- test.vitest-cli: the first repoint was a copy (git-bash ln -s), replaced with a Windows junction to the same storybook@11.1.0-alpha.2 store entry.
+- test.vitest-cli: a missing Playwright Chromium was a harness problem; installed with npx playwright install chromium (log playwright-install.log).
+- build/test workaround experiment: copied tools/monorepo/tsconfig/tsconfig.dev.base.json to tools/monorepo/tsconfig/dev.base.json (untracked, must not be committed)
+- core.story-render/core.docs-render: tried copying tsconfig.dev.base.json to dev.base.json and restarting the dev server; the overlay stayed. Copy removed. Cause in core-render-cause.md.
+- build.static: the project's storybook:build script uses POSIX NODE_OPTIONS=... syntax and fails under Windows cmd.exe ('NODE_OPTIONS' is not recognized). Ran storybook build -c . -o storybook-static directly with NODE_OPTIONS set in the environment.

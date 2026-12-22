@@ -1,0 +1,5 @@
+33:●  Upgrading from 10.6.0 to 10.6.0
+38:│  Updated package versions in package.json files
+98:│  Dependencies installed
+102:│  Your Storybook project looks good!
+104:◇  Your project(s) have been upgraded successfully! 🎉

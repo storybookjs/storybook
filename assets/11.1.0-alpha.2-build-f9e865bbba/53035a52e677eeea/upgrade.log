@@ -1,0 +1,114 @@
+[94m➤[39m YN0000: · Yarn 4.18.0
+[94m➤[39m [90mYN0000[39m: ┌ Resolution step
+::group::Resolution step
+[94m➤[39m YN0085: │ [38;5;70m+[39m [38;5;166m@storybook/[39m[38;5;173mcli[39m[38;5;111m@[39m[38;5;111mnpm:10.6.0[39m, [38;5;166m@adobe/[39m[38;5;173mcss-tools[39m[38;5;111m@[39m[38;5;111mnpm:4.5.0[39m, [38;5;166m@babel/[39m[38;5;173mcode-frame[39m[38;5;111m@[39m[38;5;111mnpm:7.29.20[39m, [38;5;166m@babel/[39m[38;5;173mcompat-data[39m[38;5;111m@[39m[38;5;111mnpm:7.29.17[39m, [38;5;166m@babel/[39m[38;5;173mcore[39m[38;5;111m@[39m[38;5;111mnpm:7.29.21[39m, and [38;5;220m265[39m more.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 0s 858ms
+[94m➤[39m [90mYN0000[39m: ┌ Post-resolution validation
+::group::Post-resolution validation
+[93m➤[39m YN0086: │ Some peer dependencies are incorrectly met by dependencies; run [38;5;111myarn explain peer-requirements[39m for details.
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed
+[94m➤[39m [90mYN0000[39m: ┌ Fetch step
+::group::Fetch step
+[94m➤[39m YN0013: │ [38;5;220m208[39m packages were added to the project ([38;5;160m+ 89.34 MiB[39m).
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 0s 362ms
+[94m➤[39m [90mYN0000[39m: ┌ Link step
+::group::Link step
+[94m➤[39m YN0007: │ [38;5;173mesbuild[39m[38;5;111m@[39m[38;5;111mnpm:0.28.2[39m must be built because it never has been before or the last one failed
+::endgroup::
+[94m➤[39m [90mYN0000[39m: └ Completed in 4s 677ms
+[93m➤[39m YN0000: · Done with warnings in 5s 935ms
+
+
+[90m┌[39m  Storybook upgrade - v10.6.0
+[90m│[39m
+[90m│[39m  Detecting projects...
+[90m│[39m
+[90m│[39m  Detecting projects: 1 projects
+[90m│[39m
+[90m│[39m  1 project detected
+[90m│[39m
+[34m●[39m  Upgrading from [1m10.6.0[22m to [1m10.6.0[22m
+[90m│[39m
+[90m│[39m  D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/package.json
+[90m│[39m  D:/a/_temp/qa-work/mealdrop/package.json
+[90m│[39m
+[90m│[39m  Updated package versions in package.json files
+[90m│[39m
+[90m│[39m  Checking automigrations for
+[90m│[39m  D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/.storybook...
+[90m│[39m
+
+[90m│[39m  Automigrations detected:
+[90m│[39m
+[90m│[39m  [32m[32m✔[32m addon-mcp[39m
+[90m│[39m
+[90m│[39m  1 automigration(s) detected
+[90m│[39m
+[90m│[39m  Running all detected automigrations:
+[90m│[39m
+[90m│[39m  - addon-mcp
+[90m│[39m  (D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/.storybook)
+[90m│[39m
+[90m│[39m  Updating [35m@storybook/addon-mcp[39m to the latest version...
+[90m│[39m
+[90m│[39m  Verifying @storybook/addon-mcp
+[90m│[39m
+[90m│[39m  Installing @storybook/addon-mcp@10.6.0
+[90m│[39m
+[90m│[39m  [32m[32m✔[32m addon-mcp[39m
+[90m│[39m
+[90m│[39m  Completed automigrations for
+[90m│[39m  D:/a/_temp/qa-work/mealdrop/.sandcastle/worktrees/qa-sb-11.1.0-alpha.2-build-f9e865bbba-windows-claude/.storybook
+[90m│[39m
+[90m│[39m  Installing dependencies...
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m YN0000: · Yar
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: ::group::Resolution step
+[90m│[39m
+[90m│[39m  Installing dependencies...: ::endgroup::
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: [93m➤[39m YN0060: │[3
+[90m│[39m
+[90m│[39m  Installing dependencies...: [93m➤[39m YN0086: │ Som
+[90m│[39m
+[90m│[39m  Installing dependencies...: [93m➤[39m YN0086: │ Som
+[90m│[39m
+[90m│[39m  Installing dependencies...: ::endgroup::
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: ::endgroup::
+[90m│[39m
+[90m│[39m  Installing dependencies...: [94m➤[39m [90mYN0000[
+[90m│[39m
+[90m│[39m  Installing dependencies...: [93m➤[39m YN0000: · Don
+[90m│[39m
+[90m│[39m  Dependencies installed
+[90m│[39m
+[32m◇[39m  Checking the health of your project(s)..
+[90m│[39m
+[90m│[39m  Your Storybook project looks good!
+[90m│[39m
+[32m◇[39m  [32mYour project(s) have been upgraded successfully! 🎉[39m
+[90m│[39m
+[90m│[39m  If you want to learn more about the automigrations that executed in
+[90m│[39m  your project(s), please check the following links:
+[90m│[39m  • ]8;;https://github.com/storybookjs/storybook/tree/next/code/addons/mcpaddon-mcp]8;;
+[90m│[39m
+[90m│[39m  For a full list of changes, please check our migration guide:
+[90m│[39m  [36m]8;;https://storybook.js.org/docs/releases/migration-guide?ref=upgradehttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade]8;;[39m
+[90m│[39m
+[90m└[39m  Storybook upgrade completed!
+

@@ -1,0 +1,142 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+# Global
+
+ID: typography-global
+
+## Stories
+
+### Global Standard
+
+Story ID: typography-global--global-standard
+
+At the global level, all styling is reset to their most basic possible defaults. For example:
+- Fonts: the standard body type font, with default weight, no decorations.
+- Line height: minimal, such that "single line" components do not need to compensate for the additional space.
+- Spacing: no margin or padding.
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalStandard = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Inheritance
+
+Story ID: typography-global--global-inheritance
+
+Inheritance should still work as expected. In other words: we should never use CSS `initial` on an inherited
+property, unless inheritance is to be explicitly stopped (use something like `unset` instead).
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalInheritance = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Component Isolation
+
+Story ID: typography-global--global-component-isolation
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalComponentIsolation = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Lists
+
+Story ID: typography-global--global-lists
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalLists = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Forms
+
+Story ID: typography-global--global-forms
+
+Form elements should have minimal styles, without loss of functionality.
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalForms = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Details
+
+Story ID: typography-global--global-details
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalDetails = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Tables
+
+Story ID: typography-global--global-tables
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalTables = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Popovers
+
+Story ID: typography-global--global-popovers
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalPopovers = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Modals
+
+Story ID: typography-global--global-modals
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalModals = ({ children }) => <Global>{children}</Global>;
+```
+
+### Global Draggable
+
+Story ID: typography-global--global-draggable
+
+```
+import { DummyLink } from '@fortanix/baklava';
+import { colorBright } from '../../util/storybook/StorybookUtils.tsx';
+
+const GlobalDraggable = () => {
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(event) => {
+        console.log('Drag start', event);
+      }}
+      style={{
+        padding: 20,
+        border: '1px solid red',
+      }}
+    >
+      Drag Me
+    </button>
+  );
+};
+```

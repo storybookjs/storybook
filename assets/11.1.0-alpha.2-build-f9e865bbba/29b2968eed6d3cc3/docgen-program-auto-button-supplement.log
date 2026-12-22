@@ -1,0 +1,140 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+# Button
+
+ID: components-actions-button
+
+Button component.
+
+## Props
+
+```
+export interface Props extends
+  DOMAttributes, AriaAttributes, HTMLAttributes, ButtonHTMLAttributes, Attributes, RefAttributes // node_modules/@types/react/index.d.ts (285 props)
+{
+  className?: Argument;
+  /**
+    Whether the button is disabled. This is meant for essentially permanent disabled buttons, not for buttons that
+are just temporarily non-interactive. Use `nonactive` for the latter. Disabled buttons cannot be focused.
+  */
+  disabled?: boolean = false;
+  command?: string;
+  commandFor?: string;
+  /** Whether this component should be unstyled. */
+  unstyled?: boolean = false;
+  /** Whether to trim this component (strip any spacing around the element). */
+  trimmed?: boolean = false;
+  /** Whether to allow the contents of the button to wrap, or keep it to one line. Default: `true`. */
+  wrap?: boolean = true;
+  /**
+    The label of the button. Additional UI elements may be added, e.g. a loading indicator. If full control over
+the button content is desired, use `children` instead, this overrides the `label`.
+  */
+  label?: string;
+  /** An icon to show before the label. Optional. */
+  icon?: "account" | "accounts" | "activities" | "activity" | "add" | "alert" | "app" | "arrow-left" | "arrow-right" | "assess" | "audit-log" | "authentication" | "aws-amplify" | "aws-api-gateway" | "aws-app-runner" | "aws-cloudformation" | "aws-cloudfront" | "aws-cognito" | "aws-dynamo-db" | "aws-ebs" | "aws-efs" | "aws-eks" | "aws-elastic-beanstalk" | "aws-elastic-load-balancing" | "aws-network-enclaves" | "aws-network-firewall" | "aws-open-search-services" | "aws-rds" | "aws-redshift" | "aws-s3" | "aws-unknown-services" | "badge-assessment" | "badge-dashboard" | "badge-safe" | "badge-secured" | "badge-star" | "badge-verified" | "bell" | "billing" | "bug" | "build" | "builds" | "calendar" | "card-view" | "caret-down" | "caret-left" | "caret-right" | "caret-up" | "certificate" | "check" | "checkbox-checked" | "checkbox-disabled" | "checkbox-unchecked" | "clear-all" | "clock" | "cloud" | "cloud-accounts" | "cloud-connection" | "compliance" | "compute-node" | "confidential-computing" | "config" | "connection" | "content-filter-policy" | "conversation-new" | "copy" | "create-duplicate" | "cross" | "crypto-policy" | "cryptography" | "customers" | "dashboard" | "dataset" | "dataverse" | "delete" | "demo" | "deployment-deployed" | "deployment-none" | "derive" | "device" | "docs" | "document-blank" | "documentation" | "domain" | "download" | "edit" | "edit-params" | "ellipsis-vertical" | "email" | "empty-credential" | "encrypted" | "event-error" | "event-success" | "export" | "eye-closed" | "eye-open" | "file" | "files" | "filter" | "filter-closed" | "filter-open" | "flag" | "forbid" | "fortanix-app-edp" | "fortanix-app-enclave-os" | "gear" | "generated" | "gift" | "global" | "group" | "hamburger-menu" | "hammer" | "hammer-filled" | "help" | "home" | "hourglass" | "hsm" | "info" | "info-filled" | "install" | "integration" | "key" | "key-clone" | "key-download" | "key-link" | "key-provide" | "key-remove" | "key-rotation" | "knowledge-base" | "leave" | "lightning-bolt" | "link" | "link-external" | "lock" | "lock-open" | "lock-secure" | "lock-unlocked" | "logging-disabled" | "login" | "logout" | "marketplace" | "monitoring" | "network" | "network-group" | "network-outpost" | "node" | "node-cluster" | "on-premises" | "page-backward" | "page-forward" | "pin" | "pin-unpinned" | "play" | "plug" | "plugin" | "plugin-clone" | "plugins" | "pod" | "policy" | "print" | "projects" | "query" | "quorum" | "refresh" | "regenerate" | "remediate" | "reports" | "request-approve" | "request-decline" | "reseller" | "risk-critical" | "risk-high" | "risk-medium" | "risk-none" | "script" | "search" | "security-dashboard" | "security-discover" | "security-object" | "send" | "sensitive-data-policy" | "service-account" | "services" | "settings" | "share" | "shield-key" | "sidebar-closed" | "sidebar-open" | "sign" | "sign-out" | "software" | "solutions" | "stack" | "star-empty" | "star-filled" | "status-canceled" | "status-failed" | "status-failed-filled" | "status-success" | "status-success-filled" | "switcher" | "system-admin" | "tag" | "target" | "tasks" | "tfa" | "tfa-user" | "tokenization" | "tools" | "transition-from" | "transition-to" | "upload" | "usage-count" | "user" | "user-authentication" | "user-locked" | "user-profile" | "view-type-cards" | "view-type-list" | "view-type-table" | "warning" | "warning-filled" | "workflow" | "wrap" | "wrench";
+  /** The kind of button, from higher prominance to lower. */
+  kind?: "primary" | "secondary" | "tertiary" = 'tertiary';
+  /** Which visual variant to use. Default: 'normal'. */
+  variant?: "normal" = 'normal';
+  /**
+    Whether the button is in "nonactive" state. This is a variant of `disabled`, but instead of completely graying
+out the button, it only becomes a muted variation of the button's appearance. Nonactive buttons are useful for
+temporarily states such as while an action is currently ongoing. Nonactive buttons are still focusable.
+  */
+  nonactive?: boolean = false;
+  /** Time (in ms) after which async actions will trigger a failure */
+  asyncTimeout?: number = 30_000;
+  /** Event handler for button press events. */
+  onPress?: () => void | Promise<void>;
+}
+```
+
+## Stories
+
+### Primary [standard]
+
+Story ID: components-actions-button--primary-standard
+
+```
+import { Banner, Button, Icon } from '@fortanix/baklava';
+import { ErrorBoundary } from 'react-error-boundary';
+import { notify } from '../../overlays/ToastProvider/ToastProvider.tsx';
+
+const PrimaryStandard = () => <Button
+  unstyled={false}
+  label="Button"
+  kind="primary"
+  nonactive={false}
+  disabled={false}
+  onPress={() => { notify.success('You pressed the button.'); }}
+/>;
+```
+
+### Primary [hover]
+
+Story ID: components-actions-button--primary-hover
+
+```
+import { Banner, Button, Icon } from '@fortanix/baklava';
+import { ErrorBoundary } from 'react-error-boundary';
+import { notify } from '../../overlays/ToastProvider/ToastProvider.tsx';
+
+const PrimaryHover = () => <Button
+  unstyled={false}
+  label="Button"
+  kind="primary"
+  nonactive={false}
+  disabled={false}
+  onPress={() => { notify.success('You pressed the button.'); }}
+  className="pseudo-hover"
+/>;
+```
+
+### Primary [focus]
+
+Story ID: components-actions-button--primary-focus
+
+```
+import { Banner, Button, Icon } from '@fortanix/baklava';
+import { ErrorBoundary } from 'react-error-boundary';
+import { notify } from '../../overlays/ToastProvider/ToastProvider.tsx';
+
+const PrimaryFocus = () => <Button
+  unstyled={false}
+  label="Button"
+  kind="primary"
+  nonactive={false}
+  disabled={false}
+  onPress={() => { notify.success('You pressed the button.'); }}
+  className="pseudo-focus-visible"
+/>;
+```
+
+### Other Stories
+
+Get the code of one of these stories with the npx storybook tools docs show-story tool and its story ID.
+
+- Primary [nonactive] (components-actions-button--primary-nonactive)
+- Primary [disabled] (components-actions-button--primary-disabled)
+- Secondary [standard] (components-actions-button--secondary)
+- Secondary [hover] (components-actions-button--secondary-hover)
+- Secondary [focus] (components-actions-button--secondary-focus)
+- Secondary [nonactive] (components-actions-button--secondary-nonactive)
+- Secondary [disabled] (components-actions-button--secondary-disabled)
+- Tertiary [standard] (components-actions-button--tertiary)
+- Tertiary [hover] (components-actions-button--tertiary-hover)
+- Tertiary [focus] (components-actions-button--tertiary-focus)
+- Tertiary [nonactive] (components-actions-button--tertiary-nonactive)
+- Tertiary [disabled] (components-actions-button--tertiary-disabled)
+- Button With Icon (components-actions-button--button-with-icon)
+- Button Wrapped (components-actions-button--button-wrapped): The `line-height` should be reasonable for multi-line content.
+- Button Not Wrapped (components-actions-button--button-not-wrapped)
+- Async Button (components-actions-button--async-button)
+- Async Button [timeout] (components-actions-button--async-button-infinite)
+- Async Button [failure] (components-actions-button--async-button-failure)
+- Form Action Button (components-actions-button--form-action-button)
+- Custom Content (components-actions-button--custom-content)
+- Custom Content – With icon (before) (components-actions-button--custom-content-with-icon-before)
+- Custom Content – With icon (after) (components-actions-button--custom-content-with-icon-after)
+- Trimmed (components-actions-button--button-trimmed): Buttons come with some padding around the text. If you want to trim this, set `trimmed="tr...
+- Button With Aria Label (components-actions-button--button-with-aria-label)

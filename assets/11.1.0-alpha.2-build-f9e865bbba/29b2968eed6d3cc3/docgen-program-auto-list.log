@@ -1,0 +1,114 @@
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+# Components
+
+- Global (typography-global)
+- Heading.H1 (typography-heading)
+- Prose (typography-prose): This component is intended for prose: document-style text, with rich styling for paragraph...
+- Dot (components-graphics-dot)
+- Icon (components-graphics-icon)
+- Spinner (components-graphics-spinner)
+- PlaceholderEmpty (components-graphics-placeholderempty): A way to display the absence of data.
+- ProgressBar (components-graphics-progressbar): A way to display progress to complete a task or the time remaining.
+- TextLine (components-text-textline): A single-line piece of text.
+- Tag (components-text-tag): A tag component.
+- Panel (components-containers-panel): Panel component.
+- Card (components-containers-card): Card component, a container similar to a panel but smaller and usually used in a list or g...
+- Banner (components-containers-banner): An inline banner that displays a message to the user, usually of a time-sensitive nature.
+- Dialog (components-containers-dialog): The Dialog component displays an interaction with the user, for example a confirmation, or...
+- Disclosure (components-containers-disclosure): A disclosure, i.e. a collapsible container.
+- Accordion (components-containers-accordion): Accordion component: a sequence of disclosure components that can be opened individually (...
+- Link (components-actions-link): Link component.
+- LinkAsButton (components-actions-linkasbutton): Link component, but with the visual appearance of a button.
+- Button (components-actions-button): Button component.
+- ButtonAsLink (components-actions-buttonaslink): Button, but with the appearance of a link.
+- IconButton (components-actions-iconbutton): A button where the label is just an icon.
+- ToggleButton (components-actions-togglebutton)
+- SegmentedControl (components-actions-segmentedcontrol)
+- CardAction (components-actions-cardaction): An interactive version of a `Card` component. `CardAction` presents itself to the user as ...
+- SpinnerModal (components-overlays-spinnermodal): A loading spinner displayed as modal.
+- DialogModal (components-overlays-dialogmodal): A dialog component displayed as a modal when activating the given trigger.
+- DialogOverlay (components-overlays-dialogoverlay): A dialog component displayed as a popover when activating the given trigger.
+- ToastProvider (components-overlays-toastprovider)
+- Tooltip (components-overlays-tooltip): A tooltip. Used by `TooltipProvider` to display a tooltip popover.
+- TooltipProvider (components-overlays-tooltip-tooltipprovider): Provider around an anchor element to attach a tooltip popover.
+- MenuProvider (components-overlays-menuprovider)
+- MenuLazyProvider (components-overlays-menulazyprovider)
+- MenuMultiProvider (components-overlays-menumultiprovider)
+- MenuMultiLazyProvider (components-overlays-menumultilazyprovider)
+- ContextMenuProvider (components-overlays-contextmenuprovider): A simple wrapper for the MenuProvider with a ellipsis menu as a button trigger.
+- FloatingElementControlled (components-overlays-util-floatingelement)
+- Property (components-lists-property)
+- PropertyList (components-lists-propertylist)
+- PropertyGrid (components-lists-propertygrid)
+- Form (components-forms-context-form): Top-level form wrapper component.
+- SubmitButton (components-forms-context-submitbutton): Button to submit the current form.
+- Label (components-forms-common-label): Wrapper around a control to add inline label text.
+- FieldSet (components-forms-common-fieldset): A group of form controls or fields.
+- FileInfo (components-forms-common-fileinfo)
+- Checkbox (components-forms-controls-checkbox): A checkbox control is a basic on/off toggle.
+- CheckboxTri (components-forms-controls-checkbox-checkboxtri): A variant of checkbox that allows a third "indeterminate" state meaning neither checked no...
+- CheckboxGroup (components-forms-controls-checkboxgroup): A group of checkbox components.
+- CheckboxGroupAsCards (components-forms-controls-checkboxgroupascards): A checkbox group is a set of cards where multiple cards can be selected at the same time.
+- Switch (components-forms-controls-switch): Switch control.
+- Radio (components-forms-controls-radio): A single radio button. Can be selected, but not deselected unless it's part of a (mutually...
+- RadioGroup (components-forms-controls-radiogroup): A group of mutually exclusive radio buttons. Only one radio can be selected at any given t...
+- RadioGroupAsCards (components-forms-controls-radiogroupascards): A segmented control is a set of mutually exclusive cards that can be switched between.
+- Input (components-forms-controls-input): A text input control.
+- InputSearch (components-forms-controls-input-inputsearch): A basic search input control.
+- InputSensitive (components-forms-controls-input-inputsensitive): An input for sensitive text. By default, the input will be masked and copying to the clipb...
+- InputPassword (components-forms-controls-input-inputpassword): A password input control.
+- InputFile (components-forms-controls-inputfile)
+- TextArea (components-forms-controls-textarea): TextArea control.
+- TextAreaWithFileUpload (components-forms-controls-textareawithfileupload)
+- ListBox (components-forms-controls-listbox): A list box is a composite control, consisting of a (flat) list of items. Each item can be ...
+- ListBoxLazy (components-forms-controls-listboxlazy)
+- ListBoxMulti (components-forms-controls-listboxmulti): A list box is a composite control, consisting of a (flat) list of items. Each item can be ...
+- ListBoxMultiLazy (components-forms-controls-listboxmultilazy)
+- SelectComboBox (components-forms-controls-selectcombobox)
+- SelectComboBoxLazy (components-forms-controls-selectcomboboxlazy)
+- SelectComboBoxMulti (components-forms-controls-selectcomboboxmulti)
+- SelectComboBoxMultiLazy (components-forms-controls-selectcomboboxmultilazy)
+- Select (components-forms-controls-select)
+- SelectMulti (components-forms-controls-selectmulti)
+- DatePicker (components-forms-controls-datetime-datepicker): A form control to select a single date through a calendar view.
+- DateRangePicker (components-forms-controls-datetime-daterangepicker): A form control to select a single date through a calendar view.
+- DateInput (components-forms-controls-datetime-dateinput): A text input to enter a date, or pick one from a date picker popover.
+- TimeInput (components-forms-controls-datetime-timeinput)
+- DateTimeInput (components-forms-controls-datetime-datetimeinput): A form control that allows the user to input a date + time.
+- CheckboxField (components-forms-fields-checkboxfield): A full-fledged Checkbox field, with optional label, title, icon etc.
+- InputField (components-forms-fields-inputfield): Input field.
+- InputFieldWithTags (components-forms-fields-inputfieldwithtags): Input field with tags. Enter creates a new tag, backspace erases last tag.
+- TextAreaField (components-forms-fields-textareafield): TextArea field.
+- TextAreaWithFileUploadField (components-forms-fields-textareawithfileuploadfield): TextArea field.
+- FieldLayout (components-forms-fields-fieldlayout): Field layout wrapper, to make inputs with smaller widths.
+- RadioGroupField (components-forms-fields-radiogroupfield): A full-fledged Radio field, with optional label, title, icon etc.
+- Tabs (components-navigations-tabs): A tab component
+- Stepper (components-navigations-stepper): Stepper: a navigation component displaying a numbered list, representing progress through ...
+- MultiSearch (components-tables-multisearch)
+- DataTableEager.DataTableEager (components-tables-datatable-datatableeager)
+- DataTableLazy.DataTableLazy (components-tables-datatable-datatablelazy)
+- DataTableStream.DataTableStream (components-tables-datatable-datatablestream)
+- Collection (components-util-collections-collectionstore)
+- FormLayout (layouts-formlayout): Standard vertical form layout.
+- DialogLayout (layouts-dialoglayout)
+- DialogLayout.Logo (layouts-dialoglayout-dialoglayoutlogo)
+- PageLayout (layouts-pagelayout): PageLayout component.
+- AppLayout (layouts-applayout): AppLayout component.
+- Header (layouts-applayout-header): Header component (for app layout).
+- AccountSelector (layouts-applayout-header-accountselector)
+- SolutionSelector (layouts-applayout-header-solutionselector)
+- SysadminSwitcher (layouts-applayout-header-sysadminswitcher): Button to switch to the system administration view.
+- UserMenu (layouts-applayout-header-usermenu)
+- Nav (layouts-applayout-nav): Nav component.
+- Sidebar (layouts-applayout-sidebar): Sidebar component (for app layout).
+- Breadcrumbs (layouts-applayout-breadcrumbs): An ordered set of links forming the path of the current page.
+- PublicLayout (layouts-publiclayout): Layout for public pages that require no authentication (e.g. login, signup.).
+- ErrorLayout (layouts-errorlayout): The error component displays an interaction with the user, for example a confirmation, or ...
+- FortanixLogo (fortanix-fortanixlogo): Logo component.
+
+# Docs
+
+- Docs/Introduction (docs-introduction--docs): # Baklava,The Fortanix Design System Baklava is the design system created by [Fortanix](ht...
+- Docs/Colors (docs-colors--docs): export const colorsPrimitiveByCategory = Object.groupBy(Object.values(colorsPrimitive), ()...
+- Docs/Typography (docs-typography--docs): # Typography ## Font families Font: body Font: display Font: code ## Font sizes Font sizes...
+- Docs/Iconography (docs-iconography--docs): # Iconography Baklava comes with an icon pack using SVG sprite images. The `Icon` componen...

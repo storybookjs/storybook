@@ -310,19 +310,23 @@ const selectUnitTestJobs = (changedFiles: readonly string[]): JobOrNoOpJob[] => 
   return touches(changedFiles, WINDOWS_TEST_PATHS) ? [linux, windows] : [linux];
 };
 
+const LOCKFILE = 'pnpm-lock.yaml';
+
 /**
- * List the files changed since the merge base with `baseRef`. A `yarn.lock` change is left out when
- * it only restates workspace manifests, which the list holds on their own.
+ * List the files changed since the merge base with `baseRef`. A `pnpm-lock.yaml` change is left out
+ * when it only restates workspace manifests, which the list holds on their own.
  */
 export function getChangedFiles(baseRef: string): string[] {
-  const changedFiles = lines(git(['diff', '--name-only', `${baseRef}...HEAD`, '--']));
-  if (!changedFiles.includes('yarn.lock')) {
+  const diff = (...args: string[]) =>
+    lines(git(['diff', '--name-only', ...args, `${baseRef}...HEAD`, '--']));
+  const changedFiles = diff();
+  if (!changedFiles.includes(LOCKFILE) || !diff('--diff-filter=M').includes(LOCKFILE)) {
     return changedFiles;
   }
   const mergeBase = git(['merge-base', baseRef, 'HEAD']).trim();
-  const lockfileAt = (ref: string) => git(['show', `${ref}:yarn.lock`]);
+  const lockfileAt = (ref: string) => git(['show', `${ref}:${LOCKFILE}`]);
   return changesOnlyWorkspaceEntries(lockfileAt(mergeBase), lockfileAt('HEAD'))
-    ? changedFiles.filter((file) => file !== 'yarn.lock')
+    ? changedFiles.filter((file) => file !== LOCKFILE)
     : changedFiles;
 }
 

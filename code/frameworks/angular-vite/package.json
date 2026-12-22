@@ -1,6 +1,6 @@
 {
   "name": "@storybook/angular-vite",
-  "version": "11.1.0-alpha.2",
+  "version": "11.2.0-alpha.0",
   "description": "Storybook for Angular: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -89,6 +89,8 @@
     "@types/node": "^22.19.1",
     "empathic": "^2.0.0",
     "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
+    "type-fest": "^5.6.0",
     "typescript": "^6.0.3",
     "zone.js": "^0.16.2"
   },

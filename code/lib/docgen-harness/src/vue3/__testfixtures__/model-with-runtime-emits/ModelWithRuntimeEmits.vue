@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Runtime-array emits on purpose: beside `defineModel`, Volar drops runtime-declared events
-// (typed `defineEmits<...>` survives), so this guards the vue-docgen-api fallback restoring them.
+// (typed `defineEmits<...>` survives), so this guards the gap filling that restores them.
 const modelValue = defineModel<string>();
 
 const emit = defineEmits(['blur']);

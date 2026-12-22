@@ -1,3 +1,7 @@
+## 11.0.9
+
+- Core: Don't prepend range modifiers to non-semver pnpm catalog upgrades - [#38416](https://github.com/storybookjs/storybook/pull/38416), thanks @gentil93!
+
 ## 11.0.8
 
 - Docgen: Extract the components of a build in one call, and follow the tsconfig's customConditions - [#38356](https://github.com/storybookjs/storybook/pull/38356), thanks @kasperpeulen!

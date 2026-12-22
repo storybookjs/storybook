@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { convertToFilePath } from './test-utils.ts';
+import { convertToFilePath, testStory } from './test-utils.ts';
 
 describe('convertToFilePath', () => {
   it('strips file:// prefix on Unix paths', () => {
@@ -44,5 +44,51 @@ describe('convertToFilePath', () => {
     expect(convertToFilePath('file:///C:/bad%ZZpath/Button.stories.tsx')).toBe(
       'C:/bad%ZZpath/Button.stories.tsx'
     );
+  });
+});
+
+// Vitest keeps each test's context until its file finishes; a composed story
+// left on it pins the story's unmounted DOM (#38373).
+const composedStory = {
+  run: vi.fn(async () => {}),
+  reporting: { reports: [] },
+  parameters: {},
+  globals: {},
+  tags: [],
+};
+
+vi.mock('vitest', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vitest')>();
+  return { ...actual, inject: () => undefined };
+});
+
+vi.mock('storybook/preview-api', () => ({
+  composeStory: () => composedStory,
+  getCsfFactoryAnnotations: () => ({}),
+}));
+
+vi.mock('./compose-initial-globals.ts', () => ({
+  composeInitialGlobals: () => ({}),
+}));
+
+vi.mock('./viewports.ts', () => ({
+  setViewport: async () => {},
+}));
+
+describe('testStory', () => {
+  it('clears context.story once the story has run', async () => {
+    const run = testStory({
+      exportName: 'Default',
+      story: composedStory as any,
+      meta: {},
+      skipTags: [],
+      storyId: 'story--default',
+    });
+
+    const context: any = { task: { meta: {} } };
+    await run(context);
+
+    expect(composedStory.run).toHaveBeenCalled();
+    expect(context.story).toBeUndefined();
   });
 });

@@ -7651,7 +7651,7 @@ __metadata:
   dependencies:
     "@storybook/component-meta-typescript": "workspace:*"
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@7.1.0-beta"
+    typescript-native: "npm:typescript@7.1.2"
   peerDependencies:
     storybook: "workspace:^"
     typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
@@ -7819,12 +7819,12 @@ __metadata:
     magic-string: "npm:^1.1.0"
     memfs: "npm:^4.11.1"
     pretty-hrtime: "npm:^1.0.3"
-    semver: "npm:^7.7.3"
     sirv: "npm:^2.0.4"
     slash: "npm:^5.0.0"
     style-loader: "npm:^4.0.0"
     terser-webpack-plugin: "npm:^5.3.17"
     typescript: "npm:^6.0.3"
+    verkit: "npm:^0.5.0"
     webpack: "npm:^5.101.0"
     webpack-dev-middleware: "npm:^8.3.0"
     webpack-hot-middleware: "npm:^2.25.1"
@@ -7851,7 +7851,6 @@ __metadata:
   dependencies:
     "@types/cross-spawn": "npm:^6.0.6"
     "@types/prompts": "npm:^2.0.9"
-    "@types/semver": "npm:^7.7.1"
     ansi-regex: "npm:^6.0.1"
     commander: "npm:^14.0.2"
     comment-json: "npm:^4.2.5"
@@ -7865,7 +7864,6 @@ __metadata:
     pathe: "npm:^1.1.2"
     picocolors: "npm:^1.1.0"
     prettier: "npm:^3.7.1"
-    semver: "npm:^7.7.3"
     slash: "npm:^5.0.0"
     storybook: "workspace:*"
     tiny-invariant: "npm:^1.3.3"
@@ -7873,6 +7871,7 @@ __metadata:
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
     valibot: "npm:^1.4.0"
+    verkit: "npm:^0.5.0"
   bin:
     cli: ./dist/bin/index.js
   languageName: unknown
@@ -7949,7 +7948,7 @@ __metadata:
     storybook-addon-pseudo-states: "workspace:*"
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@7.1.0-beta"
+    typescript-native: "npm:typescript@7.1.2"
     uuid: "npm:^11.1.0"
     vite: "npm:^7.3.8"
     vite-plugin-inspect: "npm:^11.0.0"
@@ -7987,7 +7986,7 @@ __metadata:
   resolution: "@storybook/component-meta-typescript@workspace:code/lib/component-meta-typescript"
   dependencies:
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@7.1.0-beta"
+    typescript-native: "npm:typescript@7.1.2"
   peerDependencies:
     storybook: "workspace:^"
     typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
@@ -8027,6 +8026,7 @@ __metadata:
     "@storybook/svelte-vite": "workspace:*"
     "@storybook/vue3": "workspace:*"
     "@storybook/web-components": "workspace:*"
+    "@sveltejs/ts-content-mapper": "npm:^0.2.0"
     "@sveltejs/vite-plugin-svelte": "npm:^6.2.0"
     "@testing-library/svelte": "npm:^5.2.4"
     "@testing-library/vue": "npm:^8.0.0"
@@ -8040,7 +8040,7 @@ __metadata:
     storybook: "workspace:*"
     svelte: "npm:^5.39.5"
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@7.1.0-beta"
+    typescript-native: "npm:typescript@7.1.2"
     vue: "npm:^3.2.47"
     vue-component-meta: "npm:^3.3.9"
     vue-component-meta-next: "npm:vue-component-meta@3.3.8"
@@ -8143,9 +8143,9 @@ __metadata:
     lilconfig: "npm:^3.0.0"
     next: "npm:^16.0.0"
     postcss-load-config: "npm:^6.0.1"
-    semver: "npm:^7.7.3"
     styled-jsx: "npm:5.1.6"
     typescript: "npm:^6.0.3"
+    verkit: "npm:^0.5.0"
     vite-plugin-storybook-nextjs: "workspace:*"
   peerDependencies:
     "@joshwooding/vite-plugin-react-docgen-typescript": ^0.7.0
@@ -8202,7 +8202,6 @@ __metadata:
     "@types/node": "npm:^22.19.1"
     "@types/probe-image-size": "npm:^7.2.5"
     "@types/react-refresh": "npm:^0"
-    "@types/semver": "npm:^7.7.1"
     babel-loader: "npm:^9.1.3"
     browserify-zlib: "npm:^0.2.0"
     buffer: "npm:^6.0.3"
@@ -8217,7 +8216,6 @@ __metadata:
     react-refresh: "npm:^0.14.0"
     resolve-url-loader: "npm:^5.0.0"
     sass-loader: "npm:^16.0.5"
-    semver: "npm:^7.7.3"
     stream-browserify: "npm:^3.0.0"
     style-loader: "npm:^3.3.1"
     styled-jsx: "npm:^5.1.6"
@@ -8225,6 +8223,7 @@ __metadata:
     tsconfig-paths-webpack-plugin: "npm:^4.0.1"
     typescript: "npm:^6.0.3"
     util: "npm:^0.12.5"
+    verkit: "npm:^0.5.0"
     webpack: "npm:^5.65.0"
   peerDependencies:
     "@storybook/react-docgen-typescript-plugin": 1.0.6--canary.9.0c3f3b7.0
@@ -8469,7 +8468,7 @@ __metadata:
     require-from-string: "npm:^2.0.2"
     ts-dedent: "npm:^2.2.0"
     type-fest: "npm:^5.6.0"
-    typescript-native: "npm:typescript@7.1.0-beta"
+    typescript-native: "npm:typescript@7.1.2"
   peerDependencies:
     "@types/react": ^18.0.0 || ^19.0.0
     "@types/react-dom": ^18.0.0 || ^19.0.0
@@ -8535,7 +8534,6 @@ __metadata:
     "@types/prompts": "npm:2.4.9"
     "@types/react": "npm:^18.3.3"
     "@types/react-dom": "npm:^18.3.0"
-    "@types/semver": "npm:^7.7.1"
     "@types/serve-static": "npm:^1.15.7"
     "@types/uuid": "npm:^9.0.8"
     "@types/wait-on": "npm:^5.3.4"
@@ -8598,7 +8596,6 @@ __metadata:
     rimraf: "npm:^6.1.2"
     rolldown: "npm:^1.1.4"
     rolldown-plugin-dts: "npm:^0.26.0"
-    semver: "npm:^7.7.3"
     serve-static: "npm:^1.15.0"
     simple-git: "npm:^3.30.0"
     slash: "npm:^3.0.0"
@@ -8611,10 +8608,11 @@ __metadata:
     ts-dedent: "npm:^2.2.0"
     type-fest: "npm:^5.6.0"
     typescript: "npm:^6.0.3"
-    typescript-native: "npm:typescript@^7.0.2"
+    typescript-native: "npm:typescript@~7.0.2"
     uuid: "npm:^9.0.1"
     verdaccio: "npm:7.1.3"
     verdaccio-auth-memory: "npm:14.0.0-next-9.47"
+    verkit: "npm:^0.5.0"
     vitest: "npm:5.0.5"
     wait-on: "npm:^8.0.3"
     watchpack: "npm:^2.5.0"
@@ -8683,6 +8681,7 @@ __metadata:
   resolution: "@storybook/svelte@workspace:code/renderers/svelte"
   dependencies:
     "@storybook/component-meta-typescript": "workspace:*"
+    "@sveltejs/ts-content-mapper": "npm:^0.2.0"
     "@sveltejs/vite-plugin-svelte": "npm:^6.2.0"
     "@testing-library/svelte": "npm:^5.2.4"
     "@types/estree": "npm:^1.0.6"
@@ -8698,6 +8697,7 @@ __metadata:
     ts-dedent: "npm:^2.2.0"
     type-fest: "npm:^5.6.0"
     typescript: "npm:^6.0.3"
+    typescript-native: "npm:typescript@7.1.2"
     vite: "npm:^7.3.8"
     zimmerframe: "npm:^1.1.2"
   peerDependencies:
@@ -8864,6 +8864,24 @@ __metadata:
   peerDependencies:
     acorn: ^8.9.0
   checksum: 10c0/0927a6ca5cfbdfb9da7aa258301e09dd6ef03cc61482e13f85c0a65dacb022569f23c5dd2445307bb3a10cb7d77403c0e3a0d4a536d99afa824b13c4c245e388
+  languageName: node
+  linkType: hard
+
+"@sveltejs/load-config@npm:^0.2.4":
+  version: 0.2.4
+  resolution: "@sveltejs/load-config@npm:0.2.4"
+  checksum: 10c0/8b98c921cfde24a1d651233d55ecf88681e58e8410d5678ef0f2c53ee665552d0cfb6e66ce11f5f11eaf38b0a63f9bd39d53e1de73f094ae3e63e0eac2987812
+  languageName: node
+  linkType: hard
+
+"@sveltejs/ts-content-mapper@npm:^0.2.0":
+  version: 0.2.0
+  resolution: "@sveltejs/ts-content-mapper@npm:0.2.0"
+  dependencies:
+    "@sveltejs/load-config": "npm:^0.2.4"
+    svelte2tsx: "npm:~0.7.65"
+    vscode-jsonrpc: "npm:^8.2.0"
+  checksum: 10c0/4d5284be49b0527502cec1e274615ecd1cdffeadf99f378c03fdfcb0200b8ce8948611fc9e7a7c4442129766dfd16b607da2419340659b0c2ffa12e405d7ed96
   languageName: node
   linkType: hard
 
@@ -10140,13 +10158,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/semver@npm:^7.7.1":
-  version: 7.7.1
-  resolution: "@types/semver@npm:7.7.1"
-  checksum: 10c0/c938aef3bf79a73f0f3f6037c16e2e759ff40c54122ddf0b2583703393d8d3127130823facb880e694caa324eb6845628186aac1997ee8b31dc2d18fafe26268
-  languageName: node
-  linkType: hard
-
 "@types/send@npm:*, @types/send@npm:<1":
   version: 0.17.6
   resolution: "@types/send@npm:0.17.6"
@@ -10461,16 +10472,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-aix-ppc64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-aix-ppc64@npm:7.1.0-beta"
+"@typescript/typescript-aix-ppc64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-aix-ppc64@npm:7.1.2"
   conditions: os=aix & cpu=ppc64
   languageName: node
   linkType: hard
 
-"@typescript/typescript-android-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-android-arm64@npm:7.1.0-beta"
+"@typescript/typescript-android-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-android-arm64@npm:7.1.2"
   conditions: os=android & cpu=arm64
   languageName: node
   linkType: hard
@@ -10482,9 +10493,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-darwin-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-darwin-arm64@npm:7.1.0-beta"
+"@typescript/typescript-darwin-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-darwin-arm64@npm:7.1.2"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
@@ -10496,9 +10507,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-darwin-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-darwin-x64@npm:7.1.0-beta"
+"@typescript/typescript-darwin-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-darwin-x64@npm:7.1.2"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -10510,9 +10521,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-freebsd-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-freebsd-arm64@npm:7.1.0-beta"
+"@typescript/typescript-freebsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-freebsd-arm64@npm:7.1.2"
   conditions: os=freebsd & cpu=arm64
   languageName: node
   linkType: hard
@@ -10524,9 +10535,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-freebsd-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-freebsd-x64@npm:7.1.0-beta"
+"@typescript/typescript-freebsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-freebsd-x64@npm:7.1.2"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
@@ -10538,9 +10549,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-arm64@npm:7.1.0-beta"
+"@typescript/typescript-linux-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-arm64@npm:7.1.2"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
@@ -10552,9 +10563,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-arm@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-arm@npm:7.1.0-beta"
+"@typescript/typescript-linux-arm@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-arm@npm:7.1.2"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
@@ -10566,9 +10577,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-loong64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-loong64@npm:7.1.0-beta"
+"@typescript/typescript-linux-loong64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-loong64@npm:7.1.2"
   conditions: os=linux & cpu=loong64
   languageName: node
   linkType: hard
@@ -10580,9 +10591,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-mips64el@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-mips64el@npm:7.1.0-beta"
+"@typescript/typescript-linux-mips64el@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-mips64el@npm:7.1.2"
   conditions: os=linux & cpu=mips64el
   languageName: node
   linkType: hard
@@ -10594,9 +10605,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-ppc64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-ppc64@npm:7.1.0-beta"
+"@typescript/typescript-linux-ppc64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-ppc64@npm:7.1.2"
   conditions: os=linux & cpu=ppc64
   languageName: node
   linkType: hard
@@ -10608,9 +10619,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-riscv64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-riscv64@npm:7.1.0-beta"
+"@typescript/typescript-linux-riscv64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-riscv64@npm:7.1.2"
   conditions: os=linux & cpu=riscv64
   languageName: node
   linkType: hard
@@ -10622,9 +10633,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-s390x@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-s390x@npm:7.1.0-beta"
+"@typescript/typescript-linux-s390x@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-s390x@npm:7.1.2"
   conditions: os=linux & cpu=s390x
   languageName: node
   linkType: hard
@@ -10636,9 +10647,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-linux-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-linux-x64@npm:7.1.0-beta"
+"@typescript/typescript-linux-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-linux-x64@npm:7.1.2"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
@@ -10650,9 +10661,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-netbsd-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-netbsd-arm64@npm:7.1.0-beta"
+"@typescript/typescript-netbsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-netbsd-arm64@npm:7.1.2"
   conditions: os=netbsd & cpu=arm64
   languageName: node
   linkType: hard
@@ -10664,9 +10675,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-netbsd-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-netbsd-x64@npm:7.1.0-beta"
+"@typescript/typescript-netbsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-netbsd-x64@npm:7.1.2"
   conditions: os=netbsd & cpu=x64
   languageName: node
   linkType: hard
@@ -10678,9 +10689,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-openbsd-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-openbsd-arm64@npm:7.1.0-beta"
+"@typescript/typescript-openbsd-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-openbsd-arm64@npm:7.1.2"
   conditions: os=openbsd & cpu=arm64
   languageName: node
   linkType: hard
@@ -10692,9 +10703,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-openbsd-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-openbsd-x64@npm:7.1.0-beta"
+"@typescript/typescript-openbsd-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-openbsd-x64@npm:7.1.2"
   conditions: os=openbsd & cpu=x64
   languageName: node
   linkType: hard
@@ -10706,9 +10717,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-sunos-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-sunos-x64@npm:7.1.0-beta"
+"@typescript/typescript-sunos-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-sunos-x64@npm:7.1.2"
   conditions: os=sunos & cpu=x64
   languageName: node
   linkType: hard
@@ -10720,9 +10731,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-win32-arm64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-win32-arm64@npm:7.1.0-beta"
+"@typescript/typescript-win32-arm64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-win32-arm64@npm:7.1.2"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -10734,9 +10745,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript/typescript-win32-x64@npm:7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "@typescript/typescript-win32-x64@npm:7.1.0-beta"
+"@typescript/typescript-win32-x64@npm:7.1.2":
+  version: 7.1.2
+  resolution: "@typescript/typescript-win32-x64@npm:7.1.2"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -14647,16 +14658,15 @@ __metadata:
   resolution: "create-storybook@workspace:code/lib/create-storybook"
   dependencies:
     "@types/prompts": "npm:^2.0.9"
-    "@types/semver": "npm:^7.7.1"
     commander: "npm:^14.0.2"
     empathic: "npm:^2.0.0"
     picocolors: "npm:^1.1.0"
     react: "npm:^18.2.0"
-    semver: "npm:^7.7.3"
     storybook: "workspace:*"
     tiny-invariant: "npm:^1.3.1"
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
+    verkit: "npm:^0.5.0"
   bin:
     create-storybook: ./dist/bin/index.js
   languageName: unknown
@@ -28290,7 +28300,6 @@ __metadata:
     "@types/pretty-hrtime": "npm:^1.0.0"
     "@types/prompts": "npm:^2.0.9"
     "@types/react-syntax-highlighter": "npm:11.0.5"
-    "@types/semver": "npm:^7.7.1"
     "@types/ws": "npm:^8"
     "@valibot/to-json-schema": "npm:^1.3.0"
     "@vitest/expect": "npm:5.0.5"
@@ -28373,7 +28382,6 @@ __metadata:
     react-transition-state: "npm:^2.3.1"
     require-from-string: "npm:^2.0.2"
     rolldown: "npm:^1.1.4"
-    semver: "npm:^7.7.3"
     sirv: "npm:^2.0.4"
     slash: "npm:^5.0.0"
     source-map: "npm:^0.7.4"
@@ -28383,6 +28391,7 @@ __metadata:
     strip-json-comments: "npm:^5.0.1"
     telejson: "npm:9.0.0"
     tiny-invariant: "npm:^1.3.1"
+    tinyexec: "npm:^1.3.1"
     ts-dedent: "npm:^2.2.0"
     tsconfig-paths: "npm:^4.2.0"
     type-fest: "npm:^5.6.0"
@@ -28392,6 +28401,7 @@ __metadata:
     unique-string: "npm:^3.0.0"
     use-resize-observer: "npm:^9.1.0"
     valibot: "npm:^1.4.0"
+    verkit: "npm:^0.5.0"
     ws: "npm:^8.21.1"
     wsl-utils: "npm:^0.1.0"
     yaml: "npm:^2.8.2"
@@ -28852,16 +28862,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"svelte2tsx@npm:^0.7.55":
-  version: 0.7.61
-  resolution: "svelte2tsx@npm:0.7.61"
+"svelte2tsx@npm:^0.7.55, svelte2tsx@npm:~0.7.65":
+  version: 0.7.65
+  resolution: "svelte2tsx@npm:0.7.65"
   dependencies:
     dedent-js: "npm:^1.0.1"
     scule: "npm:^1.3.0"
   peerDependencies:
-    svelte: ^3.55 || ^4.0.0-next.0 || ^4.0 || ^5.0.0-next.0
-    typescript: ^4.9.4 || ^5.0.0 || ^6.0.0
-  checksum: 10c0/4aca1e93cc497b7808e2ff1cca99b7f5eebdbed40a95d45b0c7c67ba5364244b8e2710e49441a63eff0518693df8ca44ddb92f38595808004e8eff9eab908768
+    svelte: ^3.55 || ^4.0.0 || ^5.0.0
+    typescript: ^4.9.4 || ^5.0.0 || ^6.0.0 || ^7.1.0-0 || ^7.1.1-0
+  checksum: 10c0/1d015661beff22046ed1f4883c849e858a056f4e6e6b4c2d0293d728e4bf3e72ace34af56e2e50cd743e985976077bff83dd45f76f0c134e551453a6dde28ed0
   languageName: node
   linkType: hard
 
@@ -29787,31 +29797,31 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript-native@npm:typescript@7.1.0-beta":
-  version: 7.1.0-beta
-  resolution: "typescript@npm:7.1.0-beta"
+"typescript-native@npm:typescript@7.1.2":
+  version: 7.1.2
+  resolution: "typescript@npm:7.1.2"
   dependencies:
-    "@typescript/typescript-aix-ppc64": "npm:7.1.0-beta"
-    "@typescript/typescript-android-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-darwin-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-darwin-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-freebsd-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-freebsd-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-arm": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-loong64": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-mips64el": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-ppc64": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-riscv64": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-s390x": "npm:7.1.0-beta"
-    "@typescript/typescript-linux-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-netbsd-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-netbsd-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-openbsd-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-openbsd-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-sunos-x64": "npm:7.1.0-beta"
-    "@typescript/typescript-win32-arm64": "npm:7.1.0-beta"
-    "@typescript/typescript-win32-x64": "npm:7.1.0-beta"
+    "@typescript/typescript-aix-ppc64": "npm:7.1.2"
+    "@typescript/typescript-android-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-arm64": "npm:7.1.2"
+    "@typescript/typescript-darwin-x64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-freebsd-x64": "npm:7.1.2"
+    "@typescript/typescript-linux-arm": "npm:7.1.2"
+    "@typescript/typescript-linux-arm64": "npm:7.1.2"
+    "@typescript/typescript-linux-loong64": "npm:7.1.2"
+    "@typescript/typescript-linux-mips64el": "npm:7.1.2"
+    "@typescript/typescript-linux-ppc64": "npm:7.1.2"
+    "@typescript/typescript-linux-riscv64": "npm:7.1.2"
+    "@typescript/typescript-linux-s390x": "npm:7.1.2"
+    "@typescript/typescript-linux-x64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-netbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-arm64": "npm:7.1.2"
+    "@typescript/typescript-openbsd-x64": "npm:7.1.2"
+    "@typescript/typescript-sunos-x64": "npm:7.1.2"
+    "@typescript/typescript-win32-arm64": "npm:7.1.2"
+    "@typescript/typescript-win32-x64": "npm:7.1.2"
   dependenciesMeta:
     "@typescript/typescript-aix-ppc64":
       optional: true
@@ -29857,11 +29867,11 @@ __metadata:
       optional: true
   bin:
     tsc: bin/tsc
-  checksum: 10c0/4ae43c8a57944a5ecb30093aa93ea94c9726e013e20e97e31ffd976018f507aeadb3d515136429dd894871419dca532b5b8c259f3aae1d0eaef112d197ac3b2c
+  checksum: 10c0/88662f8805c9869218d3b006a4ff760383cb91ffc66f47acd36353582ccea1449b0ee43a814a3299f5af84e6ae3edb2bf09efb1553777780e739daa563e3f33e
   languageName: node
   linkType: hard
 
-"typescript-native@npm:typescript@^7.0.2":
+"typescript-native@npm:typescript@~7.0.2":
   version: 7.0.2
   resolution: "typescript@npm:7.0.2"
   dependencies:
@@ -30622,6 +30632,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"verkit@npm:^0.5.0":
+  version: 0.5.0
+  resolution: "verkit@npm:0.5.0"
+  checksum: 10c0/0bad45304bd0b3d2e56e4bdb422a43863c7a86902741eb632adb104ea37e1213706e08be4eaa7b3e28f843658be56ace16081d3ed3478477a5872f94a83ef7d0
+  languageName: node
+  linkType: hard
+
 "verror@npm:1.10.0":
   version: 1.10.0
   resolution: "verror@npm:1.10.0"
@@ -30758,7 +30775,6 @@ __metadata:
     "@types/node": "npm:^22.19.1"
     "@types/probe-image-size": "npm:^7.2.5"
     "@types/react": "npm:^18.0.37"
-    "@types/semver": "npm:^7.7.1"
     magic-string: "npm:^0.30.11"
     module-alias: "npm:^2.2.3"
     next: "npm:^16.0.0"
@@ -30766,9 +30782,9 @@ __metadata:
     probe-image-size: "npm:^7.3.0"
     react: "npm:^18.2.0"
     react-dom: "npm:^18.2.0"
-    semver: "npm:^7.7.3"
     ts-dedent: "npm:^2.2.0"
     typescript: "npm:^6.0.3"
+    verkit: "npm:^0.5.0"
     vite: "npm:^7.3.8"
     vite-tsconfig-paths: "npm:^6.1.1"
   peerDependencies:
@@ -31004,6 +31020,13 @@ __metadata:
   version: 3.1.0
   resolution: "void-elements@npm:3.1.0"
   checksum: 10c0/0b8686f9f9aa44012e9bd5eabf287ae0cde409b9a2854c5a2335cb83920c957668ac5876e3f0d158dd424744ac411a7270e64128556b451ed3bec875ef18534d
+  languageName: node
+  linkType: hard
+
+"vscode-jsonrpc@npm:^8.2.0":
+  version: 8.2.1
+  resolution: "vscode-jsonrpc@npm:8.2.1"
+  checksum: 10c0/595e07f779112d979d9cd37a00e4b973c39da09dd7c35b149f9fb7857c87db00d0ece7772c5a6f65cc19e38afc4fc64f8130d2f0e6b5f7fc160a0fc6b94e8c07
   languageName: node
   linkType: hard
 

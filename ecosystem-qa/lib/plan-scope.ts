@@ -43,6 +43,7 @@ export const checkedPlanOf = (
   }
   const { plan, problems } = checkPlanText(Buffer.from(bytes).toString('utf8'), {
     catalog: loadEntries(),
+    file,
   });
   if (!plan || problems.length > 0) {
     const [first] = problems;

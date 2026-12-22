@@ -2,7 +2,8 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { InstallationMetadata, JsPackageManager } from 'storybook/internal/common';
+import type { JsPackageManager } from '../js-package-manager/JsPackageManager.ts';
+import type { InstallationMetadata } from '../js-package-manager/types.ts';
 
 import { getIncompatibleStorybookPackages } from './getIncompatibleStorybookPackages.ts';
 import {

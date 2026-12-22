@@ -23,6 +23,7 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
+import { createStoryReaders } from '../componentManifest/resolveComponents.ts';
 import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
 export type ReactDocgenOptions = DocgenTypeScriptOptions;
@@ -52,7 +53,14 @@ export const createDocgenProvider = ({
         return undefined;
       }
     },
-    extractBasic: (input) => buildBasicDocgen(input),
-    extractBatch: (componentMetaManager, inputs) =>
-      buildDocgenPayloads(inputs, { componentMetaManager }),
+    // The resolution follows the tsconfig that the program reads, `typescript.docgenTsconfig` too.
+    extractBasic: (inputs) => {
+      const context = { docgenTsconfig: programOptions.tsconfig, readers: createStoryReaders() };
+      return Promise.allSettled(inputs.map((input) => buildBasicDocgen(input, context)));
+    },
+    extract: (componentMetaManager, inputs) =>
+      buildDocgenPayloads(inputs, {
+        componentMetaManager,
+        docgenTsconfig: programOptions.tsconfig,
+      }),
   });

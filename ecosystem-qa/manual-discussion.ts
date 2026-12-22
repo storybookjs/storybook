@@ -61,6 +61,7 @@ const window = Window.parse(JSON.parse(readFileSync(windowPath, 'utf8')));
 const { plan, problems } = checkPlanText(bytes.toString('utf8'), {
   catalog: loadEntries(),
   window,
+  file,
 });
 if (!plan || problems.length > 0) {
   fail(problems.map((problem) => `${path}:${problem.line}: ${problem.message}`).join('\n'));

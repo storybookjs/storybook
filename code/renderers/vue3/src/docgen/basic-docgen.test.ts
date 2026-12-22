@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -83,7 +84,10 @@ const manager = new VueComponentMetaManager(ts);
 
 // The name and docs of a basic request, which a listing shows.
 const summarize = async (entry: IndexEntry) => {
-  const payload = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const payload = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+    detail: 'basic',
+  });
   return (
     payload && { name: payload.name, description: payload.description, summary: payload.summary }
   );
@@ -122,7 +126,10 @@ it.each(Object.keys(stories) as (keyof typeof stories)[])(
         typescript: ts,
       }
     );
-    const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+    const basic = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+      entry,
+      detail: 'basic',
+    });
 
     expect(basicFields(basic)).toEqual(basicFields(docgen));
   }

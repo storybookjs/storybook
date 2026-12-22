@@ -144,6 +144,20 @@ export const ENGINES: BenchEngine[] = [
     scenarios: svelteScenarios,
     args: (scenario) => [...workspaceArgs(scenario), '--engine', 'component-meta'],
   }),
+  // No budget row yet, so it stays out of the default run until CI has observed it.
+  new SeriesChildEngine({
+    id: 'svelte-component-meta-native',
+    child: 'engines/svelte-docgen.ts',
+    scenarios: svelteScenarios,
+    inDefaultRun: false,
+    args: (scenario) => [
+      ...workspaceArgs(scenario),
+      '--engine',
+      'component-meta',
+      '--typescript',
+      'native',
+    ],
+  }),
   new CompodocEngine(),
   new SeriesChildEngine({
     id: 'angular-cm',

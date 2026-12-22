@@ -1,7 +1,9 @@
-import type { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
+import type {
+  JsPackageManager,
+  PackageIssuesReport,
+  PackageManagerName,
+} from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
-
-import type { PackageIssuesReport } from './getPackageIssues.ts';
 
 export interface DoctorOptions {
   configDir?: string;

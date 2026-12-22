@@ -17,10 +17,12 @@ import {
   versions,
 } from 'storybook/internal/common';
 import {
+  type ProjectObservation,
   StoryIndexGenerator,
   Tag,
   experimental_loadStorybook,
   mapStaticDir,
+  observeProject,
 } from 'storybook/internal/core-server';
 import { componentTransform, readConfig, vitestTransform } from 'storybook/internal/csf-tools';
 import { MainFileMissingError } from 'storybook/internal/server-errors';
@@ -289,6 +291,7 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
     plugins.push(mdxStubPlugin);
   }
 
+  let observation: Promise<ProjectObservation | undefined> | undefined;
   let agent: ReturnType<typeof detectAgent> | undefined;
   let withinAgenticSetupSession = false;
 
@@ -311,6 +314,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         .replace('<body>', `<body>${bodyHtmlSnippet ?? ''}`);
     },
     async config(nonMutableInputConfig, { mode }) {
+      // Awaited only by the test-run event and on close, so it never delays the tests.
+      observation = observeProject(finalOptions.configDir);
+
       if (isTelemetryModuleEnabled()) {
         agent = detectAgent();
         withinAgenticSetupSession = !!agent && (await isWithinInitialSession('ai-setup'));
@@ -534,15 +540,22 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         }
       }
 
+      // Vitest can end the process before the observation writes, so closing waits for it.
+      context.vitest.onClose(async () => {
+        await observation;
+      });
+
       // NOTE: we start telemetry immediately but do not wait on it. Typically it should complete
       // before the tests do. If not we may miss the event, we are OK with that.
+      const { watch, coverage } = context.vitest.config;
       telemetry(
         'test-run',
-        {
+        async () => ({
           runner: 'vitest',
-          watch: context.vitest.config.watch,
-          coverage: !!context.vitest.config.coverage?.enabled,
-        },
+          watch,
+          coverage: !!coverage?.enabled,
+          projectObservation: await observation,
+        }),
         { configDir: finalOptions.configDir }
       );
 

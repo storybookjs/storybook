@@ -94,6 +94,8 @@ export class TestManager {
 
   private testProviderStore: TestManagerOptions['testProviderStore'];
 
+  private runAbortController?: AbortController;
+
   private onReady?: TestManagerOptions['onReady'];
 
   public storybookOptions: Options;
@@ -183,6 +185,7 @@ export class TestManager {
   }
 
   async handleCancelEvent() {
+    this.runAbortController?.abort();
     try {
       this.store.setState((s) => ({
         ...s,
@@ -230,7 +233,10 @@ export class TestManager {
         config: runConfig,
       },
     }));
-    await this.testProviderStore.runWithState(async () => {
+    const abortController = new AbortController();
+    this.runAbortController = abortController;
+    this.testProviderStore.setState('test-provider-state:running');
+    try {
       await callback();
       this.store.send({
         type: 'TEST_RUN_COMPLETED',
@@ -245,7 +251,18 @@ export class TestManager {
       if (this.store.getState().currentRun.unhandledErrors.length > 0) {
         throw new Error('Tests completed but there are unhandled errors');
       }
-    });
+      this.testProviderStore.setState(
+        abortController.signal.aborted
+          ? 'test-provider-state:pending'
+          : 'test-provider-state:succeeded'
+      );
+    } catch {
+      this.testProviderStore.setState('test-provider-state:crashed');
+    } finally {
+      if (this.runAbortController === abortController) {
+        this.runAbortController = undefined;
+      }
+    }
   }
 
   setRunStories(storyIds: string[], matchedFileCount: number | undefined) {

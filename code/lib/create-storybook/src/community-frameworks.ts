@@ -6,7 +6,7 @@ import {
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { gt, major, prerelease, valid } from 'semver';
+import { isGreaterThan, getMajor, isPrerelease, normalize } from 'verkit';
 
 /**
  * Packages that `storybook init` installs but that are versioned and released outside this
@@ -43,7 +43,7 @@ const lookUpVersion = async (
   packageManager: RegistryLookup,
   packageName: string,
   constraint?: string
-) => valid(await packageManager.latestVersion(packageName, constraint));
+) => normalize((await packageManager.latestVersion(packageName, constraint)) ?? '');
 
 /**
  * Picks the release of a community framework package to install for the given Storybook version.
@@ -64,10 +64,10 @@ export async function resolveCommunityFrameworkRelease(
 ): Promise<CommunityFrameworkRelease> {
   const latestRelease = { specifier: packageName, version: null };
 
-  if (!prerelease(storybookVersion)) {
+  if (!isPrerelease(storybookVersion)) {
     const latestVersion = await lookUpVersion(packageManager, packageName);
-    const storybookMajor = major(storybookVersion);
-    if (!latestVersion || major(latestVersion) >= storybookMajor) {
+    const storybookMajor = getMajor(storybookVersion);
+    if (!latestVersion || getMajor(latestVersion) >= storybookMajor) {
       return { ...latestRelease, version: latestVersion };
     }
 
@@ -95,7 +95,7 @@ export async function resolveCommunityFrameworkRelease(
   }
 
   const latestVersion = await lookUpVersion(packageManager, packageName);
-  if (latestVersion && !gt(nextVersion, latestVersion)) {
+  if (latestVersion && !isGreaterThan(nextVersion, latestVersion)) {
     logger.debug(
       `${packageName}@next (${nextVersion}) is not newer than latest (${latestVersion}), installing latest instead`
     );

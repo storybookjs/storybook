@@ -1,0 +1,290 @@
+npm warn Unknown cli config "--allow-remote". This will stop working in the next major version of npm.
+npm warn Unknown env config "min-release-age". This will stop working in the next major version of npm.
+npm warn Unknown env config "frozen-lockfile". This will stop working in the next major version of npm.
+Progress: resolved 0, reused 0, downloaded 1, added 0
+Progress: resolved 8, reused 0, downloaded 8, added 0
+Packages: +13
++++++++++++++
+Progress: resolved 80, reused 0, downloaded 19, added 13, done
+.../node_modules/esbuild postinstall$ node install.js
+.../node_modules/esbuild postinstall: Done
+│
+▲  One or more extensionless imports detected: "../support/formatting" in
+│  file "/home/agent/workspace/packages/components/.storybook/main.ts".
+│  For more information on how to resolve the issue:
+│  https://storybook.js.org/docs/faq#extensionless-imports-in-storybookmaints-and-required-ts-extensions
+
+┌  Storybook upgrade - v11.1.0-alpha.2
+│
+│  Detecting projects...
+│
+│  Detecting projects: 1 projects
+│
+│  1 project detected
+│
+●  Upgrading from [1m10.6.2[22m to [1m11.1.0-alpha.2[22m
+│
+│  packages/components/package.json
+│  package.json
+│
+│  Updated package versions in package.json files
+│
+│  Checking automigrations for packages/components/.storybook...
+│
+│
+│  Automigrations detected:
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m wrap-getAbsolutePath[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m set-config-layout[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  5 automigration(s) detected
+│
+│  Running all detected automigrations:
+│
+│  - upgrade-storybook-related-dependencies
+│  (packages/components/.storybook)
+│
+│  - wrap-getAbsolutePath (packages/components/.storybook)
+│
+│  - story-sort-to-main (packages/components/.storybook)
+│
+│  - set-config-layout (packages/components/.storybook)
+│
+│  - skills (packages/components/.storybook)
+│
+│  [36mpnpm --allow-build=esbuild dlx skills@latest add[39m
+│  [36mstorybookjs/skills#v11.1.0-alpha.2 --yes --agent claude-code universal[39m
+│  [36m--copy[39m
+│
+│  Added a Storybook section to AGENTS.md that tells agents when to use
+│  the skills. Storybook keeps it current on upgrade: remove its markers
+│  to keep your own edits, or remove the section to opt out of the
+│  workflow.
+│
+│  If you want to remove the Storybook skills, run "pnpm
+│  --allow-build=esbuild dlx skills@latest remove"
+│
+│  [32m[32m✔[32m upgrade-storybook-related-dependencies[39m
+│
+│  [32m[32m✔[32m wrap-getAbsolutePath[39m
+│
+│  [32m[32m✔[32m story-sort-to-main[39m
+│
+│  [32m[32m✔[32m set-config-layout[39m
+│
+│  [32m[32m✔[32m skills[39m
+│
+│  Completed automigrations for packages/components/.storybook
+│
+│  Installing dependencies...
+│
+│  Installing dependencies...: Scope: all 11 workspace p
+│
+│  Installing dependencies...: ✓ Lockfile passes supply-
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: [WARN] deprecated @arcgis
+│
+│  Installing dependencies...: [WARN] deprecated @arcgis
+│
+│  Installing dependencies...: [WARN] deprecated @arcgis
+│
+│  Installing dependencies...: [WARN] deprecated puppete
+│
+│  Installing dependencies...: [WARN] deprecated @arcgis
+│
+│  Installing dependencies...: [WARN] deprecated @arcgis
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: [WARN] 9 deprecated subde
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../..
+│
+│  Installing dependencies...: ../.. postinstall$ patch-
+│
+│  Installing dependencies...: ../.. postinstall: patch-
+│
+│  Installing dependencies...: ../.. postinstall: Applyi
+│
+│  Installing dependencies...: ../.. postinstall: No pat
+│
+│  Installing dependencies...: ../.. postinstall: Done
+│
+│  Installing dependencies...: ../.. prepare$ concurrent
+│
+│  Installing dependencies...: ../.. prepare: HUSKY=0 sk
+│
+│  Installing dependencies...: ../.. prepare: Done
+│
+│  Installing dependencies...: [WARN] Issues with peer d
+│
+│  Installing dependencies...: devDependencies:
+│  - @story
+│
+│  Installing dependencies...: Done in 10.2s using pnpm
+│
+│  Dependencies installed
+│
+▲  Since you are in a monorepo, we advise you to deduplicate your
+│  dependencies. We can do this for you but it might take some time.
+│
+│  Deduplicating dependencies...
+│
+│  ✓ Lockfile passes supply-chain policies (verified 1s ago)
+│
+│  ../..                                    | Progress: resolved 1,
+│  reused 0, downloaded 0, added 0
+│
+│  ../..                                    | [WARN] deprecated
+│  @octokit/webhooks-types@7.6.1
+│
+│  ../..                                    | Progress: resolved 72,
+│  reused 66, downloaded 6, added 0
+│
+│  [WARN] deprecated @arcgis/toolkit@6.0.0-next.16: Upgrade to
+│  6.0.0-next.75
+│
+│  [WARN] deprecated @arcgis/api-extractor@6.0.0-next.16: Upgrade to
+│  6.0.0-next.75
+│
+│  [WARN] deprecated @arcgis/lumina@6.0.0-next.16: Upgrade to
+│  6.0.0-next.75
+│
+│  [WARN] deprecated @arcgis/lumina-compiler@6.0.0-next.16: Upgrade to
+│  6.0.0-next.75
+│
+│  [WARN] deprecated @arcgis/eslint-config@6.0.0-next.16: Upgrade to
+│  6.0.0-next.75
+│
+│  [WARN] deprecated puppeteer@23.4.1: < 24.15.0 is no longer supported
+│
+│  ../..                                    | Progress: resolved 118,
+│  reused 110, downloaded 8, added 0
+│
+│  ../..                                    | Progress: resolved 373,
+│  reused 272, downloaded 8, added 0
+│
+│  ../..                                    | Progress: resolved 563,
+│  reused 529, downloaded 10, added 0
+│
+│  ../..                                    | Progress: resolved 635,
+│  reused 570, downloaded 10, added 0
+│
+│  ../..                                    | Progress: resolved 1035,
+│  reused 774, downloaded 10, added 0
+│
+│  ../..                                    | Progress: resolved 1313,
+│  reused 1143, downloaded 10, added 0
+│
+│  ../..                                    | Progress: resolved 1782,
+│  reused 1580, downloaded 10, added 0
+│
+│  [WARN] 10 deprecated subdependencies found:
+│  @arcgis/node-toolkit@6.0.0-next.16, @xmldom/xmldom@0.9.10,
+│  conventional-changelog-core@5.0.1, git-raw-commits@3.0.0,
+│  git-semver-tags@5.0.1, glob@10.5.0, glob@11.1.0, glob@13.0.6,
+│  glob@7.2.3, inflight@1.0.6
+│
+│  ../..                                    | Progress: resolved 1858,
+│  reused 1697, downloaded 10, added 0
+│
+│  ../..                                    |   +2 +
+│
+│  ../..                                    | Progress: resolved 1858,
+│  reused 1697, downloaded 10, added 0, done
+│
+│  ../.. postinstall$ patch-package
+│
+│  ../.. postinstall: patch-package 8.0.1
+│
+│  ../.. postinstall: Applying patches...
+│
+│  ../.. postinstall: No patch files found
+│
+│  ../.. postinstall: Done
+│
+│  ../.. prepare$ concurrently --raw "husky" "node
+│  ./support/check-mise.mts"
+│
+│  ../.. prepare: HUSKY=0 skip install
+│
+│  ../.. prepare: Done
+│
+│  [WARN] Issues with peer dependencies found. Run "pnpm peers check" to
+│  list them.
+│
+│
+│
+│  [32mDependencies deduplicated[39m
+│
+◇  Checking the health of your project(s)..
+│
+▲  packages/components/.storybook: 1 issue found
+│ ┌─[33mPackage Issues[39m─────────────────────────────────────────────────────────────┐
+│ │  These packages need attention:                                            │
+│ │                                                                            │
+│ │  [33mstorybook-addon-rtl[39m                                                       │
+│ │    - 3.0.2 requires Storybook ^10.0.0, which excludes 11.1.0-alpha.2       │
+│ │                                                                            │
+│ │  - Update the incompatible packages, or ask their maintainers about        │
+│ │  compatibility: https://github.com/storybookjs/storybook/issues/36283      │
+│ └────────────────────────────────────────────────────────────────────────────┘
+│
+◇  Storybook doctor is complete!
+│
+│  You can always recheck the health of your project(s) by running:
+│  [36mnpx storybook doctor[39m
+│
+◇  [33mYour project(s) have been upgraded successfully, but some issues were[39m
+│  [33mfound which need your attention, please check Storybook doctor logs[39m
+│  [33mabove.[39m
+│
+│  If you want to learn more about the automigrations that executed in
+│  your project(s), please check the following links:
+│  • wrap-getAbsolutePath:
+│  https://storybook.js.org/docs/faq#how-do-i-fix-module-resolution-in-special-environments
+│  • story-sort-to-main:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storysort-in-the-preview-replaced-by-storysorts-in-main
+│  • set-config-layout:
+│  https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#top-level-setconfig-layout-and-ui-options-removed
+│  • skills: https://github.com/storybookjs/skills
+│
+│  For a full list of changes, please check our migration guide:
+│  [36mhttps://storybook.js.org/docs/releases/migration-guide?ref=upgrade[39m
+│
+●  Storybook collects completely anonymous usage telemetry. We use it to
+│  shape Storybook's roadmap and prioritize features. You can learn more,
+│  including how to opt out, at https://storybook.js.org/telemetry
+│
+└  Storybook upgrade completed!
+
+│
+│  Debug logs are written to: packages/components/debug-storybook.log
+│
+└  [32mDone![39m
+

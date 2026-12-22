@@ -8,15 +8,20 @@
  */
 export const MAX_SUMMARY_LENGTH = 90;
 
-export function extractDocsSummary(content: string): string | undefined {
+export function extractDocsSummary(
+  content: string,
+  format: 'md' | 'mdx' = 'mdx'
+): string | undefined {
   let result = content;
 
-  result = result.replace(/^\s*import\s+(?:[\s\S]*?from\s+)?['"][^'"]+['"];?\s*$/gm, '');
-
   let prevResult = '';
-  while (prevResult !== result) {
-    prevResult = result;
-    result = result.replace(/\{[^{}]*\}/g, '');
+  if (format === 'mdx') {
+    result = result.replace(/^\s*import\s+(?:[\s\S]*?from\s+)?['"][^'"]+['"];?\s*$/gm, '');
+
+    while (prevResult !== result) {
+      prevResult = result;
+      result = result.replace(/\{[^{}]*\}/g, '');
+    }
   }
 
   result = result.replace(/<[^>]+\/>/g, '');

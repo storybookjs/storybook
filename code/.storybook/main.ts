@@ -79,6 +79,11 @@ const config = defineMain({
       titlePrefix: 'addons/docs',
     },
     {
+      directory: '../addons/docs/template/stories/markdown',
+      files: '*.md',
+      titlePrefix: 'addons/docs/Markdown',
+    },
+    {
       directory: '../addons/docs/src',
       titlePrefix: 'addons/docs',
     },

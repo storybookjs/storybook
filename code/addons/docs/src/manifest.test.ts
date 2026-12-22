@@ -6,7 +6,7 @@ import type { DocsIndexEntry, IndexEntry } from 'storybook/internal/types';
 import { vol } from 'memfs';
 
 import type { DocsManifestEntry } from './manifest';
-import { manifests } from './manifest';
+import { createDocsManifestEntry, manifests } from './manifest.ts';
 
 vi.mock('node:fs/promises', async () => {
   const memfs = await vi.importActual<typeof import('memfs')>('memfs');
@@ -555,5 +555,26 @@ describe('experimental_manifests', () => {
     expect(result.docs?.docs['nosummary--docs'].summary).toBe(
       '# No Summary This content has no summary.'
     );
+  });
+});
+
+it('returns the original Markdown content with a literal-text summary', async () => {
+  const content =
+    '# Guidelines\n\nUse {tokens}.\n\n<br>\n\nimport Example from "./Example.stories";';
+  vol.writeFileSync('/app/README.md', content);
+  await expect(
+    createDocsManifestEntry({
+      id: 'guidelines--docs',
+      name: 'Docs',
+      title: 'Guidelines',
+      type: 'docs',
+      importPath: './README.md',
+      storiesImports: [],
+      tags: [Tag.UNATTACHED_MDX],
+    })
+  ).resolves.toMatchObject({
+    id: 'guidelines--docs',
+    content,
+    summary: '# Guidelines Use {tokens}. import Example from "./Example.stories";',
   });
 });

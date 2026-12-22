@@ -19,6 +19,7 @@ Read on to learn more:
 - [Storybook Docs](#storybook-docs)
   - [DocsPage](#docspage)
   - [MDX](#mdx)
+  - [Markdown](#markdown)
   - [Framework support](#framework-support)
   - [Installation](#installation)
     - [Be sure to check framework specific installation needs](#be-sure-to-check-framework-specific-installation-needs)
@@ -71,6 +72,27 @@ And here's how that's rendered in Storybook:
 </center>
 
 For more information on `MDX`, see the [`MDX` reference](https://github.com/storybookjs/storybook/blob/next/code/addons/docs/docs/mdx.md).
+
+## Markdown
+
+Add existing Markdown files, such as a `README.md`, directly to your `stories` configuration:
+
+```ts
+// .storybook/main.ts
+export default {
+  stories: [
+    '../src/**/*.stories.@(js|jsx|ts|tsx)',
+    '../src/**/*.mdx',
+    '../docs/**/*.md',
+  ],
+  addons: ['@storybook/addon-docs'],
+  // ...your framework configuration
+};
+```
+
+Each matched `.md` file becomes a standalone Docs page, using Storybook's Docs styles. The sidebar title comes from the file path; use a stories specifier's `titlePrefix` to group pages. Markdown supports CommonMark syntax and HTML. JavaScript expressions and import examples remain text; use MDX for interactive stories and Doc Blocks.
+
+Agents can discover these pages with `storybook tools docs list` and retrieve the original source with `storybook tools docs show --id <docs-id>`. The docs tools in `@storybook/addon-mcp` expose the same pages.
 
 ## Framework support
 

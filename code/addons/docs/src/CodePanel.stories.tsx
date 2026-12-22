@@ -13,13 +13,13 @@ import type { SourceParameters } from './blocks/blocks/Source.tsx';
 import { CodePanel } from './CodePanel.tsx';
 
 const CodePanelFixture = () => {
-  const receive = useRef<ChannelHandler>(() => {});
+  const receiveFromTransport = useRef<ChannelHandler>(() => {});
   const [channel] = useState(
     () =>
       new Channel({
         transport: {
           setHandler: (handler) => {
-            receive.current = handler;
+            receiveFromTransport.current = handler;
           },
           send: () => {},
         },
@@ -49,7 +49,7 @@ const CodePanelFixture = () => {
     channel.emit(SNIPPET_RENDERED, { id, source: text, language });
 
   const emitFromRef = (text: string) =>
-    receive.current({
+    receiveFromTransport.current({
       type: SNIPPET_RENDERED,
       from: 'ref',
       args: [{ id: storyId, source: text, language: 'css' }],
@@ -77,6 +77,14 @@ const CodePanelFixture = () => {
         }}
       >
         Next story
+      </button>
+      <button
+        onClick={() => {
+          setStoryId('example--first');
+          updateSource({ originalSource: 'original first story' });
+        }}
+      >
+        Previous story
       </button>
       <button onClick={() => emit('<p>second story snippet</p>', 'html', 'example--second')}>
         Emit next story snippet
@@ -189,6 +197,23 @@ export const KeepsSnippetWhenPreviousStoryEmitsLate: Story = {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     );
     expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet');
+  },
+};
+
+export const ShowsSnippetAgainWhenReturningToStory: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit HTML' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Next story' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-jsx')).toHaveTextContent(
+        'original second story'
+      )
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Previous story' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
+    );
   },
 };
 

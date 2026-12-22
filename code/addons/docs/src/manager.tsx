@@ -50,7 +50,14 @@ const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'live
     }),
   });
 
-  return <CodePanel {...props} liveSnippet={isStory ? data : undefined} />;
+  return (
+    <CodePanel
+      {...props}
+      currentStoryId={story?.id}
+      currentRefId={story?.refId}
+      liveSnippet={isStory ? data : undefined}
+    />
+  );
 };
 
 addons.register(ADDON_ID, (api) => {

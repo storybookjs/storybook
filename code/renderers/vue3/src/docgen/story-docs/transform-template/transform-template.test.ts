@@ -239,7 +239,11 @@ export const Primary = {
       </script>
 
       <template>
-        <div class="wrap"><!-- keep --><MyButton disabled label="Hi" data-x="a &amp; b" /></div>
+        <div class="wrap"><!-- keep --><MyButton
+          disabled
+          label="Hi"
+          data-x="a &amp; b"
+        /></div>
       </template>"
     `);
   });
@@ -724,7 +728,12 @@ export const Primary = {
       </script>
 
       <template>
-        <div :style="{ '--w': '52px', width: false ? '52px' : '176px' }"><UpdateStatusItem :isCollapsed="false" :release="release" :status="status" :updateProgressInfo="null" /></div>
+        <div :style="{ '--w': '52px', width: false ? '52px' : '176px' }"><UpdateStatusItem
+          :isCollapsed="false"
+          :release="release"
+          :status="status"
+          :updateProgressInfo="null"
+        /></div>
       </template>"
     `);
   });
@@ -1784,7 +1793,13 @@ const ref2 = {};
 </script>
 
 <template>
-  <MyComponent :aria-label="ariaLabel" :ariaLabel="ariaLabel2" :default="_default" v-model:model-value="modelValue" :ref="ref2" />
+  <MyComponent
+    :aria-label="ariaLabel"
+    :ariaLabel="ariaLabel2"
+    :default="_default"
+    v-model:model-value="modelValue"
+    :ref="ref2"
+  />
 </template>`);
   });
 

@@ -20,6 +20,7 @@ describe('docgenServerTemplates', () => {
       'lit-vite/default-ts',
       'react-vite/typescript-7-ts',
       'angular-vite/typescript-7-ts',
+      'svelte-vite/typescript-7-ts',
     ]);
   });
 
@@ -66,6 +67,16 @@ describe('docgenServerTemplates', () => {
   });
 });
 
+describe('Vue prerelease sandbox', () => {
+  it('exempts the Vue runtime but keeps docgen behind the age gate', () => {
+    const exemptions = baseTemplates['vue3-vite/prerelease-ts'].minAgeGateExemptions;
+    expect(exemptions).toContain('vue');
+    expect(exemptions).not.toContain('@vue/*');
+    expect(exemptions).not.toContain('vue-component-meta');
+    expect(exemptions).not.toContain('@volar/*');
+  });
+});
+
 describe('React prerelease sandboxes', () => {
   it('pins React and React DOM to canary and types to latest', () => {
     const vite = baseTemplates['react-vite/prerelease-ts'];
@@ -86,7 +97,13 @@ describe('React prerelease sandboxes', () => {
         'react-dom': 'npm:react-dom@canary',
       },
     });
-    expect(vite.minAgeGateExemptions).toEqual(['react', 'react-dom', 'scheduler']);
+    expect(vite.minAgeGateExemptions).toEqual([
+      'react',
+      'react-dom',
+      'scheduler',
+      'typescript',
+      '@typescript/typescript-*',
+    ]);
 
     expect(webpack.script).toBe(
       'npx create-webpack5-react {{beforeDir}} --version-react="canary" --version-react-dom="canary"'
@@ -117,7 +134,11 @@ describe('React bench sandboxes', () => {
 });
 
 describe('TypeScript 7.1 sandboxes', () => {
-  const keys = ['react-vite/typescript-7-ts', 'angular-vite/typescript-7-ts'] as const;
+  const keys = [
+    'react-vite/typescript-7-ts',
+    'angular-vite/typescript-7-ts',
+    'svelte-vite/typescript-7-ts',
+  ] as const;
 
   it('run daily only, without Chromatic', () => {
     for (const key of keys) {
@@ -129,7 +150,7 @@ describe('TypeScript 7.1 sandboxes', () => {
 
   it('install TypeScript 7.1 as typescript for React', () => {
     expect(allTemplates['react-vite/typescript-7-ts'].modifications).toMatchObject({
-      extraDevDependencies: expect.arrayContaining(['typescript@7.1.0-beta']),
+      extraDevDependencies: expect.arrayContaining(['typescript@^7.1']),
       mainConfig: { features: { componentsManifest: true, docgenServer: true } },
     });
   });
@@ -138,13 +159,48 @@ describe('TypeScript 7.1 sandboxes', () => {
     expect(allTemplates['angular-vite/typescript-7-ts'].modifications).toMatchObject({
       extraDependencies: expect.arrayContaining([
         'typescript@^6',
-        '@typescript/native@npm:typescript@7.1.0-beta',
+        '@typescript/native@npm:typescript@^7.1',
       ]),
       mainConfig: {
         features: { componentsManifest: true, docgenServer: true },
         typescript: { docgenSpecifier: '@typescript/native' },
       },
     });
+  });
+
+  it('install TypeScript 7.1 and the Svelte content mapper for Svelte, and map the stories', () => {
+    const { modifications } = allTemplates['svelte-vite/typescript-7-ts'];
+    expect(modifications).toMatchObject({
+      extraDevDependencies: expect.arrayContaining([
+        'typescript@^7.1',
+        '@sveltejs/ts-content-mapper@^0.2.0',
+      ]),
+      mainConfig: { features: { componentsManifest: true, docgenServer: true } },
+    });
+    expect(
+      modifications?.tsconfigs?.['tsconfig.app.json']({ include: ['src/**/*.svelte'] })
+    ).toEqual({
+      contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+      include: ['src/**/*.svelte', 'template-stories/**/*'],
+    });
+  });
+});
+
+// TEMPORARY: remove with `TYPESCRIPT_7_1_EXEMPTIONS` on 24 December 2026.
+describe('sandboxes that install TypeScript 7.1', () => {
+  it.each([
+    'react-vite/default-js',
+    'react-vite/default-ts',
+    'react-vite/prerelease-ts',
+    'react-rsbuild/default-ts',
+    'react-vite/typescript-7-ts',
+    'angular-vite/typescript-7-ts',
+    'svelte-vite/default-ts',
+    'svelte-vite/typescript-7-ts',
+  ] satisfies TemplateKey[])('%s lets TypeScript 7.1.2 past the age gate', (key) => {
+    expect(allTemplates[key].minAgeGateExemptions).toEqual(
+      expect.arrayContaining(['typescript', '@typescript/typescript-*'])
+    );
   });
 });
 

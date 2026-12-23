@@ -46,19 +46,38 @@ jobs:
     environment: Release
     permissions:
       contents: write
-      pull-requests: write # required for yarn release:label-patches (addLabelsToLabelable on PRs)
-      actions: write # required for yarn release:cancel-preparation-runs
-      id-token: write # required for npm provenance via yarn release:publish
+      pull-requests: write # required for pnpm release:label-patches (addLabelsToLabelable on PRs)
+      actions: write # required for pnpm release:cancel-preparation-runs
+      id-token: write # required for npm provenance via pnpm release:publish
     defaults:
       run:
         working-directory: scripts
     steps:
+      # An app token expires after one hour and a publish can take longer, so the job makes a second
+      # token after the publish step.
+      - name: Create a storybook-bot token
+        id: bot-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: storybook
+          permission-contents: write
+          # Pushing `next` to `main` and `latest-release` can add changes to .github/workflows
+          permission-workflows: write
+
       - name: Checkout ${{ github.ref_name }}
-        # zizmor: ignore[artipacked]  # git push origin runs at multiple steps using persisted GH_TOKEN
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 100
-          token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: false
+
+      # git asks gh for credentials, and gh answers with the GH_TOKEN of the step that pushes
+      - name: Use gh as the git credential helper
+        env:
+          GH_TOKEN: ${{ steps.bot-token.outputs.token }}
+        run: gh auth setup-git --hostname github.com
 
       - name: Setup Node.js and Install Dependencies
         uses: ./.github/actions/setup-node-and-install
@@ -68,11 +87,12 @@ jobs:
       - name: Cancel all release preparation runs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:cancel-preparation-runs
+        run: pnpm release:cancel-preparation-runs
 
       - name: Apply deferred version bump and commit
         working-directory: .
         env:
+          GH_TOKEN: ${{ steps.bot-token.outputs.token }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           CURRENT_VERSION=$(cat ./code/package.json | jq '.version')
@@ -83,7 +103,7 @@ jobs:
               exit 0
           fi
           cd scripts
-          yarn release:version --apply --verbose
+          pnpm release:version --apply --verbose
           cd ..
 
           git config --global user.name "storybook-bot"
@@ -94,19 +114,19 @@ jobs:
 
       - name: Get current version
         id: version
-        run: yarn release:get-current-version
+        run: pnpm release:get-current-version
 
       - name: Check if publish is needed
         id: publish-needed
         env:
           CURRENT_VERSION: ${{ steps.version.outputs.current-version }}
-        run: yarn release:is-version-published "$CURRENT_VERSION"
+        run: pnpm release:is-version-published "$CURRENT_VERSION"
 
       - name: Check release vs prerelease
         id: is-prerelease
         env:
           CURRENT_VERSION: ${{ steps.version.outputs.current-version }}
-        run: yarn release:is-prerelease "$CURRENT_VERSION" --verbose
+        run: pnpm release:is-prerelease "$CURRENT_VERSION" --verbose
 
       - name: Publish
         env:
@@ -114,7 +134,7 @@ jobs:
         if: |
           steps.publish-needed.outputs.published == 'false' &&
           !(github.event_name == 'workflow_dispatch' && inputs.skip_publish == true)
-        run: yarn release:publish --tag ${{ steps.is-prerelease.outputs.prerelease == 'true' && 'next' || 'latest' }} --verbose
+        run: pnpm release:publish --tag ${{ steps.is-prerelease.outputs.prerelease == 'true' && 'next' || 'latest' }} --verbose
 
       # Bookkeeping for DX deployment tracking, not part of publishing itself, so it runs
       # continue-on-error to avoid aborting an already-published release. Failure is alerted below.
@@ -194,7 +214,7 @@ jobs:
         id: changelog
         env:
           CURRENT_VERSION: ${{ steps.version.outputs.current-version }}
-        run: yarn release:get-changelog-from-file "$CURRENT_VERSION"
+        run: pnpm release:get-changelog-from-file "$CURRENT_VERSION"
 
       # tags are needed to get list of patches to label as picked
       - name: Fetch git tags
@@ -212,7 +232,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:label-patches
+        run: pnpm release:label-patches
 
       - name: Report patch labeling failure to Discord
         if: github.ref_name == 'latest-release' && steps.label-patches.outcome == 'failure'
@@ -243,8 +263,20 @@ jobs:
             --notes "$CHANGELOG" \
             $IS_PRERELEASE
 
+      - name: Create a new storybook-bot token
+        id: bot-token-after-publish
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: storybook
+          permission-contents: write
+          permission-workflows: write
+
       - name: Merge ${{ github.ref_name }} into ${{ steps.target.outputs.target }}
         env:
+          GH_TOKEN: ${{ steps.bot-token-after-publish.outputs.token }}
           REF_NAME: ${{ github.ref_name }}
           TARGET_BRANCH: ${{ steps.target.outputs.target }}
         run: |
@@ -263,6 +295,8 @@ jobs:
             steps.publish-needed.outputs.published == 'false' ||
             (github.event_name == 'workflow_dispatch' && inputs.skip_publish == true)
           )
+        env:
+          GH_TOKEN: ${{ steps.bot-token-after-publish.outputs.token }}
         run: |
           git checkout next
           git pull
@@ -273,6 +307,7 @@ jobs:
         if: steps.target.outputs.target == 'main'
         working-directory: .
         env:
+          GH_TOKEN: ${{ steps.bot-token-after-publish.outputs.token }}
           CURRENT_VERSION: ${{ steps.version.outputs.current-version }}
         run: |
           git fetch origin next
@@ -282,6 +317,7 @@ jobs:
           git add ./CHANGELOG.md
           git commit -m "Update CHANGELOG.md for v$CURRENT_VERSION [skip ci]" --no-verify --allow-empty
           git push origin next
+          git checkout -
 
       - name: Create Sentry release
         continue-on-error: true
@@ -310,7 +346,7 @@ jobs:
           SKILLS_REPO_URL: https://x-access-token:${{ steps.skills-token.outputs.token }}@github.com/storybookjs/skills.git
         run: |
           git fetch --quiet origin tag "v$VERSION"
-          STORYBOOK_REF="v$VERSION" yarn release:sync-skills
+          STORYBOOK_REF="v$VERSION" pnpm release:sync-skills
 
       - name: Report job failure to Discord
         if: failure()

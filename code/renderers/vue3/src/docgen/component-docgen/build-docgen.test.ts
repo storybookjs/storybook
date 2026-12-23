@@ -1,7 +1,7 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import type { IndexEntry } from 'storybook/internal/types';
 
@@ -38,6 +38,47 @@ const docgenFor = (importPath: string, title: string) =>
     }
   );
 
+// How a payload names a file outside the story index: never as a path on this machine.
+const fromWorkingDirectory = (fixture: string) =>
+  relative(process.cwd(), join(fixturesDir, fixture)).replaceAll('\\', '/');
+
+describe('buildDocgenPayload checker', () => {
+  it('asks for the checker with the story file, whose imports docgen checks too', async () => {
+    const getChecker = vi.fn((componentPath: string, storyPath?: string) =>
+      manager.getCheckerForFile(componentPath, storyPath)
+    );
+
+    await buildDocgenPayload(
+      { entry: entryFor('./Button.stories.ts', 'Example/Button') },
+      { getChecker, resolvePath: (path) => join(fixturesDir, path), typescript: ts }
+    );
+
+    expect(getChecker).toHaveBeenCalledWith(
+      join(fixturesDir, 'Button.vue'),
+      join(fixturesDir, 'Button.stories.ts')
+    );
+  });
+});
+
+describe('buildDocgenPayload file paths', () => {
+  it('names the component file relative to the working directory', async () => {
+    const payload = await docgenFor('./Button.stories.ts', 'Example/Button');
+
+    expect(payload?.vueComponentMeta).toMatchObject({
+      sourceFiles: fromWorkingDirectory('Button.vue'),
+    });
+  });
+
+  it('names the module relative to the working directory when it has no component', async () => {
+    const payload = await docgenFor('./PlainValue.stories.ts', 'Example/PlainValue');
+
+    expect(payload?.error).toEqual({
+      name: 'No docgen found',
+      message: `vue-component-meta extracted no component metadata for the "plainValue" export of ${fromWorkingDirectory('plain-value.ts')}.`,
+    });
+  });
+});
+
 describe('buildDocgenPayload subcomponents', () => {
   it('documents each declared subcomponent through the primary extraction chain', async () => {
     const payload = await docgenFor('./subcomponents/Card.stories.ts', 'Example/Card');
@@ -46,7 +87,7 @@ describe('buildDocgenPayload subcomponents', () => {
     const header = payload?.subcomponents?.Header;
     expect(header).toBeDefined();
     expect(header?.name).toBe('CardHeader');
-    expect(header?.path).toContain('CardHeader.vue');
+    expect(header?.path).toBe('./subcomponents/CardHeader.vue');
     expect(header?.renderer).toBe('vue3');
     // The child's own props are extracted, not the parent's.
     expect(header?.argTypes?.heading).toMatchObject({

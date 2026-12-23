@@ -19,6 +19,7 @@ import type { SupportedRenderer } from './renderers.ts';
 import type { Addon_StorySortParameterV7 } from './addons.ts';
 
 export type {
+  DocgenDetail,
   DocgenError,
   DocgenJsDocTags,
   DocgenMiddleware,
@@ -222,8 +223,16 @@ export interface ModuleResolveConfig {
    * terminal.
    */
   alias?: Record<string, string> | Array<{ find: string | RegExp; replacement: string }>;
-  /** Conditions for package `exports` resolution. */
+  /**
+   * Conditions for package `exports` resolution, as the builder applies them to an ESM import:
+   * `import` included and placeholders such as Vite's `development|production` replaced.
+   */
   conditions?: string[];
+  /**
+   * The conditions the builder applies to a CommonJS `require()`, with `require` in place of
+   * `import`. Defaults to `conditions`.
+   */
+  requireConditions?: string[];
 }
 
 export type PackageJson = PackageJsonFromTypeFest & Record<string, any>;
@@ -383,6 +392,25 @@ export interface TypescriptOptions {
    * @default 'typescript'
    */
   docgenSpecifier?: string;
+
+  /**
+   * Which files server-side docgen (`features.docgenServer`) builds its TypeScript program from.
+   * Other files join through imports. The preview file is always one of them.
+   *
+   * - `'auto'`: the story files (what the `stories` entries match) and the `.d.ts` files outside
+   *   `node_modules` of the closest `tsconfig.json`. A `declare module` or `declare global` in a `.ts`
+   *   file that neither a story nor the preview file reaches is then not seen.
+   * - `'full'`: every file the closest `tsconfig.json` includes, as the editor does.
+   * - A path, absolute or relative to the config directory: every file that tsconfig includes, for
+   *   every file. A file that it and its project references do not list joins its program.
+   *   `@storybook/vue3-vite` sets it from `framework.options.docgen.tsconfig`.
+   *
+   * Web Components build theirs from the files a story reaches and the `.d.ts` files: they treat
+   * `'full'` as `'auto'` and do not start from the preview file.
+   *
+   * @default 'auto'
+   */
+  docgenTsconfig?: 'auto' | 'full' | (string & {});
 }
 
 export type Preset =
@@ -507,7 +535,9 @@ export interface ComponentsManifest {
       | 'angular-component-meta'
       | 'compodoc'
       | 'custom-elements-manifest'
-      | 'svelte2tsx';
+      | 'svelte2tsx'
+      | 'solid-component-meta'
+      | 'astro-docgen';
     durationMs: number;
   };
 }
@@ -678,9 +708,10 @@ export interface StorybookFeatures {
 
   /**
    * Let story snippets follow the controls. With `docgenServer` on, a snippet in the Code panel,
-   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed.
+   * Canvas › Show code and the MDX `<Source>` block shows the args a control changed. Set it to
+   * `false` to keep snippets static.
    *
-   * @default false
+   * @default true
    * @experimental
    */
   experimentalLiveServerSnippets?: boolean;
@@ -943,8 +974,8 @@ export interface StorybookConfig {
 
   /**
    * Middleware-style provider for the experimental story-docs service. Each registrant receives the
-   * previously accumulated provider as its config argument and returns a wrapping provider that
-   * may delegate to it via the input forwarding pattern.
+   * previously accumulated provider as its config argument and returns it with its own `extract`,
+   * which may delegate to the previous one, and the `printHole` module for the templates it writes.
    */
   experimental_storyDocsProvider?: PresetValue<
     StorybookConfigRaw['experimental_storyDocsProvider']

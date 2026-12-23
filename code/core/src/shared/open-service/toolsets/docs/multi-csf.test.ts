@@ -40,48 +40,63 @@ const index = {
 async function show(hiddenFile: 'ok' | 'throws' | 'returns nothing') {
   registerDocgenService({
     getIndex: async () => index,
-    docgenProvider: async ({ entry }) =>
-      entry.importPath === './Button.stories.tsx'
-        ? {
+    docgenProvider: async (inputs) =>
+      inputs.map(({ entry }) => ({
+        status: 'fulfilled' as const,
+        value:
+          entry.importPath === './Button.stories.tsx'
+            ? {
+                id: 'button',
+                name: 'Button',
+                path: './Button.tsx',
+                description: 'The public Button.',
+                jsDocTags: {},
+              }
+            : {
+                id: 'button',
+                name: 'VisualHarness',
+                path: './VisualHarness.tsx',
+                description: 'Test harness, not for consumers.',
+                jsDocTags: {},
+              },
+      })),
+  });
+  const storyDocsProvider: StoryDocsProvider = async (inputs) =>
+    inputs.map(({ entry }) => {
+      if (entry.importPath === './Button.stories.tsx') {
+        return {
+          status: 'fulfilled' as const,
+          value: {
             id: 'button',
             name: 'Button',
-            path: './Button.tsx',
-            description: 'The public Button.',
-            jsDocTags: {},
-          }
-        : {
-            id: 'button',
-            name: 'VisualHarness',
-            path: './VisualHarness.tsx',
-            description: 'Test harness, not for consumers.',
-            jsDocTags: {},
+            path: './Button.stories.tsx',
+            stories: {
+              'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+            },
           },
-  });
-  const storyDocsProvider: StoryDocsProvider = async ({ entry }) => {
-    if (entry.importPath === './Button.stories.tsx') {
+        };
+      }
+      if (hiddenFile === 'throws') {
+        return {
+          status: 'rejected' as const,
+          reason: new Error('cannot parse Button.visual.stories.tsx'),
+        };
+      }
       return {
-        id: 'button',
-        name: 'Button',
-        path: './Button.stories.tsx',
-        stories: {
-          'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
-        },
+        status: 'fulfilled' as const,
+        value:
+          hiddenFile === 'ok'
+            ? {
+                id: 'button',
+                name: 'Button',
+                path: './Button.visual.stories.tsx',
+                stories: {
+                  'button--dark': { id: 'button--dark', name: 'Dark', snippet: '<Harness dark />' },
+                },
+              }
+            : undefined,
       };
-    }
-    if (hiddenFile === 'throws') {
-      throw new Error('cannot parse Button.visual.stories.tsx');
-    }
-    return hiddenFile === 'ok'
-      ? {
-          id: 'button',
-          name: 'Button',
-          path: './Button.visual.stories.tsx',
-          stories: {
-            'button--dark': { id: 'button--dark', name: 'Dark', snippet: '<Harness dark />' },
-          },
-        }
-      : undefined;
-  };
+    });
   registerStoryDocsService({ getIndex: async () => index, storyDocsProvider });
   const toolset = createDocsToolset({
     docsAccess: createServiceDocsAccess({

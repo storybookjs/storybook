@@ -224,11 +224,13 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     }
     const input = index ? getExtractionInputs(index).get(id) : undefined;
     const slot = input ? resolveSlotFor(input, scope)?.slot : undefined;
-    return slotKeyOf(id, slot ?? (scope === 'manifest' ? 'components' : 'nonManifestComponents'));
+    return slotKeyOf(id, slot ?? 'components');
   };
   // The detail of each stored component. Every read of the query validates and copies all stored
   // components.
-  const readStoredDetails = (scope: ExtractionScope = 'all'): ReadonlyMap<string, ExtractionDetail> => {
+  const readStoredDetails = (
+    scope: ExtractionScope = 'all'
+  ): ReadonlyMap<string, ExtractionDetail> => {
     const queryInput =
       scope === 'manifest'
         ? { ...(options.allQueryInput as Record<string, unknown> | undefined), scope: 'manifest' }
@@ -243,7 +245,11 @@ export function subscribeExtractionServiceToModuleGraphChanges<
   const extractMany = (
     runtime.commands as Record<
       string,
-      (input: { ids: string[]; detail?: ExtractionDetail; scope?: ExtractionScope }) => Promise<unknown>
+      (input: {
+        ids: string[];
+        detail?: ExtractionDetail;
+        scope?: ExtractionScope;
+      }) => Promise<unknown>
     >
   )[options.extractManyCommand];
   // At the fullest detail that is stored, still being extracted, or was stored when the component
@@ -290,8 +296,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     const storedDetails = readStoredDetails('all');
     // An extraction still running read the files before the change, so it is refreshed too.
     const idsToRefresh = ids.filter(
-      (id) =>
-        storedDetails.has(id) || unsettledDetail(slotKeyFor(id, index, 'all')) !== undefined
+      (id) => storedDetails.has(id) || unsettledDetail(slotKeyFor(id, index, 'all')) !== undefined
     );
     const tasks: Promise<unknown>[] = [];
     if (idsToRefresh.length > 0) {
@@ -403,9 +408,7 @@ export function subscribeExtractionServiceToModuleGraphChanges<
         }
       }
       if (manifestRefreshIds.size > 0) {
-        tasks.push(
-          refreshComponents([...manifestRefreshIds], manifestDetails, 'manifest', index)
-        );
+        tasks.push(refreshComponents([...manifestRefreshIds], manifestDetails, 'manifest', index));
       }
     }
     await Promise.all(tasks);
@@ -582,9 +585,7 @@ export function registerExtractionService<
         const indexed = ids.flatMap((id) => {
           const input = inputs.get(id);
           const target = input ? resolveSlot(input, scope) : undefined;
-          return input && target
-            ? [{ id, input: { ...input, entry: target.entry, detail } }]
-            : [];
+          return input && target ? [{ id, input: { ...input, entry: target.entry, detail } }] : [];
         });
         const results = await settleList(
           indexed.map(({ input }) => input),
@@ -617,12 +618,18 @@ export function registerExtractionService<
     provided: Promise<ExtractionResult<TPayload> | undefined>
   ) => {
     const extractionInput = (await resolveInputs()).get(id);
-    const resolvedTarget = target ?? (extractionInput ? resolveSlot(extractionInput, scope) : undefined);
+    const resolvedTarget =
+      target ?? (extractionInput ? resolveSlot(extractionInput, scope) : undefined);
     if (!extractionInput || !resolvedTarget) {
       if (isLatestRun()) {
         idsToExtractAgain.set(slotKey, detail);
         ctx.self.setState((state) =>
-          writePayload(state, id, undefined, resolvedTarget && { slot: resolvedTarget.slot, split: resolvedTarget.split })
+          writePayload(
+            state,
+            id,
+            undefined,
+            resolvedTarget && { slot: resolvedTarget.slot, split: resolvedTarget.split }
+          )
         );
       }
       throw new OpenServiceDocgenMissingComponentError({ id });
@@ -634,8 +641,7 @@ export function registerExtractionService<
     };
     // The call that `provided` comes from read the index when this extraction did. Should it not
     // have the component, the extraction asks for it itself.
-    const result =
-      (await provided) ?? (await settleList([providerInput], provider))[0];
+    const result = (await provided) ?? (await settleList([providerInput], provider))[0];
     if (result.status === 'rejected') {
       throw result.reason;
     }
@@ -726,10 +732,7 @@ export function registerExtractionService<
     const extractions = Array.from(new Set(ids), (id) => {
       const input = inputs?.get(id);
       const target = input ? resolveSlot(input, scope) : undefined;
-      const slotKey = slotKeyOf(
-        id,
-        target?.slot ?? (hasSplit && scope === 'all' ? 'nonManifestComponents' : 'components')
-      );
+      const slotKey = slotKeyOf(id, target?.slot ?? 'components');
       const joined = joinable(slotKey, detail, ctx);
       if (joined) {
         return joined;
@@ -752,7 +755,12 @@ export function registerExtractionService<
   // Every component is resolved first and the state written once: one sync entry for the whole
   // extraction instead of one per component.
   const extractAllComponents = async (
-    items: ReadonlyArray<{ id: string; slotKey: string; input: ExtractionInput; target: ExtractionSlot }>,
+    items: ReadonlyArray<{
+      id: string;
+      slotKey: string;
+      input: ExtractionInput;
+      target: ExtractionSlot;
+    }>,
     detail: ExtractionDetail,
     scope: ExtractionScope,
     ctx: CommandCtx<TState>,
@@ -773,7 +781,11 @@ export function registerExtractionService<
         payload:
           result.status === 'fulfilled'
             ? result.value
-            : buildErrorPayload({ id, entry: target.entry, error: toExtractionError(result.reason) }),
+            : buildErrorPayload({
+                id,
+                entry: target.entry,
+                error: toExtractionError(result.reason),
+              }),
       };
     });
     // A component that left the index while the providers ran does not get its payload back.
@@ -848,10 +860,10 @@ export function registerExtractionService<
       provider
     );
     return new Map(
-      entries.map(({ slotKey, input, target }, index) => [
-        slotKey,
-        { input, result: results[index], target },
-      ] as const)
+      entries.map(
+        ({ slotKey, input, target }, index) =>
+          [slotKey, { input, result: results[index], target }] as const
+      )
     );
   };
 
@@ -887,12 +899,14 @@ export function registerExtractionService<
                   : manifestPrefetched;
               if (requested) {
                 const slotsToWrite = [manifestPrefetched, nonManifestPrefetched].filter(
-                  (item): item is StaticPrefetch => item !== undefined && item.result.status === 'fulfilled'
+                  (item): item is StaticPrefetch =>
+                    item !== undefined && item.result.status === 'fulfilled'
                 );
                 if (slotsToWrite.length > 0) {
                   ctx.self.setState((state) => {
                     for (const item of slotsToWrite) {
-                      const value = item.result.status === 'fulfilled' ? item.result.value : undefined;
+                      const value =
+                        item.result.status === 'fulfilled' ? item.result.value : undefined;
                       writePayload(state, id, value && { payload: value, input: item.input }, {
                         slot: item.target.slot,
                         split: item.target.split,

@@ -40,13 +40,13 @@ const MarkdownImpl = (props: MarkdownProps) => {
       {...props}
       options={{
         forceBlock: true,
+        ...props?.options,
         overrides: {
           code: CodeOrSourceMdx,
           a: AnchorMdx,
           ...HeadersMdx,
           ...props?.options?.overrides,
         },
-        ...props?.options,
       }}
     />
   );

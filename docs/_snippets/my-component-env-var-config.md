@@ -9,7 +9,8 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With @storybook/angular-vite, use import.meta.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: process.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -23,7 +24,7 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -37,7 +38,7 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -53,7 +54,8 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With a Webpack-based framework, use process.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -69,7 +71,8 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With a Webpack-based framework, use process.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -85,7 +88,7 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -105,7 +108,8 @@ type Story = StoryObj<MyComponent>;
 
 export const Basic: Story = {
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With @storybook/angular-vite, use import.meta.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: process.env.STORYBOOK_EXAMPLE_VAR,
   },
 };
 ```
@@ -121,7 +125,7 @@ const meta = preview.meta({
 
 export const Basic = meta.story({
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 });
 ```
@@ -142,7 +146,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Basic: Story = {
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With a Webpack-based framework, use process.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 };
 ```
@@ -157,7 +162,8 @@ export default {
 
 export const Basic = {
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    // 👇 With a Webpack-based framework, use process.env.STORYBOOK_EXAMPLE_VAR instead
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 };
 ```
@@ -175,7 +181,7 @@ type Story = StoryObj;
 
 export const Basic: Story = {
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 };
 ```
@@ -188,7 +194,7 @@ export default {
 
 export const Basic = {
   args: {
-    exampleProp: process.env.EXAMPLE_VAR,
+    exampleProp: import.meta.env.STORYBOOK_EXAMPLE_VAR,
   },
 };
 ```

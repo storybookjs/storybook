@@ -42,6 +42,7 @@ import { forJobLog, liveLine } from './lib/live-log.ts';
 import { memoryGuard } from './lib/memory-guard.ts';
 import { CHECKOUT_GUIDE, guideFor } from './lib/migration-guide.ts';
 import { plannedRun, readPlanScope, type PlannedRun } from './lib/plan-scope.ts';
+import { INSTALL_COMMAND, INSTALL_LIMIT_SECONDS, UPGRADE_ENV } from './lib/project-commands.ts';
 import { budgetRecord, msUntilHardStop, parseBudget, type RunBudget } from './lib/run-budget.ts';
 import {
   Effort,
@@ -100,29 +101,6 @@ the result records fake: true and costs $0.`;
 const DEFAULT_MODEL: Record<Engine, string> = {
   claude: 'claude-haiku-5-5',
   codex: 'gpt-6.1-sol',
-};
-
-const INSTALL_LIMIT_SECONDS = 25 * 60;
-
-const INSTALL_COMMAND: Record<CatalogEntry['packageManager'], string> = {
-  npm: 'npm ci',
-  pnpm: 'pnpm install --frozen-lockfile',
-  yarn: 'yarn install --immutable',
-  bun: 'bun install --frozen-lockfile',
-};
-
-// The upgrade must rewrite the lockfile, but GitHub runners set CI and GITHUB_ACTIONS, which make
-// yarn and pnpm default to a frozen install. Both detect CI with ci-info, which treats CI=false as
-// not CI even when GITHUB_ACTIONS is set; an empty CI is still detected through GITHUB_ACTIONS.
-const UPGRADE_ENV = {
-  CI: 'false',
-  YARN_ENABLE_IMMUTABLE_INSTALLS: 'false',
-  npm_config_frozen_lockfile: 'false',
-  // The version under test is usually days old, and the sandbox exists to run code nobody has
-  // reviewed, so a project's release-age gate must not stop the upgrade.
-  YARN_NPM_MINIMAL_AGE_GATE: '0',
-  pnpm_config_minimum_release_age: '0',
-  npm_config_min_release_age: '0',
 };
 
 // The real path, because git writes real paths into a worktree's gitdir pointer and the sandboxes

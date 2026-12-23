@@ -47,7 +47,7 @@ The following `exclude` configurations are equivalent:
 <CodeSnippets path="api-doc-block-controls-parameter.md" />
 
 ```mdx title="ButtonDocs.mdx"
-<Controls of={ButtonStories} exclude={['style']} />
+<Controls of={ButtonStories.Primary} exclude={['style']} />
 ```
 
 The example above applied the parameter at the [component](../../writing-stories/parameters.mdx#component-parameters) (or meta) level, but it could also be applied at the [project](../../writing-stories/parameters.mdx#global-parameters) or [story](../../writing-stories/parameters.mdx#story-parameters) level.
@@ -78,9 +78,11 @@ Specifies which controls to include in the args table. Any controls whose names 
 
 ### `of`
 
-Type: Story export or CSF file exports
+Type: Story export
 
-Specifies which story to get the controls from. If a CSF file exports is provided, it will use the primary (first) story in the file.
+Specifies which story to get the controls from. Passing the CSF file exports (for example, `of={ButtonStories}`) is not supported and throws an error; pass a story export such as `of={ButtonStories.Primary}` instead.
+
+If `of` is omitted, the block uses the primary story of the [attached](./doc-block-meta.mdx#attached-vs-unattached) CSF file, and renders nothing if there is no primary story. See the [`Primary`](./doc-block-primary.mdx) block for how the primary story is selected.
 
 ### `sort`
 

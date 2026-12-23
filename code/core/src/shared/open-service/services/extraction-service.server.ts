@@ -654,24 +654,33 @@ export function registerExtractionService<
     );
     const latestTarget = latestInput ? resolveSlot(latestInput, scope) : undefined;
     const indexed = latestInput !== undefined && latestTarget !== undefined;
+    const sameTarget =
+      latestTarget !== undefined &&
+      latestTarget.slot === resolvedTarget.slot &&
+      getStoryImportPathFromEntry(latestTarget.entry) ===
+        getStoryImportPathFromEntry(resolvedTarget.entry);
     if (isLatestRun()) {
-      const targetMeta = latestTarget
-        ? { slot: latestTarget.slot, split: latestTarget.split }
-        : { slot: resolvedTarget.slot, split: resolvedTarget.split };
-      ctx.self.setState((state) =>
-        writePayload(
-          state,
-          id,
-          payload && latestInput && latestTarget
-            ? { payload, input: { ...latestInput, entry: latestTarget.entry, detail } }
-            : undefined,
-          targetMeta
-        )
-      );
-      if (indexed) {
+      if (indexed && sameTarget) {
+        ctx.self.setState((state) =>
+          writePayload(
+            state,
+            id,
+            payload && { payload, input: { ...latestInput, entry: latestTarget.entry, detail } },
+            { slot: latestTarget.slot, split: latestTarget.split }
+          )
+        );
         idsToExtractAgain.delete(slotKey);
-      } else {
+      } else if (!indexed) {
+        ctx.self.setState((state) =>
+          writePayload(state, id, undefined, {
+            slot: resolvedTarget.slot,
+            split: resolvedTarget.split,
+          })
+        );
         idsToExtractAgain.set(slotKey, detail);
+      } else {
+        // The component's slot or file changed while this extraction ran; do not overwrite the new slot.
+        idsToExtractAgain.set(slotKeyOf(id, latestTarget.slot), detail);
       }
     }
     if (!indexed) {
@@ -733,7 +742,7 @@ export function registerExtractionService<
       const input = inputs?.get(id);
       const target = input ? resolveSlot(input, scope) : undefined;
       const slotKey = slotKeyOf(id, target?.slot ?? 'components');
-      const joined = joinable(slotKey, detail, ctx);
+      const joined = !hasSplit || target ? joinable(slotKey, detail, ctx) : undefined;
       if (joined) {
         return joined;
       }
@@ -793,10 +802,18 @@ export function registerExtractionService<
       () => new Map(items.map(({ id, input }) => [id, input] as const))
     );
     const latestResults = results.filter(({ slotKey }) => isLatestRun(slotKey));
-    for (const { id, slotKey } of latestResults) {
+    for (const { id, slotKey, target } of latestResults) {
       const latestInput = current.get(id);
-      if (latestInput && resolveSlot(latestInput, scope)) {
+      const latestTarget = latestInput ? resolveSlot(latestInput, scope) : undefined;
+      const sameTarget =
+        latestTarget !== undefined &&
+        latestTarget.slot === target.slot &&
+        getStoryImportPathFromEntry(latestTarget.entry) ===
+          getStoryImportPathFromEntry(target.entry);
+      if (latestTarget && sameTarget) {
         idsToExtractAgain.delete(slotKey);
+      } else if (latestTarget) {
+        idsToExtractAgain.set(slotKeyOf(id, latestTarget.slot), detail);
       } else {
         idsToExtractAgain.set(slotKey, detail);
       }
@@ -805,15 +822,24 @@ export function registerExtractionService<
       for (const { id, payload, target } of latestResults) {
         const input = current.get(id);
         const latestTarget = input ? resolveSlot(input, scope) : undefined;
+        if (!latestTarget) {
+          writePayload(state, id, undefined, { slot: target.slot, split: target.split });
+          continue;
+        }
+        const sameTarget =
+          latestTarget.slot === target.slot &&
+          getStoryImportPathFromEntry(latestTarget.entry) ===
+            getStoryImportPathFromEntry(target.entry);
+        if (!sameTarget) {
+          continue;
+        }
         writePayload(
           state,
           id,
-          payload && input && latestTarget
+          payload && input
             ? { payload, input: { ...input, entry: latestTarget.entry, detail } }
             : undefined,
-          latestTarget
-            ? { slot: latestTarget.slot, split: latestTarget.split }
-            : { slot: target.slot, split: target.split }
+          { slot: latestTarget.slot, split: latestTarget.split }
         );
       }
     });

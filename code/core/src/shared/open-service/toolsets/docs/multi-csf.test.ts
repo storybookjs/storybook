@@ -61,7 +61,7 @@ async function show(hiddenFile: 'ok' | 'throws' | 'returns nothing') {
               },
       })),
   });
-  const storyDocsProvider: StoryDocsProvider = async (inputs) =>
+  const storyDocsProvider: StoryDocsProvider['extract'] = async (inputs) =>
     inputs.map(({ entry }) => {
       if (entry.importPath === './Button.stories.tsx') {
         return {
@@ -97,10 +97,12 @@ async function show(hiddenFile: 'ok' | 'throws' | 'returns nothing') {
             : undefined,
       };
     });
-  registerStoryDocsService({ getIndex: async () => index, storyDocsProvider });
+  registerStoryDocsService({
+    getIndex: async () => index,
+    storyDocsProvider,
+  });
   const toolset = createDocsToolset({
     docsAccess: createServiceDocsAccess({
-      storyIndex: { getIndex: async () => index },
       getService: getService as never,
     }),
   });

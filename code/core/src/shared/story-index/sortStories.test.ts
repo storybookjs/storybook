@@ -64,3 +64,18 @@ it('treats a sorter that returns nothing as considering the stories equal', () =
 
   expect(sorted.map(({ id }) => id)).toEqual(['intro--one', 'a--one', 'b--one']);
 });
+
+it('keeps unmatched imports stable and uses the first rank of duplicate paths', () => {
+  const stories = ['b', 'virtual:x', 'a', 'virtual:y'].map((importPath) => ({
+    importPath,
+  })) as IndexEntry[];
+  expect(
+    sortStoriesV7(stories, undefined, ['a', 'b', 'a']).map((entry) => entry.importPath)
+  ).toEqual(['virtual:x', 'virtual:y', 'a', 'b']);
+});
+
+it('keeps relative imports in discovery order for absolute filenames', () => {
+  const stories = [{ importPath: './b' }, { importPath: './a' }] as IndexEntry[];
+  const original = [...stories];
+  expect(sortStoriesV7(stories, undefined, ['/a', '/b'])).toEqual(original);
+});

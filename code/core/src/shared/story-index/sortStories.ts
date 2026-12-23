@@ -51,9 +51,20 @@ const sortStoriesCommon = (
   if (storySortParameter) {
     stories.sort(toComparator(storySortParameter) as (a: IndexEntry, b: IndexEntry) => number);
   } else {
-    stories.sort(
-      (s1, s2) => fileNameOrder.indexOf(s1.importPath) - fileNameOrder.indexOf(s2.importPath)
-    );
+    // Absolute filenames and relative imports cannot match. All ranks are -1.
+    if (
+      fileNameOrder.every((path) => path.startsWith('/')) &&
+      stories.every(({ importPath }) => !importPath.startsWith('/'))
+    ) {
+      return stories;
+    }
+
+    // Iterate backwards so repeated filenames keep their first index.
+    const ranks = new Map<Path, number>();
+    for (let i = fileNameOrder.length - 1; i >= 0; i--) {
+      ranks.set(fileNameOrder[i], i);
+    }
+    stories.sort((a, b) => (ranks.get(a.importPath) ?? -1) - (ranks.get(b.importPath) ?? -1));
   }
   return stories;
 };

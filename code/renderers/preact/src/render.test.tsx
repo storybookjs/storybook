@@ -138,7 +138,7 @@ describe('renderToCanvas', () => {
       useEffect(() => cleanup, []);
       return h('p', null, 'mounted');
     };
-    let teardown: (() => void) | void;
+    let teardown: ReturnType<typeof renderToCanvas> | undefined;
     await act(() => {
       teardown = renderToCanvas(
         makeRenderContext(() => h(WithEffect, {}), { label: '' }, true),

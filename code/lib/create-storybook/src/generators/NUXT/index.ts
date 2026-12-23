@@ -21,7 +21,7 @@ async function getComponentsDir(cwd: string) {
       return join(dir, 'components');
     }
   } catch (error) {
-    logger.debug(`Could not load Nuxt configuration: ${error}`);
+    logger.warn(`Could not load the Nuxt configuration, using ./components for stories: ${error}`);
   }
   return 'components';
 }

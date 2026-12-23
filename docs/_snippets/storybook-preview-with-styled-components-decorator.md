@@ -224,6 +224,7 @@ import { html } from 'lit';
 import { definePreview } from '@storybook/web-components-vite';
 
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     // The theme can be accessed via the story context's globals
     (story, { globals }) => {
@@ -259,7 +260,7 @@ export class ThemeProvider extends LitElement {
 ```
 
 ```js filename=".storybook/preview.js" renderer="web-components" language="js" tabTitle="Preview (CSF 3)"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { html } from 'lit';
 
 const preview = {
@@ -312,6 +313,7 @@ import { html } from 'lit';
 import { definePreview } from '@storybook/web-components-vite';
 
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     // The theme can be accessed via the story context's globals
     (story, { globals }) => {
@@ -323,7 +325,7 @@ export default definePreview({
 ```
 
 ```ts filename=".storybook/preview.ts" renderer="web-components" language="ts" tabTitle="Preview (CSF 3)"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { html } from 'lit';
 
 import type { Preview } from '@storybook/web-components-vite';
@@ -350,6 +352,7 @@ import { definePreview } from '@storybook/your-framework';
 import { ThemeProvider } from 'styled-components';
 
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     (Story) => (
       <ThemeProvider theme="default">
@@ -370,6 +373,7 @@ import { definePreview } from '@storybook/your-framework';
 import { ThemeProvider } from 'styled-components';
 
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     (Story) => (
       <ThemeProvider theme="default">
@@ -381,7 +385,33 @@ export default definePreview({
 });
 ```
 
-```jsx filename=".storybook/preview.jsx" renderer="solid" language="js"
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
+
+import { ThemeProvider } from 'solid-styled-components';
+
+const theme = {
+  colors: {
+    primary: 'hotpink',
+  },
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    createJSXDecorator((Story) => (
+      <ThemeProvider theme={theme}>
+        <Story />
+      </ThemeProvider>
+    )),
+  ],
+});
+```
+
+```jsx filename=".storybook/preview.jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { createJSXDecorator } from 'storybook-solidjs-vite';
+
 import { ThemeProvider } from 'solid-styled-components';
 
 const theme = {
@@ -391,18 +421,42 @@ const theme = {
 };
 
 export const decorators = [
-  (Story) => (
+  createJSXDecorator((Story) => (
     <ThemeProvider theme={theme}>
       <Story />
     </ThemeProvider>
-  ),
+  )),
 ];
 ```
 
-```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts"
-import type { Preview } from 'storybook-solidjs-vite';
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { createJSXDecorator, definePreview } from 'storybook-solidjs-vite';
 
-import { ThemeProvider, DefaultTheme } from 'solid-styled-components';
+import { ThemeProvider, type DefaultTheme } from 'solid-styled-components';
+
+const theme: DefaultTheme = {
+  colors: {
+    primary: 'hotpink',
+  },
+};
+
+export default definePreview({
+  addons: [/* ... */],
+  decorators: [
+    createJSXDecorator((Story) => (
+      <ThemeProvider theme={theme}>
+        <Story />
+      </ThemeProvider>
+    )),
+  ],
+});
+```
+
+```tsx filename=".storybook/preview.tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { createJSXDecorator, type Preview } from 'storybook-solidjs-vite';
+
+import { ThemeProvider, type DefaultTheme } from 'solid-styled-components';
 
 const theme: DefaultTheme = {
   colors: {
@@ -412,11 +466,11 @@ const theme: DefaultTheme = {
 
 const preview: Preview = {
   decorators: [
-    (Story) => (
+    createJSXDecorator((Story) => (
       <ThemeProvider theme={theme}>
         <Story />
       </ThemeProvider>
-    ),
+    )),
   ],
 };
 
@@ -424,7 +478,7 @@ export default preview;
 ```
 
 ```tsx filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import React from 'react';
 
 // Replace your-framework with the framework you are using, e.g. react-vite, nextjs, nextjs-vite, etc.
@@ -447,7 +501,7 @@ export default preview;
 ```
 
 ```jsx filename=".storybook/preview.jsx" renderer="react" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import React from 'react';
 
 import { ThemeProvider } from 'styled-components';
@@ -475,6 +529,7 @@ import StoryWrapper from './StoryWrapper.vue';
 
 // Registers the Vuetify plugin in Storybook's Vue app instance
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     (_, { globals }) => {
       // The theme can be accessed via the story context's globals
@@ -508,6 +563,7 @@ import StoryWrapper from './StoryWrapper.vue';
 
 // Registers the Vuetify plugin in Storybook's Vue app instance
 export default definePreview({
+  addons: [/* ... */],
   decorators: [
     (_, { globals }) => {
       // The theme can be accessed via the story context's globals

@@ -1,3 +1,5 @@
+import './lib/installed.ts';
+
 import { existsSync } from 'node:fs';
 
 import { redactTree } from './lib/redact.ts';

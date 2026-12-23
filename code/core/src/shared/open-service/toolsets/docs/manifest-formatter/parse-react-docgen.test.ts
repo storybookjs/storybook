@@ -516,6 +516,28 @@ describe.each([
     expect(result.props.variant!.type).toBe(raw);
   });
 
+  test.each([
+    { name: 'an inline union', raw: 'boolean | null', members: ['true', 'false', 'null'] },
+    { name: 'a named alias', raw: 'Enabled', members: ['null', 'false', 'true'] },
+  ])('spells a nullable boolean from $name as boolean | null', ({ raw, members }) => {
+    const result = parseComponentDocLike({
+      displayName: 'Button',
+      filePath: 'src/Button.tsx',
+      description: '',
+      methods: [],
+      props: {
+        active: {
+          name: 'active',
+          description: '',
+          type: { name: 'enum', raw, value: members.map((value) => ({ value })) },
+          defaultValue: null,
+          required: false,
+        },
+      },
+    });
+    expect(result.props.active!.type).toBe('boolean | null');
+  });
+
   test('keeps flat type.name for non-enum props', () => {
     const result = parseComponentDocLike({
       displayName: 'Button',

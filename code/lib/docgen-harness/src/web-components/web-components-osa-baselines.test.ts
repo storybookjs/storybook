@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 import { loadCsf } from 'storybook/internal/csf-tools';
@@ -79,9 +80,11 @@ const entryForFixture = (fixtureCase: string, testDir: string): IndexEntry => {
 
 const runProvider = async (testDir: string, entry: IndexEntry, manifestPath: string) => {
   vi.spyOn(process, 'cwd').mockReturnValue(testDir);
-  const provider = createDocgenProvider({
-    manifestPaths: [manifestPath],
-  })(async () => undefined);
+  const provider = forOneInput(
+    createDocgenProvider({
+      manifestPaths: [manifestPath],
+    })(forEachInput(async () => undefined))
+  );
   return provider({ entry });
 };
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -278,6 +278,32 @@ describe('typescript-compiler-api', () => {
         ...upgrade,
       } as CheckOptions)
     ).resolves.toEqual({ version: '7.0.2' });
+  });
+
+  it('resolves TypeScript from a relative configDir without mocking the resolver', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'storybook-rel-ts-'));
+    const previousCwd = process.cwd();
+    try {
+      mkdirSync(join(projectDir, '.storybook'), { recursive: true });
+      mkdirSync(join(projectDir, 'node_modules/typescript'), { recursive: true });
+      writeFileSync(
+        join(projectDir, 'node_modules/typescript/package.json'),
+        JSON.stringify({ name: 'typescript', version: '6.0.2' })
+      );
+      process.chdir(projectDir);
+
+      await expect(
+        checkFix(typescriptCompilerApi, {
+          mainConfig: { framework: '@storybook/vue3-vite' } as StorybookConfigRaw,
+          packageManager: packageManagerWith({ typescript: '^7.0.2' }, projectDir),
+          configDir: '.storybook',
+          ...upgrade,
+        } as CheckOptions)
+      ).resolves.toBeNull();
+    } finally {
+      process.chdir(previousCwd);
+      rmSync(projectDir, { recursive: true, force: true });
+    }
   });
 });
 

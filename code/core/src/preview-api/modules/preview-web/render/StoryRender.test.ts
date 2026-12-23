@@ -406,6 +406,50 @@ describe('StoryRender', () => {
     });
   });
 
+  describe('when the play function throws', () => {
+    const renderWithThrowingPlay = async () => {
+      const story = buildStory({
+        parameters: {},
+        playFunction: vi.fn(async () => {
+          throw new Error('Test error');
+        }),
+      });
+      const render = new StoryRender(
+        new Channel({}),
+        buildStore(),
+        vi.fn() as any,
+        { showException: vi.fn() } as any,
+        entry.id,
+        'story',
+        { autoplay: true },
+        story
+      );
+      await render.renderToElement({} as any);
+      return render;
+    };
+
+    it('forwards key presses to the manager', async () => {
+      const render = await renderWithThrowingPlay();
+
+      expect(render.disableKeyListeners).toBe(false);
+    });
+
+    it('removes its unhandled error listeners', async () => {
+      const addSpy = vi.spyOn(window, 'addEventListener');
+      const removeSpy = vi.spyOn(window, 'removeEventListener');
+
+      await renderWithThrowingPlay();
+
+      const added = addSpy.mock.calls.filter(
+        ([type]) => type === 'error' || type === 'unhandledrejection'
+      );
+      expect(added).toHaveLength(2);
+      added.forEach(([type, listener]) => {
+        expect(removeSpy).toHaveBeenCalledWith(type, listener);
+      });
+    });
+  });
+
   describe('teardown', () => {
     it('throws PREPARE_ABORTED if torndown during prepare', async () => {
       const [importGate, openImportGate] = createGate();

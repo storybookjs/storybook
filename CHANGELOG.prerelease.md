@@ -1,3 +1,17 @@
+## 11.2.0-alpha.1
+
+- Addon: Prevent Pseudo-State Prefix Matches - [#38364](https://github.com/storybookjs/storybook/pull/38364), thanks @TataGabriel!
+- Angular: Write preview-stats.json for a bare --stats-json flag - [#38380](https://github.com/storybookjs/storybook/pull/38380), thanks @jnr-rodrigues!
+- Builder-vite: Fix story imports when started from a lowercase Windows drive letter - [#38065](https://github.com/storybookjs/storybook/pull/38065), thanks @mia03ther!
+- CLI: Automatically detect .rnstorybook when migrating React Native projects - [#38317](https://github.com/storybookjs/storybook/pull/38317), thanks @mohitkale!
+- CLI: Remove the unused Story type when migrating React Native stories - [#38314](https://github.com/storybookjs/storybook/pull/38314), thanks @mohitkale!
+- Codemod: Preserve stories with eager annotation reads - [#38327](https://github.com/storybookjs/storybook/pull/38327), thanks @nima000006!
+- Controls: Fix range control crash when the arg is null - [#38404](https://github.com/storybookjs/storybook/pull/38404), thanks @kjhq!
+- Core: Add story for transitions started after play - [#38197](https://github.com/storybookjs/storybook/pull/38197), thanks @SiKreuz!
+- Core: Forward keyboard shortcuts again after a play function throws - [#38389](https://github.com/storybookjs/storybook/pull/38389), thanks @inj-src!
+- Nextjs-Vite: Fix out-of-memory crash when vite-tsconfig-paths is registered twice - [#38335](https://github.com/storybookjs/storybook/pull/38335), thanks @mohitkale!
+- Vitest: Clear context.story after each story run - [#38383](https://github.com/storybookjs/storybook/pull/38383), thanks @furkanarslangray-design!
+
 ## 11.2.0-alpha.0
 
 

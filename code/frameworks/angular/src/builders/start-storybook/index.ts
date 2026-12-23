@@ -31,6 +31,7 @@ import * as pkg from 'empathic/package';
 import { errorSummary, printErrorDetails } from '../utils/error-handler.ts';
 import { runCompodoc } from '../utils/run-compodoc.ts';
 import type { StandaloneOptions } from '../utils/standalone-options.ts';
+import { normalizeStatsJson } from '../utils/stats-json.ts';
 import { Channel } from 'storybook/internal/channels';
 
 addToGlobalContext('cliVersion', versions.storybook);
@@ -181,8 +182,8 @@ const commandBuilder: BuilderHandlerFn<StorybookBuilderOptions> = (
           initialPath,
           open,
           debugWebpack,
-          webpackStatsJson,
-          statsJson,
+          webpackStatsJson: normalizeStatsJson(webpackStatsJson),
+          statsJson: normalizeStatsJson(statsJson),
           loglevel,
         };
 

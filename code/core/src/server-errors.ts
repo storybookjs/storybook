@@ -1,4 +1,6 @@
 import picocolors from 'picocolors';
+import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
+import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
 import type { ValidationMeta } from './shared/open-service/errors.ts';
@@ -306,7 +308,7 @@ export class OpenServiceRemoteCommandConfigDriftError extends StorybookError {
       name: 'OpenServiceRemoteCommandConfigDriftError',
       category: Category.CORE_COMMON,
       code: 30,
-      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other). Restart the attached Storybook with a configuration matching this process.`,
+      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other) or different Storybook versions. Restart the attached Storybook so that it matches this process.`,
     });
   }
 }
@@ -331,6 +333,257 @@ export class OpenServiceCyclicStateError extends StorybookError {
       code: 32,
       message:
         'Service state must be JSON-serializable, but the value is cyclic or nested more than 256 levels deep. Store an id and look the value up in a query instead of a reference.',
+    });
+  }
+}
+
+/**
+ * The deprecated builder docgen a renderer falls back to when the docgen server cannot run, for
+ * example React's `react-docgen`.
+ */
+export interface BuilderDocgenFallback {
+  /** The package builder docgen needs, such as `react-docgen`. */
+  packageName: string;
+  /** Whether the package resolves, so builder docgen runs instead of the docgen server. */
+  installed: boolean;
+}
+
+const describeBuilderDocgenFallback = (fallback: BuilderDocgenFallback | undefined) => {
+  if (!fallback) {
+    return '';
+  }
+  if (fallback.installed) {
+    return dedent`
+      Until then, Storybook falls back to the deprecated builder docgen with \`${fallback.packageName}\`, which will be removed in Storybook 12.`;
+  }
+  // The docgen server is the way forward, so do not suggest installing the builder docgen package.
+  return 'Until then, Controls and the Docs args table show no props.';
+};
+
+const withBuilderDocgenFallback = (message: string, fallback: BuilderDocgenFallback | undefined) =>
+  [message, describeBuilderDocgenFallback(fallback)].filter(Boolean).join('\n\n');
+
+type TypeScriptDocgenApis = readonly TypeScriptDocgenApi[];
+
+type TypeScriptRemedy = 'specifier' | 'native' | 'compiler';
+
+const typeScriptRemedy = ({
+  apis = ['compiler'],
+  specifier,
+}: {
+  apis?: TypeScriptDocgenApis;
+  specifier?: string;
+}): TypeScriptRemedy => (specifier ? 'specifier' : apis.includes('native') ? 'native' : 'compiler');
+
+const missingTypeScriptMessage = (remedy: TypeScriptRemedy, specifier?: string) => {
+  switch (remedy) {
+    case 'specifier':
+      return dedent`
+        Storybook cannot find the TypeScript package \`${specifier}\`, which \`typescript.docgenSpecifier\` in your main config names.
+
+        Set it to a package name, such as \`@typescript/native\`, or to the path of the package's folder, absolute or relative to the config directory. Do not include a subpath such as \`/sync\`. Then restart Storybook.`;
+    case 'native':
+    case 'compiler':
+      return dedent`
+        Storybook cannot find the \`typescript\` package. Storybook uses TypeScript to read your component types for Controls and the Docs args table, also in JavaScript projects.
+
+        Add \`${remedy === 'native' ? 'typescript@^7.1' : 'typescript@^6'}\` to the devDependencies in package.json, install it with your package manager, then restart Storybook.`;
+  }
+};
+
+const unusableTypeScriptMessage = (
+  remedy: TypeScriptRemedy,
+  version: string,
+  specifier?: string
+) => {
+  switch (remedy) {
+    case 'specifier':
+      return dedent`
+        Storybook found TypeScript ${version} at \`${specifier}\`, which \`typescript.docgenSpecifier\` in your main config names. TypeScript 7.0 does not include an API that Storybook can use to read your component types for Controls and the Docs args table.
+
+        Install TypeScript 7.1 or newer under that name, or point \`typescript.docgenSpecifier\` at TypeScript 6. Then restart Storybook.`;
+    case 'native':
+      return dedent`
+        Storybook found TypeScript ${version} as the \`typescript\` package. TypeScript 7.0 does not include an API that Storybook can use to read your component types for Controls and the Docs args table. TypeScript 7.1 and newer do, and so does TypeScript 6.
+
+        Upgrade to \`typescript@^7.1\` in the devDependencies in package.json. If package.json has no \`typescript\` entry, your package manager installed TypeScript 7.0 for Storybook's peer dependency; add the entry.
+
+        Then install dependencies and restart Storybook.`;
+    case 'compiler':
+      return dedent`
+        Storybook found TypeScript ${version} as the \`typescript\` package. TypeScript 7 does not include the compiler API that Storybook uses to read your component types for Controls and the Docs args table.
+
+        If package.json has no \`typescript\` entry, your package manager installed TypeScript 7 for Storybook's peer dependency. Add \`typescript@^6\` to the devDependencies in package.json.
+
+        If your project uses TypeScript 7, install TypeScript 7 and TypeScript 6 side by side. In package.json, replace the \`typescript\` entry in devDependencies with these two entries:
+
+          "@typescript/native": "npm:typescript@^${version}",
+          "typescript": "npm:@typescript/typescript6@^6.0.2"
+
+        \`tsc\` stays on TypeScript 7, and the \`typescript\` package is TypeScript 6. Both entries are necessary.
+
+        Then install dependencies and restart Storybook.`;
+  }
+};
+
+const docgenServerNeedsTypeScriptMessage = (
+  remedy: TypeScriptRemedy,
+  them: string,
+  specifier?: string
+) => {
+  const prefix = `Builder docgen is deprecated and will be removed in Storybook 12. It runs because your Storybook main config sets \`features.docgenServer: false\`. Server-side docgen does not need ${them}, but it needs`;
+  switch (remedy) {
+    case 'specifier':
+      return `${prefix} TypeScript 5.9, 6, or 7.1 and newer at \`${specifier}\`, which \`typescript.docgenSpecifier\` names: remove that setting, and install TypeScript 7.1 or newer under that name or point \`typescript.docgenSpecifier\` at TypeScript 6.`;
+    case 'native':
+      return `${prefix} TypeScript 5.9, 6, or 7.1 and newer as the \`typescript\` package: remove that setting and install \`typescript@^7.1\`.`;
+    case 'compiler':
+      return `${prefix} TypeScript 5.9 or 6 as the \`typescript\` package: remove that setting and install \`typescript@^6\`, side by side with TypeScript 7 if your project uses it.`;
+  }
+};
+
+export class TypeScriptMissingForDocgenError extends StorybookError {
+  constructor(
+    public data: {
+      cause?: unknown;
+      apis?: TypeScriptDocgenApis;
+      specifier?: string;
+      builderDocgenFallback?: BuilderDocgenFallback;
+    } = {}
+  ) {
+    super({
+      name: 'TypeScriptMissingForDocgenError',
+      category: Category.CORE_COMMON,
+      code: 33,
+      cause: data.cause,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript',
+      message: withBuilderDocgenFallback(
+        missingTypeScriptMessage(typeScriptRemedy(data), data.specifier),
+        data.builderDocgenFallback
+      ),
+    });
+  }
+}
+
+export class TypeScriptWithoutCompilerApiError extends StorybookError {
+  constructor(
+    public data: {
+      version: string;
+      apis?: TypeScriptDocgenApis;
+      specifier?: string;
+      builderDocgenFallback?: BuilderDocgenFallback;
+    }
+  ) {
+    super({
+      name: 'TypeScriptWithoutCompilerApiError',
+      category: Category.CORE_COMMON,
+      code: 34,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: withBuilderDocgenFallback(
+        unusableTypeScriptMessage(typeScriptRemedy(data), data.version, data.specifier),
+        data.builderDocgenFallback
+      ),
+    });
+  }
+}
+
+export class SvelteContentMapperMissingError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      tsconfig?: string;
+    }
+  ) {
+    const tsconfig =
+      data.tsconfig ?? 'the tsconfig.json that includes the component, or create one that does';
+    super({
+      name: 'SvelteContentMapperMissingError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        TypeScript 7.1 reads ${data.componentPath} only through the Svelte content mapper.
+        Install \`@sveltejs/ts-content-mapper\` and add \`"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]\` to ${tsconfig}.`,
+    });
+  }
+}
+
+export class SvelteContentMapperFailedError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      diagnostics: string[];
+    }
+  ) {
+    super({
+      name: 'SvelteContentMapperFailedError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        The Svelte content mapper could not read ${data.componentPath}. Check the component for syntax errors.
+        ${data.diagnostics.join('\n')}`,
+    });
+  }
+}
+
+export class BuilderDocgenPackagesMissingError extends StorybookError {
+  constructor(
+    public data: {
+      /** The main config option that selects the builder docgen, e.g. `typescript.reactDocgen: 'react-docgen'`. */
+      builderDocgen: string;
+      /** The main config option that turns builder docgen off, e.g. `typescript.reactDocgen: false`. */
+      disableBuilderDocgen: string;
+      /** A renderer-specific explanation to add, if any. */
+      note?: string;
+      /** The renderer's documentation for its builder docgen option. */
+      documentation: string;
+      /** The packages that builder docgen needs and that do not resolve. */
+      packages: string[];
+      /** The command that adds the missing packages to the project. */
+      installCommand: string;
+      /** Whether the main config turns the docgen server off with `features.docgenServer: false`. */
+      docgenServerDisabledInMainConfig: boolean;
+      typescriptUsable: boolean;
+      apis?: TypeScriptDocgenApis;
+      specifier?: string;
+      /** Versions of missing packages that resolve, but outside the supported range. */
+      foundVersions?: Record<string, string>;
+    }
+  ) {
+    const packageList = data.packages
+      .map((name) =>
+        data.foundVersions?.[name]
+          ? `\`${name}\` (found ${data.foundVersions[name]}, which is not supported)`
+          : `\`${name}\``
+      )
+      .join(' and ');
+    const them = data.packages.length === 1 ? 'it' : 'them';
+    super({
+      name: 'BuilderDocgenPackagesMissingError',
+      category: Category.CORE_COMMON,
+      code: 35,
+      documentation: data.documentation,
+      message: [
+        dedent`
+          Storybook's builder docgen (\`${data.builderDocgen}\`) needs ${packageList}, which ${data.packages.length === 1 ? 'is' : 'are'} not installed${data.foundVersions && Object.keys(data.foundVersions).length > 0 ? ' in a supported version' : ''}. ${
+            data.docgenServerDisabledInMainConfig
+              ? `Install ${them}, then start Storybook again:`
+              : `Controls and the Docs args table show no props until you install ${them}:`
+          }
+
+            ${data.installCommand}`,
+        data.note,
+        data.docgenServerDisabledInMainConfig &&
+          `To run without docgen instead, set \`${data.disableBuilderDocgen}\` in your Storybook main config.`,
+        !data.docgenServerDisabledInMainConfig
+          ? 'Builder docgen is deprecated and will be removed in Storybook 12.'
+          : data.typescriptUsable
+            ? `Builder docgen is deprecated and will be removed in Storybook 12. It runs because your Storybook main config sets \`features.docgenServer: false\`. Remove that setting to use server-side docgen, which does not need ${them}.`
+            : docgenServerNeedsTypeScriptMessage(typeScriptRemedy(data), them, data.specifier),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
     });
   }
 }
@@ -363,7 +616,7 @@ export class OpenServiceMissingOriginError extends StorybookError {
  */
 export function describeUnknownStoryIds(unknownIds: string[]): string {
   const plural = unknownIds.length === 1 ? 'ID is' : 'IDs are';
-  return `Refusing to publish review: ${unknownIds.length} story ${plural} not backed by a story entry in the live Storybook index (docs entries cannot be review slots):`;
+  return `Refusing to create review: ${unknownIds.length} story ${plural} not backed by a story entry in the live Storybook index (docs entries cannot be review slots):`;
 }
 
 export class OpenServiceUnknownStoryIdsError extends StorybookError {
@@ -439,6 +692,27 @@ export class OpenServiceModuleGraphUnavailableError extends StorybookError {
       category: Category.CORE_COMMON,
       code: 25,
       message: data.reason,
+      agentFacing: true,
+    });
+  }
+}
+
+/**
+ * A tool was asked for the changes since a git ref that git cannot compare with HEAD.
+ *
+ * Agent-facing: the message names the ref and, where there is one, the recovery.
+ */
+export class OpenServiceGitRefError extends StorybookError {
+  constructor(public data: { ref: string; reason: 'unknown' | 'no-merge-base' | 'no-git' }) {
+    super({
+      name: 'OpenServiceGitRefError',
+      category: Category.CORE_COMMON,
+      code: 36,
+      message: {
+        unknown: `\`${data.ref}\` is not a known git ref.`,
+        'no-merge-base': `\`${data.ref}\` and HEAD have no common commit in this clone. In a shallow clone, fetch more history first: \`git fetch --unshallow\`.`,
+        'no-git': `Cannot list the changes since \`${data.ref}\`: this project is not in a git repository, or git is not available.`,
+      }[data.reason],
       agentFacing: true,
     });
   }
@@ -773,23 +1047,18 @@ export class SvelteViteWithSvelteKitError extends StorybookError {
 }
 
 export class NoMatchingExportError extends StorybookError {
-  constructor(public data: { error: unknown | Error }) {
+  constructor(public data: { error: unknown | Error; detail: string }) {
     super({
       name: 'NoMatchingExportError',
       category: Category.CORE_SERVER,
       code: 4,
       documentation: '',
       message: dedent`
-        There was an exports mismatch error when trying to build Storybook.
-        Please check whether the versions of your Storybook packages match whenever possible, as this might be the cause.
-        
-        Problematic example:
-        { "@storybook/react": "7.5.3", "@storybook/react-vite": "7.4.5", "storybook": "7.3.0" }
-        
-        Correct example:
-        { "@storybook/react": "7.5.3", "@storybook/react-vite": "7.5.3", "storybook": "7.5.3" }
-        
-        Please run \`npx storybook doctor\` for guidance on how to fix this issue.`,
+          An import in your Storybook setup could not be resolved while building Storybook's UI.
+
+          ${data.detail}
+
+          This usually happens because the installed Storybook core package versions don't match, or an addon you're using is built for an older Storybook version. Run \`npx storybook doctor\` to identify version discrepancies.`,
     });
   }
 }
@@ -799,12 +1068,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -817,7 +1086,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });
@@ -873,17 +1142,18 @@ export class NoFreePortError extends StorybookError {
       message: dedent`
         Unable to find a free port for Storybook's dev server${data.requestedPort ? ` (requested port: ${data.requestedPort})` : ''}.
         Your environment appears to block Storybook from listening on network ports.
-        If you are running Storybook in a sandboxed or restricted shell, allow binding to localhost ports and try again.`,
+        ${RERUN_OUTSIDE_SANDBOX}`,
     });
   }
 }
 
 export class StorybookDevServerDisconnectedError extends StorybookError {
-  constructor(public data: { code?: number; reason?: string } = {}) {
+  constructor(public data: { code?: number; reason?: string; cause?: unknown } = {}) {
     super({
       name: 'StorybookDevServerDisconnectedError',
       category: Category.CORE_SERVER,
       code: 19,
+      cause: data.cause,
       message: dedent`
         Storybook dev server disconnected${data.code ? ` (close code ${data.code}${data.reason ? `: ${data.reason}` : ''})` : ''}.
         Any request that was still in flight has been abandoned.
@@ -1062,6 +1332,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
   }
 }
 
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
+    });
+  }
+}
+
 export class NoStatsForViteDevError extends StorybookError {
   constructor() {
     super({
@@ -1083,6 +1369,20 @@ export class ViteModuleGraphSubscriptionError extends StorybookError {
       category: Category.BUILDER_VITE,
       code: 2,
       message: 'Vite module graph listeners must be registered before the builder starts.',
+    });
+  }
+}
+
+export class ViteModuleImporterPathError extends StorybookError {
+  constructor(public data: { moduleImporter: string }) {
+    super({
+      name: 'ViteModuleImporterPathError',
+      category: Category.BUILDER_VITE,
+      code: 3,
+      message: dedent`
+        \`internal_moduleImporter\` must be an absolute path, received: ${data.moduleImporter}
+
+        The generated preview modules import it, so a relative path would not resolve against your config. Use, for example, \`fileURLToPath(import.meta.resolve('./importer.ts'))\`.`,
     });
   }
 }

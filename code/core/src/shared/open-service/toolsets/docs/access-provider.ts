@@ -99,8 +99,8 @@ export const sourceUrlManifestProvider: ManifestProvider = async (_request, path
   return readManifestText(response, manifestUrl);
 };
 
-// The same budget addon-mcp gives its startup probe of a ref's manifest.
-const REF_MANIFEST_FETCH_TIMEOUT_MS = 3_000;
+// addon-mcp uses the same budget for every request to a composed ref.
+export const REF_MANIFEST_FETCH_TIMEOUT_MS = 30_000;
 
 async function readManifestText(response: Response, manifestUrl: string): Promise<string> {
   if (!response.ok) {

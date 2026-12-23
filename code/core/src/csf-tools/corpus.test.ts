@@ -32,7 +32,10 @@ const summarize = (file: string, code: string) => {
     bindings[name] = { constant: binding.constant, uses: binding.references.length };
   }
   return {
-    indexInputs: csf.indexInputs,
+    indexInputs: csf.indexInputs.map(({ metaTags: _metaTags, __stats, ...input }) => {
+      const { userTags: _userTags, ...babelStats } = __stats ?? {};
+      return { ...input, __stats: __stats ? babelStats : undefined };
+    }),
     meta: {
       title: csf._meta?.title ?? null,
       id: csf._meta?.id ?? null,

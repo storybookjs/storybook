@@ -1,12 +1,13 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
-import { getMatchingDocgen, matchPath, parseWithReactDocgen } from './reactDocgen.ts';
+import { getMatchingDocgen, getReactDocgen, parseWithReactDocgen } from './reactDocgen.ts';
+import { matchPath } from './resolveComponentPath.ts';
 import { invalidateCache } from './utils.ts';
 
 const tempDirs: string[] = [];
@@ -368,6 +369,49 @@ describe('parseWithReactDocgen exportName coverage', () => {
       join(dir, 'tools/my-plugin/src/const')
     );
   });
+});
+
+test('names a failing file relative to the working directory', () => {
+  const result = getReactDocgen(resolve('node_modules/pkg/Button.js'), {
+    componentName: 'Button',
+    isPackage: true,
+  });
+
+  expect(result).toMatchObject({
+    type: 'error',
+    error: { name: 'Component file in node_modules' },
+  });
+  expect(result.type === 'error' && result.error.message.split('\n')[0]).toBe(
+    'File: node_modules/pkg/Button.js'
+  );
+});
+
+test('keeps the working directory out of the error for a file that does not parse', () => {
+  const dir = createTempProject({ 'Broken.tsx': 'export const Broken = () => <div>;;; <' });
+  vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+  const result = getReactDocgen(join(dir, 'Broken.tsx'), {
+    componentName: 'Broken',
+    isPackage: false,
+  });
+
+  const message = result.type === 'error' ? result.error.message : '';
+  expect(message).toContain('Broken.tsx: Unexpected token');
+  expect(message).not.toContain(dir);
+});
+
+test('keeps the working directory out of the error for a file that cannot be read', () => {
+  const dir = createTempProject({});
+  vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+  const result = getReactDocgen(join(dir, 'Missing.tsx'), {
+    componentName: 'Missing',
+    isPackage: false,
+  });
+
+  expect(result.type === 'error' && result.error.message).toContain(
+    'Could not read the component file located at "Missing.tsx".'
+  );
 });
 
 function createTempProject(files: Record<string, string>) {

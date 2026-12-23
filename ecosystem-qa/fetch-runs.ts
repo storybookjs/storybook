@@ -1,7 +1,7 @@
 import './lib/installed.ts';
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 
@@ -19,6 +19,9 @@ import { ghParse } from './lib/github.ts';
 import { PLANS_BRANCH } from './lib/plan-push.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { downloadedRuns } from './lib/results.ts';
+import { Confirmations } from './lib/schema.ts';
+
+const CONFIRMATIONS = 'qa-confirmations';
 
 const HELP = `Usage: node ecosystem-qa/fetch-runs.ts --out <results dir> --runs <run id>[,<run id>...] --branches <branch>[,<branch>...] [--plan <file> --batch <n>]
 
@@ -27,6 +30,7 @@ repository in GH_REPO, and writes each catalog repo, OS, engine and part they ho
 <out>/<id>/<os>/<engine>, or <out>/<id>/<os>/<engine>/part-<n> for a part of a plan run, where
 collect.ts reads a local run. Where two runs hold the same repo, OS, engine and part, the result
 that was uploaded last wins, whatever the order of --runs.
+Writes what confirm-findings.ts decided in those runs to <out>/confirmations.json.
 Takes only runs of the two sweeps that were started by hand on one of --branches or by a push to
 qa/plans, and downloads nothing when one of the ids is anything else. Writes nothing when one of the runs holds no result it
 can read.
@@ -86,17 +90,35 @@ try {
   const fetched = runIds.map((id) => {
     const download = mkdtempSync(join(tmpdir(), `qa-run-${id}-`));
     downloads.push(download);
-    execFileSync('gh', ['run', 'download', id, '--pattern', 'qa-result-*', '--dir', download], {
-      stdio: 'inherit',
-    });
+    execFileSync(
+      'gh',
+      [
+        'run',
+        'download',
+        id,
+        '--pattern',
+        'qa-result-*',
+        '--pattern',
+        CONFIRMATIONS,
+        '--dir',
+        download,
+      ],
+      {
+        stdio: 'inherit',
+      }
+    );
     const listing = ghParse(RunArtifactPages, [
       'api',
       '--paginate',
       '--slurp',
       `repos/{owner}/{repo}/actions/runs/${id}/artifacts?per_page=100`,
     ]);
+    const confirmed = join(download, CONFIRMATIONS, 'confirmations.json');
     return {
       id,
+      confirmations: existsSync(confirmed)
+        ? Confirmations.parse(JSON.parse(readFileSync(confirmed, 'utf8')))
+        : {},
       results: downloadedRuns(download, out, catalog).map((result) => {
         const uploaded = uploadedAt(listing, result.artifact);
         if (!uploaded) {
@@ -117,6 +139,10 @@ try {
       cpSync(from, to, { recursive: true });
       console.log(`${label} from run ${id}`);
     }
+    writeFileSync(
+      join(out, 'confirmations.json'),
+      JSON.stringify(Object.assign({}, ...fetched.map(({ confirmations }) => confirmations)))
+    );
   }
 } finally {
   for (const download of downloads) {

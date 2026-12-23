@@ -82,6 +82,18 @@ The tracking discussion shows what the plan has spent so far.
 5. Open a PR against `next` with the change to `catalog.json`.
    Ask the owner of the GitHub App that pushes the upgraded state to install it on the new fork. Without that, the filing job of a sweep that tested the repo fails before it files anything.
 
+## Start with the regressions
+
+A finding that a replay confirmed has the label `qa:regression`: it fails on the version under test and passes on the stable version before it.
+
+```sh
+gh issue list --repo storybookjs/storybook --search 'is:open milestone:"11" label:upgrade:11.1 label:qa:regression'
+```
+
+`qa:pre-existing` means that the stable version fails too, and `qa:unconfirmed` that the failure did not come back every time.
+An issue without one of these labels was not replayed or gave no clear answer, so it can still be a regression.
+[Confirm a finding](README.md#confirm-a-finding) says how the labels come about.
+
 ## Read the Windows delta
 
 A finding gets the label `windows` when every sighting of it came from a Windows runner and the agent reported it as Windows-only.

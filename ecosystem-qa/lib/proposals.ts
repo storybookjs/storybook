@@ -6,13 +6,15 @@ import { join } from 'pathe';
 import { loadEntries } from './catalog.ts';
 import { cycleRef, versionLine } from './cycle.ts';
 import { fingerprint } from './fingerprint.ts';
+import { confirmationLines } from './confirm-report.ts';
+import { codeSpan, fence, inlineTitle } from './markdown.ts';
 import type { PlanScope } from './plan-scope.ts';
 import { prCell } from './plan-cells.ts';
 import { isProbeCheck, probeCopyDir, readStep } from './plan-runs.ts';
 import { planCheckId, type Plan } from './plan-schema.ts';
 import { loadResults, type LoadedResult } from './results.ts';
 import { redactSecrets } from './redact.ts';
-import { capTitle, sanitizeFinding, sanitizeTitle } from './sanitize.ts';
+import { sanitizeFinding, sanitizeTitle } from './sanitize.ts';
 import type {
   CommentProposal,
   Cycle,
@@ -150,7 +152,9 @@ export const loadFindingGroups = (
 
 const evidenceFiles = ({ finding, primary }: FindingGroup): EvidenceFile[] => {
   const { png, gif, logs } = finding.evidence;
-  const names = new Set([png, gif, ...logs].filter((name) => name !== undefined));
+  const names = new Set(
+    [png, gif, ...logs, finding.replay?.script].filter((name) => name !== undefined)
+  );
   return [...names].map((name) => {
     const localPath = join(primary.evidenceDir, name);
     return { localPath, name, bytes: existsSync(localPath) ? statSync(localPath).size : 0 };
@@ -316,30 +320,11 @@ const BASELINE_TEXT: Record<Finding['baseline'], string> = {
 const PROBE_BASELINE_TEXT =
   'A probe has no baseline, because the run adds it to the project only after the upgrade.';
 
-export const fence = (text: string, info = '') => {
-  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const marker = '`'.repeat(Math.max(3, longestRun + 1));
-  return [marker + info, text.trim(), marker].join('\n');
-};
-
 const sourceLines = (proposal: IssueProposal | CommentProposal, withVersion = false): string[] =>
   proposal.sources.map(({ os, engine, model, sandbox, version, versionBefore, fake }) => {
     const where = `${os}, ${engine} (${model}${fake ? ', fake run' : ''}), sandbox ${sandbox}${versionBefore ? `, upgraded from ${versionBefore}` : ''}`;
     return `- ${withVersion ? `${version}: ` : ''}${where}`;
   });
-
-// A title in a body is one code span, in which GitHub renders no mention, reference, link or markup.
-// The fence is one backtick longer than any run in the title, padded when the title starts or ends
-// with one, and a blank line would end the span, so whitespace collapses first.
-export const inlineTitle = (title: string): string =>
-  codeSpan(capTitle(title.replace(/\s+/g, ' ').trim()));
-
-const codeSpan = (text: string): string => {
-  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const marker = '`'.repeat(longestRun + 1);
-  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
-  return `${marker}${pad}${text}${pad}${marker}`;
-};
 
 const RELATED_HEADING = 'Also seen as:';
 
@@ -445,10 +430,12 @@ export const renderIssueBody = (
     image(finding.evidence.gif, 'Recording of the actual result'),
   ].filter(Boolean);
   const probes = probeLines(proposal, 'lead');
-  const logs = finding.evidence.logs.map((log) => {
-    const url = evidenceUrl(log);
-    return url ? `- [${log}](${url})` : `- ${keptOut(log)}`;
-  });
+  const link = (name: string) => {
+    const url = evidenceUrl(name);
+    return url ? `[${name}](${url})` : keptOut(name);
+  };
+  const logs = finding.evidence.logs.map((log) => `- ${link(log)}`);
+  const replay = finding.replay?.script;
 
   return [
     ...probes,
@@ -462,7 +449,11 @@ export const renderIssueBody = (
     fence(finding.actual, 'text'),
     '',
     ...(finding.errorText ? [fence(finding.errorText), ''] : []),
-    `**Baseline:** ${isProbeCheck(proposal.planEntries, finding.checkId) ? PROBE_BASELINE_TEXT : BASELINE_TEXT[finding.baseline]}`,
+    ...(proposal.confirmation
+      ? confirmationLines(proposal.confirmation)
+      : [
+          `**Baseline:** ${isProbeCheck(proposal.planEntries, finding.checkId) ? PROBE_BASELINE_TEXT : BASELINE_TEXT[finding.baseline]}`,
+        ]),
     '',
     '### Reproduction link',
     '',
@@ -484,6 +475,7 @@ export const renderIssueBody = (
     '',
     ...(images.length > 0 ? [...images, ''] : []),
     ...(logs.length > 0 ? ['Logs:', '', ...logs, ''] : []),
+    ...(replay ? [`Replay script: ${link(replay)}`, ''] : []),
     'Found by the ecosystem QA agent on:',
     '',
     ...sourceLines(proposal),
@@ -723,6 +715,8 @@ export const toProposal = (
     };
   }
   const planEntries = planEntriesOf(members, plan);
+  const { replay } = lead.finding;
+  const { entry, os } = primary.result.request;
   const report = {
     ...common,
     sightings: sightingsOf(members),
@@ -748,5 +742,14 @@ export const toProposal = (
     system: systemText(primary),
     assetDir: `assets/${cycleName(primary.result.request)}/${lead.fingerprint}`,
     evidence: evidenceFiles(lead),
+    ...(replay && os === 'linux'
+      ? {
+          replay: {
+            entry: entry.id,
+            script: join(primary.evidenceDir, replay.script),
+            env: replay.env,
+          },
+        }
+      : {}),
   };
 };

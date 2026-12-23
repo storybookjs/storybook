@@ -528,6 +528,8 @@ jobs:
       issues: read # list the internal-qa issues
     # The model key for the grouping lives in this environment; only the grouping step reads it.
     environment: ecosystem-qa
+    outputs:
+      replays: ${{ steps.replays.outputs.count }}
     env:
       QA_VERSION: ${{ needs.plan.outputs.version }}
       QA_BUILD: ${{ needs.plan.outputs.build }}
@@ -612,6 +614,13 @@ jobs:
           node ecosystem-qa/collect.ts --results "$QA_RESULTS" --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"}
           --out ecosystem-qa/proposals.json --repo "$GITHUB_REPOSITORY" --groups ecosystem-qa/groups.json
           ${QA_UNREVIEWED:+--unreviewed-grouping} ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
+          --confirmations "$QA_RESULTS/confirmations.json"
+
+      - name: Count the findings to replay
+        id: replays
+        run: >-
+          jq -r '"count=\([.[] | select(.replay and (.confirmation | not))] | length)"'
+          ecosystem-qa/proposals.json >> "$GITHUB_OUTPUT"
 
       - name: Upload the proposals
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -622,9 +631,107 @@ jobs:
             ecosystem-qa/groups.json
           retention-days: 90
 
+  confirm:
+    name: Confirm findings against the last stable version
+    needs: [plan, image, collect]
+    # Not the implicit success(): the image job is skipped or can fail, and then this job builds it.
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.collect.outputs.replays != '0' }}
+    runs-on: ${{ needs.plan.outputs.docker_runner || 'ubuntu-latest' }}
+    # confirm-findings.ts starts nothing after 90 minutes, and one project can take 50 to prepare.
+    timeout-minutes: 180
+    # This job runs project code and scripts that the agent wrote, so it enters no environment and
+    # can write nothing.
+    permissions:
+      attestations: read # verify the provenance of the pulled image
+      contents: read # read the history of the tested and the stable version
+      issues: read # search related issues
+      packages: read # pull the private sandbox image
+    defaults:
+      run:
+        shell: bash
+    env:
+      QA_VERSION: ${{ needs.plan.outputs.version }}
+      QA_BUILD: ${{ needs.plan.outputs.build }}
+      QA_PLAN: ${{ needs.plan.outputs.plan }}
+      QA_BATCH: ${{ needs.plan.outputs.batch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install ecosystem-qa
+        run: bash ecosystem-qa/tools/install-harness.sh
+
+      # The package is private, so the step logs in with the job token, and logs out before
+      # this job runs any project's code. A failed pull leaves the next step to build the image.
+      - name: Pull the sandbox image
+        id: pull
+        if: ${{ needs.image.outputs.image != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_IMAGE: ${{ needs.image.outputs.image }}
+        # Sandcastle refuses an image of another uid only after the clone, when no build can follow.
+        run: |
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          bash ecosystem-qa/tools/sandbox-image.sh verify "$QA_IMAGE"
+          docker pull "$QA_IMAGE"
+          user="$(docker image inspect --format '{{.Config.User}}' "$QA_IMAGE")"
+          if [ "$user" != "$(id -u):$(id -g)" ]; then
+            echo "::warning::The image runs as $user and this runner as $(id -u):$(id -g), so the runner builds the image."
+            exit 1
+          fi
+          docker tag "$QA_IMAGE" sb-ecosystem-qa
+
+      - name: Build the sandbox image
+        if: ${{ steps.pull.outcome != 'success' }}
+        run: bash ecosystem-qa/tools/sandbox-image.sh build sb-ecosystem-qa
+
+      - name: Download the run results and proposals
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: qa-*
+          path: ecosystem-qa/results
+
+      - name: Replay the findings on both versions
+        run: >-
+          node ecosystem-qa/confirm-findings.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
+          --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"} --out ecosystem-qa/confirmations
+          ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH"}
+
+      - name: Remove the containers that still run
+        if: ${{ always() }}
+        run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
+
+      - name: Look for the PRs and issues behind each regression
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node ecosystem-qa/leads.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
+          --confirmations ecosystem-qa/confirmations/confirmations.json
+
+      - name: Upload the confirmations
+        # Also when the job ran into its time limit: the file holds what was decided until then.
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-confirmations
+          path: ecosystem-qa/confirmations/
+          retention-days: 90
+
   file-dry:
     name: Propose issues (dry run)
-    needs: [plan, collect]
+    needs: [plan, collect, confirm]
     # Not the implicit success(): one failed runner in the matrix must not silence the filing.
     if: ${{ !cancelled() && needs.collect.result == 'success' && needs.plan.outputs.dry == 'true' }}
     runs-on: ubuntu-latest
@@ -663,6 +770,7 @@ jobs:
           QA_PLANNED: ${{ needs.plan.outputs.matrix }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
+          --confirmations ecosystem-qa/results/qa-confirmations/confirmations.json
           --repo "$GITHUB_REPOSITORY" --dry --version "$QA_VERSION" ${QA_BUILD:+--build "$QA_BUILD"} --from-runs "$QA_FROM_RUNS"
           --run-id "$GITHUB_RUN_ID" --groups ecosystem-qa/results/qa-proposals/groups.json
           ${QA_PLAN:+--plan "$QA_PLAN" --batch "$QA_BATCH" --planned "$QA_PLANNED"}
@@ -670,7 +778,7 @@ jobs:
   file:
     name: File issues
     # After track, so that two jobs never both add the comment of a new batch.
-    needs: [plan, collect, track]
+    needs: [plan, collect, confirm, track]
     if: ${{ !cancelled() && needs.collect.result == 'success' && needs.plan.outputs.dry == 'false' }}
     runs-on: ubuntu-latest
     permissions:
@@ -747,6 +855,7 @@ jobs:
           ECOSYSTEM_QA_PUSH_TOKEN_STORYBOOK_TMP: ${{ steps.storybook-tmp-push-token.outputs.token }}
         run: >-
           node ecosystem-qa/file.ts --proposals ecosystem-qa/results/qa-proposals/proposals.json
+          --confirmations ecosystem-qa/results/qa-confirmations/confirmations.json
           --repo "$GITHUB_REPOSITORY" --filed "$RUNNER_TEMP/filed.json"
 
       - name: Name the filed issues in the tracking discussion

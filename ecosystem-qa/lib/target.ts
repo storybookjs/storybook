@@ -74,6 +74,34 @@ export const upgradeTarget = (
   };
 };
 
+const parts = (version: string): number[] => version.split('-')[0]!.split('.').map(Number);
+
+const compare = (a: string, b: string): number => {
+  const other = parts(b);
+  return parts(a).reduce((order, part, index) => order || part - other[index]!, 0);
+};
+
+// The newest stable version below the tested one: what a finding has to pass on to be a regression.
+export const newestStableBelow = (version: string, published: string[]): string | undefined =>
+  published
+    .filter((candidate) => /^\d+\.\d+\.\d+$/.test(candidate) && compare(candidate, version) < 0)
+    .toSorted(compare)
+    .at(-1);
+
+export const stableBefore = async (version: string, load: Load = fetch): Promise<string> => {
+  const url = 'https://registry.npmjs.org/storybook';
+  const response = await load(url);
+  if (!response.ok) {
+    throw new Error(`${url} answered HTTP ${response.status}.`);
+  }
+  const { versions } = (await response.json()) as { versions: Record<string, unknown> };
+  const stable = newestStableBelow(version, Object.keys(versions));
+  if (!stable) {
+    throw new Error(`npm has no stable Storybook version below ${version}.`);
+  }
+  return stable;
+};
+
 const NO_BUILD =
   'pkg.pr.new holds a build of every push to next, and of every push to a pull request of storybookjs/storybook that a maintainer labelled ci:canary.';
 

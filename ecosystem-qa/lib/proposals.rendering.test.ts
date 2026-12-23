@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { asIssue, finding, issueOn, loaded, single, VERSION } from './fixtures.ts';
+import { fence } from './markdown.ts';
 import { parsePlan } from './plan-parse.ts';
 import { byName, issueFor, OPTIONS } from './proposals.fixtures.ts';
 import {
   alreadyReported,
-  fence,
   groupFindings,
   renderCommentBody,
   renderIssueBody,

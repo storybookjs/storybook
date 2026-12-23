@@ -187,11 +187,52 @@ Output the upgrade or doctor already printed is its own reproduction; the saved 
   - Then the URL, story id and the ordered actions.
   - Never mention `{{TOOLS_DIR}}`, `{{EVIDENCE_DIR}}`, a local absolute path or this harness.
 - `evidence`: `png` and `gif` are file names in `{{EVIDENCE_DIR}}` that show the actual result. `logs` lists the log files that support it.
+- `replay`: the replay script of the finding, see below.
 - `windowsOnly`: `true` only when you have a reason to think it happens on Windows alone.
 - `severityHint`: your opinion from `S0` (critical) to `S4` (minor, easy workaround). It never becomes a label.
 
 Do not invent details.
 If a piece is missing, say so in the finding.
+
+## How to write a replay script
+
+On Linux, write one bash script for each finding, `{{EVIDENCE_DIR}}/replay-<check id>.sh`.
+On another system leave `replay` out.
+The harness runs it several times on {{VERSION}} and on the last stable Storybook version, each time in a fresh copy of this project, and compares the answers.
+That tells whether {{VERSION}} broke it, so the script must work on both versions and never name one.
+
+What the script gets:
+
+- It starts in `{{STORYBOOK_DIR}}` right after the upgrade command, with the upgrade as the last commit. Nothing else you did is there: no migration step, no workaround, no file you added. Repeat in the script what the finding needs, also what a plan check told you to add.
+- `$UPGRADE_LOG` is the output of the upgrade command and `$UPGRADE_EXIT` its exit status. Read these for a finding about the upgrade itself, and do not upgrade again.
+- `$QA_TOOLS` is the directory of `shot.mjs` and the other tools. For a page, a Node script can `import` Playwright from `$QA_TOOLS/../node_modules/playwright/index.mjs`.
+- No network service, port or file of this run. It has five minutes.
+
+What it prints: the last line that starts with `qa-confirm:` is its answer, and its exit status is ignored.
+
+- `qa-confirm: good`: the expected outcome.
+- `qa-confirm: bad <symptom>`: the outcome of the finding. Print the same short symptom every time, without a version, port, time or path. A different failure gets a different symptom.
+- `qa-confirm: untestable <reason>`: this version cannot answer, for example because the server did not start or the feature does not exist.
+
+First prove that the probe can see the thing it looks for, and answer `untestable` when it cannot. A search that finds nothing because the page never loaded, or because the text stands somewhere else, is not `good` and not `bad`.
+Look for the exact part of the output that the finding is about, never for a word that can also stand elsewhere.
+
+Example, for a manifest that answers 404:
+
+```bash
+npx storybook dev --ci --exact-port -p 6006 > /tmp/dev.log 2>&1 &
+for _ in $(seq 60); do curl -sf -m 5 -o /dev/null http://localhost:6006/index.json && up=1 && break; sleep 2; done
+if [ -z "$up" ]; then echo "qa-confirm: untestable the dev server did not start"; exit; fi
+code="$(curl -s -m 30 -o /dev/null -w '%{http_code}' http://localhost:6006/manifests/components.json)"
+if [ "$code" = 200 ]; then echo "qa-confirm: good"; else echo "qa-confirm: bad the components manifest answers HTTP $code"; fi
+```
+
+Try each script once: commit your own work, free port 6006, and run it from `{{STORYBOOK_DIR}}` with
+`UPGRADE_LOG={{EVIDENCE_DIR}}/upgrade.log UPGRADE_EXIT=<its exit status> QA_TOOLS={{TOOLS_DIR}} bash <script>`.
+It must print `bad`. Repair it when it does not, for at most five minutes, and then leave `replay` out and say so in the check's note.
+Free the port again and undo what the script changed with `git checkout -- .`.
+
+In `replay`, `script` is the file name and `env` lists each variable as `NAME=value` that you had to set for the upgrade command to run, such as `npm_config_strict_allow_scripts=false`, or is empty. Never put a key or a token there.
 
 ## Final answer
 

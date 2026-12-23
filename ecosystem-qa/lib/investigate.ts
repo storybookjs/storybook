@@ -3,27 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
 
 import { ghParse } from './github.ts';
-import {
-  mergedPrs,
-  PR_LOG_FORMAT,
-  rankSuspects,
-  termsOf,
-  type MergedPr,
-  type Suspect,
-} from './suspects.ts';
+import type { Investigation } from './schema.ts';
+import { mergedPrs, PR_LOG_FORMAT, rankSuspects, termsOf, type MergedPr } from './suspects.ts';
 import type { Target } from './target.ts';
 
 const STORYBOOK = 'storybookjs/storybook';
 
 const RelatedIssue = z.object({ number: z.number(), title: z.string(), state: z.string() });
-
-export interface Investigation {
-  mergedPrs: number;
-  suspects: Suspect[];
-  buildPrs: { number: number; title: string }[];
-  issues: z.infer<typeof RelatedIssue>[];
-  problems: string[];
-}
 
 const merged = (cwd: string, range: string): MergedPr[] =>
   mergedPrs(
@@ -50,7 +36,7 @@ export const investigate = (
   monorepoDir: string,
   candidate: Target,
   control: string,
-  finding: string
+  finding: string[]
 ): Investigation => {
   const problems: string[] = [];
   const attempt = <T>(what: string, fallback: T, read: () => T): T => {
@@ -66,10 +52,10 @@ export const investigate = (
     const backported = new Set(merged(monorepoDir, `${head}..v${control}`).map((pr) => pr.number));
     return merged(monorepoDir, `v${control}..${head}`).filter((pr) => !backported.has(pr.number));
   });
-  const terms = searchTerms(finding);
+  const terms = searchTerms(finding.join(' '));
   return {
     mergedPrs: prs.length,
-    suspects: rankSuspects(prs, finding),
+    suspects: rankSuspects(prs, finding.join(' ')),
     buildPrs: candidate.build
       ? attempt('The PR of the build could not be read', [], () =>
           ghParse(z.array(z.object({ number: z.number(), title: z.string() })), [

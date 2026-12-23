@@ -30,7 +30,7 @@ import { draftOfPlan } from './lib/plan-draft.ts';
 import { fixturePlanAt } from './lib/plan-fixture.ts';
 import { renderPlan } from './lib/plan-layout.ts';
 import { planMismatch, planRequest, type PlanRequest } from './lib/plan-request.ts';
-import { fence } from './lib/proposals.ts';
+import { fence } from './lib/markdown.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import { usageFromStream } from './lib/usage.ts';

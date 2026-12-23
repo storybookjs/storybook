@@ -878,16 +878,37 @@ An agent that works such an issue follows the `/fix-internal-qa-issue` skill in 
 
 ### Confirm a finding
 
-`confirm.ts` tells a regression from a problem that the last stable version has too.
-It is a prototype that a person runs by hand: no sweep calls it, and it writes nothing to GitHub.
+Both sweeps check whether the version under test broke what a finding reports, before they file it.
+The agent writes a replay script next to its evidence for each finding on Linux and names it in `replay`.
+After the collect, the `confirm` job upgrades the project once to the version under test and once to the newest stable version below it, and replays the script three times on each, every time in a fresh container from the upgraded state.
+No agent runs in that job, and it has no secret, because it runs project code and scripts that an agent wrote.
+The filing puts the result in the issue in place of the baseline line, and adds its label:
+
+| Verdict | Label | Version under test | Stable version |
+| --- | --- | --- | --- |
+| `regression` | `qa:regression` | fails every time | passes every time |
+| `pre-existing` | `qa:pre-existing` | fails every time | fails the same way |
+| `unconfirmed` | `qa:unconfirmed` | does not fail the same way every time | any |
+| `undecided` | none, the issue says why | fails, or cannot be tested | another failure, mixed results, or cannot be tested |
+
+The filing creates a label that the repository lacks.
+A verdict never stops a finding from being filed, and neither does a `confirm` job that fails.
+A regression is also an error on the page of the run, and its issue lists the PRs that only the version under test has and the issues that share words with it.
+They are leads for a person, not a proven cause.
+
+These findings get no verdict, and the summary of the job names them: one without a script, one from Windows only, and one that the job had no time for, because it starts nothing after 90 minutes.
+A finding that becomes a comment on an existing issue is not replayed.
+A filing with `from_runs` takes the verdicts of those runs and replays only what has none.
+When an upgrade does not reach the version it should, that version cannot be tested, so a failure of the upgrade itself is often `undecided`.
+
+`confirm-findings.ts` is that job, and `leads.ts` looks for the PRs and issues.
+`confirm.ts` does both for one finding with a script of your own, and writes nothing to GitHub:
 
 ```sh
 node ecosystem-qa/confirm.ts --repo calcite-design-system --version 11.1.0 --control 11.0.8 \
   --script /tmp/replay.sh --title "The dev server answers 404 for the components manifest" --out /tmp/qa-confirm
 ```
 
-It upgrades the project once to each version, in a container of its own, and replays the script three times on each, every time in a fresh container from the upgraded state.
-No agent runs.
 The script prints `qa-confirm: good`, `qa-confirm: bad <symptom>` or `qa-confirm: untestable <reason>`, and a script that ends without such a line counts as untestable, so a broken script never passes for a failure.
 `--help` lists the verdicts and what the script can read.
 
@@ -895,9 +916,7 @@ Take the newest release of the line before the tested one as `--control`, not th
 The install and the upgrade run once for each version, so a failure of the upgrade that comes and goes shows only when the command runs again.
 A build installs in another way than a release, so the report of a regression in a build or a prerelease asks to rule that out.
 
-A regression exits 3 and its report starts with an alarm.
-It lists the PRs that only the version under test has, ranked by the words they share with the finding, and the issues that a search for those words finds.
-They are leads for a person, not a proven cause.
+A regression exits 3.
 
 ### Sweep a build
 

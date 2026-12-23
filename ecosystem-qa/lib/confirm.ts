@@ -1,12 +1,14 @@
+import { existsSync, readFileSync } from 'node:fs';
+
 import { normalizeErrorSignature } from './fingerprint.ts';
-
-// What one run of a replay script says about the finding.
-export type Replay =
-  | { result: 'good' }
-  | { result: 'bad'; symptom: string }
-  | { result: 'untestable'; reason: string };
-
-export type Verdict = 'regression' | 'pre-existing' | 'unconfirmed' | 'undecided';
+import {
+  Confirmations,
+  type Confirmation,
+  type Proposal,
+  type Replay,
+  type Verdict,
+} from './schema.ts';
+import type { Target } from './target.ts';
 
 export interface Decision {
   verdict: Verdict;
@@ -106,3 +108,48 @@ export const decide = (candidate: readonly Replay[], control: readonly Replay[])
           };
   }
 };
+
+export const VERDICT_LABELS: Partial<Record<Verdict, { name: string; description: string }>> = {
+  regression: {
+    name: 'qa:regression',
+    description: 'QA replayed it: fails on the tested version, passes on the stable one before it',
+  },
+  'pre-existing': {
+    name: 'qa:pre-existing',
+    description: 'QA replayed it: the stable version before the tested one fails the same way',
+  },
+  unconfirmed: {
+    name: 'qa:unconfirmed',
+    description: 'QA replayed it: it did not fail every time on the tested version',
+  },
+};
+
+const withConfirmation = (proposal: Proposal, confirmation: Confirmation | undefined): Proposal => {
+  if (proposal.kind !== 'issue' || proposal.confirmation || !confirmation) {
+    return proposal;
+  }
+  const label = VERDICT_LABELS[confirmation.verdict]?.name;
+  return { ...proposal, confirmation, labels: [...proposal.labels, ...(label ? [label] : [])] };
+};
+
+// Give each issue proposal the confirmation of its fingerprint, and the label of its verdict.
+export const withConfirmations = (
+  proposals: Proposal[],
+  confirmations: Confirmations
+): Proposal[] =>
+  proposals.map((proposal) => withConfirmation(proposal, confirmations[proposal.fingerprint]));
+
+export const symptomsOf = ({ replays }: Confirmation): string[] =>
+  replays.candidate
+    .flatMap((replay) => (replay.result === 'bad' ? [replay.symptom] : []))
+    .slice(0, 1);
+
+// Read the confirmations of one version or build. Those of another one say nothing about it.
+export const readConfirmations = (file: string, { version, build }: Target): Confirmations =>
+  existsSync(file)
+    ? Object.fromEntries(
+        Object.entries(Confirmations.parse(JSON.parse(readFileSync(file, 'utf8')))).filter(
+          ([, { candidate }]) => candidate.version === version && candidate.build === build
+        )
+      )
+    : {};

@@ -7,7 +7,7 @@ import type { StoriesEntry } from 'storybook/internal/types';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { dedent } from 'ts-dedent';
 
-import { type CsfSourceMap, type StoryTest, loadCsf } from '../CsfFile.ts';
+import { type CsfSourceMap, type StoryTest, loadCsf, getTestTags } from '../CsfFile.ts';
 import { type Node, locationOf, staticKey } from '../estree/ast.ts';
 import { type SourceEditor, appendMembers, prependStatement } from '../estree/editor.ts';
 import { generateUid } from '../estree/scope.ts';
@@ -166,16 +166,12 @@ export async function vitestTransform({
 
   const getStoryTags = (key: string) => {
     return combineTags(
-      'test',
-      'dev',
+      Tag.TEST,
+      Tag.DEV,
       ...previewLevelTags,
       ...(parsed.meta?.tags || []),
       ...(parsed._stories[key].tags || [])
     );
-  };
-
-  const getTestTags = (key: string, testTags: string[]) => {
-    return combineTags(...getStoryTags(key), `!${Tag.AUTODOCS}`, ...testTags, Tag.TEST_FN);
   };
 
   // We keep a story if it or one of its .test() calls matches the tags filter
@@ -186,9 +182,10 @@ export async function vitestTransform({
     const isStoryValid = isValidTest(storyTags, tagsFilter);
     const tests: StoryTest[] = parsed.getStoryTests(key);
 
-    const isAtLeastOneTestValid = tests.some((test) =>
-      isValidTest(getTestTags(key, test.tags), tagsFilter)
-    );
+    const isAtLeastOneTestValid = tests.some((test) => {
+      const combinedTags = combineTags(...getTestTags(storyTags, test.tags));
+      return isValidTest(combinedTags, tagsFilter);
+    });
     if (isStoryValid || isAtLeastOneTestValid) {
       validStories[key] = parsed._storyStatements[key];
     }
@@ -268,7 +265,8 @@ export async function vitestTransform({
         );
       }
       for (const { name: testName, node: testNode, id: testId, tags: testTags } of tests) {
-        if (isValidTest(getTestTags(exportName, testTags), tagsFilter)) {
+        const combinedTags = combineTags(...getTestTags(storyTags, testTags));
+        if (isValidTest(combinedTags, tagsFilter)) {
           tail.push(
             `    ${vitestTestId}(${q(testName)}, ${testStoryCall(localName, exportName, testId, testName)});`,
             testNode

@@ -30,6 +30,7 @@ A filing whose milestone or label is missing stops before it files anything and 
 2. Fill in the form:
    - `repo`: `owned,tier1`, or a catalog id such as `mealdrop` for a first try.
    - `version`: the published version to upgrade to, such as `11.1.0-beta.0`.
+     For the canary of a pull request, leave `version` empty and give `build` as its canary comment names it, such as `f9e865b`.
    - `os`: `linux,windows`. Only the repos that the catalog marks `windows` run on Windows.
    - Keep `dry` on.
 3. Wait for the run to end. Each repo job ends at the latest 90 minutes after its time budget, which is 90 minutes by default.

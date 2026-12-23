@@ -97,6 +97,14 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
 });
 
 describe('batchReport and renderBatchComment', () => {
+  it('names the build that a batch of a build ran', () => {
+    const report = batchReport(input({ build: '3435e27065c0fd8e123c0251783882de4db00c1f' }));
+
+    expect(posted(report).body).toContain(
+      '### Batch 1 of 2 on Storybook 11.0.0-beta.3, the build of commit 3435e27065c0fd8e123c0251783882de4db00c1f\n'
+    );
+  });
+
   it('renders the runs planned and lost, the dollars of each, the checks, and the findings', () => {
     const report = batchReport(input());
 
@@ -480,6 +488,17 @@ describe('the filing line of a dry run', () => {
   it('files a sweep with the static sweep workflow, its branch, version and run, and with dry set to false', () => {
     expect(dryFiling(collectOf(sweep()), '2027-02-14')).toBe(
       'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
+    );
+  });
+
+  it('files a sweep of a build with that build in place of the version', () => {
+    expect(
+      dryFiling(
+        collectOf(sweep({ build: '3435e27065c0fd8e123c0251783882de4db00c1f' })),
+        '2027-02-14'
+      )
+    ).toBe(
+      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f build=3435e27065c0fd8e123c0251783882de4db00c1f -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
     );
   });
 

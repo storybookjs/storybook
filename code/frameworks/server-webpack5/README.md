@@ -31,7 +31,7 @@ For more information visit: [storybook.js.org](https://storybook.js.org?ref=read
 
 ## Writing Stories
 
-To write a story, use whatever API is natural for your server-side rendering framework to generate set of JSON or YAML files of stories analogous to CSF files (see the [`server-kitchen-sink`](../../../test-storybooks/server-kitchen-sink/stories) example for ideas).
+To write a story, use whatever API is natural for your server-side rendering framework to generate set of JSON or YAML files of stories analogous to CSF files (see the [stories in `template/cli`](./template/cli) for examples).
 
 ```json
 {

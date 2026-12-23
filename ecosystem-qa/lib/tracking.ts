@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { byHarness, type Actor, type RunArtifact } from './github.ts';
 import { USD_PER_RUN } from './plan-runs.ts';
+import type { Target } from './target.ts';
 import { CheckResult, type Proposal, type RunResultFile } from './schema.ts';
 import { PLAN_SWEEP_WORKFLOW, STATIC_SWEEP_WORKFLOW } from './workflows.ts';
 
@@ -156,13 +157,12 @@ export type PlannedJob = z.infer<typeof PlannedMatrix>['include'][number];
 const enginesOf = (planned: PlannedJob[]) =>
   [...new Set(planned.map(({ engine }) => engine))].toSorted().join(',');
 
-export type BatchInput = {
+export type BatchInput = Target & {
   plan: { file: string; hash: string };
   // The branch the batch ran on, which every later dispatch of the plan runs on too.
   ref: string;
   batch: number;
   batches: number;
-  version: string;
   runs: string[];
   // The attempt of the workflow run in `runs` that reports its own batch, which "Re-run failed
   // jobs" raises while the run id stays.
@@ -512,21 +512,19 @@ type CommentContext = {
 
 // The inputs that make a dispatch with `from_runs` collect the results of `runs` again as they were
 // collected. Without a plan nothing else of a sweep plays a part once no agent runs.
-export type Collect = {
+export type Collect = Target & {
   ref: string;
-  version: string;
   runs: string[];
   groups: string | undefined;
 } & (
-  | { plan: { file: string; hash: string }; batch: number; engines: string }
-  | { plan?: undefined }
-);
+    | { plan: { file: string; hash: string }; batch: number; engines: string }
+    | { plan?: undefined }
+  );
 
-export type CollectInput = {
+export type CollectInput = Target & {
   // The branch of this workflow run, the only branch besides the default one whose runs a collect
   // takes results from.
   ref: string;
-  version: string;
   fromRuns: string | undefined;
   runId: string | undefined;
   groups: string | undefined;
@@ -537,6 +535,7 @@ export type CollectInput = {
 export const collectOf = ({
   ref,
   version,
+  build,
   fromRuns,
   runId,
   groups,
@@ -545,17 +544,17 @@ export const collectOf = ({
   const runs = (fromRuns ? fromRuns.split(',') : runId ? [runId] : []).toSorted(
     (a, b) => Number(a) - Number(b)
   );
+  const target = { ref, version, ...(build ? { build } : {}) };
   return plan
     ? {
-        ref,
-        version,
+        ...target,
         runs,
         groups,
         plan: { file: plan.scope.file, hash: plan.scope.hash },
         batch: plan.scope.batch,
         engines: enginesOf(plan.planned),
       }
-    : { ref, version, runs, groups };
+    : { ...target, runs, groups };
 };
 
 const shellQuoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -572,6 +571,10 @@ export const shellLine = (args: string[]): string =>
 // prints the dispatch. The grouping gets half, so the other inputs and the rest of the comment fit.
 export const MAX_GROUPS_CHARACTERS = 32_768;
 
+// A sweep of a build passes the build, whose version the sweep reads from pkg.pr.new again.
+const targetInput = ({ version, build }: Target) =>
+  build ? ['-f', `build=${build}`] : ['-f', `version=${version}`];
+
 const fileCommand = (collect: Collect, groups: string | undefined): string =>
   shellLine([
     ...['gh', 'workflow', 'run'],
@@ -579,10 +582,10 @@ const fileCommand = (collect: Collect, groups: string | undefined): string =>
       ? [
           ...[PLAN_SWEEP_WORKFLOW, '--ref', collect.ref],
           ...['-f', `plan=${collect.plan.file}`, '-f', `batch=${collect.batch}`],
-          ...['-f', `plan_hash=${collect.plan.hash}`, '-f', `version=${collect.version}`],
+          ...['-f', `plan_hash=${collect.plan.hash}`, ...targetInput(collect)],
           ...['-f', `engines=${collect.engines}`],
         ]
-      : [STATIC_SWEEP_WORKFLOW, '--ref', collect.ref, '-f', `version=${collect.version}`]),
+      : [STATIC_SWEEP_WORKFLOW, '--ref', collect.ref, ...targetInput(collect)]),
     ...(groups ? ['-f', `groups=${groups}`] : []),
     ...['-f', `from_runs=${collect.runs.join(',')}`, '-f', 'dry=false'],
   ]);
@@ -638,7 +641,8 @@ export const batchDispatch = (report: BatchReport, batch: number): string[] => [
   ...['workflow', 'run', PLAN_SWEEP_WORKFLOW, '--ref', report.ref],
   ...['-f', `plan=${report.plan.file}`, '-f', `batch=${batch}`],
   ...['-f', `plan_hash=${report.plan.hash}`, '-f', 'chain=true'],
-  ...['-f', `version=${report.version}`, '-f', `engines=${report.engines}`],
+  ...targetInput(report),
+  ...['-f', `engines=${report.engines}`],
   ...(report.budgetMinutes ? ['-f', `budget_minutes=${report.budgetMinutes}`] : []),
 ];
 
@@ -662,7 +666,7 @@ export const renderBatchComment = (
     ),
     `<!-- sb-qa-total usd=${(spend.usd + gone.usd).toFixed(6)} runs=${spend.runs + gone.runs} -->`,
     `<!-- sb-qa-filing ${report.filing} -->`,
-    `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}`,
+    `### Batch ${report.batch} of ${report.batches} on Storybook ${report.version}${report.build ? `, the build of commit ${report.build}` : ''}`,
     '',
     `${runCount(report.planned)} planned, ${report.lines.length - lost} finished, ${lost} without a result, ${report.runs.length > 0 ? `from workflow run ${report.runs.join(', ')}` : 'from local results'}.`,
     '',

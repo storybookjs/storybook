@@ -468,8 +468,8 @@ export const ComplexUnion = {
     await canvas.getByRole('button', { name: 'Show 1 more...' }).click();
     await expect(canvas.getByText('null')).toBeVisible();
 
-    await canvas.getByRole('button', { name: 'Show less...' }).click();
-    await expect(canvas.getByText('null')).not.toBeVisible();
+    await (await canvas.findByRole('button', { name: 'Show less...' })).click();
+    await waitFor(() => expect(canvas.getByText('null')).not.toBeVisible());
   },
 } satisfies StoryObj<typeof ArgRow>;
 

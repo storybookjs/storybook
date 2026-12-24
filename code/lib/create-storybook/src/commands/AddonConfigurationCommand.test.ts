@@ -1,11 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AddonVitestService } from 'storybook/internal/cli';
 import { type JsPackageManager, PackageManagerName } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { ErrorCollector } from 'storybook/internal/telemetry';
 
-import addonA11yPostinstall from '../../../../addons/a11y/src/postinstall.ts';
 import addonVitestPostinstall from '../../../../addons/vitest/src/postinstall.ts';
 import type { TelemetryService } from '../services/index.ts';
 import {
@@ -15,7 +14,6 @@ import {
 
 vi.mock('storybook/internal/node-logger', { spy: true });
 vi.mock('storybook/internal/telemetry', { spy: true });
-vi.mock('../../../../addons/a11y/src/postinstall', { spy: true });
 vi.mock('../../../../addons/vitest/src/postinstall', { spy: true });
 vi.mock('../../../cli-storybook/src/postinstallAddon', () => ({
   postinstallAddon: vi.fn().mockResolvedValue(undefined),
@@ -53,14 +51,14 @@ describe('AddonConfigurationCommand', () => {
     vi.mocked(logger.debug).mockImplementation(() => {});
     vi.mocked(logger.log).mockImplementation(() => {});
     vi.mocked(ErrorCollector.addError).mockImplementation(() => {});
-    vi.mocked(addonA11yPostinstall).mockResolvedValue(undefined);
     vi.mocked(addonVitestPostinstall).mockResolvedValue(undefined);
 
     command = new AddonConfigurationCommand(
       mockPackageManager,
       { packageManager: PackageManagerName.NPM, yes: false, disableTelemetry: false },
       mockAddonVitestService,
-      mockTelemetryService
+      mockTelemetryService,
+      () => true
     );
 
     vi.clearAllMocks();
@@ -114,28 +112,6 @@ describe('AddonConfigurationCommand', () => {
       expect(mockTaskLog.success).toHaveBeenCalledWith('Addons configured successfully');
     });
 
-    it('should configure a11y addon successfully', async () => {
-      vi.mocked(prompt.taskLog).mockReturnValue(mockTaskLog);
-
-      const result = await command.execute({
-        addons: ['@storybook/addon-a11y'],
-        configDir: '.storybook',
-      });
-
-      expect(result).toEqual({ status: 'success' });
-      expect(addonA11yPostinstall).toHaveBeenCalledWith({
-        packageManager: 'npm',
-        configDir: '.storybook',
-        yes: true,
-        skipInstall: true,
-        useRemotePkg: false,
-        skipDependencyManagement: true,
-        logger,
-        prompt,
-      });
-      expect(mockTaskLog.success).toHaveBeenCalledWith('Addons configured successfully');
-    });
-
     it('should configure generic addon via postinstallAddon', async () => {
       const { postinstallAddon } = await import('../../../cli-storybook/src/postinstallAddon.ts');
       vi.mocked(prompt.taskLog).mockReturnValue(mockTaskLog);
@@ -157,23 +133,6 @@ describe('AddonConfigurationCommand', () => {
         prompt,
       });
       expect(mockTaskLog.success).toHaveBeenCalledWith('Addons configured successfully');
-    });
-
-    it('should skip the a11y postinstall when vitest was configured in the same run', async () => {
-      vi.mocked(prompt.taskLog).mockReturnValue(mockTaskLog);
-
-      const result = await command.execute({
-        addons: ['@storybook/addon-vitest', '@storybook/addon-a11y'],
-        configDir: '.storybook',
-      });
-
-      expect(result).toEqual({ status: 'success' });
-      expect(addonVitestPostinstall).toHaveBeenCalled();
-      // vitest's postinstall already runs the addon-a11y-addon-test
-      // automigration when both addons are configured together
-      expect(addonA11yPostinstall).not.toHaveBeenCalled();
-      expect(mockTaskLog.message).toHaveBeenCalledWith('Configuring @storybook/addon-vitest...');
-      expect(mockTaskLog.message).toHaveBeenCalledWith('Configuring @storybook/addon-a11y...');
     });
 
     it('should handle addon configuration failure gracefully', async () => {
@@ -202,8 +161,9 @@ describe('AddonConfigurationCommand', () => {
         configDir: '.storybook',
       });
 
+      const { postinstallAddon } = await import('../../../cli-storybook/src/postinstallAddon.ts');
       expect(result).toEqual({ status: 'failed' });
-      expect(addonA11yPostinstall).toHaveBeenCalled();
+      expect(postinstallAddon).toHaveBeenCalledWith('@storybook/addon-a11y', expect.anything());
       expect(mockTaskLog.error).toHaveBeenCalledWith('Failed to configure addons');
     });
 
@@ -285,7 +245,8 @@ describe('AddonConfigurationCommand', () => {
         mockPackageManager,
         { packageManager: PackageManagerName.NPM, yes: true, disableTelemetry: false },
         mockAddonVitestService,
-        mockTelemetryService
+        mockTelemetryService,
+        () => true
       );
       vi.mocked(prompt.taskLog).mockReturnValue(mockTaskLog);
 
@@ -295,6 +256,64 @@ describe('AddonConfigurationCommand', () => {
       });
 
       expect(addonVitestPostinstall).toHaveBeenCalledWith(expect.objectContaining({ yes: true }));
+      expect(mockAddonVitestService.installPlaywright).toHaveBeenCalledWith({
+        yes: true,
+        useRemotePkg: false,
+      });
+    });
+  });
+
+  describe('Playwright question', () => {
+    const isTTYDescriptors = {
+      stdin: Object.getOwnPropertyDescriptor(process.stdin, 'isTTY'),
+      stdout: Object.getOwnPropertyDescriptor(process.stdout, 'isTTY'),
+    };
+
+    afterEach(() => {
+      for (const stream of ['stdin', 'stdout'] as const) {
+        const descriptor = isTTYDescriptors[stream];
+        if (descriptor) {
+          Object.defineProperty(process[stream], 'isTTY', descriptor);
+        } else {
+          Reflect.deleteProperty(process[stream], 'isTTY');
+        }
+      }
+      vi.unstubAllEnvs();
+    });
+
+    const configureVitestIn = async (terminal: { stdin: boolean; stdout: boolean; ci: string }) => {
+      Object.defineProperty(process.stdin, 'isTTY', { value: terminal.stdin, configurable: true });
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: terminal.stdout,
+        configurable: true,
+      });
+      vi.stubEnv('CI', terminal.ci);
+      vi.mocked(prompt.taskLog).mockReturnValue(mockTaskLog);
+
+      await new AddonConfigurationCommand(
+        mockPackageManager,
+        { packageManager: PackageManagerName.NPM, yes: false, disableTelemetry: false },
+        mockAddonVitestService,
+        mockTelemetryService
+      ).execute({ addons: ['@storybook/addon-vitest'], configDir: '.storybook' });
+    };
+
+    it('asks about Playwright when stdin and stdout are terminals', async () => {
+      await configureVitestIn({ stdin: true, stdout: true, ci: 'false' });
+
+      expect(mockAddonVitestService.installPlaywright).toHaveBeenCalledWith({
+        yes: false,
+        useRemotePkg: false,
+      });
+    });
+
+    it.each([
+      { when: 'stdin is not a terminal', stdin: false, stdout: true, ci: 'false' },
+      { when: 'stdout is not a terminal', stdin: true, stdout: false, ci: 'false' },
+      { when: 'CI is set', stdin: true, stdout: true, ci: 'true' },
+    ])('installs Playwright without asking when $when', async (terminal) => {
+      await configureVitestIn(terminal);
+
       expect(mockAddonVitestService.installPlaywright).toHaveBeenCalledWith({
         yes: true,
         useRemotePkg: false,
@@ -323,7 +342,6 @@ describe('executeAddonConfiguration', () => {
     vi.mocked(logger.error).mockImplementation(() => {});
     vi.mocked(logger.debug).mockImplementation(() => {});
     vi.mocked(logger.log).mockImplementation(() => {});
-    vi.mocked(addonA11yPostinstall).mockResolvedValue(undefined);
     vi.mocked(addonVitestPostinstall).mockResolvedValue(undefined);
 
     vi.clearAllMocks();
@@ -348,7 +366,8 @@ describe('executeAddonConfiguration', () => {
       configDir: '.storybook',
     });
 
+    const { postinstallAddon } = await import('../../../cli-storybook/src/postinstallAddon.ts');
     expect(result).toEqual({ status: 'success' });
-    expect(addonA11yPostinstall).toHaveBeenCalled();
+    expect(postinstallAddon).toHaveBeenCalledWith('@storybook/addon-a11y', expect.anything());
   });
 });

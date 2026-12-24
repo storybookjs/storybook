@@ -1,0 +1,14 @@
+## Props
+
+```
+export interface UnionLiteralProps {
+  /** Size variant. */
+  size?: "small" | "medium" | "large" = "medium";
+  /** Tone variant. */
+  tone?: "info" | "warn" | null;
+  /** Numeric level. */
+  level: 1 | 2 | 3;
+  /** Automatic mode. */
+  mode?: boolean | "auto";
+}
+```

@@ -1,0 +1,84 @@
+{
+  "id": "webcomponentsstorydocs-csf-shapes",
+  "name": "csf-shapes",
+  "path": "__PATH__",
+  "stories": {
+    "webcomponentsstorydocs-csf-shapes--authored-code": {
+      "id": "webcomponentsstorydocs-csf-shapes--authored-code",
+      "name": "Authored Code",
+      "snippet": "<csf-shapes label="authored"></csf-shapes>",
+    },
+    "webcomponentsstorydocs-csf-shapes--authored-disabled": {
+      "id": "webcomponentsstorydocs-csf-shapes--authored-disabled",
+      "name": "Authored Disabled",
+    },
+    "webcomponentsstorydocs-csf-shapes--imported-items": {
+      "id": "webcomponentsstorydocs-csf-shapes--imported-items",
+      "name": "Imported Items",
+      "snippet": "html`<csf-shapes label="Meta" .items=${itemsFixture}></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧⟦prop items ~" "⟫ .items=${itemsFixture}⟧⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--imported-label": {
+      "id": "webcomponentsstorydocs-csf-shapes--imported-label",
+      "name": "Imported Label",
+      "snippet": "html`<csf-shapes .label=${importedLabel}></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ .label=${importedLabel}⟧⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--listener": {
+      "id": "webcomponentsstorydocs-csf-shapes--listener",
+      "name": "Listener",
+      "snippet": "html`<csf-shapes label="Meta" .onShapeChange=${() => {}} @shape-change=${() => {}}></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧⟦prop onShapeChange ~" "⟫ .onShapeChange=${() => {}}⟧ @shape-change=${() => {}}⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--parts-and-css": {
+      "id": "webcomponentsstorydocs-csf-shapes--parts-and-css",
+      "name": "Parts And Css",
+      "snippet": "html`<style>
+  csf-shapes::part(panel) { color: red; }
+  csf-shapes:state(active) { outline: 1px solid; }
+</style>
+<csf-shapes label="Meta" style="--csf-shapes-accent: teal;"></csf-shapes>`",
+      "template": "html`<style>⟦rule panel-part selector="csf-shapes::part(panel)" ~"\n"⟫
+  csf-shapes::part(panel) { color: red; }⟧⟦rule active-state selector="csf-shapes:state(active)" ~"\n"⟫
+  csf-shapes:state(active) { outline: 1px solid; }⟧
+</style>
+<csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧ style="⟦css --csf-shapes-accent⟫--csf-shapes-accent: teal;⟧"⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--render-fallback": {
+      "id": "webcomponentsstorydocs-csf-shapes--render-fallback",
+      "name": "Render Fallback",
+      "snippet": "document.createElement('csf-shapes')",
+      "template": "document.createElement('csf-shapes')",
+    },
+    "webcomponentsstorydocs-csf-shapes--slots": {
+      "id": "webcomponentsstorydocs-csf-shapes--slots",
+      "name": "Slots",
+      "snippet": "html`<csf-shapes label="Meta">
+  Body <b>text</b>
+  <button slot="actions">Go</button>
+</csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default" ~"\n  "⟫
+  Body <b>text</b>⟧⟦slot actions-slot name="actions" ~"\n  "⟫
+  <button slot="actions">Go</button>⟧
+</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--spread-args": {
+      "id": "webcomponentsstorydocs-csf-shapes--spread-args",
+      "name": "Spread Args",
+      "snippet": "html`<csf-shapes label="Shared" count="2"></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ label="Shared"⟧⟦attr count mode="field" ~" "⟫ count="2"⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--unknown-arg": {
+      "id": "webcomponentsstorydocs-csf-shapes--unknown-arg",
+      "name": "Unknown Arg",
+      "snippet": "html`<csf-shapes label="Meta" .nope=${1}></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr label mode="field" ~" "⟫ label="Meta"⟧⟦prop nope ~" "⟫ .nope=${1}⟧⟦attr count mode="field" ~" "⟫⟧⟦attr disabled mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+    "webcomponentsstorydocs-csf-shapes--unset": {
+      "id": "webcomponentsstorydocs-csf-shapes--unset",
+      "name": "Unset",
+      "snippet": "html`<csf-shapes disabled></csf-shapes>`",
+      "template": "html`⟦style panel-part selector="csf-shapes::part(panel)"⟫⟧⟦style active-state selector="csf-shapes:state(active)"⟫⟧<csf-shapes⟦attr disabled mode="field" ~" "⟫ disabled⟧⟦attr label mode="field" ~" "⟫⟧⟦attr count mode="field" ~" "⟫⟧⟦cssattr * properties=[{"arg":"--csf-shapes-accent","property":"--csf-shapes-accent"}] ~" "⟫⟧⟦prop items ~" "⟫⟧>⟦slot default-slot name="default"⟫⟧⟦slot actions-slot name="actions"⟫⟧</csf-shapes>`",
+    },
+  },
+}

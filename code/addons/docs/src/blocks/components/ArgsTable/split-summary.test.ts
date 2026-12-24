@@ -21,7 +21,11 @@ describe('splitSummary', () => {
     ['"a\\\"|b" | null', ['"a\\\"|b"', 'null']],
     ['string | string', ['string', 'string']],
     ['string |', ['string |']],
-    ['| string', ['| string']],
+    ['| string', ['string']],
+    ["| 'small' | 'medium'", ["'small'", "'medium'"]],
+    ['\n  | Array<string>\n  | null', ['Array<string>', 'null']],
+    ['|', ['|']],
+    ['| | string', ['| | string']],
     ['string | | number', ['string | | number']],
     ['string |   | number', ['string |   | number']],
   ])('splits only outer unions in %s', (summary, expected) => {

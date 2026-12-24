@@ -51,6 +51,11 @@ export function splitSummary(summary: string): string[] {
     return [summary];
   }
 
+  const hasLeadingSeparator = items[0] === '';
+  if (hasLeadingSeparator) {
+    items.shift();
+  }
+
   const finalItem = summary.slice(start).trim();
   if (items.some((item) => item.length === 0) || finalItem.length === 0) {
     return [summary];

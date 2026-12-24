@@ -91,6 +91,7 @@ A fetch-compatible request handler for your `/mcp` endpoint.
   - [`docs-list`](https://storybook.js.org/docs/next/ai/reference/mcp-server/#docs)
   - [`docs-show`](https://storybook.js.org/docs/next/ai/reference/mcp-server/#docs)
   - [`docs-show-story`](https://storybook.js.org/docs/next/ai/reference/mcp-server/#docs)
+- Sets `annotations.readOnlyHint` to `true` for all three tools in `tools/list`.
 - Uses HTTP transport from [`@tmcp/transport-http`](https://github.com/paoloricciuti/tmcp/).
 - For each request, the handler always passes the current `Request` as `context.request`.
 - Per-request `context` overrides handler-level `options` for:

@@ -1,11 +1,10 @@
-import { relative } from 'node:path';
-
 import { type PackageManagerName, setupAddonInConfig, versions } from 'storybook/internal/common';
 import { readConfig } from 'storybook/internal/csf-tools';
 import { logger as nodeLogger, prompt } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
-import SemVer from 'semver';
+import { relative } from 'pathe';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
@@ -111,7 +110,7 @@ export async function add(
   }
 
   if (!mainConfigPath) {
-    logger.error('Unable to find Storybook main.js config');
+    logger.error('Unable to find Storybook main config');
     return;
   }
 
@@ -197,5 +196,5 @@ export async function add(
   }
 }
 function isValidVersion(version: string) {
-  return SemVer.valid(version) || version.match(/^\d+$/);
+  return verkit.normalize(version) || version.match(/^\d+$/);
 }

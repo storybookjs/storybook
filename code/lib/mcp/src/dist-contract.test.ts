@@ -8,15 +8,14 @@
  * runtime bundle and for the declarations alike.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import packageJson from '../package.json' with { type: 'json' };
 
-const DIST_ENTRY = join(import.meta.dirname, '../dist/index.js');
-const DTS_ENTRY = join(import.meta.dirname, '../dist/index.d.ts');
+const DIST_DIR = join(import.meta.dirname, '../dist');
 const README = join(import.meta.dirname, '../README.md');
 
 /**
@@ -83,14 +82,30 @@ const STORYBOOK_IMPORT_RE =
  * make them pass vacuously in CI — where a build always precedes the tests. So there, its absence
  * is the failure.
  */
-const DIST_BUILT = existsSync(DIST_ENTRY);
-const DTS_BUILT = existsSync(DTS_ENTRY);
+const DIST_BUILT = existsSync(join(DIST_DIR, 'index.js'));
+const DTS_BUILT = existsSync(join(DIST_DIR, 'index.d.ts'));
+
+function distFiles(suffix: string) {
+  return readdirSync(DIST_DIR, { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith(suffix))
+    .map((path) => join(DIST_DIR, path));
+}
 
 describe('published package contract', () => {
   it.runIf(process.env.CI)('is built before this suite runs', () => {
     expect(DIST_BUILT).toBe(true);
     expect(DTS_BUILT).toBe(true);
   });
+
+  it.runIf(DIST_BUILT || DTS_BUILT)(
+    'ships runtime and declaration files for both entry points',
+    () => {
+      for (const entry of [packageJson.exports['.'], packageJson.exports['./tools']]) {
+        expect(existsSync(join(import.meta.dirname, '..', entry.default))).toBe(true);
+        expect(existsSync(join(import.meta.dirname, '..', entry.types))).toBe(true);
+      }
+    }
+  );
 
   it('declares no runtime dependency on storybook', () => {
     const manifest = packageJson as {
@@ -105,11 +120,14 @@ describe('published package contract', () => {
   });
 
   it.runIf(DIST_BUILT)('bundles what it imports from storybook', () => {
-    expect(readFileSync(DIST_ENTRY, 'utf-8')).not.toMatch(STORYBOOK_IMPORT_RE);
+    for (const file of distFiles('.js')) {
+      expect(readFileSync(file, 'utf-8'), file).not.toMatch(STORYBOOK_IMPORT_RE);
+    }
   });
 
   it.runIf(DIST_BUILT)('stays within its size budget', () => {
-    expect(statSync(DIST_ENTRY).size).toBeLessThan(SIZE_BUDGET_BYTES);
+    const size = distFiles('.js').reduce((total, file) => total + statSync(file).size, 0);
+    expect(size).toBeLessThan(SIZE_BUDGET_BYTES);
   });
 
   // No single-valibot assertion (yet): `valibot` is a real dependency, but a second copy arrives
@@ -119,13 +137,12 @@ describe('published package contract', () => {
   // validates core-authored schemas, so the two cannot skew per input.
 
   it.runIf(DTS_BUILT)('ships declarations a pure-Node consumer can check', () => {
-    const declarations = readFileSync(DTS_ENTRY, 'utf-8');
-
-    // No react (nor any module reference to it, including subpaths like react/jsx-runtime):
-    // consumers of this package have no @types/react, and `skipLibCheck: false` must keep
-    // working for them.
-    expect(declarations).not.toMatch(/["']react(?:["']|\/)/);
-    expect(declarations).not.toMatch(STORYBOOK_IMPORT_RE);
+    // Consumers have no @types/react and must be able to use skipLibCheck: false.
+    for (const file of distFiles('.d.ts')) {
+      const declarations = readFileSync(file, 'utf-8');
+      expect(declarations, file).not.toMatch(/["']react(?:["']|\/)/);
+      expect(declarations, file).not.toMatch(STORYBOOK_IMPORT_RE);
+    }
   });
 
   it('links only to targets that exist outside the repository', () => {
@@ -153,6 +170,7 @@ describe('published package contract', () => {
   });
 
   it.runIf(DTS_BUILT)('keeps the declarations within their size budget', () => {
-    expect(statSync(DTS_ENTRY).size).toBeLessThan(DTS_SIZE_BUDGET_BYTES);
+    const size = distFiles('.d.ts').reduce((total, file) => total + statSync(file).size, 0);
+    expect(size).toBeLessThan(DTS_SIZE_BUDGET_BYTES);
   });
 });

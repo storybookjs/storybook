@@ -303,7 +303,7 @@ Usage of the aliased module in stories is similar to when [using subpath imports
 
 ### Setting up and cleaning up
 
-Before the story renders, you can use the asynchronous `beforeEach` function to perform any setup you need (e.g., configure the mock behavior). This function can be defined at the story, component (which will run for all stories in the file), or project (defined in `.storybook/preview.*`, which will run for all stories in the project).
+Before the story renders, you can use the asynchronous `beforeEach` function to perform any setup you need (e.g., configure the mock behavior). This function can be defined at the story, component (which will run for all stories in the file), or project (defined in `.storybook/preview.*`, which will run for all stories in the project).
 
 You can also return a cleanup function from `beforeEach` which will be called after your story unmounts. This is useful for tasks like unsubscribing observers, etc.
 
@@ -313,7 +313,7 @@ It is _not_ necessary to restore `fn()` mocks with the cleanup function, as Stor
 
 </Callout>
 
-Here's an example of using the [`mockdate`](https://github.com/boblauer/MockDate) package to mock the [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) and reset it when the story unmounts.
+Here's an example of mocking the [`Date`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date) in `beforeEach` and restoring it via the returned cleanup function.
 
 <CodeSnippets path="before-each-in-meta-mock-date.md" />
 

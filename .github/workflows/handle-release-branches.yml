@@ -19,24 +19,8 @@ jobs:
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
     outputs:
       branch: ${{ steps.get-branch.outputs.branch }}
-      is-latest-branch: ${{ steps.get-branch.outputs.branch == 'main' }}
       is-next-branch: ${{ steps.get-branch.outputs.branch == 'next' }}
       is-release-branch: ${{ startsWith(steps.get-branch.outputs.branch, 'release-') }}
-      is-actionable-branch: ${{ steps.get-branch.outputs.branch == 'main' || steps.get-branch.outputs.branch == 'next' || startsWith(steps.get-branch.outputs.branch, 'release-') }}
-
-  handle-latest:
-    needs: branch-checks
-    if: ${{ needs.branch-checks.outputs.is-latest-branch == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          ref: main
-          persist-credentials: false
-
-      - run: curl -X POST "https://api.netlify.com/build_hooks/${{ secrets.FRONTPAGE_HOOK }}"
 
   get-next-release-branch:
     needs: branch-checks
@@ -80,8 +64,6 @@ jobs:
           if [[ -n "$REMOTE_BRANCH" ]]; then git push origin --delete "$TARGET_BRANCH"; fi
           echo "Pushing branch ${TARGET_BRANCH}..."
           git push -f origin "${SOURCE_BRANCH}:${TARGET_BRANCH}"
-    outputs:
-      branch: ${{ needs.get-next-release-branch.outputs.branch }}
 
   next-release-branch-check:
     if: ${{ always() && github.repository_owner == 'storybookjs' }}
@@ -102,39 +84,3 @@ jobs:
         run: |
           echo 'WARNING: Do not push directly to the `${{ needs.branch-checks.outputs.branch }}` branch. This branch is created and force-pushed over after pushing to the `${{ steps.relevant-base-branch.outputs.relevant-base-branch }}` branch and the changes you just pushed will be lost.'
           exit 1
-    outputs:
-      check: ${{ steps.is-next-release-branch.outputs.result }}
-
-  request-create-frontpage-branch:
-    if: >-
-      ${{ always() && github.repository_owner == 'storybookjs' &&
-      needs.branch-checks.outputs.is-actionable-branch == 'true' &&
-      needs.branch-checks.outputs.is-latest-branch == 'false' &&
-      needs.next-release-branch-check.outputs.check == 'false' }}
-    needs:
-      [branch-checks, next-release-branch-check, create-next-release-branch]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Create a storybookjs/frontpage token
-        id: frontpage-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
-          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
-          owner: storybookjs
-          repositories: frontpage
-          # A repository dispatch needs write access to the contents
-          permission-contents: write
-
-      - env:
-          BRANCH: ${{ needs.create-next-release-branch.outputs.branch || needs.branch-checks.outputs.branch }}
-          FRONTPAGE_TOKEN: ${{ steps.frontpage-token.outputs.token }}
-        run: |
-          DISPATCH_PAYLOAD=$(jq -n --arg branch "$BRANCH" \
-            '{event_type: "request-create-frontpage-branch", client_payload: {branch: $branch}}')
-          curl -sS --fail-with-body -X POST https://api.github.com/repos/storybookjs/frontpage/dispatches \
-            -H 'Accept: application/vnd.github.v3+json' \
-            -H "Authorization: Bearer $FRONTPAGE_TOKEN" \
-            --data "$DISPATCH_PAYLOAD"

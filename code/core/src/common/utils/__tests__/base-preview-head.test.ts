@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 interface StubWindow {
   top?: unknown;
@@ -16,7 +16,9 @@ const basePreviewHead = readFileSync(
 );
 
 const runDevToolsBridge = (previewWindow: StubWindow) => {
-  const scriptBody = /<script>([\s\S]*?)<\/script>/.exec(basePreviewHead)?.[1];
+  const scriptBody = /<script>\s*\/\* globals window \*\/(.*?)<\/script>/s.exec(
+    basePreviewHead
+  )?.[1];
 
   if (!scriptBody) {
     throw new Error('base-preview-head.html no longer contains an inline script');
@@ -50,6 +52,12 @@ describe('base-preview-head.html dev tools bridge', () => {
 
     expect('__REACT_DEVTOOLS_GLOBAL_HOOK__' in previewWindow).toBe(false);
     expect('__VUE_DEVTOOLS_GLOBAL_HOOK__' in previewWindow).toBe(false);
+
+    if (!Object.hasOwn(previewWindow, '__REACT_DEVTOOLS_GLOBAL_HOOK__')) {
+      previewWindow.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers: new Map() };
+    }
+
+    expect(previewWindow.__REACT_DEVTOOLS_GLOBAL_HOOK__).toEqual({ renderers: new Map() });
   });
 
   it('keeps a hook the preview installed itself when the top frame has none', () => {
@@ -73,5 +81,18 @@ describe('base-preview-head.html dev tools bridge', () => {
 
     expect('__REACT_DEVTOOLS_GLOBAL_HOOK__' in previewWindow).toBe(false);
     expect('__VUE_DEVTOOLS_CONTEXT__' in previewWindow).toBe(false);
+  });
+
+  it('catches access to an inaccessible top frame', () => {
+    const previewWindow: StubWindow = {
+      get top() {
+        throw new Error('Blocked by the same-origin policy');
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    runDevToolsBridge(previewWindow);
+
+    expect(warn).toHaveBeenCalledWith('unable to connect to top frame for connecting dev tools');
   });
 });

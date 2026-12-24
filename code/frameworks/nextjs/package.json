@@ -112,7 +112,7 @@
     "loader-utils": "^3.2.1",
     "postcss": "^8.4.38",
     "postcss-loader": "^8.1.1",
-    "probe-image-size": "^7.3.0",
+    "probe-image-size": "^7.5.0",
     "process": "^0.11.10",
     "react-refresh": "^0.14.0",
     "resolve-url-loader": "^5.0.0",
@@ -133,7 +133,7 @@
     "@types/node": "^22.19.1",
     "@types/probe-image-size": "^7.2.5",
     "@types/react-refresh": "^0",
-    "next": "^16.0.0",
+    "next": "^16.4.5",
     "react-dom": "^18.2.0",
     "typescript": "^6.0.3",
     "webpack": "^5.65.0"

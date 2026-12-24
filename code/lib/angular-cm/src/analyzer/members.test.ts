@@ -117,6 +117,37 @@ describe('@Input and @Output aliases', () => {
     });
   });
 
+  it('keeps a tag-only getter’s @deprecated message on an input with a setter', () => {
+    const component = componentIn(`
+      import { Component, Input } from '@angular/core';
+
+      @Component({ selector: 'sb-accessor', template: '' })
+      export class AccessorComponent {
+        /** @deprecated Use label instead. */
+        get value(): string { return ''; }
+
+        /**
+         * The displayed text.
+         * @default Hello
+         * @deprecated Old message.
+         */
+        @Input() set value(value: string) {}
+      }
+    `);
+
+    const argTypes = extractArgTypesFromData(component, {
+      metadataJson: undefined,
+      ...ANALYZER_EXTRACT_OPTIONS,
+    });
+    expect(argTypes.value).toMatchObject({
+      description: 'The displayed text.',
+      table: {
+        defaultValue: { summary: 'Hello' },
+        jsDocTags: { deprecated: 'Use label instead.' },
+      },
+    });
+  });
+
   it('reports an output under its alias too', () => {
     const outputs = componentIn(SOURCE).outputsClass;
 

@@ -442,7 +442,7 @@ export const LongEnum = {
 } satisfies StoryObj<typeof ArgRow>;
 
 const complexUnion =
-  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b}';
+  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b} | string | number | boolean | undefined | null';
 export const ComplexUnion = {
   args: {
     row: {
@@ -463,6 +463,13 @@ export const ComplexUnion = {
     await expect(canvas.getByText('RefObject<SVGSVGElement | number>')).toBeVisible();
     await expect(canvas.getByText('[a|b]')).toBeVisible();
     await expect(canvas.getByText('{a|b}')).toBeVisible();
+    await expect(canvas.getByText('null')).not.toBeVisible();
+
+    await canvas.getByRole('button', { name: 'Show 1 more...' }).click();
+    await expect(canvas.getByText('null')).toBeVisible();
+
+    await canvas.getByRole('button', { name: 'Show less...' }).click();
+    await expect(canvas.getByText('null')).not.toBeVisible();
   },
 } satisfies StoryObj<typeof ArgRow>;
 

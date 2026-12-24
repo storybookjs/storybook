@@ -20,6 +20,10 @@ describe('splitSummary', () => {
     ['"a|b" | \'c|d\'', ['"a|b"', "'c|d'"]],
     ['"a\\\"|b" | null', ['"a\\\"|b"', 'null']],
     ['string | string', ['string', 'string']],
+    ['string |', ['string |']],
+    ['| string', ['| string']],
+    ['string | | number', ['string | | number']],
+    ['string |   | number', ['string |   | number']],
   ])('splits only outer unions in %s', (summary, expected) => {
     expect(splitSummary(summary)).toEqual(expected);
   });

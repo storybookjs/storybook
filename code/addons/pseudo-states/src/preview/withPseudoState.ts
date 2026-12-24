@@ -125,7 +125,7 @@ const equals = (a: PseudoStateConfig = {}, b: PseudoStateConfig = {}) =>
 // Global decorator that rewrites stylesheets and applies classnames to render pseudo styles
 export const withPseudoState: DecoratorFunction = (
   StoryFn,
-  { viewMode, parameters, id, globals: globalsArgs }
+  { viewMode, parameters, canvasElement, globals: globalsArgs }
 ) => {
   const { pseudo: parameter } = parameters;
   const { pseudo: globals } = globalsArgs;
@@ -136,13 +136,14 @@ export const withPseudoState: DecoratorFunction = (
       return document.querySelector(rootSelector);
     }
     if (viewMode === 'docs') {
-      return document.getElementById(`story--${id}`);
+      // A docs page can render the same story more than once, so the story id is not enough.
+      return canvasElement as Element;
     }
     return (
       document.getElementById('storybook-root') || // Storybook 7.0+
       document.getElementById('root')
     );
-  }, [rootSelector, viewMode, id]);
+  }, [rootSelector, viewMode, canvasElement]);
 
   // Use a ref to avoid a dependency on globals in the useEffect
   const globalsRef = useRef(globals);

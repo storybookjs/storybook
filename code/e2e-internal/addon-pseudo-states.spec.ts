@@ -49,4 +49,21 @@ test.describe('pseudo-states addon', () => {
     const storyBRoot = page.frameLocator('#storybook-preview-iframe').locator('#storybook-root');
     await expect(storyBRoot).toHaveClass(/pseudo-hover-all/, { timeout: PREVIEW_STORY_TIMEOUT });
   });
+
+  test('applies pseudo states to every render of a story on a docs page', async ({ page }) => {
+    await page.goto(`${storybookUrl}/?path=/docs/addons-pseudo-states-docspage--docs`);
+    await waitForPreviewReady(page);
+
+    const preview = page.frameLocator('#storybook-preview-iframe');
+    const storyBlock = '#story--addons-pseudo-states-docspage';
+    const renders = ['--hover-selector--primary', '--hover-selector', '--hover'];
+
+    for (const render of renders) {
+      await expect(preview.locator(`${storyBlock}${render} button`)).toHaveCSS(
+        'text-decoration-line',
+        'underline',
+        { timeout: PREVIEW_STORY_TIMEOUT }
+      );
+    }
+  });
 });

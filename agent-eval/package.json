@@ -49,7 +49,7 @@
     "@vitest/coverage-v8": "5.0.5",
     "diff": "^8.0.4",
     "memfs": "^4.68.0",
-    "next": "16.2.12",
+    "next": "16.4.5",
     "picomatch": "^4.0.5",
     "playwright": "1.58.2",
     "postcss": "^8.5.16",

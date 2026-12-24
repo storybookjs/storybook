@@ -3,7 +3,11 @@ import { dirname, posix, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type JsPackageManager, syncStorybookAddons } from 'storybook/internal/common';
+import {
+  HandledError,
+  type JsPackageManager,
+  syncStorybookAddons,
+} from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
 // eslint-disable-next-line depend/ban-dependencies
@@ -230,7 +234,9 @@ async function migrateProject(
   {
     storyFiles = ['stories/Button.stories.tsx'],
     glob,
-  }: { storyFiles?: string[]; glob?: string } = {}
+    framework,
+    yes = true,
+  }: { storyFiles?: string[]; glob?: string; framework?: string; yes?: boolean } = {}
 ) {
   const configDir = resolve(projectDir, configFolder);
   const paths = {
@@ -266,7 +272,7 @@ async function migrateProject(
     configDir,
     mainConfigPath: paths.main,
     previewConfigPath: paths.preview,
-    mainConfig: { stories: ['./stories/**/*.stories.?(ts|tsx|js|jsx)'] },
+    mainConfig: { stories: ['./stories/**/*.stories.?(ts|tsx|js|jsx)'], framework },
     storiesPaths: storyFiles.map((file) => resolve(configDir, file)),
     packageManager: {
       primaryPackageJson: {
@@ -278,12 +284,38 @@ async function migrateProject(
     } as unknown as JsPackageManager,
     result: null,
     storybookVersion: '11.0.0',
-    yes: true,
+    yes,
     glob,
   });
 
   return { paths, written };
 }
+
+it('rejects a framework without CSF factories before it prompts or changes a file', async () => {
+  const error = vi.mocked(logger.error).mockImplementation(() => {});
+  vi.mocked(prompt.select).mockResolvedValue(true);
+
+  await expect(
+    migrateProject('.storybook', { framework: '@storybook/preact-vite', yes: false })
+  ).rejects.toThrow(HandledError);
+
+  expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('@storybook/preact-vite'));
+  expect(prompt.select).not.toHaveBeenCalled();
+  expect([...written.keys()]).toEqual([]);
+});
+
+it('imports the factories from a framework that has them', async () => {
+  const { paths, written } = await migrateProject('.storybook', {
+    framework: '@storybook/svelte-vite',
+  });
+
+  expect(written.get(paths.main)).toMatch(
+    /import { defineMain } from ['"]@storybook\/svelte-vite\/node['"]/
+  );
+  expect(written.get(paths.preview)).toMatch(
+    /import { definePreview } from ['"]@storybook\/svelte-vite['"]/
+  );
+});
 
 describe('a .rnstorybook config without a framework', () => {
   it('migrates the story files of the main config without its MDX files', async () => {

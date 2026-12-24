@@ -533,3 +533,33 @@ it('reads the docblocks of one name as TypeScript merges them: a description on 
     tags: { summary: ['labelled'], deprecated: [''] },
   });
 });
+
+it('handles Object.prototype-colliding JSDoc tag names like @constructor without failing extraction', () => {
+  expect(
+    extractDeclarationJSDocInfo([
+      {
+        column: 0,
+        text: dedent`
+          /**
+           * A widget component.
+           *
+           * @constructor
+           * @example <Widget />
+           * @summary Widget summary
+           */
+        `,
+      },
+      {
+        column: 0,
+        text: '/** @constructor Overload note */',
+      },
+    ])
+  ).toEqual({
+    description: 'A widget component.',
+    tags: {
+      constructor: ['', 'Overload note'],
+      example: ['<Widget />'],
+      summary: ['Widget summary'],
+    },
+  });
+});

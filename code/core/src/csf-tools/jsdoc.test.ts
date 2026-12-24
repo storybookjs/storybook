@@ -80,7 +80,19 @@ it('preserves line breaks in @example values with untagged code fences', () => {
   expect(tags.example).toEqual(['```\n<Button label="Click" />\n```']);
 });
 
-it('still collapses multi-line tag values without code fences onto a single line', () => {
+it('preserves prose and a fenced block in the same @example value', () => {
+  const { tags } = extractJSDocInfo('@example Usage:\n```tsx\n<Button />\n```');
+
+  expect(tags.example).toEqual(['Usage:\n```tsx\n<Button />\n```']);
+});
+
+it('preserves a fence that starts on the @example tag line', () => {
+  const { tags } = extractJSDocInfo('@example ```tsx\n<Button />\n```');
+
+  expect(tags.example).toEqual(['```tsx\n<Button />\n```']);
+});
+
+it('collapses multi-line tag values without code fences onto a single line', () => {
   const code = dedent`
     Renders a button.
 

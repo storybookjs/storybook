@@ -1,5 +1,8 @@
 // The parity suite binding the Markdown every docs-tool consumer receives.
 import { describe, it, expect } from 'vitest';
+
+import { fromMarkdown } from 'mdast-util-from-markdown';
+
 import type { AllManifests, ComponentManifest, ComponentManifestMap } from './manifest-types.ts';
 import fullManifestFixture from './full-manifest.fixture.json' with { type: 'json' };
 import {
@@ -258,6 +261,77 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         \`\`\`"
       `);
     });
+
+    it.each([
+      { name: 'language-tagged fence', example: '```tsx\n<Button />\n```', lang: 'tsx' },
+      { name: 'untagged fence', example: '```\n<Button />\n```', lang: null },
+      {
+        name: 'prose before a fence',
+        example: 'Render a button:\n```tsx\n<Button />\n```',
+        lang: 'tsx',
+        prose: 'Render a button:',
+      },
+      {
+        name: 'longer fence with a shorter fence inside',
+        example: '````tsx\n<Button />\n```\n````',
+        lang: 'tsx',
+        code: '<Button />\n```',
+      },
+      { name: 'fence with CRLF line endings', example: '```tsx\r\n<Button />\r\n```', lang: 'tsx' },
+      { name: 'unfenced example', example: '<Button />', lang: null },
+      {
+        name: 'inline backticks',
+        example: 'Use ```tsx``` to label the snippet.',
+        lang: null,
+        code: 'Use ```tsx``` to label the snippet.',
+      },
+      {
+        name: 'unclosed fence',
+        example: '```tsx\n<Button />',
+        lang: null,
+        code: '```tsx\n<Button />',
+      },
+      {
+        name: 'fence with a closing line that is too short',
+        example: '````tsx\n<Button />\n```',
+        lang: null,
+        code: '````tsx\n<Button />\n```',
+      },
+      {
+        name: 'fence inside an HTML comment',
+        example: '<!--\n```tsx\n<Button />\n```\n-->',
+        lang: null,
+        code: '<!--\n```tsx\n<Button />\n```\n-->',
+      },
+      {
+        name: 'closed fence followed by an unclosed one',
+        example: '```tsx\n<Button />\n```\n```',
+        lang: null,
+        code: '```tsx\n<Button />\n```\n```',
+      },
+    ])(
+      'keeps the Stories heading outside code after an example with $name',
+      ({ example, lang, prose, code }) => {
+        const { children } = fromMarkdown(
+          formatComponentManifest({
+            id: 'button',
+            name: 'Button',
+            path: 'src/components/Button.tsx',
+            jsDocTags: { example: [example] },
+            stories: [{ name: 'Default', snippet: '<Button default />' }],
+          })
+        );
+
+        expect(children.slice(2)).toMatchObject([
+          { type: 'paragraph', children: [{ type: 'strong', children: [{ value: 'Example:' }] }] },
+          ...(prose ? [{ type: 'paragraph', children: [{ type: 'text', value: prose }] }] : []),
+          { type: 'code', lang, value: code ?? '<Button />' },
+          { type: 'heading', depth: 2, children: [{ value: 'Stories' }] },
+          { type: 'heading', depth: 3, children: [{ value: 'Default' }] },
+          { type: 'code', value: '<Button default />' },
+        ]);
+      }
+    );
 
     it('renders subcomponent deprecation tags under the subcomponent heading', () => {
       const manifest: ComponentManifest = {

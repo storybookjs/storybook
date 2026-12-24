@@ -1,6 +1,7 @@
 /**
  * Markdown rendering for the docs toolset: the text every consumer of the docs tools receives.
  */
+import { lexer } from 'marked';
 import { dedent } from 'ts-dedent';
 
 import { formatRequiresOwnMcpNotice, type SourceListing } from '../sources.ts';
@@ -177,6 +178,21 @@ function formatJsDocTags(
   return parts;
 }
 
+function hasClosedExampleFence(example: string): boolean {
+  if (!example.includes('```')) {
+    return false;
+  }
+
+  // Markdown accepts an unclosed fence at EOF. A following heading must survive as its own block.
+  const tokens = lexer(`${example}\n\n##`, { gfm: false });
+  const last = tokens.at(-1);
+  return (
+    last?.type === 'heading' &&
+    last.raw === '##' &&
+    tokens.some((token) => token.type === 'code' && /^ {0,3}`{3,}/.test(token.raw))
+  );
+}
+
 function formatExampleJsDocTags(jsDocTags: JsDocTags | undefined): string[] {
   const examples = jsDocTags?.[EXAMPLE_JSDOC_TAG_NAME];
 
@@ -184,7 +200,18 @@ function formatExampleJsDocTags(jsDocTags: JsDocTags | undefined): string[] {
     return [];
   }
 
-  return examples.flatMap((example) => ['**Example:**', '```', example, '```', '']);
+  return examples.flatMap((example) => {
+    if (hasClosedExampleFence(example)) {
+      return ['**Example:**', '', example, ''];
+    }
+
+    let fenceLength = 3;
+    for (const [, closingFence] of example.matchAll(/^ {0,3}(`{3,})[ \t]*$/gm)) {
+      fenceLength = Math.max(fenceLength, closingFence.length + 1);
+    }
+    const fence = '`'.repeat(fenceLength);
+    return ['**Example:**', fence, example, fence, ''];
+  });
 }
 
 /**

@@ -24,6 +24,7 @@ export type SourceParameters = SourceCodeProps & {
     code: string,
     storyContext: ReturnType<DocsContextProps['getStoryContext']>
   ) => string | Promise<string>;
+  transformCode?: boolean;
   /** Internal: set by our CSF loader (`enrichCsf` in `storybook/internal/csf-tools`). */
   originalSource?: string;
 };
@@ -66,60 +67,66 @@ const getStorySource = (
 };
 
 const useCode = ({
+  props,
+  sourceParameters,
   snippet,
   serviceSnippet,
   storyContext,
-  typeFromProps,
-  transformFromProps,
 }: {
+  props: SourceProps;
+  sourceParameters: SourceParameters;
   snippet: SourceItem | null;
   serviceSnippet: string;
   storyContext: ReturnType<DocsContextProps['getStoryContext']>;
-  typeFromProps: SourceType;
-  transformFromProps?: SourceProps['transform'];
-}): SourceItem => {
-  const parameters = storyContext.parameters ?? {};
-  const { __isArgsStory: isArgsStory } = parameters;
-  const sourceParameters = (parameters.docs?.source || {}) as SourceParameters;
+}): SourceItem & { hasDirectCode: boolean } => {
+  const directCode = props.code ?? sourceParameters.code;
+  const hasDirectCode = directCode !== undefined;
 
-  const type = typeFromProps || sourceParameters.type || SourceType.AUTO;
+  let codeToTransform: string;
+  let language: SourceItem['language'];
+  let transformer: SourceProps['transform'] | undefined;
 
-  const staticSnippet = serviceSnippet || snippet?.code;
-  const useSnippet =
-    // if user has explicitly set this as dynamic, use snippet
-    type === SourceType.DYNAMIC ||
-    // if this is an args story and there's a snippet
-    (type === SourceType.AUTO && staticSnippet && isArgsStory);
+  if (hasDirectCode) {
+    codeToTransform = directCode;
+    const shouldTransform = props.transformCode ?? sourceParameters.transformCode ?? false;
+    transformer = shouldTransform ? (props.transform ?? sourceParameters.transform) : undefined;
+  } else {
+    const { __isArgsStory: isArgsStory } = storyContext.parameters ?? {};
+    const type = props.type || sourceParameters.type || SourceType.AUTO;
+    const staticSnippet = serviceSnippet || snippet?.code;
+    const useSnippet =
+      // if user has explicitly set this as dynamic, use snippet
+      type === SourceType.DYNAMIC ||
+      // if this is an args story and there's a snippet
+      (type === SourceType.AUTO && staticSnippet && isArgsStory);
 
-  const sourceKind: 'service' | 'emitted' | 'original' = useSnippet
-    ? serviceSnippet
-      ? 'service'
-      : 'emitted'
-    : 'original';
-
-  const code =
-    sourceKind === 'service'
+    const sourceKind: 'service' | 'emitted' | 'original' = useSnippet
       ? serviceSnippet
-      : sourceKind === 'emitted'
-        ? snippet?.code || ''
-        : sourceParameters.originalSource || '';
+        ? 'service'
+        : 'emitted'
+      : 'original';
 
-  // The emitted snippet is already transformed by emitTransformCode,
-  // so only transformFromProps applies to it.
-  const activeTransformer =
-    transformFromProps ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform);
+    codeToTransform =
+      sourceKind === 'service'
+        ? serviceSnippet
+        : sourceKind === 'emitted'
+          ? snippet?.code || ''
+          : sourceParameters.originalSource || '';
+    language = sourceKind === 'emitted' ? snippet?.language : undefined;
+
+    // The emitted snippet is already transformed by emitTransformCode,
+    // so only props.transform applies to it.
+    transformer =
+      props.transform ?? (sourceKind === 'emitted' ? undefined : sourceParameters.transform);
+  }
 
   const transformedSource = useTransformCode(
-    { code, language: sourceKind === 'emitted' ? snippet?.language : undefined },
-    activeTransformer,
+    { code: codeToTransform, language },
+    transformer,
     storyContext
   );
 
-  if (sourceParameters.code !== undefined) {
-    return { code: sourceParameters.code };
-  }
-
-  return transformedSource;
+  return { ...transformedSource, hasDirectCode };
 };
 
 // state is used by the Canvas block, which also calls useSourceProps
@@ -155,49 +162,46 @@ export const useSourceProps = (
     : storyContext.unmappedArgs;
 
   const source = story ? getStorySource(story.id, argsForSource, sourceContext) : null;
+  const sourceParameters = (story?.parameters?.docs?.source || {}) as SourceParameters;
 
-  const { code: transformedCode, language: snippetLanguage } = useCode({
+  const {
+    code,
+    language: snippetLanguage,
+    hasDirectCode,
+  } = useCode({
+    props,
+    sourceParameters,
     snippet: source,
     serviceSnippet,
     storyContext: { ...storyContext, args: argsForSource },
-    typeFromProps: props.type as SourceType,
-    transformFromProps: props.transform,
   });
 
   if ('of' in props && of === undefined) {
     throw new InvalidBlockOfPropError();
   }
 
-  const sourceParameters = (story?.parameters?.docs?.source || {}) as SourceParameters;
-  let format = props.format;
-
   const language = props.language ?? sourceParameters.language;
   const dark = props.dark ?? sourceParameters.dark ?? false;
 
-  if (props.code === undefined && !story) {
+  if (!hasDirectCode && !story) {
     return { error: SourceError.SOURCE_UNAVAILABLE };
   }
 
-  if (props.code !== undefined) {
-    return {
-      code: props.code,
-      format,
-      language: language ?? 'jsx',
-      dark,
-    };
+  const format = props.code !== undefined ? props.format : (source?.format ?? true);
+
+  if (hasDirectCode) {
+    return { code, format, language: language ?? 'jsx', dark };
   }
 
-  format = source?.format ?? true;
-
   let warning: string | undefined;
-  if (transformedCode === serviceSnippet) {
+  if (code === serviceSnippet) {
     warning = serviceWarning;
-  } else if (transformedCode === source?.code) {
+  } else if (code === source?.code) {
     warning = source.warning;
   }
 
   return {
-    code: transformedCode,
+    code,
     format,
     language: language ?? snippetLanguage ?? 'jsx',
     dark,

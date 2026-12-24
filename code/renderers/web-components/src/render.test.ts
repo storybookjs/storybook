@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
-import type { StoryContextForRender } from 'storybook/internal/types';
+import type { StoryContext } from 'storybook/internal/types';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { render } from './render.ts';
 import type { WebComponentsRenderer } from './types.ts';
@@ -10,6 +10,8 @@ const X_CARD_TAG = 'x-card';
 
 class XCard extends HTMLElement {
   static observedAttributes = ['label'];
+
+  size: string | null = 'md';
 }
 
 if (!customElements.get(X_CARD_TAG)) {
@@ -19,13 +21,9 @@ if (!customElements.get(X_CARD_TAG)) {
 const CONTEXT = {
   id: 'x-card--a',
   component: X_CARD_TAG,
-} as StoryContextForRender<WebComponentsRenderer>;
+} as StoryContext<WebComponentsRenderer>;
 
 describe('render', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it('assigns every arg as a property when the flag is off', () => {
     const element = render({ label: 'x', 'my-change-event': vi.fn() }, CONTEXT) as HTMLElement & {
       label?: string;
@@ -50,6 +48,18 @@ describe('render', () => {
 
     expect(element.getAttribute('label')).toBe('x');
     expect(handler).toHaveBeenCalledWith(event);
+  });
+
+  it.each([
+    { args: { size: null }, expected: null },
+    { args: { size: undefined }, expected: 'md' },
+    { args: { size: 'sm' }, expected: 'sm' },
+  ])('gives the element size $expected for $args when the flag is on', ({ args, expected }) => {
+    vi.stubGlobal('FEATURES', { docgenServer: true });
+
+    const result = render(args, CONTEXT) as DocumentFragment;
+
+    expect((result.lastElementChild as XCard).size).toBe(expected);
   });
 
   it('returns a fragment with scoped style rules before the element when the flag is on', () => {

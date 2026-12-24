@@ -12,6 +12,9 @@ import type { ReactDocgenTypescriptParserOptions } from '@storybook/react';
  * declarations. Its TypeScript 7.1 `native` mode is left out: Storybook uses the docgen server there.
  */
 export type ReactDocgenTypescriptOptions = ReactDocgenTypescriptParserOptions & {
+  /**
+   * Needs plugin 0.8 or newer. Storybook accepts only 0.7, so this option has no effect.
+   */
   docgenMode?: 'legacy' | 'project-service';
   setDisplayName?: boolean;
   typePropName?: string;

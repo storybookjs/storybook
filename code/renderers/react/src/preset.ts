@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   getProjectRoot,
+  getDocgenTypeScriptOptions,
   isModuleNotFoundError,
   isTypeScriptReadyForDocgen,
 } from 'storybook/internal/common';
@@ -10,9 +11,12 @@ import type { ArgTypes } from 'storybook/internal/csf';
 import { logger } from 'storybook/internal/node-logger';
 import type { Options, PresetProperty } from 'storybook/internal/types';
 
+import { REACT_DOCGEN_TYPESCRIPT_APIS } from './docgen-typescript-apis.ts';
 import { resolvePackageDir } from '../../../core/src/shared/utils/module.ts';
 import { REACT_BUILDER_DOCGEN_PACKAGES } from './builder-docgen.ts';
 import { aliasReactInWebpack, prependReactDedupePlugin } from './preview-react-alias.ts';
+import type { manifests } from './componentManifest/generator.ts';
+import type { enrichCsf } from './enrichCsf.ts';
 import type {
   GetArgTypesDataOptions,
   ReactDocgenConfig,
@@ -25,11 +29,15 @@ type TypescriptOptionsWithDocgen = {
 
 interface InternalGetArgTypesDataOptions extends GetArgTypesDataOptions {
   presets?: Options['presets'];
+  configDir?: string;
 }
 
-export { manifests as experimental_manifests } from './componentManifest/generator.ts';
+// Every command imports this preset, `storybook tools` included, so docgen loads on first use.
+export const experimental_manifests: typeof manifests = async (...args) =>
+  (await import('./componentManifest/generator.ts')).manifests(...args);
 
-export { enrichCsf as experimental_enrichCsf } from './enrichCsf.ts';
+export const experimental_enrichCsf: typeof enrichCsf = async (...args) =>
+  (await import('./enrichCsf.ts')).enrichCsf(...args);
 
 export { experimental_docgenProvider } from './docgen/preset.ts';
 
@@ -40,6 +48,7 @@ export const isDocgenProviderEnabled = async (_existing: unknown, options: Optio
   const { reactDocgen } =
     (await options.presets?.apply<TypescriptOptionsWithDocgen>('typescript', {})) ?? {};
   return isTypeScriptReadyForDocgen((specifier) => import.meta.resolve(specifier), options, {
+    apis: REACT_DOCGEN_TYPESCRIPT_APIS,
     builderDocgenFallback:
       reactDocgen === false
         ? undefined
@@ -132,7 +141,7 @@ export async function internal_getArgTypesData(
   _input: unknown,
   options: InternalGetArgTypesDataOptions
 ): Promise<ArgTypes | null> {
-  const { componentFilePath, componentExportName, presets } = (options ??
+  const { componentFilePath, componentExportName, presets, configDir } = (options ??
     {}) as InternalGetArgTypesDataOptions;
 
   if (!componentFilePath) {
@@ -152,6 +161,7 @@ export async function internal_getArgTypesData(
     return extractArgTypesFromComponentFile({
       componentFilePath: absoluteComponentFilePath,
       componentExportName,
+      ...(configDir && presets && (await getDocgenTypeScriptOptions({ configDir, presets }))),
     });
   }
 

@@ -1,17 +1,26 @@
 import {
   type JsPackageManager,
+  effects,
   RENDERERS_WITH_TYPESCRIPT_DOCGEN,
-  TYPESCRIPT_FOR_DOCGEN_PACKAGE,
-  REACT_DOCGEN_FALLBACK_RANGE,
-  recordReactDocgenFallback,
-  hasTypeScriptCompilerApi,
+  getTypeScriptUpgradeForDocgen,
+  isTypeScriptUsableForDocgen,
   isCI,
+  recommendedTypeScriptDocgenApis,
+  typeScriptPackageForDocgen,
 } from 'storybook/internal/common';
+import {
+  SVELTE_CONTENT_MAPPER_DEPENDENCY,
+  SVELTE_CONTENT_MAPPER_HINT,
+  addSvelteContentMapper,
+  findSvelteTsconfigs,
+  needsSvelteContentMapper,
+} from 'storybook/internal/cli';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { TypeScriptWithoutCompilerApiError } from 'storybook/internal/server-errors';
 import { type SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
-import { coerce } from 'semver';
+import { dirname, relative } from 'pathe';
+import { normalize, coerce } from 'verkit';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
 import type { CommandOptions } from '../generators/types.ts';
@@ -20,6 +29,7 @@ import { TelemetryService } from '../services/TelemetryService.ts';
 
 export type TypeScriptDependencyResult =
   | 'added'
+  | 'upgraded'
   | 'declined'
   | 'already-installed'
   | 'without-compiler-api'
@@ -47,12 +57,26 @@ export class TypeScriptDependencyCommand {
     renderer,
     dependencyCollector,
   }: ExecuteTypeScriptDependencyParams): Promise<TypeScriptDependencyResult> {
-    const result = await this.decide(packageManager, framework, renderer);
-    if (result === 'added') {
-      dependencyCollector.addDevDependencies([TYPESCRIPT_FOR_DOCGEN_PACKAGE]);
+    const { result, upgrade } = await this.decide(packageManager, framework, renderer);
+    const added =
+      result === 'added'
+        ? typeScriptPackageForDocgen(recommendedTypeScriptDocgenApis(renderer))
+        : undefined;
+    if (added) {
+      dependencyCollector.addDevDependencies([added]);
+    }
+    if (upgrade) {
+      packageManager.upgradeDeclaredDependency(upgrade.to, upgrade.from);
+      logger.info(
+        `Changed the typescript dependency from ${upgrade.from} to ${upgrade.to.replace(/^typescript@/, '')}, so Storybook can read your component types.`
+      );
+    }
+    if (needsSvelteContentMapper(renderer, added ?? upgrade?.to)) {
+      dependencyCollector.addDevDependencies([SVELTE_CONTENT_MAPPER_DEPENDENCY]);
+      await this.setUpSvelteContentMapper(packageManager);
     }
     if (result === 'without-compiler-api') {
-      await this.handleTypeScriptWithoutCompilerApi(packageManager, renderer, dependencyCollector);
+      await this.warnTypeScriptWithoutCompilerApi(packageManager, renderer);
     }
     if (result !== 'not-needed') {
       await this.telemetryService.trackTypeScriptDependency(result);
@@ -64,57 +88,106 @@ export class TypeScriptDependencyCommand {
     packageManager: JsPackageManager,
     framework: SupportedFramework | null,
     renderer: SupportedRenderer
-  ): Promise<TypeScriptDependencyResult> {
+  ): Promise<{
+    result: TypeScriptDependencyResult;
+    upgrade?: { from: string; to: string };
+  }> {
     if (!framework || !RENDERERS_WITH_TYPESCRIPT_DOCGEN.includes(renderer)) {
-      return 'not-needed';
+      return { result: 'not-needed' };
     }
 
+    const apis = recommendedTypeScriptDocgenApis(renderer);
     if (packageManager.isDependencyInstalled('typescript')) {
       const version = await this.getTypeScriptVersion(packageManager);
-      if (version && !hasTypeScriptCompilerApi(version)) {
-        return 'without-compiler-api';
+      if (version && !isTypeScriptUsableForDocgen(version, apis)) {
+        const upgrade = getTypeScriptUpgradeForDocgen(apis);
+        if (
+          upgrade &&
+          (await this.shouldInstallTypeScript(
+            `TypeScript ${version} has no API that Storybook can use to read your component types for Controls and the Docs args table. TypeScript 7.1 and newer do. Do you want to upgrade to ${upgrade}${needsSvelteContentMapper(renderer, upgrade) ? ' and set up the Svelte content mapper' : ''}?`
+          ))
+        ) {
+          return { result: 'upgraded', upgrade: { from: version, to: upgrade } };
+        }
+        return { result: 'without-compiler-api' };
       }
-      return 'already-installed';
+      return { result: 'already-installed' };
     }
 
-    if (await this.shouldAddTypeScript()) {
-      return 'added';
+    if (
+      await this.shouldInstallTypeScript(
+        'Storybook uses TypeScript to read your component types for Controls and the Docs args table, also in JavaScript projects. Do you want to install TypeScript?'
+      )
+    ) {
+      return { result: 'added' };
     }
     logger.info(
       renderer === SupportedRenderer.REACT
-        ? `Server-side docgen stays off until you add ${TYPESCRIPT_FOR_DOCGEN_PACKAGE} to your devDependencies. Until then, Controls and the Docs args table show no props.`
-        : `Server-side docgen stays off until you add ${TYPESCRIPT_FOR_DOCGEN_PACKAGE} to your devDependencies.`
+        ? `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(apis)} to your devDependencies. Until then, Controls and the Docs args table show no props.`
+        : `Server-side docgen stays off until you add ${typeScriptPackageForDocgen(apis)} to your devDependencies.`
     );
-    return 'declined';
+    return { result: 'declined' };
   }
 
   private async getTypeScriptVersion(packageManager: JsPackageManager) {
-    return coerce(await packageManager.getDeclaredVersionSpecifier('typescript'))?.version;
+    const specifier = await packageManager.getDeclaredVersionSpecifier('typescript');
+    const version = specifier ? coerce(specifier) : null;
+    return version ? (normalize(version) ?? undefined) : undefined;
   }
 
-  /** Warn that the TypeScript version has no compiler API, and say what docgen does meanwhile. */
-  private async handleTypeScriptWithoutCompilerApi(
+  private async warnTypeScriptWithoutCompilerApi(
     packageManager: JsPackageManager,
-    renderer: SupportedRenderer,
-    dependencyCollector: DependencyCollector
+    renderer: SupportedRenderer
   ) {
-    let builderDocgenFallback;
-    if (renderer === SupportedRenderer.REACT) {
-      let installed = packageManager.isDependencyInstalled('react-docgen');
-      // TEMPORARY(ts-7.1): React falls back to builder docgen, so add its optional `react-docgen`
-      // peer. See `typescript-7-react-docgen-fallback.ts` in core.
-      if (!installed) {
-        dependencyCollector.addDevDependencies([`react-docgen@${REACT_DOCGEN_FALLBACK_RANGE}`]);
-        recordReactDocgenFallback(packageManager.primaryPackageJson.operationDir);
-        installed = true;
-      }
-      builderDocgenFallback = { packageName: 'react-docgen', installed };
-    }
+    const builderDocgenFallback =
+      renderer === SupportedRenderer.REACT
+        ? {
+            packageName: 'react-docgen',
+            installed: packageManager.isDependencyInstalled('react-docgen'),
+          }
+        : undefined;
     const version = (await this.getTypeScriptVersion(packageManager)) ?? '';
-    logger.warn(new TypeScriptWithoutCompilerApiError({ version, builderDocgenFallback }).message);
+    logger.warn(
+      new TypeScriptWithoutCompilerApiError({
+        version,
+        apis: recommendedTypeScriptDocgenApis(renderer),
+        builderDocgenFallback,
+      }).message
+    );
   }
 
-  private async shouldAddTypeScript(): Promise<boolean> {
+  // TypeScript 7.1 reads `.svelte` files only through the Svelte content mapper.
+  private async setUpSvelteContentMapper(packageManager: JsPackageManager) {
+    const projectDir = dirname(packageManager.primaryPackageJson.packageJsonPath);
+    try {
+      const tsconfigs = await findSvelteTsconfigs(projectDir, {
+        exists: effects.existsSync,
+        read: effects.readFile,
+      });
+      if (tsconfigs.length === 0) {
+        logger.warn(
+          `Storybook found no tsconfig.json for the Svelte content mapper. ${SVELTE_CONTENT_MAPPER_HINT}`
+        );
+        return;
+      }
+      for (const tsconfig of tsconfigs) {
+        const text = await effects.readFile(tsconfig);
+        const updated = addSvelteContentMapper(text);
+        if (updated !== text) {
+          await effects.writeFile(tsconfig, updated);
+        }
+      }
+      logger.info(
+        `Added the Svelte content mapper to ${tsconfigs.map((tsconfig) => relative(projectDir, tsconfig)).join(', ')}.`
+      );
+    } catch (error) {
+      logger.warn(
+        `Storybook could not add the Svelte content mapper to your tsconfig: ${error instanceof Error ? error.message : String(error)}\n${SVELTE_CONTENT_MAPPER_HINT}`
+      );
+    }
+  }
+
+  private async shouldInstallTypeScript(message: string): Promise<boolean> {
     const { installTypescript, yes } = this.commandOptions;
     if (installTypescript !== undefined) {
       return installTypescript;
@@ -123,11 +196,7 @@ export class TypeScriptDependencyCommand {
       return true;
     }
     return prompt.confirm(
-      {
-        message:
-          'Storybook uses TypeScript to read your component types for Controls and the Docs args table, also in JavaScript projects. Do you want to install TypeScript?',
-        initialValue: true,
-      },
+      { message, initialValue: true },
       createPromptCancelOptions(this.telemetryService, 'typescript-dependency')
     );
   }

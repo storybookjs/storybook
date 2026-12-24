@@ -1,3 +1,4 @@
+import type { DocgenTypeScriptOptions } from 'storybook/internal/common';
 import type { StrictArgTypes } from 'storybook/internal/types';
 
 import { getSharedComponentMetaManager } from '../componentManifest/componentMetaManagerSingleton.ts';
@@ -14,11 +15,12 @@ import { extractArgTypesFromComponentMeta } from './buildDocgen.ts';
 export async function extractArgTypesFromComponentFile({
   componentFilePath,
   componentExportName = 'default',
-}: {
+  ...typeScriptOptions
+}: DocgenTypeScriptOptions & {
   componentFilePath: string;
   componentExportName?: string;
 }): Promise<StrictArgTypes | null> {
-  const manager = await getSharedComponentMetaManager();
+  const manager = await getSharedComponentMetaManager(typeScriptOptions);
   if (!manager) {
     return null;
   }

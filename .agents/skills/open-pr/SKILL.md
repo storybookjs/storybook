@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Opens a pull request from the current branch using the PR template. Use when the user asks to open a PR, create a pull request, or invokes /open-pr.
+description: Opens a draft pull request from the current branch. Pushes the branch, detects the base branch, asks for the labels and runs `gh pr create`. Use when the user asks to open, create or submit a pull request, or invokes /open-pr. The conventions for the title, labels, commits and body are in the pr skill.
 allowed-tools: Bash, Read, AskQuestion
 metadata:
   internal: true
@@ -26,6 +26,8 @@ bash .agents/skills/open-pr/scripts/detect-base-branch.sh
 ```
 
 Detects base in order: tracked upstream → reflog checkout source → closest `origin/*` ancestor (fewest commits from branch tip to HEAD). Supports telescoped/stacked PRs off feature branches, not only `next`/`main`. Skips branches at the same commit as HEAD. Tie-break: feature branch over trunk, then `next` over `main`. Falls back to `next`. Tell the user the result.
+
+A base other than `next` is right only for a stacked PR, where the base is the unmerged branch this one builds on. If the script prints `main`, a release branch, or a branch the user did not build on, do not use it without the user's confirmation. [Pull requests](../../guidelines/pull-requests.md) has the rule and what Danger does with each base.
 
 ### 3. Ask for labels
 

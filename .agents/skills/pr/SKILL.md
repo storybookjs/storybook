@@ -1,14 +1,14 @@
 ---
 name: pr
-description: Creates a pull request following Storybook conventions. Use when creating PRs, opening pull requests, or submitting changes for review.
+description: Storybook's conventions for a pull request's title, labels, commit history and body. Use when writing or revising any of those, or when shaping commits for review. To open the pull request itself, use the open-pr skill.
 allowed-tools: Bash, Read
 metadata:
   internal: true
 ---
 
-# Create Pull Request
+# Pull Request Conventions
 
-Creates a PR following Storybook conventions.
+What a Storybook PR's title, labels, commit history and body look like. The [`open-pr` skill](../open-pr/SKILL.md) is the workflow that opens the PR.
 
 ## Title format
 
@@ -114,3 +114,5 @@ Always create PRs in draft mode:
 ```bash
 gh pr create --draft --title "<Area>: <Description>" --body "<FILLED_TEMPLATE>" --label "<category>,<qa>"
 ```
+
+Without `--base`, `gh` targets the repository's default branch, `next`. For a stacked PR, or when you are not sure of the base, follow the [`open-pr` skill](../open-pr/SKILL.md), which detects it.

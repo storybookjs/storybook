@@ -1,22 +1,38 @@
+import { existsSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
+
 import type { PackageJsonWithDepsAndDevDeps } from 'storybook/internal/common';
-import { HandledError, JsPackageManager } from 'storybook/internal/common';
-import { getProjectRoot, isSatelliteAddon, versions } from 'storybook/internal/common';
+import {
+  HandledError,
+  JsPackageManager,
+  LOCK_FILES,
+  getPkgPrNewPackageSpecifier,
+  getProjectRelativePath,
+  getProjectRoot,
+  isPkgPrNewVersionSpecifier,
+  isSatelliteAddon,
+  versions,
+} from 'storybook/internal/common';
 import {
   experimental_loadStorybook,
   getStoriesPathsFromConfig,
 } from 'storybook/internal/core-server';
 import { logTracker, logger, prompt } from 'storybook/internal/node-logger';
 import {
+  UpgradeStorybookConfigDirNotFoundError,
   UpgradeStorybookToLowerVersionError,
   UpgradeStorybookUnknownCurrentVersionError,
+  YarnPnpNotSupportedError,
 } from 'storybook/internal/server-errors';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
+import { basename, dirname, join, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync } from 'globby';
 import picocolors from 'picocolors';
-import { lt, prerelease } from 'semver';
+import { isLessThan, isPrerelease, sortReversed } from 'verkit';
 
 import { autoblock } from './autoblock/index.ts';
 import type { AutoblockerResult } from './autoblock/types.ts';
@@ -30,6 +46,8 @@ export { getStoriesPathsFromConfig };
 // ============================================================================
 
 /** Configuration for upgrading Storybook dependencies */
+type DependencyType = 'dependencies' | 'devDependencies' | 'peerDependencies';
+
 interface UpgradeConfig {
   readonly packageManager: JsPackageManager;
   readonly isCanary: boolean;
@@ -37,6 +55,7 @@ interface UpgradeConfig {
   readonly isCLIPrerelease: boolean;
   readonly isCLIExactPrerelease: boolean;
   readonly isCLIExactLatest: boolean;
+  readonly storybookVersionSpecifier?: string;
 }
 
 /** Result of successfully collecting project data */
@@ -51,11 +70,10 @@ export interface CollectProjectsSuccessResult extends UpgradeConfig {
   readonly latestCLIVersionOnNPM: string | null;
   readonly autoblockerCheckResults: AutoblockerResult<unknown>[] | null;
   readonly storiesPaths: string[];
-  readonly hasCsfFactoryPreview: boolean;
 }
 
 /** Result when project collection fails */
-interface CollectProjectsErrorResult {
+export interface CollectProjectsErrorResult {
   /** Path to the configuration directory that failed */
   readonly configDir: string;
   /** Error that occurred during collection */
@@ -144,8 +162,11 @@ const getVersionModifier = (versionSpecifier: string): VersionModifier => {
  * @param version - Version string to check
  * @returns True if the version is a canary release
  */
-const isCanaryVersion = (version: string): boolean =>
-  version.startsWith('0.0.0') || version.startsWith('portal:') || version.startsWith('workspace:');
+export const isCanaryVersion = (version: string): boolean =>
+  version.startsWith('0.0.0') ||
+  version.startsWith('portal:') ||
+  version.startsWith('workspace:') ||
+  isPkgPrNewVersionSpecifier(version);
 
 /**
  * Validates that a version string is not empty or undefined
@@ -158,6 +179,16 @@ function validateVersion(version: string | undefined): asserts version is string
     throw new UpgradeStorybookUnknownCurrentVersionError();
   }
 }
+
+// Yarn writes its Plug'n'Play loader next to the project's lockfile.
+export const hasYarnPnpLoader = (configDir: string) => {
+  const lockfile = find.any(LOCK_FILES, { cwd: resolve(configDir), last: getProjectRoot() });
+  return (
+    lockfile !== undefined &&
+    basename(lockfile) === 'yarn.lock' &&
+    ['.pnp.cjs', '.pnp.js'].some((file) => existsSync(join(dirname(lockfile), file)))
+  );
+};
 
 /**
  * Validates upgrade compatibility between versions
@@ -172,7 +203,7 @@ const validateUpgradeCompatibility = (
   beforeVersion: string,
   isCanary: boolean
 ): void => {
-  if (!isCanary && lt(currentVersion, beforeVersion)) {
+  if (!isCanary && isLessThan(currentVersion, beforeVersion)) {
     throw new UpgradeStorybookToLowerVersionError({
       beforeVersion,
       currentVersion: currentVersion,
@@ -205,20 +236,15 @@ export const findStorybookProjects = async (cwd: string = process.cwd()): Promis
       cwd,
       dot: true,
       gitignore: true,
+      // Packages like @nx/storybook ship .storybook templates, and globby misses .gitignore patterns
+      // like `**/**/node_modules/`, so never rely on .gitignore to skip them.
+      ignore: ['**/node_modules/**'],
       absolute: true,
       onlyDirectories: true,
       followSymbolicLinks: false,
     });
 
     logger.debug(`Found ${storybookDirs.length} Storybook projects`);
-
-    if (storybookDirs.length === 0) {
-      const answer = await prompt.text({
-        message:
-          'No Storybook projects were found. Please enter the path to the .storybook directory for the project you want to upgrade.',
-      });
-      return [answer];
-    }
 
     return storybookDirs;
   } catch (error) {
@@ -286,7 +312,7 @@ const processProject = async ({
 }): Promise<CollectProjectsResult> => {
   try {
     onScanStart();
-    const name = configDir.replace(getProjectRoot(), '');
+    const name = getProjectRelativePath(configDir);
 
     logger.debug(`Getting Storybook data...`);
     const {
@@ -296,14 +322,20 @@ const processProject = async ({
       packageManager,
       previewConfigPath,
       storiesPaths,
+      versionSpecifier,
       versionInstalled,
-      hasCsfFactoryPreview,
-    } = await getStorybookData({ configDir });
+    } = await getStorybookData({ configDir, packageManagerName: options.packageManager });
 
     // Validate version and upgrade compatibility
     logger.debug(`${name} - Validating before version... ${versionInstalled}`);
+    if (!versionInstalled && hasYarnPnpLoader(resolvedConfigDir)) {
+      throw new YarnPnpNotSupportedError();
+    }
     validateVersion(versionInstalled);
-    const isCanary = isCanaryVersion(currentCLIVersion) || isCanaryVersion(versionInstalled);
+    const isCanary =
+      isCanaryVersion(currentCLIVersion) ||
+      isCanaryVersion(versionInstalled) ||
+      isPkgPrNewVersionSpecifier(versionSpecifier);
     logger.debug(`${name} - Validating upgrade compatibility...`);
     validateUpgradeCompatibility(currentCLIVersion, versionInstalled, isCanary);
 
@@ -322,11 +354,11 @@ const processProject = async ({
 
     // Calculate version flags
     const isCLIOutdated =
-      latestCLIVersionOnNPM != null && lt(currentCLIVersion, latestCLIVersionOnNPM);
+      latestCLIVersionOnNPM != null && isLessThan(currentCLIVersion, latestCLIVersionOnNPM);
     const isCLIExactLatest = currentCLIVersion === latestCLIVersionOnNPM;
-    const isCLIPrerelease = prerelease(currentCLIVersion) !== null;
+    const isCLIPrerelease = !!isPrerelease(currentCLIVersion);
     const isCLIExactPrerelease = currentCLIVersion === latestPrereleaseCLIVersionOnNPM;
-    const isUpgrade = lt(versionInstalled, currentCLIVersion);
+    const isUpgrade = isLessThan(versionInstalled, currentCLIVersion);
 
     // Check for blockers
     let autoblockerCheckResults: AutoblockerResult<unknown>[] | null = null;
@@ -342,6 +374,8 @@ const processProject = async ({
         configDir: resolvedConfigDir,
         mainConfig,
         mainConfigPath,
+        previewConfigPath,
+        storiesPaths,
       });
     }
 
@@ -359,10 +393,10 @@ const processProject = async ({
       currentCLIVersion,
       latestCLIVersionOnNPM,
       isCLIExactPrerelease,
+      storybookVersionSpecifier: versionSpecifier,
       autoblockerCheckResults,
       previewConfigPath,
       storiesPaths,
-      hasCsfFactoryPreview,
     } satisfies CollectProjectsSuccessResult;
   } catch (error) {
     logger.debug(String(error));
@@ -432,6 +466,7 @@ export const generateUpgradeSpecs = async (
     isCLIExactPrerelease,
     isCLIExactLatest,
   } = config;
+  const prereleaseModifier = isCLIExactPrerelease && !isCanary ? '^' : '';
 
   // Filter for monorepo dependencies
   const monorepoDependencies = Object.keys(dependencies).filter(
@@ -442,15 +477,26 @@ export const generateUpgradeSpecs = async (
   const storybookCoreUpgrades = monorepoDependencies.map((dependency) => {
     const versionSpec = dependencies[dependency];
 
+    const pkgPrNewSpecifier = getPkgPrNewPackageSpecifier(
+      dependency,
+      config.storybookVersionSpecifier
+    );
+
+    if (pkgPrNewSpecifier) {
+      return `${dependency}@${pkgPrNewSpecifier}`;
+    }
+
     if (!versionSpec) {
       return `${dependency}@${versions[dependency]}`;
     }
 
     const { modifier } = getVersionModifier(versionSpec);
 
-    // Use fixed version for outdated CLI or canary versions
-    const shouldUseFixed = isCLIOutdated || isCanary;
-    const finalModifier = shouldUseFixed ? '' : modifier;
+    const finalModifier = isCLIPrerelease
+      ? prereleaseModifier
+      : isCLIOutdated || isCanary
+        ? ''
+        : modifier;
 
     return `${dependency}@${finalModifier}${versions[dependency]}`;
   });
@@ -458,19 +504,29 @@ export const generateUpgradeSpecs = async (
   // Generate satellite addon upgrades if applicable
   let storybookSatelliteUpgrades: string[] = [];
   if (isCLIExactPrerelease || isCLIExactLatest) {
-    const satelliteDependencies = Object.keys(dependencies).filter(isSatelliteAddon);
+    const satelliteDependencies = Object.keys(dependencies).filter(
+      (dependency) =>
+        isSatelliteAddon(dependency) && !dependencies[dependency]?.startsWith('workspace:')
+    );
 
     if (satelliteDependencies.length > 0) {
       try {
         const upgradePromises = satelliteDependencies.map(async (dependency) => {
           try {
-            const packageName = isCLIPrerelease ? `${dependency}@next` : dependency;
-            const mostRecentVersion = (await packageManager.latestVersion(packageName))!;
+            const tags = isCLIPrerelease ? [dependency, `${dependency}@next`] : [dependency];
+            const versions = await Promise.all(
+              tags.map((tag) => packageManager.latestVersion(tag))
+            );
+            const [mostRecentVersion] = sortReversed(
+              versions.filter((version) => version !== null)
+            );
             if (!mostRecentVersion) {
               return null;
             }
             const { modifier } = getVersionModifier(dependencies[dependency] ?? '');
-            return `${dependency}@${modifier}${mostRecentVersion}`;
+            const finalModifier =
+              isCLIPrerelease && isPrerelease(mostRecentVersion) ? prereleaseModifier : modifier;
+            return `${dependency}@${finalModifier}${mostRecentVersion}`;
           } catch {
             return null;
           }
@@ -523,32 +579,26 @@ export const upgradeStorybookDependencies = async (config: UpgradeConfig): Promi
     logger.debug(JSON.stringify({ upgradedDevDependencies }, null, 2));
     logger.debug(JSON.stringify({ upgradedPeerDependencies }, null, 2));
 
-    await packageManager.addDependencies(
-      {
-        type: 'dependencies',
-        skipInstall: true,
-        packageJsonInfo: JsPackageManager.getPackageJsonInfo(packageJsonPath),
-      },
-      upgradedDependencies
-    );
+    const upgrades: [DependencyType, string[]][] = [
+      ['dependencies', upgradedDependencies],
+      ['devDependencies', upgradedDevDependencies],
+      ['peerDependencies', upgradedPeerDependencies],
+    ];
 
-    await packageManager.addDependencies(
-      {
-        type: 'devDependencies',
-        skipInstall: true,
-        packageJsonInfo: JsPackageManager.getPackageJsonInfo(packageJsonPath),
-      },
-      upgradedDevDependencies
-    );
-
-    await packageManager.addDependencies(
-      {
-        type: 'peerDependencies',
-        skipInstall: true,
-        packageJsonInfo: JsPackageManager.getPackageJsonInfo(packageJsonPath),
-      },
-      upgradedPeerDependencies
-    );
+    for (const [type, specifiers] of upgrades) {
+      const directSpecifiers = packageManager.writeCatalogUpgrades(
+        specifiers,
+        packageJson[type] ?? {}
+      );
+      await packageManager.addDependencies(
+        {
+          type,
+          skipInstall: true,
+          packageJsonInfo: JsPackageManager.getPackageJsonInfo(packageJsonPath),
+        },
+        directSpecifiers
+      );
+    }
   }
 };
 
@@ -569,32 +619,19 @@ const formatProjectDirectories = (
 
   return projectData
     .map((project) => project.configDir)
-    .map((dir) => `${modifier} ${picocolors.cyan(shortenPath(dir))}`)
+    .map((dir) => `${modifier} ${picocolors.cyan(getProjectRelativePath(dir))}`)
     .join('\n');
-};
-
-/**
- * Shortens a path to the relative path from the project root
- *
- * @param path - The path to shorten
- * @returns The shortened path
- */
-export const shortenPath = (path: string) => {
-  const gitRoot = getProjectRoot();
-  return path.replace(gitRoot, '');
 };
 
 /**
  * Handles multiple project selection and validation
  *
  * @param validProjects - Array of valid project results
- * @param errorProjects - Array of error project results
  * @param detectedConfigDirs - Array of detected configuration directories
  * @returns Promise resolving to selected projects or undefined
  */
 const handleMultipleProjects = async (
   validProjects: readonly CollectProjectsSuccessResult[],
-  errorProjects: readonly CollectProjectsErrorResult[],
   detectedConfigDirs: readonly string[],
   yes: boolean
 ): Promise<CollectProjectsSuccessResult[] | undefined> => {
@@ -612,14 +649,6 @@ const handleMultipleProjects = async (
     ];
     if (validProjects.length > 0) {
       projectsFoundMessage.push(formatProjectDirectories(validProjects, logger.SYMBOLS.success));
-    }
-    if (errorProjects.length > 0) {
-      logTracker.enableLogWriting();
-      projectsFoundMessage.push(
-        `There were some errors while collecting data for the following projects:\n${formatProjectDirectories(errorProjects, logger.SYMBOLS.error)}`,
-        '',
-        'Full logs will be available in the Storybook debug logs at the end of the run.'
-      );
     }
     logger.log(projectsFoundMessage.join('\n'));
 
@@ -640,8 +669,9 @@ const handleMultipleProjects = async (
   if (detectedConfigDirs.length > 1) {
     const selectedConfigDirs = await prompt.multiselect({
       message: 'Select which projects to upgrade',
-      options: detectedConfigDirs.map((configDir) => ({
-        label: shortenPath(configDir),
+      // Only the projects it can upgrade; the others were named above.
+      options: validProjects.map(({ configDir }) => ({
+        label: getProjectRelativePath(configDir),
         value: configDir,
       })),
     });
@@ -650,6 +680,34 @@ const handleMultipleProjects = async (
   }
 
   return undefined;
+};
+
+// The error that made a project unreadable, as one line. A main config that failed to evaluate
+// keeps the original error in `data.error`.
+const unreadableReason = ({ error }: CollectProjectsErrorResult) => {
+  const original = (error as { data?: { error?: unknown } } | undefined)?.data?.error ?? error;
+  const message = original instanceof Error ? original.message : String(original);
+  const [first = '', second = ''] = stripVTControlCharacters(message)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  // A syntax error comes as "Transform failed with 1 error:", with the error on the next line.
+  return first.endsWith(':') ? `${first} ${second}` : first;
+};
+
+/** Names the projects the upgrade leaves alone, and why it could not read each one. */
+export const formatUnreadableProjects = (projects: readonly CollectProjectsErrorResult[]) => {
+  const [pnpError] = projects.flatMap(({ error }) =>
+    error instanceof YarnPnpNotSupportedError ? [error] : []
+  );
+  return [
+    'Not upgrading these Storybook projects, because Storybook could not read them:',
+    ...projects.map(
+      (project) =>
+        `${logger.SYMBOLS.error} ${getProjectRelativePath(project.configDir)}: ${unreadableReason(project)}`
+    ),
+    ...(pnpError ? [`More info on Yarn Plug'n'Play: ${pnpError.documentation}`] : []),
+  ].join('\n');
 };
 
 /**
@@ -676,6 +734,8 @@ export const getProjects = async (
   | {
       allProjects: CollectProjectsSuccessResult[];
       selectedProjects: CollectProjectsSuccessResult[];
+      /** The config dirs of Storybooks that were found but could not be read. */
+      unreadConfigDirs: string[];
     }
   | undefined
 > => {
@@ -687,6 +747,18 @@ export const getProjects = async (
     let detectedConfigDirs: string[] = options.configDir ?? [];
     if (!options.configDir || options.configDir.length === 0) {
       detectedConfigDirs = await findStorybookProjects();
+    }
+    if (detectedConfigDirs.length === 0) {
+      task.stop('No .storybook directory found');
+      if (options.yes) {
+        throw new UpgradeStorybookConfigDirNotFoundError();
+      }
+      const configDir = await prompt.text({
+        message:
+          'No Storybook projects were found. Please enter the path to the .storybook directory for the project you want to upgrade.',
+      });
+      detectedConfigDirs = [configDir];
+      task.start('Detecting projects...');
     }
 
     let count = 0;
@@ -702,16 +774,26 @@ export const getProjects = async (
       `Found ${validProjects.length} valid projects and ${errorProjects.length} error projects`
     );
 
+    if (validProjects.length > 0 && errorProjects.length > 0) {
+      // The debug log has the full errors.
+      logTracker.enableLogWriting();
+      logger.warn(formatUnreadableProjects(errorProjects));
+    }
+
     // Handle single project case
     if (validProjects.length === 1) {
-      return { allProjects: validProjects, selectedProjects: validProjects };
+      return {
+        allProjects: validProjects,
+        selectedProjects: validProjects,
+        unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+      };
     }
 
     // Handle case with only errors
     if (validProjects.length === 0 && errorProjects.length > 0) {
       const errorMessage = errorProjects
         .map((project) => {
-          const relativePath = shortenPath(project.configDir);
+          const relativePath = getProjectRelativePath(project.configDir);
           return `${relativePath}:\n${project.error.stack || project.error.message}`;
         })
         .join('\n');
@@ -724,14 +806,21 @@ export const getProjects = async (
     // Handle multiple projects
     const selectedProjects = await handleMultipleProjects(
       validProjects,
-      errorProjects,
       detectedConfigDirs,
       options.yes
     );
 
-    return selectedProjects ? { allProjects: validProjects, selectedProjects } : undefined;
+    return selectedProjects
+      ? {
+          allProjects: validProjects,
+          selectedProjects,
+          unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+        }
+      : undefined;
   } catch (error) {
-    if (!(error instanceof HandledError)) {
+    if (
+      !(error instanceof HandledError || error instanceof UpgradeStorybookConfigDirNotFoundError)
+    ) {
       logger.error('Failed to get projects');
     }
 
@@ -743,13 +832,9 @@ export const getProjects = async (
 export const findFilesUp = (matchers: string[], cwd: string) => {
   const matchingFiles: string[] = [];
   for (const directory of walk.up(cwd, { last: getProjectRoot() })) {
-    matchingFiles.push(
-      ...globbySync(matchers, {
-        gitignore: true,
-        absolute: true,
-        cwd: directory,
-      })
-    );
+    // The matchers only name files directly inside `directory`, so `gitignore: true` would only add
+    // a read of every .gitignore below it, which takes seconds per call in a large monorepo.
+    matchingFiles.push(...globbySync(matchers, { absolute: true, cwd: directory }));
   }
 
   return matchingFiles;

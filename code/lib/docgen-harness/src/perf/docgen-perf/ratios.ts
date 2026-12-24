@@ -24,7 +24,15 @@ interface ControlPair {
 // engines behind it land.
 export const CONTROL_PAIRS: ControlPair[] = [
   { name: 'react', legacy: 'react-legacy', next: 'react-osa' },
+  { name: 'react-native-api', legacy: 'react-osa', next: 'react-osa-native' },
+  { name: 'angular-native-api', legacy: 'angular-cm', next: 'angular-cm-native' },
   { name: 'vue', legacy: 'vue-docgen-api', next: 'vue-component-meta' },
+  { name: 'svelte', legacy: 'svelte-legacy', next: 'svelte-component-meta' },
+  {
+    name: 'svelte-native-api',
+    legacy: 'svelte-component-meta',
+    next: 'svelte-component-meta-native',
+  },
   {
     name: 'vue-component-meta-version',
     legacy: 'vue-component-meta',

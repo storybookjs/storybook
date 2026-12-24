@@ -1,0 +1,27 @@
+## Props
+
+```
+export interface LeoButtonProps {
+  /** Button kind. */
+  kind?: "filled" | "outline" = "filled";
+  /** Button size. */
+  size?: "small" | "large" = "small";
+  /** Click callback. */
+  onClick?: (e: MouseEvent) => void;
+  class?: ClassValue | null;
+  id?: string | null;
+  disabled?: boolean | null;
+  type?: "submit" | "reset" | "button" | null;
+}
+```
+
+## Slots
+
+Each slot is typed with the props it passes to its content.
+
+```
+export interface LeoButtonSlots {
+  "icon-before": {};
+  default: {};
+}
+```

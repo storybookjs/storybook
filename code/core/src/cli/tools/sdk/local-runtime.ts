@@ -24,6 +24,7 @@ import {
 } from '../../../shared/open-service/toolset-registry.ts';
 import { resolveStorybookConfigDir } from '../config-dir.ts';
 import type { ToolsTarget } from '../discover-instance.ts';
+import { projectPathsEqual } from '../instances/project-path.ts';
 import { ToolsRuntimeError } from './errors.ts';
 
 export type ToolsRuntime = {
@@ -42,7 +43,7 @@ export type ToolsRuntime = {
  *
  * Graph hosting and change-detection scanning stay lazy: the module-graph engine starts from its
  * `status` query `load` (via `_waitForSettledEngine`), and the status service starts from the first
- * `getChangeDetectionReadiness` call. Help, docs, and test-run never touch either path. A missing
+ * `getChangeDetectionReadiness` call. Help, docs, and test-run without `--changed` never touch either path. A missing
  * adapter settles the graph as unavailable instead of making unrelated tools fail.
  *
  * Requires `process.cwd()` to already be the target project. The `services` preset samples it for
@@ -54,7 +55,7 @@ export async function bootstrapToolsRuntime(
   deps: { setChangeDetectionHost?: typeof experimental_setChangeDetectionHost } = {}
 ): Promise<ToolsRuntime> {
   const cwd = resolve(target.cwd ?? process.cwd());
-  if (cwd !== process.cwd()) {
+  if (!projectPathsEqual(cwd, process.cwd())) {
     throw new ToolsRuntimeError({
       reason: 'mode-unavailable',
       message: `Local tools bootstrap requires process.cwd() to be the target project (${cwd}), not ${process.cwd()}.`,
@@ -103,6 +104,5 @@ async function startChangeDetectionInProcess(options: Options): Promise<void> {
     workingDir: process.cwd(),
   });
 
-  const features = await options.presets.apply('features');
-  changeDetectionService.start(features?.changeDetection !== false);
+  changeDetectionService.start();
 }

@@ -15,18 +15,24 @@
  */
 import { logger, once } from 'storybook/internal/node-logger';
 
-import { type FSWatcher, existsSync, watch } from 'fs';
+import { type FSWatcher, existsSync, statSync, watch } from 'fs';
 import * as path from 'path';
 import { dedent } from 'ts-dedent';
 import * as v8 from 'v8';
 
-import { slash } from '../shared/utils/paths.ts';
+import { relative } from 'pathe';
+
+import { normalizeStoryPath } from '../common/utils/paths.ts';
+import { posix } from '../common/utils/posix.ts';
+import { isInNodeModules, slash } from '../shared/utils/paths.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
   ComponentMetaProjectFactory,
+  DocgenProgramOptions,
   FileChange,
   ProjectCommandLine,
+  StoryFilePatterns,
 } from './types.ts';
 
 // Adapted from:
@@ -46,23 +52,38 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
+  private configMtimes = new Map<string, number | undefined>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
+  private referencedTsConfigs = new Map<string, string[]>();
 
   // Our own file watching layer
   private watching = false;
   private watchersByDir = new Map<string, FSWatcher>();
-  private pendingEvents = new Map<string, ReturnType<typeof setTimeout>>();
+  private pendingEvents = new Map<
+    string,
+    { timeout: ReturnType<typeof setTimeout>; renamed: boolean }
+  >();
 
   // Heap-pressure recycle: bytes of `heapUsed` past which the TS program(s) are disposed and rebuilt.
   private readonly heapRecycleThresholdBytes: number;
 
+  private readonly docgenTsconfig: string | undefined;
+  private readonly rootsOf: (fileNames: string[]) => string[];
+  /** The preview file: a root of every program, and one of the files every docs request reads. */
+  protected readonly previewFiles: string[];
+
   /**
-   * @param recycleHeapPressureRatio Fraction of the V8 heap limit at which the shared program(s) are
-   *   recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
-   *   regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
-   *   without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   * `recycleHeapPressureRatio` is the fraction of the V8 heap limit at which the shared program(s) are
+   * recycled (see {@link RECYCLE_HEAP_PRESSURE_RATIO}). Exposed for tuning and for the memory
+   * regression gate, which passes `Infinity` to disable recycling and assert the OOM still happens
+   * without the fix. Defaults to {@link RECYCLE_HEAP_PRESSURE_RATIO}.
+   *
+   * `tsconfig` is the absolute path of an explicit `typescript.docgenTsconfig`. It replaces the
+   * closest root tsconfig for every file. Each program is built from `previewFile` and, by default,
+   * its tsconfig's story and `.d.ts` files; with a `tsconfig` or `programRoots: 'full'`, from every
+   * file its tsconfig includes.
    */
   constructor(
     // Structural host rather than `typeof ts`: naming the `typescript` package here would couple
@@ -70,11 +91,27 @@ export class ComponentMetaManager<
     // pass their own `typescript` module, which satisfies the shape via `ts.sys`.
     private typescript: ComponentMetaFileSystem,
     private factory: ComponentMetaProjectFactory<P, CL>,
-    recycleHeapPressureRatio: number = RECYCLE_HEAP_PRESSURE_RATIO
+    {
+      recycleHeapPressureRatio = RECYCLE_HEAP_PRESSURE_RATIO,
+      tsconfig,
+      programRoots,
+      previewFile,
+      storyFiles,
+    }: DocgenProgramOptions & { recycleHeapPressureRatio?: number } = {}
   ) {
     this.heapRecycleThresholdBytes = Math.floor(
       v8.getHeapStatistics().heap_size_limit * recycleHeapPressureRatio
     );
+    this.docgenTsconfig = tsconfig && slash(tsconfig);
+    this.previewFiles = previewFile ? [slash(previewFile)] : [];
+    const fromStories = !this.docgenTsconfig && programRoots !== 'full';
+    const isStoryRoot = createStoryRootFilter(storyFiles);
+    this.rootsOf = (fileNames) => [
+      ...new Set([
+        ...(fromStories ? fileNames.filter(isStoryRoot) : fileNames),
+        ...this.previewFiles,
+      ]),
+    ];
   }
 
   // ---------------------------------------------------------------------------
@@ -83,29 +120,125 @@ export class ComponentMetaManager<
   // ---------------------------------------------------------------------------
 
   getProjectForFile(fileName: string): P {
-    const tsconfig = this.findMatchTSConfig(fileName);
-    if (tsconfig) {
-      // Adapted from:
-      // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L71-L77
-      // Always go through getOrCreateConfiguredProject — never raw map lookup.
-      return (
-        this.getOrCreateConfiguredProject(tsconfig) ?? this.getOrCreateInferredProject(fileName)
-      );
+    return this.getProjectForFiles([fileName]);
+  }
+
+  /**
+   * The project of the first of `fileNames` that a tsconfig includes. Only when no tsconfig lists
+   * any of them, the first that a program already reaches through an import, so a file that one
+   * story's program has pulled in does not take the next story's request away from its own tsconfig.
+   * When none is, the inferred project, which takes the first file.
+   */
+  getProjectForFiles(fileNames: readonly [string, ...string[]]): P {
+    const matches: TsconfigMatch[] = [];
+    for (const indirect of [false, true]) {
+      for (const [index, fileName] of fileNames.entries()) {
+        const match = (matches[index] ??= this.matchTSConfig(fileName));
+        const tsconfig = indirect ? match.indirect() : match.direct;
+        // Adapted from:
+        // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L71-L77
+        // Always go through getOrCreateConfiguredProject — never raw map lookup.
+        const project = tsconfig && this.getOrCreateConfiguredProject(tsconfig);
+        if (project) {
+          return project;
+        }
+      }
     }
-    return this.getOrCreateInferredProject(fileName);
+    return this.getOrCreateInferredProject(fileNames[0]);
+  }
+
+  /**
+   * Gives every project the files that a call will extract from it, each picked as
+   * {@link getProjectForFile} picks it. A project then builds its program once for them all, where
+   * a file that joins at its own extraction builds a new program. It never throws: a file that
+   * could not join here joins at its own extraction.
+   */
+  ensureFiles(fileNames: string[]): void {
+    try {
+      const files = [...new Set(fileNames)];
+      this.discoverTsConfigsAbove(files);
+      const filesByProject = Map.groupBy(files, (fileName) => {
+        const tsconfig = this.findMatchTSConfig(fileName);
+        return (
+          (tsconfig && this.getOrCreateConfiguredProject(tsconfig)) ||
+          (this.inferredProject ??= this.factory.createInferredProject())
+        );
+      });
+      for (const [project, filesOfProject] of filesByProject) {
+        try {
+          // The inferred project has the preview files too, as when a file joins it alone.
+          project.ensureFiles(
+            project === this.inferredProject
+              ? [...filesOfProject, ...this.previewFiles]
+              : filesOfProject
+          );
+        } catch (error) {
+          logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
+        }
+      }
+    } catch (error) {
+      logger.debug(`[component-meta] Could not add the files of a call together: ${error}`);
+    }
+  }
+
+  /**
+   * Group the files of a batch by the project that extracts them: the project of each group's
+   * `projectFiles`, picked as {@link getProjectForFiles} does.
+   *
+   * A file goes to the project that extracts it, which is not always the project it belongs to: a
+   * component can live under another tsconfig than the story that imports it.
+   */
+  groupFilesByProject(
+    groups: { projectFiles: readonly [string, ...string[]]; files: string[] }[]
+  ): Map<P, string[]> {
+    this.discoverTsConfigsFor(groups.map((group) => group.projectFiles));
+    const groupsByProjectFiles = Map.groupBy(groups, (group) => group.projectFiles.join('\0'));
+    const filesByProject = new Map<P, Set<string>>();
+    for (const sameProjectFiles of groupsByProjectFiles.values()) {
+      const project = this.getProjectForFiles(sameProjectFiles[0].projectFiles);
+      const files = filesByProject.get(project) ?? new Set<string>();
+      filesByProject.set(project, files);
+      sameProjectFiles.forEach((group) => group.files.forEach((file) => files.add(file)));
+    }
+    return new Map(Array.from(filesByProject, ([project, files]) => [project, [...files]]));
+  }
+
+  /**
+   * Find the tsconfigs that a batch of {@link getProjectForFiles} lookups can match before any of them
+   * runs, so the lookups of one batch agree whatever their order: a lookup only sees tsconfigs found so
+   * far, which is also why a story looked up alone can get another tsconfig than in a batch. These
+   * are the tsconfigs above each list's first file, and above the later files of the lists whose
+   * first file no tsconfig includes. The later files of the other lists stay unsearched, because
+   * finding a tsconfig builds its program in a watching dev server.
+   */
+  protected discoverTsConfigsFor(fileLists: readonly (readonly [string, ...string[]])[]): void {
+    this.discoverTsConfigsAbove(fileLists.map(([first]) => first));
+    this.discoverTsConfigsAbove(
+      fileLists
+        .filter(([first]) => !this.matchTSConfig(first).direct)
+        .flatMap(([, ...rest]) => rest)
+    );
+  }
+
+  private discoverTsConfigsAbove(files: Iterable<string>): void {
+    for (const file of files) {
+      this.findMatchTSConfig(file);
+    }
   }
 
   /**
    * Reclaim the shared program(s)' resident type-resolution cache when heap usage approaches the V8
    * limit, preventing the next extraction's spike from OOMing the dev server. Callers with a
    * batch-extraction surface invoke this after each batch.
+   *
+   * A factory that shares parsed files keeps those of `batchProjects`, the projects the batch used.
    */
-  protected recycleProjectsIfHeapPressured(): void {
+  protected recycleProjectsIfHeapPressured(batchProjects: Iterable<P> = []): boolean {
     if (this.configProjects.size === 0 && !this.inferredProject) {
-      return;
+      return false;
     }
     if (process.memoryUsage().heapUsed < this.heapRecycleThresholdBytes) {
-      return;
+      return false;
     }
 
     // We crossed the heap-pressure threshold. Recycling reclaims the type cache and usually prevents
@@ -113,19 +246,36 @@ export class ComponentMetaManager<
     // their memory limit rather than silently paying repeated rebuilds (or eventually crashing).
     const heapLimitMb = Math.round(v8.getHeapStatistics().heap_size_limit / (1024 * 1024));
     once.warn(dedent`
-      Storybook's experimental docgen server is nearing the Node.js memory limit (~${heapLimitMb} MB) while extracting component types, and recycled its TypeScript program to avoid an out-of-memory crash. This can briefly slow down the docs and Controls panels.
+      Storybook's docgen server is nearing the Node.js memory limit (~${heapLimitMb} MB) while extracting component types, and recycled its TypeScript program to avoid an out-of-memory crash. This can briefly slow down the docs and Controls panels.
 
       If this happens often, raise Node's memory limit before starting Storybook, for example:
         NODE_OPTIONS="--max-old-space-size=${heapLimitMb * 2}"
     `);
 
-    for (const project of this.configProjects.values()) {
-      project.dispose();
-    }
-    this.inferredProject?.dispose();
+    const recycledProjects = [...this.configProjects];
+    const projectsToRebuild = new Set(this.factory.sharesParsedFiles ? batchProjects : []);
     this.configProjects.clear();
+    this.referencedTsConfigs.clear();
+    this.inferredProject?.dispose();
     this.inferredProject = undefined;
+    for (const [, project] of recycledProjects) {
+      if (!projectsToRebuild.has(project)) {
+        project.dispose();
+      }
+    }
+    for (const [tsconfig, project] of recycledProjects) {
+      if (projectsToRebuild.has(project)) {
+        try {
+          // Listing the source files builds the program, which takes over the parsed files.
+          this.getOrCreateConfiguredProject(tsconfig)?.getSourceFilePaths();
+        } catch (err) {
+          logger.debug(`[component-meta] Failed to rebuild the project of ${tsconfig}: ${err}`);
+        }
+        project.dispose();
+      }
+    }
     this.factory.recycle?.();
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -134,7 +284,15 @@ export class ComponentMetaManager<
   // ---------------------------------------------------------------------------
 
   private findMatchTSConfig(filePath: string): string | null {
+    const { direct, indirect } = this.matchTSConfig(filePath);
+    return direct ?? indirect();
+  }
+
+  // The tsconfig that lists `filePath`, and a lookup of one whose program only reaches it, which
+  // `getProjectForFiles` asks for only once no file of a request is listed.
+  private matchTSConfig(filePath: string): TsconfigMatch {
     const fileName = slash(filePath);
+    this.dropChangedConfigs();
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L104-L118
@@ -157,8 +315,8 @@ export class ComponentMetaManager<
       dir = parent;
     }
 
-    if (this.rootTsConfigs.size === 0) {
-      return null;
+    if (this.rootTsConfigs.size === 0 && !this.docgenTsconfig) {
+      return NO_MATCH;
     }
 
     // Adapted from:
@@ -180,50 +338,54 @@ export class ComponentMetaManager<
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L139-L147
-    const findIndirectReferenceTsconfig = () => {
+    const findIndirectReferenceTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const project = this.configProjects.get(tsconfig);
         return !!project?.hasSourceFile(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L149-L158
-    const findDirectIncludeTsconfig = () => {
+    const findDirectIncludeTsconfig = (roots?: string[]) => {
       return findTSConfig((tsconfig) => {
         const commandLine = getCommandLine(tsconfig);
         const fileNames = new Set(commandLine?.fileNames ?? []);
         return fileNames.has(fileName);
-      });
+      }, roots);
     };
 
     // Adapted from:
     // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L160-L188
-    const findTSConfig = (match: (tsconfig: string) => boolean): string | null => {
+    const findTSConfig = (
+      match: (tsconfig: string) => boolean,
+      roots = [...this.rootTsConfigs].sort((a, b) => sortTSConfigs(fileName, a, b))
+    ): string | null => {
       const checked = new Set<string>();
 
-      for (const rootTsConfig of [...this.rootTsConfigs].sort((a, b) =>
-        sortTSConfigs(fileName, a, b)
-      )) {
+      for (const rootTsConfig of roots) {
         const project = this.configProjects.get(rootTsConfig);
         if (project) {
-          let chains = getReferencesChains(project.getCommandLine(), rootTsConfig, []);
+          let referenced = this.referencedTsConfigs.get(rootTsConfig);
+          if (!referenced) {
+            // This is to be consistent with tsserver behavior
+            const chains = getReferencesChains(
+              project.getCommandLine(),
+              rootTsConfig,
+              []
+            ).reverse();
+            referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
+            this.referencedTsConfigs.set(rootTsConfig, referenced);
+          }
 
-          // This is to be consistent with tsserver behavior
-          chains = chains.reverse();
+          for (const tsconfig of referenced) {
+            if (checked.has(tsconfig)) {
+              continue;
+            }
+            checked.add(tsconfig);
 
-          for (const chain of chains) {
-            for (let i = chain.length - 1; i >= 0; i--) {
-              const tsconfig = chain[i];
-
-              if (checked.has(tsconfig)) {
-                continue;
-              }
-              checked.add(tsconfig);
-
-              if (match(tsconfig)) {
-                return tsconfig;
-              }
+            if (match(tsconfig)) {
+              return tsconfig;
             }
           }
         }
@@ -285,9 +447,33 @@ export class ComponentMetaManager<
       return project?.getCommandLine();
     };
 
+    if (this.docgenTsconfig) {
+      // The chosen tsconfig serves every file, so a wrong path never falls back to the big program.
+      if (
+        !this.typescript.sys.fileExists(this.docgenTsconfig) ||
+        !getCommandLine(this.docgenTsconfig)
+      ) {
+        const message = `Docgen cannot read the \`typescript.docgenTsconfig\` file ${this.docgenTsconfig}, so it reads no component types. Fix the path or remove the option.`;
+        once.error(message);
+        throw new Error(message);
+      }
+      const roots = [this.docgenTsconfig];
+      // A file that neither the tsconfig nor its project references list joins its own program.
+      const tsconfig =
+        findDirectIncludeTsconfig(roots) ??
+        findIndirectReferenceTsconfig(roots) ??
+        this.docgenTsconfig;
+      return { direct: tsconfig, indirect: () => tsconfig };
+    }
+
     prepareClosestRootCommandLine();
 
-    return findDirectIncludeTsconfig() ?? findIndirectReferenceTsconfig();
+    return { direct: findDirectIncludeTsconfig(), indirect: () => findIndirectReferenceTsconfig() };
+  }
+
+  /** The files a docs request reads besides its component: the story that asks and the preview. */
+  protected requestFiles(storyPath?: string): string[] {
+    return [...(storyPath ? [slash(storyPath)] : []), ...this.previewFiles];
   }
 
   // ---------------------------------------------------------------------------
@@ -300,9 +486,14 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
-        const getCommandLine = () => this.factory.parseCommandLine(tsconfig);
+        const mtime = mtimeOf(tsconfig);
+        const getCommandLine = () => {
+          const commandLine = this.factory.parseCommandLine(tsconfig);
+          return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
+        };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
+        this.configMtimes.set(tsconfig, mtime);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -318,6 +509,17 @@ export class ComponentMetaManager<
     return project;
   }
 
+  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
+  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  private dropChangedConfigs(): void {
+    for (const tsconfig of this.configProjects.keys()) {
+      const mtime = mtimeOf(tsconfig);
+      if (mtime !== this.configMtimes.get(tsconfig)) {
+        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      }
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L258-L284
@@ -328,7 +530,7 @@ export class ComponentMetaManager<
       this.inferredProject = this.factory.createInferredProject();
     }
 
-    this.inferredProject.ensureFiles([fileName]);
+    this.inferredProject.ensureFiles([fileName, ...this.previewFiles]);
 
     return this.inferredProject;
   }
@@ -357,7 +559,9 @@ export class ComponentMetaManager<
   onConfigChanged(configPath: string, type: 'created' | 'changed' | 'deleted') {
     configPath = slash(configPath);
     if (type === 'created') {
-      this.rootTsConfigs.add(configPath);
+      if (configPath !== this.docgenTsconfig) {
+        this.rootTsConfigs.add(configPath);
+      }
     } else if ((type === 'changed' || type === 'deleted') && this.configProjects.has(configPath)) {
       if (type === 'deleted') {
         this.rootTsConfigs.delete(configPath);
@@ -369,14 +573,23 @@ export class ComponentMetaManager<
     // Clear searchedDirs so findMatchTSConfig re-scans directories.
     // Without this, new tsconfigs in previously-scanned dirs would be invisible.
     this.searchedDirs.clear();
+    this.referencedTsConfigs.clear();
   }
 
   // ---------------------------------------------------------------------------
   // Our own file watching layer (no Volar equivalent — we're standalone)
   // ---------------------------------------------------------------------------
 
-  startWatching(): void {
-    if (this.watching) {
+  /**
+   * Start docgen's own file watcher, where that is cheap: see {@link watchingIsCheap}. Without it,
+   * every request still compares the files it imports and its tsconfig with the disk. The watcher
+   * updates the program before the next request, and notices a created tsconfig and a file only its
+   * `include` reaches.
+   * `always` is for a renderer that needs the watcher to see created files, and for the tests of the
+   * watcher.
+   */
+  startWatching({ always = false } = {}): void {
+    if (this.watching || !(always || watchingIsCheap())) {
       return;
     }
     this.watching = true;
@@ -395,27 +608,20 @@ export class ComponentMetaManager<
   }
 
   /**
-   * Watch directories that contain source files from all TS programs. This covers monorepo setups
-   * where stories import components via path aliases (e.g. apps/storybook/ imports from
-   * packages/ui/ via tsconfig paths).
+   * Watch directories that contain source files from all TS programs, and the files their tsconfigs
+   * include. This covers monorepo setups where stories import components via path aliases (e.g.
+   * apps/storybook/ imports from packages/ui/ via tsconfig paths), and a folder a tsconfig includes
+   * that its program does not reach yet, because no story there exists.
    */
   private watchProgramSourceDirs(singleProject?: P): void {
     const dirs = new Set<string>();
-
-    if (singleProject) {
-      for (const filePath of singleProject.getSourceFilePaths()) {
+    const projects = singleProject
+      ? [singleProject]
+      : [...this.configProjects.values(), ...(this.inferredProject ? [this.inferredProject] : [])];
+    for (const project of projects) {
+      const included = project.getCommandLine().fileNames.filter((file) => !isInNodeModules(file));
+      for (const filePath of [...project.getSourceFilePaths(), ...included]) {
         dirs.add(path.dirname(filePath));
-      }
-    } else {
-      for (const project of this.configProjects.values()) {
-        for (const filePath of project.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
-      }
-      if (this.inferredProject) {
-        for (const filePath of this.inferredProject.getSourceFilePaths()) {
-          dirs.add(path.dirname(filePath));
-        }
       }
     }
 
@@ -480,7 +686,7 @@ export class ComponentMetaManager<
     }
 
     try {
-      const watcher = watch(dir, { recursive: true }, (eventType, filename) => {
+      const watcher = watch(dir, { recursive: true, ...IGNORED }, (eventType, filename) => {
         if (!filename) {
           return;
         }
@@ -492,25 +698,33 @@ export class ComponentMetaManager<
 
         const existing = this.pendingEvents.get(filePath);
         if (existing) {
-          clearTimeout(existing);
+          clearTimeout(existing.timeout);
         }
+        // Windows reports writing a new file as `rename` (FILE_ACTION_ADDED) followed by `change`
+        // (FILE_ACTION_MODIFIED). A `rename` anywhere in the burst must survive, or the file is
+        // treated as an edit and projects never see it was created.
+        // https://learn.microsoft.com/en-us/dotnet/api/system.io.filesystemwatcher.created#remarks
+        // https://github.com/libuv/libuv/blob/v1.51.0/src/win/fs-event.c#L540-L548
+        const renamed = eventType === 'rename' || (existing?.renamed ?? false);
 
-        this.pendingEvents.set(
-          filePath,
-          setTimeout(() => {
+        this.pendingEvents.set(filePath, {
+          renamed,
+          timeout: setTimeout(() => {
             this.pendingEvents.delete(filePath);
 
-            if (eventType === 'rename') {
-              if (existsSync(filePath)) {
-                this.handleFileEvent(filePath, 'created');
+            // A file event that fails, such as one for a tsconfig that is gone, must not take the
+            // worker down: the next request compares what it reads with the disk anyway.
+            try {
+              if (renamed) {
+                this.handleFileEvent(filePath, existsSync(filePath) ? 'created' : 'deleted');
               } else {
-                this.handleFileEvent(filePath, 'deleted');
+                this.handleFileEvent(filePath, 'changed');
               }
-            } else {
-              this.handleFileEvent(filePath, 'changed');
+            } catch (err) {
+              logger.debug(`[component-meta] The file event for ${filePath} failed: ${err}`);
             }
-          }, 50)
-        );
+          }, 50),
+        });
       });
       watcher.unref();
       this.watchersByDir.set(normalized, watcher);
@@ -520,7 +734,7 @@ export class ComponentMetaManager<
   }
 
   stopWatching(): void {
-    for (const timeout of this.pendingEvents.values()) {
+    for (const { timeout } of this.pendingEvents.values()) {
       clearTimeout(timeout);
     }
     this.pendingEvents.clear();
@@ -555,6 +769,14 @@ export class ComponentMetaManager<
     }
 
     const basename = path.basename(filePath);
+    if (slash(filePath) === this.docgenTsconfig) {
+      // An editor that saves by rename reports an existing file as created.
+      this.onConfigChanged(
+        filePath,
+        type === 'created' && this.configProjects.has(this.docgenTsconfig) ? 'changed' : type
+      );
+      return;
+    }
     if (rootTsConfigNames.includes(basename)) {
       this.onConfigChanged(filePath, type);
       return;
@@ -574,7 +796,55 @@ export class ComponentMetaManager<
     this.factory.dispose?.();
     this.searchedDirs.clear();
     this.rootTsConfigs.clear();
+    this.referencedTsConfigs.clear();
   }
+}
+
+interface TsconfigMatch {
+  direct: string | null;
+  indirect: () => string | null;
+}
+
+const NO_MATCH: TsconfigMatch = { direct: null, indirect: () => null };
+
+const mtimeOf = (fileName: string) => statSync(fileName, { throwIfNoEntry: false })?.mtimeMs;
+
+// `fs.watch` leaves these folders out since Node 24.14. `@types/node` does not know the option yet.
+const IGNORED = { ignore: ['**/node_modules/**', '**/.git/**'] } as object;
+
+/**
+ * On Linux, a recursive watcher walks every folder it watches. That is cheap only when `fs.watch`
+ * can leave `node_modules` out, which Node 24.14 and Node 26 can. In this repository, with 20,000
+ * folders, the watcher costs 322 MB and 1.7 s on Node 22, and 117 MB and 0.3 s on Node 24.14. Node
+ * 25 can since 25.5, but that line has ended, so it counts as not cheap.
+ */
+export function watchingIsCheap(
+  platform: string = process.platform,
+  nodeVersion: string = process.versions.node
+): boolean {
+  const [major, minor] = nodeVersion.split('.').map(Number);
+  return platform !== 'linux' || major >= 26 || (major === 24 && minor >= 14);
+}
+
+/**
+ * With `'auto'`, the default, a program is built from its tsconfig's story files and its declaration
+ * files outside node_modules. Story files are what the `stories` entries match; without entries,
+ * files named `*.stories.*` or `*.story.*`.
+ */
+export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
+  const isStory = storyFiles?.patterns.length
+    ? matchStories(storyFiles)
+    : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
+  return (fileName: string): boolean =>
+    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+}
+
+function matchStories({ workingDir, patterns }: StoryFilePatterns) {
+  const matchers = patterns.map((pattern) => new RegExp(pattern));
+  return (fileName: string) => {
+    const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
+    return matchers.some((matcher) => matcher.test(importPath));
+  };
 }
 
 // Adapted from:

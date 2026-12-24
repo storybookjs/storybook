@@ -1,8 +1,8 @@
 import { cycleRef } from './cycle.ts';
+import { fence } from './markdown.ts';
 import {
   alreadyReported,
   combinationsOf,
-  fence,
   recordsEveryCombination,
   relatedLines,
   renderCommentBody,

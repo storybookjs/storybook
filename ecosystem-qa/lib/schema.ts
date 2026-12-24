@@ -159,6 +159,20 @@ export const Finding = z.strictObject({
     logs: z.array(EvidenceName),
   }),
   windowsOnly: z.boolean(),
+  // The script that shows this finding again on any version, and the variables its upgrade needs.
+  replay: z
+    .strictObject({
+      script: EvidenceName,
+      env: z
+        .array(
+          z
+            .string()
+            .max(500)
+            .regex(/^[A-Za-z_]\w*=.*$/)
+        )
+        .max(20),
+    })
+    .optional(),
   severityHint: z.enum(['S0', 'S1', 'S2', 'S3', 'S4']).optional(),
 });
 export type Finding = z.infer<typeof Finding>;
@@ -340,7 +354,49 @@ export const EvidenceFile = z.strictObject({
 });
 export type EvidenceFile = z.infer<typeof EvidenceFile>;
 
+// What the replay script says about the finding on one version.
+export const Replay = z.discriminatedUnion('result', [
+  z.strictObject({ result: z.literal('good') }),
+  z.strictObject({ result: z.literal('bad'), symptom: z.string().min(1) }),
+  z.strictObject({ result: z.literal('untestable'), reason: z.string().min(1) }),
+]);
+export type Replay = z.infer<typeof Replay>;
+
+export const Verdict = z.enum(['regression', 'pre-existing', 'unconfirmed', 'undecided']);
+export type Verdict = z.infer<typeof Verdict>;
+
+const Numbered = z.strictObject({ number: z.int().positive(), title: z.string() });
+
+export const Investigation = z.strictObject({
+  mergedPrs: z.int().nonnegative(),
+  // `matches` are the words of the finding that the PR's title or files hold, the heaviest first.
+  suspects: z.array(Numbered.extend({ matches: z.array(z.string()) })),
+  buildPrs: z.array(Numbered),
+  issues: z.array(Numbered.extend({ state: z.string() })),
+  problems: z.array(z.string()),
+});
+export type Investigation = z.infer<typeof Investigation>;
+
+const ReplayTarget = z.strictObject({
+  version: Version,
+  build: z.string().regex(BUILD_COMMIT).optional(),
+});
+
+export const Confirmation = z.strictObject({
+  verdict: Verdict,
+  reason: z.string(),
+  candidate: ReplayTarget,
+  control: ReplayTarget,
+  replays: z.strictObject({ candidate: Replay, control: Replay }),
+  investigation: Investigation.optional(),
+});
+export type Confirmation = z.infer<typeof Confirmation>;
+
 const Fingerprint = z.string().regex(/^[0-9a-f]{16}$/);
+
+// The confirmation of each issue proposal that was replayed, by its fingerprint.
+export const Confirmations = z.record(Fingerprint, Confirmation);
+export type Confirmations = z.infer<typeof Confirmations>;
 
 // The root-cause grouping a model or a person writes for one collect, as `groups.json`.
 export const Grouping = z.strictObject({
@@ -410,6 +466,15 @@ export const Proposal = z.discriminatedUnion('kind', [
     system: z.string(),
     assetDir: z.string(),
     evidence: z.array(EvidenceFile),
+    // Absent when the agent wrote no script or did not run on Linux, where the replays run.
+    replay: z
+      .strictObject({
+        entry: CatalogEntry.shape.id,
+        script: z.string(),
+        env: z.array(z.string()),
+      })
+      .optional(),
+    confirmation: Confirmation.optional(),
     // A closed issue this cluster matched: the bug came back, so it is filed anew and linked.
     previousIssue: z.number().int().optional(),
   }),

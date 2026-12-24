@@ -9,6 +9,7 @@ import { collectedTarget } from './lib/target.ts';
 import { listQaIssues, releasePublishedAt, storybookCommit } from './lib/github.ts';
 import { clusterFindings, identityGrouping } from './lib/grouping.ts';
 import { CHECKOUT_GUIDE } from './lib/migration-guide.ts';
+import { readConfirmations, withConfirmations } from './lib/confirm.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
 import { loadFindingGroups, QA_LABEL, toProposal } from './lib/proposals.ts';
 import { upgraded } from './lib/results.ts';
@@ -31,6 +32,8 @@ own group. Every fingerprint of this collect must be in exactly one group.
 A group linked to an issue closed as not planned with qa:known is suppressed as like-known.
 --unreviewed-grouping says that the model made --groups in the run that files these proposals, so
 no person reviewed its links: such a group then becomes a new issue that names the closed one.
+--confirmations takes the confirmations.json of an earlier confirm-findings.ts of the same version, so a
+finding it holds is not replayed again. A file that does not exist counts as empty.
 --plan and --batch collect the runs of one batch of a QA plan, which ran the tier --tier (default:
 gate): its discovered repos load with the catalog. A record is ignored with a warning when it ran
 another plan, batch or tier, when the batch has no run of its repo and part, or when it reports a
@@ -49,6 +52,7 @@ const { values } = parseArgs({
     'run-url': { type: 'string' },
     groups: { type: 'string' },
     'unreviewed-grouping': { type: 'boolean', default: false },
+    confirmations: { type: 'string' },
     plan: { type: 'string' },
     batch: { type: 'string' },
     tier: { type: 'string' },
@@ -99,13 +103,16 @@ if ('problems' in clustering) {
   );
   process.exit(1);
 }
-const proposals = clustering.clusters.map((cluster) =>
-  toProposal(cluster, issues, {
-    runUrl,
-    publishedAt,
-    plan: scope?.plan,
-    unreviewedGrouping: values['unreviewed-grouping'],
-  })
+const proposals = withConfirmations(
+  clustering.clusters.map((cluster) =>
+    toProposal(cluster, issues, {
+      runUrl,
+      publishedAt,
+      plan: scope?.plan,
+      unreviewedGrouping: values['unreviewed-grouping'],
+    })
+  ),
+  values.confirmations ? readConfirmations(values.confirmations, target) : {}
 );
 writeFileSync(out, `${JSON.stringify(proposals, null, 2)}\n`);
 

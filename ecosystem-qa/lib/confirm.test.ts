@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { decide, readReplay, type Replay } from './confirm.ts';
+import { decide, readReplay } from './confirm.ts';
+import type { Replay } from './schema.ts';
 
 const good: Replay = { result: 'good' };
 const bad = (symptom = 'No matching export for FlexBar'): Replay => ({ result: 'bad', symptom });

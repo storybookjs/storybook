@@ -23,6 +23,7 @@ import {
   type FilingStep,
   type KnownIssue,
 } from './lib/filing.ts';
+import { VERDICT_LABELS, withConfirmations } from './lib/confirm.ts';
 import { cycleRef } from './lib/cycle.ts';
 import { fail } from './lib/fail.ts';
 import { listQaIssues, listRunArtifacts, ghText, pages } from './lib/github.ts';
@@ -30,7 +31,7 @@ import { readPlanScope } from './lib/plan-scope.ts';
 import { copyRedacted } from './lib/redact.ts';
 import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
 import { pushTokenEnv } from './lib/push-targets.ts';
-import { Proposal } from './lib/schema.ts';
+import { Confirmations, Proposal } from './lib/schema.ts';
 import { collectedTarget } from './lib/target.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import {
@@ -41,7 +42,7 @@ import {
   type Collect,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version> [--build <full SHA>]] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
+const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--confirmations <confirmations.json>] [--filed <filed.json>] [--dry [--version <version> [--build <full SHA>]] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
 
 --dry writes each proposal to $GITHUB_STEP_SUMMARY (stdout when unset) and changes nothing. It
 reads the internal-qa issues with gh, so it shows what filing now would do, skips included.
@@ -57,6 +58,9 @@ qa-assets branch of --repo and creates the issue or comment with GH_TOKEN. A fai
 not stop the others; the filed and failed table goes to the Step Summary and the exit code is 1 if
 any failed. --filed writes the issue that each issue proposal created or was found filed as, for
 track.ts --filed.
+--confirmations adds what confirm-findings.ts decided to each issue proposal: its result in the body
+and its label, which is created when the repository lacks it. A file that does not exist counts as
+empty, so a confirm job that failed does not stop the filing.
 An issue counts as already filed only while it is open and carries the internal-qa label.
 Rerunning is safe: an issue it already created, an identical comment and pushed evidence are
 skipped. When an open issue with one of a proposal's fingerprints appeared after the collect, what
@@ -69,6 +73,7 @@ const EVIDENCE_PUSH_ATTEMPTS = 3;
 const { values } = parseArgs({
   options: {
     proposals: { type: 'string' },
+    confirmations: { type: 'string' },
     repo: { type: 'string' },
     dry: { type: 'boolean', default: false },
     version: { type: 'string' },
@@ -92,7 +97,12 @@ if (!values.proposals || !values.repo) {
   process.exit(1);
 }
 const repo = values.repo;
-const proposals = z.array(Proposal).parse(JSON.parse(readFileSync(values.proposals, 'utf8')));
+const proposals = withConfirmations(
+  z.array(Proposal).parse(JSON.parse(readFileSync(values.proposals, 'utf8'))),
+  values.confirmations && existsSync(values.confirmations)
+    ? Confirmations.parse(JSON.parse(readFileSync(values.confirmations, 'utf8')))
+    : {}
+);
 
 // The token travels in git's config environment, never in argv: a failed command's error message
 // repeats the argv, and the job log is public. Actions masks a secret only in the form it was
@@ -271,18 +281,41 @@ const fileProposal = (proposal: Proposal, issues: QaIssue[]): FilingOutcome => {
   return { proposal, state: steps[0]?.kind === 'skip' ? 'skipped' : 'done', detail, issue };
 };
 
+const createVerdictLabels = (existing: string[]): string[] => {
+  const used = new Set(
+    proposals.flatMap((proposal) => (proposal.kind === 'issue' ? proposal.labels : []))
+  );
+  return Object.values(VERDICT_LABELS)
+    .filter(({ name }) => used.has(name) && !existing.includes(name))
+    .map(({ name, description }) => {
+      ghText([
+        'label',
+        'create',
+        name,
+        '--repo',
+        repo,
+        '--color',
+        'c5def5',
+        '--description',
+        description,
+      ]);
+      return name;
+    });
+};
+
 const checkPrerequisites = () => {
   if (!proposals.some((proposal) => proposal.kind === 'issue')) {
     return;
   }
+  const labels = pages(z.object({ name: z.string() }), `repos/${repo}/labels`).map(
+    (label) => label.name
+  );
   const problems = missingPrerequisites(proposals, {
     openMilestones: pages(
       z.object({ title: z.string() }),
       `repos/${repo}/milestones?state=open`
     ).map((milestone) => milestone.title),
-    labels: pages(z.object({ name: z.string() }), `repos/${repo}/labels`).map(
-      (label) => label.name
-    ),
+    labels: [...labels, ...createVerdictLabels(labels)],
   });
   if (problems.length > 0) {
     console.error(`Nothing was filed. In ${repo}: ${problems.join('; ')}.`);

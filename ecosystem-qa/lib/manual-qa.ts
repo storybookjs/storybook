@@ -1,5 +1,5 @@
 import { byHarness, type Discussion } from './github.ts';
-import { inlineTitle } from './proposals.ts';
+import { inlineTitle } from './markdown.ts';
 import { prCell } from './plan-cells.ts';
 import { manualChecksOf } from './plan-check.ts';
 import { layoutPlan } from './plan-layout.ts';

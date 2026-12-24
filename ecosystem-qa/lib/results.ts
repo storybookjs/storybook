@@ -212,8 +212,10 @@ const keepPublishable = (
     return !problem;
   };
   const { png, gif, logs } = finding.evidence;
+  const { replay, ...rest } = finding;
   return {
-    ...finding,
+    ...rest,
+    ...(replay && publishable(replay.script) ? { replay } : {}),
     evidence: {
       ...(publishable(png) ? { png } : {}),
       ...(publishable(gif) ? { gif } : {}),

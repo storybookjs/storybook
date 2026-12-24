@@ -6,7 +6,13 @@ import { join } from 'pathe';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { cycleBranchName } from './cycle.ts';
-import { buildUrl, collectedTarget, resolveBuild, upgradeTarget } from './target.ts';
+import {
+  buildUrl,
+  collectedTarget,
+  resolveBuild,
+  upgradeTarget,
+  newestStableBelow,
+} from './target.ts';
 
 const COMMIT = '3435e27065c0fd8e123c0251783882de4db00c1f';
 
@@ -181,5 +187,19 @@ describe('upgradeTarget of a build', () => {
     expect(cycleBranchName(build.cycleName, 'linux', 'claude')).not.toBe(
       cycleBranchName(release.cycleName, 'linux', 'claude')
     );
+  });
+});
+
+describe('newestStableBelow', () => {
+  const published = ['10.6.11', '11.0.8', '11.0.10', '11.1.0', '11.1.1', '11.2.0-alpha.1'];
+
+  it.each([
+    ['11.1.0-alpha.2', '11.0.10'],
+    ['11.1.0', '11.0.10'],
+    ['11.1.1', '11.1.0'],
+    ['11.2.0-alpha.1', '11.1.1'],
+    ['10.6.11', undefined],
+  ])('compares %s with %s', (version, stable) => {
+    expect(newestStableBelow(version, published)).toBe(stable);
   });
 });

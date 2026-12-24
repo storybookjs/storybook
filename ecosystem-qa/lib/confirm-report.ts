@@ -1,16 +1,9 @@
-import type { Decision, Replay } from './confirm.ts';
-import type { Investigation } from './investigate.ts';
+import { fence, inlineTitle } from './markdown.ts';
+import { redactSecrets } from './redact.ts';
+import type { Confirmation, Investigation, Replay, Verdict } from './schema.ts';
 import type { Target } from './target.ts';
 
-export interface Confirmation extends Decision {
-  title: string;
-  repo: string;
-  commit: string;
-  candidate: Target;
-  control: Target;
-  replays: { candidate: Replay; control: Replay };
-  investigation?: Investigation;
-}
+const MAX_REPLAY_TEXT = 300;
 
 const replayText = (replay: Replay): string => {
   switch (replay.result) {
@@ -23,46 +16,63 @@ const replayText = (replay: Replay): string => {
   }
 };
 
+const cap = (text: string) => redactSecrets(text).slice(0, MAX_REPLAY_TEXT);
+
 const nameOf = ({ version, build }: Target): string =>
   build ? `${version}, build ${build.slice(0, 10)}` : version;
 
-const listOr = (lines: string[], none: string): string[] => (lines.length > 0 ? lines : [none]);
+const VERDICT_LINE: Record<Verdict, (candidate: string, control: string) => string> = {
+  regression: (candidate, control) =>
+    `🚨 **Regression.** It fails on ${candidate} and passes on ${control}, the stable version before it.`,
+  'pre-existing': (candidate, control) =>
+    `**Not a regression.** It fails on ${candidate} and in the same way on ${control}, the stable version before it.`,
+  unconfirmed: (candidate, control) =>
+    `**Unconfirmed.** It did not fail on ${candidate}. The stable version before it is ${control}.`,
+  undecided: (candidate, control) =>
+    `**Undecided.** The replays on ${candidate} and on ${control}, the stable version before it, do not say whether this is a regression.`,
+};
 
+// GitHub does not note a link to this host on the PR or issue it leads to, and most leads are wrong.
 const item = ({ number, title }: { number: number; title: string }) =>
-  `- https://github.com/storybookjs/storybook/issues/${number} ${title}`;
+  `- [#${number}](https://redirect.github.com/storybookjs/storybook/issues/${number}) ${inlineTitle(title)}`;
+
+const orNone = (lines: string[], none: string): string[] => (lines.length > 0 ? lines : [none]);
 
 const investigationLines = (found: Investigation): string[] => [
   '',
-  '## Where to look',
+  '<details>',
+  '<summary>Where to look: PRs and issues that share words with this finding</summary>',
   '',
-  'These are leads, picked by the words they share with the finding. None is a proven cause.',
+  'None of these is a proven cause.',
   '',
-  `### PRs only in the version under test (${found.mergedPrs} in all)`,
+  `PRs only in the version under test (${found.mergedPrs} in all):`,
   '',
-  ...listOr(
-    found.suspects.map((pr) => `${item(pr)} (shares: ${pr.matches.join(', ')})`),
+  ...orNone(
+    found.suspects.map((pr) => `${item(pr)}, shares ${inlineTitle(pr.matches.join(', '))}`),
     'None shares a word with the finding.'
   ),
   ...(found.buildPrs.length > 0
-    ? ['', '### The PR that the build was made from', '', ...found.buildPrs.map(item)]
+    ? ['', 'The PR that the build was made from:', '', ...found.buildPrs.map(item)]
     : []),
   '',
-  '### Related issues',
+  'Related issues:',
   '',
-  ...listOr(
+  ...orNone(
     found.issues.map((issue) => `${item(issue)} (${issue.state})`),
     'The search found none.'
   ),
-  ...found.problems.map((problem) => `\nNot complete. ${problem}`),
+  ...found.problems.flatMap((problem) => ['', 'Not complete:', '', fence(problem, 'text')]),
+  '',
+  '</details>',
 ];
 
-export const reportOf = (confirmation: Confirmation): string => {
-  const { verdict, reason, title, repo, commit, candidate, control, replays } = confirmation;
+// Render a confirmation for an issue body. What the scripts printed is untrusted, so it stays in a
+// fence.
+export const confirmationLines = (confirmation: Confirmation): string[] => {
+  const { verdict, reason, candidate, control, replays, investigation } = confirmation;
   const prerelease = candidate.build !== undefined || candidate.version.includes('-');
   return [
-    verdict === 'regression' ? `# 🚨 REGRESSION: ${title}` : `# ${verdict}: ${title}`,
-    '',
-    reason,
+    VERDICT_LINE[verdict](nameOf(candidate), nameOf(control)),
     ...(verdict === 'regression' && prerelease
       ? [
           '',
@@ -70,20 +80,18 @@ export const reportOf = (confirmation: Confirmation): string => {
         ]
       : []),
     '',
-    `Project: ${repo} at ${commit}`,
-    '',
-    '| Version | Role | Replay |',
-    '| --- | --- | --- |',
-    ...(
+    fence(
       [
-        [candidate, 'under test', replays.candidate],
-        [control, 'stable', replays.control],
-      ] as const
-    ).map(
-      ([target, role, replay]) =>
-        `| ${nameOf(target)} | ${role} | ${replayText(replay).replaceAll('|', '\\|')} |`
+        ...(verdict === 'undecided' ? [cap(reason), ''] : []),
+        ...(
+          [
+            [candidate, replays.candidate],
+            [control, replays.control],
+          ] as const
+        ).flatMap(([target, replay]) => [`${nameOf(target)}:`, `  ${cap(replayText(replay))}`]),
+      ].join('\n'),
+      'text'
     ),
-    ...(confirmation.investigation ? investigationLines(confirmation.investigation) : []),
-    '',
-  ].join('\n');
+    ...(investigation ? investigationLines(investigation) : []),
+  ];
 };

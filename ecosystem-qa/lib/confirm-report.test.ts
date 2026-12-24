@@ -1,82 +1,78 @@
 import { describe, expect, it } from 'vitest';
 
-import { reportOf, type Confirmation } from './confirm-report.ts';
+import { confirmationLines } from './confirm-report.ts';
+import type { Confirmation } from './schema.ts';
 
 const confirmation: Confirmation = {
   verdict: 'regression',
-  reason: 'It fails on the version under test and passes on the stable version.',
-  title: 'The manifest is gone',
-  repo: 'acme/ui',
-  commit: 'a'.repeat(40),
+  reason: '',
   candidate: { version: '11.1.0' },
   control: { version: '11.0.8' },
   replays: {
-    candidate: { result: 'bad', symptom: 'HTTP 404 | empty' },
+    candidate: { result: 'bad', symptom: 'HTTP 404' },
     control: { result: 'good' },
   },
   investigation: {
     mergedPrs: 48,
     suspects: [{ number: 1, title: 'Core: Tidy the manifest', matches: ['manifest'] }],
     buildPrs: [],
-    issues: [{ number: 2, title: 'Manifest answers 404', state: 'open' }],
+    issues: [{ number: 2, title: 'Manifest answers 404 for @someone', state: 'open' }],
     problems: [],
   },
 };
+const render = (overrides: Partial<Confirmation> = {}) =>
+  confirmationLines({ ...confirmation, ...overrides }).join('\n');
 
-describe('reportOf', () => {
-  it('leads a regression with the alarm and ends it with the leads', () => {
-    expect(reportOf(confirmation)).toMatchInlineSnapshot(`
-      "# 🚨 REGRESSION: The manifest is gone
+describe('confirmationLines', () => {
+  it('leads a regression with the alarm and folds the leads', () => {
+    expect(render()).toMatchInlineSnapshot(`
+      "🚨 **Regression.** It fails on 11.1.0 and passes on 11.0.8, the stable version before it.
 
-      It fails on the version under test and passes on the stable version.
+      \`\`\`text
+      11.1.0:
+        bad: HTTP 404
+      11.0.8:
+        good
+      \`\`\`
 
-      Project: acme/ui at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      <details>
+      <summary>Where to look: PRs and issues that share words with this finding</summary>
 
-      | Version | Role | Replay |
-      | --- | --- | --- |
-      | 11.1.0 | under test | bad: HTTP 404 \\| empty |
-      | 11.0.8 | stable | good |
+      None of these is a proven cause.
 
-      ## Where to look
+      PRs only in the version under test (48 in all):
 
-      These are leads, picked by the words they share with the finding. None is a proven cause.
+      - [#1](https://redirect.github.com/storybookjs/storybook/issues/1) \`Core: Tidy the manifest\`, shares \`manifest\`
 
-      ### PRs only in the version under test (48 in all)
+      Related issues:
 
-      - https://github.com/storybookjs/storybook/issues/1 Core: Tidy the manifest (shares: manifest)
+      - [#2](https://redirect.github.com/storybookjs/storybook/issues/2) \`Manifest answers 404 for @someone\` (open)
 
-      ### Related issues
-
-      - https://github.com/storybookjs/storybook/issues/2 Manifest answers 404 (open)
-      "
+      </details>"
     `);
   });
 
   it('warns that a build can fail because of how it installs', () => {
-    const build = { version: '11.1.0', build: 'b'.repeat(40) };
-
-    expect(reportOf({ ...confirmation, candidate: build })).toContain(
+    expect(render({ candidate: { version: '11.1.0', build: 'b'.repeat(40) } })).toContain(
       'check that the failure does not come from how it installs'
     );
   });
 
-  it('says which part of the investigation could not be read', () => {
-    const investigation = {
-      ...confirmation.investigation!,
-      issues: [],
-      problems: ['The related issues could not be searched: HTTP 403'],
-    };
+  it('keeps what a script printed inside the fence', () => {
+    const symptom = 'x\n```\n# @someone';
 
-    expect(reportOf({ ...confirmation, investigation })).toContain(
-      'Not complete. The related issues could not be searched: HTTP 403'
-    );
+    expect(
+      render({ replays: { candidate: { result: 'bad', symptom }, control: { result: 'good' } } })
+    ).toContain('````text\n');
   });
 
-  it('reports another verdict without the alarm', () => {
-    const { investigation: _, ...rest } = confirmation;
+  it('says which part of the investigation could not be read', () => {
+    const investigation = { ...confirmation.investigation!, problems: ['HTTP 403'] };
 
-    expect(reportOf({ ...rest, verdict: 'pre-existing' })).toMatch(
-      /^# pre-existing: The manifest is gone\n/
-    );
+    expect(render({ investigation })).toContain('Not complete:\n\n```text\nHTTP 403\n```');
+  });
+
+  it('gives no alarm for another verdict', () => {
+    expect(render({ verdict: 'pre-existing' })).toMatch(/^\*\*Not a regression\.\*\*/);
   });
 });

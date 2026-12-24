@@ -1,14 +1,9 @@
+import type { Investigation } from './schema.ts';
+
 export interface MergedPr {
   number: number;
   title: string;
   files: string[];
-}
-
-export interface Suspect {
-  number: number;
-  title: string;
-  // The words of the finding that the PR's title or files hold, the heaviest first.
-  matches: string[];
 }
 
 // The format of `git log` that `mergedPrs` reads, to be used with --name-only.
@@ -63,7 +58,11 @@ const TITLE_WEIGHT = 3;
 
 // Rank the PRs by the words they share with the finding. A word that few PRs hold weighs more, and
 // one in a title more than one in a path.
-export const rankSuspects = (prs: MergedPr[], finding: string, limit = 5): Suspect[] => {
+export const rankSuspects = (
+  prs: MergedPr[],
+  finding: string,
+  limit = 5
+): Investigation['suspects'] => {
   const texts = prs.map((pr) => ({
     title: keyOf(pr.title),
     files: keyOf(pr.files.join('\n')),

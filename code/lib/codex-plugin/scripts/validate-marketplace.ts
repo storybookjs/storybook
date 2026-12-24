@@ -2,8 +2,8 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'pathe';
 import { x } from 'tinyexec';
 
 const marketplaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,10 +61,6 @@ function validateMarketplaceShape(
   assert(
     existsSync(resolve(pluginRoot, '.codex-plugin/plugin.json')),
     `missing plugin manifest at ${pluginRoot}/.codex-plugin/plugin.json`
-  );
-  assert(
-    existsSync(resolve(pluginRoot, '.mcp.json')),
-    `missing MCP config at ${pluginRoot}/.mcp.json`
   );
 
   return pluginRoot;

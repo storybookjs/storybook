@@ -1,13 +1,15 @@
 {
   "name": "storybook",
-  "version": "0.0.0",
-  "description": "Build, preview, and test UI components with Storybook.",
+  "displayName": "Storybook",
+  "version": "0.1.0",
+  "description": "Develop UI with existing components, write stories, run tests, and preview changes with Storybook.",
   "author": {
     "name": "Storybook",
     "url": "https://storybook.js.org/"
   },
+  "icon": "./assets/storybook.svg",
   "homepage": "https://storybook.js.org/docs/ai/connect",
   "repository": "https://github.com/storybookjs/storybook",
   "license": "MIT",
-  "keywords": ["storybook", "mcp", "components", "stories", "design-systems", "testing", "preview"]
+  "keywords": ["storybook", "components", "ui", "stories", "design-systems", "testing", "preview"]
 }

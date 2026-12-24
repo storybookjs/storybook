@@ -5,7 +5,7 @@
   "description": "Build, preview, and test UI components from Codex",
   "keywords": [
     "codex",
-    "mcp",
+    "ui",
     "plugin",
     "storybook"
   ],

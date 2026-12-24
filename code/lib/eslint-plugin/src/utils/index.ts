@@ -30,7 +30,7 @@ type RuleContext = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
 export const docsUrl = (ruleName: string) =>
   `https://github.com/storybookjs/storybook/blob/next/code/lib/eslint-plugin/docs/rules/${ruleName}.md`;
 
-export const getScope = (context: RuleContext, node: TSESTree.Node) =>
+export const getScope = (context: RuleContext, node: TSESTree.Node): TSESLint.Scope.Scope =>
   // Compatibility implementation for eslint v8.x and v9.x or later
   // see https://eslint.org/blog/2023/09/preparing-custom-rules-eslint-v9/#context.getscope()
   context.sourceCode.getScope ? context.sourceCode.getScope(node) : context.getScope();

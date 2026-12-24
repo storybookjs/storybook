@@ -355,7 +355,7 @@ export const LongFunc = {
   play: async ({ canvas }) => {
     const funcButton = canvas.getByRole('button', { name: 'func' });
     funcButton.click();
-    expect(
+    await expect(
       await screen.findByText(/Calculate various metrics between a and b/)
     ).toBeInTheDocument();
   },
@@ -429,7 +429,7 @@ export const LongEnum = {
   play: async ({ canvas, step }) => {
     await step('Expand long enum', async () => {
       canvas.getByRole('button', { name: 'Show 26 more...' }).click();
-      expect(await canvas.findByText(/exclamation-triangle/)).toBeVisible();
+      await expect(await canvas.findByText(/exclamation-triangle/)).toBeVisible();
     });
     await step('Collapse long enum', async () => {
       (await canvas.findByRole('button', { name: 'Show less...' })).click();
@@ -442,7 +442,7 @@ export const LongEnum = {
 } satisfies StoryObj<typeof ArgRow>;
 
 const complexUnion =
-  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b}';
+  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b} | string | number | boolean | undefined | null';
 export const ComplexUnion = {
   args: {
     row: {
@@ -458,7 +458,33 @@ export const ComplexUnion = {
       },
     },
   },
-};
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('((a: string | SVGSVGElement) => void)')).toBeVisible();
+    await expect(canvas.getByText('RefObject<SVGSVGElement | number>')).toBeVisible();
+    await expect(canvas.getByText('[a|b]')).toBeVisible();
+    await expect(canvas.getByText('{a|b}')).toBeVisible();
+    await expect(canvas.getByText('null')).not.toBeVisible();
+
+    await canvas.getByRole('button', { name: 'Show 1 more...' }).click();
+    await expect(canvas.getByText('null')).toBeVisible();
+
+    await (await canvas.findByRole('button', { name: 'Show less...' })).click();
+    await waitFor(() => expect(canvas.getByText('null')).not.toBeVisible());
+  },
+} satisfies StoryObj<typeof ArgRow>;
+
+export const ArrayAndTupleUnion = {
+  args: {
+    row: {
+      name: 'offset',
+      table: { type: { summary: 'Array<number> | [number, number]' } },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Array<number>')).toBeVisible();
+    await expect(canvas.getByText('[number, number]')).toBeVisible();
+  },
+} satisfies StoryObj<typeof ArgRow>;
 
 export const Markdown = {
   args: {

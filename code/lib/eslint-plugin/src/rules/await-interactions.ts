@@ -6,6 +6,7 @@ import type { TSESTree } from '@typescript-eslint/types';
 import type { TSESLint } from '@typescript-eslint/utils';
 
 import {
+  ASTUtils,
   isArrowFunctionExpression,
   isAssignmentExpression,
   isAwaitExpression,
@@ -25,7 +26,15 @@ import { CategoryId } from '../utils/constants.ts';
 import { createStorybookRule } from '../utils/create-storybook-rule.ts';
 import { getScope } from '../utils/index.ts';
 
-const getStorybookImportName = (specifier: TSESTree.ImportSpecifier) => {
+type StorybookTestBinding =
+  | { kind: 'userEvent' | 'expect' }
+  | { kind: 'testingLibrary'; name: string };
+
+type RootBinding = StorybookTestBinding | { kind: 'otherImport' | 'local' | 'unresolved' };
+
+const getStorybookImport = (
+  specifier: TSESTree.ImportSpecifier
+): StorybookTestBinding | undefined => {
   const { parent, imported } = specifier;
   if (
     !isImportDeclaration(parent) ||
@@ -39,10 +48,13 @@ const getStorybookImportName = (specifier: TSESTree.ImportSpecifier) => {
   const source = parent.source.value;
   const testModule = source === 'storybook/test' || source === '@storybook/test';
   if (name === 'userEvent' && (testModule || source === '@storybook/testing-library')) {
-    return name;
+    return { kind: name };
   }
   if (name === 'expect' && (testModule || source === '@storybook/jest')) {
-    return name;
+    return { kind: name };
+  }
+  if (testModule || source === '@storybook/testing-library') {
+    return { kind: 'testingLibrary', name };
   }
 };
 
@@ -126,85 +138,89 @@ export default createStorybookRule({
     const allowNameHeuristics =
       imports.length === 0 ||
       imports.some(({ specifiers }) =>
-        specifiers.some(
-          (specifier) => isImportSpecifier(specifier) && getStorybookImportName(specifier)
-        )
+        specifiers.some((specifier) => {
+          const binding = isImportSpecifier(specifier) && getStorybookImport(specifier);
+          return binding && (binding.kind === 'userEvent' || binding.kind === 'expect');
+        })
       );
     const shouldAwaitByName = (name: string) =>
-      allowNameHeuristics && (FUNCTIONS_TO_BE_AWAITED.includes(name) || name.startsWith('findBy'));
+      FUNCTIONS_TO_BE_AWAITED.includes(name) || name.startsWith('findBy');
 
-    const getStorybookMethod = (identifier: TSESTree.Identifier) => {
-      const variable = getScope(context, identifier).references.find(
-        (reference) => reference.identifier === identifier
-      )?.resolved;
+    const classifyRoot = (identifier: TSESTree.Identifier): RootBinding => {
+      const variable = ASTUtils.findVariable(getScope(context, identifier), identifier);
 
       for (const definition of variable?.defs ?? []) {
-        if (isImportSpecifier(definition.node)) {
-          return getStorybookImportName(definition.node);
+        if (definition.type === 'ImportBinding') {
+          return (
+            (isImportSpecifier(definition.node) && getStorybookImport(definition.node)) || {
+              kind: 'otherImport',
+            }
+          );
         }
         if (isPlayContextUserEvent(definition)) {
-          return 'userEvent';
+          return { kind: 'userEvent' };
         }
       }
 
-      if (allowNameHeuristics && !variable?.defs.length) {
-        if (identifier.name === 'userEvent' || identifier.name === 'expect') {
-          return identifier.name;
-        }
+      if (variable?.defs.length) {
+        return { kind: 'local' };
       }
+      const { name } = identifier;
+      if (allowNameHeuristics && (name === 'userEvent' || name === 'expect')) {
+        return { kind: name };
+      }
+      return { kind: 'unresolved' };
     };
 
-    const getMethodThatShouldBeAwaited = (expr: TSESTree.CallExpression) => {
+    const getMethodThatShouldBeAwaited = (expr: TSESTree.CallExpression): string | null => {
       // When an expression is a return value it doesn't need to be awaited
       if (isArrowFunctionExpression(expr.parent) || isReturnStatement(expr.parent)) {
         return null;
       }
 
-      if (isMemberExpression(expr.callee) && isIdentifier(expr.callee.object)) {
-        const method = getStorybookMethod(expr.callee.object);
-        if (method === 'userEvent') {
-          return method;
-        }
-        if (!method && shouldAwaitByName(expr.callee.object.name)) {
-          return expr.callee.object.name;
-        }
+      const callee = isTSNonNullExpression(expr.callee) ? expr.callee.expression : expr.callee;
+      const root = isMemberExpression(callee) ? callee.object : callee;
+      const binding = isIdentifier(root) ? classifyRoot(root) : undefined;
+
+      if (binding?.kind === 'userEvent') {
+        return 'userEvent';
       }
 
+      if (isIdentifier(callee)) {
+        if (binding?.kind === 'testingLibrary' && shouldAwaitByName(binding.name)) {
+          return binding.name;
+        }
+        return binding?.kind === 'unresolved' &&
+          allowNameHeuristics &&
+          shouldAwaitByName(callee.name)
+          ? callee.name
+          : null;
+      }
+
+      if (!isMemberExpression(callee) || callee.computed || !isIdentifier(callee.property)) {
+        return null;
+      }
+
+      const { name } = callee.property;
       if (
-        isTSNonNullExpression(expr.callee) &&
-        isMemberExpression(expr.callee.expression) &&
-        isIdentifier(expr.callee.expression.property) &&
-        shouldAwaitByName(expr.callee.expression.property.name)
+        isCallExpression(root) &&
+        isIdentifier(root.callee) &&
+        classifyRoot(root.callee).kind === 'expect'
       ) {
-        return expr.callee.expression.property.name;
+        return name;
       }
-
       if (
-        isMemberExpression(expr.callee) &&
-        isIdentifier(expr.callee.property) &&
-        shouldAwaitByName(expr.callee.property.name)
+        binding?.kind === 'testingLibrary' &&
+        (binding.name === 'screen' || binding.name === 'queries')
       ) {
-        return expr.callee.property.name;
+        return shouldAwaitByName(name) ? name : null;
       }
-
       if (
-        isMemberExpression(expr.callee) &&
-        isCallExpression(expr.callee.object) &&
-        isIdentifier(expr.callee.object.callee) &&
-        isIdentifier(expr.callee.property) &&
-        getStorybookMethod(expr.callee.object.callee) === 'expect'
+        (!binding || binding.kind === 'local' || binding.kind === 'unresolved') &&
+        allowNameHeuristics &&
+        shouldAwaitByName(name)
       ) {
-        return expr.callee.property.name;
-      }
-
-      if (isIdentifier(expr.callee)) {
-        const method = getStorybookMethod(expr.callee);
-        if (method === 'userEvent') {
-          return method;
-        }
-        if (!method && shouldAwaitByName(expr.callee.name)) {
-          return expr.callee.name;
-        }
+        return name;
       }
 
       return null;

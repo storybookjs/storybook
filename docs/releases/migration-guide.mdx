@@ -141,6 +141,7 @@ These automigrations are new in Storybook 11. To run one again later, use `npx s
 | `skills`                          | Replaces the `stories` agent skill with `component-docs`, `write-stories`, `test-stories` and `ui-review`                       |
 | `story-sort-to-main`              | Moves `parameters.options.storySort` from the preview to [`storySorts`](../api/main-config/main-config-story-sorts.mdx) in main |
 | `tag-filter-api`                  | Renames the tag options `excludeFromSidebar` and `excludeFromDocsStories`, and `experimental_setFilter(s)`                      |
+| `ts-dedent-dependency`            | Adds `ts-dedent` when your project imports it without declaring it, because Storybook no longer installs it                     |
 | `typescript-dependency`           | Adds `typescript@^7.1` (React, Svelte) or `typescript@^6` when your project has no TypeScript                                   |
 | `typescript-native-api`           | Upgrades a React or Svelte project from TypeScript 7.0 to `typescript@^7.1`                                                     |
 | `viewport-default-viewport`       | Moves `parameters.viewport.defaultViewport` to `initialGlobals` in the preview and `globals` in stories                         |

@@ -21,11 +21,12 @@ const REGRESSION_EXIT = 3;
 
 const HELP = `Usage: node ecosystem-qa/confirm.ts --repo <catalog id> (--version <version> | --build <commit>) --control <stable version> --script <file> --title <text> --out <empty dir> [options]
 
-Replays one finding on the version under test and on the last stable version, and says whether it is
-a regression. No agent runs: the script decides each replay, and the harness decides the verdict.
+Replays one finding once on the version under test and once on the last stable version, and says
+whether it is a regression. No agent runs: the script answers for each version, and the harness
+decides the verdict.
 
 Each version gets its own container: the project at the catalog commit, installed and upgraded once.
-Every replay starts a fresh container from that state, so no replay sees what another one left.
+The replay starts a fresh container from that state.
 
 The script runs with bash in the Storybook directory of the upgraded project. The log of the upgrade
 is at $UPGRADE_LOG and its exit status in $UPGRADE_EXIT. The last line it prints in one of these
@@ -35,13 +36,12 @@ forms is its answer, and its exit status is ignored:
   qa-confirm: untestable <reason>   this version cannot answer, such as when it lacks the feature
 
 Verdicts:
-  regression     fails in every replay on the version under test, passes in every one on the control
-  pre-existing   fails the same way in every replay on both
-  unconfirmed    does not fail the same way in every replay on the version under test
+  regression     fails on the version under test, passes on the control
+  pre-existing   fails the same way on both
+  unconfirmed    does not fail on the version under test
   undecided      one of the versions could not be tested, or the control fails in another way
 
 Options:
-  --runs <n>            Replays on each version (default: 3)
   --env <NAME=value>    A variable for the upgrade and the replays on both versions; repeatable
   --minutes <n>         Limit of one replay (default: 10)
   --image <name>        Docker image (default: sb-ecosystem-qa)
@@ -97,7 +97,6 @@ const parseRequest = async () => {
       script: { type: 'string' },
       title: { type: 'string' },
       out: { type: 'string' },
-      runs: { type: 'string', default: '3' },
       minutes: { type: 'string', default: '10' },
       env: { type: 'string', multiple: true, default: [] },
       image: { type: 'string', default: 'sb-ecosystem-qa' },
@@ -152,7 +151,6 @@ const parseRequest = async () => {
     script: resolve(script),
     title,
     outDir,
-    runs: wholeNumber('--runs', values.runs),
     minutes: wholeNumber('--minutes', values.minutes),
     env: values.env,
     image: values.image,
@@ -329,7 +327,7 @@ const commitOf = (entry: CatalogEntry): string => {
 };
 
 const confirm = async (): Promise<Confirmation> => {
-  const { entry, candidate, control, outDir, runs, title } = request;
+  const { entry, candidate, control, outDir, title } = request;
   mkdirSync(outDir, { recursive: true });
   const commit = commitOf(entry);
   const run = `sb-qa-confirm-${entry.id}-${process.pid}`;
@@ -340,31 +338,19 @@ const confirm = async (): Promise<Confirmation> => {
     roles.map((role) => prepare(request, arms[role], commit, `${run}-${role}`, join(outDir, role)))
   );
   const prepared = { candidate: forCandidate!, control: forControl! };
-  const replays: Confirmation['replays'] = { candidate: [], control: [] };
-  for (const role of roles) {
+  const replayOn = async (role: (typeof roles)[number]): Promise<Replay> => {
     const arm = prepared[role];
-    if ('problem' in arm) {
-      replays[role].push({ result: 'untestable', reason: arm.problem });
-    }
-  }
+    const result: Replay =
+      'problem' in arm
+        ? { result: 'untestable', reason: arm.problem }
+        : await replay(request, arm, `${run}-${role}-replay`, join(outDir, role, 'replay.log'));
+    console.log(`${role}: ${JSON.stringify(result)}`);
+    return result;
+  };
   // One at a time: two dev servers that compete for memory could fail for that reason alone.
-  for (let index = 1; index <= runs; index += 1) {
-    for (const role of roles) {
-      const arm = prepared[role];
-      if ('snapshot' in arm) {
-        const result = await replay(
-          request,
-          arm,
-          `${run}-${role}-${index}`,
-          join(outDir, role, `replay-${index}.log`)
-        );
-        replays[role].push(result);
-        console.log(`${role} ${index}/${runs}: ${JSON.stringify(result)}`);
-      }
-    }
-  }
+  const replays = { candidate: await replayOn('candidate'), control: await replayOn('control') };
   const decision = decide(replays.candidate, replays.control);
-  const symptom = replays.candidate.find((result) => result.result === 'bad')?.symptom ?? '';
+  const symptom = replays.candidate.result === 'bad' ? replays.candidate.symptom : '';
   return {
     ...decision,
     title,

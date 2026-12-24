@@ -8,7 +8,7 @@ export interface Confirmation extends Decision {
   commit: string;
   candidate: Target;
   control: Target;
-  replays: { candidate: Replay[]; control: Replay[] };
+  replays: { candidate: Replay; control: Replay };
   investigation?: Investigation;
 }
 
@@ -72,7 +72,7 @@ export const reportOf = (confirmation: Confirmation): string => {
     '',
     `Project: ${repo} at ${commit}`,
     '',
-    '| Version | Role | Replays |',
+    '| Version | Role | Replay |',
     '| --- | --- | --- |',
     ...(
       [
@@ -80,8 +80,8 @@ export const reportOf = (confirmation: Confirmation): string => {
         [control, 'stable', replays.control],
       ] as const
     ).map(
-      ([target, role, runs]) =>
-        `| ${nameOf(target)} | ${role} | ${runs.map((run) => replayText(run).replaceAll('|', '\\|')).join('<br>')} |`
+      ([target, role, replay]) =>
+        `| ${nameOf(target)} | ${role} | ${replayText(replay).replaceAll('|', '\\|')} |`
     ),
     ...(confirmation.investigation ? investigationLines(confirmation.investigation) : []),
     '',

@@ -11,8 +11,8 @@ const confirmation: Confirmation = {
   candidate: { version: '11.1.0' },
   control: { version: '11.0.8' },
   replays: {
-    candidate: [{ result: 'bad', symptom: 'HTTP 404 | empty' }],
-    control: [{ result: 'good' }],
+    candidate: { result: 'bad', symptom: 'HTTP 404 | empty' },
+    control: { result: 'good' },
   },
   investigation: {
     mergedPrs: 48,
@@ -32,7 +32,7 @@ describe('reportOf', () => {
 
       Project: acme/ui at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
-      | Version | Role | Replays |
+      | Version | Role | Replay |
       | --- | --- | --- |
       | 11.1.0 | under test | bad: HTTP 404 \\| empty |
       | 11.0.8 | stable | good |

@@ -886,13 +886,14 @@ node ecosystem-qa/confirm.ts --repo calcite-design-system --version 11.1.0 --con
   --script /tmp/replay.sh --title "The dev server answers 404 for the components manifest" --out /tmp/qa-confirm
 ```
 
-It upgrades the project once to each version, in a container of its own, and replays the script three times on each, every time in a fresh container from the upgraded state.
+It upgrades the project once to each version, in a container of its own, and replays the script once on each, in a fresh container from the upgraded state.
 No agent runs.
 The script prints `qa-confirm: good`, `qa-confirm: bad <symptom>` or `qa-confirm: untestable <reason>`, and a script that ends without such a line counts as untestable, so a broken script never passes for a failure.
 `--help` lists the verdicts and what the script can read.
 
 Take the newest release of the line before the tested one as `--control`, not the version that the project had: a project on 10.6 cannot tell what 11.1 broke from what 11.0 broke.
-The install and the upgrade run once for each version, so a failure of the upgrade that comes and goes shows only when the command runs again.
+The install, the upgrade and the replay run once for each version, so a failure that comes and goes can give a wrong verdict.
+Run the command again when a result looks flaky.
 A build installs in another way than a release, so the report of a regression in a build or a prerelease asks to rule that out.
 
 A regression exits 3 and its report starts with an alarm.

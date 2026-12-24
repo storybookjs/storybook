@@ -21,11 +21,12 @@ const REGRESSION_EXIT = 3;
 
 const HELP = `Usage: node ecosystem-qa/confirm.ts --repo <catalog id> (--version <version> | --build <commit>) --control <stable version> --script <file> --title <text> --out <empty dir> [options]
 
-Replays one finding on the version under test and on the last stable version, and says whether it is
-a regression. No agent runs: the script decides each replay, and the harness decides the verdict.
+Replays one finding once on the version under test and once on the last stable version, and says
+whether it is a regression. No agent runs: the script answers for each version, and the harness
+decides the verdict.
 
 Each version gets its own container: the project at the catalog commit, installed and upgraded once.
-Every replay starts a fresh container from that state, so no replay sees what another one left.
+The replay starts a fresh container from that state.
 
 The script runs with bash in the Storybook directory of the upgraded project, whose upgrade is the last
 commit. The log of the upgrade is at $UPGRADE_LOG, its exit status in $UPGRADE_EXIT and the evidence tools,
@@ -36,13 +37,12 @@ forms is its answer, and its exit status is ignored:
   qa-confirm: untestable <reason>   this version cannot answer, such as when it lacks the feature
 
 Verdicts:
-  regression     fails in every replay on the version under test, passes in every one on the control
-  pre-existing   fails the same way in every replay on both
-  unconfirmed    does not fail the same way in every replay on the version under test
+  regression     fails on the version under test, passes on the control
+  pre-existing   fails the same way on both
+  unconfirmed    does not fail on the version under test
   undecided      one of the versions could not be tested, or the control fails in another way
 
 Options:
-  --runs <n>            Replays on each version (default: 3)
   --env <NAME=value>    A variable for the upgrade and the replays on both versions; repeatable
   --minutes <n>         Limit of one replay (default: 10)
   --image <name>        Docker image (default: sb-ecosystem-qa)
@@ -66,7 +66,6 @@ const parseRequest = async () => {
       script: { type: 'string' },
       title: { type: 'string' },
       out: { type: 'string' },
-      runs: { type: 'string', default: '3' },
       minutes: { type: 'string', default: '10' },
       env: { type: 'string', multiple: true, default: [] },
       image: { type: 'string', default: 'sb-ecosystem-qa' },
@@ -121,7 +120,6 @@ const parseRequest = async () => {
     script: resolve(script),
     title,
     outDir,
-    runs: wholeNumber('--runs', values.runs),
     minutes: wholeNumber('--minutes', values.minutes),
     env: values.env,
     image: values.image,
@@ -142,7 +140,7 @@ const commitOf = (entry: CatalogEntry): string => {
 
 removeAllOnSignal();
 try {
-  const { entry, candidate, control, script, title, outDir, runs, minutes, env, image } = request;
+  const { entry, candidate, control, script, title, outDir, minutes, env, image } = request;
   mkdirSync(outDir, { recursive: true });
   const commit = commitOf(entry);
   console.log(`Preparing ${entry.repo} at ${commit} on both versions.`);
@@ -151,7 +149,7 @@ try {
     { candidate, control },
     { image, dir: outDir }
   );
-  const replayed = await confirmFinding(prepared, { script, runs, minutes, dir: outDir });
+  const replayed = await confirmFinding(prepared, { script, minutes, dir: outDir });
   const confirmation =
     replayed.verdict === 'regression'
       ? {

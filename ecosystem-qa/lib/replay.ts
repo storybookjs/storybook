@@ -285,40 +285,32 @@ const replayOnce = async (
 export interface ReplayOptions {
   // An absolute path.
   script: string;
-  runs: number;
   minutes: number;
   dir: string;
 }
 
-// Replay one finding on both versions, every time from the upgraded state, and decide what it is.
+// Replay one finding once on each version, from the upgraded state, and decide what it is.
 export const confirmFinding = async (
   { project, name, candidate, control, arms }: PreparedProject,
-  { script, runs, minutes, dir }: ReplayOptions
+  { script, minutes, dir }: ReplayOptions
 ): Promise<Confirmation> => {
-  const replays: Confirmation['replays'] = { candidate: [], control: [] };
-  for (const role of ROLES) {
-    mkdirSync(join(dir, role), { recursive: true });
+  const replayOn = async (role: (typeof ROLES)[number]): Promise<Replay> => {
     const arm = arms[role];
-    if ('problem' in arm) {
-      replays[role].push({ result: 'untestable', reason: arm.problem });
-    }
-  }
+    mkdirSync(join(dir, role), { recursive: true });
+    const result: Replay =
+      'problem' in arm
+        ? { result: 'untestable', reason: arm.problem }
+        : await replayOnce(
+            project,
+            arm,
+            { script, minutes },
+            `${name}-${role}-${++started}`,
+            join(dir, role, 'replay.log')
+          );
+    console.log(`${role}: ${JSON.stringify(result)}`);
+    return result;
+  };
   // One at a time: two dev servers that compete for memory could fail for that reason alone.
-  for (let index = 1; index <= runs; index += 1) {
-    for (const role of ROLES) {
-      const arm = arms[role];
-      if ('snapshot' in arm) {
-        const result = await replayOnce(
-          project,
-          arm,
-          { script, minutes },
-          `${name}-${role}-${++started}`,
-          join(dir, role, `replay-${index}.log`)
-        );
-        replays[role].push(result);
-        console.log(`${role} ${index}/${runs}: ${JSON.stringify(result)}`);
-      }
-    }
-  }
+  const replays = { candidate: await replayOn('candidate'), control: await replayOn('control') };
   return { ...decide(replays.candidate, replays.control), candidate, control, replays };
 };

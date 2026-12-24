@@ -65,7 +65,7 @@ export const renderConfirmations = (
     '',
     ...(rows.length > 0
       ? [
-          `Each finding was replayed on the version under test and on ${rows[0]!.control.version}.`,
+          `Each finding was replayed once on the version under test and once on ${rows[0]!.control.version}.`,
           '',
           '| Verdict | Finding | Repo | Reason |',
           '| --- | --- | --- | --- |',

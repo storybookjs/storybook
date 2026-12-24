@@ -354,7 +354,7 @@ export const EvidenceFile = z.strictObject({
 });
 export type EvidenceFile = z.infer<typeof EvidenceFile>;
 
-// What one run of a replay script says about the finding.
+// What the replay script says about the finding on one version.
 export const Replay = z.discriminatedUnion('result', [
   z.strictObject({ result: z.literal('good') }),
   z.strictObject({ result: z.literal('bad'), symptom: z.string().min(1) }),
@@ -387,7 +387,7 @@ export const Confirmation = z.strictObject({
   reason: z.string(),
   candidate: ReplayTarget,
   control: ReplayTarget,
-  replays: z.strictObject({ candidate: z.array(Replay), control: z.array(Replay) }),
+  replays: z.strictObject({ candidate: Replay, control: Replay }),
   investigation: Investigation.optional(),
 });
 export type Confirmation = z.infer<typeof Confirmation>;

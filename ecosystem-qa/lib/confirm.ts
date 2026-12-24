@@ -41,70 +41,34 @@ export const readReplay = (stdout: string): Replay => {
   };
 };
 
-type ArmState =
-  | { state: 'passes' }
-  | { state: 'fails'; symptom: string }
-  | { state: 'mixed' }
-  | { state: 'untestable'; reason: string };
-
-const stateOf = (replays: readonly Replay[]): ArmState => {
-  const untestable = replays.find((replay) => replay.result === 'untestable');
-  if (untestable) {
-    return { state: 'untestable', reason: untestable.reason };
-  }
-  const symptoms = replays.flatMap((replay) => (replay.result === 'bad' ? [replay.symptom] : []));
-  const [symptom] = symptoms;
-  if (symptom === undefined) {
-    return replays.length > 0
-      ? { state: 'passes' }
-      : { state: 'untestable', reason: 'the script never ran' };
-  }
-  const oneSymptom = new Set(symptoms.map(normalizeErrorSignature)).size === 1;
-  return symptoms.length === replays.length && oneSymptom
-    ? { state: 'fails', symptom }
-    : { state: 'mixed' };
-};
-
-// Decide what a finding is from its replays on the version under test and on the last stable one.
-export const decide = (candidate: readonly Replay[], control: readonly Replay[]): Decision => {
-  const tested = stateOf(candidate);
-  const stable = stateOf(control);
-  switch (tested.state) {
-    case 'passes':
-      return { verdict: 'unconfirmed', reason: 'It never failed on the version under test.' };
-    case 'mixed':
-      return {
-        verdict: 'unconfirmed',
-        reason: 'It did not fail the same way in every run on the version under test.',
-      };
+// Decide what a finding is from its replay on the version under test and on the last stable one.
+export const decide = (candidate: Replay, control: Replay): Decision => {
+  switch (candidate.result) {
+    case 'good':
+      return { verdict: 'unconfirmed', reason: 'It did not fail on the version under test.' };
     case 'untestable':
       return {
         verdict: 'undecided',
-        reason: `The version under test could not be tested: ${tested.reason}.`,
+        reason: `The version under test could not be tested: ${candidate.reason}.`,
       };
   }
-  switch (stable.state) {
-    case 'passes':
+  switch (control.result) {
+    case 'good':
       return {
         verdict: 'regression',
         reason: 'It fails on the version under test and passes on the stable version.',
       };
-    case 'mixed':
-      return {
-        verdict: 'undecided',
-        reason: 'It fails on the version under test and gives mixed results on the stable version.',
-      };
     case 'untestable':
       return {
         verdict: 'undecided',
-        reason: `The stable version could not be tested: ${stable.reason}.`,
+        reason: `The stable version could not be tested: ${control.reason}.`,
       };
-    case 'fails':
-      return normalizeErrorSignature(stable.symptom) === normalizeErrorSignature(tested.symptom)
+    case 'bad':
+      return normalizeErrorSignature(control.symptom) === normalizeErrorSignature(candidate.symptom)
         ? { verdict: 'pre-existing', reason: 'It fails the same way on the stable version.' }
         : {
             verdict: 'undecided',
-            reason: `The stable version fails in another way: ${stable.symptom}`,
+            reason: `The stable version fails in another way: ${control.symptom}`,
           };
   }
 };
@@ -120,7 +84,7 @@ export const VERDICT_LABELS: Partial<Record<Verdict, { name: string; description
   },
   unconfirmed: {
     name: 'qa:unconfirmed',
-    description: 'QA replayed it: it did not fail every time on the tested version',
+    description: 'QA replayed it: it did not fail on the tested version',
   },
 };
 
@@ -139,10 +103,8 @@ export const withConfirmations = (
 ): Proposal[] =>
   proposals.map((proposal) => withConfirmation(proposal, confirmations[proposal.fingerprint]));
 
-export const symptomsOf = ({ replays }: Confirmation): string[] =>
-  replays.candidate
-    .flatMap((replay) => (replay.result === 'bad' ? [replay.symptom] : []))
-    .slice(0, 1);
+export const symptomsOf = ({ replays: { candidate } }: Confirmation): string[] =>
+  candidate.result === 'bad' ? [candidate.symptom] : [];
 
 // Read the confirmations of one version or build. Those of another one say nothing about it.
 export const readConfirmations = (file: string, { version, build }: Target): Confirmations =>

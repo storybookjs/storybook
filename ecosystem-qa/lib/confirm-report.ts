@@ -27,7 +27,7 @@ const VERDICT_LINE: Record<Verdict, (candidate: string, control: string) => stri
   'pre-existing': (candidate, control) =>
     `**Not a regression.** It fails on ${candidate} and in the same way on ${control}, the stable version before it.`,
   unconfirmed: (candidate, control) =>
-    `**Unconfirmed.** It did not fail in the same way every time on ${candidate}. The stable version before it is ${control}.`,
+    `**Unconfirmed.** It did not fail on ${candidate}. The stable version before it is ${control}.`,
   undecided: (candidate, control) =>
     `**Undecided.** The replays on ${candidate} and on ${control}, the stable version before it, do not say whether this is a regression.`,
 };
@@ -88,10 +88,7 @@ export const confirmationLines = (confirmation: Confirmation): string[] => {
             [candidate, replays.candidate],
             [control, replays.control],
           ] as const
-        ).flatMap(([target, runs]) => [
-          `${nameOf(target)}:`,
-          ...runs.map((run) => `  ${cap(replayText(run))}`),
-        ]),
+        ).flatMap(([target, replay]) => [`${nameOf(target)}:`, `  ${cap(replayText(replay))}`]),
       ].join('\n'),
       'text'
     ),

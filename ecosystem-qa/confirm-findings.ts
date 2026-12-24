@@ -18,8 +18,9 @@ import { collectedTarget, stableBefore } from './lib/target.ts';
 
 const HELP = `Usage: node ecosystem-qa/confirm-findings.ts --proposals <proposals.json> --version <version> [--build <full SHA>] --out <dir> [--plan <file> --batch <n>] [options]
 
-Replays the finding of each issue proposal that has a replay script and no confirmation yet, on the
-version under test and on the newest stable version below it, as confirm.ts does for one finding.
+Replays the finding of each issue proposal that has a replay script and no confirmation yet, once on
+the version under test and once on the newest stable version below it, as confirm.ts does for one
+finding.
 Findings of one project share its two upgraded states. No agent runs, and nothing needs a token.
 
 Writes <out>/confirmations.json after every finding, for file.ts --confirmations and collect.ts
@@ -27,7 +28,6 @@ Writes <out>/confirmations.json after every finding, for file.ts --confirmations
 A proposal that is not replayed is named there with the reason, and is filed without a verdict.
 
 Options:
-  --runs <n>       Replays on each version (default: 3)
   --minutes <n>    Start no other finding after this time (default: 90)
   --image <name>   Docker image (default: sb-ecosystem-qa)`;
 
@@ -41,7 +41,6 @@ const { values } = parseArgs({
     out: { type: 'string' },
     plan: { type: 'string' },
     batch: { type: 'string' },
-    runs: { type: 'string', default: '3' },
     minutes: { type: 'string', default: '90' },
     image: { type: 'string', default: 'sb-ecosystem-qa' },
     help: { type: 'boolean', default: false },
@@ -51,9 +50,9 @@ if (values.help) {
   console.log(HELP);
   process.exit(0);
 }
-const [runs, minutes] = [Number(values.runs), Number(values.minutes)];
-if (!values.proposals || !values.version || !values.out || !(runs > 0) || !(minutes > 0)) {
-  fail('Pass --proposals, --version and --out, and --runs and --minutes above 0.', { help: HELP });
+const minutes = Number(values.minutes);
+if (!values.proposals || !values.version || !values.out || !(minutes > 0)) {
+  fail('Pass --proposals, --version and --out, and --minutes above 0.', { help: HELP });
 }
 
 const candidate = collectedTarget(values.version!, values.build);
@@ -95,7 +94,6 @@ try {
       console.log(`Replaying ${finding.fingerprint} ${finding.title}`);
       confirmations[finding.fingerprint] = await confirmFinding(prepared, {
         script: resolve(finding.replay.script),
-        runs,
         minutes: REPLAY_MINUTES,
         dir: join(dir, finding.fingerprint),
       });

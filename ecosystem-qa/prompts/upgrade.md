@@ -198,7 +198,7 @@ If a piece is missing, say so in the finding.
 
 On Linux, write one bash script for each finding, `{{EVIDENCE_DIR}}/replay-<check id>.sh`.
 On another system leave `replay` out.
-The harness runs it several times on {{VERSION}} and on the last stable Storybook version, each time in a fresh copy of this project, and compares the answers.
+The harness runs it once on {{VERSION}} and once on the last stable Storybook version, each in a fresh copy of this project, and compares the answers.
 That tells whether {{VERSION}} broke it, so the script must work on both versions and never name one.
 
 What the script gets:
@@ -211,7 +211,7 @@ What the script gets:
 What it prints: the last line that starts with `qa-confirm:` is its answer, and its exit status is ignored.
 
 - `qa-confirm: good`: the expected outcome.
-- `qa-confirm: bad <symptom>`: the outcome of the finding. Print the same short symptom every time, without a version, port, time or path. A different failure gets a different symptom.
+- `qa-confirm: bad <symptom>`: the outcome of the finding. Print the same short symptom on every version, without a version, port, time or path. A different failure gets a different symptom.
 - `qa-confirm: untestable <reason>`: this version cannot answer, for example because the server did not start or the feature does not exist.
 
 First prove that the probe can see the thing it looks for, and answer `untestable` when it cannot. A search that finds nothing because the page never loaded, or because the text stands somewhere else, is not `good` and not `bad`.

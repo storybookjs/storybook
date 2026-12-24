@@ -24,7 +24,7 @@ const confirmed = (verdict: Verdict): Confirmation => ({
   reason: '',
   candidate: { version: VERSION },
   control: { version: '10.6.11' },
-  replays: { candidate: [{ result: 'good' }], control: [{ result: 'good' }] },
+  replays: { candidate: { result: 'good' }, control: { result: 'good' } },
 });
 
 describe('a proposal with a replay script', () => {

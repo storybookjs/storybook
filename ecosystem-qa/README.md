@@ -880,16 +880,16 @@ An agent that works such an issue follows the `/fix-internal-qa-issue` skill in 
 
 Both sweeps check whether the version under test broke what a finding reports, before they file it.
 The agent writes a replay script next to its evidence for each finding on Linux and names it in `replay`.
-After the collect, the `confirm` job upgrades the project once to the version under test and once to the newest stable version below it, and replays the script three times on each, every time in a fresh container from the upgraded state.
+After the collect, the `confirm` job upgrades the project once to the version under test and once to the newest stable version below it, and replays the script once on each, in a fresh container from the upgraded state.
 No agent runs in that job, and it has no secret, because it runs project code and scripts that an agent wrote.
 The filing puts the result in the issue in place of the baseline line, and adds its label:
 
 | Verdict | Label | Version under test | Stable version |
 | --- | --- | --- | --- |
-| `regression` | `qa:regression` | fails every time | passes every time |
-| `pre-existing` | `qa:pre-existing` | fails every time | fails the same way |
-| `unconfirmed` | `qa:unconfirmed` | does not fail the same way every time | any |
-| `undecided` | none, the issue says why | fails, or cannot be tested | another failure, mixed results, or cannot be tested |
+| `regression` | `qa:regression` | fails | passes |
+| `pre-existing` | `qa:pre-existing` | fails | fails the same way |
+| `unconfirmed` | `qa:unconfirmed` | does not fail | any |
+| `undecided` | none, the issue says why | fails, or cannot be tested | another failure, or cannot be tested |
 
 The filing creates a label that the repository lacks.
 A verdict never stops a finding from being filed, and neither does a `confirm` job that fails.
@@ -913,7 +913,8 @@ The script prints `qa-confirm: good`, `qa-confirm: bad <symptom>` or `qa-confirm
 `--help` lists the verdicts and what the script can read.
 
 Take the newest release of the line before the tested one as `--control`, not the version that the project had: a project on 10.6 cannot tell what 11.1 broke from what 11.0 broke.
-The install and the upgrade run once for each version, so a failure of the upgrade that comes and goes shows only when the command runs again.
+The install, the upgrade and the replay run once for each version, so a failure that comes and goes can give a wrong verdict.
+Run the command again when a result looks flaky.
 A build installs in another way than a release, so the report of a regression in a build or a prerelease asks to rule that out.
 
 A regression exits 3.

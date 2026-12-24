@@ -9,8 +9,8 @@ const confirmation: Confirmation = {
   candidate: { version: '11.1.0' },
   control: { version: '11.0.8' },
   replays: {
-    candidate: [{ result: 'bad', symptom: 'HTTP 404' }],
-    control: [{ result: 'good' }],
+    candidate: { result: 'bad', symptom: 'HTTP 404' },
+    control: { result: 'good' },
   },
   investigation: {
     mergedPrs: 48,
@@ -61,9 +61,9 @@ describe('confirmationLines', () => {
   it('keeps what a script printed inside the fence', () => {
     const symptom = 'x\n```\n# @someone';
 
-    expect(render({ replays: { candidate: [{ result: 'bad', symptom }], control: [] } })).toContain(
-      '````text\n'
-    );
+    expect(
+      render({ replays: { candidate: { result: 'bad', symptom }, control: { result: 'good' } } })
+    ).toContain('````text\n');
   });
 
   it('says which part of the investigation could not be read', () => {

@@ -90,7 +90,8 @@ A finding that a replay confirmed has the label `qa:regression`: it fails on the
 gh issue list --repo storybookjs/storybook --search 'is:open milestone:"11" label:upgrade:11.1 label:qa:regression'
 ```
 
-`qa:pre-existing` means that the stable version fails too, and `qa:unconfirmed` that the failure did not come back every time.
+`qa:pre-existing` means that the stable version fails too, and `qa:unconfirmed` that the failure did not come back on the version under test.
+Each version is replayed once, so when a result looks flaky, run `confirm.ts` with the replay script of the issue.
 An issue without one of these labels was not replayed or gave no clear answer, so it can still be a regression.
 [Confirm a finding](README.md#confirm-a-finding) says how the labels come about.
 

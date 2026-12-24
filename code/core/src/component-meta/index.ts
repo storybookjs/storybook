@@ -1,4 +1,15 @@
 export { ComponentMetaManager, isFileInDir, sortTSConfigs } from './ComponentMetaManager.ts';
 export { parseTsconfigCommandLine } from './parse-tsconfig.ts';
 export type { FileExtensionInfo, TsconfigParserModule } from './parse-tsconfig.ts';
-export type { ComponentMetaProjectBase, ComponentMetaProjectFactory, FileChange } from './types.ts';
+export { ProjectFileTracker, filterSourceFilePaths } from './ProjectFileTracker.ts';
+export { ProgramBackedProject } from './ProgramBackedProject.ts';
+export type { ProgramLike, ProgramProvider } from './ProgramBackedProject.ts';
+export type { FileSnapshotCache } from './ProjectFileTracker.ts';
+export type {
+  ComponentMetaProjectBase,
+  ComponentMetaProjectFactory,
+  DocgenProgramOptions,
+  FileChange,
+  ProjectCommandLine,
+  StoryFilePatterns,
+} from './types.ts';

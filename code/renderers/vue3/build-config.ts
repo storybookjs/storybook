@@ -4,6 +4,11 @@ const config: BuildEntries = {
   entries: {
     browser: [
       {
+        exportEntries: ['./internal/register-print-hole'],
+        entryPoint: './src/docs/register-print-hole.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['.'],
         entryPoint: './src/index.ts',
       },
@@ -17,10 +22,6 @@ const config: BuildEntries = {
         entryPoint: './src/entry-preview-docs.ts',
         dts: false,
       },
-      {
-        exportEntries: ['./experimental-playwright'],
-        entryPoint: './src/playwright.ts',
-      },
     ],
     node: [
       {
@@ -31,6 +32,10 @@ const config: BuildEntries = {
         exportEntries: ['./internal/docgen-worker'],
         entryPoint: './src/docgen/docgen-worker.ts',
         dts: false,
+      },
+      {
+        exportEntries: ['./internal/docgen'],
+        entryPoint: './src/docgen/index.ts',
       },
     ],
   },

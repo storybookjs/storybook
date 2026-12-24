@@ -6,21 +6,80 @@ import type { TSESTree } from '@typescript-eslint/types';
 import type { TSESLint } from '@typescript-eslint/utils';
 
 import {
-  ASTUtils,
   isArrowFunctionExpression,
+  isAssignmentExpression,
   isAwaitExpression,
   isCallExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isImportDeclaration,
   isImportSpecifier,
   isMemberExpression,
   isProgram,
+  isProperty,
   isReturnStatement,
   isTSNonNullExpression,
 } from '../utils/ast.ts';
 import { CategoryId } from '../utils/constants.ts';
 import { createStorybookRule } from '../utils/create-storybook-rule.ts';
+import { getScope } from '../utils/index.ts';
+
+const getStorybookImportName = (specifier: TSESTree.ImportSpecifier) => {
+  const { parent, imported } = specifier;
+  if (
+    !isImportDeclaration(parent) ||
+    parent.importKind === 'type' ||
+    specifier.importKind === 'type'
+  ) {
+    return;
+  }
+
+  const name = isIdentifier(imported) ? imported.name : imported.value;
+  const source = parent.source.value;
+  const testModule = source === 'storybook/test' || source === '@storybook/test';
+  if (name === 'userEvent' && (testModule || source === '@storybook/testing-library')) {
+    return name;
+  }
+  if (name === 'expect' && (testModule || source === '@storybook/jest')) {
+    return name;
+  }
+};
+
+const isPlayContextUserEvent = (definition: TSESLint.Scope.Definition) => {
+  if (definition.type !== 'Parameter') {
+    return false;
+  }
+
+  const property = definition.name.parent;
+  if (
+    !isProperty(property) ||
+    property.computed ||
+    property.parent !== definition.node.params[0] ||
+    !isIdentifier(property.key) ||
+    property.key.name !== 'userEvent'
+  ) {
+    return false;
+  }
+
+  const parent = definition.node.parent;
+  if (isProperty(parent)) {
+    return (
+      !parent.computed &&
+      parent.value === definition.node &&
+      isIdentifier(parent.key) &&
+      parent.key.name === 'play'
+    );
+  }
+  return (
+    isAssignmentExpression(parent) &&
+    parent.right === definition.node &&
+    isMemberExpression(parent.left) &&
+    !parent.left.computed &&
+    isIdentifier(parent.left.property) &&
+    parent.left.property.name === 'play'
+  );
+};
 
 //------------------------------------------------------------------------------
 // Rule Definition
@@ -60,75 +119,54 @@ export default createStorybookRule({
       'wait',
       'waitForElement',
       'waitForDomChange',
-      'userEvent',
       'play',
     ];
 
-    const STORYBOOK_USER_EVENT_MODULES = ['@storybook/testing-library', '@storybook/test'];
-    const STORYBOOK_EXPECT_MODULES = ['@storybook/jest', '@storybook/test'];
+    const imports = context.sourceCode.ast.body.filter(isImportDeclaration);
+    const allowNameHeuristics =
+      imports.length === 0 ||
+      imports.some(({ specifiers }) =>
+        specifiers.some(
+          (specifier) => isImportSpecifier(specifier) && getStorybookImportName(specifier)
+        )
+      );
+    const shouldAwaitByName = (name: string) =>
+      allowNameHeuristics && (FUNCTIONS_TO_BE_AWAITED.includes(name) || name.startsWith('findBy'));
 
-    const getScope = (node: TSESTree.Node) => {
-      const { sourceCode } = context;
+    const getStorybookMethod = (identifier: TSESTree.Identifier) => {
+      const variable = getScope(context, identifier).references.find(
+        (reference) => reference.identifier === identifier
+      )?.resolved;
 
-      // Compatibility implementation for eslint v8.x and v9.x or later
-      // see https://eslint.org/blog/2023/09/preparing-custom-rules-eslint-v9/#context.getscope()
-      return sourceCode.getScope ? sourceCode.getScope(node) : context.getScope();
-    };
-
-    const isStorybookImport = (
-      identifier: TSESTree.Identifier,
-      importedName: 'userEvent' | 'expect',
-      moduleNames: string[],
-      scope: TSESLint.Scope.Scope
-    ) => {
-      const variable = ASTUtils.findVariable(scope, identifier.name);
-
-      if (!variable) {
-        return identifier.name === importedName;
+      for (const definition of variable?.defs ?? []) {
+        if (isImportSpecifier(definition.node)) {
+          return getStorybookImportName(definition.node);
+        }
+        if (isPlayContextUserEvent(definition)) {
+          return 'userEvent';
+        }
       }
 
-      return variable.defs.some((def) => {
-        const node = def.node;
-        const parent = node.parent;
-
-        return (
-          isImportSpecifier(node) &&
-          parent?.type === 'ImportDeclaration' &&
-          moduleNames.includes(String(parent.source.value)) &&
-          'name' in node.imported &&
-          node.imported.name === importedName
-        );
-      });
+      if (allowNameHeuristics && !variable?.defs.length) {
+        if (identifier.name === 'userEvent' || identifier.name === 'expect') {
+          return identifier.name;
+        }
+      }
     };
 
     const getMethodThatShouldBeAwaited = (expr: TSESTree.CallExpression) => {
-      const scope = getScope(expr);
-      const shouldAwait = (name: string) => {
-        return (
-          (name !== 'userEvent' && FUNCTIONS_TO_BE_AWAITED.includes(name)) ||
-          name.startsWith('findBy')
-        );
-      };
-      const isUserEvent = (identifier: TSESTree.Identifier) => {
-        return isStorybookImport(identifier, 'userEvent', STORYBOOK_USER_EVENT_MODULES, scope);
-      };
-      const isExpect = (identifier: TSESTree.Identifier) => {
-        return isStorybookImport(identifier, 'expect', STORYBOOK_EXPECT_MODULES, scope);
-      };
-
       // When an expression is a return value it doesn't need to be awaited
       if (isArrowFunctionExpression(expr.parent) || isReturnStatement(expr.parent)) {
         return null;
       }
 
       if (isMemberExpression(expr.callee) && isIdentifier(expr.callee.object)) {
-        const shouldAwaitObject = shouldAwait(expr.callee.object.name);
-        const isStorybookUserEvent = isUserEvent(expr.callee.object);
-
-        if (shouldAwaitObject || isStorybookUserEvent) {
-          return isStorybookUserEvent && expr.callee.object.name !== 'userEvent'
-            ? ({ ...expr.callee.object, name: 'userEvent' } as TSESTree.Identifier)
-            : expr.callee.object;
+        const method = getStorybookMethod(expr.callee.object);
+        if (method === 'userEvent') {
+          return method;
+        }
+        if (!method && shouldAwaitByName(expr.callee.object.name)) {
+          return expr.callee.object.name;
         }
       }
 
@@ -136,17 +174,17 @@ export default createStorybookRule({
         isTSNonNullExpression(expr.callee) &&
         isMemberExpression(expr.callee.expression) &&
         isIdentifier(expr.callee.expression.property) &&
-        shouldAwait(expr.callee.expression.property.name)
+        shouldAwaitByName(expr.callee.expression.property.name)
       ) {
-        return expr.callee.expression.property;
+        return expr.callee.expression.property.name;
       }
 
       if (
         isMemberExpression(expr.callee) &&
         isIdentifier(expr.callee.property) &&
-        shouldAwait(expr.callee.property.name)
+        shouldAwaitByName(expr.callee.property.name)
       ) {
-        return expr.callee.property;
+        return expr.callee.property.name;
       }
 
       if (
@@ -154,18 +192,19 @@ export default createStorybookRule({
         isCallExpression(expr.callee.object) &&
         isIdentifier(expr.callee.object.callee) &&
         isIdentifier(expr.callee.property) &&
-        isExpect(expr.callee.object.callee)
+        getStorybookMethod(expr.callee.object.callee) === 'expect'
       ) {
-        return expr.callee.property;
+        return expr.callee.property.name;
       }
 
-      if (
-        isIdentifier(expr.callee) &&
-        (shouldAwait(expr.callee.name) || isUserEvent(expr.callee))
-      ) {
-        return isUserEvent(expr.callee) && expr.callee.name !== 'userEvent'
-          ? ({ ...expr.callee, name: 'userEvent' } as TSESTree.Identifier)
-          : expr.callee;
+      if (isIdentifier(expr.callee)) {
+        const method = getStorybookMethod(expr.callee);
+        if (method === 'userEvent') {
+          return method;
+        }
+        if (!method && shouldAwaitByName(expr.callee.name)) {
+          return expr.callee.name;
+        }
       }
 
       return null;
@@ -188,55 +227,34 @@ export default createStorybookRule({
       return getClosestFunctionAncestor(parent);
     };
 
-    //----------------------------------------------------------------------
-    // Public
-    //----------------------------------------------------------------------
-    /** @param {import('eslint').Rule.Node} node */
-
-    const invocationsThatShouldBeAwaited = [] as Array<{
-      node: TSESTree.Node;
-      method: TSESTree.Identifier;
-    }>;
-
     return {
       CallExpression(node: TSESTree.CallExpression) {
         const method = getMethodThatShouldBeAwaited(node);
-        if (method && !isAwaitExpression(node.parent) && !isAwaitExpression(node.parent?.parent)) {
-          invocationsThatShouldBeAwaited.push({ node, method });
+        if (!method || isAwaitExpression(node.parent) || isAwaitExpression(node.parent?.parent)) {
+          return;
         }
-      },
-      'Program:exit': function () {
-        if (invocationsThatShouldBeAwaited.length) {
-          invocationsThatShouldBeAwaited.forEach(({ node, method }) => {
-            const parentFnNode = getClosestFunctionAncestor(node);
-            const parentFnNeedsAsync =
-              parentFnNode && !('async' in parentFnNode && parentFnNode.async);
 
-            const fixFn: TSESLint.ReportFixFunction = (fixer) => {
-              const fixerResult = [fixer.insertTextBefore(node, 'await ')];
+        const parentFnNode = getClosestFunctionAncestor(node);
+        const parentFnNeedsAsync = parentFnNode && !('async' in parentFnNode && parentFnNode.async);
 
-              if (parentFnNeedsAsync) {
-                fixerResult.push(fixer.insertTextBefore(parentFnNode, 'async '));
-              }
-              return fixerResult;
-            };
+        const fixFn: TSESLint.ReportFixFunction = (fixer) => {
+          const fixerResult = [fixer.insertTextBefore(node, 'await ')];
 
-            context.report({
-              node,
-              messageId: 'interactionShouldBeAwaited',
-              data: {
-                method: method.name,
-              },
-              fix: fixFn,
-              suggest: [
-                {
-                  messageId: 'fixSuggestion',
-                  fix: fixFn,
-                },
-              ],
-            });
-          });
-        }
+          if (parentFnNeedsAsync) {
+            const property = parentFnNode.parent;
+            const asyncTarget = isProperty(property) && property.method ? property : parentFnNode;
+            fixerResult.push(fixer.insertTextBefore(asyncTarget, 'async '));
+          }
+          return fixerResult;
+        };
+
+        context.report({
+          node,
+          messageId: 'interactionShouldBeAwaited',
+          data: { method },
+          fix: fixFn,
+          suggest: [{ messageId: 'fixSuggestion', fix: fixFn }],
+        });
       },
     };
   },

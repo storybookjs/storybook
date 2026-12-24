@@ -88,6 +88,14 @@ ruleTester.run('await-interactions', rule, {
     'Basic.play = async () => userEvent.click(button)',
     'Basic.play = async () => { return userEvent.click(button) }',
     dedent`
+      import { media } from './media'
+      import { waitFor } from './animation'
+      Basic.play = async () => {
+        media.play()
+        waitFor(100)
+      }
+    `,
+    dedent`
       export const SecondStory = {
         play: async (context) => {
           await FirstStory.play(context)
@@ -108,254 +116,115 @@ ruleTester.run('await-interactions', rule, {
         }
       }
     `,
-    dedent`
-      import { expect } from 'vitest'
-
-      Basic.play = async () => {
-        expect(foo).toEqual(bar)
-      }
-    `,
-    dedent`
-      import { userEvent } from '@storybook/test'
-
-      Basic.play = async ({ userEvent }) => {
-        userEvent.click(button)
-      }
-    `,
-    dedent`
-      import { expect } from '@storybook/test'
-
-      Basic.play = async ({ expect }) => {
-        expect(foo).toEqual(bar)
-      }
-    `,
   ],
   invalid: [
-    {
-      code: dedent`
-        import Button from './Button'
-        import { userEvent } from '@storybook/test'
-        Basic.play = async () => {
-          userEvent.click(Button)
+    ...['@storybook/test', 'storybook/test'].flatMap((source) =>
+      [false, true].map((componentFirst) => {
+        const imports = [
+          `import { expect, userEvent } from '${source}'`,
+          "import Button from './Button'",
+        ];
+        if (componentFirst) {
+          imports.reverse();
         }
-      `,
-      output: dedent`
-        import Button from './Button'
-        import { userEvent } from '@storybook/test'
-        Basic.play = async () => {
-          await userEvent.click(Button)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'userEvent' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import Button from './Button'
-                import { userEvent } from '@storybook/test'
-                Basic.play = async () => {
-                  await userEvent.click(Button)
-                }
-              `,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      code: dedent`
-        import { expect } from '@storybook/test'
-        import Button from './Button'
-        WithModalOpen.play = async ({ args }) => {
-          const label = Button.name
-          expect(args.onClick).toHaveBeenCalledWith(label)
-        }
-      `,
-      output: dedent`
-        import { expect } from '@storybook/test'
-        import Button from './Button'
-        WithModalOpen.play = async ({ args }) => {
-          const label = Button.name
-          await expect(args.onClick).toHaveBeenCalledWith(label)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'toHaveBeenCalledWith' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import { expect } from '@storybook/test'
-                import Button from './Button'
-                WithModalOpen.play = async ({ args }) => {
-                  const label = Button.name
-                  await expect(args.onClick).toHaveBeenCalledWith(label)
-                }
-              `,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      code: dedent`
-        import Button from './Button'
-        import { expect } from '@storybook/test'
-        WithModalOpen.play = async ({ args }) => {
-          const label = Button.name
-          expect(args.onClick).toHaveBeenCalledWith(label)
-        }
-      `,
-      output: dedent`
-        import Button from './Button'
-        import { expect } from '@storybook/test'
-        WithModalOpen.play = async ({ args }) => {
-          const label = Button.name
-          await expect(args.onClick).toHaveBeenCalledWith(label)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'toHaveBeenCalledWith' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import Button from './Button'
-                import { expect } from '@storybook/test'
-                WithModalOpen.play = async ({ args }) => {
-                  const label = Button.name
-                  await expect(args.onClick).toHaveBeenCalledWith(label)
-                }
-              `,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      code: dedent`
-        import { expect } from './assertions'
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          userEvent.click(Button)
-          expect(args.onClick).toHaveBeenCalledWith(Button.name)
-        }
-      `,
-      output: dedent`
-        import { expect } from './assertions'
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          await userEvent.click(Button)
-          expect(args.onClick).toHaveBeenCalledWith(Button.name)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'userEvent' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import { expect } from './assertions'
-                import { userEvent } from '@storybook/test'
-                import Button from './Button'
-                Basic.play = async () => {
-                  await userEvent.click(Button)
-                  expect(args.onClick).toHaveBeenCalledWith(Button.name)
-                }
-              `,
-            },
-          ],
-        },
-      ],
-    },
-    {
-      code: dedent`
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          function ignored(userEvent) {
-            userEvent.click(Button)
+        const click = 'userEvent.click(Button)';
+        const assertion = 'expect(Button).toBeDefined()';
+        const code = dedent`
+          ${imports.join('\n')}
+          Basic.play = async () => {
+            ${click}
+            ${assertion}
           }
-          userEvent.click(Button)
-        }
-      `,
-      output: dedent`
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          function ignored(userEvent) {
-            userEvent.click(Button)
+        `;
+
+        return {
+          code,
+          output: code.replace(click, `await ${click}`).replace(assertion, `await ${assertion}`),
+          errors: [
+            { method: 'userEvent', call: click },
+            { method: 'toBeDefined', call: assertion },
+          ].map(({ method, call }) => ({
+            messageId: 'interactionShouldBeAwaited' as const,
+            data: { method },
+            suggestions: [
+              { messageId: 'fixSuggestion' as const, output: code.replace(call, `await ${call}`) },
+            ],
+          })),
+        };
+      })
+    ),
+    ...[
+      {
+        code: dedent`
+          import { expect } from 'vitest'
+          import { userEvent as events } from 'storybook/test'
+          import Button from './Button'
+          Basic.play = async (context) => {
+            const { args } = context
+            function click({ events }) {
+              events.click(args.anotherButton)
+            }
+            events.click(Button)
+            expect(Button).toBeDefined()
           }
-          await userEvent.click(Button)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'userEvent' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import { userEvent } from '@storybook/test'
-                import Button from './Button'
-                Basic.play = async () => {
-                  function ignored(userEvent) {
-                    userEvent.click(Button)
-                  }
-                  await userEvent.click(Button)
-                }
-              `,
+        `,
+        call: 'events.click(Button)',
+        method: 'userEvent',
+      },
+      {
+        code: dedent`
+          import { expect as check } from 'storybook/test'
+          import { userEvent } from './events'
+          Basic.play = async () => {
+            function assert(check) {
+              check(foo).toBeDefined()
+            }
+            userEvent.click(button)
+            check(button).toBeDefined()
+          }
+        `,
+        call: 'check(button).toBeDefined()',
+        method: 'toBeDefined',
+      },
+      {
+        code: dedent`
+          import { expect } from 'storybook/test'
+          Basic.play = async ({ userEvent }) => {
+            userEvent.click(button)
+          }
+        `,
+        call: 'userEvent.click(button)',
+        method: 'userEvent',
+      },
+      {
+        code: dedent`
+          import { expect } from 'storybook/test'
+          import Button from './Button'
+          const Basic = {
+            play() {
+              expect(Button).toBeDefined()
             },
-          ],
-        },
-      ],
-    },
-    {
-      code: dedent`
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          userEvent.click(Button)
-        }
-      `,
-      output: dedent`
-        import { userEvent } from '@storybook/test'
-        import Button from './Button'
-        Basic.play = async () => {
-          await userEvent.click(Button)
-        }
-      `,
-      errors: [
-        {
-          messageId: 'interactionShouldBeAwaited',
-          data: { method: 'userEvent' },
-          suggestions: [
-            {
-              messageId: 'fixSuggestion',
-              output: dedent`
-                import { userEvent } from '@storybook/test'
-                import Button from './Button'
-                Basic.play = async () => {
-                  await userEvent.click(Button)
-                }
-              `,
-            },
-          ],
-        },
-      ],
-    },
+          }
+        `,
+        call: 'expect(Button).toBeDefined()',
+        method: 'toBeDefined',
+        makeAsync: 'play()',
+      },
+    ].map(({ code, call, method, makeAsync }) => {
+      const awaited = code.replace(call, `await ${call}`);
+      const output = makeAsync ? awaited.replace(makeAsync, `async ${makeAsync}`) : awaited;
+      return {
+        code,
+        output,
+        errors: [
+          {
+            messageId: 'interactionShouldBeAwaited' as const,
+            data: { method },
+            suggestions: [{ messageId: 'fixSuggestion' as const, output }],
+          },
+        ],
+      };
+    }),
     {
       code: dedent`
         import { expect } from '@storybook/jest'
@@ -435,6 +304,58 @@ ruleTester.run('await-interactions', rule, {
                 import { expect, findByText } from '@storybook/test'
                 WithModalOpen.play = async ({ args }) => {
                   // should complain
+                  expect(args.onClick).toHaveBeenCalled()
+                  const element = await findByText(canvasElement, 'asdf')
+                }
+              `,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      // Storybook v10 exposes these from the bare `storybook/test` entry point,
+      // so the rule must apply to that import too.
+      code: dedent`
+        import { expect, findByText } from 'storybook/test'
+        WithModalOpen.play = async ({ args }) => {
+          expect(args.onClick).toHaveBeenCalled()
+          const element = findByText(canvasElement, 'asdf')
+        }
+      `,
+      output: dedent`
+        import { expect, findByText } from 'storybook/test'
+        WithModalOpen.play = async ({ args }) => {
+          await expect(args.onClick).toHaveBeenCalled()
+          const element = await findByText(canvasElement, 'asdf')
+        }
+      `,
+      errors: [
+        {
+          messageId: 'interactionShouldBeAwaited',
+          data: { method: 'toHaveBeenCalled' },
+          suggestions: [
+            {
+              messageId: 'fixSuggestion',
+              output: dedent`
+                import { expect, findByText } from 'storybook/test'
+                WithModalOpen.play = async ({ args }) => {
+                  await expect(args.onClick).toHaveBeenCalled()
+                  const element = findByText(canvasElement, 'asdf')
+                }
+              `,
+            },
+          ],
+        },
+        {
+          messageId: 'interactionShouldBeAwaited',
+          data: { method: 'findByText' },
+          suggestions: [
+            {
+              messageId: 'fixSuggestion',
+              output: dedent`
+                import { expect, findByText } from 'storybook/test'
+                WithModalOpen.play = async ({ args }) => {
                   expect(args.onClick).toHaveBeenCalled()
                   const element = await findByText(canvasElement, 'asdf')
                 }

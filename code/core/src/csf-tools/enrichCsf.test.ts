@@ -7,7 +7,7 @@ import type { EnrichCsfOptions } from './enrichCsf.ts';
 import { enrichCsf, extractSource } from './enrichCsf.ts';
 
 expect.addSnapshotSerializer({
-  print: (val: any) => val.replace(/\\r\\n/gm, '\\n'),
+  print: (val: any) => val,
   test: () => true,
 });
 
@@ -45,19 +45,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
-        export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+         title: 'Button',
+        }
+        export const Basic = () => React.createElement(Button)
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
     it('csf2', async () => {
@@ -85,23 +76,12 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
-        const Template = args => React.createElement(Button, args);
+          title: 'Button',
+        }
+        const Template = (args) => React.createElement(Button, args);
         export const Basic = Template.bind({});
-        Basic.parameters = {
-          foo: 'bar'
-        };
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "args => <Button {...args} />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { foo: 'bar' }
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "(args) => <Button {...args} />", ...Basic.parameters?.docs?.source } } };
       `);
     });
     it('csf3', async () => {
@@ -127,23 +107,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
-        export const Basic = {
-          parameters: {
-            foo: 'bar'
-          }
-        };
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "{\\n  parameters: {\\n    foo: 'bar'\\n  }\\n}",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+          title: 'Button',
+        }
+        export const Basic = { parameters: { foo: 'bar' } }
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "{\\n  parameters: { foo: 'bar' }\\n}", ...Basic.parameters?.docs?.source } } };
       `);
     });
     it('csf factories', async () => {
@@ -172,23 +139,49 @@ describe('enrichCsf', () => {
         )
       ).toMatchInlineSnapshot(`
         // compiled code
-        import { config } from "/.storybook/preview.ts";
+        import {config} from "/.storybook/preview.ts";
         const meta = config.meta({
-          args: {
-            label: "Hello world!"
-          }
+            args: {
+              label: "Hello world!"
+            }
         });
         export const Story = meta.story({});
-        Story.input.parameters = {
-          ...Story.input.parameters,
-          docs: {
-            ...Story.input.parameters?.docs,
-            source: {
-              originalSource: "meta.story({})",
-              ...Story.input.parameters?.docs?.source
-            }
-          }
-        };
+        Story.input.parameters = { ...Story.input.parameters, docs: { ...Story.input.parameters?.docs, source: { originalSource: "meta.story({})", ...Story.input.parameters?.docs?.source } } };
+      `);
+    });
+    it('csf factories typed with meta.type<>(), reused and extended', async () => {
+      expect(
+        await enrich(
+          dedent`
+          // compiled code
+          import {config} from "/.storybook/preview.ts";
+          const meta = config.meta({});
+          const withIcon = meta.type();
+          export const Story = meta.type().story({});
+          export const Reused = withIcon.story({});
+          export const Extended = Reused.extend({});
+        `,
+          dedent`
+          // original code
+          import {config} from "#.storybook/preview.ts";
+          const meta = config.meta({});
+          const withIcon = meta.type<{ args: { icon: string } }>();
+          export const Story = meta.type<{ args: { icon: string } }>().story({});
+          export const Reused = withIcon.story({});
+          export const Extended = Reused.extend({});
+        `
+        )
+      ).toMatchInlineSnapshot(`
+        // compiled code
+        import {config} from "/.storybook/preview.ts";
+        const meta = config.meta({});
+        const withIcon = meta.type();
+        export const Story = meta.type().story({});
+        export const Reused = withIcon.story({});
+        export const Extended = Reused.extend({});
+        Story.input.parameters = { ...Story.input.parameters, docs: { ...Story.input.parameters?.docs, source: { originalSource: "meta.type<{ args: { icon: string } }>().story({})", ...Story.input.parameters?.docs?.source } } };
+        Reused.input.parameters = { ...Reused.input.parameters, docs: { ...Reused.input.parameters?.docs, source: { originalSource: "withIcon.story({})", ...Reused.input.parameters?.docs?.source } } };
+        Extended.input.parameters = { ...Extended.input.parameters, docs: { ...Extended.input.parameters?.docs, source: { originalSource: "Reused.extend({})", ...Extended.input.parameters?.docs?.source } } };
       `);
     });
     it('multiple stories', async () => {
@@ -214,30 +207,12 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
-        export const A = {};
-        export const B = {};
-        A.parameters = {
-          ...A.parameters,
-          docs: {
-            ...A.parameters?.docs,
-            source: {
-              originalSource: "{}",
-              ...A.parameters?.docs?.source
-            }
-          }
-        };
-        B.parameters = {
-          ...B.parameters,
-          docs: {
-            ...B.parameters?.docs,
-            source: {
-              originalSource: "{}",
-              ...B.parameters?.docs?.source
-            }
-          }
-        };
+          title: 'Button',
+        }
+        export const A = {}
+        export const B = {}
+        A.parameters = { ...A.parameters, docs: { ...A.parameters?.docs, source: { originalSource: "{}", ...A.parameters?.docs?.source } } };
+        B.parameters = { ...B.parameters, docs: { ...B.parameters?.docs, source: { originalSource: "{}", ...B.parameters?.docs?.source } } };
       `);
     });
   });
@@ -266,20 +241,11 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         // The most basic button
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -305,19 +271,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
-        export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+         title: 'Button',
+        }
+        export const Basic = () => React.createElement(Button)
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -343,23 +300,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            },
-            description: {
-              story: "The most basic button",
-              ...Basic.parameters?.docs?.description
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source }, description: { story: "The most basic button", ...Basic.parameters?.docs?.description } } };
       `);
     });
 
@@ -389,23 +333,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            },
-            description: {
-              story: "The most basic button\\n\\nIn a block!",
-              ...Basic.parameters?.docs?.description
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source }, description: { story: "The most basic button\\n\\nIn a block!", ...Basic.parameters?.docs?.description } } };
       `);
     });
 
@@ -435,23 +366,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            },
-            description: {
-              story: "- A bullet list\\n  - A sub-bullet\\n- A second bullet",
-              ...Basic.parameters?.docs?.description
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source }, description: { story: "- A bullet list\\n  - A sub-bullet\\n- A second bullet", ...Basic.parameters?.docs?.description } } };
       `);
     });
   });
@@ -479,19 +397,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+          title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -517,19 +426,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement();
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -555,26 +455,11 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button',
-          parameters: {
-            docs: {
-              description: {
-                component: "The most basic button"
-              }
-            }
-          }
-        };
-        export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+         parameters: { docs: { description: { component: "The most basic button" } } },
+         title: 'Button'
+        }
+        export const Basic = () => React.createElement(Button)
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -604,26 +489,44 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button',
-          parameters: {
-            docs: {
-              description: {
-                component: "The most basic button\\n\\nIn a block!"
-              }
-            }
-          }
-        };
+         parameters: { docs: { description: { component: "The most basic button\\n\\nIn a block!" } } },
+         title: 'Button',
+        }
         export const Basic = () => React.createElement();
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
+      `);
+    });
+
+    it('JSDoc above csf factory meta', async () => {
+      expect(
+        await enrich(
+          dedent`
+          // compiled code
+          import {config} from "/.storybook/preview.ts";
+          const meta = config.meta({
+            title: 'Button'
+          });
+          export const Basic = meta.story({});
+        `,
+          dedent`
+          // original code
+          import {config} from "#.storybook/preview.ts";
+          /** The most basic button */
+          const meta = config.meta({
+            title: 'Button'
+          });
+          export const Basic = meta.story({});
+        `
+        )
+      ).toMatchInlineSnapshot(`
+        // compiled code
+        import {config} from "/.storybook/preview.ts";
+        const meta = config.meta({
+          parameters: { docs: { description: { component: "The most basic button" } } },
+          title: 'Button'
+        });
+        export const Basic = meta.story({});
+        Basic.input.parameters = { ...Basic.input.parameters, docs: { ...Basic.input.parameters?.docs, source: { originalSource: "meta.story({})", ...Basic.input.parameters?.docs?.source } } };
       `);
     });
 
@@ -653,26 +556,11 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button',
-          parameters: {
-            docs: {
-              description: {
-                component: "- A bullet list\\n  - A sub-bullet\\n- A second bullet"
-              }
-            }
-          }
-        };
+         parameters: { docs: { description: { component: "- A bullet list\\n  - A sub-bullet\\n- A second bullet" } } },
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -708,27 +596,11 @@ describe('enrichCsf', () => {
           title: 'Button',
           parameters: {
             foo: 'bar',
-            docs: {
-              story: {
-                inline: true
-              },
-              description: {
-                component: "The most basic button"
-              }
-            }
+            docs: { description: { component: "The most basic button" }, story: { inline: true } }
           }
-        };
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -776,18 +648,48 @@ describe('enrichCsf', () => {
               }
             }
           }
-        };
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
+      `);
+    });
+
+    it('keeps parameters that are not an object literal', async () => {
+      const code = dedent`
+        import preview from "#.storybook/preview";
+        import { sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          parameters: sharedParameters
+        });
+        export const Basic = meta.story({});
+      `;
+      expect(await enrich(code, code, { disableSource: true })).toBe(code);
+    });
+
+    it('lets a spread win over the description', async () => {
+      const code = dedent`
+        import preview from "#.storybook/preview";
+        import { sharedMeta, sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          ...sharedMeta,
+          parameters: { layout: 'centered', ...sharedParameters }
+        });
+        export const Basic = meta.story({});
+      `;
+      expect(await enrich(code, code, { disableSource: true })).toMatchInlineSnapshot(`
+        import preview from "#.storybook/preview";
+        import { sharedMeta, sharedParameters } from "./shared";
+        /** The most basic button */
+        const meta = preview.meta({
+          title: 'Button',
+          ...sharedMeta,
+          parameters: { docs: { description: { component: "The most basic button" } }, layout: 'centered', ...sharedParameters }
+        });
+        export const Basic = meta.story({});
       `);
     });
 
@@ -816,27 +718,12 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         const meta = {
-          title: 'Button',
-          parameters: {
-            docs: {
-              description: {
-                component: "The most basic button"
-              }
-            }
-          }
-        };
+          parameters: { docs: { description: { component: "The most basic button" } } },
+          title: 'Button'
+        }
         export default meta;
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
   });
@@ -865,19 +752,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            description: {
-              story: "The most basic button",
-              ...Basic.parameters?.docs?.description
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, description: { story: "The most basic button", ...Basic.parameters?.docs?.description } } };
       `);
     });
 
@@ -904,19 +782,10 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
-        Basic.parameters = {
-          ...Basic.parameters,
-          docs: {
-            ...Basic.parameters?.docs,
-            source: {
-              originalSource: "() => <Button />",
-              ...Basic.parameters?.docs?.source
-            }
-          }
-        };
+        Basic.parameters = { ...Basic.parameters, docs: { ...Basic.parameters?.docs, source: { originalSource: "() => <Button />", ...Basic.parameters?.docs?.source } } };
       `);
     });
 
@@ -943,8 +812,8 @@ describe('enrichCsf', () => {
       ).toMatchInlineSnapshot(`
         // compiled code
         export default {
-          title: 'Button'
-        };
+         title: 'Button',
+        }
         export const Basic = () => React.createElement(Button);
       `);
     });
@@ -958,10 +827,29 @@ const source = (csfExport: string) => {
   `;
   const csf = loadCsf(code, { makeTitle: (userTitle) => userTitle }).parse();
   const exportNode = Object.values(csf._storyExports)[0];
-  return extractSource(exportNode);
+  return extractSource(exportNode, csf._code);
 };
 
 describe('extractSource', () => {
+  it('normalizes CRLF line endings in the source and descriptions', async () => {
+    const code = [
+      "export default { title: 'Button' };",
+      '/**',
+      ' * Line one',
+      ' *',
+      ' * Line two',
+      ' */',
+      'export const Basic = {',
+      '  args: { a: 1 },',
+      '};',
+    ].join('\r\n');
+
+    const result = await enrich(code, code);
+
+    expect(result).toContain(`originalSource: "{\\n  args: { a: 1 },\\n}"`);
+    expect(result).toContain(`story: "Line one\\n\\nLine two"`);
+  });
+
   it('csf1', () => {
     expect(
       source(dedent`
@@ -974,7 +862,7 @@ describe('extractSource', () => {
       source(dedent`
         export const Basic =  (args) => <Button {...args} />;
       `)
-    ).toMatchInlineSnapshot(`args => <Button {...args} />`);
+    ).toMatchInlineSnapshot(`(args) => <Button {...args} />`);
   });
   it('csf3', () => {
     expect(
@@ -985,9 +873,7 @@ describe('extractSource', () => {
       `)
     ).toMatchInlineSnapshot(`
       {
-        parameters: {
-          foo: 'bar'
-        }
+        parameters: { foo: 'bar' }
       }
     `);
   });

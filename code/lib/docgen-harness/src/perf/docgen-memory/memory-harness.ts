@@ -33,7 +33,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import ts from 'typescript';
+import { loadTestTypeScript } from '@storybook/component-meta-typescript/testing';
 
 import { z } from 'zod';
 
@@ -62,9 +62,23 @@ interface ComponentMetaManagerLike {
 }
 
 type ComponentMetaManagerCtor = new (
-  typescript: typeof ts,
-  recycleHeapPressureRatio?: number
+  typescript: unknown,
+  recycleHeapPressureRatio?: number,
+  options?: { keepParsedFilesOnRecycle?: boolean }
 ) => ComponentMetaManagerLike;
+
+const TYPESCRIPT_APIS = ['compiler', 'native'] as const;
+
+const countDocumentedProps = (entries: StoryRefLike[]) =>
+  entries.reduce(
+    (count, entry) =>
+      count +
+      Object.keys(
+        (entry.component as { reactComponentMeta?: { props?: object } }).reactComponentMeta
+          ?.props ?? {}
+      ).length,
+    0
+  );
 
 const MODES = ['refresh', 'live'] as const;
 /**
@@ -72,6 +86,13 @@ const MODES = ['refresh', 'live'] as const;
  * refreshing on an empty change hint), `changed` re-extracts only the component whose file changed.
  */
 const SCOPES = ['all', 'changed'] as const;
+/**
+ * Which shape of docgen work the run reproduces.
+ *
+ *   whole-index - cold documents every component, saves walk round-robin. The manifest generator.
+ *   first-story - cold documents one component and every save re-extracts it. The docgen server.
+ */
+const SHAPES = ['whole-index', 'first-story'] as const;
 const RECYCLE = ['on', 'off'] as const;
 
 const OPTIONS = {
@@ -81,7 +102,9 @@ const OPTIONS = {
   saves: { type: 'string' },
   mode: { type: 'string' },
   scope: { type: 'string' },
+  shape: { type: 'string' },
   recycle: { type: 'string' },
+  typescript: { type: 'string' },
   heavy: { type: 'boolean' },
   'heavy-factor': { type: 'string' },
   'base64-kb': { type: 'string' },
@@ -98,11 +121,13 @@ const SCHEMA = z.object({
   saves: countOption(25),
   mode: z.enum(MODES).default('refresh'),
   scope: z.enum(SCOPES).default('all'),
+  shape: z.enum(SHAPES).default('whole-index'),
   // `Infinity` disables program recycling; `undefined` leaves the product default in place.
   recycleHeapPressureRatio: z
     .enum(RECYCLE)
     .default('on')
     .transform((recycle) => (recycle === 'off' ? Number.POSITIVE_INFINITY : undefined)),
+  typescript: z.enum(TYPESCRIPT_APIS).default('compiler'),
   heavyTypes: z.boolean().default(false),
   heavyFactor: positiveCountOption(1),
   base64Kb: countOption(0),
@@ -227,12 +252,16 @@ function refreshEngine(
 ): SeriesEngine {
   // Track how many extra props each component currently has, so each save grows the type.
   const extraByComponent = new Array<number>(options.components).fill(options.props);
-  const changedIndex = (save: number) => (save - 1) % options.components;
+  const firstStory = options.shape === 'first-story';
+  // Round-robin would document components the cold pass never touched, so retained heap would climb
+  // for an honest reason that reads exactly like a leak.
+  const changedIndex = (save: number) => (firstStory ? 0 : (save - 1) % options.components);
 
   return {
     async cold() {
-      manager.batchExtract(entries);
-      return undefined;
+      const extracted = firstStory ? [entries[0]] : entries;
+      manager.batchExtract(extracted);
+      return countDocumentedProps(extracted);
     },
     async applySave(save) {
       const i = changedIndex(save);
@@ -251,8 +280,9 @@ function refreshEngine(
       manager.onFilesChanged([{ filePath: componentPath, type: 'changed' }]);
     },
     async reextract(save) {
-      manager.batchExtract(options.scope === 'changed' ? [entries[changedIndex(save)]] : entries);
-      return undefined;
+      const extracted = options.scope === 'changed' ? [entries[changedIndex(save)]] : entries;
+      manager.batchExtract(extracted);
+      return countDocumentedProps(extracted);
     },
     dispose: () => manager.dispose(),
   };
@@ -264,16 +294,26 @@ harnessMain(async () => {
   console.log('docgen-memory harness');
   console.log(
     `  components=${options.components} variants=${options.variants} props=${options.props} ` +
-      `saves=${options.saves} mode=${options.mode} scope=${options.scope} ` +
-      `forceGc=${options.forceGc && gcAvailable()}`
+      `saves=${options.saves} mode=${options.mode} scope=${options.scope} shape=${options.shape} ` +
+      `typescript=${options.typescript} forceGc=${options.forceGc && gcAvailable()}`
   );
   if (options.forceGc && !gcAvailable()) {
     console.log('  (run with `node --expose-gc` to measure retained heap; continuing without it)');
   }
 
+  // Re-extracting everything after a save is the other shape wearing this one's name.
+  if (options.shape === 'first-story' && options.scope === 'all') {
+    throw new Error('--shape first-story requires --scope changed');
+  }
+
   const project = resolveProject(options);
   const ComponentMetaManager = await loadComponentMetaManager();
-  const manager = new ComponentMetaManager(ts, options.recycleHeapPressureRatio);
+  // The docgen worker's configuration, whose per-component extraction the live mode mirrors.
+  const manager = new ComponentMetaManager(
+    await loadTestTypeScript(options.typescript),
+    options.recycleHeapPressureRatio,
+    { keepParsedFilesOnRecycle: true }
+  );
   const entries = buildStoryRefs(project.componentPaths, project.storyPaths);
 
   if (options.mode === 'live') {
@@ -283,7 +323,10 @@ harnessMain(async () => {
 
   const series = await runSeries(refreshEngine(manager, entries, project, options), {
     saves: options.saves,
-    coldLabel: `${entries.length} components`,
+    coldLabel:
+      options.shape === 'first-story'
+        ? `1 of ${entries.length} components`
+        : `${entries.length} components`,
     forceGc: options.forceGc,
   });
 

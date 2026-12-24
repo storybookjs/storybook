@@ -111,7 +111,6 @@ export class GeneratorExecutionCommand {
       framework: frameworkInfo.framework,
       renderer: frameworkInfo.renderer,
       linkable: !!options.linkable,
-      pnp: !!options.usePnp,
       yes: !!options.yes,
       projectType,
       features: selectedFeatures,
@@ -130,9 +129,11 @@ export class GeneratorExecutionCommand {
       }
 
       return {
+        configDir: frameworkOptions.storybookConfigFolder,
         shouldRunDev: frameworkOptions.shouldRunDev,
         storybookCommand: frameworkOptions.storybookCommand,
         extraAddons: [],
+        skippedBaseGenerator: true,
         postInstall,
       };
     }
@@ -157,6 +158,7 @@ export class GeneratorExecutionCommand {
     return {
       ...generatorResult,
       extraAddons,
+      skippedBaseGenerator: false,
       postInstall,
     };
   };

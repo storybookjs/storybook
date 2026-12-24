@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readTypeText } from './type-text.ts';
+import { readCssPropertySyntax, readTypeText } from './type-text.ts';
 
 describe('readTypeText', () => {
   it.each([
@@ -41,5 +41,20 @@ describe('readTypeText', () => {
     },
   ])('$name', ({ item, expected }) => {
     expect(readTypeText(item)).toEqual(expected);
+  });
+});
+
+describe('readCssPropertySyntax', () => {
+  it('prefers syntax over type text', () => {
+    expect(
+      readCssPropertySyntax({ name: '--accent', syntax: '<color>', type: { text: '<number>' } })
+    ).toBe('<color>');
+  });
+
+  it('falls back to type text when syntax is absent or not a string', () => {
+    expect(readCssPropertySyntax({ name: '--scale', type: { text: '<number>' } })).toBe('<number>');
+    expect(
+      readCssPropertySyntax(JSON.parse('{"name":"--scale","syntax":42,"type":{"text":"<number>"}}'))
+    ).toBe('<number>');
   });
 });

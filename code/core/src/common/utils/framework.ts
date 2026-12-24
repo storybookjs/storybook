@@ -232,3 +232,47 @@ export const rendererPackages: Record<string, SupportedRenderer> = Object.fromEn
 export const builderPackages: Record<string, SupportedBuilder> = Object.fromEntries(
   entriesOf(builderRegistry).map(([builder, { packageName }]) => [packageName, builder])
 );
+
+export function supportsCsfFactories(framework: SupportedFramework): boolean {
+  switch (framework) {
+    case SupportedFramework.ANGULAR:
+    case SupportedFramework.ANGULAR_VITE:
+    case SupportedFramework.NEXTJS:
+    case SupportedFramework.NEXTJS_VITE:
+    case SupportedFramework.REACT_NATIVE_WEB_VITE:
+    case SupportedFramework.REACT_VITE:
+    case SupportedFramework.REACT_WEBPACK5:
+    case SupportedFramework.SVELTE_VITE:
+    case SupportedFramework.SVELTEKIT:
+    case SupportedFramework.TANSTACK_REACT:
+    case SupportedFramework.VUE3_VITE:
+    case SupportedFramework.WEB_COMPONENTS_VITE:
+    case SupportedFramework.REACT_RSBUILD:
+    case SupportedFramework.VUE3_RSBUILD:
+    case SupportedFramework.WEB_COMPONENTS_RSBUILD:
+    case SupportedFramework.ASTRO:
+    case SupportedFramework.SOLID:
+    case SupportedFramework.NUXT:
+      return true;
+    // on-device RN is not in this enum; its generator skips this helper and stays CSF3 until @storybook/react-native 11 is what init installs
+    // no definePreview, and no tracker for adding it
+    case SupportedFramework.EMBER:
+    // no definePreview, and no tracker for adding it
+    case SupportedFramework.HTML_VITE:
+    // no definePreview, and no tracker for adding it
+    case SupportedFramework.PREACT_VITE:
+    // no definePreview, and no tracker for adding it
+    case SupportedFramework.SERVER_WEBPACK5:
+    // no definePreview, and no tracker for adding it
+    case SupportedFramework.HTML_RSBUILD:
+    // https://github.com/literalpie/storybook-framework-qwik/issues/96 — no factories yet
+    case SupportedFramework.QWIK:
+    // @analogjs/storybook-angular exports no defineMain from ./node
+    case SupportedFramework.ANALOG:
+      return false;
+    default: {
+      const exhaustive: never = framework;
+      return exhaustive;
+    }
+  }
+}

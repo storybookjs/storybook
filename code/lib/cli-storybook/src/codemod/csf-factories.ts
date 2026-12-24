@@ -1,9 +1,12 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 
 import {
+  HandledError,
+  frameworkPackages,
   getFrameworkPackageName,
   getProjectRelativePath,
   optionalEnvToBoolean,
+  supportsCsfFactories,
   syncStorybookAddons,
 } from 'storybook/internal/common';
 import { SourceEditor } from 'storybook/internal/csf-tools';
@@ -197,6 +200,14 @@ export const csfFactories: CommandFix = {
     yes,
     glob,
   }) {
+    const detectedFrameworkPackage = getFrameworkPackageName(mainConfig, configDir);
+    const framework = detectedFrameworkPackage && frameworkPackages[detectedFrameworkPackage];
+    if (framework && !supportsCsfFactories(framework)) {
+      const message = `${detectedFrameworkPackage} does not support the CSF 4 format yet, so no files were changed.`;
+      logger.error(message);
+      throw new HandledError(message);
+    }
+
     const inSandbox = optionalEnvToBoolean(process.env.IN_STORYBOOK_SANDBOX) ?? false;
     const isReactNativePreview =
       isReactNativeStorybookPath(previewConfigPath) ||
@@ -262,8 +273,7 @@ export const csfFactories: CommandFix = {
     });
 
     logger.step('Applying codemod on your main config...');
-    const frameworkPackage =
-      getFrameworkPackageName(mainConfig, configDir) ?? '@storybook/your-framework-here';
+    const frameworkPackage = detectedFrameworkPackage ?? '@storybook/your-framework-here';
     await runCodemod([mainConfigPath!], (fileInfo) =>
       configToCsfFactory(fileInfo, { configType: 'main', frameworkPackage })
     );

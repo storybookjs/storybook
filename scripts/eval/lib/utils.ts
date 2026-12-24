@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { existsSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import pc from 'picocolors';
@@ -136,13 +137,11 @@ export function formatReadableUtcTimestamp(timestamp: string) {
 /** Format data as an aligned table with automatic column widths. */
 export function formatTable(headers: string[], rows: string[][]): string {
   const widths = headers.map((h, i) =>
-    Math.max(h.length, ...rows.map((r) => stripAnsi(r[i] ?? '').length))
+    Math.max(h.length, ...rows.map((r) => stripVTControlCharacters(r[i] ?? '').length))
   );
 
-  const pad = (str: string, width: number) => {
-    const visible = stripAnsi(str).length;
-    return str + ' '.repeat(Math.max(0, width - visible));
-  };
+  const pad = (str: string, width: number) =>
+    str + ' '.repeat(Math.max(0, width - stripVTControlCharacters(str).length));
 
   const sep = ' | ';
   return [
@@ -163,7 +162,7 @@ export function resolveDispatcherPath(): string {
   if (!existsSync(DISPATCHER_PATH)) {
     throw new Error(
       `Storybook dispatcher not found at ${DISPATCHER_PATH}. ` +
-        `Run \`yarn task compile -s compile\` from the repo root before running the eval.`
+        `Run \`pnpm task compile -s compile\` from the repo root before running the eval.`
     );
   }
   return DISPATCHER_PATH;
@@ -248,11 +247,6 @@ export function formatHelp(
     'Options:',
     ...formatted.map((f) => `  ${f.short}${f.long.padEnd(maxLong)}  ${f.desc}`),
   ].join('\n');
-}
-
-/** Strip ANSI escape codes for accurate width calculation. */
-function stripAnsi(str: string) {
-  return str.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
 export function toPosixPath(value: string) {

@@ -124,7 +124,7 @@ function eliminateServerCode(editor: SourceEditor): boolean {
       if (routeOptionsArg) {
         const serverOptions = routeOptionsArg.properties.filter(isServerOption);
         serverOptions.forEach((option) =>
-          remove(listItemRange(routeOptionsArg.properties, option))
+          remove(listItemRange(routeOptionsArg.properties, option, code))
         );
         modified ||= serverOptions.length > 0;
         // fall through — the call may still match other rules
@@ -235,14 +235,47 @@ function eliminateServerCode(editor: SourceEditor): boolean {
 }
 
 // The range to remove for one item of a comma-separated list, including one adjacent comma.
-function listItemRange(items: readonly Span[], item: Span): Span {
+function listItemRange(items: readonly Span[], item: Span, code: string): Span {
   const index = items.indexOf(item);
   const next = items[index + 1];
   const previous = items[index - 1];
   if (next) {
     return { start: item.start, end: next.start };
   }
-  return previous ? { start: previous.end, end: item.end } : item;
+  if (previous) {
+    return { start: previous.end, end: item.end };
+  }
+  const commaEnd = trailingCommaEnd(code, item.end);
+  return commaEnd > item.end ? { start: item.start, end: commaEnd } : item;
+}
+
+// If the next non-trivia token after `from` is a comma, return the offset just past it.
+function trailingCommaEnd(code: string, from: number): number {
+  let i = from;
+  while (i < code.length) {
+    const ch = code[i];
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && code[i + 1] === '/') {
+      i += 2;
+      while (i < code.length && !/[\r\n\u2028\u2029]/.test(code[i])) {
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '/' && code[i + 1] === '*') {
+      const close = code.indexOf('*/', i + 2);
+      if (close === -1) {
+        return from;
+      }
+      i = close + 2;
+      continue;
+    }
+    return ch === ',' ? i + 1 : from;
+  }
+  return from;
 }
 
 function removeSingleUseDeclaration(
@@ -271,7 +304,7 @@ function removeSingleUseDeclaration(
     }
     return;
   }
-  remove(listItemRange(declaration.declarations, binding.node));
+  remove(listItemRange(declaration.declarations, binding.node, editor.code));
 }
 
 /**

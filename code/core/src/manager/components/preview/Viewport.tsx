@@ -56,6 +56,13 @@ const ViewportDimensions = styled.div({
   gap: 2,
 });
 
+// The space below the size controls. The frame's percentage sizes resolve against this, and a frame
+// taller than it overflows into the scrolling canvas rather than being squeezed to fit.
+const FrameArea = styled.div({
+  flex: '1 1 0',
+  minHeight: 0,
+});
+
 const FrameWrapper = styled.div<{
   isDefault: boolean;
   'data-dragging': DragSide;
@@ -347,50 +354,60 @@ export const Viewport = ({
           </ViewportDimensions>
         </ViewportControls>
       )}
-      <FrameWrapper
-        isDefault={isDefault}
-        data-dragging={dragging}
-        data-scale={scale}
-        style={isDefault ? { height: '100%', width: '100%' } : dimensions.frame}
-        ref={targetRef}
-      >
-        <div
-          style={{
-            height: `${(1 / scale) * 100}%`,
-            width: `${(1 / scale) * 100}%`,
-            transform: scale !== 1 ? `scale(${scale})` : 'none',
-            transformOrigin: 'top left',
-          }}
+      <FrameArea>
+        <FrameWrapper
+          isDefault={isDefault}
+          data-dragging={dragging}
+          data-scale={scale}
+          style={isDefault ? { height: '100%', width: '100%' } : dimensions.frame}
+          ref={targetRef}
         >
-          <IFrame allowFullScreen active={active} key={id} id={id} title={id} src={src} scale={1} />
-          {!isDefault && (
-            <>
-              <ScrollEdge data-edge="right" />
-              <ScrollEdge data-edge="bottom" />
-              <ScrollEdge data-edge="both" />
-            </>
+          <div
+            style={{
+              height: `${(1 / scale) * 100}%`,
+              width: `${(1 / scale) * 100}%`,
+              transform: scale !== 1 ? `scale(${scale})` : 'none',
+              transformOrigin: 'top left',
+            }}
+          >
+            <IFrame
+              allowFullScreen
+              active={active}
+              key={id}
+              id={id}
+              title={id}
+              src={src}
+              scale={1}
+            />
+            {!isDefault && (
+              <>
+                <ScrollEdge data-edge="right" />
+                <ScrollEdge data-edge="bottom" />
+                <ScrollEdge data-edge="both" />
+              </>
+            )}
+          </div>
+          {!dimensions.locked.width && (
+            <DragHandle
+              ref={dragRefX}
+              isDefault={isDefault}
+              data-side="right"
+              data-value={dimensions.display.width}
+            />
           )}
-        </div>
-        {!dimensions.locked.width && (
-          <DragHandle
-            ref={dragRefX}
-            isDefault={isDefault}
-            data-side="right"
-            data-value={dimensions.display.width}
-          />
-        )}
-        {!dimensions.locked.height && (
-          <DragHandle
-            ref={dragRefY}
-            isDefault={isDefault}
-            data-side="bottom"
-            data-value={dimensions.display.height}
-          />
-        )}
-        {!dimensions.locked.width && !dimensions.locked.height && (
-          <DragHandle ref={dragRefXY} isDefault={isDefault} data-side="both" />
-        )}
-      </FrameWrapper>
+          {!dimensions.locked.height && (
+            <DragHandle
+              ref={dragRefY}
+              isDefault={isDefault}
+              data-side="bottom"
+              data-value={dimensions.display.height}
+            />
+          )}
+          {!dimensions.locked.width && !dimensions.locked.height && (
+            <DragHandle ref={dragRefXY} isDefault={isDefault} data-side="both" />
+          )}
+        </FrameWrapper>
+      </FrameArea>
     </ViewportWrapper>
   );
 };

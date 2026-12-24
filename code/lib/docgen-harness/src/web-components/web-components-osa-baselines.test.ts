@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 import { loadCsf } from 'storybook/internal/csf-tools';
@@ -11,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from 'storybook/internal/node-logger';
 import {
   createDocgenProvider,
-  DEFAULT_TYPE_PROPERTY,
   type WebComponentsDocgenPayload,
 } from '../../../../renderers/web-components/src/docgen/index.ts';
 import { eventActionName } from '../../../../renderers/web-components/src/docgen/component-docgen/arg-types/event-action-name.ts';
@@ -80,10 +80,11 @@ const entryForFixture = (fixtureCase: string, testDir: string): IndexEntry => {
 
 const runProvider = async (testDir: string, entry: IndexEntry, manifestPath: string) => {
   vi.spyOn(process, 'cwd').mockReturnValue(testDir);
-  const provider = createDocgenProvider({
-    manifestPaths: [manifestPath],
-    typeProperty: DEFAULT_TYPE_PROPERTY,
-  })(async () => undefined);
+  const provider = forOneInput(
+    createDocgenProvider({
+      manifestPaths: [manifestPath],
+    })(forEachInput(async () => undefined))
+  );
   return provider({ entry });
 };
 

@@ -1,6 +1,5 @@
 {
   "name": "agent-eval",
-  "version": "11.0.0-alpha.3",
   "private": true,
   "type": "module",
   "imports": {
@@ -21,8 +20,8 @@
     "playground": "agent-eval-playground --results-dir ./results --evals-dir ./evals",
     "playground:build": "next build --webpack",
     "playground:check-routes": "node ./scripts/check-playground-routes.mjs",
-    "results:analyze": "yarn gen:agentic-ref && node ./scripts/analyze-results.ts",
-    "results:compare": "yarn gen:agentic-ref && node ./scripts/compare-results.ts",
+    "results:analyze": "pnpm run gen:agentic-ref && node ./scripts/analyze-results.ts",
+    "results:compare": "pnpm run gen:agentic-ref && node ./scripts/compare-results.ts",
     "results:compare:setup": "node ./scripts/setup-compare-stats.ts",
     "results:download": "node ./scripts/download-ci-results.mjs",
     "results:export": "node ./scripts/export-results.ts",
@@ -47,18 +46,20 @@
     "@vercel/agent-eval": "1.2.0",
     "@vercel/agent-eval-playground": "0.1.3",
     "@vitejs/plugin-react-swc": "4.2.2",
-    "@vitest/coverage-v8": "^4.1.6",
+    "@vitest/coverage-v8": "5.0.5",
     "diff": "^8.0.4",
     "memfs": "^4.68.0",
-    "next": "16.1.6",
+    "next": "16.2.12",
     "picomatch": "^4.0.5",
+    "playwright": "1.58.2",
     "postcss": "^8.5.16",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "tailwindcss": "^4.3.2",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.6",
+    "vite": "^7.0.4",
+    "vitest": "5.0.5",
     "yargs": "^17.7.3"
   },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
-  }
+  "packageManager": "pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32"
 }

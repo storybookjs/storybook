@@ -3,6 +3,7 @@
 // is in its closure) must not reference — its guard allows no `storybook/*` imports.
 import type { StrictArgTypes } from '../../../../csf/story.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
+import type { ExtractionDetail } from '../extraction-detail.ts';
 
 /**
  * Caller-facing input to a docgen provider middleware.
@@ -14,7 +15,19 @@ import type { IndexEntry } from '../../../../types/modules/indexer.ts';
  */
 export interface DocgenProviderInput {
   entry: IndexEntry;
+  /**
+   * The detail the caller needs; `full` when left out. A provider may ignore it and return a full
+   * payload. A middleware that builds a new input for the provider below it copies this field.
+   */
+  detail?: DocgenDetail;
 }
+
+/**
+ * How much of a component's docgen a caller needs. `basic` is what a parser reads from source: the
+ * name, description, summary and JSDoc tags of the component. `full` adds what needs a type
+ * checker: the props, and the docgen of the subcomponents.
+ */
+export type DocgenDetail = ExtractionDetail;
 
 /** Free-form error attached to a payload or subcomponent. */
 export interface DocgenError {
@@ -29,10 +42,12 @@ export type DocgenJsDocTags = Record<string, string[]>;
  * Docgen payload returned by `core/docgen`'s `docgen` query.
  *
  * Component-only fields (props, descriptions, subcomponents). Story snippets and file-level
- * imports live in `core/story-docs` when `experimentalDocgenServer` is enabled.
+ * imports live in `core/story-docs` when `docgenServer` is enabled.
  */
 export interface DocgenPayload {
   id: string;
+  /** Set by `core/docgen` on a payload it stores at `basic` detail, never by a provider. */
+  detail?: DocgenDetail;
   name: string;
   /** CSF story file import path from the index entry (same as component manifest `path`). */
   path: string;
@@ -57,6 +72,7 @@ export interface DocgenPayload {
 /** Component-level summary + docgen for one subcomponent. */
 export interface DocgenSubcomponent {
   name: string;
+  /** The file that declares the subcomponent, or the story file when it does not resolve. */
   path: string;
   description?: string;
   summary?: string;
@@ -73,8 +89,16 @@ export interface DocgenSubcomponent {
 }
 
 /**
- * A docgen provider: given a component's index entry, returns a complete {@link DocgenPayload} or
- * `undefined` when no docgen is available for the file.
+ * What a provider has for one component: a complete {@link DocgenPayload}, `undefined` when no
+ * docgen is available for the file, or the reason its extraction failed.
+ */
+export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
+
+/**
+ * A docgen provider: given the index entries of the components that a caller asks for together,
+ * returns one {@link DocgenResult} per input, in the same order. The list is the unit: a static
+ * build asks for every component in one call and a docs page for one, and a provider does the work
+ * that the components of a call share once, such as reading the barrel they all import from.
  *
  * Providers are composed middleware-style inside the docgen worker — each wraps the previous one in
  * the chain and may delegate to it to merge with downstream output.
@@ -86,12 +110,12 @@ export interface DocgenSubcomponent {
  * values from downstream — including empty strings — so providers that intentionally set a field
  * are not overridden by a later provider's defaults.
  */
-export type DocgenProvider = (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
+export type DocgenProvider = (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
 
 /**
  * Middleware that wraps the next provider in the docgen chain.
  *
- * The worker seeds the chain with an identity provider (returns `undefined`) and folds each
+ * The worker seeds the chain with an identity provider (`undefined` for every input) and folds each
  * descriptor's middleware over it in registration order, so a later registrant wraps (and can
  * delegate to) the earlier ones.
  */

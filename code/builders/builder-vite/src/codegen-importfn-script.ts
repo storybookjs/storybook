@@ -1,9 +1,11 @@
 import type { StoryIndex } from 'storybook/internal/types';
 
 import { genDynamicImport, genObjectFromRawEntries } from 'knitwork';
-import { join, normalize, relative } from 'pathe';
+import { join, normalize } from 'pathe';
 import { dedent } from 'ts-dedent';
 
+import { toImportPath } from './utils/import-path.ts';
+import { genModuleImporter } from './utils/module-importer.ts';
 import { getUniqueImportPaths } from './utils/unique-import-paths.ts';
 
 /**
@@ -13,34 +15,45 @@ import { getUniqueImportPaths } from './utils/unique-import-paths.ts';
  * function, `importFn(path)`, which resolves a path to an import function and this is called by
  * Storybook to fetch a story dynamically when needed.
  */
-export function generateImportFnScriptCode(index: StoryIndex): string {
+export function generateImportFnScriptCode(index: StoryIndex, moduleImporter?: string): string {
   const objectEntries: [path: string, importStatement: string][] = getUniqueImportPaths(index).map(
     (importPath) => {
       if (importPath.startsWith('virtual:')) {
         return [importPath, genDynamicImport(importPath)];
       }
 
-      /**
-       * Relative paths get passed either with no leading './' - e.g. 'src/Foo.stories.js', or with
-       * a leading '../', e.g. '../src/Foo.stories.js'. We want to deal in importPaths relative to
-       * the working dir, so we normalize
-       */
-      const relativePath = normalize(relative(process.cwd(), importPath));
-      const normalizedRelativePath = relativePath.startsWith('../')
-        ? relativePath
-        : `./${relativePath}`;
-
       const absolutePath = normalize(join(process.cwd(), importPath));
 
-      return [normalizedRelativePath, genDynamicImport(absolutePath)];
+      return [toImportPath(importPath), genDynamicImport(absolutePath)];
     }
   );
 
+  const importers = `const importers = ${genObjectFromRawEntries(objectEntries)};`;
+
+  if (moduleImporter === undefined) {
+    return dedent`
+      ${importers}
+
+      export async function importFn(path) {
+        return await importers[path]();
+      }
+    `;
+  }
+
   return dedent`
-    const importers = ${genObjectFromRawEntries(objectEntries)};
+    ${genModuleImporter(moduleImporter)}
+
+    ${importers}
+
+    async function importFromBuild(path) {
+      if (!Object.hasOwn(importers, path)) {
+        throw new Error(\`The Storybook build has no file \${path}\`);
+      }
+      return importers[path]();
+    }
 
     export async function importFn(path) {
-      return await importers[path]();
+      return await importModule(path, importFromBuild);
     }
   `;
 }

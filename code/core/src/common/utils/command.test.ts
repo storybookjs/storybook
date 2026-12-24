@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execa, execaCommandSync } from 'execa';
 
 import { executeCommand, executeCommandSync } from './command.ts';
+import * as effects from './effects.ts';
 import { ExecaCommandFailedError } from '../../server-errors.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
+  CLI_COLORS: { dryRunChange: (text: string) => text },
   logger: {
     debug: vi.fn(),
     warn: vi.fn(),
@@ -465,5 +467,62 @@ describe('command', () => {
 
       expect(result).toBe('');
     });
+  });
+
+  describe('in a dry run', () => {
+    beforeEach(() => {
+      effects.setDryRun(true);
+    });
+
+    afterEach(() => {
+      effects.setDryRun(false);
+    });
+
+    it('lists a command that changes the project instead of running it', async () => {
+      await expect(
+        executeCommand({ command: 'pnpm', args: ['add', '-D', 'storybook@^11.0.0'] })
+      ).resolves.toEqual({ stdout: '', stderr: '' });
+      expect(
+        executeCommandSync({
+          command: 'yarn',
+          args: ['config', 'set', 'npmPreapprovedPackages', '--json', '["@storybook/*"]'],
+        })
+      ).toBe('');
+
+      expect(mockedExeca).not.toHaveBeenCalled();
+      expect(mockedExecaCommandSync).not.toHaveBeenCalled();
+      expect(effects.describeDryRunChanges()).toEqual([
+        "run pnpm add -D 'storybook@^11.0.0'",
+        `run yarn config set npmPreapprovedPackages --json '["@storybook/*"]'`,
+      ]);
+    });
+
+    it('runs a command that only reads the project', async () => {
+      mockedExeca.mockResolvedValue({ stdout: '11.0.0' } as never);
+      mockedExecaCommandSync.mockReturnValue({ stdout: '[]' } as never);
+
+      await executeCommand({ command: 'pnpm', args: ['info', 'storybook', 'version'] });
+      executeCommandSync({ command: 'pnpm', args: ['config', 'get', 'minimumReleaseAgeExclude'] });
+
+      expect(mockedExeca).toHaveBeenCalledWith(
+        expect.stringContaining('pnpm'),
+        ['info', 'storybook', 'version'],
+        expect.anything()
+      );
+      expect(mockedExecaCommandSync).toHaveBeenCalledTimes(1);
+      expect(effects.describeDryRunChanges()).toEqual([]);
+    });
+  });
+
+  it('runs a command that changes the project outside a dry run', async () => {
+    mockedExeca.mockResolvedValue({ stdout: '' } as never);
+
+    await executeCommand({ command: 'pnpm', args: ['install'] });
+
+    expect(mockedExeca).toHaveBeenCalledWith(
+      expect.stringContaining('pnpm'),
+      ['install'],
+      expect.anything()
+    );
   });
 });

@@ -8,11 +8,11 @@ tab:
   title: Guide
 ---
 
-<If notRenderer={['react', 'preact', 'vue', 'svelte', 'web-components', 'angular']}>
+<If notRenderer={['react', 'preact', 'vue', 'svelte', 'web-components', 'angular', 'solid']}>
   
 <Callout variant="info">
 
-The Vitest addon is supported and recommended for [React](?renderer=react), [Preact](?renderer=preact), [Vue](?renderer=vue), [Svelte](?renderer=svelte), [Web Components](?renderer=web-components), and [Angular](?renderer=angular) projects, which use the [Vite builder](../../../builders/vite.mdx) (or the [Next.js framework with Vite](../../../get-started/frameworks/nextjs-vite.mdx)).
+The Vitest addon is supported and recommended for [React](?renderer=react), [Preact](?renderer=preact), [Vue](?renderer=vue), [Svelte](?renderer=svelte), [Web Components](?renderer=web-components), [Angular](?renderer=angular), and [SolidJS](?renderer=solid) projects, which use the [Vite builder](../../../builders/vite.mdx) (or the [Next.js framework with Vite](../../../get-started/frameworks/nextjs-vite.mdx)).
 
 If you are using the Webpack builder, [migrate to Vite](./migration-guide.mdx#what-if-i-am-using-storybook-with-webpack-or-rspack) to use the Vitest addon.
 
@@ -21,7 +21,7 @@ If you are using the Webpack builder, [migrate to Vite](./migration-guide.mdx#wh
 </If>
 {/* End non-supported renderers */}
 
-<If renderer={['react', 'preact', 'vue', 'svelte', 'web-components', 'angular']}>
+<If renderer={['react', 'preact', 'vue', 'svelte', 'web-components', 'angular', 'solid']}>
 
 Storybook's Vitest addon allows you to test your components directly inside Storybook. On its own, it transforms your [stories](../../../writing-stories/index.mdx) into component tests, which test the rendering and behavior of your components in a real browser environment. It can also calculate project [coverage](../../test-coverage.mdx) provided by your stories.
 
@@ -37,7 +37,7 @@ You can also run tests in watch mode, which will automatically re-run tests when
 
 Before installing, make sure your project meets the following requirements:
 
-- A Storybook framework that uses Vite (e.g. [`vue3-vite`](../../../get-started/frameworks/vue3-vite.mdx), [`react-vite`](../../../get-started/frameworks/react-vite.mdx), [`preact-vite`](../../../get-started/frameworks/preact-vite.mdx), [`nextjs-vite`](../../../get-started/frameworks/nextjs-vite.mdx), [`sveltekit`](../../../get-started/frameworks/sveltekit.mdx), etc.)
+- A Storybook framework that uses Vite (e.g. [`vue3-vite`](../../../get-started/frameworks/vue3-vite.mdx), [`react-vite`](../../../get-started/frameworks/react-vite.mdx), [`preact-vite`](../../../get-started/frameworks/preact-vite.mdx), [`nextjs-vite`](../../../get-started/frameworks/nextjs-vite.mdx), [`sveltekit`](../../../get-started/frameworks/sveltekit.mdx), [`storybook-solidjs-vite`](https://github.com/solidjs-community/storybook), etc.)
 - Vitest ≥ 3.0
   - If you're not yet using Vitest, it will be installed and configured for you automatically
 - (optional) MSW ≥ 2.0
@@ -222,35 +222,6 @@ To connect those tags to our test behavior, we can adjust the plugin configurati
 
 If the same tag is in both the `include` and `exclude` arrays, the `exclude` behavior takes precedence.
 
-## Comparison to the test runner
-
-The [test runner](../test-runner.mdx) requires a running Storybook instance to test your stories, because it visits each one, executes the play function, and listens for results. The Vitest plugin, however, transforms your stories into tests using Vite and portable stories, so it does not need to run Storybook to test your stories. Because of this reliance on Vite, the plugin can only be used with Storybook frameworks that use Vite (and [Next.js](../../../get-started/frameworks/nextjs-vite.mdx)). The test runner, on the other hand, can be used with any Storybook framework.
-
-| Feature                                                  | Vitest addon       | test-runner              |
-| -------------------------------------------------------- | ------------------ | ------------------------ |
-| **Test types**                                           |
-| - [Interaction tests](../../interaction-testing.mdx)     | ✅                 | ✅                       |
-| - [Accessibility tests](../../accessibility-testing.mdx) | ✅                 | ✅                       |
-| - [Visual tests](../../visual-testing.mdx)               | ✅                 | ❌                       |
-| - [Snapshot tests](../../snapshot-testing.mdx)           | ❌                 | ✅                       |
-| **Testing contexts**                                     |
-| - Storybook UI                                           | ✅                 | ❌                       |
-| - Editor extensions                                      | ✅                 | ❌                       |
-| - CLI                                                    | ✅                 | ✅                       |
-| - In CI                                                  | ✅                 | ✅                       |
-| Tests run via                                            | Vitest             | Jest                     |
-| Works with all Storybook frameworks                      | ❌ (requires Vite) | ✅                       |
-| Runs tests in a real browser environment                 | ✅                 | ✅                       |
-| Calculates code coverage                                 | ✅                 | ✅ (with addon-coverage) |
-| Requires a running or published Storybook                | ❌                 | ✅                       |
-| Extensible to other addons                               | ✅                 | ❌                       |
-
-The test runner is only a CLI tool. It does not have a UI for running tests, nor does it have an editor extension. The addon, however, provides a UI in Storybook for running tests, and it enables you to run and debug tests using Vitest IDE integrations.
-
-Additionally, the test runner ran your stories as orchestrated tests in Jest, and that orchestration came with some complexity. By comparison, this plugin transforms your stories into real tests and then runs them using Vitest, which is simpler and more configurable.
-
-Finally, because of the simpler architecture and the use of Vitest, this plugin should be faster than the test runner for most projects. We'll do more benchmarking to quantify this in the future.
-
 ## FAQ
 
 ### What happens if Vitest itself has an error?
@@ -282,11 +253,17 @@ If your stories use assets in the public directory and you're not using the defa
 
 ### How do I isolate Storybook tests from others?
 
-Some projects might contain a `test` property in their Vite configuration. Because the Vitest configuration used by this plugin extends that Vite config, the `test` properties are merged. This lack of isolation can cause issues with your Storybook tests.
+The generated Storybook test project uses `extends: true` to share your root Vite configuration, including framework plugins and aliases. It also inherits root-level test settings, so unit-only setup files at the root can interfere with your stories.
 
-To isolate your Storybook tests from other tests, you need to move the `test` property from your Vite configuration to the Vitest configuration. The Vitest config used by the plugin can then safely extend your Vite config without merging the `test` property.
+Move unit-only settings, such as `setupFiles` and `environment`, into the unit-test project inside `test.projects`. Keep shared Vite plugins and aliases at the root. When the addon converts a single test configuration into projects, it moves project-specific test settings into the unit project automatically.
 
-Additionally, we recommend using a [test project](#example-configuration-files) if you're using Vitest ≥ 4.0, or a workspace for previous versions to define separate configurations for your Storybook tests and other tests. This ensures each can be run either in isolation or together, depending on your needs.
+If you need to isolate inherited project configuration, set `extends: false` on the Storybook project and explicitly configure its required framework plugins and aliases, either on that project or through Storybook's [`viteFinal`](../../../api/main-config/main-config-vite-final.mdx).
+
+Root `globalSetup` still runs once per test run, even with `extends: false`. Root Vite plugins are not inherited by that project, so configure any plugin it needs on the Storybook project itself. Move unit-only global setup into the unit-test project.
+
+Coverage is a [global Vitest option](https://vitest.dev/guide/projects), so `extends: false` does not isolate it. When you run `vitest --project=storybook --coverage`, Vitest still uses the root `test.coverage` configuration.
+
+Use a [test project](#example-configuration-files) if you're using Vitest ≥ 4.0, or a workspace for previous versions, to define separate configurations for Storybook tests and other tests. This allows each suite to run independently or together.
 
 ### Why do we recommend browser mode?
 

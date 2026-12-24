@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadEnvs } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import type { BuilderContext } from '@angular-devkit/architect';
 import type { JsonObject } from '@angular-devkit/core';
 import { logging } from '@angular-devkit/core';
 
+import { BUILDER_OPTIONS_ENV } from '../../builder-options-env.ts';
 import { commandBuilder, type StorybookBuilderOptions } from './index.ts';
 import type { StandaloneOptions } from '../utils/standalone-options.ts';
 
@@ -46,7 +48,8 @@ vi.mock('@angular-devkit/architect', () => ({
   targetFromTargetString: vi.fn(),
 }));
 
-vi.mock('empathic/package', () => ({
+vi.mock('empathic/package', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   up: vi.fn(() => null),
 }));
 
@@ -113,7 +116,7 @@ async function getStandaloneOptions(
 describe('build-storybook builder', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON;
+    delete process.env[BUILDER_OPTIONS_ENV];
   });
 
   it('merges browser target styles into angularBuilderOptions and the env bridge', async () => {
@@ -147,10 +150,18 @@ describe('build-storybook builder', () => {
       sourceMap: false,
       zoneless: true,
     });
-    expect(JSON.parse(process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON as string)).toMatchObject({
+    expect(JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string)).toMatchObject({
       styles: ['src/styles.scss'],
       stylePreprocessorOptions: { includePaths: ['src/sass'] },
     });
+  });
+
+  it('keeps the bridged options out of the env that Storybook hands to the browser', async () => {
+    await getStandaloneOptions(createOptions(), createMockContext());
+
+    const { raw } = await loadEnvs({ production: true });
+
+    expect(JSON.stringify(raw)).not.toContain('/test/workspace');
   });
 
   it('lets own options win over conflicting browser target options', async () => {
@@ -205,11 +216,30 @@ describe('build-storybook builder', () => {
       preserveSymlinks: false,
       zoneless: true,
     });
-    const bridgedOptions = JSON.parse(process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON as string);
+    const bridgedOptions = JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string);
     expect(bridgedOptions).toEqual({
       sourceMap: false,
       preserveSymlinks: false,
       zoneless: true,
+      workspaceRoot: '/test/workspace',
     });
+  });
+
+  it('passes a --stats-json=<path> value through unchanged', async () => {
+    const standaloneOptions = await getStandaloneOptions(
+      createOptions({ statsJson: '/test/stats' }),
+      createMockContext()
+    );
+
+    expect(standaloneOptions.statsJson).toBe('/test/stats');
+  });
+
+  it('treats the empty string the Angular CLI produces for a bare --stats-json flag as true', async () => {
+    const standaloneOptions = await getStandaloneOptions(
+      createOptions({ statsJson: '' }),
+      createMockContext()
+    );
+
+    expect(standaloneOptions.statsJson).toBe(true);
   });
 });

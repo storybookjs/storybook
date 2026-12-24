@@ -176,7 +176,7 @@ describe('UserPreferencesCommand', () => {
       const onCancel = vi.mocked(prompt.select).mock.calls[0]?.[1]?.onCancel;
       const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
-      await onCancel?.();
+      await onCancel?.('cancel');
 
       const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
       expect(telemetryService.trackPromptCancel).toHaveBeenCalledWith('new-user-ask-onboarding');
@@ -218,6 +218,79 @@ describe('UserPreferencesCommand', () => {
       expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
       expect(result.selectedFeatures.has(Feature.DOCS)).toBe(true);
       expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(true);
+    });
+  });
+
+  describe('userDecidedFeatures', () => {
+    const interactive = () =>
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    const aiOptions = { ...defaultExecuteOptions, isAiAvailable: true, isAiSetupAvailable: true };
+
+    it('is empty when no prompt runs', async () => {
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set());
+    });
+
+    it('holds every feature when a returning user answers the install type and AI prompts', async () => {
+      interactive();
+      vi.mocked(prompt.select)
+        .mockResolvedValueOnce(false) // not new user
+        .mockResolvedValueOnce('recommended');
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+    });
+
+    it('holds onboarding and AI for a new user, who gets the recommended features without a prompt', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.ONBOARDING, Feature.AI]));
+    });
+
+    it('leaves out onboarding when accepting AI setup turns off the onboarding a new user asked for', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(false);
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
+    });
+
+    it('holds onboarding when the user chose "don\'t ask again" before', async () => {
+      interactive();
+      vi.mocked(globalSettings).mockResolvedValue({
+        value: { init: { skipOnboarding: true } },
+        save: vi.fn().mockResolvedValue(undefined),
+      } as unknown as Awaited<ReturnType<typeof globalSettings>>);
+      vi.mocked(prompt.select).mockResolvedValueOnce('light');
+
+      const result = await command.execute(defaultExecuteOptions);
+
+      expect(result.userDecidedFeatures).toEqual(
+        new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
+      );
+    });
+
+    it('holds every feature when the --features flag selects them', async () => {
+      const featuresCommand = new UserPreferencesCommand({
+        packageManager: PackageManagerName.NPM,
+        disableTelemetry: true,
+        features: [Feature.DOCS],
+      });
+
+      const result = await featuresCommand.execute(defaultExecuteOptions);
+
+      expect(result.selectedFeatures).toEqual(new Set([Feature.DOCS]));
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
     });
   });
 

@@ -4,6 +4,7 @@ import type { Server } from 'http';
 import type { InlineConfig, ServerOptions } from 'vite';
 
 import { createViteLogger } from './logger.ts';
+import { devServerWsOptions } from './utils/vite-features.ts';
 import { commonConfig } from './vite-config.ts';
 
 export async function createViteServer(options: Options, devServer: Server) {
@@ -18,10 +19,10 @@ export async function createViteServer(options: Options, devServer: Server) {
     server: {
       allowedHosts,
       middlewareMode: true,
-      hmr: {
+      ...devServerWsOptions({
         port: options.port,
         server: devServer,
-      },
+      }),
       fs: {
         strict: true,
       },
@@ -35,6 +36,10 @@ export async function createViteServer(options: Options, devServer: Server) {
     (!allowedHosts || (Array.isArray(allowedHosts) && allowedHosts.length === 0))
   ) {
     config.server.allowedHosts = true;
+  } else if (options.host && options.host !== '0.0.0.0' && allowedHosts !== true) {
+    // Storybook's own host check always lets the `--host` hostname through, so Vite's has to as
+    // well, or the preview's module requests get a 403 from Vite
+    config.server.allowedHosts = [...(allowedHosts ?? []), options.host];
   }
 
   const finalConfig = await presets.apply('viteFinal', config, options);

@@ -7,6 +7,8 @@ import {
   NgModule,
   ViewChild,
   ViewContainerRef,
+  isSignal,
+  isWritableSignal,
 } from '@angular/core';
 import type { Subject, Subscription } from 'rxjs';
 import { map, skip } from 'rxjs/operators';
@@ -16,6 +18,42 @@ import { STORY_PROPS } from './StorybookProvider.ts';
 import type { ComponentInputsOutputs } from './utils/NgComponentAnalyzer.ts';
 import { getComponentInputsOutputs } from './utils/NgComponentAnalyzer.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
+
+const getPropertyDescriptor = (target: object, key: string): PropertyDescriptor | undefined => {
+  let current: object | null = target;
+  while (current !== null) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (descriptor) {
+      return descriptor;
+    }
+    current = Object.getPrototypeOf(current);
+  }
+  return undefined;
+};
+
+/**
+ * Avoids overwriting readonly descriptors, getter-only properties, and Angular signals (such as
+ * `contentChildren()`, `viewChildren()`, or `computed()`) when story `props` happen to share the
+ * same name for wrapper template rendering.
+ */
+const canAssignProp = (target: object, key: string, value: unknown): boolean => {
+  const descriptor = getPropertyDescriptor(target, key);
+  if (descriptor) {
+    if (descriptor.get && !descriptor.set) {
+      return false;
+    }
+    if ('writable' in descriptor && !descriptor.writable) {
+      return false;
+    }
+  }
+
+  const currentValue = (target as Record<string, unknown>)[key];
+  if (isSignal(currentValue) && (!isWritableSignal(currentValue) || !isSignal(value))) {
+    return false;
+  }
+
+  return true;
+};
 
 const getNonInputsOutputsProps = (
   ngComponentInputsOutputs: ComponentInputsOutputs,
@@ -29,6 +67,18 @@ const getNonInputsOutputsProps = (
     .map((o) => o.templateName);
   return Object.keys(props).filter((k) => ![...inputs, ...outputs].includes(k));
 };
+
+const getAssignableOtherProps = (
+  ngComponentInputsOutputs: ComponentInputsOutputs,
+  target: object,
+  props: ICollection = {}
+): ICollection =>
+  getNonInputsOutputsProps(ngComponentInputsOutputs, props).reduce<ICollection>((acc, key) => {
+    if (canAssignProp(target, key, props[key])) {
+      acc[key] = props[key];
+    }
+    return acc;
+  }, {});
 
 /** Wraps the story template into a component */
 export const createStorybookWrapperComponent = ({
@@ -111,13 +161,12 @@ export const createStorybookWrapperComponent = ({
       if (storyComponentElementRef && storyComponentViewContainerRef) {
         const ngComponentInputsOutputs = getComponentInputsOutputs(storyComponent);
 
-        const initialOtherProps = getNonInputsOutputsProps(ngComponentInputsOutputs, initialProps);
-
         // Initializes properties that are not Inputs | Outputs
         // Allows story props to override local component properties
-        initialOtherProps.forEach((p) => {
-          Object.assign(storyComponentElementRef, { [p]: initialProps[p] });
-        });
+        Object.assign(
+          storyComponentElementRef,
+          getAssignableOtherProps(ngComponentInputsOutputs, storyComponentElementRef, initialProps)
+        );
         // `markForCheck` the component in case this uses changeDetection: OnPush
         // And then forces the `detectChanges`
         storyComponentViewContainerRef.injector.get(ChangeDetectorRef).markForCheck();
@@ -127,10 +176,9 @@ export const createStorybookWrapperComponent = ({
         this.storyComponentPropsSubscription = this.storyProps$
           .pipe(
             skip(1),
-            map((props = {}) => {
-              const propsKeyToKeep = getNonInputsOutputsProps(ngComponentInputsOutputs, props);
-              return propsKeyToKeep.reduce((acc, p) => ({ ...acc, [p]: props[p] }), {});
-            })
+            map((props = {}) =>
+              getAssignableOtherProps(ngComponentInputsOutputs, storyComponentElementRef, props)
+            )
           )
           .subscribe((props) => {
             // Replace inputs with new ones from props

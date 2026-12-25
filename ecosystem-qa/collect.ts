@@ -5,8 +5,8 @@ import { parseArgs } from 'node:util';
 
 import { z } from 'zod';
 
-import { versionLine } from './lib/cycle.ts';
-import { listQaIssues, releasePublishedAt } from './lib/github.ts';
+import { collectedTarget } from './lib/target.ts';
+import { listQaIssues, releasePublishedAt, storybookCommit } from './lib/github.ts';
 import { clusterFindings, identityGrouping } from './lib/grouping.ts';
 import { CHECKOUT_GUIDE } from './lib/migration-guide.ts';
 import { readPlanScope } from './lib/plan-scope.ts';
@@ -14,7 +14,7 @@ import { loadFindingGroups, QA_LABEL, toProposal } from './lib/proposals.ts';
 import { upgraded } from './lib/results.ts';
 import { CheckResult, Grouping, type Proposal } from './lib/schema.ts';
 
-const HELP = `Usage: node ecosystem-qa/collect.ts --results <dir> --version <storybook version> --out <proposals.json> --repo <owner/name> [--run-url <url>] [--groups <groups.json> [--unreviewed-grouping]] [--plan <file> --batch <n> [--tier <tier>]]
+const HELP = `Usage: node ecosystem-qa/collect.ts --results <dir> --version <storybook version> [--build <full SHA>] --out <proposals.json> --repo <owner/name> [--run-url <url>] [--groups <groups.json> [--unreviewed-grouping]] [--plan <file> --batch <n> [--tier <tier>]]
 
 Reads the result.json of every catalog repo, os and engine under --results, either from a downloaded
 artifact (<results>/qa-result-<id>-<os>-<engine>/<id>/<os>/<engine>) or from a local run
@@ -22,6 +22,8 @@ artifact (<results>/qa-result-<id>-<os>-<engine>/<id>/<os>/<engine>) or from a l
 fingerprint, lists the issues of --repo that carry the internal-qa label with gh, and writes one
 proposal per group to --out.
 --version is the version the cycle ran; a record that names another version is ignored.
+--build is the full SHA of the build that the cycle ran in place of a release, whose version is
+--version; only the records of that build count then, and without it no record of a build counts.
 --run-url defaults to this GitHub Actions run, or "local" outside Actions.
 --groups merges fingerprints that share a root cause into one proposal, led by each group's first
 member and optionally matched to an existing issue by similarity; without it each fingerprint is its
@@ -41,6 +43,7 @@ const { values } = parseArgs({
   options: {
     results: { type: 'string' },
     version: { type: 'string' },
+    build: { type: 'string' },
     out: { type: 'string' },
     repo: { type: 'string' },
     'run-url': { type: 'string' },
@@ -61,7 +64,7 @@ if (!results || !version || !out || !repo) {
   console.error(`Missing one of --results, --version, --out, --repo.\n\n${HELP}`);
   process.exit(1);
 }
-versionLine(version);
+const target = collectedTarget(version, values.build);
 const scope = readPlanScope(values);
 
 const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
@@ -71,12 +74,15 @@ const runUrl =
     ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
     : 'local');
 
-const { loaded, groups } = loadFindingGroups(results, version, scope);
+const { loaded, groups } = loadFindingGroups(results, target, scope);
 const issues = listQaIssues(repo, QA_LABEL);
-const publishedAt = releasePublishedAt(repo, version);
+// A build holds every fix merged before its commit, whatever release its version names.
+const publishedAt = target.build
+  ? storybookCommit(target.build).commit.committer.date
+  : releasePublishedAt(repo, version);
 console.log(
   publishedAt
-    ? `${version} was published at ${publishedAt}; an issue closed as completed after that counts as known.`
+    ? `${target.build ? `The build of ${target.build} was committed` : `${version} was published`} at ${publishedAt}; an issue closed as completed after that counts as known.`
     : `${repo} has no release v${version}, so a bug fixed after it is filed again.`
 );
 const parsed = values.groups

@@ -1,0 +1,5 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["**/*"],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}

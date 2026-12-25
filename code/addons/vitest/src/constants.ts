@@ -18,6 +18,8 @@ export const DOCUMENTATION_FATAL_ERROR_LINK = `${DOCUMENTATION_LINK}#what-happen
 
 export const COVERAGE_DIRECTORY = 'coverage';
 
+export const CHILD_SHUTDOWN_TIMEOUT_MS = 5000;
+
 export const storeOptions = {
   id: ADDON_ID,
   initialState: {

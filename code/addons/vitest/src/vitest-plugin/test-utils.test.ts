@@ -1,6 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { convertToFilePath } from './test-utils.ts';
+import { convertToFilePath, testStory } from './test-utils.ts';
+
+const { composeStoryMock, runStoryMock } = vi.hoisted(() => ({
+  composeStoryMock: vi.fn(),
+  runStoryMock: vi.fn(),
+}));
+
+vi.mock('storybook/preview-api', () => ({
+  composeStory: composeStoryMock,
+  getCsfFactoryAnnotations: vi.fn(() => ({ meta: {}, story: {} })),
+}));
+
+vi.mock('storybook/internal/csf', () => ({
+  isStory: vi.fn(() => false),
+  getStoryChildren: vi.fn(() => []),
+}));
+
+vi.mock('./viewports.ts', () => ({
+  setViewport: vi.fn(async () => {}),
+}));
 
 describe('convertToFilePath', () => {
   it('strips file:// prefix on Unix paths', () => {
@@ -44,5 +63,56 @@ describe('convertToFilePath', () => {
     expect(convertToFilePath('file:///C:/bad%ZZpath/Button.stories.tsx')).toBe(
       'C:/bad%ZZpath/Button.stories.tsx'
     );
+  });
+});
+
+describe('testStory', () => {
+  const createContext = () => ({
+    task: { meta: {} },
+    skip: vi.fn(),
+  });
+
+  const createTest = () =>
+    testStory({
+      exportName: 'Primary',
+      story: {} as never,
+      meta: {} as never,
+      skipTags: [],
+      storyId: 'button--primary',
+    });
+
+  it('clears context.story after the story run finishes', async () => {
+    const reports = [{ status: 'passed' }];
+    composeStoryMock.mockReturnValue({
+      parameters: {},
+      globals: {},
+      tags: [],
+      run: runStoryMock.mockResolvedValue(undefined),
+      reporting: { reports },
+    });
+    const run = createTest();
+    const context = createContext();
+
+    await run(context as never);
+
+    expect(runStoryMock).toHaveBeenCalledWith(undefined);
+    expect(context.task.meta).toMatchObject({ storyId: 'button--primary', reports });
+    expect('story' in context).toBe(false);
+  });
+
+  it('clears context.story when the story run throws', async () => {
+    composeStoryMock.mockReturnValue({
+      parameters: {},
+      globals: {},
+      tags: [],
+      run: runStoryMock.mockRejectedValue(new Error('story failed')),
+      reporting: { reports: [] },
+    });
+    const run = createTest();
+    const context = createContext();
+
+    await expect(run(context as never)).rejects.toThrow('story failed');
+
+    expect('story' in context).toBe(false);
   });
 });

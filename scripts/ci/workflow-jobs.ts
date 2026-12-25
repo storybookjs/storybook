@@ -1,10 +1,12 @@
 import {
+  agentTooling,
   benchmarkPackages,
   build_linux,
   build_windows,
   check,
   commonJobsNoOpJob,
   docgenMemoryGate,
+  docgenNativeTypeScriptFixtures,
   docgenPerfGate,
   knip,
   lint,
@@ -37,7 +39,14 @@ export function getJobs(workflow: Workflow, baseRef: string): JobOrNoOpJob[] {
     const initEmpty = getInitEmpty(workflow);
 
     if (isWorkflowOrAbove(workflow, 'daily')) {
-      jobs.push(build_windows, testUnit_windows, docgenMemoryGate, docgenPerfGate, node26Smoke);
+      jobs.push(
+        build_windows,
+        testUnit_windows,
+        docgenMemoryGate,
+        docgenPerfGate,
+        docgenNativeTypeScriptFixtures,
+        node26Smoke
+      );
     }
 
     jobs.push(
@@ -50,6 +59,7 @@ export function getJobs(workflow: Workflow, baseRef: string): JobOrNoOpJob[] {
       fmt,
       check,
       knip,
+      agentTooling,
 
       storybookChromatic,
       internalStorybookE2e,

@@ -1,9 +1,16 @@
+import { dedent } from 'ts-dedent';
+
 /**
  * The export-story helpers live in their own module so the ESLint plugin can bundle them without
  * the rest of these utilities; re-exported here so consumers have one entry for the pure CSF
  * helpers.
  */
 export { isExportStory, storyNameFromExport, type IncludeExcludeOptions } from './export-story.ts';
+
+const PREVIEW_FILE_REGEX = /\/preview(.(js|jsx|mjs|ts|tsx))?$/;
+
+/** Whether an import path points at a `.storybook/preview` file, making it a CSF factory source. */
+export const isValidPreviewPath = (filepath: string) => PREVIEW_FILE_REGEX.test(filepath);
 
 /**
  * Remove punctuation and illegal characters from a story ID, so it is safe to use in URLs and CSS
@@ -51,6 +58,30 @@ export const parseKind = (kind: string, { rootSeparator, groupSeparator }: Separ
     groups,
   };
 };
+
+const TITLE_PATH_SEPARATOR = /\s*\/\s*/;
+
+/**
+ * Split a title into the name and ID of each level, as the sidebar nests them: `Components/Button`
+ * gives `components`, then `components-button`. Throws on an empty level.
+ */
+export const titleToPath = (title: string): { name: string; id: string }[] =>
+  title
+    .trim()
+    .split(TITLE_PATH_SEPARATOR)
+    .reduce<{ name: string; id: string }[]>((paths, name) => {
+      if (name.trim() === '') {
+        throw new Error(dedent`Invalid title ${title} ending in slash.`);
+      }
+
+      // Separate code points with underscores so `__` and `_/5f` get different IDs.
+      const segment =
+        sanitize(name) ||
+        `--${Array.from(name, (char) => char.codePointAt(0)!.toString(16)).join('_')}`;
+      const parent = paths.at(-1)?.id;
+      paths.push({ name, id: parent ? `${parent}-${segment}` : segment });
+      return paths;
+    }, []);
 
 /**
  * Combine a set of project / meta / story tags, removing duplicates, handling negations and

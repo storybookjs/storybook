@@ -1,0 +1,37 @@
+{
+  "argTypes": {
+    "ngOnInit": {
+      "name": "ngOnInit",
+      "table": {
+        "category": "methods",
+        "defaultValue": {},
+        "type": {
+          "summary": "() => void"
+        }
+      },
+      "type": {
+        "name": "other",
+        "value": "void"
+      }
+    },
+    "text": {
+      "name": "text",
+      "table": {
+        "category": "properties",
+        "defaultValue": {
+          "summary": "loading"
+        },
+        "type": {
+          "summary": "string"
+        }
+      },
+      "type": {
+        "name": "string"
+      }
+    }
+  },
+  "id": "stories-frameworks-angular-vite-basics-component-with-async-update-async-update",
+  "jsDocTags": {},
+  "name": "AsyncUpdateComponent",
+  "path": "./src/stories/frameworks/angular-vite/basics/component-with-async-update/async-update.stories.ts"
+}

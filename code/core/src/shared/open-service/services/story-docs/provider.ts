@@ -1,15 +1,18 @@
 import { logger } from 'storybook/internal/node-logger';
 
+import { getComponentIdFromEntry } from '../../../../common/utils/component-id.ts';
+import { overDownstream, settleList } from '../../../../common/utils/provider-list.ts';
 import {
   STORY_FILE_TEST_REGEXP,
   getStoryImportPathFromEntry,
 } from '../../../../common/utils/select-component-entry.ts';
-import type { DocgenProviderDescriptor } from '../docgen/types.ts';
+import { getService } from '../../server.ts';
+import type { DocgenPayload, DocgenProviderDescriptor } from '../docgen/types.ts';
 import type {
-  StoryDocsPayload,
   StoryDocsProvider,
   StoryDocsProviderInput,
   StoryDocsProviderPreset,
+  StoryDocsResult,
 } from './types.ts';
 
 export interface WorkerGatedStoryDocsProviderOptions {
@@ -19,8 +22,13 @@ export interface WorkerGatedStoryDocsProviderOptions {
   docgenWorker: string;
   /** Story files this provider reads. Defaults to CSF story files. */
   storyFileTest?: RegExp;
-  /** Reads one story file; `undefined` hands the story to the next provider. */
-  build: (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
+  /**
+   * Reads the story files that a call asks for together: one result per input, in the same order.
+   * A result of `undefined` hands the story to the next provider.
+   */
+  build: (inputs: readonly StoryDocsProviderInput[]) => Promise<StoryDocsResult[]>;
+  /** The provider's {@link StoryDocsProvider.printHole}: the printer for the templates `build` writes. */
+  printHole?: string;
 }
 
 /**
@@ -34,6 +42,7 @@ export function createWorkerGatedStoryDocsProvider({
   docgenWorker,
   storyFileTest = STORY_FILE_TEST_REGEXP,
   build,
+  printHole,
 }: WorkerGatedStoryDocsProviderOptions): StoryDocsProviderPreset {
   return async (nextStoryDocs, options): Promise<StoryDocsProvider> => {
     const descriptors = await options.presets.apply<DocgenProviderDescriptor[]>(
@@ -44,28 +53,45 @@ export function createWorkerGatedStoryDocsProvider({
       return nextStoryDocs;
     }
 
-    return async (input) => {
-      const storyImportPath = getStoryImportPathFromEntry(input.entry);
-      if (!storyImportPath || !storyFileTest.test(storyImportPath)) {
-        return nextStoryDocs(input);
-      }
-
-      let ours: StoryDocsPayload | undefined;
-      try {
-        ours = await build(input);
-      } catch (error) {
-        logger.debug(
-          `${label} story snippets are unavailable for ${storyImportPath}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-        return nextStoryDocs(input);
-      }
-
-      if (!ours) {
-        return nextStoryDocs(input);
-      }
-      return { ...(await nextStoryDocs(input)), ...ours };
+    const isOurs = ({ entry }: StoryDocsProviderInput) => {
+      const storyImportPath = getStoryImportPathFromEntry(entry);
+      return !!storyImportPath && storyFileTest.test(storyImportPath);
     };
+    // A story file that cannot be read goes to the next provider.
+    const orLogged = ({ entry }: StoryDocsProviderInput, result: StoryDocsResult) => {
+      if (result.status === 'fulfilled') {
+        return result;
+      }
+      logger.debug(
+        `${label} story snippets are unavailable for ${getStoryImportPathFromEntry(entry)}: ${
+          result.reason instanceof Error ? result.reason.message : String(result.reason)
+        }`
+      );
+      return undefined;
+    };
+
+    const extract: StoryDocsProvider['extract'] = async (inputs) => {
+      const ours = inputs.filter(isOurs);
+      const built = await settleList(ours, build);
+      const resultOf = new Map(ours.map((input, index) => [input, orLogged(input, built[index])]));
+      const downstream = await settleList(inputs, nextStoryDocs.extract);
+      return inputs.map((input, index) => overDownstream(resultOf.get(input), downstream[index]));
+    };
+    return { ...nextStoryDocs, extract, ...(printHole && { printHole }) };
   };
+}
+
+/**
+ * The docgen of the components that `inputs` are the story files of, by component id, extracted in
+ * one call of the docgen service. A component that failed, or that has no docgen, is left out. For
+ * a provider whose story docs need the docgen of their component.
+ */
+export async function extractDocgenOf(
+  inputs: readonly StoryDocsProviderInput[]
+): Promise<Map<string, DocgenPayload>> {
+  const ids = [...new Set(inputs.map(({ entry }) => getComponentIdFromEntry(entry)))];
+  const payloads = await getService('core/docgen', { internal: true }).commands.extractManyDocgen({
+    ids,
+  });
+  return new Map(payloads.map((payload) => [payload.id, payload]));
 }

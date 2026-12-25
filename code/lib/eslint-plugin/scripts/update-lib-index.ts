@@ -19,7 +19,7 @@ export async function update() {
   const rawContent = `/*
  * IMPORTANT!
  * This file has been automatically generated,
- * in order to update its content execute "yarn update"
+ * in order to update its content execute "pnpm exec jiti scripts/update-all.ts"
  */
 import { name, version } from '../package.json'
 
@@ -55,6 +55,8 @@ export const meta = {
   name,
   version,
 };
+
+export type { CompatibleFlatConfig } from './types/index.ts';
 
 export default {
   configs,

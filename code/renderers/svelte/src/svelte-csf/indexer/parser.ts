@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 
-import { parse } from 'svelte/compiler';
+import { type CompileError, parse } from 'svelte/compiler';
 import { findMeta, findMetaImports, hasMetaImport } from '../utils/import-source.ts';
 import { unwrapExpression } from 'storybook/internal/csf-tools';
 import type { IndexInput } from 'storybook/internal/types';
@@ -42,27 +42,44 @@ type IndexedStory = ExtendableStory & { tags: string[] };
 const styleBlocks =
   /<script(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*)?>[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->|(<style(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*)?>)([\s\S]*?)(<\/style\s*>)/g;
 
+// Parse a `.svelte` file as read from disk. The AST positions point into `source`, so code that
+// slices the file must slice `source`, not the file. Svelte's parser drops a leading byte order
+// mark, so `source` drops it too.
+export function parseSvelteSource(file: string): { source: string; ast: SvelteAST.Root } {
+  const source = file.replace(/^\uFEFF/, '');
+  return { source, ast: getIndexableAST(source) };
+}
+
 // Preprocessors don't run here, so a style block in SCSS and similar fails to parse. Then the
 // style content is blanked. Newlines stay, so error positions stay correct.
 // Svelte validates the file only when the story loads, because `parse` doesn't validate.
-export function getIndexableAST(code: string): SvelteAST.Root {
+function getIndexableAST(code: string): SvelteAST.Root {
   try {
     return parse(code, { modern: true });
-  } catch {
+  } catch (error) {
     const blanked = code.replace(styleBlocks, (match, open?: string, content = '', close = '') =>
       open === undefined ? match : open + content.replace(/[^\r\n]/g, ' ') + close
     );
-    return parse(blanked, { modern: true });
+    if (blanked === code) {
+      throw error;
+    }
+    try {
+      return parse(blanked, { modern: true });
+    } catch (blankedError) {
+      // Svelte builds the code frame from the blanked code, which isn't the file
+      delete (blankedError as Partial<CompileError>).frame;
+      throw blankedError;
+    }
   }
 }
 
 export async function parseForIndexer(filename: string): Promise<Results> {
-  const [code, { walk }] = await Promise.all([
+  const [file, { walk }] = await Promise.all([
     fs.readFile(filename, { encoding: 'utf8' }),
     import('zimmerframe'),
   ]);
 
-  const svelteAST = getIndexableAST(code);
+  const { ast: svelteAST } = parseSvelteSource(file);
   const results: Omit<Results, 'stories'> & {
     hasMetaImport?: boolean;
     isFactory: boolean;
@@ -141,10 +158,7 @@ export async function parseForIndexer(filename: string): Promise<Results> {
       const metaObject = firstArgument && unwrapExpression(firstArgument);
 
       if (metaObject?.type !== 'ObjectExpression') {
-        throw new GetDefineMetaFirstArgumentError({
-          filename,
-          defineMetaVariableDeclaration: meta.declaration,
-        });
+        throw new GetDefineMetaFirstArgumentError(filename);
       }
 
       visit(metaObject, state);
@@ -226,8 +240,6 @@ export async function parseForIndexer(filename: string): Promise<Results> {
         const hasTemplate = storyAttributes.template || templateSnippet;
         const hasAsChild = storyAttributes.asChild !== undefined;
 
-        // TODO: This could actually work in the future, by supporting referencing a template
-        // and forwarding any children to that.
         if (storyAttributes.template && hasChildren) {
           throw new StoryTemplateAndChildrenError({ component: node, filename });
         }

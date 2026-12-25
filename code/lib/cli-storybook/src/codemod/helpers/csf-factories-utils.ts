@@ -54,7 +54,7 @@ export function cleanupTypeImports(editor: SourceEditor, disallowList: string[])
         specifier.type !== 'ImportSpecifier' ||
         specifier.imported.type !== 'Identifier' ||
         !disallowList.includes(specifier.imported.name) ||
-        usedIdentifiers.has(specifier.imported.name)
+        usedIdentifiers.has(specifier.local.name)
     );
     if (allowedSpecifiers.length === 0) {
       removed.add(node);
@@ -126,6 +126,8 @@ export function getConfigProperties(
 
 // Story properties that a story file reads directly, not from `Story.input`
 export const reuseDisallowList = ['play', 'run', 'extends', 'story'];
+
+export const STORY_FILE_IMPORT = /\.stories(\.(ts|tsx|js|jsx|mjs|mts|svelte))?$/;
 
 export type PreviewImportOptions =
   | { useSubPathImports: true; previewConfigPath?: string }

@@ -13,13 +13,15 @@ import {
   SIDEBAR_FILTER_CHANGED,
   STORY_ARGS_UPDATED,
   STORY_CHANGED,
+  STORY_FINISHED,
   STORY_INDEX_INVALIDATED,
   STORY_MISSING,
   STORY_PREPARED,
   STORY_SPECIFIED,
+  type StoryFinishedPayload,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
-import { sanitize, toId } from 'storybook/internal/csf';
+import { sanitize, titleToPath, toId } from 'storybook/internal/csf';
 import type { NavigateOptions } from 'storybook/internal/router';
 import { queryFromLocation } from 'storybook/internal/router';
 import type {
@@ -48,7 +50,6 @@ import type {
 } from 'storybook/internal/types';
 import { isReviewManagerRoute } from '../../shared/review/routes.ts';
 
-import { global } from '@storybook/global';
 import { throttle } from 'es-toolkit/function';
 
 import { BUILT_IN_FILTERS } from '../../shared/constants/tags.ts';
@@ -58,7 +59,7 @@ import {
   addPreparedStories,
   getComponentLookupList,
   getStoriesLookupList,
-  titleToPathIds,
+  isOwnEntry,
   transformStoryIndexToStoriesHash,
 } from '../lib/stories.ts';
 import type { ModuleFn } from '../lib/types.tsx';
@@ -102,12 +103,9 @@ const normalizeSelectStoryPayload = (payload: SelectStoryEvent): SelectStoryPayl
   return { title, name, viewMode, scrollTo };
 };
 
-const { fetch } = global;
-
-/** The id of the component (or group) entry for a title, as the sidebar builds it. */
-const titleToId = (title: string) => titleToPathIds(title).at(-1)!;
-
 const STORY_INDEX_PATH = './index.json';
+
+const titleToId = (title: string) => titleToPath(title).at(-1)!.id;
 
 const TAGS_FILTER = 'tags-filter';
 const STATIC_FILTER = 'static-filter';
@@ -156,6 +154,15 @@ export interface SubAPI {
    * @returns {API_HashEntry} - The hash entry corresponding to the given story ID.
    */
   resolveStory: (storyId: StoryId, refsId?: string) => API_HashEntry | undefined;
+  /**
+   * Resolves an entry ID to the first docs or story entry that qualifies as its child.
+   * Use this to implement preloading or navigating from a group/component entry.
+   *
+   * @param {StoryId} entryId - The ID of the entry to resolve.
+   * @param {string} [refId] - The ID of the ref the entry belongs to.
+   * @returns {API_LeafEntry | undefined} The first qualifying child for `entryId`.
+   */
+  resolveLeafEntry: (entryId: StoryId, refId?: string) => API_LeafEntry | undefined;
   /**
    * Selects the first story to display in the Storybook UI.
    *
@@ -528,6 +535,18 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     });
   };
 
+  // The one lookup behind a component jump and its preload, so that the two cannot drift apart.
+  const findSubtreeJumpTarget = (direction: Direction): StoryId | undefined => {
+    const { filteredIndex, storyId, refs, refId } = store.getState();
+    const hash = refId ? refs[refId]?.filteredIndex : filteredIndex;
+
+    // cannot navigate when there's no current selection
+    if (!hash || !api.getData(storyId, refId)) {
+      return undefined;
+    }
+    return api.findSiblingStoryId(storyId, hash, direction, true);
+  };
+
   const api: SubAPI = {
     storyId: toId,
     getData: (storyId, refId): any => {
@@ -553,6 +572,15 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         return refs?.[refId]?.index?.[storyId] ?? undefined;
       }
       return index ? index[storyId] : undefined;
+    },
+    resolveLeafEntry: (entryId, refId) => {
+      const { refs, index, filteredIndex } = store.getState();
+      const entry = (refId ? refs[refId]?.index : index)?.[entryId];
+      if (entry?.type === 'docs' || entry?.type === 'story') {
+        return entry;
+      }
+      const filteredHash = refId ? refs[refId]?.filteredIndex : filteredIndex;
+      return entry && filteredHash ? api.findLeafEntry(filteredHash, entryId) : undefined;
     },
     getCurrentStoryData: () => {
       const { storyId, refId } = store.getState();
@@ -588,24 +616,10 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       return parameters || undefined;
     },
     jumpToSubtree: (direction) => {
-      const { filteredIndex, storyId, refs, refId } = store.getState();
-      const story = api.getData(storyId, refId);
-
-      // cannot navigate when there's no current selection
-      if (!story) {
-        return;
-      }
-
-      const hash = refId ? refs[refId].filteredIndex || {} : filteredIndex;
-
-      if (!hash) {
-        return;
-      }
-
-      const result = api.findSiblingStoryId(storyId, hash, direction, true);
+      const result = findSubtreeJumpTarget(direction);
 
       if (result) {
-        api.selectStory(result, undefined, { ref: refId });
+        api.selectStory(result, undefined, { ref: store.getState().refId });
       }
     },
     jumpToStory: (direction) => {
@@ -681,31 +695,34 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
       if (!name) {
         // Find the entry (group, component, story or docs) that is referred to
-        const entry = titleOrId
-          ? hash[titleOrId] ||
-            hash[titleToId(titleOrId)] ||
+        let entry = titleOrId ? hash[titleOrId] : undefined;
+        if (!titleOrId) {
+          const current = hash[storyId];
+          const parent =
+            current && 'parent' in current && current.parent ? hash[current.parent] : undefined;
+          entry = parent?.type === 'component' ? parent : hash[kindSlug];
+        } else if (!entry) {
+          const titleId = titleToId(titleOrId);
+          entry =
+            hash[titleId] ||
             // Unattached docs pages have no entry keyed by their title
-            Object.values(hash).find(
-              (e) => e.type === 'docs' && sanitize(e.title) === sanitize(titleOrId)
-            )
-          : hash[kindSlug];
+            Object.values(hash).find((e) => e.type === 'docs' && titleToId(e.title) === titleId);
+        }
 
         if (!entry) {
           throw new Error(`Unknown id or title: '${titleOrId}'`);
         }
 
-        if (!gotoStory(entry)) {
-          // If the entry is not a story or docs, find the first descendant entry that is
-          gotoStory(api.findLeafEntry(filteredHash, entry.id));
-        }
+        gotoStory(api.resolveLeafEntry(entry.id, ref));
       } else if (!titleOrId) {
         // Navigate to a named story/docs within the current component (i.e. "kind")
         // This is a slugified version of the kind, but that's OK, our toId function is idempotent
         gotoStory(hash[toId(kindSlug, name)]);
       } else {
-        const id = ref ? `${ref}_${toId(titleOrId, name)}` : toId(titleOrId, name);
-        if (hash[id]) {
-          gotoStory(hash[id]);
+        const storyId = sanitize(titleOrId) ? toId(titleOrId, name) : undefined;
+        const story = storyId ? hash[ref ? `${ref}_${storyId}` : storyId] : undefined;
+        if (story) {
+          gotoStory(story);
         } else {
           // Support legacy API with component permalinks, where kind is `x/y` but permalink is 'z'
           const entry = hash[titleToId(titleOrId)];
@@ -725,8 +742,12 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         return entry;
       }
 
-      const childStoryId = entry.children.find((childId) => index[childId]);
-      return childStoryId ? api.findLeafEntry(index, childStoryId) : undefined;
+      const ownEntryId =
+        entry.type === 'component'
+          ? entry.children.find((childId) => isOwnEntry(entry, index[childId]))
+          : undefined;
+      const childId = ownEntryId ?? entry.children.find((childId) => index[childId]);
+      return childId ? api.findLeafEntry(index, childId) : undefined;
     },
     findLeafStoryId(index, storyId) {
       return api.findLeafEntry(index, storyId)?.id;
@@ -1224,7 +1245,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   provider.channel?.on(
     STORY_PREPARED,
     function handler(this: any, { id, ...update }: StoryPreparedPayload) {
-      const { ref, sourceType } = getEventMetadata(this, fullAPI)!;
+      const { ref } = getEventMetadata(this, fullAPI)!;
       api.updateStory(id, { ...update, prepared: true }, ref);
 
       if (!ref) {
@@ -1234,26 +1255,38 @@ export const init: ModuleFn<SubAPI, SubState> = ({
           store.setState({ hasCalledSetOptions: true });
         }
       }
+    }
+  );
 
-      if (sourceType === 'local') {
-        const { storyId, index, refId } = store.getState();
-
-        if (!index) {
+  // Preloading sibling components is a speculative performance optimization. It shouldn't compete
+  // with actual story rendering for resources, so delay it until the story is done loading.
+  provider.channel?.on(
+    STORY_FINISHED,
+    function handler(this: any, { storyId: finishedStoryId }: StoryFinishedPayload) {
+      const { sourceType } = getEventMetadata(this, fullAPI)!;
+      if (sourceType !== 'local') {
+        return;
+      }
+      const preloadSiblings = () => {
+        const { storyId, refId } = store.getState();
+        if (storyId !== finishedStoryId) {
           return;
         }
-
-        // create a list of related stories to be preloaded
         const toBePreloaded = Array.from(
-          new Set([
-            api.findSiblingStoryId(storyId, index, 1, true),
-            api.findSiblingStoryId(storyId, index, -1, true),
-          ])
+          new Set([findSubtreeJumpTarget(1), findSubtreeJumpTarget(-1)])
         ).filter(Boolean);
-
-        provider.channel?.emit(PRELOAD_ENTRIES, {
-          ids: toBePreloaded,
-          options: { target: refId },
-        });
+        if (toBePreloaded.length > 0) {
+          provider.channel?.emit(PRELOAD_ENTRIES, {
+            ids: toBePreloaded,
+            source: 'sibling',
+            options: { target: refId },
+          });
+        }
+      };
+      if (typeof globalThis.requestIdleCallback === 'function') {
+        globalThis.requestIdleCallback(preloadSiblings);
+      } else {
+        setTimeout(preloadSiblings, 1);
       }
     }
   );
@@ -1338,7 +1371,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   );
 
   // Compute default tag filter values from presets
-  const tagPresets: TagsOptions = global.TAGS_OPTIONS || {};
+  const tagPresets: TagsOptions = globalThis.TAGS_OPTIONS || {};
   const defaultTags = getDefaultTagsFromPreset(tagPresets);
 
   const { tags, statuses } = queryFromLocation(location ?? ({ search: '' } as any));

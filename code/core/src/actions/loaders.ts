@@ -5,6 +5,7 @@ import { onMockCall } from 'storybook/test';
 import { action } from './runtime/index.ts';
 
 let subscribed = false;
+let logging = false;
 
 const logActionsWhenMockCalled: LoaderFunction = (context) => {
   const { parameters } = context;
@@ -15,17 +16,14 @@ const logActionsWhenMockCalled: LoaderFunction = (context) => {
 
   if (!subscribed) {
     onMockCall((mock, args) => {
-      const name = mock.getMockName();
-
-      // Default name provided by vi.fn(), which we don't want to log.
-      // TODO: Can be removed as soon as we drop Vitest 3 support
-      // https://main.vitest.dev/guide/migration.html#changes-to-mocking
-      if (name === 'spy') {
+      if (logging) {
         return;
       }
 
-      // Escape hatch allowing users to disable logging for specific spies.
-      // This is what Vitest sets when you pass `mockName('')` to a spy.
+      const name = mock.getMockName();
+
+      // The default name of an unnamed `fn()`, which we don't want to log. This is also the
+      // escape hatch to disable logging for specific spies: `mockName('')` falls back to it.
       if (name === 'vi.fn()') {
         return;
       }
@@ -45,7 +43,12 @@ const logActionsWhenMockCalled: LoaderFunction = (context) => {
           'next/headers::headers().delete',
         ].some((prefix) => name.startsWith(prefix))
       ) {
-        action(name)(args);
+        logging = true;
+        try {
+          action(name)(args);
+        } finally {
+          logging = false;
+        }
       }
     });
     subscribed = true;

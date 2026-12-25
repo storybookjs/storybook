@@ -3,7 +3,8 @@ import { readConfig } from 'storybook/internal/csf-tools';
 import { logger as nodeLogger, prompt } from 'storybook/internal/node-logger';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
-import SemVer from 'semver';
+import { relative } from 'pathe';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { getStorybookData } from './automigrate/helpers/mainConfigFile.ts';
@@ -16,6 +17,14 @@ export interface PostinstallOptions {
   prompt: typeof prompt;
   yes?: boolean;
   skipInstall?: boolean;
+  /**
+   * Whether nested `storybook` CLI invocations must fetch the package into an ephemeral
+   * environment (dlx/npx) instead of running the locally installed binary. Defaults to
+   * `skipInstall`, since a skipped install is the one case where no local binary exists; the init
+   * command overrides it because it installs dependencies before postinstall scripts run while
+   * still passing `skipInstall: true` to keep dependency handling to itself.
+   */
+  useRemotePkg?: boolean;
   /**
    * Skip all dependency management (collecting, adding to package.json, installing). Used when the
    * caller (e.g., init command) has already handled dependencies.
@@ -101,7 +110,7 @@ export async function add(
   }
 
   if (!mainConfigPath) {
-    logger.error('Unable to find Storybook main.js config');
+    logger.error('Unable to find Storybook main config');
     return;
   }
 
@@ -163,7 +172,9 @@ export async function add(
   );
 
   if (shouldAddToMain) {
-    logger.log(`Adding '${addon}' to the "addons" field in ${mainConfigPath}`);
+    logger.log(
+      `Adding '${addon}' to the "addons" field in ${relative(process.cwd(), mainConfigPath)}`
+    );
 
     await setupAddonInConfig({
       addonName,
@@ -185,5 +196,5 @@ export async function add(
   }
 }
 function isValidVersion(version: string) {
-  return SemVer.valid(version) || version.match(/^\d+$/);
+  return verkit.normalize(version) || version.match(/^\d+$/);
 }

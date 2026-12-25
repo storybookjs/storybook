@@ -13,7 +13,7 @@ Storybook infers the relevant metadata (e.g., [`args`](../writing-stories/args.m
 
 ## Set up automated documentation
 
-Autodocs is configured through [tags](../writing-stories/tags.mdx). If a [CSF](../api/csf/index.mdx) file contains at least one story tagged with `autodocs`, then a documentation page will be generated for that component.
+Autodocs is configured through [tags](../writing-stories/tags.mdx). If a [CSF](../writing-stories/csf/index.mdx) file contains at least one story tagged with `autodocs`, then a documentation page will be generated for that component.
 
 To enable automatic documentation for all stories in a project, add it to `tags` in your `.storybook/preview.jsx|tsx` file:
 
@@ -33,7 +33,7 @@ Similarly, you can exclude a particular story from the auto docs page, by removi
 
 ### Configure
 
-In addition to enabling the feature with `tags`, you can extend your Storybook configuration file (i.e., `.storybook/main.js|ts|cjs`) and provide additional options to control how documentation gets created. Listed below are the available options and examples of how to use them.
+In addition to enabling the feature with `tags`, you can extend your Storybook configuration file (i.e., `.storybook/main.js|mjs|ts|cjs`) and provide additional options to control how documentation gets created. Listed below are the available options and examples of how to use them.
 
 <CodeSnippets path="storybook-auto-docs-full-config.md" />
 
@@ -158,7 +158,7 @@ This is not a Storybook issue but a detail of how MDX works. From their [migrati
 
 ### Addon options
 
-The docs addon accepts options to customize the behavior of the documentation page. You can add them to your Storybook UI configuration file (i.e., `.storybook/main.js|ts`), as part of registering the addon. The following options are available:
+The docs addon accepts options to customize the behavior of the documentation page. You can add them to your Storybook UI configuration file (i.e., `.storybook/main.js|mjs|ts`), as part of registering the addon. The following options are available:
 
 | Option             | Description                                                                                                                                                    |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -195,7 +195,7 @@ Update your import statements to reference the component directly instead of the
 
 <CodeSnippets path="storybook-fix-imports-autodocs-monorepo.md" />
 
-Additionally, if you're developing using TypeScript, you may need to update Storybook's configuration file (i.e., `.storybook/main.js|ts`) to include the following:
+Additionally, if you're developing using TypeScript, you may need to update Storybook's configuration file (i.e., `.storybook/main.js|mjs|ts`) to include the following:
 
 <CodeSnippets path="storybook-main-fix-imports-autodocs-monorepo.md" />
 
@@ -207,6 +207,7 @@ If you turned off inline rendering for your stories via the [`inline`](../api/do
 
 **Learn more about Storybook documentation**
 
+- [Guide to design system documentation for best practices and tools](https://storybook.js.org/blog/how-to-document-your-design-system-best-practices-tools/)
 - Autodocs for creating documentation for your stories
 - [MDX](./mdx.mdx) for customizing your documentation
 - [Doc Blocks](./doc-blocks.mdx) for authoring your documentation

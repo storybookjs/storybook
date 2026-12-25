@@ -5,12 +5,21 @@ import path from 'pathe';
 
 import { buildStoryDocsFromResolved } from '../componentManifest/buildReactComponentDocgen.ts';
 import type { TypescriptOptions } from '../componentManifest/getComponentImports.ts';
-import { resolveStoryFileComponents } from '../componentManifest/resolveComponents.ts';
+import {
+  type StoryReaders,
+  resolveStoryFileComponents,
+} from '../componentManifest/resolveComponents.ts';
+
+export { createStoryReaders } from '../componentManifest/resolveComponents.ts';
 
 export interface BuildStoryDocsContext {
   typescriptOptions?: Partial<TypescriptOptions>;
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
+  /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
+  docgenTsconfig?: string;
+  /** The readers of the call that reads this story file with others. */
+  readers?: StoryReaders;
 }
 
 /**
@@ -39,6 +48,8 @@ export async function buildStoryDocsPayload(
       title: input.entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
+      docgenTsconfig: context.docgenTsconfig,
+      readers: context.readers,
     });
   } catch {
     return undefined;
@@ -54,5 +65,6 @@ export async function buildStoryDocsPayload(
     componentName,
     component,
     allComponents,
+    withTemplate: true,
   });
 }

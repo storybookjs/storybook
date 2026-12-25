@@ -56,3 +56,5 @@ If the screen width is 768px or less, the table of contents will be hidden by de
 #### With MDX
 
 If you're writing [unattached documentation](./mdx.mdx#writing-unattached-documentation) using MDX, you cannot customize the table of contents primarily due to the lack of support for defining parameters based on the current implementation. As a result, the table of contents will always revert to the default [configuration](#configure-the-table-of-contents) provided globally.
+
+If the MDX page is attached to a component with `<Meta of={...} />`, it uses the [component-level configuration](#component-level-configuration) instead.

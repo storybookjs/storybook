@@ -46,6 +46,11 @@ export interface DocgenInfo {
   required: boolean;
   description: string;
   defaultValue: DocgenPropDefaultValue;
+  /**
+   * Pre-extracted per-prop JSDoc block tags, keyed by tag name, for docgen
+   * engines that strip tags from `description` (e.g. server-side docgen).
+   */
+  jsDocTags?: Record<string, string[]>;
 }
 
 export enum TypeSystem {

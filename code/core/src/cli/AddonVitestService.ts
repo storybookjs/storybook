@@ -2,13 +2,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getProjectRoot } from 'storybook/internal/common';
-import { CLI_COLORS } from 'storybook/internal/node-logger';
-import { logger, prompt } from 'storybook/internal/node-logger';
+import { MIN_SUPPORTED_TYPES_NODE_RANGE, getProjectRoot } from 'storybook/internal/common';
+import { CLI_COLORS, logger, prompt } from 'storybook/internal/node-logger';
 import { ErrorCollector } from 'storybook/internal/telemetry';
 
 import * as find from 'empathic/find';
-import { coerce, intersects, minVersion, satisfies, validRange } from 'semver';
+import {
+  normalize,
+  coerce,
+  rangesIntersect,
+  findMinimumForRange,
+  satisfies,
+  normalizeRange,
+} from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { SupportedBuilder, type SupportedFramework } from '../types/index.ts';
@@ -44,8 +50,8 @@ export const canInstallLatestVitest = (allDependencies: Record<string, string>):
   if (!typesNodeRange) {
     return true;
   }
-  const range = validRange(typesNodeRange);
-  return range ? intersects(range, LATEST_VITEST_TYPES_NODE_PEER) : false;
+  const range = normalizeRange(typesNodeRange);
+  return range ? rangesIntersect(range, LATEST_VITEST_TYPES_NODE_PEER) : false;
 };
 
 /**
@@ -63,16 +69,17 @@ export class AddonVitestService {
 
   /**
    * Reduce a Vitest version specifier (exact or range) to a single concrete version for
-   * `semver.satisfies` comparisons, so dependency collection and postinstall template selection make
-   * the same major/minor decision. Uses the lower bound of a valid range, then coerces so a
-   * prerelease like `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
+   * `verkit.satisfies` comparisons, so dependency collection and postinstall template selection make
+   * the same major/minor decision. Uses the lower bound of a valid range and omits prerelease
+   * identifiers so `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
    */
   static getComparableVersion(specifier: string | null | undefined): string | undefined {
     if (!specifier) {
       return undefined;
     }
-    const range = validRange(specifier);
-    return coerce(range ? minVersion(range)?.version : specifier)?.version;
+    const range = normalizeRange(specifier);
+    const minimum = range ? findMinimumForRange(range) : coerce(specifier);
+    return minimum ? `${minimum.major}.${minimum.minor}.${minimum.patch}` : undefined;
   }
 
   /**
@@ -83,6 +90,7 @@ export class AddonVitestService {
    * - Base packages: vitest, @vitest/browser-playwright, playwright
    * - Next.js specific: @storybook/nextjs-vite
    * - Coverage reporter: @vitest/coverage-v8
+   * - Node.js type definitions: @types/node
    */
   async collectDependencies(): Promise<string[]> {
     const allDeps = this.packageManager.getAllDependencies();
@@ -118,9 +126,15 @@ export class AddonVitestService {
       dependencies.push('@vitest/coverage-v8');
     }
 
+    // The Vitest config template uses `node:path` and `import.meta.dirname`, both typed by
+    // `@types/node`. Remove this once the template no longer relies on Node.js APIs.
+    if (allDeps.typescript && !allDeps['@types/node']) {
+      dependencies.push(`@types/node@${MIN_SUPPORTED_TYPES_NODE_RANGE}`);
+    }
+
     // Pin the vitest-related packages to the resolved vitest version, letting the package manager
-    // apply its own convention (e.g. registering pnpm catalog entries). Playwright is versioned
-    // independently, so it is left untouched.
+    // apply its own convention (e.g. registering pnpm catalog entries). Playwright and
+    // `@types/node` are versioned independently, so they are left untouched.
     const related = dependencies.filter((pkg) => pkg.includes('vitest'));
     const rest = dependencies.filter((pkg) => !pkg.includes('vitest'));
     return [
@@ -288,7 +302,7 @@ export class AddonVitestService {
     // Check Vitest version (>=4.0.0)
     const vitestVersionSpecifier = await this.packageManager.getInstalledVersion('vitest');
     const coercedVitestVersion = vitestVersionSpecifier ? coerce(vitestVersionSpecifier) : null;
-    const isCanary = coercedVitestVersion?.version.startsWith('0.0.0') ?? false;
+    const isCanary = coercedVitestVersion ? normalize(coercedVitestVersion) === '0.0.0' : false;
 
     if (coercedVitestVersion && !satisfies(coercedVitestVersion, '>=4.0.0') && !isCanary) {
       reasons.push(
@@ -302,7 +316,7 @@ export class AddonVitestService {
 
     if (coercedMswVersion && !satisfies(coercedMswVersion, '>=2.0.0')) {
       reasons.push(
-        `The addon uses Vitest behind the scenes, which supports only version 2 and above of MSW. However, we have detected version ${coercedMswVersion.version} in this project.`
+        `The addon uses Vitest behind the scenes, which supports only version 2 and above of MSW. However, we have detected version ${normalize(coercedMswVersion)} in this project.`
       );
     }
 

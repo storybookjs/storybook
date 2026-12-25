@@ -1,5 +1,6 @@
 import type { AfterViewInit, ElementRef, OnDestroy, Type } from '@angular/core';
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   NgModule,
@@ -70,8 +71,14 @@ export const createStorybookWrapperComponent = ({
     providers,
     styles,
     schemas: moduleMetadata.schemas,
+    // Angular 22 defaults to OnPush, which hides the story from ticks. `Eager` is not in 21.0.
+    changeDetection: ChangeDetectionStrategy.Default,
   })
   class StorybookWrapperComponent implements AfterViewInit, OnDestroy {
+    private readonly storyProps$ = inject(STORY_PROPS);
+
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
+
     private storyComponentPropsSubscription: Subscription | undefined;
 
     private storyWrapperPropsSubscription: Subscription | undefined;
@@ -85,10 +92,6 @@ export const createStorybookWrapperComponent = ({
 
     // Used in case of a component without selector
     storyComponent = storyComponent ?? '';
-
-    private storyProps$ = inject(STORY_PROPS);
-
-    private changeDetectorRef = inject(ChangeDetectorRef);
 
     ngOnInit(): void {
       // Subscribes to the observable storyProps$ to keep these properties up to date

@@ -2,9 +2,5 @@ import { fn } from 'storybook/test';
 
 export type NavigationEvent = { to?: string; from?: string };
 
-/**
- * Spy called whenever navigation is attempted (Link click, useNavigate, etc.).
- * Navigation is blocked — the story stays on screen — but the spy records
- * `{ to, from }` so play functions can assert on it.
- */
+// Records navigation attempts on the story router; attempts to leave the story's route are blocked.
 export const onNavigate = fn<(event: NavigationEvent) => void>().mockName('navigate');

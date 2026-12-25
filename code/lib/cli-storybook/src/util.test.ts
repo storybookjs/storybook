@@ -5,10 +5,20 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { UpgradeStorybookConfigDirNotFoundError } from 'storybook/internal/server-errors';
+import {
+  MainFileEvaluationError,
+  UpgradeStorybookConfigDirNotFoundError,
+  YarnPnpNotSupportedError,
+} from 'storybook/internal/server-errors';
 
 import type { UpgradeOptions } from './upgrade.ts';
-import { findStorybookProjects, getProjects } from './util.ts';
+import {
+  type CollectProjectsErrorResult,
+  findStorybookProjects,
+  formatUnreadableProjects,
+  getProjects,
+  hasYarnPnpLoader,
+} from './util.ts';
 
 let root: string;
 
@@ -22,7 +32,9 @@ const createFixture = (files: Record<string, string>) => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  rmSync(root, { recursive: true, force: true });
+  if (root) {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 describe('findStorybookProjects', () => {
@@ -122,5 +134,73 @@ describe('getProjects', () => {
     await expect(getProjects({ yes: true } as UpgradeOptions)).rejects.toThrow(
       UpgradeStorybookConfigDirNotFoundError
     );
+  });
+});
+
+describe('hasYarnPnpLoader', () => {
+  it('ignores the parent Yarn PnP loader when a relative config dir points into a pnpm project', () => {
+    createFixture({
+      'yarn.lock': '',
+      '.pnp.cjs': '',
+      'examples/standalone/pnpm-lock.yaml': '',
+    });
+    vi.spyOn(process, 'cwd').mockReturnValue(join(root, 'examples/standalone/packages/ui'));
+
+    expect(hasYarnPnpLoader('../../.storybook')).toBe(false);
+  });
+});
+
+describe('formatUnreadableProjects', () => {
+  const unreadable = (error: unknown): CollectProjectsErrorResult => ({
+    configDir: 'packages/c/.storybook',
+    error: error as Error,
+  });
+  const reason = (error: unknown) =>
+    formatUnreadableProjects([unreadable(error)])
+      .replaceAll('\\', '/')
+      .split('.storybook: ')[1];
+
+  it('names each project under one heading', () => {
+    expect(
+      formatUnreadableProjects([unreadable(new Error('a')), unreadable(new Error('b'))]).split('\n')
+    ).toEqual([
+      'Not upgrading these Storybook projects, because Storybook could not read them:',
+      expect.stringMatching(/c[\\/]\.storybook: a$/),
+      expect.stringMatching(/c[\\/]\.storybook: b$/),
+    ]);
+  });
+
+  it('gives the first line of the error that the main config threw', () => {
+    expect(
+      reason(
+        new MainFileEvaluationError({
+          location: 'packages/c/.storybook/main.ts',
+          error: new Error("Cannot find package 'shared' imported from main.ts\n    at stack"),
+        })
+      )
+    ).toBe("Cannot find package 'shared' imported from main.ts");
+  });
+
+  it('gives the syntax error, not only the line that announces it', () => {
+    expect(
+      reason(new Error('Transform failed with 1 error:\n<stdin>:1:26: ERROR: Unexpected "}"'))
+    ).toBe('Transform failed with 1 error: <stdin>:1:26: ERROR: Unexpected "}"');
+  });
+
+  it('gives a throw that is not an Error', () => {
+    expect(reason('x')).toBe('x');
+  });
+
+  it("links the Yarn Plug'n'Play guide once below the list", () => {
+    expect(
+      formatUnreadableProjects([
+        unreadable(new YarnPnpNotSupportedError()),
+        unreadable(new YarnPnpNotSupportedError()),
+      ])
+        .split('\n')
+        .slice(3)
+    ).toEqual([
+      "More info on Yarn Plug'n'Play: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed",
+    ]);
   });
 });

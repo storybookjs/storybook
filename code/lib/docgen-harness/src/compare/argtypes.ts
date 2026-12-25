@@ -33,7 +33,8 @@ export interface CompareArgTypesOptions {
  * Report every way the candidate argTypes document less than the baseline.
  *
  * The comparator deliberately passes description and default CONTENT changes, `table.category`,
- * `control`, `action`, per-arg `jsDocTags`, added args, and enum supersets: those are
+ * `control`, `action`, per-arg `jsDocTags`, added args, enum supersets, and a boolean that becomes a
+ * `true` / `false` enum: those are
  * engine-specific vocabulary, reviewed through the byte-exact snapshot diffs instead.
  */
 export function compareArgTypes(
@@ -261,6 +262,11 @@ function typeCurrentOrBetter(
     if (!isQuotedToken(baseline.value)) {
       return resolvesStub(baseline.value, candidate, legacyManifestRuntime);
     }
+  }
+  // `boolean | null` becomes an enum so `null` is selectable; both booleans must survive.
+  if (baseline.name === 'boolean' && candidate.name === 'enum') {
+    const values = new Set(candidate.value.map(normalizeLiteral));
+    return values.has('true') && values.has('false');
   }
   const baselineMembers = memberSet(baseline);
   const candidateMembers = memberSet(candidate);

@@ -2,7 +2,11 @@ import { existsSync } from 'node:fs';
 import { extname } from 'node:path';
 
 import { storybookConfigExtensions } from '../../shared/constants/extensions.ts';
-import { createModuleResolver } from './module-resolver.ts';
+import {
+  type ModuleResolver,
+  createModuleResolver,
+  defaultResolveConditionNames,
+} from './module-resolver.ts';
 
 const typescriptFallbackExtensions: Record<string, string[]> = {
   '.js': ['.ts', '.tsx'],
@@ -19,18 +23,35 @@ export function getInterpretedFile(pathToFile: string) {
     .find((candidate) => existsSync(candidate));
 }
 
-const importResolver = createModuleResolver({
-  extensions: [...supportedExtensions],
-  mainFields: ['module', 'main'],
-});
+const createImportResolver = (conditions: string[]) =>
+  createModuleResolver({
+    extensions: [...supportedExtensions],
+    mainFields: ['module', 'main'],
+    conditionNames: [...conditions, ...defaultResolveConditionNames],
+  });
+
+// One resolver per set of conditions: a resolver caches its module resolutions.
+const importResolvers = new Map<string, ModuleResolver>([['', createImportResolver([])]]);
+
+const importResolverFor = (conditions: string[]) => {
+  const key = conditions.join('\0');
+  let resolver = importResolvers.get(key);
+  if (!resolver) {
+    resolver = createImportResolver(conditions);
+    importResolvers.set(key, resolver);
+  }
+  return resolver;
+};
 
 export interface ResolveImportOptions {
   basedir: string;
+  /** Conditions to match in `exports` and `imports` before the default ones. */
+  conditions?: string[];
 }
 
 export function resolveImport(id: string, options: ResolveImportOptions): string {
   try {
-    return resolveSync(id, options.basedir);
+    return resolveSync(id, options);
   } catch (error) {
     const ext = extname(id);
 
@@ -49,7 +70,7 @@ export function resolveImport(id: string, options: ResolveImportOptions): string
 
     for (const fallbackExtension of fallbackExtensions) {
       try {
-        return resolveSync(`${baseId}${fallbackExtension}`, options.basedir);
+        return resolveSync(`${baseId}${fallbackExtension}`, options);
       } catch (err) {
         fallbackError = err;
       }
@@ -59,6 +80,6 @@ export function resolveImport(id: string, options: ResolveImportOptions): string
   }
 }
 
-function resolveSync(id: string, basedir: string): string {
-  return importResolver.resolveSync(basedir, id);
+function resolveSync(id: string, { basedir, conditions = [] }: ResolveImportOptions): string {
+  return importResolverFor(conditions).resolveSync(basedir, id);
 }

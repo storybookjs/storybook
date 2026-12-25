@@ -8,7 +8,7 @@ import type { Options } from 'storybook/internal/types';
 import { previewRuntimePath } from '../utils/preview-runtime-path.ts';
 
 import * as pkg from 'empathic/package';
-import { init, parse } from 'es-module-lexer';
+import { type ImportSpecifier, init, parse } from 'es-module-lexer';
 import MagicString from 'magic-string';
 import type { Alias, Plugin } from 'vite';
 
@@ -102,7 +102,13 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
           this.environment.mode === 'dev' &&
           globalReferences.some((reference) => code.includes(reference));
 
-        const [imports] = parse(code);
+        let imports: readonly ImportSpecifier[];
+        try {
+          [imports] = parse(code);
+        } catch {
+          // Leave invalid code (e.g. JSX in a .js file) to the plugins that report syntax errors
+          return undefined;
+        }
         const src = new MagicString(code);
         let didRewrite = false;
         imports.forEach(({ n: path, ss: startPosition, se: endPosition }) => {
@@ -115,13 +121,17 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
           }
         });
 
-        const rewritten = src.toString();
+        if (didRewrite || readsInlinedGlobal) {
+          ensurePreviewRuntimePrecedesGlobals(src, id);
+        }
+
+        if (!src.hasChanged()) {
+          return undefined;
+        }
+
         return {
-          code:
-            didRewrite || readsInlinedGlobal
-              ? ensurePreviewRuntimePrecedesGlobals(rewritten, id)
-              : rewritten,
-          map: null,
+          code: src.toString(),
+          map: src.generateMap({ hires: 'boundary', source: id }).toString(),
         };
       },
     },
@@ -131,12 +141,14 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
 const bundledPreviewRuntimePattern = /[/\\]dist[/\\]preview[/\\]/;
 
 // Call setup() so init still runs when side-effect imports of this package are dropped.
-export function ensurePreviewRuntimePrecedesGlobals(code: string, id: string) {
+export function ensurePreviewRuntimePrecedesGlobals(src: MagicString, id: string): void {
   if (bundledPreviewRuntimePattern.test(id.split('?')[0])) {
-    return code;
+    return;
   }
 
-  return `import { setup as __sbInitializePreviewGlobals } from ${JSON.stringify(previewRuntimePath)};\n__sbInitializePreviewGlobals();\n${code}`;
+  src.prepend(
+    `import { setup as __sbInitializePreviewGlobals } from ${JSON.stringify(previewRuntimePath)};\n__sbInitializePreviewGlobals();\n`
+  );
 }
 
 function getDefaultImportReplacement(match: string) {

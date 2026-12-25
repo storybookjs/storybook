@@ -2222,7 +2222,7 @@ describe('StoryIndexGenerator', () => {
         expect(logMessage).toContain(`No story files found for the specified pattern`);
       });
 
-      it.each(['MetaOnly.stories.ts', 'ExcludedStories.stories.ts'])(
+      it.each(['NoStories.stories.ts', 'ExcludedStories.stories.ts'])(
         'warns when %s has no indexed stories',
         async (fileName) => {
           const generator = new StoryIndexGenerator(
@@ -2233,7 +2233,10 @@ describe('StoryIndexGenerator', () => {
 
           await generator.getIndex();
 
-          expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(fileName));
+          expect(logger.warn).toHaveBeenCalledTimes(1);
+          expect(logger.warn).toHaveBeenCalledWith(
+            `No stories found in ${join(options.workingDir, 'errors', fileName)}`
+          );
         }
       );
     });

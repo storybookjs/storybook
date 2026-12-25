@@ -86,15 +86,15 @@ Filtering by tags is a powerful way to focus on a subset of stories, especially 
 
 ### Built-in filters
 
-The filter menu also includes three built-in filters. They match entries by their type, not by a tag you apply:
+The filter menu also includes three built-in filters. They match entries by their type or an automatically applied tag:
 
 | ID      | Name in the filter menu | Matches                                                                                |
 | ------- | ----------------------- | -------------------------------------------------------------------------------------- |
 | `_docs` | Documentation           | Docs entries, such as [autodocs](../writing-docs/autodocs.mdx) pages and MDX pages     |
-| `_play` | Play                    | Stories with a [play function](./play-function.mdx)                                    |
+| `_play` | Play                    | Stories with a [play function](./play-function.mdx) and the `play-fn` tag              |
 | `_test` | Testing                 | Tests defined with the [experimental `.test` method on CSF 4](./csf/api.mdx#storytest) |
 
-The built-in tags (`dev`, `test`, `autodocs`, `play-fn`, `test-fn`, and `manifest`) don't appear in the filter menu. Use the built-in filters instead.
+Built-in tags don't appear in the filter menu. Use the built-in filters to find documentation, stories with play functions, or tests.
 
 When you include a built-in filter and a tag at the same time, an entry must match both. For example, including Documentation and `experimental` shows only docs entries tagged with `experimental`.
 

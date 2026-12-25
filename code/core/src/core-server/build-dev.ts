@@ -18,21 +18,20 @@ import { CLI_COLORS, deprecate, logger, prompt } from 'storybook/internal/node-l
 import { MissingBuilderError, NoStatsForViteDevError } from 'storybook/internal/server-errors';
 import { detectAgent, oneWayHash, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
-import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
-import { global } from '@storybook/global';
 
 import { join, relative, resolve } from 'pathe';
 import invariant from 'tiny-invariant';
 import { dedent } from 'ts-dedent';
 
 import Channel from '../channels/index.ts';
-import { detectPnp } from '../cli/detect.ts';
 import { resolvePackageDir } from '../shared/utils/module.ts';
 import { storybookDevServer } from './dev-server.ts';
 import { getWsToken } from './presets/wsToken.ts';
 import { buildOrThrow } from './utils/build-or-throw.ts';
 import { getManagerBuilder, getPreviewBuilder } from './utils/get-builders.ts';
 import { getServerChannel } from './utils/get-server-channel.ts';
+import { warnOnDisabledHostValidation } from './utils/host-validation-warning.ts';
+import { observeProject } from './utils/observe-project.ts';
 import { outputStartupInformation } from './utils/output-startup-information.ts';
 import { outputStats } from './utils/output-stats.ts';
 import {
@@ -43,7 +42,7 @@ import {
 import { getServerAddresses, getServerChannelUrl, getServerPort } from './utils/server-address.ts';
 import { getServer } from './utils/server-init.ts';
 import { stripCommentsAndStrings } from './utils/strip-comments-and-strings.ts';
-import { updateCheck } from './utils/update-check.ts';
+import { startUpdateCheck } from './utils/update-check.ts';
 import { warnOnIncompatibleAddons } from './utils/warnOnIncompatibleAddons.ts';
 import { warnWhenUsingArgTypesRegex } from './utils/warnWhenUsingArgTypesRegex.ts';
 
@@ -81,9 +80,14 @@ export async function buildDevStandalone(
       previewConfigPath?: string;
     }
 ): Promise<{ port: number; address: string; networkAddress: string }> {
+  // lets a Vite plugin loaded through vite.config.ts tell a CLI run from an embedded one
+  process.env.STORYBOOK_CLI = 'true';
+
   const { packageJson, versionUpdates } = options;
   let { storybookVersion, previewConfigPath } = options;
   const configDir = resolve(options.configDir);
+  // Awaited only by the telemetry events and the smoke test exit, so it never delays the start.
+  const observation = observeProject(configDir);
   if (packageJson) {
     invariant(
       packageJson.version !== undefined,
@@ -96,13 +100,15 @@ export async function buildDevStandalone(
       storybookVersion = versions.storybook;
     }
   }
-  // updateInfo are cached, so this is typically pretty fast
-  const [port, versionCheck] = await Promise.all([
-    getServerPort(options.port, { exactPort: options.exactPort }),
-    versionUpdates
-      ? updateCheck(storybookVersion)
-      : Promise.resolve({ success: false, cached: false, data: {}, time: Date.now() }),
-  ]);
+  // Waited for only before the dev server starts, so a fetch (when the 24 h cache is stale)
+  // overlaps the local work below.
+  const waitForVersionCheck = versionUpdates
+    ? startUpdateCheck(storybookVersion)
+    : async () => ({ success: false, cached: false, data: {}, time: Date.now() });
+  const port = await getServerPort(options.port, {
+    exactPort: options.exactPort,
+    host: options.host,
+  });
 
   if (!options.ci && !options.smokeTest && options.port != null && port !== options.port) {
     const shouldChangePort = await prompt.confirm({
@@ -137,7 +143,6 @@ export async function buildDevStandalone(
   }
 
   options.port = port;
-  options.versionCheck = versionCheck;
   options.configType = 'DEVELOPMENT';
   options.configDir = configDir;
   options.cacheKey = cacheKey;
@@ -145,17 +150,8 @@ export async function buildDevStandalone(
   options.serverChannelUrl = getServerChannelUrl(port, options);
   options.localAddress = localAddress;
   options.networkAddress = networkAddress;
-
-  // TODO: Remove in SB11
-  options.pnp = await detectPnp();
-  if (options.pnp) {
-    deprecate(dedent`
-      As of Storybook 10.0, PnP is deprecated.
-      If you are using PnP, you can continue to use Storybook 10.0, but we recommend migrating to a different package manager or linker-mode.
-
-      In future versions, PnP compatibility will be removed.
-    `);
-  }
+  // The CLI dev server always serves from the root; only `loadStorybook` callers mount it elsewhere.
+  options.basePath = '/';
 
   const config = await loadMainConfig(options);
   const { core, framework } = config;
@@ -163,9 +159,7 @@ export async function buildDevStandalone(
   const corePresets = [];
 
   let frameworkName = typeof framework === 'string' ? framework : framework?.name;
-  if (!options.ignorePreview) {
-    validateFrameworkName(frameworkName);
-  }
+  validateFrameworkName(frameworkName);
   if (frameworkName) {
     corePresets.push(join(frameworkName, 'preset'));
   }
@@ -217,25 +211,16 @@ export async function buildDevStandalone(
 
   const { allowedHosts, renderer, builder } = await presets.apply('core', {});
 
-  // '0.0.0.0' binds to all interfaces, which is useful for Docker and other containerized environments.
-  // By default we allow requests from all hosts in this case, but the user should be made aware of the risk.
-  if (
-    options.host === '0.0.0.0' &&
-    (!allowedHosts || (allowedHosts !== true && allowedHosts.length === 0))
-  ) {
-    logger.warn(dedent`
-      --host is set to 0.0.0.0 but no allowedHosts are defined. Allowing all hosts.
-      To restrict allowed hosts, set core.allowedHosts in your main Storybook config.
-      See: https://storybook.js.org/docs/api/main-config/main-config-core
-    `);
-  }
+  await warnOnDisabledHostValidation({
+    host: options.host,
+    allowedHosts,
+    ci: options.ci,
+    smokeTest: options.smokeTest,
+    cacheKey,
+  });
 
   if (!builder) {
     throw new MissingBuilderError();
-  }
-
-  if (versionCheck.success && !versionCheck.cached) {
-    telemetry('version-update');
   }
 
   const resolvedPreviewBuilder = typeof builder === 'string' ? builder : builder.name;
@@ -294,10 +279,15 @@ export async function buildDevStandalone(
   });
 
   const features = await presets.apply('features');
-  global.FEATURES = features;
+  globalThis.FEATURES = features;
 
-  await applyServicesPresetOnce(presets);
   await presets.apply('experimental_serverChannel', channel);
+
+  const versionCheck = await waitForVersionCheck();
+  options.versionCheck = versionCheck;
+  if (versionCheck.success && !versionCheck.cached) {
+    telemetry('version-update');
+  }
 
   const fullOptions: Options = {
     ...options,
@@ -364,6 +354,7 @@ export async function buildDevStandalone(
       logger.step(CLI_COLORS.success('Smoke tests passed, exiting.'));
     }
     logger.outro('');
+    await observation;
     process.exit(problems.length > 0 ? 1 : 0);
   } else {
     const name =
@@ -377,6 +368,7 @@ export async function buildDevStandalone(
         version: storybookVersion,
         name,
         address: localAddress,
+        host: options.host,
         networkAddress,
         allowedHosts,
         managerTotalTime,

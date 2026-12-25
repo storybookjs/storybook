@@ -1,20 +1,26 @@
-import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from 'storybook/internal/common';
-import { getService } from 'storybook/internal/core-server';
+import { fileURLToPath } from 'node:url';
+
+import { forEachInput } from 'storybook/internal/common';
+import {
+  createWorkerGatedStoryDocsProvider,
+  extractDocgenOf,
+} from 'storybook/internal/core-server';
 import { logger } from 'storybook/internal/node-logger';
-import type { StoryDocsProviderPreset } from 'storybook/internal/types';
+import type { StoryDocsProviderInput } from 'storybook/internal/types';
 
 import type { AngularDocgenPayload } from './build-docgen.ts';
 import { buildStoryDocsPayload } from './story-docs-build.ts';
+import { DOCGEN_WORKER_SPECIFIER } from './worker-specifier.ts';
 
-// `core/docgen` is only registered when `experimentalDocgenServer` set up its worker (see
-// `common-preset.ts`); both services are gated by the same feature, but registration order isn't
-// a type-level guarantee, so this stays defensive rather than asserting the service exists.
 let warnedMissingDocgenService = false;
 
-const getDocgenPayload = async (componentId: string): Promise<AngularDocgenPayload | undefined> => {
+// The docgen of the components of the story files that a call asks for, in one call of the docgen
+// service.
+const getDocgenPayloads = async (
+  inputs: readonly StoryDocsProviderInput[]
+): Promise<Map<string, AngularDocgenPayload>> => {
   try {
-    const docgenService = getService('core/docgen', { internal: true });
-    return await docgenService.queries.docgen.loaded({ id: componentId });
+    return await extractDocgenOf(inputs);
   } catch (error) {
     if (!warnedMissingDocgenService) {
       warnedMissingDocgenService = true;
@@ -24,23 +30,21 @@ const getDocgenPayload = async (componentId: string): Promise<AngularDocgenPaylo
         }`
       );
     }
-    return undefined;
+    return new Map();
   }
 };
 
-export const experimental_storyDocsProvider: StoryDocsProviderPreset = async (nextStoryDocs) => {
-  return async (input) => {
-    const storyImportPath = getStoryImportPathFromEntry(input.entry);
-    if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
-      return nextStoryDocs(input);
-    }
-
-    const ours = await buildStoryDocsPayload(input, { getDocgenPayload });
-
-    if (!ours) {
-      return nextStoryDocs(input);
-    }
-    const downstream = await nextStoryDocs(input);
-    return { ...downstream, ...ours };
-  };
-};
+export const experimental_storyDocsProvider = createWorkerGatedStoryDocsProvider({
+  label: 'Angular',
+  docgenWorker: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
+  build: async (inputs) => {
+    const docgen = await getDocgenPayloads(inputs);
+    const getDocgenPayload = async (componentId: string) => docgen.get(componentId);
+    return forEachInput((input: StoryDocsProviderInput) =>
+      buildStoryDocsPayload(input, { getDocgenPayload })
+    )(inputs);
+  },
+  printHole: fileURLToPath(
+    import.meta.resolve('@storybook/angular-vite/internal/register-print-hole')
+  ),
+});

@@ -6,8 +6,8 @@ import { PropertiesMethodsNoiseComponent } from './properties-methods-noise.comp
   imports: [PropertiesMethodsNoiseComponent],
   template: `
     <sb-properties-methods-noise
-        [title]="'Paged results'"
-        (densityChange)="densityChange($event)"
+      [title]="'Paged results'"
+      (densityChange)="densityChange($event)"
     />`,
 })
 export class DemoComponent {

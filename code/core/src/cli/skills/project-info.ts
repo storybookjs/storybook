@@ -1,7 +1,9 @@
-import type { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
+import type { JsPackageManager } from 'storybook/internal/common';
 import { cache, getPrettyPackageManagerName } from 'storybook/internal/common';
 import type { SupportedRenderer } from 'storybook/internal/types';
 import { SupportedLanguage } from 'storybook/internal/types';
+
+import { basename } from 'pathe';
 
 import { detectLanguage } from '../detectLanguage.ts';
 import { getStorybookData } from '../getStorybookData.ts';
@@ -18,6 +20,8 @@ export interface ProjectInfo {
   builderPackage: string | null;
   addons: string[];
   configDir: string;
+  /** File name of the main config, e.g. `main.ts` or `main.mjs`. */
+  mainConfigFile: string;
   storiesPaths: string[];
   /** Whether the project uses TypeScript ('ts') or JavaScript ('js'), inferred from the main config file extension. */
   language: 'ts' | 'js';
@@ -42,20 +46,11 @@ function parseMajorVersion(version: string): number | undefined {
   return match ? parseInt(match[1], 10) : undefined;
 }
 
-/**
- * Probes the target Storybook configuration and assembles the `ProjectInfo` the setup prompts
- * render from. Returns a discriminated result instead of throwing so callers (the `ai setup` CLI
- * today, `skills get setup` next) render their own failure message instead of duplicating logging.
- */
-export async function getProjectInfo(opts: {
-  configDir?: string;
-  packageManager?: PackageManagerName;
-}): Promise<ProjectInfoResult> {
+// Returns a discriminated result instead of throwing so callers (such as `skills setup`) render
+// their own failure message instead of duplicating logging.
+export async function getProjectInfo(opts: { configDir?: string }): Promise<ProjectInfoResult> {
   try {
-    const data = await getStorybookData({
-      configDir: opts.configDir,
-      packageManagerName: opts.packageManager,
-    });
+    const data = await getStorybookData({ configDir: opts.configDir });
 
     if (!data.frameworkPackage || !data.rendererPackage || !data.builderPackage) {
       return {
@@ -83,6 +78,7 @@ export async function getProjectInfo(opts: {
       builderPackage: data.builderPackage,
       addons: data.addons ?? [],
       configDir: data.configDir,
+      mainConfigFile: data.mainConfigPath ? basename(data.mainConfigPath) : `main.${language}`,
       storiesPaths: data.storiesPaths,
       packageManager: data.packageManager,
       packageManagerName: getPrettyPackageManagerName(data.packageManager.type),

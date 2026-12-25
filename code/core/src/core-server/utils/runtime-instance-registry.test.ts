@@ -3,16 +3,19 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
+  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { join, resolve } from 'pathe';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dirname, join, normalize, resolve } from 'pathe';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createRuntimeInstanceRecord,
@@ -21,6 +24,13 @@ import {
   writeRuntimeInstanceRecord,
   writeStorybookRuntimeInstanceRecord,
 } from './runtime-instance-registry.ts';
+
+vi.mock('node:fs', { spy: true });
+
+beforeEach(() => {
+  // This process runs in process namespace `pid:[2]`.
+  vi.mocked(readlinkSync).mockReturnValue('pid:[2]');
+});
 
 const tempDirs: string[] = [];
 const NOW = new Date('2026-06-02T12:00:00.000Z');
@@ -189,9 +199,15 @@ describe('createRuntimeInstanceRecord', () => {
     instanceId: '00000000-0000-4000-8000-000000000000',
     now: new Date('2026-05-18T12:00:00.000Z'),
     pid: 12345,
+    pidNamespace: 'pid:[1]',
     port: 6006,
     storybookVersion: '10.5.0-alpha.0',
   };
+
+  // The package.json named `storybook` above this test file is the monorepo's core package.
+  const corePackageRoot = normalize(
+    realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../..'))
+  );
 
   it('creates a schemaVersion 1 runtime instance record', () => {
     const cwd = join(tmpdir(), 'storybook-project', '..', 'storybook-project');
@@ -204,10 +220,19 @@ describe('createRuntimeInstanceRecord', () => {
       url: 'http://localhost:6006',
       port: 6006,
       storybookVersion: '10.5.0-alpha.0',
+      storybookPath: corePackageRoot,
+      pidNamespace: 'pid:[1]',
       startedAt: '2026-05-18T12:00:00.000Z',
       updatedAt: '2026-05-18T12:00:00.000Z',
       mcp: { status: 'not-installed' },
     });
+  });
+
+  it('records the realpathed root of the storybook package this process runs, independent of cwd', () => {
+    const record = createRuntimeInstanceRecord({ ...baseOptions, cwd: '/elsewhere' });
+
+    expect(record.storybookPath).toBe(corePackageRoot);
+    expect(record.cwd).toBe(resolve('/elsewhere'));
   });
 
   it('preserves a Storybook deployment subpath but drops UI query parameters', () => {
@@ -288,6 +313,7 @@ describe('getRuntimeInstanceRegistryCleanupDecision', () => {
     instanceId: 'recent-instance',
     now: NOW,
     pid: 12345,
+    pidNamespace: 'pid:[2]',
     port: 6006,
     storybookVersion: '10.5.0-alpha.0',
   });
@@ -336,6 +362,21 @@ describe('getRuntimeInstanceRegistryCleanupDecision', () => {
         fileModifiedAtMs: daysAgo(8).getTime(),
         nowMs: NOW.getTime(),
         record: { ...recentRecord, updatedAt: hoursAgo(23).toISOString() },
+      },
+      expected: { action: 'keep' },
+    },
+    {
+      name: 'keeps a record of a dev server in another process namespace, whose PID cannot be checked',
+      entry: {
+        kind: 'record' as const,
+        fileModifiedAtMs: daysAgo(8).getTime(),
+        nowMs: NOW.getTime(),
+        record: {
+          ...recentRecord,
+          pid: 202,
+          pidNamespace: 'pid:[1]',
+          updatedAt: hoursAgo(24).toISOString(),
+        },
       },
       expected: { action: 'keep' },
     },

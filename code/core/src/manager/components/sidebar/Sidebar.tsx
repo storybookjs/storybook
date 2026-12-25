@@ -1,16 +1,13 @@
 import React, { useMemo, useRef } from 'react';
 
-import { ScrollArea } from 'storybook/internal/components';
 import type {
   API_LoadedRefData,
   StatusesByStoryIdAndTypeId,
   StoryIndex,
 } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import { useStorybookApi, type State } from 'storybook/manager-api';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import { focusableUIElements, isPagesViewMode } from '../../../manager-api/modules/layout.ts';
 import { MEDIA_DESKTOP_BREAKPOINT } from '../../constants.ts';
@@ -27,10 +24,21 @@ import { Search } from './Search.tsx';
 import { SearchResults } from './SearchResults.tsx';
 import { ShowChangesButton } from './ShowChangesButton.tsx';
 import { SidebarBottom } from './SidebarBottom.tsx';
+import { SCROLLBAR_GUTTER, SidebarScrollArea } from './SidebarScrollArea.tsx';
 import type { CombinedDataset, Selection } from './types.ts';
 import { useLastViewed } from './useLastViewed.ts';
 
 export const DEFAULT_REF_ID = 'storybook_internal';
+
+const ScrollRegion = styled.div({
+  flex: '1 1 auto',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  // Reach into the end padding, so that the scrollbar sits by the sidebar's edge while the
+  // content, which leaves the gutter free, ends in line with the search field.
+  marginInlineEnd: -SCROLLBAR_GUTTER,
+});
 
 const Container = styled.header(({ theme }) => ({
   position: 'absolute',
@@ -55,6 +63,9 @@ const Stack = styled.div({
   flexDirection: 'column',
   gap: 16,
   padding: '16px 12px 20px 12px',
+  // Fill the sidebar height. The virtualized tree scrolls itself and needs a bounded height.
+  flex: '1 1 auto',
+  minHeight: 0,
 });
 
 const useCombination = (
@@ -110,7 +121,7 @@ export const Sidebar = React.memo(function Sidebar({
   menu,
   menuHighlighted = false,
   enableShortcuts = true,
-  isDevelopment = global.CONFIG_TYPE === 'DEVELOPMENT',
+  isDevelopment = globalThis.CONFIG_TYPE === 'DEVELOPMENT',
   refs = {},
   onMenuClick,
 }: SidebarProps) {
@@ -138,8 +149,8 @@ export const Sidebar = React.memo(function Sidebar({
   const showReviewWidget = activeReviewStoryCount > 0;
   const showOnboardingChecklist =
     !isLoading &&
-    global.CONFIG_TYPE === 'DEVELOPMENT' &&
-    global.FEATURES?.sidebarOnboardingChecklist !== false &&
+    globalThis.CONFIG_TYPE === 'DEVELOPMENT' &&
+    globalThis.FEATURES?.sidebarOnboardingChecklist !== false &&
     !showReviewWidget;
 
   return (
@@ -153,50 +164,52 @@ export const Sidebar = React.memo(function Sidebar({
         Storybook
       </h1>
       <IconSymbols />
-      <ScrollArea vertical offset={3} scrollbarSize={6} scrollPadding="4rem">
-        <Stack>
-          <div>
-            <Heading
-              className="sidebar-header"
-              menuHighlighted={menuHighlighted}
-              menu={menu}
-              skipLinkHref={skipLinkHref}
-              isLoading={isLoading}
-              onMenuClick={onMenuClick}
-            />
-            {!showOnboardingChecklist ? null : <ChecklistWidget />}
-          </div>
-          {!isLoading && showReviewWidget ? <ReviewWidget /> : null}
-          <Search
-            dataset={dataset}
-            enableShortcuts={enableShortcuts}
-            searchFieldContent={<Filter />}
-            belowSearchContent={<ShowChangesButton />}
-            {...lastViewedProps}
-          >
-            {({
-              query,
-              results,
-              isNavVisible,
-              isNavReachable,
-              isSearchResultRendered,
-              closeMenu,
-              getMenuProps,
-              getItemProps,
-              highlightedIndex,
-            }) => (
-              <>
-                {
-                  <Explorer
-                    dataset={dataset}
-                    selected={selected}
-                    isLoading={isLoading}
-                    isBrowsing={isNavVisible}
-                    isHidden={!isNavReachable}
-                    hasEntries={hasEntries}
-                  />
-                }
-                {isSearchResultRendered && (
+      <Stack>
+        <div>
+          <Heading
+            className="sidebar-header"
+            menuHighlighted={menuHighlighted}
+            menu={menu}
+            skipLinkHref={skipLinkHref}
+            isLoading={isLoading}
+            onMenuClick={onMenuClick}
+          />
+          {!showOnboardingChecklist ? null : <ChecklistWidget />}
+        </div>
+        {!isLoading && showReviewWidget ? <ReviewWidget /> : null}
+        <Search
+          dataset={dataset}
+          enableShortcuts={enableShortcuts}
+          searchFieldContent={<Filter />}
+          belowSearchContent={<ShowChangesButton />}
+          {...lastViewedProps}
+        >
+          {({
+            query,
+            results,
+            isNavVisible,
+            isNavReachable,
+            isSearchResultRendered,
+            closeMenu,
+            getMenuProps,
+            getItemProps,
+            highlightedIndex,
+          }) => (
+            <ScrollRegion>
+              {
+                <Explorer
+                  dataset={dataset}
+                  selected={selected}
+                  isLoading={isLoading}
+                  isBrowsing={isNavVisible}
+                  isHidden={!isNavReachable}
+                  hasEntries={hasEntries}
+                />
+              }
+              {isSearchResultRendered && (
+                // The search results need their own scroll container. The sidebar has no outer
+                // scroller.
+                <SidebarScrollArea>
                   <SearchResults
                     query={query}
                     results={results}
@@ -208,13 +221,13 @@ export const Sidebar = React.memo(function Sidebar({
                     isLoading={isLoading}
                     clearLastViewed={lastViewedProps.clearLastViewed}
                   />
-                )}
-              </>
-            )}
-          </Search>
-        </Stack>
-        {isMobile || isLoading ? null : <SidebarBottom isDevelopment={isDevelopment} />}
-      </ScrollArea>
+                </SidebarScrollArea>
+              )}
+            </ScrollRegion>
+          )}
+        </Search>
+      </Stack>
+      {isMobile || isLoading ? null : <SidebarBottom isDevelopment={isDevelopment} />}
     </Container>
   );
 });

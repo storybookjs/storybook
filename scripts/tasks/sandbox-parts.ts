@@ -1,7 +1,7 @@
 // This file requires many imports from `../code`, which requires both an install and bootstrap of
 // the repo to work properly. So we load it async in the task runner *after* those steps.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { access, cp, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -14,17 +14,34 @@ import slash from 'slash';
 import { dedent } from 'ts-dedent';
 
 import { SupportedLanguage } from 'storybook/internal/types';
-import { babelParse, types as t, traverse } from '../../code/core/src/babel/index.ts';
 import { JsPackageManagerFactory } from '../../code/core/src/common/js-package-manager/index.ts';
 import storybookPackages from '../../code/core/src/common/versions.ts';
-import type { ConfigFile } from '../../code/core/src/csf-tools/index.ts';
-import { readConfig as csfReadConfig, writeConfig } from '../../code/core/src/csf-tools/index.ts';
+import {
+  type ConfigFile,
+  type CsfValue,
+  type ESTree as E,
+  type ESTreeNode as Node,
+  appendToList,
+  argumentList,
+  readConfig as csfReadConfig,
+  insertAfterImports,
+  objectList,
+  parseExpression,
+  staticKey,
+  textOf,
+  walk,
+  writeConfig,
+} from '../../code/core/src/csf-tools/index.ts';
 
-import type { TemplateKey } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { ProjectTypeService } from '../../code/lib/create-storybook/src/services/ProjectTypeService.ts';
 import type { PassedOptionValues, Task, TemplateDetails } from '../task.ts';
 import { executeCLIStep, steps } from '../utils/cli-step.ts';
-import { CODE_DIRECTORY, REPROS_DIRECTORY, ROOT_DIRECTORY } from '../utils/constants.ts';
+import {
+  CODE_DIRECTORY,
+  REPROS_DIRECTORY,
+  ROOT_DIRECTORY,
+  SCRIPTS_DIRECTORY,
+} from '../utils/constants.ts';
 import { exec } from '../utils/exec.ts';
 import { filterExistsInCodeDir } from '../utils/filterExistsInCodeDir.ts';
 import { addPreviewAnnotations, readConfig } from '../utils/main-js.ts';
@@ -39,10 +56,12 @@ import { workspacePath } from '../utils/workspace.ts';
 import {
   addPackageResolutions,
   addWorkaroundResolutions,
-  configureYarn2ForVerdaccio,
-  installYarn2,
+  configurePnpmForVerdaccio,
+  importYarnLockfile,
+  installPnpm,
   isViteSandbox,
-} from '../utils/yarn.ts';
+  linkMonorepoPackages,
+} from '../utils/pnpm.ts';
 
 async function ensureSymlink(src: string, dest: string): Promise<void> {
   await mkdir(dirname(dest), { recursive: true });
@@ -96,66 +115,51 @@ async function pathExists(path: string) {
   }
 }
 
-const propKey = (p: t.ObjectProperty) => {
-  if (t.isIdentifier(p.key)) {
-    return p.key.name;
-  }
-
-  if (t.isStringLiteral(p.key)) {
-    return p.key.value;
-  }
-
-  return null;
-};
-
-const makeObjectExpression = (path: string[], value: t.Expression): t.Expression => {
-  if (path.length === 0) {
-    return value;
-  }
-
-  const [first, ...rest] = path;
-  return t.objectExpression([
-    t.objectProperty(t.identifier(first), makeObjectExpression(rest, value)),
-  ]);
-};
+const makeObjectSource = (path: string[], value: string) =>
+  path.reduceRight((inner, key) => `{ ${key}: ${inner} }`, value);
 
 const updateObjectExpression = (
+  config: ConfigFile,
   path: string[],
-  expr: t.Expression,
-  existing: t.ObjectExpression
+  value: string,
+  existing: E.ObjectExpression
 ) => {
+  const editor = config.editor;
   const [first, ...rest] = path;
-  const existingField = (existing.properties as t.ObjectProperty[]).find(
-    (p) => propKey(p) === first
-  ) as t.ObjectProperty;
+  const existingField = existing.properties.find((p) => staticKey(p) === first) as
+    | E.ObjectProperty
+    | undefined;
 
   if (!existingField) {
-    existing.properties.push(
-      t.objectProperty(t.identifier(first), makeObjectExpression(rest, expr))
-    );
-  } else if (t.isObjectExpression(existingField.value) && rest.length > 0) {
-    updateObjectExpression(rest, expr, existingField.value);
+    appendToList(editor, objectList(editor, existing), [
+      `${first}: ${makeObjectSource(rest, value)}`,
+    ]);
+  } else if (existingField.value.type === 'ObjectExpression' && rest.length > 0) {
+    updateObjectExpression(config, rest, value, existingField.value);
   } else {
-    existingField.value = makeObjectExpression(rest, expr);
+    editor.edits.overwrite(
+      existingField.value.start,
+      existingField.value.end,
+      makeObjectSource(rest, value)
+    );
   }
 };
 
-const findPluginCall = (name: string, ast: t.File): t.CallExpression | undefined => {
-  let call: t.CallExpression | undefined;
-  traverse(ast, {
-    CallExpression: {
-      enter(path) {
-        if (call) {
-          return;
-        }
-
-        const { callee } = path.node;
-        if (t.isIdentifier(callee) && callee.name === name) {
-          call = path.node;
-          path.stop();
-        }
-      },
-    },
+const findPluginCall = (name: string, program: E.Program): E.CallExpression | undefined => {
+  let call: E.CallExpression | undefined;
+  walk(program, (node: Node) => {
+    if (call) {
+      return false;
+    }
+    if (
+      node.type === 'CallExpression' &&
+      node.callee.type === 'Identifier' &&
+      node.callee.name === name
+    ) {
+      call = node;
+      return false;
+    }
+    return undefined;
   });
   return call;
 };
@@ -174,7 +178,7 @@ function setPluginParam(
     paramValue: unknown;
   }
 ) {
-  const call = findPluginCall(pluginName, config._ast);
+  const call = findPluginCall(pluginName, config.program);
   if (!call) {
     throw new Error(`Could not find a call to the "${pluginName}" plugin in this file.`);
   }
@@ -185,23 +189,29 @@ function setPluginParam(
     );
   }
 
+  const valueNode = config.valueToNode(paramValue);
+  if (!valueNode) {
+    throw new Error(`Unexpected value ${JSON.stringify(paramValue)}`);
+  }
+  const value = textOf(valueNode);
+
   if (paramPos === call.arguments.length) {
-    call.arguments.push(t.objectExpression([]));
+    appendToList(config.editor, argumentList(config.editor, call), [
+      makeObjectSource(paramPath, value),
+    ]);
+    config.editor.commit();
+    return;
   }
 
   const param = call.arguments[paramPos];
-  if (!t.isObjectExpression(param)) {
+  if (param.type !== 'ObjectExpression') {
     throw new Error(
       `Expected argument ${paramPos} of "${pluginName}" to be an object, got '${param.type}'.`
     );
   }
 
-  const valueNode = config.valueToNode(paramValue);
-  if (!valueNode) {
-    throw new Error(`Unexpected value ${JSON.stringify(paramValue)}`);
-  }
-
-  updateObjectExpression(paramPath, valueNode, param);
+  updateObjectExpression(config, paramPath, value, param);
+  config.editor.commit();
 }
 
 const logger = console;
@@ -222,7 +232,7 @@ export const create: Task['run'] = async ({ key, template, sandboxDir }, { dryRu
   await mkdir(parentDir, { recursive: true });
 
   if ('inDevelopment' in template && template.inDevelopment) {
-    const srcDir = join(REPROS_DIRECTORY, key, 'after-storybook');
+    const srcDir = join(REPROS_DIRECTORY, key, 'before-storybook');
     if (!existsSync(srcDir)) {
       throw new Error(`Missing repro directory '${srcDir}', did the generate task run?`);
     }
@@ -240,40 +250,39 @@ export const create: Task['run'] = async ({ key, template, sandboxDir }, { dryRu
 
 export const install: Task['run'] = async ({ sandboxDir, key }, { link, dryRun, debug }) => {
   const cwd = sandboxDir;
-  await installYarn2({ cwd, dryRun, debug, key });
+  await installPnpm({ cwd, dryRun, debug, key });
+
+  if (!link) {
+    await configurePnpmForVerdaccio({ cwd, dryRun, debug });
+  }
+
+  await importYarnLockfile({ cwd, dryRun, debug });
 
   if (link) {
-    await executeCLIStep(steps.link, {
-      argument: `"${sandboxDir}"`,
-      cwd: CODE_DIRECTORY,
-      optionValues: { local: true, start: false },
-      dryRun,
-      debug,
-    });
+    await linkMonorepoPackages({ cwd, dryRun, debug });
     await addWorkaroundResolutions({ cwd, dryRun, debug, key });
   } else {
     // We need to add package resolutions to ensure that we only ever install the latest version
     // of any storybook packages as verdaccio is not able to both proxy to npm and publish over
     // the top. In theory this could mask issues where different versions cause problems.
     await addPackageResolutions({ cwd, dryRun, debug });
-    await configureYarn2ForVerdaccio({ cwd, dryRun, debug, key });
 
     // Add workaround resolutions for vite-based sandboxes
     if (isViteSandbox(key)) {
       await addWorkaroundResolutions({ cwd, dryRun, debug, key });
     }
-
-    await exec(
-      'yarn install',
-      { cwd },
-      {
-        debug,
-        dryRun,
-        startMessage: `⬇️ Installing local dependencies`,
-        errorMessage: `🚨 Installing local dependencies failed`,
-      }
-    );
   }
+
+  await exec(
+    'pnpm install',
+    { cwd },
+    {
+      debug,
+      dryRun,
+      startMessage: `⬇️ Installing local dependencies`,
+      errorMessage: `🚨 Installing local dependencies failed`,
+    }
+  );
 };
 
 export const init: Task['run'] = async (
@@ -305,6 +314,9 @@ export const init: Task['run'] = async (
       extra = { type: 'react_native_web' };
       await prepareReactNativeWebSandbox(cwd);
       break;
+    case '@storybook-astro/framework':
+      await prepareAstroSandbox(cwd);
+      break;
   }
 
   await executeCLIStep(steps.init, {
@@ -321,10 +333,11 @@ export const init: Task['run'] = async (
 
   logger.info(`🔢 Adding package scripts:`);
 
+  // `--preserve-symlinks-main` is left out because it would resolve a CLI's own imports relative
+  // to its symlink in `.bin`.
   const nodeOptions = [
     ...(process.env.NODE_OPTIONS || '').split(' '),
     '--preserve-symlinks',
-    '--preserve-symlinks-main',
   ].filter(Boolean);
 
   const nodeOptionsString = nodeOptions.join(' ');
@@ -375,8 +388,15 @@ export const init: Task['run'] = async (
 // loader for such files. NOTE this isn't necessary for Vite, as far as we know.
 function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
   // NOTE: the test regexp here will apply whether the path is symlink-preserved or otherwise
-  const require = createRequire(import.meta.url);
-  const esbuildLoaderPath = require.resolve('../../node_modules/esbuild-loader');
+  // esbuild-loader finds its dependencies only from its real path in the pnpm store, whose name
+  // depends on its peers, so the config resolves the stable `code/node_modules` link when it loads.
+  const esbuildLoaderLink = join(CODE_DIRECTORY, 'node_modules', 'esbuild-loader');
+  const esbuildLoaderEntry = relative(
+    realpathSync(esbuildLoaderLink),
+    createRequire(join(CODE_DIRECTORY, 'package.json')).resolve('esbuild-loader')
+  );
+  const esbuildLoaderPath = slash(join(esbuildLoaderLink, esbuildLoaderEntry));
+  mainConfig.setImport(['realpathSync'], 'node:fs');
   const webpackFinalCode = `
   (config) => ({
     ...config,
@@ -387,7 +407,7 @@ function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
         {
           test: [/\\/template-stories\\//],
           exclude: [/\\.mdx$/],
-          loader: '${esbuildLoaderPath}',
+          loader: realpathSync('${esbuildLoaderPath}'),
           options: {
             loader: 'tsx',
             target: 'es2022',
@@ -411,11 +431,7 @@ function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
       ],
     },
   })`;
-  mainConfig.set(
-    ['webpackFinal'],
-    // @ts-expect-error (Property 'expression' does not exist on type 'BlockStatement')
-    babelParse(webpackFinalCode).program.body[0].expression
-  );
+  mainConfig.set(['webpackFinal'], parseExpression(webpackFinalCode.trim()));
 }
 
 /*
@@ -424,19 +440,7 @@ function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
   And allow source directories to complement any existing allow patterns
   (".storybook" is already being allowed by builder-vite)
 */
-function setSandboxViteFinal(mainConfig: ConfigFile, template: TemplateKey) {
-  const temporaryAliasWorkaround = template.includes('nuxt')
-    ? `
-    // TODO: Remove this once Storybook Nuxt applies this internally
-    resolve: {
-      ...config.resolve,
-      alias: {
-        ...config.resolve.alias,
-        vue: 'vue/dist/vue.esm-bundler.js',
-      }
-    }
-  `
-    : '';
+function setSandboxViteFinal(mainConfig: ConfigFile) {
   const viteFinalCode = `
   (config) => ({
     ...config,
@@ -448,10 +452,8 @@ function setSandboxViteFinal(mainConfig: ConfigFile, template: TemplateKey) {
         allow: ['stories', 'src', 'template-stories', 'node_modules', ...(config.server?.fs?.allow || [])],
       },
     },
-    ${temporaryAliasWorkaround}
   })`;
-  // @ts-expect-error (Property 'expression' does not exist on type 'BlockStatement')
-  mainConfig.set(['viteFinal'], babelParse(viteFinalCode).program.body[0].expression);
+  mainConfig.set(['viteFinal'], parseExpression(viteFinalCode.trim()));
 }
 
 // Update the stories field to ensure that no TS files
@@ -567,7 +569,7 @@ export async function setupVitest(details: TemplateDetails, options: PassedOptio
   const packageJsonPath = join(sandboxDir, 'package.json');
   const packageJson = await readJson(packageJsonPath);
 
-  // Angular sandboxes need `yarn docs:json` to run before any preview-evaluating
+  // Angular sandboxes need `pnpm docs:json` to run before any preview-evaluating
   // task so `.storybook/preview.ts`'s static `import docJson from "../documentation.json"`
   // resolves real compodoc data. `prepareAngularSandbox` already wires this into
   // the `storybook` and `build-storybook` scripts; do the same for `vitest` when
@@ -576,18 +578,8 @@ export async function setupVitest(details: TemplateDetails, options: PassedOptio
   const hasDocsJson = !!packageJson.scripts?.['docs:json'];
   packageJson.scripts = {
     ...packageJson.scripts,
-    vitest: hasDocsJson ? `yarn docs:json && ${vitestCmd}` : vitestCmd,
+    vitest: hasDocsJson ? `pnpm docs:json && ${vitestCmd}` : vitestCmd,
   };
-
-  // This workaround is needed because Vitest seems to have issues in link mode
-  // so the /setup-file and /global-setup files from the vitest addon won't work in portal protocol
-  if (options.link) {
-    const vitestAddonPath = relative(sandboxDir, join(CODE_DIRECTORY, 'addons', 'vitest'));
-    packageJson.resolutions = {
-      ...packageJson.resolutions,
-      '@storybook/addon-vitest': `file:${vitestAddonPath}`,
-    };
-  }
 
   await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
 
@@ -885,7 +877,7 @@ export const addStories: Task['run'] = async (
   await writeConfig(mainConfig);
 };
 
-export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { disableDocs }) => {
+export const extendMain: Task['run'] = async ({ template, sandboxDir }, { disableDocs }) => {
   logger.log('📝 Extending main.js');
   const mainConfig = await readConfig({ fileName: 'main', cwd: sandboxDir });
 
@@ -914,7 +906,7 @@ export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { d
   };
 
   Object.entries(configToAdd).forEach(([field, value]) =>
-    mainConfig.set([field], t.valueToNode(value))
+    mainConfig.set([field], value as CsfValue)
   );
 
   const previewHeadCode = `
@@ -941,8 +933,7 @@ export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { d
         }
       </style>
     \``;
-  // @ts-expect-error (Property 'expression' does not exist on type 'BlockStatement')
-  mainConfig.set(['previewHead'], babelParse(previewHeadCode).program.body[0].expression);
+  mainConfig.set(['previewHead'], parseExpression(previewHeadCode.trim()));
 
   // Simulate Storybook Lite
   if (disableDocs) {
@@ -961,9 +952,17 @@ export const extendMain: Task['run'] = async ({ template, sandboxDir, key }, { d
   }
 
   if (template.expected.builder === '@storybook/builder-vite') {
-    setSandboxViteFinal(mainConfig, key);
+    setSandboxViteFinal(mainConfig);
   }
   await writeConfig(mainConfig);
+};
+
+export const editTsconfigs: Task['run'] = async ({ sandboxDir, template }) => {
+  for (const [path, edit] of Object.entries(template.modifications?.tsconfigs ?? {})) {
+    const tsconfigPath = join(sandboxDir, path);
+    const tsconfig = JSON5.parse(await readFile(tsconfigPath, { encoding: 'utf-8' }));
+    await writeFile(tsconfigPath, JSON.stringify(edit(tsconfig), null, 2));
+  }
 };
 
 export const addStaticDirs: Task['run'] = async ({ key, sandboxDir }) => {
@@ -992,7 +991,7 @@ export const addStaticDirs: Task['run'] = async ({ key, sandboxDir }) => {
   await writeConfig(mainConfig);
 };
 
-export const extendPreview: Task['run'] = async ({ template, sandboxDir }) => {
+export const extendPreview: Task['run'] = async ({ key, template, sandboxDir }) => {
   logger.log('📝 Extending preview.js');
   const previewConfig = await readConfig({ cwd: sandboxDir, fileName: 'preview' });
 
@@ -1005,11 +1004,7 @@ export const extendPreview: Task['run'] = async ({ template, sandboxDir }) => {
     if (mainConfig.getValue(['features', 'docgenServer']) === false) {
       previewConfig.setImport(['setCompodocJson'], '@storybook/addon-docs/angular');
       previewConfig.setImport('docJson', '../documentation.json');
-      previewConfig._ast.program.body.push(
-        t.expressionStatement(
-          t.callExpression(t.identifier('setCompodocJson'), [t.identifier('docJson')])
-        )
-      );
+      previewConfig.setBodyDeclaration('setCompodocJson(docJson);');
     }
   }
 
@@ -1020,12 +1015,17 @@ export const extendPreview: Task['run'] = async ({ template, sandboxDir }) => {
     previewConfig.setImport(null, storiesDir);
     if (template.expected.renderer === '@storybook/vue3') {
       previewConfig.setImport(null, '../src/stories/renderers/vue3/preview.js');
+      const variant = template.modifications?.storiesVariant ?? key.replaceAll('/', '-');
+      const variantPreview = `src/stories/renderers/vue3_${variant}/preview`;
+      if (existsSync(join(sandboxDir, `${variantPreview}.ts`))) {
+        previewConfig.setImport(null, `../${variantPreview}`);
+      }
     }
     previewConfig.setImport(
       { namespace: 'templateAnnotations' },
       '../template-stories/core/preview'
     );
-    previewConfig.appendNodeToArray(['addons'], t.identifier('templateAnnotations'));
+    previewConfig.appendNodeToArray(['addons'], parseExpression('templateAnnotations'));
   }
 
   if (template.expected.builder.includes('vite')) {
@@ -1043,20 +1043,19 @@ export const extendPreview: Task['run'] = async ({ template, sandboxDir }) => {
 
   previewConfig.setImport(['sb'], 'storybook/test');
 
-  const mockStatements = babelParse(`
-    sb.mock('../template-stories/core/test/ModuleMocking.utils.ts');
-    sb.mock('../template-stories/core/test/ModuleSpyMocking.utils.ts', { spy: true });
-    sb.mock('../template-stories/core/test/ModuleAutoMocking.utils.ts');
-    sb.mock('../template-stories/core/test/ClearModuleMocksMocking.api.ts', { spy: true });
-    sb.mock(import('lodash-es'));
-    sb.mock(import('lodash-es/add'));
-    sb.mock(import('lodash-es/sum'));
-    sb.mock(import('uuid'));
-  `).program.body;
+  const mockStatements = [
+    "sb.mock('../template-stories/core/test/ModuleMocking.utils.ts');",
+    "sb.mock('../template-stories/core/test/ModuleSpyMocking.utils.ts', { spy: true });",
+    "sb.mock('../template-stories/core/test/ModuleAutoMocking.utils.ts');",
+    "sb.mock('../template-stories/core/test/ClearModuleMocksMocking.api.ts', { spy: true });",
+    "sb.mock(import('lodash-es'));",
+    "sb.mock(import('lodash-es/add'));",
+    "sb.mock(import('lodash-es/sum'));",
+    "sb.mock(import('uuid'));",
+  ].join('\n');
 
-  const body = previewConfig._ast.program.body;
-  const lastImportIndex = body.findLastIndex((node) => t.isImportDeclaration(node));
-  body.splice(lastImportIndex + 1, 0, ...mockStatements);
+  insertAfterImports(previewConfig.editor, mockStatements);
+  previewConfig.editor.commit();
 
   await writeConfig(previewConfig);
 };
@@ -1167,6 +1166,11 @@ async function getConfigFile(names: string[], cwd: string) {
   return join(cwd, firstPath);
 }
 
+// `@storybook-astro/renderer` ships no CLI template stories, so `storybook init` adds none.
+async function prepareAstroSandbox(cwd: string) {
+  await cp(join(SCRIPTS_DIRECTORY, 'sandbox', 'fixtures', 'astro-vite'), cwd, { recursive: true });
+}
+
 async function prepareSvelteSandbox(cwd: string) {
   const configPath = await getConfigFile(['svelte.config.ts', 'svelte.config.js'], cwd);
   const svelteConfig = await csfReadConfig(configPath);
@@ -1235,7 +1239,7 @@ async function prepareTypeChecking(cwd: string) {
 
   packageJson.scripts = {
     ...packageJson.scripts,
-    typecheck: 'yarn tsc -p tsconfig.app.json',
+    typecheck: 'tsc -p tsconfig.app.json',
   };
   await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
 
@@ -1306,9 +1310,9 @@ async function prepareAngularSandbox(cwd: string, templateName: string) {
 
   packageJson.scripts = {
     ...packageJson.scripts,
-    'docs:json': `DIR=$(pwd); yarn --cwd ${slash(join(ROOT_DIRECTORY, 'scripts'))} jiti combine-compodoc $DIR`,
-    storybook: `yarn docs:json && ${packageJson.scripts.storybook}`,
-    'build-storybook': `yarn docs:json && ${packageJson.scripts['build-storybook']}`,
+    'docs:json': `DIR=$(pwd); pnpm --dir ${slash(join(ROOT_DIRECTORY, 'scripts'))} exec jiti combine-compodoc $DIR`,
+    storybook: `pnpm docs:json && ${packageJson.scripts.storybook}`,
+    'build-storybook': `pnpm docs:json && ${packageJson.scripts['build-storybook']}`,
   };
 
   await writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));

@@ -19,6 +19,7 @@ import {
   resolveStoryLeaf,
   type DuplicatedTree,
 } from './duplicate-tree.ts';
+import { keepNavigationOnStoryRoute } from './navigation.ts';
 import { interpolateStoryPath, normalizeFileRoutePath } from './path-utils.ts';
 import type { RouterParameters } from './types.ts';
 import { isRoute } from './utils.ts';
@@ -107,17 +108,18 @@ export function createStoryRouter({
 
   history.replace(resolvedPath);
 
-  return createRouter({
+  const router = createRouter({
     routeTree,
     history,
     defaultNotFoundComponent(props) {
       return <div>Route not found: {props.routeId}</div>;
     },
-    defaultErrorComponent({ error }) {
-      return <div>Story did something wrong : {String(error)}</div>;
-    },
+    // Let render errors reach Storybook so it shows them and story tests fail.
+    disableGlobalCatchBoundary: true,
     context: routerContext,
   });
+  keepNavigationOnStoryRoute(router);
+  return router;
 }
 
 /**

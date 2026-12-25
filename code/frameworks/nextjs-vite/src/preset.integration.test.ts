@@ -1,11 +1,11 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 
 import { afterAll, expect, it, onTestFinished, vi } from 'vitest';
 
-import { basename, dirname, join } from 'pathe';
-import { createServer } from 'vite';
+import { createLogger, createServer, type InlineConfig } from 'vite';
 
 const require = createRequire(import.meta.url);
 
@@ -30,9 +30,19 @@ it('prebundles styled-jsx before transforming the first styled story', async () 
     join(root, 'story.tsx'),
     'export default () => <p>Styled story<style jsx>{`p { color: red; }`}</style></p>;'
   );
+  // Vite 8 warns about the preset's existing tsconfig paths plugin. Ignore only that
+  // unrelated warning so the test still catches dependency resolution warnings.
+  const logger = createLogger();
+  const originalWarnOnce = logger.warnOnce.bind(logger);
+  vi.spyOn(logger, 'warnOnce').mockImplementation((message, options) => {
+    if (!message.includes('The plugin "vite-tsconfig-paths" is detected.')) {
+      originalWarnOnce(message, options);
+    }
+  });
   const config = await viteFinal!(
     {
       configFile: false,
+      customLogger: logger,
       root,
       optimizeDeps: { entries: [join(root, 'story.tsx')], include: optimizeViteDeps },
       server: { middlewareMode: true, watch: null, ws: false },
@@ -46,7 +56,8 @@ it('prebundles styled-jsx before transforming the first styled story', async () 
       },
     } as Parameters<NonNullable<typeof viteFinal>>[1]
   );
-  const server = await createServer(config);
+  // The builder's preset types use Vite 7 while this fixture runs Vite 8.
+  const server = await createServer(config as unknown as InlineConfig);
   onTestFinished(() => server.close());
   const optimizer = server.environments.client.depsOptimizer!;
   await optimizer.scanProcessing;

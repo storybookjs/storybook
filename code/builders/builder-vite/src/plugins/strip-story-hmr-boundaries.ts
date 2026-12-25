@@ -10,19 +10,21 @@ export async function stripStoryHMRBoundary() {
   const { createFilter } = await import('vite');
 
   const include = /\.stories\.(tsx?|jsx?|svelte|vue)$/;
+  const hmrAccept = /import\.meta\.hot\.accept\w*/;
   const filter = createFilter(include);
   return {
     name: 'storybook:strip-hmr-boundary-plugin',
     enforce: 'post',
     transform: {
-      filter: { id: include },
+      // Only dev adds HMR accept calls, so a build skips nearly every story file.
+      filter: { id: include, code: hmrAccept },
       async handler(src, id) {
-        if (!filter(id)) {
+        if (!filter(id) || !hmrAccept.test(src)) {
           return undefined;
         }
 
         const s = new MagicString(src);
-        s.replace(/import\.meta\.hot\.accept\w*/, '(function hmrBoundaryNoop(){})');
+        s.replace(hmrAccept, '(function hmrBoundaryNoop(){})');
 
         return {
           code: s.toString(),

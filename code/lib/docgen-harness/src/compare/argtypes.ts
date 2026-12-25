@@ -33,7 +33,8 @@ export interface CompareArgTypesOptions {
  * Report every way the candidate argTypes document less than the baseline.
  *
  * The comparator deliberately passes description and default CONTENT changes, `table.category`,
- * `control`, `action`, per-arg `jsDocTags`, added args, and enum supersets: those are
+ * `control`, `action`, per-arg `jsDocTags`, added args, enum supersets, and a boolean that becomes a
+ * `true` / `false` enum: those are
  * engine-specific vocabulary, reviewed through the byte-exact snapshot diffs instead.
  */
 export function compareArgTypes(
@@ -224,6 +225,19 @@ const describeDefault = (entry: StrictInputType): string =>
 
 const printType = (type: SBType): string => JSON.stringify(canonicalType(type));
 
+function isExactCallableClassification(
+  baseline: SBType | undefined,
+  candidate: SBType | undefined
+): boolean {
+  return (
+    baseline?.name === 'other' &&
+    typeof baseline.value === 'string' &&
+    baseline.value.trim() !== '' &&
+    candidate?.name === 'function' &&
+    candidate.raw === baseline.value
+  );
+}
+
 // Deep equality after normalization, or an enumerated improvement. Everything lateral fails and is
 // accepted only through a reviewed baseline update. Both sides are already normalized recorded
 // types, so the discriminants can be trusted.
@@ -235,6 +249,7 @@ function typeCurrentOrBetter(
   if (deepEqual(canonicalType(baseline), canonicalType(candidate))) {
     return true;
   }
+  if (isExactCallableClassification(baseline, candidate)) return true;
   if (baseline.name === 'other') {
     if (
       candidate.name === 'other' &&
@@ -247,6 +262,11 @@ function typeCurrentOrBetter(
     if (!isQuotedToken(baseline.value)) {
       return resolvesStub(baseline.value, candidate, legacyManifestRuntime);
     }
+  }
+  // `boolean | null` becomes an enum so `null` is selectable; both booleans must survive.
+  if (baseline.name === 'boolean' && candidate.name === 'enum') {
+    const values = new Set(candidate.value.map(normalizeLiteral));
+    return values.has('true') && values.has('false');
   }
   const baselineMembers = memberSet(baseline);
   const candidateMembers = memberSet(candidate);

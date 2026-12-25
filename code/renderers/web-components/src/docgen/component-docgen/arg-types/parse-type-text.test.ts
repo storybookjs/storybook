@@ -33,6 +33,34 @@ describe('parseTypeText', () => {
       output: { type: { name: 'enum', value: ['a', 'b'] } },
     },
     {
+      input: "'a' | 'b' | null",
+      output: { type: { name: 'enum', value: ['a', 'b', null] } },
+    },
+    {
+      input: "null | 'a' | 'b' | undefined",
+      output: { type: { name: 'enum', value: ['a', 'b', null] } },
+    },
+    {
+      input: 'boolean | null',
+      output: { type: { name: 'enum', value: [true, false, null] } },
+    },
+    {
+      input: 'true | false | null',
+      output: { type: { name: 'enum', value: [true, false, null] } },
+    },
+    {
+      input: 'true | null',
+      output: { type: { name: 'boolean' } },
+    },
+    {
+      input: "('a' | null)[]",
+      output: {
+        type: { name: 'array', value: { name: 'enum', value: ['a'] } },
+        control: { type: 'multi-select' },
+        options: ['a'],
+      },
+    },
+    {
       input: '1 | 2 | 3',
       output: { type: { name: 'enum', value: [1, 2, 3] } },
     },
@@ -253,6 +281,34 @@ describe('parseTypeText', () => {
     {
       input: 'HTMLElement | null',
       output: { type: { name: 'other', value: 'HTMLElement' }, control: false },
+    },
+    {
+      input: 'string | undefined',
+      output: { type: { name: 'string' } },
+    },
+    {
+      input: 'number | null',
+      output: { type: { name: 'number' } },
+    },
+    {
+      input: '(() => Promise<void>) | undefined',
+      output: { type: { name: 'function' } },
+    },
+    {
+      input: '(\n    delegate: HTMLElement\n  ) => Promise<void> | void',
+      output: { type: { name: 'function' } },
+    },
+    {
+      input: '{\n    mainAxis?: number;\n    crossAxis?: number;\n    alignmentAxis?: number;\n  }',
+      output: { type: { name: 'object', value: {} } },
+    },
+    {
+      input: "\n  | 'small'\n  | 'medium'\n  | undefined",
+      output: { type: { name: 'enum', value: ['small', 'medium'] } },
+    },
+    {
+      input: "'a  b' | 'c'",
+      output: { type: { name: 'enum', value: ['a  b', 'c'] } },
     },
     {
       input: '',

@@ -795,4 +795,56 @@ describe('loadPreset', () => {
       ]
     `);
   });
+
+  it.each([
+    [
+      'a Windows path',
+      'C:\\project\\node_modules\\@storybook\\addon-docs',
+      '@storybook/addon-docs',
+    ],
+    ['a POSIX path', '/project/node_modules/@storybook/addon-docs', '@storybook/addon-docs'],
+    ['a relative path', './local/addons', './local/addons'],
+  ])('filters out a disabled addon referenced by %s', async (_, addon, disabledAddon) => {
+    mockedResolveUtils.safeResolveModule.mockImplementation(({ specifier }) => specifier);
+
+    const loaded = await loadPreset(
+      // @ts-expect-error (invalid use)
+      { name: '', type: 'virtual', addons: [addon, 'addon-bar'] },
+      0,
+      { build: { test: { disabledAddons: [disabledAddon] } } }
+    );
+
+    expect(loaded.map(({ name }) => name).slice(0, -1)).toEqual(['addon-bar']);
+  });
+});
+
+describe('getPresets sequential module loading', () => {
+  afterEach(() => {
+    mockedResolveUtils.importModule.mockReset();
+  });
+
+  it('waits for each preset import to settle before importing the next, so CJS presets can require() ESM entries', async () => {
+    const importOrder: string[] = [];
+    let resolveFirstPreset: (value: Record<string, never>) => void;
+    const firstPresetLoaded = new Promise<Record<string, never>>((resolve) => {
+      resolveFirstPreset = resolve;
+    });
+
+    mockedResolveUtils.safeResolveModule.mockImplementation(({ specifier }) => specifier);
+    mockedResolveUtils.importModule.mockImplementation((path: string) => {
+      importOrder.push(path);
+      return path === 'preset-first' ? firstPresetLoaded : Promise.resolve({});
+    });
+
+    const presetsPromise = getPresets(['preset-first', 'preset-second'], {
+      configDir: '/project/.storybook',
+    } as any);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(importOrder).toEqual(['preset-first']);
+
+    resolveFirstPreset!({});
+    await presetsPromise;
+    expect(importOrder).toEqual(['preset-first', 'preset-second']);
+  });
 });

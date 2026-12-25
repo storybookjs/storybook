@@ -1,47 +1,54 @@
-import { describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
-import type { types as t } from 'storybook/internal/babel';
-import { babelParse, generate, traverse } from 'storybook/internal/babel';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getStorybookInfo } from 'storybook/internal/common';
+import { SourceEditor, parseModule, walk } from 'storybook/internal/csf-tools';
+import { SupportedBuilder, SupportedFramework } from 'storybook/internal/types';
+
+import { fs, vol } from 'memfs';
+import { resolve } from 'pathe';
 
 import {
   ANGULAR_VITEST_PLUGIN_CALL,
-  injectAngularVitestIntoAst,
   injectAngularVitestIntoConfig,
+  injectAngularVitestIntoEditor,
 } from './angular-vitest-postinstall.ts';
-import { getTemplateConfigDir, isConfigAlreadySetup } from './postinstall.ts';
+import {
+  getFrameworkAndBuilder,
+  getTemplateConfigDir,
+  isConfigAlreadySetup,
+} from './postinstall.ts';
 import { loadTemplate, updateConfigFile } from './updateVitestFile.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+vi.mock('storybook/internal/common', { spy: true });
+vi.mock('node:fs', { spy: true });
+vi.mock('node:fs/promises', { spy: true });
 
 /**
  * Returns the callee names of the plugins array that holds the (possibly aliased) storybookTest
  * call, in source order. Asserts co-location: the Angular bridge must sit in the SAME array.
  */
 function pluginCalleesInSameArray(code: string, locatorName = 'storybookTest'): string[] | null {
-  const ast = babelParse(code);
   let elements: string[] | null = null;
-  traverse(ast, {
-    CallExpression(path) {
-      if (elements) {
-        path.stop();
-        return;
-      }
-      const { callee } = path.node;
-      if (
-        callee.type === 'Identifier' &&
-        callee.name === locatorName &&
-        path.parentPath.isArrayExpression()
-      ) {
-        elements = (path.parentPath.node as t.ArrayExpression).elements.map((el) =>
-          el?.type === 'CallExpression' && el.callee.type === 'Identifier'
-            ? el.callee.name
-            : 'other'
-        );
-        path.stop();
-      }
-    },
+  walk(parseModule(code).program, (node, parent) => {
+    if (elements) {
+      return false;
+    }
+    if (
+      node.type === 'CallExpression' &&
+      node.callee.type === 'Identifier' &&
+      node.callee.name === locatorName &&
+      parent?.type === 'ArrayExpression'
+    ) {
+      elements = parent.elements.map((el) =>
+        el?.type === 'CallExpression' && el.callee.type === 'Identifier' ? el.callee.name : 'other'
+      );
+    }
   });
   return elements;
 }
@@ -64,6 +71,93 @@ describe('getTemplateConfigDir', () => {
 
   it('supports a custom config dir name', () => {
     expect(getTemplateConfigDir('apps/x/vitest.config.ts', 'apps/x/sb-config')).toBe('sb-config');
+  });
+});
+
+describe('getFrameworkAndBuilder', () => {
+  const configDir = resolve('/project/.storybook');
+  const mainPath = resolve(configDir, 'main.ts');
+
+  beforeEach(() => {
+    vol.reset();
+    vi.mocked(existsSync).mockImplementation(fs.existsSync as typeof existsSync);
+    vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
+    vi.mocked(getStorybookInfo).mockResolvedValue({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    } as Awaited<ReturnType<typeof getStorybookInfo>>);
+  });
+
+  it('reads the framework from a main config whose framework package is not installed', async () => {
+    vol.fromJSON({
+      [mainPath]: `
+        import { defineMain } from '@storybook/sveltekit/node';
+
+        export default defineMain({
+          framework: '@storybook/sveltekit',
+          stories: ['../src/**/*.stories.@(js|ts|svelte)'],
+          addons: ['@storybook/addon-vitest'],
+        });
+      `,
+    });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.SVELTEKIT,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).not.toHaveBeenCalled();
+  });
+
+  it('reads a framework given as an object with a wrapped name', async () => {
+    vol.fromJSON({
+      [mainPath]: `
+        const config = {
+          framework: { name: getAbsolutePath('@storybook/react-vite'), options: {} },
+        };
+        export default config;
+      `,
+    });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.REACT_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a spread of a shared config',
+      `import { sharedConfig } from '../../shared/storybook.ts';
+       export default { ...sharedConfig };`,
+    ],
+    [
+      'read from an environment variable',
+      `export default { framework: process.env.STORYBOOK_FRAMEWORK };`,
+    ],
+    [
+      'a wrapped name that is no framework package',
+      `const resolvePackage = (name) => dirname(require.resolve(name));
+       export default { framework: resolvePackage('@storybook/vue3-vite/package.json') };`,
+    ],
+  ])('evaluates the main config when its framework is %s', async (_, code) => {
+    vol.fromJSON({ [mainPath]: code });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).toHaveBeenCalledWith(configDir, undefined, { skipCache: true });
+  });
+
+  it('evaluates the main config when the config dir has no main file', async () => {
+    vol.fromJSON({ [resolve(configDir, 'preview.ts')]: 'export default {};' });
+
+    await expect(getFrameworkAndBuilder(configDir)).resolves.toEqual({
+      framework: SupportedFramework.VUE3_VITE,
+      builder: SupportedBuilder.VITE,
+    });
+    expect(getStorybookInfo).toHaveBeenCalledWith(configDir, undefined, { skipCache: true });
   });
 });
 
@@ -110,7 +204,7 @@ describe('postinstall helpers', () => {
 describe('Angular bridge wiring (postinstall integration)', () => {
   it('fresh-create v4: co-locates the bridge in the template plugins array (case 5)', async () => {
     const template = await loadTemplate('vitest.config.4.template', { CONFIG_DIR: '.storybook' });
-    const out = injectAngularVitestIntoConfig(template);
+    const out = injectAngularVitestIntoConfig(template, 'vitest.config.ts');
     expect(out).not.toBeNull();
     expect(pluginCalleesInSameArray(out!)).toEqual([ANGULAR_VITEST_PLUGIN_CALL, 'storybookTest']);
     // Template comment survives the reprint (probe-locked path).
@@ -119,11 +213,9 @@ describe('Angular bridge wiring (postinstall integration)', () => {
 
   it('existing-config sequencing: merge storybookTest, then co-locate the bridge (case 4)', async () => {
     // Mirrors postinstall's existing-config branch: updateConfigFile merges the template into the
-    // user's vite config, then injectAngularVitestIntoAst runs on the SAME (merged) target.
-    const source = babelParse(
-      await loadTemplate('vitest.config.4.template', { CONFIG_DIR: '.storybook' })
-    );
-    const target = babelParse(`
+    // user's vite config, then injectAngularVitestIntoEditor runs on the SAME (merged) target.
+    const source = await loadTemplate('vitest.config.4.template', { CONFIG_DIR: '.storybook' });
+    const target = new SourceEditor(`
       import { defineConfig } from 'vite'
       import react from '@vitejs/plugin-react'
       export default defineConfig({
@@ -133,9 +225,9 @@ describe('Angular bridge wiring (postinstall integration)', () => {
     `);
 
     expect(updateConfigFile(source, target)).toBe(true);
-    expect(injectAngularVitestIntoAst(target)).toBe(true);
+    expect(injectAngularVitestIntoEditor(target)).toBe(true);
 
-    const after = generate(target).code;
+    const after = target.toString();
     expect(pluginCalleesInSameArray(after)).toEqual([ANGULAR_VITEST_PLUGIN_CALL, 'storybookTest']);
     // The bridge must NOT be deposited as a top-level plugins sibling (react stays alone).
     expect(pluginCalleesInSameArray(after, 'react')).toEqual(['react']);
@@ -145,16 +237,14 @@ describe('Angular bridge wiring (postinstall integration)', () => {
     // Function-notation configs (e.g. `defineConfig(() => ({ ... }))`) are now
     // supported by updateConfigFile, so the merge succeeds and the Angular bridge
     // co-locates with storybookTest in the same plugins array.
-    const source = babelParse(
-      await loadTemplate('vitest.config.4.template', { CONFIG_DIR: '.storybook' })
-    );
-    const target = babelParse(`
+    const source = await loadTemplate('vitest.config.4.template', { CONFIG_DIR: '.storybook' });
+    const target = new SourceEditor(`
       import { defineConfig } from 'vite'
       export default defineConfig(() => ({ test: { globals: true } }))
     `);
     expect(updateConfigFile(source, target)).toBe(true);
-    expect(injectAngularVitestIntoAst(target)).toBe(true);
-    expect(pluginCalleesInSameArray(generate(target).code)).toEqual([
+    expect(injectAngularVitestIntoEditor(target)).toBe(true);
+    expect(pluginCalleesInSameArray(target.toString())).toEqual([
       ANGULAR_VITEST_PLUGIN_CALL,
       'storybookTest',
     ]);
@@ -168,7 +258,7 @@ describe('Angular bridge wiring (postinstall integration)', () => {
         test: { projects: [{ extends: true, plugins: [storybookTest({ configDir: '.storybook' })] }] },
       };
     `;
-    const out = injectAngularVitestIntoConfig(existing);
+    const out = injectAngularVitestIntoConfig(existing, 'vitest.config.ts');
     expect(out).not.toBeNull();
     expect(pluginCalleesInSameArray(out!)).toEqual([ANGULAR_VITEST_PLUGIN_CALL, 'storybookTest']);
   });

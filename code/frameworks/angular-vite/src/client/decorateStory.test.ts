@@ -1,5 +1,5 @@
 import { Component, Input, Output } from '@angular/core';
-import type { DecoratorFunction, StoryContextForRender } from 'storybook/internal/types';
+import type { DecoratorFunction, StoryContext } from 'storybook/internal/types';
 import { assert, describe, expect, it } from 'vitest';
 import { componentWrapperDecorator } from './decorators.ts';
 
@@ -37,8 +37,9 @@ describe('decorateStory', () => {
           parentOutput: expect.any(Function),
         },
         template: `<great-grandparent><grandparent [grandparentInput]="grandparentInput"><parent
-    [parentInput]="parentInput"
-    (parentOutput)="parentOutput($event)">
+  [parentInput]="parentInput"
+  (parentOutput)="parentOutput($event)"
+>
 </child>
 </parent></grandparent></great-grandparent>`,
         userDefinedTemplate: true,
@@ -79,8 +80,9 @@ describe('decorateStory', () => {
           sameInput: 'Story input',
         },
         template: `<great-grandparent><grandparent [grandparentInput]="grandparentInput"><parent
-    [parentInput]="parentInput"
-    (parentOutput)="parentOutput($event)">
+  [parentInput]="parentInput"
+  (parentOutput)="parentOutput($event)"
+>
 </child>
 </parent></grandparent></great-grandparent>`,
         userDefinedTemplate: true,
@@ -214,7 +216,7 @@ describe('decorateStory', () => {
 
     it('passes every arg to the story, including ones carrying no control', () => {
       const decorated = decorateStory(
-        (context: StoryContextForRender<AngularRenderer>) => ({
+        (context: StoryContext<AngularRenderer>) => ({
           template: `Args available in the story : ${Object.keys(context.args).join()}`,
         }),
         []
@@ -286,7 +288,7 @@ describe('decorateStory', () => {
         },
       ];
       const decorated = decorateStory(
-        (c: StoryContextForRender<AngularRenderer>) => ({ props: { a: [c.k] } }),
+        (c: StoryContext<AngularRenderer>) => ({ props: { a: [c.k] } }),
         decorators
       );
 
@@ -321,7 +323,7 @@ describe('decorateStory', () => {
         },
       ];
       const decorated = decorateStory(
-        (c: StoryContextForRender<AngularRenderer>) => ({
+        (c: StoryContext<AngularRenderer>) => ({
           props: { a: [c.k], p: [c.parameters.p] },
         }),
         decorators
@@ -334,15 +336,14 @@ describe('decorateStory', () => {
   });
 });
 
-function makeContext(input: Record<string, unknown>): StoryContextForRender<AngularRenderer> {
+function makeContext(input: Record<string, unknown>): StoryContext<AngularRenderer> {
   return {
     id: 'id',
-    kind: 'kind',
     name: 'name',
     viewMode: 'story',
     parameters: {},
     ...input,
-  } as StoryContextForRender<AngularRenderer>;
+  } as StoryContext<AngularRenderer>;
 }
 
 @Component({

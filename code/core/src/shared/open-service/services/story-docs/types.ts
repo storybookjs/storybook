@@ -1,3 +1,4 @@
+import type { SnippetTemplate } from '../../../../docs-tools/snippetTemplate.ts';
 import type { Options } from '../../../../types/modules/core-common.ts';
 import type { IndexEntry } from '../../../../types/modules/indexer.ts';
 
@@ -28,10 +29,18 @@ export interface StoryDoc {
   /**
    * What a static pass could not resolve, in the source text it was written as. Next to a
    * `snippet` it marks the example as partial; on its own it says why no static snippet could be
-   * produced at all. An `error` means the provider itself failed.
+   * produced at all. A filled template leaves out the same code, so it is shown with it too. An
+   * `error` means the provider itself failed.
    */
   warning?: string;
   error?: StoryDocsError;
+  /**
+   * The static `snippet` split into code and holes, each a place an arg prints with what the
+   * snippet prints there; see `SnippetTemplate`. Joining its segments gives the snippet. Once the
+   * args differ from the story's initial args, the `liveSnippet` query fills it through the
+   * renderer's registered `PrintHole`, so the snippet follows the controls.
+   */
+  template?: SnippetTemplate;
 }
 
 /** Story docs keyed by story id for O(1) lookup and fine-grained open-service subscriptions. */
@@ -59,12 +68,29 @@ export interface StoryDocsPayload {
   error?: StoryDocsError;
 }
 
+/** What a provider has for one story file, or the reason its extraction failed. */
+export type StoryDocsResult = PromiseSettledResult<StoryDocsPayload | undefined>;
+
 /**
- * Middleware-style provider function registered through the `experimental_storyDocsProvider` preset.
+ * The value of the `experimental_storyDocsProvider` preset chain. Each preset receives the next
+ * provider and returns it with what it adds, such as `{ ...next, extract }`, so a field it does not
+ * set stays.
  */
-export type StoryDocsProvider = (
-  input: StoryDocsProviderInput
-) => Promise<StoryDocsPayload | undefined>;
+export interface StoryDocsProvider {
+  /**
+   * Extracts the story docs of the story files that a caller asks for together: one result per
+   * input, in the same order, with `undefined` for one that has none. What the inputs of a call
+   * share, such as the barrel their components are imported from, a provider reads once.
+   */
+  extract: (inputs: readonly StoryDocsProviderInput[]) => Promise<StoryDocsResult[]>;
+  /**
+   * Absolute path of a module that registers, with `registerPrintHole` when imported, the hole
+   * printer for the templates `extract` writes. With `features.experimentalLiveServerSnippets`,
+   * core imports it on the server and adds it to the manager entries; the renderer registers the
+   * same printer in the preview.
+   */
+  printHole?: string;
+}
 
 /**
  * Preset signature for `experimental_storyDocsProvider`.

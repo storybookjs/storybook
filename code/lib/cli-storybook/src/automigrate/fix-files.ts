@@ -1,8 +1,13 @@
-import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { HandledError } from 'storybook/internal/common';
-import { type ConfigFile, formatConfig, loadConfig } from 'storybook/internal/csf-tools';
+import { HandledError, effects } from 'storybook/internal/common';
+import {
+  type ConfigFile,
+  formatConfig,
+  loadConfig,
+  normalizeLineEndings,
+  restoreLineEndings,
+} from 'storybook/internal/csf-tools';
 
 import { editParsedFile } from './helpers/edit-parsed-file.ts';
 
@@ -21,7 +26,10 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  * refuses to overwrite a file that something else (such as `add()`) changed after the fix read it.
  */
 export interface FixFiles {
-  /** Read a file, including edits staged earlier by the same fix. */
+  /**
+   * Read a file with `\n` line endings, including edits staged earlier by the same fix. The commit
+   * writes the file back with the line endings it had.
+   */
   read(path: string): Promise<string>;
   /** Stage the complete contents of a file. */
   write(path: string, content: string): void;
@@ -56,9 +64,9 @@ export const createFixFiles = () => {
     if (stagedFile) {
       return stagedFile.content;
     }
-    const content = await readFile(path, 'utf-8');
+    const content = await effects.readFile(path);
     originals.set(key, content);
-    return content;
+    return normalizeLineEndings(content);
   };
 
   const edit: FixFiles['edit'] = async (paths, transform) => {
@@ -108,7 +116,7 @@ export const createFixFiles = () => {
       return false;
     }
     try {
-      return original !== (await readFile(path, 'utf-8'));
+      return original !== (await effects.readFile(path));
     } catch {
       return true;
     }
@@ -136,8 +144,11 @@ export const createFixFiles = () => {
         `These files changed on disk after the migration read them, so nothing was written:\n${overwritten.join('\n')}`
       );
     }
-    for (const { path, content } of staged.values()) {
-      await (content === null ? unlink(path) : writeFile(path, content));
+    for (const [key, { path, content }] of staged) {
+      const original = originals.get(key);
+      await (content === null
+        ? effects.removeFile(path)
+        : effects.writeFile(path, original ? restoreLineEndings(content, original) : content));
     }
   };
 

@@ -37,6 +37,11 @@ export async function generateModernIframeScriptCodeFromPreviews(options: {
       });
 
       import.meta.hot.accept('${SB_VIRTUAL_FILES.VIRTUAL_STORIES_FILE}', (newModule) => {
+        // Vite passes undefined when the updated module failed to load (e.g. a syntax error in a
+        // story file). Keep the current importFn until a later update succeeds.
+        if (!newModule) {
+          return;
+        }
         // importFn has changed so we need to patch the new one in
         window.__STORYBOOK_PREVIEW__.onStoriesChanged({ importFn: newModule.importFn });
       });

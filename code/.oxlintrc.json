@@ -17,10 +17,9 @@
     "**/*.svelte",
     "storybook-static",
     "built-storybooks",
-    "ember-output",
     "**/__testfixtures__",
     "**/__mockdata__",
-    "renderers/svelte/src/svelte-csf/__tests__/__compiled__",
+    "**/__corpus__/inputs",
     "core/assets",
     "core/report",
     "lib/cli-storybook/test/default/cli.test.cjs",
@@ -92,6 +91,40 @@
       "rules": {
         "local-rules/no-uncategorized-errors": "warn",
         "local-rules/storybook-monorepo-imports": "error"
+      }
+    },
+    {
+      "files": ["**/*.ts", "**/*.tsx"],
+      "rules": {
+        "local-rules/no-untracked-service-state-key-check": "error"
+      }
+    },
+    {
+      "files": ["renderers/react/src/componentManifest/**", "lib/angular-cm/src/**"],
+      "rules": {
+        "local-rules/docgen-node-fields-through-contract": "error"
+      }
+    },
+    {
+      "files": [
+        "lib/cli-storybook/src/**",
+        "core/src/cli/**",
+        "core/src/common/**",
+        "core/src/csf-tools/**"
+      ],
+      "rules": {
+        "local-rules/project-writes-through-effects": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "core/src/csf-tools/__corpus__/**",
+        "core/src/common/utils/effects.ts"
+      ],
+      "rules": {
+        "local-rules/project-writes-through-effects": "off"
       }
     },
     {
@@ -204,6 +237,7 @@
         "storybook/no-redundant-story-name": "warn",
         "storybook/no-renderer-packages": "error",
         "storybook/prefer-pascal-case": "warn",
+        "storybook/static-csf-properties": "error",
         "storybook/story-exports": "error",
         "storybook/use-storybook-expect": "error",
         "storybook/use-storybook-testing-library": "error"
@@ -213,6 +247,12 @@
       "files": ["**/renderers/**/*.stories.*", "**/core/template/**/*.stories.*"],
       "rules": {
         "storybook/no-renderer-packages": "off"
+      }
+    },
+    {
+      "files": ["renderers/*/src/__test__/**/*.stories.*"],
+      "rules": {
+        "storybook/default-exports": "off"
       }
     },
     {

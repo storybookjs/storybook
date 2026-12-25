@@ -4,11 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AngularJSON, editJsonText, isStorybookTarget } from './helpers.ts';
 
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(() => true),
-  readFileSync: vi.fn(),
-  writeFileSync: vi.fn(),
-}));
+vi.mock('node:fs', { spy: true });
 
 const makeAngularJson = () =>
   JSON.stringify({
@@ -21,6 +17,7 @@ describe('AngularJSON.addStorybookEntries', () => {
   beforeEach(() => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.mocked(fs.readFileSync).mockReturnValue(makeAngularJson());
+    vi.mocked(fs.writeFileSync).mockImplementation(() => {});
   });
 
   it('omits compodoc from the Vite builder options (it lives in framework.options)', () => {

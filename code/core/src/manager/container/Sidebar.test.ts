@@ -1,42 +1,76 @@
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isWhatsNewNotificationsEnabled } from './Sidebar.tsx';
+import React from 'react';
+
+import type { WhatsNewData } from 'storybook/internal/core-events';
+
+import Sidebar from './Sidebar.tsx';
+
+const mocks = vi.hoisted(() => ({
+  whatsNewData: undefined as WhatsNewData | undefined,
+}));
 
 vi.mock('storybook/manager-api', () => ({
-  Consumer: () => null,
+  Consumer: ({
+    filter,
+    children,
+  }: {
+    filter: (combo: { state: unknown; api: unknown }) => unknown;
+    children: (props: unknown) => React.ReactNode;
+  }) =>
+    children(
+      filter({
+        state: {
+          ui: {},
+          layout: {},
+          whatsNewData: mocks.whatsNewData,
+        },
+        api: {
+          isWhatsNewUnread: () =>
+            mocks.whatsNewData?.status === 'SUCCESS' && !mocks.whatsNewData.postIsRead,
+          getIsPanelShown: () => false,
+          getIsNavShown: () => true,
+        },
+      })
+    ),
   experimental_useStatusStore: () => ({}),
 }));
-vi.mock('../components/sidebar/Sidebar.tsx', () => ({ Sidebar: () => null }));
+vi.mock('../components/sidebar/Sidebar.tsx', () => ({
+  Sidebar: ({ menuHighlighted }: { menuHighlighted: boolean }) =>
+    React.createElement('button', { 'data-highlighted': String(menuHighlighted) }, 'Menu'),
+}));
 vi.mock('./Menu.tsx', () => ({ useMenu: () => [] }));
 
-const success = (disableWhatsNewNotifications: boolean) =>
-  ({
-    whatsNewData: {
-      status: 'SUCCESS',
-      title: '',
-      url: '',
-      blogUrl: '',
-      publishedAt: '',
-      excerpt: '',
-      postIsRead: false,
-      showNotification: true,
-      disableWhatsNewNotifications,
-    },
-  }) as any;
+const success = (
+  data: Partial<Extract<WhatsNewData, { status: 'SUCCESS' }>> = {}
+): WhatsNewData => ({
+  status: 'SUCCESS',
+  title: 'Test title',
+  url: 'https://example.com',
+  publishedAt: '2024-01-01',
+  excerpt: 'Test excerpt',
+  postIsRead: false,
+  showNotification: true,
+  disableWhatsNewNotifications: false,
+  ...data,
+});
 
-describe('isWhatsNewNotificationsEnabled', () => {
-  it('is enabled when notifications are not disabled', () => {
-    expect(isWhatsNewNotificationsEnabled(success(false))).toBe(true);
-  });
+afterEach(cleanup);
 
-  it('respects disableWhatsNewNotifications from whatsNewData', () => {
-    expect(isWhatsNewNotificationsEnabled(success(true))).toBe(false);
-  });
-
-  it('is disabled when the data did not load', () => {
-    expect(isWhatsNewNotificationsEnabled({ whatsNewData: { status: 'ERROR' } } as any)).toBe(
-      false
+describe('Sidebar menu highlighting', () => {
+  it.each([
+    [success(), 'true'],
+    [success({ disableWhatsNewNotifications: true }), 'false'],
+    [success({ postIsRead: true }), 'false'],
+    [{ status: 'ERROR' } satisfies WhatsNewData, 'false'],
+    [undefined, 'false'],
+  ] as const)('maps Whats New data %j to highlighted=%s', (data, highlighted) => {
+    mocks.whatsNewData = data;
+    render(React.createElement(Sidebar));
+    expect(screen.getByRole('button', { name: 'Menu' }).getAttribute('data-highlighted')).toBe(
+      highlighted
     );
-    expect(isWhatsNewNotificationsEnabled({} as any)).toBe(false);
   });
 });

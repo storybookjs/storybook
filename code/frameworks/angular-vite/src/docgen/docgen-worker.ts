@@ -1,23 +1,31 @@
-import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import { createLazyDocgenMiddleware } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware, DocgenProvider } from 'storybook/internal/types';
+import type { DocgenMiddleware } from 'storybook/internal/types';
 
 import type { ParsingLogger } from '@storybook/angular-cm';
 import { AngularComponentMetaManager } from '@storybook/angular-cm';
+import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 import type { AngularDocgenOptions } from './build-docgen.ts';
-import { buildDocgenPayload } from './build-docgen.ts';
+import { buildBasicDocgen, buildDocgenPayload, componentFilesOf } from './build-docgen.ts';
+import { snapshotMetaComponentResolver } from './resolve-component.ts';
 
 const workerLogger: ParsingLogger = {
   warn: (message) => logger.warn(`[storybook-angular-vite] ${message}`),
   debug: (message) => logger.debug(`[storybook-angular-vite] ${message}`),
 };
 
-const createManager = async (): Promise<AngularComponentMetaManager | undefined> => {
+const createManager = async ({
+  typeScriptSpecifier,
+  propsTable: _propsTable,
+  ...programOptions
+}: AngularDocgenOptions): Promise<AngularComponentMetaManager | undefined> => {
   try {
     // Imported at first use so the analyzer sees the TypeScript version the project builds with,
     // which this package deliberately does not ship.
-    const typescript = await import('typescript');
-    const manager = new AngularComponentMetaManager(typescript.default ?? typescript);
+    const manager = new AngularComponentMetaManager(
+      await loadDocgenTypeScript(typeScriptSpecifier),
+      programOptions
+    );
     manager.startWatching();
     return manager;
   } catch (error) {
@@ -34,33 +42,38 @@ const createManager = async (): Promise<AngularComponentMetaManager | undefined>
  * Build the Angular docgen middleware, holding one analyzer for the worker's lifetime so its
  * language services stay warm across components.
  */
-export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware => {
-  let managerPromise: Promise<AngularComponentMetaManager | undefined> | undefined;
-
-  return (nextDocgen: DocgenProvider): DocgenProvider =>
-    async (input) => {
-      const storyImportPath = getStoryImportPathFromEntry(input.entry);
-      if (!storyImportPath || !STORY_FILE_TEST_REGEXP.test(storyImportPath)) {
-        return nextDocgen(input);
-      }
-
-      const manager = await (managerPromise ??= createManager());
-      if (!manager) {
-        return nextDocgen(input);
-      }
-
-      const ours = buildDocgenPayload(input, { manager, options, logger: workerLogger });
-      // There is no batch surface to hang this on, so heap pressure is checked once per extraction.
-      manager.recycleIfHeapPressured();
-
-      if (!ours) {
-        return nextDocgen(input);
-      }
-      // Replacing another provider's payload with our own error would let this link veto the rest
-      // of the chain for a component it knows nothing about.
-      if (ours.error) {
-        return (await nextDocgen(input)) ?? ours;
-      }
-      return { ...(await nextDocgen(input)), ...ours };
-    };
-};
+export const createDocgenProvider = (options: AngularDocgenOptions): DocgenMiddleware =>
+  createLazyDocgenMiddleware({
+    createManager: () => createManager(options),
+    // Basic docgen comes from source, so it never creates the analyzer.
+    extractBasic: (inputs) => {
+      const context = {
+        logger: workerLogger,
+        resolveMetaComponent: snapshotMetaComponentResolver(),
+      };
+      return Promise.allSettled(inputs.map(async (input) => buildBasicDocgen(input, context)));
+    },
+    // The components of a call read the barrels they share once, join their programs together,
+    // which builds each program once, and compare a file with the disk once.
+    extract: (manager, inputs) => {
+      const context = {
+        manager,
+        options,
+        logger: workerLogger,
+        resolveMetaComponent: snapshotMetaComponentResolver(),
+        compared: new Map(),
+      };
+      manager.ensureFiles(inputs.flatMap((input) => componentFilesOf(input, context)));
+      return Promise.allSettled(
+        inputs.map(async (input) => {
+          const ours = buildDocgenPayload(input, context);
+          // Heap pressure is checked once per extraction.
+          manager.recycleIfHeapPressured();
+          return ours;
+        })
+      );
+    },
+    // Replacing another provider's payload with our own error would let this link veto the rest
+    // of the chain for a component it knows nothing about.
+    merge: (ours, downstream) => (ours.error ? (downstream ?? ours) : { ...downstream, ...ours }),
+  });

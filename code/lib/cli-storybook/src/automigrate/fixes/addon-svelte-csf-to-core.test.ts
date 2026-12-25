@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import { type JsPackageManager, getProjectRoot, removeAddon } from 'storybook/in
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { fs, vol } from 'memfs';
+import { relative } from 'pathe';
 import { dedent } from 'ts-dedent';
 
 import { createFixFiles } from '../fix-files.ts';
@@ -247,7 +248,7 @@ describe('addon-svelte-csf-to-core', () => {
       expect(files[STORY]).toContain("import { defineMeta } from '@storybook/sveltekit';");
     });
 
-    it('merges imports in files with CRLF line endings', async () => {
+    it('merges imports in a CRLF file and writes it with CRLF line endings', async () => {
       write(
         STORY,
         "<script module>\r\n  import { defineMeta } from '@storybook/addon-svelte-csf';\r\n  import { type StoryObj } from '@storybook/sveltekit';\r\n</script>\r\n"

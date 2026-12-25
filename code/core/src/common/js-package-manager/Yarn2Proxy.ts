@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import { prompt } from 'storybook/internal/node-logger';
 import {
@@ -7,7 +6,6 @@ import {
   MinimumReleaseAgeHandledError,
 } from 'storybook/internal/server-errors';
 
-import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
 import { dedent } from 'ts-dedent';
@@ -15,7 +13,6 @@ import { dedent } from 'ts-dedent';
 import { logger } from '../../node-logger/index.ts';
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import type { InstallationMetadata, PackageMetadata } from './types.ts';
@@ -28,10 +25,15 @@ import {
   hasStorybookMinimumAgeExclusions,
   parsePackageData,
   parsePackageTimeMap,
-  parsePositiveIntegerConfigValue,
   parseReleaseTime,
+  parseYarnMinimalAgeGateMinutes,
+  readPackageVersions,
   STORYBOOK_PACKAGE_PATTERNS,
 } from './util.ts';
+
+// Yarn forces colours on GitHub Actions regardless of FORCE_COLOR, so disable them explicitly
+// for every command whose output is parsed.
+const PLAIN_OUTPUT_ENV = { FORCE_COLOR: 'false', YARN_ENABLE_COLORS: 'false' };
 
 // more info at https://yarnpkg.com/advanced/error-codes
 const CRITICAL_YARN2_ERROR_CODES = {
@@ -149,6 +151,7 @@ export class Yarn2Proxy extends JsPackageManager {
       args: [command, ...args],
       cwd: cwd ?? this.cwd,
       stdio,
+      ...(stdio === 'pipe' && { env: PLAIN_OUTPUT_ENV }),
     });
   }
 
@@ -163,9 +166,7 @@ export class Yarn2Proxy extends JsPackageManager {
       const childProcess = await executeCommand({
         command: 'yarn',
         args: yarnArgs.concat(pattern),
-        env: {
-          FORCE_COLOR: 'false',
-        },
+        env: PLAIN_OUTPUT_ENV,
         cwd: this.instanceDir,
       });
       const commandResult = typeof childProcess.stdout === 'string' ? childProcess.stdout : '';
@@ -177,21 +178,6 @@ export class Yarn2Proxy extends JsPackageManager {
       logger.debug(`Error finding installations for ${pattern.join(', ')}: ${String(e)}`);
       return undefined;
     }
-  }
-
-  async getModulePackageJSON(packageName: string): Promise<PackageJson | null> {
-    const wantedPath = join('node_modules', packageName, 'package.json');
-    const packageJsonPath = find.up(wantedPath, {
-      cwd: this.primaryPackageJson.operationDir,
-      last: getProjectRoot(),
-    });
-
-    if (!packageJsonPath) {
-      return null;
-    }
-
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
-    return packageJson;
   }
 
   protected getResolutions(packageJson: PackageJson, versions: Record<string, string>) {
@@ -206,7 +192,8 @@ export class Yarn2Proxy extends JsPackageManager {
   protected runInstall() {
     return executeCommand({
       command: 'yarn',
-      args: ['install', ...this.getInstallArgs()],
+      // Yarn 3 and 4 freeze the lockfile when CI is set.
+      args: ['install', '--no-immutable', ...this.getInstallArgs()],
       cwd: this.cwd,
       stdio: prompt.getPreferredStdio(),
     });
@@ -253,7 +240,12 @@ export class Yarn2Proxy extends JsPackageManager {
       return;
     }
 
-    if (hasStorybookMinimumAgeExclusions(await this.getPreapprovedPackages())) {
+    const preapprovedPackages = await this.getPreapprovedPackages();
+    if (!preapprovedPackages) {
+      logger.debug('Skipping the age gate precheck: npmPreapprovedPackages could not be read.');
+      return;
+    }
+    if (hasStorybookMinimumAgeExclusions(preapprovedPackages)) {
       return;
     }
 
@@ -288,7 +280,7 @@ export class Yarn2Proxy extends JsPackageManager {
         dedent`
           yarn npmMinimalAgeGate would block storybook@${storybookVersion} from being installed because it was released within the configured npmMinimalAgeGate window, so Storybook updated npmPreapprovedPackages for this project automatically.
 
-          Added patterns: storybook, @storybook/*, eslint-plugin-storybook, @chromatic-com/storybook
+          Added patterns: ${STORYBOOK_PACKAGE_PATTERNS.join(', ')}
 
           Read more:
           - https://yarnpkg.com/configuration/yarnrc#npmMinimalAgeGate
@@ -372,18 +364,21 @@ export class Yarn2Proxy extends JsPackageManager {
     packageName: string,
     fetchAllVersions: T
   ): Promise<T extends true ? string[] : string> {
-    const field = fetchAllVersions ? 'versions' : 'version';
-    const args = ['--fields', field, '--json'];
     try {
-      const process = executeCommand({
-        command: 'yarn',
-        args: ['npm', 'info', packageName, ...args],
-      });
-      const result = await process;
-      const commandResult = typeof result.stdout === 'string' ? result.stdout : '';
+      const info = await this.queryNpmPackageInfo(packageName);
 
-      const parsedOutput = JSON.parse(commandResult);
-      return parsedOutput[field];
+      if (!fetchAllVersions) {
+        if (typeof info.version !== 'string' || info.version.length === 0) {
+          throw new Error(`Missing version for ${packageName}`);
+        }
+        return info.version as T extends true ? string[] : string;
+      }
+
+      const versions = readPackageVersions(info.versions);
+      if (!versions) {
+        throw new Error(`Missing versions for ${packageName}`);
+      }
+      return versions as T extends true ? string[] : string;
     } catch (error) {
       throw new FindPackageVersionsError({
         error,
@@ -393,8 +388,23 @@ export class Yarn2Proxy extends JsPackageManager {
     }
   }
 
+  protected async runGetPeerDependencies(
+    packageSpec: string
+  ): Promise<Record<string, string> | undefined> {
+    const result = await this.runInternalCommand(
+      'npm',
+      ['info', packageSpec, '--fields', 'peerDependencies', '--json'],
+      undefined,
+      'pipe'
+    );
+    const output = typeof result.stdout === 'string' ? result.stdout : '';
+    // `peerDependencies` is missing when the version has none.
+    return JSON.parse(output).peerDependencies;
+  }
+
   protected mapDependencies(input: string, pattern: string[]): InstallationMetadata {
-    const lines = input.split('\n');
+    // A colour escape left in a line coerces to a bogus version (`\x1b[39m` reads as 39.0.0).
+    const lines = stripVTControlCharacters(input).split('\n');
     const acc: Record<string, PackageMetadata[]> = {};
     const existingVersions: Record<string, string[]> = {};
     const duplicatedDependencies: Record<string, string[]> = {};
@@ -454,7 +464,7 @@ export class Yarn2Proxy extends JsPackageManager {
         'pipe'
       );
 
-      return parsePositiveIntegerConfigValue(
+      return parseYarnMinimalAgeGateMinutes(
         typeof result.stdout === 'string' ? result.stdout : undefined
       );
     } catch {
@@ -463,19 +473,29 @@ export class Yarn2Proxy extends JsPackageManager {
   }
 
   private async getPackageTimeMap(packageName: string): Promise<Record<string, string> | null> {
+    try {
+      const info = await this.queryNpmPackageInfo(packageName);
+      // Yarn 6 returns a single version manifest without `time`, so the precheck is skipped there.
+      return parsePackageTimeMap(info.time);
+    } catch (error) {
+      logger.debug(`Failed to read publish times for ${packageName}: ${String(error)}`);
+      return null;
+    }
+  }
+
+  private async queryNpmPackageInfo(packageName: string): Promise<Record<string, unknown>> {
     const result = await this.runInternalCommand(
       'npm',
-      ['info', packageName, '--fields', 'time', '--json'],
+      ['info', packageName, '--json'],
       undefined,
       'pipe'
     );
-    const normalizedValue = typeof result.stdout === 'string' ? result.stdout.trim() : '';
-
-    if (!normalizedValue) {
-      return null;
+    const stdout = typeof result.stdout === 'string' ? result.stdout.trim() : '';
+    const parsed: unknown = JSON.parse(stdout);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`Unexpected npm info output for ${packageName}`);
     }
-
-    return parsePackageTimeMap(JSON.parse(normalizedValue)?.time);
+    return parsed as Record<string, unknown>;
   }
 
   private createMinimalAgeGateRerunMessage({
@@ -503,6 +523,10 @@ export class Yarn2Proxy extends JsPackageManager {
 
   private async updatePreapprovedPackages(): Promise<void> {
     const currentPreapprovedPackages = await this.getPreapprovedPackages();
+    if (!currentPreapprovedPackages) {
+      logger.debug('Not updating npmPreapprovedPackages: the current list could not be read.');
+      return;
+    }
     const nextPreapprovedPackages = Array.from(
       new Set([...currentPreapprovedPackages, ...STORYBOOK_PACKAGE_PATTERNS])
     );
@@ -524,11 +548,13 @@ export class Yarn2Proxy extends JsPackageManager {
     );
   }
 
-  private async getPreapprovedPackages(): Promise<string[]> {
+  // `null` means the list could not be read (Yarn 6 prints "unimplemented"). It must not become `[]`,
+  // because `updatePreapprovedPackages` would then overwrite the user's list in `.yarnrc.yml`.
+  private async getPreapprovedPackages(): Promise<string[] | null> {
     try {
       const result = await this.runInternalCommand(
         'config',
-        ['get', 'npmPreapprovedPackages'],
+        ['get', 'npmPreapprovedPackages', '--json'],
         undefined,
         'pipe'
       );
@@ -540,20 +566,28 @@ export class Yarn2Proxy extends JsPackageManager {
 
       return this.parsePreapprovedPackages(normalizedValue);
     } catch {
-      return [];
+      return null;
     }
   }
 
-  private parsePreapprovedPackages(value: string): string[] {
+  private parsePreapprovedPackages(value: string): string[] | null {
+    if (value.includes('unimplemented')) {
+      return null;
+    }
+
     try {
       const parsedValue = JSON.parse(value);
+      if (parsedValue == null) {
+        return [];
+      }
       return Array.isArray(parsedValue)
         ? parsedValue.filter(
             (entry): entry is string => typeof entry === 'string' && entry.length > 0
           )
-        : [];
+        : null;
     } catch {
-      return Array.from(value.matchAll(/['"]([^'"\n]+)['"]/g), (match) => match[1]);
+      const quoted = Array.from(value.matchAll(/['"]([^'"\n]+)['"]/g), (match) => match[1]);
+      return quoted.length > 0 ? quoted : null;
     }
   }
 }

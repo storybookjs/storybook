@@ -1,5 +1,5 @@
 import type { ConfigFile } from 'storybook/internal/csf-tools';
-import { type StorybookConfigRaw } from 'storybook/internal/types';
+import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { ProjectType } from '../../../core/src/cli/projectTypes.ts';
 import { SupportedBuilder } from '../../../core/src/types/modules/builders.ts';
@@ -19,9 +19,8 @@ export type SkippableTask =
 export type TemplateKey =
   | keyof typeof baseTemplates
   | keyof typeof internalTemplates
-  | keyof typeof benchTemplates;
-
-export type Cadence = keyof typeof templatesByCadence;
+  | keyof typeof benchTemplates
+  | keyof typeof typeScript7Templates;
 
 // Some properties e.g. experimentalTestSyntax are only available in framework specific types for StorybookConfig, therefore we loosen the type here otherwise it would always fail
 type LoosenedStorybookConfig = Omit<Partial<StorybookConfigRaw>, 'features'> & {
@@ -32,10 +31,10 @@ type LoosenedStorybookConfig = Omit<Partial<StorybookConfigRaw>, 'features'> & {
 
 export type Template = {
   /**
-   * Readable name for the template, which will be used for feedback and the status page Follows the
-   * naming scheme when it makes sense: <framework> <"v"version|"Latest"|"Prerelease">
-   * (<"Webpack"|"Vite"> | <"JavaScript"|"TypeScript">) React Latest - Webpack (TS) Next.js v12 (JS)
-   * Angular CLI Prerelease
+   * Readable name for the template, used for feedback and the status page. Base templates follow
+   * `<framework> <"v"version|"Latest"|"Prerelease"> (<"Webpack"|"Vite"|"RsBuild"> |
+   * <"JavaScript"|"TypeScript">)`, e.g. `Next.js v15 (Webpack | TypeScript)`. CI job ids are derived
+   * from it, so renaming a template renames its jobs.
    */
   name: string;
   /**
@@ -81,11 +80,6 @@ export type Template = {
    */
   inDevelopment?: boolean;
   /**
-   * Some sandboxes have partial or total incompatibilities when running with linked dependencies.
-   * Set this flag to use --no-link by default (but still support --link for local testing).
-   */
-  preferNoLink?: boolean;
-  /**
    * Some sandboxes might need extra modifications in the initialized Storybook, such as extend
    * main.js, for setting specific feature flags.
    */
@@ -107,6 +101,10 @@ export type Template = {
      * from this template's key, so a derived template can share its base template's stories.
      */
     storiesVariant?: string;
+    tsconfigs?: Record<
+      string,
+      (tsconfig: { include?: string[]; [key: string]: unknown }) => Record<string, unknown>
+    >;
   };
   /** Additional CI steps in case this template has special needs during CI. */
   extraCiSteps?: {
@@ -114,7 +112,7 @@ export type Template = {
     ensureMinNodeVersion?: boolean;
   };
   /**
-   * Package names or glob patterns exempted from the sandbox `npmMinimalAgeGate`,
+   * Package names or glob patterns exempted from the sandbox `minimumReleaseAge`,
    * for templates that deliberately track a prerelease line. The gate still
    * applies to every other dependency, so only the packages named here can be
    * installed fresh.
@@ -138,6 +136,7 @@ export type Template = {
    * page or the repro CLI command.
    */
   isInternal?: boolean;
+  docgenBaselinesFrom?: string;
 };
 
 type BaseTemplates = Template & {
@@ -145,6 +144,13 @@ type BaseTemplates = Template & {
     | 'JavaScript'
     | 'TypeScript'})`;
 };
+
+// TEMPORARY: `storybook init` installs `typescript@^7.1` in React and Svelte projects that have no
+// TypeScript or TypeScript 7.0, and the sandboxes' age gate holds back TypeScript 7.1.2, published 17
+// December 2026. Remove these exemptions on 24 December 2026, together with the `typescript` entries
+// in the root `pnpm-workspace.yaml`. Until then, the published before-storybook sandboxes of these
+// templates also preapprove `typescript`.
+const TYPESCRIPT_7_1_EXEMPTIONS = ['typescript', '@typescript/typescript-*'];
 
 export const baseTemplates = {
   'nextjs/15-ts': {
@@ -280,6 +286,7 @@ export const baseTemplates = {
   'react-vite/default-js': {
     name: 'React Latest (Vite | JavaScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -300,6 +307,7 @@ export const baseTemplates = {
   'react-vite/default-ts': {
     name: 'React Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react-ts',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -307,7 +315,17 @@ export const baseTemplates = {
     },
     modifications: {
       useCsfFactory: true,
-      extraDevDependencies: ['prop-types', '@types/prop-types', '@storybook/addon-mcp'],
+      // create-vite >= 9.3.3 scaffolds TypeScript 7.0, which Storybook's TS docgen cannot use
+      // (TS 7.0 has no compiler API; #37004 supports 7.1+). Keep this pin until docgen supports
+      // the TypeScript version that create-vite scaffolds (#36987, #37004). Overwrite the
+      // scaffold's own devDependencies range; pinning via devDependencies avoids a conflicting
+      // duplicate entry.
+      extraDevDependencies: [
+        'prop-types',
+        '@types/prop-types',
+        '@storybook/addon-mcp',
+        'typescript@^6',
+      ],
       editAddons: (addons) => [...addons, '@storybook/addon-mcp'],
       mainConfig: {
         features: {
@@ -326,7 +344,7 @@ export const baseTemplates = {
     // still has to live on before-storybook so later installs under the 7-day gate can
     // resolve those packages. `@types/react` has no canary dist-tag, so types stay on
     // `@latest`. `scheduler` ships in lockstep with React releases.
-    minAgeGateExemptions: ['react', 'react-dom', 'scheduler'],
+    minAgeGateExemptions: ['react', 'react-dom', 'scheduler', ...TYPESCRIPT_7_1_EXEMPTIONS],
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -335,7 +353,13 @@ export const baseTemplates = {
     modifications: {
       useCsfFactory: true,
       extraDependencies: ['react@canary', 'react-dom@canary'],
-      extraDevDependencies: ['prop-types', '@types/react@latest', '@types/react-dom@latest'],
+      extraDevDependencies: [
+        'prop-types',
+        '@types/react@latest',
+        '@types/react-dom@latest',
+        // See `react-vite/default-ts` for why TypeScript is pinned to 6.
+        'typescript@^6',
+      ],
       resolutions: {
         '@types/react': 'npm:@types/react@latest',
         '@types/react-dom': 'npm:@types/react-dom@latest',
@@ -403,6 +427,7 @@ export const baseTemplates = {
   'react-rsbuild/default-ts': {
     name: 'React Latest (RsBuild | TypeScript)',
     script: 'npx create-rsbuild -d {{beforeDir}} -t react-ts --tools eslint',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: 'storybook-react-rsbuild',
       renderer: '@storybook/react',
@@ -428,7 +453,24 @@ export const baseTemplates = {
       renderer: 'storybook-solidjs-vite',
       builder: '@storybook/builder-vite',
     },
+    // init can install a storybook-solidjs-vite prerelease (resolveCommunityFrameworkRelease),
+    // whose releases are often younger than the age gate.
+    minAgeGateExemptions: ['storybook-solidjs-vite'],
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
+  },
+  'astro-vite/default-ts': {
+    name: 'Astro Latest (Vite | TypeScript)',
+    script:
+      'npx create-astro@latest {{beforeDir}} --template minimal --no-install --no-git --no-ai --skip-houston --yes',
+    expected: {
+      framework: '@storybook-astro/framework',
+      renderer: '@storybook-astro/renderer',
+      builder: '@storybook/builder-vite',
+    },
+    // init installs @storybook-astro's `latest` or `next` dist-tag (resolveCommunityFrameworkRelease),
+    // and its releases are often younger than the age gate.
+    minAgeGateExemptions: ['@storybook-astro/*'],
+    skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration', 'chromatic'],
   },
   'tanstack-react-router/default-ts': {
     name: 'TanStack React Router Latest (Vite | TypeScript)',
@@ -470,25 +512,9 @@ export const baseTemplates = {
     },
     skipTasks: ['bench'],
   },
-  'vue3-vite/default-js': {
-    name: 'Vue v3 (Vite | JavaScript)',
-    script: 'npm create vite --yes {{beforeDir}} -- --template vue',
-    // vue-component-meta@^3.3.9 pins @vue/language-core; both are inside the age gate.
-    minAgeGateExemptions: ['vue-component-meta', '@vue/language-core'],
-    expected: {
-      framework: '@storybook/vue3-vite',
-      renderer: '@storybook/vue3',
-      builder: '@storybook/builder-vite',
-    },
-    modifications: {
-      useCsfFactory: true,
-    },
-    skipTasks: ['e2e-tests', 'bench'],
-  },
   'vue3-vite/default-ts': {
     name: 'Vue v3 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    minAgeGateExemptions: ['vue-component-meta', '@vue/language-core'],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -509,8 +535,15 @@ export const baseTemplates = {
   'vue3-vite/prerelease-ts': {
     name: 'Vue v3 Prerelease (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template vue-ts',
-    // `vue` pins its `@vue/*` packages to the same release.
-    minAgeGateExemptions: ['vue', '@vue/*', 'vue-component-meta'],
+    // Vue RC pins its runtime packages to the same release. Keep docgen behind the age gate.
+    minAgeGateExemptions: [
+      'vue',
+      '@vue/compiler-*',
+      '@vue/runtime-*',
+      '@vue/reactivity',
+      '@vue/server-renderer',
+      '@vue/shared',
+    ],
     expected: {
       framework: '@storybook/vue3-vite',
       renderer: '@storybook/vue3',
@@ -551,20 +584,6 @@ export const baseTemplates = {
   //   },
   //   skipTasks: ['e2e-tests', 'bench', 'vitest-integration'],
   // },
-  'html-vite/default-js': {
-    name: 'HTML Latest (Vite | JavaScript)',
-    script:
-      'npm create vite --yes {{beforeDir}} -- --template vanilla && cd {{beforeDir}} && echo "export default {}" > vite.config.js',
-    expected: {
-      framework: '@storybook/html-vite',
-      renderer: '@storybook/html',
-      builder: '@storybook/builder-vite',
-    },
-    skipTasks: ['e2e-tests', 'bench'],
-    initOptions: {
-      type: ProjectType.HTML,
-    },
-  },
   'html-vite/default-ts': {
     name: 'HTML Latest (Vite | TypeScript)',
     script:
@@ -595,23 +614,18 @@ export const baseTemplates = {
       type: ProjectType.HTML,
     },
   },
-  'svelte-vite/default-js': {
-    name: 'Svelte Latest (Vite | JavaScript)',
-    script: 'npm create vite --yes {{beforeDir}} -- --template svelte',
+  'svelte-vite/default-ts': {
+    name: 'Svelte Latest (Vite | TypeScript)',
+    script: 'npm create vite --yes {{beforeDir}} -- --template svelte-ts',
+    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/svelte-vite',
       renderer: '@storybook/svelte',
       builder: '@storybook/builder-vite',
     },
-    skipTasks: ['e2e-tests', 'bench'],
-  },
-  'svelte-vite/default-ts': {
-    name: 'Svelte Latest (Vite | TypeScript)',
-    script: 'npm create vite --yes {{beforeDir}} -- --template svelte-ts',
-    expected: {
-      framework: '@storybook/svelte-vite',
-      renderer: '@storybook/svelte',
-      builder: '@storybook/builder-vite',
+    modifications: {
+      useCsfFactory: true,
+      mainConfig: { features: { componentsManifest: true } },
     },
     // Remove smoke-test from the list once https://github.com/storybookjs/storybook/issues/19351 is fixed.
     skipTasks: ['smoke-test', 'bench'],
@@ -625,21 +639,20 @@ export const baseTemplates = {
       renderer: '@storybook/svelte',
       builder: '@storybook/builder-vite',
     },
+    modifications: {
+      useCsfFactory: true,
+    },
     skipTasks: ['e2e-tests', 'bench'],
   },
   'angular-cli/default-ts': {
     name: 'Angular CLI Latest (Webpack | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
-    preferNoLink: true,
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms and @angular/animations. Match
       // the `^22` major `ng new` uses for the other @angular packages so every @angular/* aligns.
       // Also, Angular 22 needs TypeScript 6 or more recent.
       extraDependencies: ['@angular/forms@^22', '@angular/animations@^22', 'typescript@^6'],
-      resolutions: {
-        webpack: '5.107.2',
-      },
       useCsfFactory: true,
     },
     extraCiSteps: {
@@ -656,7 +669,7 @@ export const baseTemplates = {
   'angular-vite/21-ts': {
     name: 'Angular CLI v21 (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli@21 ng new angular-v21 --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // Match the `^21.2.0` range `ng new` uses for the other @angular packages so every
       // @angular/* resolves to the same patch. An exact pin would leave forms a patch behind core.
@@ -679,7 +692,7 @@ export const baseTemplates = {
   'angular-vite/default-ts': {
     name: 'Angular CLI Latest (Vite | TypeScript)',
     script:
-      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=yarn --ssr',
+      'npx -p @angular/cli ng new angular-latest --directory {{beforeDir}} --routing=true --minimal=true --style=scss --strict --skip-git --skip-install --package-manager=pnpm --ssr',
     modifications: {
       // The latest CLI scaffolds Angular 22 but omits @angular/forms. Match the `^22` major
       // `ng new` uses for the other @angular packages so every @angular/* aligns.
@@ -713,33 +726,6 @@ export const baseTemplates = {
     },
     skipTasks: ['bench'],
     initOptions: { builder: SupportedBuilder.VITE },
-  },
-  'lit-vite/default-js': {
-    name: 'Lit Latest (Vite | JavaScript)',
-    script:
-      'npm create vite --yes {{beforeDir}} -- --template lit && cd {{beforeDir}} && echo "export default {}" > vite.config.js',
-    // TODO: remove after oct 21 2026
-    minAgeGateExemptions: ['@wc-toolkit/*'],
-    expected: {
-      framework: '@storybook/web-components-vite',
-      renderer: '@storybook/web-components',
-      builder: '@storybook/builder-vite',
-    },
-    modifications: {
-      useCsfFactory: true,
-      mainConfig: {
-        framework: {
-          name: '@storybook/web-components-vite',
-          options: {
-            customElementsManifest: [
-              '../src/stories/renderers/web-components/custom-elements.json',
-            ],
-          },
-        },
-      },
-    },
-    // Remove smoke-test from the list once https://github.com/storybookjs/storybook/issues/19351 is fixed.
-    skipTasks: ['smoke-test', 'e2e-tests', 'bench'],
   },
   'lit-vite/default-ts': {
     name: 'Lit Latest (Vite | TypeScript)',
@@ -784,13 +770,16 @@ export const baseTemplates = {
     },
     modifications: {
       skipMocking: true,
+      // Remove once @rspack/core ships the fix for https://github.com/web-infra-dev/rspack/issues/16695
+      resolutions: {
+        '@rspack/core': '2.3.1',
+      },
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'bench', 'vitest-integration'],
   },
-  'preact-vite/default-js': {
-    name: 'Preact Latest (Vite | JavaScript)',
-    script: 'npm create vite --yes {{beforeDir}} -- --template preact',
-    preferNoLink: true,
+  'preact-vite/default-ts': {
+    name: 'Preact Latest (Vite | TypeScript)',
+    script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
@@ -805,20 +794,18 @@ export const baseTemplates = {
     },
     skipTasks: ['e2e-tests', 'bench'],
   },
-  'preact-vite/default-ts': {
-    name: 'Preact Latest (Vite | TypeScript)',
+  'preact-vite/10-ts': {
+    name: 'Preact v10 (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template preact-ts',
-    preferNoLink: true,
     expected: {
       framework: '@storybook/preact-vite',
       renderer: '@storybook/preact',
       builder: '@storybook/builder-vite',
     },
     modifications: {
-      // create-vite still scaffolds Preact 10.
-      extraDependencies: ['preact-render-to-string', 'preact@^11'],
+      extraDependencies: ['preact-render-to-string', 'preact@^10'],
       resolutions: {
-        preact: 'npm:preact@^11',
+        preact: 'npm:preact@^10',
       },
     },
     skipTasks: ['e2e-tests', 'bench'],
@@ -837,27 +824,6 @@ export const baseTemplates = {
   //   // TODO: The community template does not provide standard stories, which is required for e2e tests.
   //   skipTasks: ['e2e-tests-dev', 'e2e-tests', 'bench', 'vitest-integration', 'chromatic'],
   // },
-  'ember/3-js': {
-    name: 'Ember v3 (Webpack | JavaScript)',
-    script: 'npx --package ember-cli@3.28.1 ember new {{beforeDir}} --skip-install',
-    inDevelopment: true,
-    expected: {
-      framework: '@storybook/ember',
-      renderer: '@storybook/ember',
-      builder: '@storybook/builder-webpack5',
-    },
-  },
-  'ember/default-js': {
-    name: 'Ember v4 (Webpack | JavaScript)',
-    script:
-      'npx --package ember-cli@4.12.1 ember new {{beforeDir}} --yarn && cd {{beforeDir}} && yarn add --dev @storybook/ember-cli-storybook && yarn build',
-    inDevelopment: true,
-    expected: {
-      framework: '@storybook/ember',
-      renderer: '@storybook/ember',
-      builder: '@storybook/builder-webpack5',
-    },
-  },
   'react-native-web-vite/expo-ts': {
     // NOTE: create-expo-app installs React 18.2.0. But yarn portal
     // expects 18.3.1 (dunno why). Therefore to run this in dev you
@@ -869,19 +835,6 @@ export const baseTemplates = {
     // yarn portals.
     name: 'React Native Expo Latest (Vite | TypeScript)',
     script: 'npx create-expo-app -y --no-install {{beforeDir}}',
-    // create-expo-app pins the current SDK, whose packages are released
-    // together and are routinely younger than the gate window.
-    // `babel-preset-expo` is part of that set despite not matching `expo-*`.
-    // `multitars` is pulled in transitively by the Expo CLI toolchain.
-    minAgeGateExemptions: [
-      'expo',
-      'expo-*',
-      '@expo/*',
-      'babel-preset-expo',
-      'multitars',
-      'react-native',
-      '@react-native/*',
-    ],
     expected: {
       framework: '@storybook/react-native-web-vite',
       renderer: '@storybook/react',
@@ -969,7 +922,8 @@ const internalTemplates = {
   },
   'internal/server-webpack5': {
     name: 'Server Webpack5',
-    script: 'yarn init -y && echo "module.exports = {}" > webpack.config.js',
+    script:
+      'echo \'{ "name": "before-storybook" }\' > package.json && echo "module.exports = {}" > webpack.config.js',
     expected: {
       framework: '@storybook/server-webpack5',
       renderer: '@storybook/server',
@@ -991,6 +945,9 @@ const benchTemplates = {
     modifications: {
       skipTemplateStories: true,
       skipMocking: true,
+      // This modifications block replaces the base template's, so the pin must be repeated here.
+      // See `react-vite/default-ts` for why TypeScript is pinned to 6.
+      extraDevDependencies: ['typescript@^6'],
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'chromatic', 'vitest-integration'],
     typeCheck: false,
@@ -1013,6 +970,9 @@ const benchTemplates = {
       skipTemplateStories: true,
       disableDocs: true,
       skipMocking: true,
+      // This modifications block replaces the base template's, so the pin must be repeated here.
+      // See `react-vite/default-ts` for why TypeScript is pinned to 6.
+      extraDevDependencies: ['typescript@^6'],
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'chromatic', 'vitest-integration'],
     typeCheck: false,
@@ -1025,6 +985,9 @@ const benchTemplates = {
       skipTemplateStories: true,
       testBuild: true,
       skipMocking: true,
+      // This modifications block replaces the base template's, so the pin must be repeated here.
+      // See `react-vite/default-ts` for why TypeScript is pinned to 6.
+      extraDevDependencies: ['typescript@^6'],
     },
     skipTasks: ['e2e-tests', 'e2e-tests-dev', 'vitest-integration'],
     typeCheck: false,
@@ -1042,10 +1005,100 @@ const benchTemplates = {
   },
 } satisfies Record<string, Template & { isInternal: true }>;
 
+const replaceTypeScript6 = (dependencies: string[], replacements: string[]) =>
+  dependencies.flatMap((dependency) =>
+    dependency === 'typescript@^6' ? replacements : [dependency]
+  );
+
+const reactVite = baseTemplates['react-vite/default-ts'];
+const angularVite = baseTemplates['angular-vite/default-ts'];
+const svelteVite = baseTemplates['svelte-vite/default-ts'];
+
+const typeScript7Templates = {
+  'react-vite/typescript-7-ts': {
+    ...reactVite,
+    name: 'React with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...reactVite.modifications,
+      extraDevDependencies: replaceTypeScript6(reactVite.modifications.extraDevDependencies, [
+        'typescript@^7.1',
+      ]),
+      mainConfig: {
+        ...reactVite.modifications.mainConfig,
+        features: {
+          ...reactVite.modifications.mainConfig.features,
+          componentsManifest: true,
+          docgenServer: true,
+        },
+      },
+    },
+    skipTasks: [...reactVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+  },
+  'angular-vite/typescript-7-ts': {
+    ...angularVite,
+    name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
+    minAgeGateExemptions: [...angularVite.minAgeGateExemptions, ...TYPESCRIPT_7_1_EXEMPTIONS],
+    modifications: {
+      ...angularVite.modifications,
+      // Angular's compiler needs TypeScript 6.
+      extraDependencies: replaceTypeScript6(angularVite.modifications.extraDependencies, [
+        'typescript@^6',
+        '@typescript/native@npm:typescript@^7.1',
+      ]),
+      mainConfig: {
+        ...angularVite.modifications.mainConfig,
+        features: {
+          ...angularVite.modifications.mainConfig.features,
+          docgenServer: true,
+        },
+        typescript: { docgenSpecifier: '@typescript/native' },
+      },
+    },
+    skipTasks: [...angularVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'angular-vite/default-ts',
+  },
+  'svelte-vite/typescript-7-ts': {
+    ...svelteVite,
+    name: 'Svelte with TypeScript 7.1 (Vite | TypeScript)',
+    modifications: {
+      ...svelteVite.modifications,
+      storiesVariant: 'svelte-vite-default-ts',
+      extraDevDependencies: ['typescript@^7.1', '@sveltejs/ts-content-mapper@^0.2.0'],
+      tsconfigs: {
+        'tsconfig.app.json': (tsconfig) => ({
+          ...tsconfig,
+          contentMappers: [{ package: '@sveltejs/ts-content-mapper' }],
+          include: [...(tsconfig.include ?? []), 'template-stories/**/*'],
+        }),
+      },
+      mainConfig: {
+        ...svelteVite.modifications.mainConfig,
+        features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
+      },
+    },
+    // Published on 11 December 2026, with the version of `svelte2tsx` that the mapper needs.
+    minAgeGateExemptions: [
+      '@sveltejs/ts-content-mapper',
+      '@sveltejs/load-config',
+      'svelte2tsx',
+      ...TYPESCRIPT_7_1_EXEMPTIONS,
+    ],
+    skipTasks: [...svelteVite.skipTasks, 'chromatic'],
+    inDevelopment: true,
+    isInternal: true,
+    docgenBaselinesFrom: 'svelte-vite/default-ts',
+  },
+} satisfies Record<string, Template>;
+
 export const allTemplates: Record<TemplateKey, Template> = {
   ...baseTemplates,
   ...internalTemplates,
   ...benchTemplates,
+  ...typeScript7Templates,
 };
 
 export const normal: TemplateKey[] = [
@@ -1064,13 +1117,16 @@ export const normal: TemplateKey[] = [
   'bench/react-vite-default-ts-nodocs',
   'bench/react-vite-default-ts-test-build',
   'bench/react-webpack-18-ts-test-build',
-  // 'ember/default-js',
-  'react-rsbuild/default-ts',
+  // Disabled in CI: the published storybook-builder-rsbuild imports `babelParser` from
+  // `storybook/internal/mocking-utils`, which Storybook 11 removed, so the sandbox cannot be
+  // created. Fix: https://github.com/rstackjs/storybook-rsbuild/pull/603
+  // Re-enable once storybook-builder-rsbuild releases a version that works with Storybook 11.
+  // 'react-rsbuild/default-ts',
   'tanstack-react-router/default-ts',
   'tanstack-react-start/default-ts',
 ];
 
-export const merged: TemplateKey[] = [
+export const daily: TemplateKey[] = [
   ...normal,
   'react-webpack/18-ts',
   'nextjs/15-ts',
@@ -1078,31 +1134,33 @@ export const merged: TemplateKey[] = [
   'preact-vite/default-ts',
   'html-vite/default-ts',
   'solid-vite/default-ts',
-  'vue3-rsbuild/default-ts',
-];
-
-export const daily: TemplateKey[] = [
-  ...merged,
+  'astro-vite/default-ts',
+  // Disabled in CI: the published storybook-builder-rsbuild imports `babelParser` from
+  // `storybook/internal/mocking-utils`, which Storybook 11 removed, so the sandbox cannot be
+  // created. Fix: https://github.com/rstackjs/storybook-rsbuild/pull/603
+  // Re-enable once storybook-builder-rsbuild releases a version that works with Storybook 11.
+  // 'vue3-rsbuild/default-ts',
   'angular-vite/21-ts',
+  'react-vite/typescript-7-ts',
+  'angular-vite/typescript-7-ts',
+  'svelte-vite/typescript-7-ts',
   'react-vite/default-js',
   'react-vite/prerelease-ts',
   'react-webpack/prerelease-ts',
-  'vue3-vite/default-js',
   'vue3-vite/prerelease-ts',
-  'lit-vite/default-js',
-  'svelte-vite/default-js',
   'nextjs/prerelease',
   // 'qwik-vite/default-ts',
-  'preact-vite/default-js',
-  'html-vite/default-js',
+  'preact-vite/10-ts',
   'internal/react18-webpack-babel',
   'react-native-web-vite/expo-ts',
-  'lit-rsbuild/default-ts',
-  'html-rsbuild/default-ts',
+  // Disabled in CI: the published storybook-builder-rsbuild imports `babelParser` from
+  // `storybook/internal/mocking-utils`, which Storybook 11 removed, so the sandbox cannot be
+  // created. Fix: https://github.com/rstackjs/storybook-rsbuild/pull/603
+  // Re-enable once storybook-builder-rsbuild releases a version that works with Storybook 11.
+  // 'lit-rsbuild/default-ts',
+  // 'html-rsbuild/default-ts',
   // 'react-native-web-vite/rn-cli-ts',
 ];
-
-export const templatesByCadence = { normal, merged, daily };
 
 // Templates whose `mainConfig` is a function of the generated `ConfigFile`, so its features cannot be
 // read without running the sandbox generator. A new function-form template throws below instead of
@@ -1121,6 +1179,7 @@ export const enablesDocgenServer = (key: string, template: Template): boolean =>
     template.expected.renderer === '@storybook/react' ||
     template.expected.renderer === '@storybook/vue3' ||
     template.expected.renderer === '@storybook/web-components' ||
+    template.expected.renderer === '@storybook/svelte' ||
     template.expected.framework === '@storybook/angular-vite';
   return supported && features?.componentsManifest === true && features.docgenServer !== false;
 };

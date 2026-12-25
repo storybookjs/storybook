@@ -4,7 +4,7 @@ import { ResetWrapper } from 'storybook/internal/components';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { expect, screen, within } from 'storybook/test';
+import { expect, screen, waitFor, within } from 'storybook/test';
 
 import { ArgRow } from './ArgRow';
 import { TableWrapper } from './ArgsTable';
@@ -361,6 +361,35 @@ export const LongFunc = {
   },
 } satisfies StoryObj<typeof ArgRow>;
 
+export const LongDetail = {
+  args: {
+    row: {
+      key: 'icon',
+      name: 'Icon',
+      description: 'The type detail is taller than the viewport.',
+      table: {
+        type: {
+          summary: 'IconName',
+          detail: Array.from({ length: 150 }, (_, i) => `'icon${i}'`).join('\n| '),
+        },
+      },
+      control: {
+        type: 'text',
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await canvas.getByRole('button', { name: 'IconName' }).click();
+    const dialog = await screen.findByRole('dialog');
+    const viewport = dialog.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+    // The detail renders after the popover opens, so wait for it to overflow.
+    await waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight));
+    const { top, bottom } = dialog.getBoundingClientRect();
+    await expect(top).toBeGreaterThanOrEqual(0);
+    await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+} satisfies StoryObj<typeof ArgRow>;
+
 const enumeration =
   '"search" | "arrow-to-bottom" | "arrow-to-right" | "bell" | "check" | "check-circle"';
 export const Enum = {
@@ -413,7 +442,7 @@ export const LongEnum = {
 } satisfies StoryObj<typeof ArgRow>;
 
 const complexUnion =
-  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b}';
+  '((a: string | SVGSVGElement) => void) | RefObject<SVGSVGElement | number> | [a|b] | {a|b} | string | number | boolean | undefined | null';
 export const ComplexUnion = {
   args: {
     row: {
@@ -429,7 +458,33 @@ export const ComplexUnion = {
       },
     },
   },
-};
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('((a: string | SVGSVGElement) => void)')).toBeVisible();
+    await expect(canvas.getByText('RefObject<SVGSVGElement | number>')).toBeVisible();
+    await expect(canvas.getByText('[a|b]')).toBeVisible();
+    await expect(canvas.getByText('{a|b}')).toBeVisible();
+    await expect(canvas.getByText('null')).not.toBeVisible();
+
+    await canvas.getByRole('button', { name: 'Show 1 more...' }).click();
+    await expect(canvas.getByText('null')).toBeVisible();
+
+    await (await canvas.findByRole('button', { name: 'Show less...' })).click();
+    await waitFor(() => expect(canvas.getByText('null')).not.toBeVisible());
+  },
+} satisfies StoryObj<typeof ArgRow>;
+
+export const ArrayAndTupleUnion = {
+  args: {
+    row: {
+      name: 'offset',
+      table: { type: { summary: 'Array<number> | [number, number]' } },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Array<number>')).toBeVisible();
+    await expect(canvas.getByText('[number, number]')).toBeVisible();
+  },
+} satisfies StoryObj<typeof ArgRow>;
 
 export const Markdown = {
   args: {

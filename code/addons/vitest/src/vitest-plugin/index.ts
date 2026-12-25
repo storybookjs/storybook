@@ -69,25 +69,18 @@ function getStoryTestPattern(configDir: string, story: StoriesEntry): string {
     return `${directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
   }
 
-  const negated = story.startsWith('!') && !story.startsWith('!(');
-  const glob = negated ? story.slice(1) : story;
   // POSIX joining preserves escapes in the authored glob.
-  const pattern =
-    posix.isAbsolute(glob) || DRIVE_PREFIX.test(glob)
-      ? glob.replace(DRIVE_PREFIX, (drive) => drive.toUpperCase())
-      : posix.join(escapeLiteralGlobPath(configDir), glob);
-  return negated ? `!${pattern}` : pattern;
+  return posix.isAbsolute(story) || DRIVE_PREFIX.test(story)
+    ? story.replace(DRIVE_PREFIX, (drive) => drive.toUpperCase())
+    : posix.join(escapeLiteralGlobPath(configDir), story.replace(/^!(?!\()/, '\\!'));
 }
 
 function relativizeStoryTestPattern(escapedRoot: string, pattern: string): string {
-  const negated = pattern.startsWith('!');
-  const glob = negated ? pattern.slice(1) : pattern;
-  const drive = glob.match(DRIVE_PREFIX)?.[0];
+  const drive = pattern.match(DRIVE_PREFIX)?.[0];
   if (drive && !escapedRoot.startsWith(drive)) {
     return pattern;
   }
-  const relativeGlob = posix.relative(escapedRoot, glob);
-  return negated ? `!${relativeGlob}` : relativeGlob;
+  return posix.relative(escapedRoot, pattern);
 }
 
 const defaultOptions = {
@@ -514,9 +507,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       return config;
     },
     async configureVitest(context) {
-      context.vitest.config.coverage.exclude.push('storybook-static');
-
       const { config } = context.project;
+      const { config: globalConfig } = context.vitest;
       // Vitest matches new files against IDs relative to the resolved collection root.
       const collectionRoot = config.dir || config.root;
       const root = escapeLiteralGlobPath(
@@ -526,6 +518,16 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         storyTestPatterns.map((pattern) => [pattern, relativizeStoryTestPattern(root, pattern)])
       );
       config.include = config.include.map((pattern) => relativePatterns.get(pattern) ?? pattern);
+
+      // Vitest copies test includes into coverage exclusions before configureVitest.
+      // Coverage uses the global root, or selected project roots when filtered by project.
+      const coverageRoot = escapeLiteralGlobPath(
+        normalize(globalConfig.project?.length ? config.root : globalConfig.root)
+      );
+      globalConfig.coverage.exclude = globalConfig.coverage.exclude.map((pattern) =>
+        relativePatterns.has(pattern) ? relativizeStoryTestPattern(coverageRoot, pattern) : pattern
+      );
+      globalConfig.coverage.exclude.push('storybook-static');
 
       // A globstar cannot match the leading parent segments in an out-of-root story ID.
       const mdxExcludes = new Set(['**/*.mdx']);

@@ -1,8 +1,10 @@
 import { SourceMap } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+import { resolve } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeConfig } from 'vitest/config';
-import type { InlineConfig } from 'vitest/node';
+import { type InlineConfig, createVitest } from 'vitest/node';
 
 import { validateConfigurationFiles, versions } from 'storybook/internal/common';
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
@@ -93,7 +95,10 @@ async function configureProject(
   config: object
 ) {
   await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-    vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
+    vitest: {
+      config: { root: REPO_ROOT, coverage: { exclude: [] }, reporters: [] },
+      onClose: vi.fn(),
+    },
     project: { config },
   });
 }
@@ -159,6 +164,39 @@ describe('story test patterns', () => {
     expect(config.exclude).toEqual(['**/*.mdx', '../../**/*.mdx']);
   });
 
+  it('matches new stories in Vitest and excludes stories from coverage relative to its root', async () => {
+    const root = resolve(import.meta.dirname, '../..');
+    const dir = resolve(root, 'src/vitest-plugin');
+    const configDir = resolve(root, '.storybook');
+    const userExclusion = resolve(root, 'src/helper.ts');
+    stories.mockReturnValue(['../src/**/*.stories.ts', '!../src/private/**/*.stories.ts']);
+    const vitest = await createVitest(
+      { config: false, watch: false, cache: false },
+      {
+        root,
+        plugins: await storybookTest({ configDir }),
+        test: { dir, coverage: { exclude: [userExclusion] } },
+      }
+    );
+
+    try {
+      const [project] = vitest.projects;
+      expect(project.matchesTestGlob(resolve(root, 'src/New.stories.ts'))).toBe(true);
+      expect(project.matchesTestGlob(resolve(root, 'src/private/Private.stories.ts'))).toBe(true);
+      expect(
+        project.matchesTestGlob(resolve(configDir, '!../src/private/Private.stories.ts'))
+      ).toBe(true);
+      expect(project.matchesTestGlob(resolve(root, 'src/README.md'))).toBe(false);
+      expect(project.matchesTestGlob(resolve(root, 'src/helper.ts'))).toBe(false);
+      expect(vitest.config.coverage.exclude).toEqual(
+        expect.arrayContaining([userExclusion, 'src/**/*.stories.ts'])
+      );
+      expect(vitest.config.coverage.exclude).not.toContain(resolve(root, 'src/**/*.stories.ts'));
+    } finally {
+      await vitest.close();
+    }
+  });
+
   it('matches Windows module IDs against escaped directory names and authored globs', async () => {
     stories.mockReturnValue([
       String.raw`../stories/\[route\]/**/Button.@(stories|story).ts`,
@@ -177,7 +215,7 @@ describe('story test patterns', () => {
     expect(test.include).toEqual([
       String.raw`C:/repo/\(app\)/stories/\[route\]/**/Button.@(stories|story).ts`,
       String.raw`C:/repo/\(app\)/\[examples\]/**/*.stories.ts`,
-      String.raw`!C:/repo/\(app\)/stories/**/private/**`,
+      String.raw`C:/repo/\(app\)/.storybook/\!../stories/**/private/**`,
     ]);
 
     const config = { root: String.raw`c:\repo\(app)`, include: test.include!, exclude: [] };
@@ -185,7 +223,7 @@ describe('story test patterns', () => {
     expect(config.include).toEqual([
       String.raw`stories/\[route\]/**/Button.@(stories|story).ts`,
       String.raw`\[examples\]/**/*.stories.ts`,
-      '!stories/**/private/**',
+      String.raw`.storybook/\!../stories/**/private/**`,
     ]);
 
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(String.raw`C:\repo`);
@@ -206,7 +244,7 @@ describe('story test patterns', () => {
     expect(driveRoot.include).toEqual([
       String.raw`repo/\(app\)/stories/\[route\]/**/Button.@(stories|story).ts`,
       String.raw`repo/\(app\)/\[examples\]/**/*.stories.ts`,
-      String.raw`!repo/\(app\)/stories/**/private/**`,
+      String.raw`repo/\(app\)/.storybook/\!../stories/**/private/**`,
     ]);
 
     const transform = plugin.transform as (code: string, id: string) => Promise<unknown>;
@@ -218,7 +256,7 @@ describe('story test patterns', () => {
     });
     await expect(
       transform('', 'C:/repo/(app)/stories/[route]/private/Button.story.ts')
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ code: '// transformed' });
     await expect(
       transform('', 'D:/repo/(app)/stories/[route]/Button.story.ts')
     ).resolves.toBeUndefined();

@@ -277,6 +277,11 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         lang: 'tsx',
         code: '<Button />\n```',
       },
+      {
+        name: 'longer closing fence with indentation and trailing whitespace',
+        example: '   ```tsx\n<Button />\n  ```` \t',
+        lang: 'tsx',
+      },
       { name: 'fence with CRLF line endings', example: '```tsx\r\n<Button />\r\n```', lang: 'tsx' },
       { name: 'unfenced example', example: '<Button />', lang: null },
       {
@@ -298,16 +303,64 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         code: '````tsx\n<Button />\n```',
       },
       {
+        name: 'fence with a mismatched closing marker',
+        example: '```tsx\n<Button />\n~~~',
+        lang: null,
+        code: '```tsx\n<Button />\n~~~',
+      },
+      {
+        name: 'fence with text after a candidate closing marker',
+        example: '```tsx\n<Button />\n``` literal delimiter',
+        lang: null,
+        code: '```tsx\n<Button />\n``` literal delimiter',
+      },
+      {
+        name: 'backtick in a candidate opening info string',
+        example: '```tsx`\n<Button />\n```',
+        lang: null,
+        code: '```tsx`\n<Button />\n```',
+      },
+      {
         name: 'fence inside an HTML comment',
         example: '<!--\n```tsx\n<Button />\n```\n-->',
         lang: null,
         code: '<!--\n```tsx\n<Button />\n```\n-->',
       },
       {
+        name: 'unterminated multiline HTML after a closed fence',
+        example: '```tsx\n<Button />\n```\n<script\n  type="module">\nrun()',
+        lang: null,
+        code: '```tsx\n<Button />\n```\n<script\n  type="module">\nrun()',
+      },
+      {
+        name: 'list fence followed by a top-level delimiter',
+        example: '- item\n  ```tsx\n  <Button />\n```',
+        lang: null,
+        code: '- item\n  ```tsx\n  <Button />\n```',
+      },
+      {
+        name: 'blockquote fence followed by a top-level delimiter',
+        example: '> ```tsx\n> <Button />\n```',
+        lang: null,
+        code: '> ```tsx\n> <Button />\n```',
+      },
+      {
         name: 'closed fence followed by an unclosed one',
         example: '```tsx\n<Button />\n```\n```',
         lang: null,
         code: '```tsx\n<Button />\n```\n```',
+      },
+      {
+        name: 'closed backtick fence followed by an unclosed tilde fence',
+        example: '```tsx\n<Button />\n```\n~~~',
+        lang: null,
+        code: '```tsx\n<Button />\n```\n~~~',
+      },
+      {
+        name: 'unclosed fence with a Unicode line separator in its info string',
+        example: '```tsx\n<Button />\n```\n```js\u2028meta',
+        lang: null,
+        code: '```tsx\n<Button />\n```\n```js\u2028meta',
       },
     ])(
       'keeps the Stories heading outside code after an example with $name',

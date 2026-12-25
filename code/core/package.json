@@ -383,7 +383,6 @@
     "lazy-universal-dotenv": "^4.0.0",
     "leven": "^4.0.0",
     "magic-string": "^1.1.0",
-    "marked": "^18.0.5",
     "mdast-util-from-markdown": "^2.0.0",
     "mdast-util-mdx": "^3.0.0",
     "mdast-util-mdx-jsx": "^3.2.0",

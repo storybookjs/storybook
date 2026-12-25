@@ -1133,9 +1133,6 @@ importers:
       magic-string:
         specifier: ^1.1.0
         version: 1.4.5
-      marked:
-        specifier: ^18.0.5
-        version: 18.0.5
       mdast-util-from-markdown:
         specifier: ^2.0.0
         version: 2.0.0

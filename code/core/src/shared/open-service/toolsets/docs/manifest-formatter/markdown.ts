@@ -1,7 +1,6 @@
 /**
  * Markdown rendering for the docs toolset: the text every consumer of the docs tools receives.
  */
-import { lexer } from 'marked';
 import { dedent } from 'ts-dedent';
 
 import { formatRequiresOwnMcpNotice, type SourceListing } from '../sources.ts';
@@ -179,18 +178,41 @@ function formatJsDocTags(
 }
 
 function hasClosedExampleFence(example: string): boolean {
-  if (!example.includes('```')) {
-    return false;
+  let openFence: string | undefined;
+  let hasBacktickFence = false;
+
+  for (const line of example.split(/\r\n?|\n/)) {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line);
+    if (openFence) {
+      if (fence) {
+        const [, marker, suffix] = fence;
+        if (
+          marker[0] === openFence[0] &&
+          marker.length >= openFence.length &&
+          /^[ \t]*$/.test(suffix)
+        ) {
+          openFence = undefined;
+        }
+      }
+      continue;
+    }
+
+    if (fence) {
+      const [, marker, info] = fence;
+      if (marker[0] === '`') {
+        if (info.includes('`')) {
+          return false;
+        }
+        hasBacktickFence = true;
+      }
+      openFence = marker;
+    } else if (/^\s*(?:<|>|\[|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$))/.test(line)) {
+      // HTML, containers, and link definitions can change how subsequent fence lines are parsed.
+      return false;
+    }
   }
 
-  // Markdown accepts an unclosed fence at EOF. A following heading must survive as its own block.
-  const tokens = lexer(`${example}\n\n##`, { gfm: false });
-  const last = tokens.at(-1);
-  return (
-    last?.type === 'heading' &&
-    last.raw === '##' &&
-    tokens.some((token) => token.type === 'code' && /^ {0,3}`{3,}/.test(token.raw))
-  );
+  return hasBacktickFence && !openFence;
 }
 
 function formatExampleJsDocTags(jsDocTags: JsDocTags | undefined): string[] {

@@ -1,6 +1,6 @@
 {
   "name": "@storybook/sveltekit",
-  "version": "11.0.0-rc.0",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook for SvelteKit: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -73,6 +73,7 @@
     "@storybook/svelte-vite": "workspace:*"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@types/node": "^22.19.1",
     "memfs": "^4.11.1",
     "typescript": "^6.0.3",

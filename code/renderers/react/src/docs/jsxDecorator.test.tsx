@@ -2,7 +2,7 @@
 import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { FC, PropsWithChildren, ReactElement } from 'react';
+import type { FC, PropsWithChildren } from 'react';
 import React, { Profiler, StrictMode, createElement } from 'react';
 
 import PropTypes from 'prop-types';
@@ -341,8 +341,8 @@ describe('renderJsx', () => {
     `);
   });
 
-  // React 18 keeps `ref` on the element, not in props. Lock that output so the React 19 fix
-  // below does not change it.
+  // renderJsx keeps refs on top-level and nested elements (the Object.keys copy in
+  // simplifyNodeForStringify removes React 18's non-enumerable props.ref before the stringifier runs).
   it('renders refs on top-level and nested elements', () => {
     const ref = React.createRef<HTMLDivElement>();
     expect(renderJsx(<div ref={ref} title="hello" />, {})).toMatchInlineSnapshot(`
@@ -372,7 +372,9 @@ describe('renderJsx', () => {
       </section>
     `);
   });
+});
 
+describe('react-element-to-jsx-string patch: ref handling', () => {
   // React 19 moved `ref` into `element.props.ref` and turned `element.ref` into a getter that logs
   // "Accessing element.ref was removed in React 19". The stringifier is patched to prefer
   // `props.ref`. This suite runs React 18, so build a React-19-shaped element and pass it straight
@@ -389,11 +391,17 @@ describe('renderJsx', () => {
     };
     Object.defineProperty(element, 'ref', { enumerable: false, get: refGetter });
 
-    const output = reactElementToJSXString(element as unknown as ReactElement);
+    const output = reactElementToJSXString(element);
 
     expect(refGetter).not.toHaveBeenCalled();
-    expect(output).toContain('ref={{');
-    expect(output).toContain('title="hello"');
+    expect(output).toMatchInlineSnapshot(`
+      <div
+        ref={{
+          current: '[Circular]'
+        }}
+        title="hello"
+      />
+    `);
   });
 
   // React 18 dev builds add a non-enumerable warning getter at `props.ref`. renderJsx rebuilds props

@@ -10,8 +10,8 @@ import type { Args } from 'storybook/internal/types';
  * is a place an arg prints, with the `text` the static snippet prints there. Joining every segment,
  * with each hole's `text`, gives the static snippet; see {@link stripHoles}.
  *
- * {@link fillTemplate} prints a hole whose arg still holds its initial value as its `text`, so
- * nothing the controls did not change moves. The renderer prints only a changed value, for the
+ * {@link fillTemplate} prints a hole whose arg did not change as its `text`, so nothing the
+ * controls did not change moves. The renderer prints only a changed value, for the
  * place its hole describes.
  *
  * Core does not know any place: a renderer types its own as a union of {@link HolePlace}s, and shares
@@ -32,12 +32,16 @@ export interface HolePlace {
 }
 
 /**
- * A hole as its renderer prints it: its place, and which args it reads. A hole reads one `arg`, or,
- * as a `spread` hole, every arg a control set, of which the renderer prints those the place does not
- * print already.
+ * A hole as its renderer prints it: its place, and which args it reads. A hole reads one `arg`; the
+ * named `args`, which the renderer prints together; or, as a `spread` hole, every arg a control
+ * set, of which the renderer prints those the place does not print already.
  */
 export type HoleRef<Place extends HolePlace = HolePlace> = Place &
-  ({ arg: string; spread?: never } | { spread: true; arg?: never });
+  (
+    | { arg: string; args?: never; spread?: never }
+    | { args: string[]; arg?: never; spread?: never }
+    | { spread: true; arg?: never; args?: never }
+  );
 
 /** A hole of a {@link SnippetTemplate}. */
 export type TemplateHole<Place extends HolePlace = HolePlace> = HoleRef<Place> & {
@@ -52,9 +56,10 @@ export type TemplateHole<Place extends HolePlace = HolePlace> = HoleRef<Place> &
 };
 
 /**
- * Prints an arg value a control changed for the place `hole` describes, or, for a `spread` hole, the
- * args a control set, but those the place already prints. The renderer sets it as
- * `parameters.docs.source.printHole`. It sees only the hole's place, never the code around it.
+ * Prints an arg value a control changed for the place `hole` describes; for an `args` hole, each of
+ * its args a control changed, `undefined` once cleared; or, for a `spread` hole, the args a control
+ * set, but those the place already prints. The renderer registers it with
+ * {@link registerPrintHole}. It sees only the hole's place, never the code around it.
  *
  * @throws {UnprintableArgError} For a value the snippet cannot show.
  */
@@ -62,6 +67,20 @@ export type PrintHole<Place extends HolePlace = HolePlace> = (
   hole: HoleRef<Place>,
   value: unknown
 ) => string;
+
+// On `globalThis`, not in this module: the manager bundles a renderer's printer module with its own
+// copy of this file.
+const PRINT_HOLE = Symbol.for('storybook/docs-tools/print-hole');
+
+type GlobalWithPrintHole = typeof globalThis & { [PRINT_HOLE]?: PrintHole<any> };
+
+/** Registers the renderer's {@link PrintHole}; see `printHole` of `experimental_storyDocsProvider`. */
+export function registerPrintHole(printHole: PrintHole<any>): void {
+  (globalThis as GlobalWithPrintHole)[PRINT_HOLE] = printHole;
+}
+
+export const getPrintHole = (): PrintHole | undefined =>
+  (globalThis as GlobalWithPrintHole)[PRINT_HOLE];
 
 /** Thrown by a {@link PrintHole} for an arg whose value the snippet cannot show. */
 export class UnprintableArgError extends Error {
@@ -91,29 +110,68 @@ export const stripHoles = (template: SnippetTemplate<any>): string =>
   template.map((segment) => (isHole(segment) ? segment.text : segment)).join('');
 
 /**
- * Fills a template with the args a story renders with before they are mapped: a hole whose arg
- * holds its initial value prints its `text`, and every other hole what `printHole` prints for it,
- * after its `space` unless that is empty. A `spread` hole gets every arg a control set; its
- * renderer leaves out those its place already prints.
+ * How a story's args, before they are mapped, differ from those it is written with: the new value
+ * of each arg that changed, and the args it no longer has.
+ */
+export interface ArgChanges {
+  args: Args;
+  unset?: string[];
+}
+
+/**
+ * How `unmappedArgs` differ from `initialArgs`, as the `liveSnippet` query takes them. An arg set to
+ * `undefined` counts as unset: the args store deletes it on every update.
+ */
+export function argChanges({
+  unmappedArgs,
+  initialArgs,
+}: {
+  unmappedArgs: Args | undefined;
+  initialArgs: Args | undefined;
+}): ArgChanges {
+  const current = definedArgs(unmappedArgs);
+  const initial = definedArgs(initialArgs);
+  return {
+    args: Object.fromEntries(
+      Object.entries(current).filter(
+        ([name, value]) => !(Object.hasOwn(initial, name) && isEqual(value, initial[name]))
+      )
+    ),
+    unset: Object.keys(initial).filter((name) => !Object.hasOwn(current, name)),
+  };
+}
+
+const definedArgs = (args: Args | undefined): Args =>
+  Object.fromEntries(Object.entries(args ?? {}).filter(([, value]) => value !== undefined));
+
+/**
+ * Fills a template with a story's {@link ArgChanges}: a hole whose arg did not change prints its
+ * `text`, and every other hole what `printHole` prints for it, after its `space` unless that is
+ * empty. An `args` hole gets those of its args that changed; a `spread` hole every changed arg that
+ * is set, of which its renderer leaves out those its place already prints.
  *
  * @throws {UnprintableArgError} When `printHole` cannot print a value.
  */
 export const fillTemplate = <Place extends HolePlace>(
   // Any template: a payload types its places as `HolePlace`, the renderer's `printHole` as its own.
   template: SnippetTemplate<any>,
-  { unmappedArgs, initialArgs }: { unmappedArgs: Args; initialArgs: Args },
+  { args, unset = [] }: ArgChanges,
   printHole: PrintHole<Place>
 ): string => {
-  const own = (args: Args, name: string) => (Object.hasOwn(args, name) ? args[name] : undefined);
-  const changed = (name: string) => !isEqual(own(unmappedArgs, name), own(initialArgs, name));
-  const added = Object.fromEntries(
-    Object.entries(unmappedArgs).filter(([name, value]) => value !== undefined && changed(name))
-  );
+  const value = (name: string) => (Object.hasOwn(args, name) ? args[name] : undefined);
+  const changed = (name: string) => Object.hasOwn(args, name) || unset.includes(name);
+  const set = Object.fromEntries(Object.entries(args).filter(([, item]) => item !== undefined));
   const print = (hole: TemplateHole<Place>) => {
     if (hole.spread) {
-      return Object.keys(added).length === 0 ? undefined : printHole(ref(hole), added);
+      return Object.keys(set).length === 0 ? undefined : printHole(ref(hole), set);
     }
-    return changed(hole.arg) ? printHole(ref(hole), own(unmappedArgs, hole.arg)) : undefined;
+    if (hole.args) {
+      const read = hole.args.filter(changed);
+      return read.length === 0
+        ? undefined
+        : printHole(ref(hole), Object.fromEntries(read.map((name) => [name, value(name)])));
+    }
+    return changed(hole.arg) ? printHole(ref(hole), value(hole.arg)) : undefined;
   };
   return template
     .map((segment) => {
@@ -196,13 +254,22 @@ export const isSnippetTemplate = (value: unknown): value is SnippetTemplate =>
         typeof segment.text === 'string' &&
         typeof segment.kind === 'string' &&
         (segment.space === undefined || typeof segment.space === 'string') &&
-        ((segment.spread === undefined && typeof segment.arg === 'string') ||
-          (segment.spread === true && segment.arg === undefined)))
+        [
+          segment.spread === undefined &&
+            segment.args === undefined &&
+            typeof segment.arg === 'string',
+          segment.spread === undefined &&
+            segment.arg === undefined &&
+            Array.isArray(segment.args) &&
+            segment.args.every((name: unknown) => typeof name === 'string'),
+          segment.spread === true && segment.arg === undefined && segment.args === undefined,
+        ].some(Boolean))
   );
 
 /**
  * A template written as one string, for test snapshots and debugging only: each hole as
- * `⟦kind arg field=value… ~space⟫text⟧`, with `*` for a spread hole's arg. It is not read back.
+ * `⟦kind arg field=value… ~space⟫text⟧`, with `*` for a spread hole's arg and `a,b` for an `args`
+ * hole's. It is not read back.
  */
 export const formatTemplate = (template: SnippetTemplate<any>): string =>
   template
@@ -210,11 +277,11 @@ export const formatTemplate = (template: SnippetTemplate<any>): string =>
       if (!isHole(segment)) {
         return segment;
       }
-      const { kind, arg, spread, text, space, ...fields } = segment as TemplateHole &
+      const { kind, arg, args, spread, text, space, ...fields } = segment as TemplateHole &
         Record<string, unknown>;
       const header = [
         kind,
-        spread ? '*' : arg,
+        spread ? '*' : (arg ?? args?.join(',')),
         ...Object.entries(fields).map(([name, value]) => `${name}=${JSON.stringify(value)}`),
         ...(space === undefined ? [] : [`~${JSON.stringify(space)}`]),
       ];
@@ -240,6 +307,8 @@ export interface HoleMarks<Place extends HolePlace> {
    * one is printed inside another.
    */
   toTemplate(marked: string): SnippetTemplate<Place> | undefined;
+  /** Code printed with marks as the static snippet prints it, which a layout measures. */
+  unmark(marked: string): string;
 }
 
 /**
@@ -273,8 +342,13 @@ export function createHoleMarks<Place extends HolePlace>(
     'g'
   );
   const markCharacters = new RegExp(`[${open}${middle}${close}]`);
+  const marks = new RegExp(
+    `${quote(before + open)}\\d+${quote(middle + after)}|${quote(before + close + after)}`,
+    'g'
+  );
 
   return {
+    unmark: (marked) => marked.replace(marks, ''),
     mark: (ref, text, space) =>
       `${wrap(`${open}${indexOf(ref, space || undefined)}${middle}`)}${text}${wrap(close)}`,
     toTemplate(marked) {

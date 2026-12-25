@@ -22,6 +22,7 @@ interface CommandWithPrivates {
     trackNewUserCheck: ReturnType<typeof vi.fn>;
     trackInstallType: ReturnType<typeof vi.fn>;
     trackAiSetupNudge: ReturnType<typeof vi.fn>;
+    trackPromptCancel: ReturnType<typeof vi.fn>;
   };
 }
 
@@ -35,6 +36,7 @@ describe('UserPreferencesCommand', () => {
     renderer: 'react' as SupportedRenderer,
     projectType: ProjectType.REACT,
     isTestFeatureAvailable: true,
+    isAiAvailable: false,
     isAiSetupAvailable: false,
   };
 
@@ -76,6 +78,8 @@ describe('UserPreferencesCommand', () => {
       return {
         trackNewUserCheck: vi.fn(),
         trackInstallType: vi.fn(),
+        trackAiSetupNudge: vi.fn(),
+        trackPromptCancel: vi.fn().mockResolvedValue(undefined),
       };
     });
 
@@ -94,6 +98,7 @@ describe('UserPreferencesCommand', () => {
       trackNewUserCheck: vi.fn(),
       trackInstallType: vi.fn(),
       trackAiSetupNudge: vi.fn(),
+      trackPromptCancel: vi.fn().mockResolvedValue(undefined),
     };
 
     // Inject mocked services
@@ -150,11 +155,34 @@ describe('UserPreferencesCommand', () => {
       expect(prompt.select).toHaveBeenCalledWith(
         expect.objectContaining({
           message: 'New to Storybook?',
-        })
+        }),
+        expect.objectContaining({ onCancel: expect.any(Function) })
       );
       expect(result.newUser).toBe(true);
       const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
       expect(telemetryService.trackNewUserCheck).toHaveBeenCalledWith(true);
+    });
+
+    it('should track prompt cancellation for the new user prompt and exit cleanly', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+
+      vi.mocked(prompt.select).mockResolvedValueOnce(true);
+
+      await command.execute(defaultExecuteOptions);
+
+      const onCancel = vi.mocked(prompt.select).mock.calls[0]?.[1]?.onCancel;
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+
+      await onCancel?.('cancel');
+
+      const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
+      expect(telemetryService.trackPromptCancel).toHaveBeenCalledWith('new-user-ask-onboarding');
+      expect(exitSpy).toHaveBeenCalledWith(0);
+
+      exitSpy.mockRestore();
     });
 
     it('should prompt for install type when not a new user', async () => {
@@ -193,6 +221,79 @@ describe('UserPreferencesCommand', () => {
     });
   });
 
+  describe('userDecidedFeatures', () => {
+    const interactive = () =>
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    const aiOptions = { ...defaultExecuteOptions, isAiAvailable: true, isAiSetupAvailable: true };
+
+    it('is empty when no prompt runs', async () => {
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set());
+    });
+
+    it('holds every feature when a returning user answers the install type and AI prompts', async () => {
+      interactive();
+      vi.mocked(prompt.select)
+        .mockResolvedValueOnce(false) // not new user
+        .mockResolvedValueOnce('recommended');
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+    });
+
+    it('holds onboarding and AI for a new user, who gets the recommended features without a prompt', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.ONBOARDING, Feature.AI]));
+    });
+
+    it('leaves out onboarding when accepting AI setup turns off the onboarding a new user asked for', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(false);
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
+    });
+
+    it('holds onboarding when the user chose "don\'t ask again" before', async () => {
+      interactive();
+      vi.mocked(globalSettings).mockResolvedValue({
+        value: { init: { skipOnboarding: true } },
+        save: vi.fn().mockResolvedValue(undefined),
+      } as unknown as Awaited<ReturnType<typeof globalSettings>>);
+      vi.mocked(prompt.select).mockResolvedValueOnce('light');
+
+      const result = await command.execute(defaultExecuteOptions);
+
+      expect(result.userDecidedFeatures).toEqual(
+        new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
+      );
+    });
+
+    it('holds every feature when the --features flag selects them', async () => {
+      const featuresCommand = new UserPreferencesCommand({
+        packageManager: PackageManagerName.NPM,
+        disableTelemetry: true,
+        features: [Feature.DOCS],
+      });
+
+      const result = await featuresCommand.execute(defaultExecuteOptions);
+
+      expect(result.selectedFeatures).toEqual(new Set([Feature.DOCS]));
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+    });
+  });
+
   describe('isTestFeatureAvailable option', () => {
     it('should include test feature when isTestFeatureAvailable=true in recommended install', async () => {
       const result = await command.execute({
@@ -228,15 +329,16 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
       expect(prompt.confirm).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining(
-            'Would you like to install AI features (MCP addon and prompt suggestions)?'
-          ),
-        })
+          message: 'Do you want AI features, like skills and prompts, in your Storybook?',
+          initialValue: true,
+        }),
+        expect.objectContaining({ onCancel: expect.any(Function) })
       );
       expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
     });
@@ -252,6 +354,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -273,6 +376,7 @@ describe('UserPreferencesCommand', () => {
       try {
         const result = await command.execute({
           ...defaultExecuteOptions,
+          isAiAvailable: true,
           isAiSetupAvailable: true,
         });
 
@@ -298,6 +402,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -312,6 +417,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -337,10 +443,12 @@ describe('UserPreferencesCommand', () => {
         trackNewUserCheck: vi.fn(),
         trackInstallType: vi.fn(),
         trackAiSetupNudge: vi.fn(),
+        trackPromptCancel: vi.fn().mockResolvedValue(undefined),
       };
 
       const result = await yesCommand.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -348,7 +456,7 @@ describe('UserPreferencesCommand', () => {
       expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
     });
 
-    it('should not prompt for AI setup when isAiSetupAvailable is false', async () => {
+    it('should not prompt for AI setup when isAiAvailable is false', async () => {
       Object.defineProperty(process.stdout, 'isTTY', {
         value: true,
         configurable: true,
@@ -358,11 +466,59 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
-        isAiSetupAvailable: false,
+        isAiAvailable: false,
       });
 
       expect(prompt.confirm).not.toHaveBeenCalled();
       expect(result.selectedFeatures.has(Feature.AI)).toBe(false);
+    });
+
+    it('should keep onboarding when AI is accepted where AI setup is not available', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI: yes
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        isAiAvailable: true,
+        isAiSetupAvailable: false,
+      });
+
+      expect(prompt.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Do you want AI features, like skills, in your Storybook?',
+        }),
+        expect.anything()
+      );
+      expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
+      expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(true);
+      const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
+      expect(telemetryService.trackAiSetupNudge).not.toHaveBeenCalled();
+    });
+
+    it('should not add the test feature to minimal installs where AI setup is not available', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+
+      vi.mocked(prompt.select)
+        .mockResolvedValueOnce(false) // not new user
+        .mockResolvedValueOnce('light'); // minimal install
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI: yes
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        isAiAvailable: true,
+        isAiSetupAvailable: false,
+      });
+
+      expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
+      expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
     });
 
     it('should include test feature in minimal installs when user accepts AI setup', async () => {
@@ -378,6 +534,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -400,6 +557,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -419,6 +577,7 @@ describe('UserPreferencesCommand', () => {
 
       await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -437,6 +596,7 @@ describe('UserPreferencesCommand', () => {
 
       await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -448,6 +608,7 @@ describe('UserPreferencesCommand', () => {
       // Non-interactive (no TTY) with AI available — auto-accepts
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 

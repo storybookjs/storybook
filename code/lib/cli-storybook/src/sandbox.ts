@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rm } from 'node:fs/promises';
+// eslint-disable-next-line local-rules/project-writes-through-effects -- manages the sandbox directory it creates, not the project
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
 import { PackageManagerName } from 'storybook/internal/common';
@@ -14,9 +15,9 @@ import { logger, prompt } from 'storybook/internal/node-logger';
 import { sync as spawnSync } from 'cross-spawn';
 import { join } from 'pathe';
 import picocolors from 'picocolors';
-import { lt, prerelease } from 'semver';
 import invariant from 'tiny-invariant';
 import { dedent } from 'ts-dedent';
+import { isLessThan, isPrerelease } from 'verkit';
 
 import type { Template, TemplateKey } from './sandbox-templates.ts';
 import { allTemplates as TEMPLATES } from './sandbox-templates.ts';
@@ -31,6 +32,28 @@ interface SandboxOptions {
 type Choice = keyof typeof TEMPLATES;
 
 const toChoices = (c: Choice) => ({ label: TEMPLATES[c].name, value: c });
+
+// The package manager to print commands for: the one init ran with, or else the one the downloaded
+// sandbox pins. The sandboxes repository holds both pnpm and Yarn sandboxes.
+export async function getSandboxPackageManager(
+  directory: string,
+  { initiated, force }: { initiated: boolean; force?: PackageManagerName }
+): Promise<string> {
+  if (initiated) {
+    return JsPackageManagerFactory.getPackageManager({ force }, directory).getCommandName();
+  }
+
+  try {
+    const { packageManager } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf-8'));
+    return (
+      ['pnpm', 'yarn', 'bun'].find(
+        (name) => typeof packageManager === 'string' && packageManager.startsWith(`${name}@`)
+      ) ?? 'npm'
+    );
+  } catch {
+    return 'npm';
+  }
+}
 
 export const sandbox = async ({
   output: outputDirectory,
@@ -50,11 +73,11 @@ export const sandbox = async ({
   const latestVersion = (await packageManager.latestVersion('storybook'))!;
   const nextVersion = (await packageManager.latestVersion('storybook@next')) ?? '0.0.0';
   const currentVersion = versions.storybook;
-  const isPrerelease = prerelease(currentVersion);
-  const isOutdated = lt(currentVersion, isPrerelease ? nextVersion : latestVersion);
+  const isCurrentPrerelease = isPrerelease(currentVersion);
+  const isOutdated = isLessThan(currentVersion, isCurrentPrerelease ? nextVersion : latestVersion);
 
   const downloadType = !isOutdated && init ? 'after-storybook' : 'before-storybook';
-  const branch = isPrerelease ? 'next' : 'main';
+  const branch = isCurrentPrerelease ? 'next' : 'main';
 
   const messages = {
     welcome: `Creating a Storybook ${picocolors.bold(currentVersion)} sandbox..`,
@@ -73,9 +96,9 @@ export const sandbox = async ({
 
   logger.logBox(
     [messages.welcome]
-      .concat(isOutdated && !isPrerelease ? [messages.notLatest] : [])
-      .concat(init && (isOutdated || isPrerelease) ? [messages.longInitTime] : [])
-      .concat(isPrerelease ? [messages.prerelease] : [])
+      .concat(isOutdated && !isCurrentPrerelease ? [messages.notLatest] : [])
+      .concat(init && (isOutdated || isCurrentPrerelease) ? [messages.longInitTime] : [])
+      .concat(isCurrentPrerelease ? [messages.prerelease] : [])
       .join('\n'),
     {
       rounded: true,
@@ -238,10 +261,16 @@ export const sandbox = async ({
       throw err;
     }
 
-    const initMessage = init
+    const sandboxPackageManager =
+      init &&
+      (await getSandboxPackageManager(templateDestination, {
+        initiated: downloadType === 'before-storybook',
+        force: options.packageManager,
+      }));
+    const initMessage = sandboxPackageManager
       ? picocolors.yellow(dedent`
-          yarn install
-          yarn storybook
+          ${sandboxPackageManager} install
+          ${sandboxPackageManager} run storybook
         `)
       : `Recreate your setup, then ${picocolors.yellow(`npx storybook@latest init`)}`;
 

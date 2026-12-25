@@ -1,4 +1,16 @@
+```diff filename=".storybook/main.ts" renderer="react" language="ts" tabTitle="CSF 4"
+- import { defineMain } from '@storybook/react-vite/node';
++ import { defineMain } from '@storybook/tanstack-react/node';
+
+export default defineMain({
+  // ...
+-  framework: '@storybook/react-vite',
++  framework: '@storybook/tanstack-react',
+});
+```
+
 ```diff filename=".storybook/main.ts" renderer="react" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 - import type { StorybookConfig } from '@storybook/react-vite';
 + import type { StorybookConfig } from '@storybook/tanstack-react';
 
@@ -10,16 +22,3 @@ const config: StorybookConfig = {
 
 export default config;
 ```
-
-```diff filename=".storybook/main.ts" renderer="react" language="ts" tabTitle="CSF Next 🧪"
-- import { defineMain } from '@storybook/react-vite/node';
-+ import { defineMain } from '@storybook/tanstack-react/node';
-
-export default defineMain({
-  // ...
--  framework: '@storybook/react-vite',
-+  framework: '@storybook/tanstack-react',
-});
-```
-
-<!-- JS snippets still needed while providing both CSF 3 & Next -->

@@ -8,9 +8,9 @@ import {
 import { logger, prompt } from 'storybook/internal/node-logger';
 import {
   ErrorCollector,
+  getErrorHash,
   getPrecedingUpgrade,
   isTelemetryStateResolved,
-  oneWayHash,
   onPayloadError,
   setTelemetryEnabled,
   telemetry,
@@ -19,6 +19,7 @@ import type { EventType } from 'storybook/internal/telemetry';
 import type { CLIOptions, StorybookConfigRaw } from 'storybook/internal/types';
 
 import { StorybookError } from '../storybook-error.ts';
+import { getProjectObservation } from './utils/observe-project.ts';
 
 type TelemetryOptions = {
   cliOptions: CLIOptions;
@@ -106,6 +107,10 @@ export async function sendTelemetryError(
   parent?: StorybookError
 ) {
   try {
+    // Awaited also when no event is sent: the CLI exits after the error, and must not cut the write.
+    const configDir = options.cliOptions.configDir || options.presetOptions?.configDir;
+    const projectObservation = configDir ? await getProjectObservation(configDir) : undefined;
+
     let errorLevel = 'error';
     try {
       errorLevel = await getErrorLevel({
@@ -121,13 +126,6 @@ export async function sendTelemetryError(
 
       const error = _error as Error & Record<string, any>;
 
-      let errorHash;
-      if ('message' in error) {
-        errorHash = error.message ? oneWayHash(error.message) : 'EMPTY_MESSAGE';
-      } else {
-        errorHash = 'NO_MESSAGE';
-      }
-
       const { code, name, category } = error;
       await telemetry(
         'error',
@@ -139,15 +137,15 @@ export async function sendTelemetryError(
           blocking,
           precedingUpgrade,
           error: errorLevel === 'full' ? error : undefined,
-          errorHash,
+          errorHash: getErrorHash(error),
           // if we ever end up sending a non-error instance, we'd like to know
           isErrorInstance: error instanceof Error,
           // Include parent error information if this is a sub-error
           ...(parent ? { parent: parent.fullErrorCode } : {}),
+          ...(projectObservation && { projectObservation }),
         },
         {
-          immediate: true,
-          configDir: options.cliOptions.configDir || options.presetOptions?.configDir,
+          configDir,
           enableCrashReports: errorLevel === 'full',
           force: true,
         }
@@ -189,6 +187,35 @@ async function resolveTelemetryState(options: TelemetryOptions) {
   await setTelemetryEnabled(options.fallbackTelemetryState ?? false);
 }
 
+function isInterruptionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const signal = 'signal' in error ? error.signal : undefined;
+  const code = 'code' in error ? error.code : undefined;
+  const name = 'name' in error ? error.name : undefined;
+  const message =
+    'message' in error && typeof error.message === 'string' ? error.message : undefined;
+  const cause = 'cause' in error ? error.cause : undefined;
+
+  return (
+    signal === 'SIGINT' ||
+    code === 'ABORT_ERR' ||
+    code === 'ERR_CANCELED' ||
+    name === 'AbortError' ||
+    message?.includes('Command was killed with SIGINT') ||
+    message?.includes('The operation was aborted') ||
+    isInterruptionError(cause)
+  );
+}
+
+/**
+ * Commands that report a `canceled` event when the user interrupts them with Ctrl+C. Other
+ * commands simply die on SIGINT without telemetry.
+ */
+const CANCELLATION_TRACKED_EVENTS: EventType[] = ['init'];
+
 export async function withTelemetry<T>(
   eventType: EventType,
   options: TelemetryOptions,
@@ -202,12 +229,13 @@ export async function withTelemetry<T>(
 
   async function cancelTelemetry() {
     canceled = true;
-    await telemetry('canceled', { eventType }, { stripMetadata: true, immediate: true });
+    await telemetry('canceled', { eventType }, { stripMetadata: true });
 
     process.exit(0);
   }
 
-  if (eventType === 'init') {
+  const trackCancellation = CANCELLATION_TRACKED_EVENTS.includes(eventType);
+  if (trackCancellation) {
     // We catch Ctrl+C user interactions to be able to detect a cancel event
     process.on('SIGINT', cancelTelemetry);
   }
@@ -223,8 +251,13 @@ export async function withTelemetry<T>(
   try {
     const result = await run();
     return result;
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (canceled) {
+      return undefined;
+    }
+
+    if (trackCancellation && isInterruptionError(error)) {
+      await cancelTelemetry();
       return undefined;
     }
 

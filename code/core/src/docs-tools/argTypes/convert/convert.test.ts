@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { transformSync } from 'storybook/internal/babel';
+import { transformSync } from '@babel/core';
 
 import { mapValues } from 'es-toolkit/object';
 import requireFromString from 'require-from-string';
@@ -13,6 +13,21 @@ import { convert } from './index.ts';
 expect.addSnapshotSerializer({
   print: (val: any) => JSON.stringify(val, null, 2),
   test: (val) => typeof val !== 'string',
+});
+
+describe('react-docgen-typescript enums', () => {
+  it.each([
+    {
+      name: 'a nullable literal union',
+      input: ['null', '"sm"', '"md"'],
+      expected: ['sm', 'md', null],
+    },
+    { name: 'a nullable boolean', input: ['null', 'false', 'true'], expected: [false, true, null] },
+  ])('offers null last for $name', ({ input, expected }) => {
+    expect(
+      convert({ type: { name: 'enum', value: input.map((value) => ({ value })) } } as any)
+    ).toEqual({ name: 'enum', value: expected });
+  });
 });
 
 describe('storybook type system', () => {
@@ -175,6 +190,9 @@ describe('storybook type system', () => {
           kind?: Kind;
           inlinedNumericLiteralUnion: 0 | 1;
           enumUnion: EnumUnion;
+          nullableLiteralUnion: 'red' | 'blue' | null;
+          nullableLiteralUnionWithUndefined: 'top' | 'bottom' | null | undefined;
+          nullableScalarUnion: string | number | null;
         }
         export const Component: FC<Props> = (props: Props) => <>JSON.stringify(props)</>;
         "
@@ -208,6 +226,40 @@ describe('storybook type system', () => {
               {
                 "name": "other",
                 "value": "NumericEnum"
+              }
+            ]
+          },
+          "nullableLiteralUnion": {
+            "raw": "'red' | 'blue' | null",
+            "name": "enum",
+            "value": [
+              "red",
+              "blue",
+              null
+            ]
+          },
+          "nullableLiteralUnionWithUndefined": {
+            "raw": "'top' | 'bottom' | null | undefined",
+            "name": "enum",
+            "value": [
+              "top",
+              "bottom",
+              null
+            ]
+          },
+          "nullableScalarUnion": {
+            "raw": "string | number | null",
+            "name": "union",
+            "value": [
+              {
+                "name": "string"
+              },
+              {
+                "name": "number"
+              },
+              {
+                "name": "other",
+                "value": "null"
               }
             ]
           }
@@ -617,8 +669,8 @@ describe('storybook type system', () => {
           "oneOfMiscellaneous": {
             "name": "enum",
             "value": [
-              "false",
-              "true",
+              false,
+              true,
               "undefined"
             ]
           },

@@ -3,14 +3,13 @@ import React, { useMemo } from 'react';
 
 import { Button, ScrollArea, TabsView } from 'storybook/internal/components';
 import { Location, Route } from 'storybook/internal/router';
-import { Addon_TypesEnum } from 'storybook/internal/types';
 import type { Addon_PageType } from 'storybook/internal/types';
+import { Addon_TypesEnum } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
 import { CloseIcon } from '@storybook/icons';
 
 import { types, useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import { menuTool } from '../components/preview/tools/menu.tsx';
 import { matchesKeyCode, matchesModifiers } from '../keybinding.ts';
@@ -18,8 +17,6 @@ import { AboutPage } from './AboutPage.tsx';
 import { GuidePage } from './GuidePage.tsx';
 import { ShortcutsPage } from './ShortcutsPage.tsx';
 import { WhatsNewPage } from './whats_new_page.tsx';
-
-const { document } = global;
 
 const Content = styled(ScrollArea)(({ theme }) => ({
   background: theme.background.content,
@@ -81,7 +78,10 @@ const Pages: FC<{
       },
     ];
 
-    if (global.CONFIG_TYPE === 'DEVELOPMENT') {
+    if (
+      globalThis.CONFIG_TYPE === 'DEVELOPMENT' &&
+      globalThis.FEATURES?.menuOnboardingChecklist !== false
+    ) {
       tabsToInclude.push({
         id: 'guide',
         title: 'Guide',

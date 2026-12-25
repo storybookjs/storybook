@@ -31,22 +31,39 @@ jobs:
       run:
         working-directory: scripts
     steps:
+      - name: Create a storybook-bot token
+        id: bot-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.STORYBOOK_BOT_APP_ID }}
+          private-key: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}
+          owner: storybookjs
+          repositories: storybook
+          permission-contents: write
+          # The pushed branch can have changes to .github/workflows
+          permission-workflows: write
+
       - name: Checkout main
-        # zizmor: ignore[artipacked]  # git push --force origin uses persisted GH_TOKEN credentials
+        # zizmor: ignore[artipacked]  # git push --force origin uses the persisted storybook-bot token
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: main
-          token: ${{ secrets.GH_TOKEN }}
+          token: ${{ steps.bot-token.outputs.token }}
 
+      # Loaded from the workflow commit (`$/`) because main, checked out above, uses Yarn until a
+      # release brings pnpm to it.
       - name: Setup Node.js and Install Dependencies
-        uses: ./.github/actions/setup-node-and-install
+        id: setup
+        uses: $/.github/actions/setup-node-and-install
 
       - name: Check if pull request is frozen
         if: github.event_name != 'workflow_dispatch'
         id: check-frozen
         env:
+          PM: ${{ steps.setup.outputs.package-manager }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:is-pr-frozen --patch
+        run: |
+          "$PM" release:is-pr-frozen --patch
 
       - name: Cancel when frozen
         if: steps.check-frozen.outputs.frozen == 'true' && github.event_name != 'workflow_dispatch'
@@ -61,8 +78,10 @@ jobs:
       - name: Check for unreleased changes
         id: unreleased-changes
         env:
+          PM: ${{ steps.setup.outputs.package-manager }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: yarn release:unreleased-changes-exists --unpicked-patches
+        run: |
+          "$PM" release:unreleased-changes-exists --unpicked-patches
 
       - name: Fetch next branch
         run:
@@ -73,11 +92,12 @@ jobs:
       - name: Pick patches
         id: pick-patches
         env:
+          PM: ${{ steps.setup.outputs.package-manager }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config --global user.name 'storybook-bot'
           git config --global user.email '32066757+storybook-bot@users.noreply.github.com'
-          yarn release:pick-patches
+          "$PM" release:pick-patches
 
       - name: Cancel when no patches to pick
         if: steps.pick-patches.outputs.no-patch-prs == 'true'
@@ -92,15 +112,19 @@ jobs:
       - name: Bump version deferred
         id: bump-version
         if: steps.unreleased-changes.outputs.has-changes-to-release == 'true'
+        env:
+          PM: ${{ steps.setup.outputs.package-manager }}
         run: |
-          yarn release:version --deferred --release-type patch --verbose
+          "$PM" release:version --deferred --release-type patch --verbose
 
       # We need the current version to set the branch name, even when not bumping the version
       - name: Get current version
         id: current-version
         if: steps.unreleased-changes.outputs.has-changes-to-release == 'false'
+        env:
+          PM: ${{ steps.setup.outputs.package-manager }}
         run: |
-          yarn release:get-current-version --verbose
+          "$PM" release:get-current-version --verbose
 
       - name: Set version output
         id: versions
@@ -115,10 +139,11 @@ jobs:
       - name: Write changelog
         if: steps.unreleased-changes.outputs.has-changes-to-release == 'true'
         env:
+          PM: ${{ steps.setup.outputs.package-manager }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEXT_VERSION: ${{ steps.versions.outputs.next }}
         run: |
-          yarn release:write-changelog "$NEXT_VERSION" --unpicked-patches --verbose
+          "$PM" release:write-changelog "$NEXT_VERSION" --unpicked-patches --verbose
 
       - name: 'Commit changes to branch: version-patch-from-${{ steps.versions.outputs.current }}'
         working-directory: .
@@ -136,6 +161,7 @@ jobs:
       - name: Generate PR description
         id: description
         env:
+          PM: ${{ steps.setup.outputs.package-manager }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HAS_CHANGES: ${{ steps.unreleased-changes.outputs.has-changes-to-release }}
           CURRENT_VERSION: ${{ steps.versions.outputs.current }}
@@ -146,7 +172,7 @@ jobs:
           if [[ "$HAS_CHANGES" == "true" ]]; then
             ARGS+=(--current-version "$CURRENT_VERSION" --next-version "$NEXT_VERSION")
           fi
-          yarn release:generate-pr-description "${ARGS[@]}" --verbose
+          "$PM" release:generate-pr-description "${ARGS[@]}" --verbose
 
       - name: Create or update pull request with release
         if: steps.unreleased-changes.outputs.has-changes-to-release == 'true'

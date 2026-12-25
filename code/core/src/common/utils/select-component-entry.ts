@@ -29,6 +29,10 @@ export function isEligibleStoryEntry(entry: IndexEntry): boolean {
   return entry.type === 'story' && entry.subtype === 'story';
 }
 
+export function isManifestEntry(entry: IndexEntry): boolean {
+  return entry.tags?.includes(Tag.MANIFEST) ?? false;
+}
+
 /**
  * CSF story file path used for component resolution — the story entry's `importPath`, or the first
  * `storiesImports` entry for attached MDX docs (same rule as the React component manifest generator).
@@ -56,6 +60,21 @@ function buildCollisionWarning(
     ${sortedPaths.map((path) => `  - ${path}`).join('\n')}
     The props table and description for this id are generated from '${winner.importPath}' only. If these files document different components, give each file a unique title so every component keeps its docs.
   `;
+}
+
+/** The name and id of each story with the manifest tag, by component id, in index order. */
+export function selectManifestStoriesByComponentId(
+  indexEntries: IndexEntry[]
+): Map<string, { id: string; name: string }[]> {
+  const stories = indexEntries.filter(
+    (entry) => isEligibleStoryEntry(entry) && isManifestEntry(entry)
+  );
+  return new Map(
+    Array.from(Map.groupBy(stories, getComponentIdFromEntry), ([componentId, entries]) => [
+      componentId,
+      entries.map(({ id, name }) => ({ id, name })),
+    ])
+  );
 }
 
 /**

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { once } from 'storybook/internal/client-logger';
-import type { StoryContextForRender } from 'storybook/internal/types';
+import type { StoryContext } from 'storybook/internal/types';
 
 import { useCallback, useEffect } from 'storybook/preview-api';
 
@@ -18,8 +18,8 @@ const mockedUseCallback = vi.mocked(useCallback);
 const mockedUseEffect = vi.mocked(useEffect);
 const cleanups: Array<() => void> = [];
 
-const createContext = (vision?: string, disable = false): StoryContextForRender => {
-  const context: StoryContextForRender = {
+const createContext = (vision?: string, disable = false): StoryContext => {
+  const context: StoryContext = {
     componentId: 'test',
     title: 'Test',
     kind: 'Test',
@@ -120,6 +120,18 @@ describe('withVisionSimulator', () => {
     runDecorator('achromatopsia');
 
     expect(document.body.style.filter).toBe(filters.achromatopsia.filter);
+  });
+
+  it('clears the active vision filter on a disabled story and restores it when enabled again', () => {
+    document.body.style.filter = 'brightness(80%)';
+    runDecorator('achromatopsia');
+    expect(document.body.style.filter).toBe(`brightness(80%) ${filters.achromatopsia.filter}`);
+
+    runDecorator('achromatopsia', true);
+    expect(document.body.style.filter).toBe('brightness(80%)');
+
+    runDecorator('achromatopsia');
+    expect(document.body.style.filter).toBe(`brightness(80%) ${filters.achromatopsia.filter}`);
   });
 
   it('does not apply the selected vision filter when disabled', () => {

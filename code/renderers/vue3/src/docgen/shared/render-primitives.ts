@@ -52,6 +52,8 @@ export interface RenderContext {
   statements: string[];
   // For the story's template, marks each place an arg prints as its hole; see `printHole`.
   mark?: HoleMarks<VueHolePlace>['mark'];
+  // The code the snippet prints for code that holds marks, which every layout decision reads.
+  measure: (code: string) => string;
 }
 
 interface RenderPropValueInput {
@@ -90,8 +92,8 @@ function partitionArgsByRole(args: ClassifiedArg[]): {
   };
 }
 
-// Create an isolated hoist context for one generated snippet, or with `mark` for its template.
-export function createRenderContext(mark?: HoleMarks<VueHolePlace>['mark']): RenderContext {
+// Create an isolated hoist context for one generated snippet, or with `marks` for its template.
+export function createRenderContext(marks?: HoleMarks<VueHolePlace>): RenderContext {
   return {
     imports: {},
     // `ref` is reserved up front so no hoisted arg can shadow the Vue import a v-model may need.
@@ -100,7 +102,8 @@ export function createRenderContext(mark?: HoleMarks<VueHolePlace>['mark']): Ren
     hoistedArgs: new Map(),
     componentImports: new Set(),
     statements: [],
-    mark,
+    mark: marks?.mark,
+    measure: marks?.unmark ?? ((code) => code),
   };
 }
 
@@ -411,47 +414,30 @@ export function importStatementForBinding(
 
 // Normalize author template literals so story-file indentation does not leak into snippets.
 function normalizeTemplateBlock(source: string): string {
-  const lines = source.split('\n');
-  let start: number | undefined;
-  let end = 0;
-  let commonPrefix: string | undefined;
-
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex];
-    const contentIndex = line.search(/\S/);
-    if (contentIndex === -1) {
-      lines[lineIndex] = '';
-      continue;
-    }
-
-    start ??= lineIndex;
-    end = lineIndex + 1;
-
-    if (commonPrefix === undefined) {
-      commonPrefix = line.slice(0, contentIndex);
-      continue;
-    }
-
-    let index = 0;
-    while (
-      index < commonPrefix.length &&
-      index < contentIndex &&
-      commonPrefix[index] === line[index]
-    ) {
-      index += 1;
-    }
-    commonPrefix = commonPrefix.slice(0, index);
-  }
-
-  if (start === undefined) {
+  const lines = source.split('\n').map((line) => (/\S/.test(line) ? line : ''));
+  const start = lines.findIndex((line) => line !== '');
+  if (start === -1) {
     return '';
   }
+  const end = lines.findLastIndex((line) => line !== '') + 1;
+  const indent = templateIndent(source);
+  return lines
+    .slice(start, end)
+    .map((line) => line.slice(indent.length))
+    .join('\n');
+}
 
-  if (commonPrefix) {
-    for (let lineIndex = start; lineIndex < end; lineIndex += 1) {
-      lines[lineIndex] = lines[lineIndex].slice(commonPrefix.length);
+/** The indentation the lines of markup share, which its `<template>` block drops. */
+export function templateIndent(source: string): string {
+  const indents = source
+    .split('\n')
+    .filter((line) => /\S/.test(line))
+    .map((line) => /^\s*/.exec(line)![0]);
+  return indents.reduce((common, indent) => {
+    let length = 0;
+    while (length < common.length && common[length] === indent[length]) {
+      length += 1;
     }
-  }
-
-  return lines.slice(start, end).join('\n');
+    return common.slice(0, length);
+  }, indents[0] ?? '');
 }

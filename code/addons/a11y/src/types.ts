@@ -14,7 +14,7 @@ export interface A11yParameters {
 
   /** Vision Simulator configuration. */
   visionSimulator?: {
-    /** Whether to hide the Vision Simulator toolbar control. */
+    /** Whether to hide the Vision Simulator toolbar control and disable its filter. */
     disable?: boolean;
   };
 }

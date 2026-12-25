@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type JsdocTagsProps = {
+export interface JsdocTagsProps {
   /**
    * Old label text.
    *

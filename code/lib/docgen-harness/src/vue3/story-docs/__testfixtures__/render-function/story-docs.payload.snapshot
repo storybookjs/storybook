@@ -46,8 +46,8 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
 
 <template>
-  <section⟦attr class ~" "⟫ class="toolbar"⟧⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["class","label"] ~" "⟫⟧>
-    <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] ~" "⟫⟧ />
+  <section⟦attr class ~" "⟫ class="toolbar"⟧⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["class","label"] separator=" " ~" "⟫⟧>
+    <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
   </section>
 </template>",
     },
@@ -74,7 +74,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
 <template>
   <section class="toolbar">
     <h2>Actions</h2>
-    <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] ~" "⟫⟧ />
+    <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
     <RenderFunctionButton label="Cancel" />
   </section>
 </template>",
@@ -96,7 +96,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
 
 <template>
-  <RenderFunctionButton⟦attr label ~" "⟫ label="Render"⟧⟦props * except=["label"] ~" "⟫⟧ />
+  <RenderFunctionButton⟦attr label ~" "⟫ label="Render"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
 </template>",
     },
     "forms-render-function--slot-children": {
@@ -121,7 +121,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
 
 <template>
-  <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] ~" "⟫⟧>
+  <RenderFunctionButton⟦attr label ~" "⟫ label="Confirm"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧>
     <span>Extra</span>
     <template #footer>
       <strong>Note</strong>
@@ -146,7 +146,7 @@ import RenderFunctionButton from './RenderFunctionButton.vue';
 </script>
 
 <template>
-  <RenderFunctionButton⟦props * except=["label"] ~" "⟫⟧ label="Overridden" />
+  <RenderFunctionButton⟦props * except=["label"] separator=" " ~" "⟫⟧ label="Overridden" />
 </template>",
     },
   },

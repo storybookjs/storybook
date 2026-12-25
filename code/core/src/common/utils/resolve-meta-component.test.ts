@@ -1,9 +1,11 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { SourceEditor } from '../../csf-tools/estree/editor.ts';
 import { loadCsf } from '../../csf-tools/index.ts';
+import type { ExportReader } from './follow-export.ts';
 import { extractDeclaredSubcomponents } from './subcomponents.ts';
 import { createMetaComponentResolver } from './resolve-meta-component.ts';
 
@@ -165,11 +167,17 @@ describe('createMetaComponentResolver', () => {
       ).toMatchObject({ component: { path: join(FIXTURES, 'button.component.ts') } });
     });
 
-    it('does not follow an `export *` that a destructured export of the same name shadows', () => {
+    it('follows a destructured export that shadows an `export *` to the file that declares the member', () => {
       expect(
         resolveInFixtures(`import { UI } from './barrel/destructured';
                            export default { component: UI.Button };`)
-      ).toEqual({ reason: 'unreadable-component-expression', expression: 'UI.Button' });
+      ).toMatchObject({
+        component: {
+          importId: '../button.component',
+          importer: join(FIXTURES, 'barrel', 'destructured.ts'),
+          path: join(FIXTURES, 'button.component.ts'),
+        },
+      });
     });
 
     it('reports a named import that is not a namespace as unreadable', () => {
@@ -368,5 +376,64 @@ describe('createMetaComponentResolver', () => {
         },
       });
     });
+  });
+});
+
+describe('snapshot', () => {
+  // A library of three components behind a barrel, and a reader that lists the modules it reads.
+  const library = () => {
+    const sources: Record<string, string> = {
+      '/library/index.ts':
+        "export * from './button';\nexport * from './card';\nexport * from './input';",
+      '/library/button.ts': 'export const Button = 1;',
+      '/library/card.ts': 'export const Card = 1;',
+      '/library/input.ts': 'export const Input = 1;',
+    };
+    const read: string[] = [];
+    const reader: ExportReader = {
+      resolver: {
+        // The library is in memory, under POSIX paths on every platform.
+        resolveFileSync: (fromFile, specifier) =>
+          posix.join(posix.dirname(fromFile), `${specifier}.ts`),
+        resolveSync: (fromDirectory, specifier) => posix.join(fromDirectory, `${specifier}.ts`),
+      },
+      readModule: (filePath) => {
+        read.push(filePath);
+        const source = sources[filePath];
+        return source === undefined
+          ? undefined
+          : { filePath, editor: new SourceEditor(source, filePath) };
+      },
+    };
+    const stories = ['Button', 'Card', 'Input'].map((name) =>
+      loadCsf(`import { ${name} } from './index'; export default { component: ${name} };`, {
+        makeTitle: () => name,
+      }).parse()
+    );
+    return { read, stories, resolveMetaComponent: createMetaComponentResolver({ reader }) };
+  };
+  const STORY = '/library/x.stories.ts';
+
+  it('reads each module once for the story files it resolves, where the resolver reads them for each', () => {
+    const { read, stories, resolveMetaComponent } = library();
+
+    const snapshot = resolveMetaComponent.snapshot();
+    const resolved = stories.map((csf) => snapshot(csf, STORY));
+
+    expect(resolved.map((each) => 'component' in each && each.component.path)).toEqual([
+      '/library/button.ts',
+      '/library/card.ts',
+      '/library/input.ts',
+    ]);
+    expect([...read].sort()).toEqual([
+      '/library/button.ts',
+      '/library/card.ts',
+      '/library/index.ts',
+      '/library/input.ts',
+    ]);
+
+    read.length = 0;
+    expect(stories.map((csf) => resolveMetaComponent(csf, STORY))).toEqual(resolved);
+    expect(read.filter((filePath) => filePath === '/library/index.ts')).toHaveLength(3);
   });
 });

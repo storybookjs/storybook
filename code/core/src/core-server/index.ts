@@ -7,11 +7,10 @@ export * from './build-dev.ts';
 export * from './build-index.ts';
 export * from './withTelemetry.ts';
 export { default as build } from './standalone.ts';
-export { mapStaticDir } from './utils/server-statics.ts';
+export { mapStaticDir, useStatics } from './utils/server-statics.ts';
 export { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
 export { getStoriesPathsFromConfig } from './utils/get-stories-paths-from-config.ts';
-export { generateStoryFile } from './utils/generate-story.ts';
-export type { GenerateStoryResult, GenerateStoryOptions } from './utils/generate-story.ts';
+export { observeProject, type ProjectObservation } from './utils/observe-project.ts';
 export type { ComponentArgTypesData } from './utils/get-dummy-args-from-argtypes.ts';
 
 export { loadStorybook as experimental_loadStorybook } from './load.ts';
@@ -57,6 +56,11 @@ export {
   listServices,
   registerService as experimental_registerService,
 } from '../shared/open-service/server.ts';
+export {
+  createWorkerGatedStoryDocsProvider,
+  extractDocgenOf,
+  type WorkerGatedStoryDocsProviderOptions,
+} from '../shared/open-service/services/story-docs/provider.ts';
 
 /**
  * Toolset registration and server-side primitives for addons that host a public toolset.
@@ -119,8 +123,11 @@ export type {
 export { ChangeDetectionService } from './change-detection/change-detection-service.ts';
 export { resolveChangeDetectionAdapter } from '../shared/open-service/services/module-graph/server.ts';
 export { getBuilders } from './utils/get-builders.ts';
-export { prepareHeadlessUniversalStores } from './utils/get-server-channel.ts';
+export { getServerChannel, prepareHeadlessUniversalStores } from './utils/get-server-channel.ts';
+export { isValidHost, type HostValidationOptions } from './utils/getHostValidationMiddleware.ts';
 export { resetServicesPresetOnce as experimental_resetServicesPresetOnce } from './utils/apply-services-preset-once.ts';
+export { registerIndexJsonRoute } from './utils/index-json.ts';
+export { doTelemetry } from './utils/doTelemetry.ts';
 export {
   getTestProviderStoreById as experimental_getTestProviderStore,
   fullTestProviderStore as internal_fullTestProviderStore,
@@ -140,13 +147,10 @@ export {
   getEffectiveToolAvailability,
   getToolAvailability,
   isModuleGraphSupported,
-  isModuleGraphSupportedByBuilder,
 } from '../cli/skills/availability.ts';
-export type { GetToolAvailabilityOptions, ToolAvailability } from '../cli/skills/availability.ts';
+export type { ToolAvailability } from '../cli/skills/availability.ts';
 export { isAddonA11yEnabled } from '../cli/skills/addon-a11y.ts';
 export { isAddonVitestEnabled } from '../cli/skills/addon-vitest.ts';
-export { resolveSkillInputs } from '../cli/skills/inputs.ts';
-export type { SkillInputs } from '../cli/skills/inputs.ts';
 export { getManifestStatus } from '../cli/skills/manifest-status.ts';
 export type { ManifestFeatures, ManifestStatus } from '../cli/skills/manifest-status.ts';
 

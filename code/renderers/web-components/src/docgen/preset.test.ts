@@ -3,11 +3,14 @@ import type { Options } from 'storybook/internal/types';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { normalize } from 'pathe';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fs as memfs, vol } from 'memfs';
 
 import { findFilesUp } from 'storybook/internal/common';
+import { once } from 'storybook/internal/node-logger';
 
 import * as rootPreset from '../preset.ts';
 import * as docgenPreset from './preset.ts';
@@ -64,27 +67,20 @@ describe('renderer preset exports', () => {
 });
 
 describe('experimental_docgenProvider', () => {
-  it('contributes no descriptor when the docgen server flag is off', async () => {
-    expect(await experimental_docgenProvider([], optionsWith({}))).toEqual([]);
-  });
-
   it('contributes the docgen worker descriptor', async () => {
     givenManifestPackage();
 
-    expect(
-      await experimental_docgenProvider([], optionsWith({ experimentalDocgenServer: true }))
-    ).toEqual([
+    expect(await experimental_docgenProvider([], optionsWith({}))).toEqual([
       {
         moduleSpecifier: expect.stringMatching(/docgen-worker\.js$/),
         options: {
           manifestPaths: [resolve('/workspace/dist/custom-elements.json')],
-          typeProperty: 'parsedType',
         },
       },
     ]);
   });
 
-  it('passes an explicit docgen type property to the worker', async () => {
+  it('passes an explicit manifest path to the worker', async () => {
     vol.fromNestedJSON({
       '/workspace/.storybook/custom-elements.json': JSON.stringify({ modules: [] }),
     });
@@ -92,33 +88,54 @@ describe('experimental_docgenProvider', () => {
     expect(
       await experimental_docgenProvider(
         [],
-        optionsWith(
-          { experimentalDocgenServer: true },
-          {
-            customElementsManifest: 'custom-elements.json',
-            docgen: { typeProperty: 'resolvedType' },
-          }
-        )
+        optionsWith({}, { customElementsManifest: 'custom-elements.json' })
       )
     ).toEqual([
       {
         moduleSpecifier: expect.stringMatching(/docgen-worker\.js$/),
         options: {
           manifestPaths: [resolve('/workspace/.storybook/custom-elements.json')],
-          typeProperty: 'resolvedType',
         },
       },
     ]);
+  });
+
+  it('passes the preview file to the worker', async () => {
+    vol.fromNestedJSON({ '/workspace/.storybook/preview.ts': '' });
+
+    expect(await experimental_docgenProvider([], optionsWith({}))).toEqual([
+      {
+        moduleSpecifier: expect.stringMatching(/docgen-worker\.js$/),
+        options: {
+          manifestPaths: [],
+          // loadPreviewOrConfigFile resolves with pathe, so the expectation must be posix on Windows
+          previewFilePath: normalize(resolve('/workspace/.storybook/preview.ts')),
+        },
+      },
+    ]);
+  });
+
+  it("warns that 'full' acts as the default", async () => {
+    const warn = vi.spyOn(once, 'warn').mockImplementation(() => undefined);
+    const options = optionsWith({});
+    const { apply } = options.presets;
+    options.presets.apply = (async (key: string) =>
+      key === 'typescript' ? { docgenTsconfig: 'full' } : apply(key)) as typeof apply;
+
+    await experimental_docgenProvider([], options);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'full'"));
+    warn.mockRestore();
   });
 });
 
 describe('experimental_manifests', () => {
   it.each([
     ['docgen server flag off', { componentsManifest: true }, {}],
-    ['components manifest flag off', { experimentalDocgenServer: true }, {}],
+    ['components manifest flag off', { docgenServer: true }, {}],
     [
       'both flags on',
-      { experimentalDocgenServer: true, componentsManifest: true },
+      { docgenServer: true, componentsManifest: true },
       {
         components: {
           v: 0,

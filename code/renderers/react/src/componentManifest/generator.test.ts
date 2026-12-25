@@ -25,7 +25,8 @@ type ManifestEntries = ManifestOptions['manifestEntries'];
 const createManifestOptions = (
   manifestEntries: ManifestEntries,
   options: Partial<ManifestOptions> = {}
-): ManifestOptions => ({ watch: false, manifestEntries, ...options }) as ManifestOptions;
+): ManifestOptions =>
+  ({ watch: false, configDir: '/app/.storybook', manifestEntries, ...options }) as ManifestOptions;
 
 const runManifests = (manifestEntries: ManifestEntries) =>
   manifests(undefined, createManifestOptions(manifestEntries));
@@ -65,7 +66,7 @@ test('manifests generates correct id, name, description and examples ', async ()
           "reactComponentMeta": undefined,
           "reactDocgen": {
             "actualName": "Button",
-            "definedInFile": "./src/stories/Button.tsx",
+            "definedInFile": "src/stories/Button.tsx",
             "description": "Primary UI component for user interaction
     @import import { Button } from '@design-system/components/override';",
             "displayName": "Button",
@@ -189,7 +190,7 @@ test('manifests generates correct id, name, description and examples ', async ()
           "reactComponentMeta": undefined,
           "reactDocgen": {
             "actualName": "",
-            "definedInFile": "./src/stories/Header.tsx",
+            "definedInFile": "src/stories/Header.tsx",
             "description": "",
             "exportName": "default",
             "methods": [],
@@ -254,18 +255,23 @@ test('manifests generates correct id, name, description and examples ', async ()
               "description": undefined,
               "id": "example-header--logged-in",
               "name": "Logged In",
-              "snippet": "const LoggedIn = () => <Header
+              "snippet": "const LoggedIn = () => (
+      <Header
         onLogin={fn()}
         onLogout={fn()}
         onCreateAccount={fn()}
-        user={{ name: 'Jane Doe' }} />;",
+        user={{ name: 'Jane Doe' }}
+      />
+    );",
               "summary": undefined,
             },
             {
               "description": undefined,
               "id": "example-header--logged-out",
               "name": "Logged Out",
-              "snippet": "const LoggedOut = () => <Header onLogin={fn()} onLogout={fn()} onCreateAccount={fn()} />;",
+              "snippet": "const LoggedOut = () => (
+      <Header onLogin={fn()} onLogout={fn()} onCreateAccount={fn()} />
+    );",
               "summary": undefined,
             },
           ],
@@ -288,11 +294,14 @@ test('manifests generates correct id, name, description and examples ', async ()
   );
 });
 
-async function getManifestForStory(code: string) {
+async function getManifestForStory(
+  code: string,
+  packageJson: Record<string, unknown> = { name: 'some-package' }
+) {
   vol.fromJSON(
     {
-      ['./package.json']: JSON.stringify({ name: 'some-package' }),
-      ['./src/stories/Button.stories.ts']: code,
+      ['./package.json']: JSON.stringify(packageJson),
+      ['./src/stories/Button.stories.tsx']: code,
       ['./src/stories/Button.tsx']: dedent`
         import React from 'react';
         export interface ButtonProps {
@@ -322,7 +331,7 @@ async function getManifestForStory(code: string) {
       id: 'example-button--primary',
       name: 'Primary',
       title: 'Example/Button',
-      importPath: './src/stories/Button.stories.ts',
+      importPath: './src/stories/Button.stories.tsx',
       componentPath: './src/stories/Button.tsx',
       tags: [Tag.DEV, Tag.TEST, 'vitest', Tag.AUTODOCS, Tag.MANIFEST],
       exportName: 'Primary',
@@ -371,11 +380,11 @@ test('fall back to index title when no component name', async () => {
       "import": "import { Button } from 'some-package';",
       "jsDocTags": {},
       "name": "Button",
-      "path": "./src/stories/Button.stories.ts",
+      "path": "./src/stories/Button.stories.tsx",
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -409,6 +418,50 @@ test('fall back to index title when no component name', async () => {
   `);
 });
 
+test('keeps the story import for a component in a private app package', async () => {
+  const code = withCSF3('export const Primary = () => <Button />;');
+
+  const manifest = await getManifestForStory(code, { name: 'my-app', private: true });
+
+  expect(manifest?.import).toBe("import { Button } from './Button';");
+});
+
+test('imports a component in a private workspace package by its package name', async () => {
+  const code = withCSF3('export const Primary = () => <Button />;');
+
+  const manifest = await getManifestForStory(code, {
+    name: '@acme/ui',
+    private: true,
+    main: './src/index.ts',
+  });
+
+  expect(manifest?.import).toBe("import { Button } from '@acme/ui';");
+});
+
+test('imports a component in a private package that exports its root by its package name', async () => {
+  const code = withCSF3('export const Primary = () => <Button />;');
+
+  const manifest = await getManifestForStory(code, {
+    name: '@acme/ui',
+    private: true,
+    exports: { '.': './src/index.ts' },
+  });
+
+  expect(manifest?.import).toBe("import { Button } from '@acme/ui';");
+});
+
+test('keeps the story import for a private package that exports only subpaths', async () => {
+  const code = withCSF3('export const Primary = () => <Button />;');
+
+  const manifest = await getManifestForStory(code, {
+    name: '@acme/ui',
+    private: true,
+    exports: { './components/*': './src/components/*.tsx' },
+  });
+
+  expect(manifest?.import).toBe("import { Button } from './Button';");
+});
+
 test('component exported from other file', async () => {
   const code = withCSF3(dedent`
     export { Primary } from './other-file';
@@ -421,11 +474,11 @@ test('component exported from other file', async () => {
       "import": "import { Button } from 'some-package';",
       "jsDocTags": {},
       "name": "Button",
-      "path": "./src/stories/Button.stories.ts",
+      "path": "./src/stories/Button.stories.tsx",
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -449,10 +502,9 @@ test('component exported from other file', async () => {
         {
           "error": {
             "message": "Expected story to be a function or variable declaration
-       9 | export default meta;
-      10 |
+    src/stories/Button.stories.tsx: (11:0)
     > 11 | export { Primary } from './other-file';
-         | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+         | ^",
             "name": "SyntaxError",
           },
           "id": "example-button--primary",
@@ -476,11 +528,11 @@ test('unknown expressions', async () => {
       "import": "import { Button } from 'some-package';",
       "jsDocTags": {},
       "name": "Button",
-      "path": "./src/stories/Button.stories.ts",
+      "path": "./src/stories/Button.stories.tsx",
       "reactComponentMeta": undefined,
       "reactDocgen": {
         "actualName": "Button",
-        "definedInFile": "./src/stories/Button.tsx",
+        "definedInFile": "src/stories/Button.tsx",
         "description": "Primary UI component for user interaction",
         "displayName": "Button",
         "exportName": "Button",
@@ -504,10 +556,9 @@ test('unknown expressions', async () => {
         {
           "error": {
             "message": "Expected story to be csf factory, function or an object expression
-       9 | export default meta;
-      10 |
+    src/stories/Button.stories.tsx: (11:23)
     > 11 | export const Primary = someWeirdExpression;
-         |                        ^^^^^^^^^^^^^^^^^^^",
+         |                        ^",
             "name": "SyntaxError",
           },
           "id": "example-button--primary",
@@ -591,7 +642,10 @@ test('includes declared subcomponents that are already used in JSX', async () =>
   const button = result?.components?.components?.['example-button'] as any;
 
   expect(button?.subcomponents?.ButtonIcon?.name).toBe('ButtonIcon');
-  expect(button?.subcomponents?.ButtonIcon?.path).toContain('ButtonIcon.tsx');
+  expect(button?.subcomponents?.ButtonIcon?.path).toBe('./src/stories/ButtonIcon.tsx');
+  expect(button?.subcomponents?.ButtonIcon?.reactDocgen?.definedInFile).toBe(
+    'src/stories/ButtonIcon.tsx'
+  );
   expect(button?.subcomponents?.ButtonIcon?.reactDocgen?.props?.tone).toBeDefined();
   expect(button?.subcomponents?.ButtonIcon?.description).toBe('Child item docs');
 });
@@ -705,7 +759,6 @@ test('includes aliased member-expression subcomponents', async () => {
             displayName: 'ComboBox.Root',
             exportName: 'Root',
             filePath: '/app/src/stories/ComboBox.tsx',
-            description: 'Root docs',
             props: {
               open: {
                 name: 'open',
@@ -724,7 +777,6 @@ test('includes aliased member-expression subcomponents', async () => {
             displayName: 'ComboBox.Item',
             exportName: 'Item',
             filePath: '/app/src/stories/ComboBox.tsx',
-            description: 'Item docs',
             props: {
               textValue: {
                 name: 'textValue',
@@ -840,7 +892,6 @@ test('generator uses reactComponentMeta displayName from batch extraction', asyn
             displayName: 'Header',
             exportName: 'default',
             filePath: '/app/src/stories/Header.tsx',
-            description: '',
             props: {},
           };
         }
@@ -868,57 +919,6 @@ test('generator uses reactComponentMeta displayName from batch extraction', asyn
       ? (header as any).reactComponentMeta?.displayName
       : undefined
   ).toBe('Header');
-  expect(batchExtract).toHaveBeenCalled();
-});
-
-test('generator preserves @import override when reactComponentMeta is enabled', async () => {
-  const batchExtract = vi
-    .spyOn(ComponentMetaManager.prototype, 'batchExtract')
-    .mockImplementation((entries) => {
-      for (const entry of entries) {
-        if (entry.component) {
-          entry.component.reactComponentMeta = {
-            displayName: 'Button',
-            exportName: 'Button',
-            filePath: '/app/src/stories/Button.tsx',
-            description: 'Primary UI component for user interaction',
-            props: {},
-          };
-          entry.component.componentJsDocTags = {
-            import: ["import { Button } from '@design-system/components/override';"],
-            summary: ['Fast summary'],
-          };
-          entry.component.importOverride =
-            "import { Button } from '@design-system/components/override';";
-        }
-      }
-    });
-
-  const presets = {
-    apply: async (extension: string, config?: unknown) => {
-      if (extension === 'typescript') {
-        return {};
-      }
-      if (extension === 'features') {
-        return { experimentalReactComponentMeta: true };
-      }
-      return config;
-    },
-  } as NonNullable<ManifestOptions['presets']>;
-
-  const manifestEntries: ManifestEntries = [indexJson.entries['example-button--primary']];
-  const result = await runManifestsWithOptions(manifestEntries, { presets });
-  const button = result?.components?.components?.['example-button'];
-
-  // `fn` joins the block because the story's args call it, so the snippet compiles as pasted.
-  expect(button?.import).toBe(
-    "import { Button } from '@design-system/components/override';\nimport { fn } from 'storybook/test';"
-  );
-  expect(button?.jsDocTags.import).toEqual([
-    "import { Button } from '@design-system/components/override';",
-  ]);
-  expect(button?.description).toBe('Primary UI component for user interaction');
-  expect(button?.summary).toBe('Fast summary');
   expect(batchExtract).toHaveBeenCalled();
 });
 
@@ -965,7 +965,6 @@ test('generator falls back to title-based matching when meta.component aliases a
             displayName: 'Accordion.Root',
             exportName: 'Root',
             filePath: '/app/src/stories/accordion.tsx',
-            description: '',
             props: {},
           };
         }
@@ -1080,7 +1079,7 @@ test('should create component manifest when only attached-mdx docs have manifest
             "reactComponentMeta": undefined,
             "reactDocgen": {
               "actualName": "Button",
-              "definedInFile": "./src/stories/Button.tsx",
+              "definedInFile": "src/stories/Button.tsx",
               "description": "Primary UI component for user interaction",
               "displayName": "Button",
               "exportName": "Button",
@@ -1316,4 +1315,11 @@ test('should extract story description and summary from JSDoc comments', async (
       },
     ]
   `);
+});
+
+test('leaves the template out of the legacy manifest', async () => {
+  const code = withCSF3(`export const Primary = { args: { primary: true } };`);
+  const [story] = (await getManifestForStory(code))!.stories;
+  expect(story).toHaveProperty('snippet');
+  expect(story).not.toHaveProperty('template');
 });

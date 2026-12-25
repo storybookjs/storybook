@@ -1,4 +1,4 @@
-// Pure shell-command parsing for plugin-path workflow scoring: no vitest, no
+// Pure shell-command parsing for workflow scoring: no vitest, no
 // filesystem access. This file is copied into eval sandboxes next to
 // test-utils.ts, so it must stay dependency-free.
 
@@ -10,19 +10,34 @@ export type StorybookWorkflowCall = {
   source: 'mcp' | 'cli';
 };
 
-// `storybook skills write-story` and `stories` serve the document the MCP
-// channel exposes as the get-storybook-story-instructions tool, which
-// assertions ask for by name. Remove the alias once the MCP tool and the skill
-// share one name (or the tool is retired).
+const SKILL_IDS = ['component-docs', 'write-stories', 'test-stories', 'ui-review', 'setup'];
+
+// Assertions ask for a skill by its id: `storybook skills <id>`, with or without `--mcp`, or
+// `--all` serve it. The stable addon-mcp (EVAL_STORYBOOK_LATEST=1) still serves the story rules
+// as the get-storybook-story-instructions tool; drop that name once 11 is the latest release.
 export function workflowCallMatchesName(call: StorybookWorkflowCall, name: string): boolean {
   if (call.name === name) {
     return true;
   }
+  if (name === 'write-stories' && call.name === 'get-storybook-story-instructions') {
+    return true;
+  }
   return (
-    name === 'get-storybook-story-instructions' &&
+    SKILL_IDS.includes(name) &&
     call.name === 'skills-get' &&
-    (call.input.id === 'write-story' || call.input.id === 'stories' || call.input.all === true)
+    (call.input.id === name || call.input.all === true)
   );
+}
+
+// True when the tool was never called: then there is no step to do without its rules.
+export function skillComesBeforeTool(
+  calls: StorybookWorkflowCall[],
+  skill: string,
+  tool: string
+): boolean {
+  const firstTool = calls.findIndex((call) => workflowCallMatchesName(call, tool));
+  const firstSkill = calls.findIndex((call) => workflowCallMatchesName(call, skill));
+  return firstTool === -1 || (firstSkill !== -1 && firstSkill < firstTool);
 }
 
 export const STORYBOOK_WORKFLOW_TOOL_NAMES = [
@@ -91,10 +106,29 @@ function parsePluginWorkflowCalls(command: string): StorybookWorkflowCall[] {
   return parseStorybookCliWorkflowCalls(command);
 }
 
+// The options of `storybook skills` that take a value, so the value is not read as the skill id.
+const SKILLS_VALUE_OPTIONS = new Set(['--cwd', '-c', '--config-dir', '--loglevel']);
+
+function parseSkillsArgs(segment: string[]): { positionals: string[]; flags: Set<string> } {
+  const positionals: string[] = [];
+  const flags = new Set<string>();
+  for (let position = 0; position < segment.length; position += 1) {
+    const token = segment[position]!;
+    if (SKILLS_VALUE_OPTIONS.has(token)) {
+      position += 1;
+    } else if (token.startsWith('-')) {
+      flags.add(token.split('=')[0]!);
+    } else {
+      positionals.push(token);
+    }
+  }
+  return { positionals, flags };
+}
+
 function parseStorybookCliWorkflowCalls(command: string): StorybookWorkflowCall[] {
   const words = tokenizeShellWords(command);
   const tokens = words.map((word) => word.value);
-  const heredocs = extractCatHeredocs(command);
+  const heredocs = catHeredocFiles(words);
   const calls: StorybookWorkflowCall[] = [];
 
   for (let index = 0; index < tokens.length; index += 1) {
@@ -109,18 +143,19 @@ function parseStorybookCliWorkflowCalls(command: string): StorybookWorkflowCall[
       // is workflowCallMatchesName's concern. A help request prints usage instead
       // of the skill, so it does not count — same rule as the tools branch below.
       const segment = segmentUntilSeparator(tokens, index + 2);
-      const [first, ...rest] = segment;
-      const all = first === '--all' && rest.length === 0;
-      const single =
-        first !== undefined &&
-        !first.startsWith('-') &&
-        !rest.includes('--all') &&
-        !rest.includes('--help') &&
-        !rest.includes('-h');
+      const { positionals, flags } = parseSkillsArgs(segment);
+      // `--mcp` only changes how the skill names the tools.
+      const mcp = flags.has('--mcp');
+      const help = flags.has('--help') || flags.has('-h');
+      const all = flags.has('--all') && positionals.length === 0 && !help;
+      const single = positionals.length > 0 && !flags.has('--all') && !help;
       if (all || single) {
         calls.push({
           name: 'skills-get',
-          input: all ? { all: true } : { id: first },
+          input: {
+            ...(all ? { all: true } : { id: positionals[0] }),
+            ...(mcp ? { mcp: true } : {}),
+          },
           source: 'cli',
         });
         index += 1 + segment.length;
@@ -145,6 +180,22 @@ function parseStorybookCliWorkflowCalls(command: string): StorybookWorkflowCall[
 // A `$(…)` runs before the command that uses its output.
 function parseSubstitutedCalls(words: ShellWord[]): StorybookWorkflowCall[] {
   return words.flatMap((word) => word.substitutions ?? []).flatMap(parsePluginWorkflowCalls);
+}
+
+const FILE_READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'sed', 'awk']);
+
+// A command such as `cat` prints the file whose path ends with `pathSuffix`. A command that only
+// names the path, such as `ls` or `echo`, does not.
+export function shellCommandReadsFile(command: string, pathSuffix: string): boolean {
+  const tokens = tokenizeShellCommand(command);
+  return tokens.some((token, index) => {
+    const isCommand = index === 0 || SHELL_COMMAND_SEPARATORS.has(tokens[index - 1] ?? '');
+    return (
+      isCommand &&
+      FILE_READERS.has(token) &&
+      segmentUntilSeparator(tokens, index + 1).some((argument) => argument.endsWith(pathSuffix))
+    );
+  });
 }
 
 function segmentUntilSeparator(tokens: string[], start: number): string[] {
@@ -179,7 +230,9 @@ function parseStorybookToolsInvocation(
   const input = parseToolArguments(
     segment.slice(command.index + 2),
     readCommanderInput(commanderOptions),
-    unresolved
+    unresolved,
+    // The tools whose method declares `positional`: bare arguments fill `files`.
+    command.name === 'test-run'
   );
   if (input === undefined) {
     return undefined;
@@ -272,7 +325,7 @@ function expandShellWords(
     }
     const value = word.value.replace(
       CAT_SUBSTITUTION,
-      (match, path: string) => heredocs.get(path) ?? match
+      (match, path: string) => heredocs.get(path.replace(/^(['"])(.*)\1$/, '$2')) ?? match
     );
     if (value.includes('$')) {
       unresolved.add(value).add(value.slice(value.indexOf('=') + 1));
@@ -298,15 +351,19 @@ function readCommanderInput(options: string[]): string | undefined {
 
 // A copy of parseToolsTokens (code/core/src/cli/tools/tool-tokens.ts) that
 // returns only the tool arguments, or `undefined` where the CLI prints help or
-// rejects the invocation. shell-parse.test.ts runs both on the same tokens.
+// rejects the invocation. Bare arguments are appended to `files` for a tool
+// that takes them, as the CLI dispatcher does.
+// shell-parse.test.ts runs both on the same tokens.
 function parseToolArguments(
   tokens: string[],
   commanderInput: string | undefined,
-  unresolved: ReadonlySet<string>
+  unresolved: ReadonlySet<string>,
+  takesFiles: boolean
 ): Record<string, unknown> | undefined {
   let rawInput = commanderInput;
   let attach: boolean | undefined;
   const flagArgs: Record<string, unknown> = {};
+  const positionals: string[] = [];
 
   let index = 0;
   while (index < tokens.length) {
@@ -335,8 +392,16 @@ function parseToolArguments(
       index += 1;
       continue;
     }
-    if (!token.startsWith('--') || token === '--') {
+    if (token === '--') {
+      positionals.push(...tokens.slice(index));
+      break;
+    }
+    if (token.startsWith('-') && !token.startsWith('--')) {
       return undefined;
+    }
+    if (!token.startsWith('--')) {
+      positionals.push(token);
+      continue;
     }
 
     const equalsIndex = token.indexOf('=');
@@ -367,8 +432,26 @@ function parseToolArguments(
     flagArgs[key] = value === undefined ? true : coerceValue(value);
   }
 
+  if (positionals.length > 0 && !takesFiles) {
+    return undefined;
+  }
+  // Bare arguments are appended to `files`, after `--input` and `--files`, as the CLI does.
+  const withFiles = (args: Record<string, unknown>): Record<string, unknown> => {
+    const given = args.files;
+    if (!takesFiles || (positionals.length === 0 && given === undefined)) {
+      return args;
+    }
+    return {
+      ...args,
+      files: [
+        ...(given === undefined ? [] : Array.isArray(given) ? given : [given]),
+        ...positionals,
+      ],
+    };
+  };
+
   if (rawInput === undefined) {
-    return flagArgs;
+    return withFiles(flagArgs);
   }
   let input: unknown;
   try {
@@ -376,9 +459,9 @@ function parseToolArguments(
   } catch {
     // The CLI saw what the shell made of this (`$(cat file)` from an earlier
     // command, `$VAR`); keep the raw text so a failing assertion shows it.
-    return unresolved.has(rawInput) ? { input: rawInput, ...flagArgs } : undefined;
+    return unresolved.has(rawInput) ? withFiles({ input: rawInput, ...flagArgs }) : undefined;
   }
-  return isRecord(input) ? { ...input, ...flagArgs } : undefined;
+  return isRecord(input) ? withFiles({ ...input, ...flagArgs }) : undefined;
 }
 
 function coerceValue(value: string): unknown {
@@ -389,16 +472,15 @@ function coerceValue(value: string): unknown {
   }
 }
 
-function extractCatHeredocs(command: string): Map<string, string> {
+// `cat > path <<TAG`: the file a later `$(cat path)` reads back.
+function catHeredocFiles(words: ShellWord[]): Map<string, string> {
   const files = new Map<string, string>();
-  const pattern = /cat\s+>\s+(\S+)\s+<<(['"]?)(\w+)\2\n([\s\S]*?)\n\3\b/g;
-  for (const match of command.matchAll(pattern)) {
-    const path = match[1];
-    const body = match[4];
-    if (path !== undefined && body !== undefined) {
-      files.set(path, body);
+  words.forEach((word, index) => {
+    const [redirect, path, heredoc] = words.slice(index + 1, index + 4);
+    if (word.value === 'cat' && redirect?.value === '>' && path !== undefined && heredoc?.heredoc) {
+      files.set(path.value, heredoc.heredoc.body);
     }
-  }
+  });
   return files;
 }
 
@@ -406,7 +488,7 @@ export function tokenizeShellCommand(command: string): string[] {
   return tokenizeShellWords(command).flatMap((word) => (word.value === '' ? [] : [word.value]));
 }
 
-type ShellWord = {
+export type ShellWord = {
   value: string;
   // The first character was quoted or escaped, so a leading `<` or `>` is text.
   quotedStart: boolean;
@@ -414,9 +496,11 @@ type ShellWord = {
   expands: boolean;
   // The commands inside this word's `$(…)` substitutions.
   substitutions?: string[];
+  // Set on the `<<TAG` operator word.
+  heredoc?: Heredoc;
 };
 
-type Heredoc = {
+export type Heredoc = {
   delimiter: string;
   stripTabs: boolean;
   // A quoted delimiter (`<<'EOF'`) keeps `$` in the body literal.
@@ -427,7 +511,7 @@ type Heredoc = {
 // `<<TAG`, `<<-TAG`, `<< 'TAG'`, `<<"TAG"`, `<<\TAG`; the caller rules out `<<<`.
 const HEREDOC_OPERATOR_PATTERN = /^<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\])+)/;
 
-function tokenizeShellWords(command: string): ShellWord[] {
+export function tokenizeShellWords(command: string): ShellWord[] {
   return scanShellWords(command, 0, false).words;
 }
 
@@ -504,22 +588,23 @@ function scanShellWords(
       continue;
     }
 
-    const heredoc =
+    const operator =
       char === '<' && command[index - 1] !== '<' && command[index + 2] !== '<'
         ? HEREDOC_OPERATOR_PATTERN.exec(command.slice(index))
         : null;
-    if (heredoc !== null) {
-      const rawDelimiter = heredoc[2] ?? '';
+    if (operator !== null) {
+      const rawDelimiter = operator[2] ?? '';
       const delimiter = rawDelimiter.replace(/\\(.)/g, '$1').replace(/['"]/g, '');
-      heredocs.push({
+      const heredoc: Heredoc = {
         delimiter,
-        stripTabs: heredoc[1] === '-',
+        stripTabs: operator[1] === '-',
         quoted: delimiter !== rawDelimiter,
         body: '',
-      });
+      };
+      heredocs.push(heredoc);
       pushWord();
-      words.push({ value: `<<${delimiter}`, quotedStart: false, expands: false });
-      index += heredoc[0].length - 1;
+      words.push({ value: `<<${delimiter}`, quotedStart: false, expands: false, heredoc });
+      index += operator[0].length - 1;
       continue;
     }
 

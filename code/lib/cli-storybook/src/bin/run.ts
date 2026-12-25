@@ -3,6 +3,8 @@ import {
   HandledError,
   JsPackageManagerFactory,
   PackageManagerName,
+  effects,
+  getProjectRelativePath,
   optionalEnvToBoolean,
   removeAddon as remove,
   versions,
@@ -12,7 +14,6 @@ import { CLI_COLORS, logTracker, logger } from 'storybook/internal/node-logger';
 import { addToGlobalContext, telemetry } from 'storybook/internal/telemetry';
 
 import { InvalidArgumentError, Option, program } from 'commander';
-import envinfo from 'envinfo';
 import leven from 'leven';
 import picocolors from 'picocolors';
 
@@ -22,11 +23,16 @@ import { doAutomigrate } from '../automigrate/index.ts';
 import { resolveRequestedFeatures } from '../automigrate/fixes/experimental-features.ts';
 import { doctor } from '../doctor/index.ts';
 import { link } from '../link.ts';
+import { info } from '../info.ts';
 import { migrate } from '../migrate.ts';
 import { sandbox } from '../sandbox.ts';
 import { type UpgradeOptions, upgrade } from '../upgrade.ts';
 
 addToGlobalContext('cliVersion', versions.storybook);
+
+/** Log a command's intro, which says a dry run is one. */
+const logIntro = (message: string) =>
+  logger.intro(effects.isDryRun() ? CLI_COLORS.dryRun(message) : message);
 
 // Return a failed exit code but write the logs to a file first
 const handleCommandFailure =
@@ -35,12 +41,14 @@ const handleCommandFailure =
     if (!(error instanceof HandledError)) {
       logger.error(String(error));
     }
+    // A run that fails can still change files before it does.
+    effects.logDryRunChanges({ failed: true });
 
     try {
       const logFile = await logTracker.writeToFile(logFilePath);
-      logger.log(`Debug logs are written to: ${logFile}`);
+      logger.log(`Debug logs are written to: ${getProjectRelativePath(logFile)}`);
     } catch {}
-    logger.outro('');
+    logger.outro(effects.isDryRun() ? picocolors.bold(CLI_COLORS.error('Dry run failed')) : '');
     process.exit(1);
   };
 
@@ -61,6 +69,8 @@ const command = (name: string) =>
     .option('--loglevel <trace | debug | info | warn | error | silent>', 'Define log level', 'info')
     .hook('preAction', async (self) => {
       const options = self.opts();
+      // Code that changes the project, and telemetry, read the mode from the effects module.
+      effects.setDryRun(Boolean(options.dryRun));
       if (options.debug) {
         logger.setLogLevel('debug');
       }
@@ -83,7 +93,7 @@ const command = (name: string) =>
       if (logTracker.shouldWriteLogsToFile) {
         try {
           const logFile = await logTracker.writeToFile(command.getOptionValue('logfile'));
-          logger.log(`Debug logs are written to: ${logFile}`);
+          logger.log(`Debug logs are written to: ${getProjectRelativePath(logFile)}`);
         } catch {}
         logger.outro(CLI_COLORS.success('Done!'));
       }
@@ -93,12 +103,17 @@ command('init')
   .description('Initialize Storybook into your project')
   .option('-f --force', 'Force add Storybook')
   .option('-s --skip-install', 'Skip installing deps')
+  .option(
+    '--install-typescript',
+    'Add TypeScript, which docgen needs, when the project has none, without asking'
+  )
+  .option('--no-install-typescript', 'Do not add TypeScript when the project has none')
   .addOption(
     new Option('--package-manager <type>', 'Force package manager for installing deps').choices(
       Object.values(PackageManagerName)
     )
   )
-  .option('-p --parser <babel | babylon | flow | ts | tsx>', 'jscodeshift parser')
+  .addOption(new Option('-p --parser <parser>', 'Ignored').hideHelp())
   .option('-t --type <type>', 'Add Storybook for a specific project type')
   .option('-y --yes', 'Answer yes to all prompts')
   .option('-b --builder <webpack5 | vite>', 'Builder library')
@@ -122,14 +137,14 @@ command('add <addon>')
   .option('-y --yes', 'Skip prompting the user')
   .option('--skip-doctor', 'Skip doctor check')
   .action((addonName: string, options: any) => {
-    withTelemetry('add', { cliOptions: options }, async () => {
+    return withTelemetry('add', { cliOptions: options }, async () => {
       logger.intro(`Setting up your project for ${addonName}`);
 
       await add(addonName, options);
 
       await telemetry('add', { addon: addonName, source: 'cli' });
       logger.outro('Done!');
-    }).catch(handleCommandFailure);
+    }).catch(handleCommandFailure(options.logfile));
   });
 
 command('remove <addon>')
@@ -195,44 +210,29 @@ command('upgrade')
       'upgrade',
       { cliOptions: { ...options, configDir: options.configDir?.[0] } },
       async () => {
-        logger.intro(`Storybook upgrade - v${versions.storybook}`);
+        logIntro(
+          `Storybook upgrade${effects.isDryRun() ? ' (dry run)' : ''} - v${versions.storybook}`
+        );
         await upgrade(options);
-        logger.outro('Storybook upgrade completed!');
+        effects.logDryRunChanges();
+        logger.outro(effects.isDryRun() ? 'Done' : 'Storybook upgrade completed!');
       }
     ).catch(handleCommandFailure(options.logfile));
   });
 
 command('info')
   .description('Prints debugging information about the local environment')
-  .action(async () => {
-    logger.log(picocolors.bold('\nStorybook Environment Info:'));
-    const pkgManager = JsPackageManagerFactory.getPackageManager();
-    const activePackageManager = pkgManager.type.replace(/\d/, ''); // 'yarn1' -> 'yarn'
-    const output = await envinfo.run({
-      System: ['OS', 'CPU', 'Shell'],
-      Binaries: ['Node', 'Yarn', 'npm', 'pnpm'],
-      Browsers: ['Chrome', 'Edge', 'Firefox', 'Safari'],
-      npmPackages: '{@storybook/*,*storybook*,sb,chromatic}',
-      npmGlobalPackages: '{@storybook/*,*storybook*,sb,chromatic}',
-    });
-    const activePackageManagerLine = output.match(new RegExp(`${activePackageManager}:.*`, 'i'));
-    logger.log(
-      output.replace(
-        activePackageManagerLine,
-        picocolors.bold(`${activePackageManagerLine} <----- active`)
-      )
-    );
-  });
+  .action((options) => info().catch(handleCommandFailure(options.logfile)));
 
 command('migrate [migration]')
   .description('Run a Storybook codemod migration on your source files')
   .option('-l --list', 'List available migrations')
   .option('-g --glob <glob>', 'Glob for files upon which to apply the migration', '**/*.js')
-  .option('-p --parser <babel | babylon | flow | ts | tsx>', 'jscodeshift parser')
+  .addOption(new Option('-p --parser <parser>', 'Ignored').hideHelp())
   .option('-c, --config-dir <dir-name>', 'Directory where to load Storybook configurations from')
   .option(
     '-n --dry-run',
-    'Dry run: verify the migration exists and show the files to which it will be applied'
+    'Dry run: verify the migration exists and show how many files it would change'
   )
   .option(
     '-r --rename <from-to>',
@@ -240,9 +240,10 @@ command('migrate [migration]')
   )
   .action((migration, options) => {
     withTelemetry('migrate', { cliOptions: options }, async () => {
-      logger.intro(`Running ${migration} migration`);
+      logIntro(`${effects.isDryRun() ? 'Dry-running' : 'Running'} ${migration} migration`);
       await migrate(migration, options);
-      logger.outro('Migration completed');
+      effects.logDryRunChanges();
+      logger.outro(effects.isDryRun() ? 'Done' : 'Migration completed');
     }).catch(handleCommandFailure(options.logfile));
   });
 
@@ -250,11 +251,11 @@ command('sandbox [filterValue]')
   .alias('repro') // for backwards compatibility
   .description('Create a sandbox from a set of possible templates')
   .option('-o --output <outDir>', 'Define an output directory')
-  .option('--no-init', 'Whether to download a template without an initialized Storybook', false)
+  .option('--no-init', 'Whether to download a template without an initialized Storybook')
   .action((filterValue, options) => {
     logger.intro(`Creating a Storybook sandbox...`);
-    sandbox({ filterValue, ...options })
-      .catch(handleCommandFailure)
+    return sandbox({ filterValue, ...options })
+      .catch(handleCommandFailure(options.logfile))
       .finally(() => {
         logger.outro('Done!');
       });
@@ -284,8 +285,10 @@ command('automigrate [fixId]')
   .option('--glob <pattern>', 'Glob pattern for story files (for csf-factories codemod)')
   .action(async (fixId, options) => {
     withTelemetry('automigrate', { cliOptions: options }, async () => {
-      logger.intro(fixId ? `Running ${fixId} automigration` : 'Running automigrations');
+      const running = effects.isDryRun() ? 'Dry-running' : 'Running';
+      logIntro(fixId ? `${running} ${fixId} automigration` : `${running} automigrations`);
       await doAutomigrate({ fixId, ...options });
+      effects.logDryRunChanges();
       logger.outro('Done');
     }).catch(handleCommandFailure(options.logfile));
   });
@@ -317,4 +320,6 @@ program.on('command:*', ([invalidCmd]) => {
   process.exit(1);
 });
 
-program.usage('<command> [options]').version(String(version)).parse(process.argv);
+program.usage('<command> [options]').version(String(version));
+
+export const run = (argv: string[] = process.argv) => program.parseAsync(argv);

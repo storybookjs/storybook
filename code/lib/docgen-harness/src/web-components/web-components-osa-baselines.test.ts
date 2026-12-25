@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 import { loadCsf } from 'storybook/internal/csf-tools';
@@ -11,11 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from 'storybook/internal/node-logger';
 import {
   createDocgenProvider,
-  DEFAULT_TYPE_PROPERTY,
   type WebComponentsDocgenPayload,
 } from '../../../../renderers/web-components/src/docgen/index.ts';
 import { eventActionName } from '../../../../renderers/web-components/src/docgen/component-docgen/arg-types/event-action-name.ts';
-import { isPublicField } from '../../../../renderers/web-components/src/docgen/component-docgen/arg-types/map-arg-types.ts';
+import { isPublicField } from '../../../../renderers/web-components/src/docgen/component-docgen/manifest/members.ts';
 import { parseArgTypesSnapshot } from '../compare/parse-snapshot.ts';
 import { recordArgTypesSnapshot } from '../compare/record-argtypes-snapshot.ts';
 import { BASELINE_PATH } from './baseline-path.ts';
@@ -80,18 +80,19 @@ const entryForFixture = (fixtureCase: string, testDir: string): IndexEntry => {
 
 const runProvider = async (testDir: string, entry: IndexEntry, manifestPath: string) => {
   vi.spyOn(process, 'cwd').mockReturnValue(testDir);
-  const provider = createDocgenProvider({
-    manifestPaths: [manifestPath],
-    typeProperty: DEFAULT_TYPE_PROPERTY,
-  })(async () => undefined);
+  const provider = forOneInput(
+    createDocgenProvider({
+      manifestPaths: [manifestPath],
+    })(forEachInput(async () => undefined))
+  );
   return provider({ entry });
 };
 
-const withoutArgTypes = (payload: WebComponentsDocgenPayload | undefined) => {
+const payloadSnapshotSlice = (payload: WebComponentsDocgenPayload | undefined) => {
   if (!payload) {
     return payload;
   }
-  const { argTypes: _argTypes, ...rest } = payload;
+  const { argTypes: _argTypes, apiDescription: _apiDescription, ...rest } = payload;
   return rest;
 };
 
@@ -200,7 +201,7 @@ describe('web-components server-side docgen baselines', () => {
         | undefined;
 
       expect(payload, `${fixtureCase}: no OSA payload recorded`).toBeDefined();
-      expect(JSON.stringify(withoutArgTypes(payload))).not.toContain(testDir);
+      expect(JSON.stringify(payloadSnapshotSlice(payload))).not.toContain(testDir);
       const argTypes = payload?.argTypes;
       expect(argTypes, `${fixtureCase}: no OSA argTypes recorded`).toBeDefined();
 
@@ -232,13 +233,16 @@ describe('web-components server-side docgen baselines', () => {
         });
       }
 
-      await expect(withoutArgTypes(payload)).toMatchFileSnapshot(
+      await expect(payloadSnapshotSlice(payload)).toMatchFileSnapshot(
         join(testDir, `${osaPrefix}payload.snapshot`)
       );
 
       if (index === 0) {
         await expect(payload?.description ?? '').toMatchFileSnapshot(
           join(testDir, 'osa-description.snapshot')
+        );
+        await expect(payload?.apiDescription ?? '').toMatchFileSnapshot(
+          join(testDir, 'osa-api-description.snapshot')
         );
       }
     }

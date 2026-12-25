@@ -1,14 +1,17 @@
+import { relative } from 'node:path';
+
 import type { Options } from '../../types/index.ts';
 
 import { resolveStorybookConfigDir } from '../tools/config-dir.ts';
-import type { ToolsetCatalogEntry } from '../tools/sdk/types.ts';
-import { renderCommandReference } from './command-reference.ts';
-import { buildServerInstructions } from './content/build-server-instructions.ts';
-import { buildStoryInstructions } from './content/build-story-instructions.ts';
+import { buildComponentDocsSkill } from './content/build-component-docs-skill.ts';
+import { buildTestStoriesSkill } from './content/build-test-stories-skill.ts';
+import { buildUiReviewSkill } from './content/build-ui-review-skill.ts';
+import { buildWriteStoriesSkill } from './content/build-write-stories-skill.ts';
+import type { SkillTextTransport } from './content/skill-vocabulary.ts';
 import type { getSetupMarkdownOutput } from './content/setup-prompts/index.ts';
 import { SKILLS, SKILL_IDS, isSkillId, type SkillId } from './content/skills.ts';
 import type { SkillInputs, resolveSkillInputs } from './inputs.ts';
-import type { getProjectInfo } from './project-info.ts';
+import type { ProjectInfo, getProjectInfo } from './project-info.ts';
 import { getSetupSupportError } from './setup-support.ts';
 
 export const SKILLS_OPTION_SPECS = [
@@ -18,6 +21,10 @@ export const SKILLS_OPTION_SPECS = [
     description: 'Storybook config directory of the target Storybook',
   },
   { flags: '--all', description: 'Print every skill in full' },
+  {
+    flags: '--mcp',
+    description: 'Name the tools of the Storybook MCP server instead of CLI commands',
+  },
   { flags: '-h, --help', description: 'Show this usage and every skill' },
 ] as const;
 
@@ -25,6 +32,9 @@ export type SkillsRunInput = {
   tokens: string[];
   help?: boolean;
   all?: boolean;
+  // Render the skills for an agent connected to the Storybook MCP server: MCP tool names
+  // instead of `npx storybook tools` commands.
+  mcp?: boolean;
   target: { cwd?: string; configDir?: string };
 };
 
@@ -34,7 +44,11 @@ export type SkillsRunResult = {
   exitCode: number;
   // For telemetry: which skill was served (or `all`), when the run got that far.
   skill?: SkillId | 'all';
+  // Set when the `setup` skill itself was requested, so the caller can record the setup session.
+  setupRun?: SetupRun;
 };
+
+export type SetupRun = { projectInfo: ProjectInfo; prompt: string };
 
 export type SkillsRunDeps = {
   /**
@@ -46,8 +60,6 @@ export type SkillsRunDeps = {
   resolveSkillInputs: typeof resolveSkillInputs;
   getProjectInfo: typeof getProjectInfo;
   getSetupMarkdown: typeof getSetupMarkdownOutput;
-  // Reads the toolsets `loadStorybook` registered, so call it after the configuration has loaded.
-  describeToolsets: () => ToolsetCatalogEntry[];
 };
 
 export type SkillsIntent =
@@ -56,17 +68,34 @@ export type SkillsIntent =
   | { kind: 'get'; id: SkillId }
   | { kind: 'error'; message: string };
 
+// The skill ids of Storybook 10.6, which an `AGENTS.md` or a plugin from then can still name.
+function replacedSkillMessage(id: string, mcp: boolean): string | undefined {
+  const run = (skill: string) => `\`npx storybook skills ${skill}${mcp ? ' --mcp' : ''}\``;
+  if (id === 'stories') {
+    return `The \`/stories\` skill is replaced by \`/component-docs\` (look up the components to reuse) and \`/write-stories\` (the story rules). Run ${run('component-docs')} and ${run('write-stories')} now, each in a command of its own, and follow each one at its step. When the user asks for a review, run ${run('ui-review')}.`;
+  }
+  if (id === 'write-story') {
+    return `The \`/write-story\` skill is renamed to \`/write-stories\`. Run ${run('write-stories')}.`;
+  }
+  return undefined;
+}
+
 export function resolveSkillsIntent({
   tokens,
   help,
   all,
-}: Pick<SkillsRunInput, 'tokens' | 'help' | 'all'>): SkillsIntent {
+  mcp = false,
+}: Pick<SkillsRunInput, 'tokens' | 'help' | 'all' | 'mcp'>): SkillsIntent {
   const [id, ...rest] = tokens;
   if (help) {
     return { kind: 'catalog' };
   }
   if (id === undefined) {
     return all ? { kind: 'all' } : { kind: 'catalog' };
+  }
+  const replaced = replacedSkillMessage(id, mcp);
+  if (replaced) {
+    return { kind: 'error', message: replaced };
   }
   if (!isSkillId(id)) {
     return {
@@ -101,14 +130,18 @@ export async function runSkillsCommand(
     return { output: '', errorOutput: intent.message, exitCode: 1 };
   }
   try {
-    // `stories` carries the `write-story` text, so `--all` does not print it a second time.
-    const ids =
-      intent.kind === 'all' ? SKILL_IDS.filter((id) => id !== 'write-story') : [intent.id];
-    const docs = await serveSkills(ids, resolveStorybookConfigDir(input.target), deps);
+    const ids = intent.kind === 'all' ? SKILL_IDS : [intent.id];
+    const { docs, setupRun } = await serveSkills(
+      ids,
+      resolveStorybookConfigDir(input.target),
+      input.mcp ? 'mcp' : 'cli',
+      deps
+    );
     return {
       output: docs.join('\n\n---\n\n'),
       exitCode: 0,
       skill: intent.kind === 'all' ? 'all' : intent.id,
+      ...(intent.kind === 'get' && setupRun ? { setupRun } : {}),
     };
   } catch (error) {
     if (error instanceof SkillsError) {
@@ -124,25 +157,34 @@ class SkillsError extends Error {}
 async function serveSkills(
   ids: readonly SkillId[],
   configDir: string,
+  transport: SkillTextTransport,
   deps: SkillsRunDeps
-): Promise<string[]> {
+): Promise<{ docs: string[]; setupRun?: SetupRun }> {
   let inputs: SkillInputs | undefined;
-  let toolsets: ToolsetCatalogEntry[] | undefined;
+  let setupRun: SetupRun | undefined;
   const docs: string[] = [];
   for (const id of ids) {
     if (id === 'setup') {
-      docs.push(await serveSetup(configDir, deps));
+      const setup = await serveSetup(configDir, deps);
+      docs.push(setup.markdown);
+      setupRun = setup.run;
     } else {
       inputs ??= await loadInputs(configDir, deps);
-      toolsets ??= deps.describeToolsets();
-      docs.push(withCommandReference(id, inputs, toolsets));
+      docs.push(buildProjectSkill(id, inputs, transport));
     }
   }
-  return docs;
+  return { docs, setupRun };
 }
 
-async function serveSetup(configDir: string, deps: SkillsRunDeps): Promise<string> {
-  const probed = await deps.getProjectInfo({ configDir });
+async function serveSetup(
+  configDir: string,
+  deps: SkillsRunDeps
+): Promise<{ markdown: string; run: SetupRun }> {
+  // The project probe derives the project directory from the config dir, which only survives
+  // `--config-dir .` while the path is still relative; the prompt also prints it verbatim.
+  const probed = await deps.getProjectInfo({
+    configDir: relative(process.cwd(), configDir) || '.',
+  });
   if (!probed.ok) {
     throw new SkillsError(probed.message);
   }
@@ -150,7 +192,8 @@ async function serveSetup(configDir: string, deps: SkillsRunDeps): Promise<strin
   if (supportError) {
     throw new SkillsError(supportError);
   }
-  return (await deps.getSetupMarkdown(probed.projectInfo)).markdown;
+  const { markdown, prompt } = await deps.getSetupMarkdown(probed.projectInfo);
+  return { markdown, run: { projectInfo: probed.projectInfo, prompt } };
 }
 
 async function loadInputs(configDir: string, deps: SkillsRunDeps): Promise<SkillInputs> {
@@ -189,39 +232,29 @@ function renderCatalogHelp(): string {
   ].join('\n');
 }
 
-function withCommandReference(
+function buildProjectSkill(
   id: Exclude<SkillId, 'setup'>,
   inputs: SkillInputs,
-  toolsets: ToolsetCatalogEntry[]
+  transport: SkillTextTransport
 ): string {
-  const text = assemble(id, inputs);
-  const reference = renderCommandReference(text, toolsets);
-  return reference ? `${text.trimEnd()}\n\n${reference}` : text;
-}
-
-function assemble(id: Exclude<SkillId, 'setup'>, inputs: SkillInputs): string {
-  const { reviewEnabled } = inputs;
-  if (id === 'stories') {
-    const workflow = buildServerInstructions({
-      transport: 'cli',
-      devEnabled: true,
-      testSupported: inputs.testSupported,
-      docsEnabled: inputs.docsEnabledForCli,
-      changeDetectionEnabled: inputs.changeDetectionEnabled,
-      moduleGraphSupported: inputs.moduleGraphSupported,
-      reviewEnabled,
-      storyInstructionsInline: true,
-    });
-    return `${workflow}\n\n${assemble('write-story', inputs)}`;
+  if (id === 'write-stories') {
+    return buildWriteStoriesSkill(inputs);
   }
-  return buildStoryInstructions({
-    transport: 'cli',
-    framework: inputs.framework,
-    renderer: inputs.renderer,
-    changeDetectionEnabled: inputs.changeDetectionEnabled,
-    reviewEnabled,
-    testSupported: inputs.testSupported,
-    a11yEnabled: inputs.a11yEnabled,
-    docsEnabled: inputs.docsEnabledForCli,
-  });
+  // Over MCP, match addon-mcp's docs-tool gate; the CLI docs commands need manifests or composed Storybooks.
+  const docsSupported =
+    (transport === 'mcp' ? inputs.docsEnabled : inputs.docsEnabledForCli) || inputs.composed;
+  if (id === 'component-docs') {
+    return buildComponentDocsSkill({ transport, docsSupported, composed: inputs.composed });
+  }
+  return id === 'test-stories'
+    ? buildTestStoriesSkill({
+        transport,
+        testSupported: inputs.testSupported,
+        a11yEnabled: inputs.a11yEnabled,
+      })
+    : buildUiReviewSkill({
+        docsEnabled: docsSupported,
+        moduleGraphSupported: inputs.moduleGraphSupported,
+        transport,
+      });
 }

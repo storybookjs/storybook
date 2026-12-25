@@ -109,7 +109,10 @@ and synchronization; **toolsets** are the public agent surface for CLI and MCP a
 
 - `title` — required short display label used by client UIs and the tools CLI command list
 - `description` — `string`, or a function of `ctx` when the prose differs per transport
-- `input` — the input schema
+- `input` — the input schema; a `v.strictObject`, so a mistyped argument is an invalid-input
+  error instead of being dropped and the method running on its defaults. `defineToolset` rejects
+  any other valibot schema (`v.object`, `v.looseObject`, …), piped or not, as a type error and
+  at runtime. Only the top-level schema is checked; nested object schemas are not
 - `output` — optional; published as the MCP `outputSchema`, and `structuredContent` is
   narrowed to it. Some clients (Claude Code) hand the model only `structuredContent` when a tool
   publishes it and drop the text, so the declared shape must carry everything the Markdown says,
@@ -155,6 +158,11 @@ Adapters resolve one toolset with `getToolset(id)` or take the whole set via
 `getRegisteredToolsets()`; `@storybook/addon-mcp`, `@storybook/mcp`, and the `storybook tools` CLI
 consume them today.
 
+A toolset method may call a method of another toolset through `getToolset(id)`, which is typed for
+the core toolsets: `test.run` calls `stories.changed` for its `changed` input, so both select the
+same stories. The adapters validate input, not the handler, so the calling method's own input
+schema has to cover what it passes on.
+
 Telemetry classification belongs in Storybook-owned telemetry calls, not on the generic toolset
 definition. A handler returns at most one usage report on its outcome, `telemetry: { payload }`.
 `invokeToolsetMethod` — the one way every surface runs a method — names the report after the
@@ -191,6 +199,11 @@ Methods marked `requiresDevServer` intercept only in **local** mode (start-your-
 guidance). In attached mode they run caller-side. `stories.preview` reads the recorded origin from
 the instance record. See [cli/tools/README.md](../../cli/tools/README.md).
 
+A method may name one array input as `positional` (`test.run` names `files`). The
+`storybook tools` CLI then takes that key as bare arguments too, and passes the values as typed:
+`test run Button` is `test run --files Button`. MCP and the SDK have no bare arguments and ignore
+the trait.
+
 ### Query
 
 A query is:
@@ -218,12 +231,14 @@ Query handlers do **not** receive `commands` or `setState`. Mutations belong in 
 - `ctx.self.queries` — wrapped versions of the service's own queries; calling them inside `load` registers transitively triggered loads into the current drain
 - `ctx.self.commands` — declared commands, used for all state mutation (load contexts do not receive `setState` directly)
 - `ctx.getService(serviceId)` — synchronous
+- `ctx.isStaticBuild` — `true` when running inside `buildStaticFiles()`, `false` on live runtimes
 
 `load` mutations must go through commands. Cross-service `getService(...).queries.*` calls inside a load body are not auto-tracked for the drain; use `await ctx.getService(id).queries.foo.loaded(input)` when you need a cross-service dependency awaited before your own load completes.
 
 **`load` is a reactive, idempotent warming step.** For an active subscription, `load` re-fires whenever the external signals it reads synchronously change — same-service fields and cross-service reads via `getService(...).queries.*` alike — turning a query into a reactive async resource (like a TanStack Query / SolidJS `createResource` / Vue async `watchEffect`). This means:
 
 - **`load` must be idempotent.** Re-running it with the same dependencies must produce the same state. Any genuinely one-shot side effect belongs in a command invoked conditionally, never in `load` itself.
+- **Don't read state that the load's own command writes.** That write re-runs the load at once, and the first run's later writes are dropped: a command that writes twice loses its second write, and a status check runs the command twice. In development the runtime warns when this drops a write. Put the check in the command, and let the load just call the command.
 - **Read dependencies synchronously, up front.** Only reads in the load's synchronous prefix (before the first `await`) are tracked. Read the values you depend on first, then do async work — the same idiom every signal-based resource uses.
 - **Loads that read no external signal fire exactly once** (the common case: `await ctx.self.commands.x(input)`), so existing loads are unaffected.
 - A bare `query.get()` read never fires a load and is never reactive. A `.loaded()` call fires loads but keeps one-shot-per-call semantics. Reactivity is scoped to subscriptions and is torn down when the last subscriber unsubscribes.
@@ -275,7 +290,7 @@ A command is:
 - allowed to mutate state through `ctx.self.setState(...)`
 - validated on both input and output
 
-Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`.
+Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`, along with `getService` and `isStaticBuild`.
 
 A command handler may be implemented in only **some** runtimes — most often a handler supplied at
 server registration that needs Node APIs or server context. A runtime that lacks a local handler does
@@ -306,9 +321,6 @@ be overridden at `registerService()` time. Static snapshot building is unaffecte
 
 Public query names are nouns or noun phrases (`docgen`, `status`, `recordFields`) without a `get`
 prefix — callers already use `.get()`, `.loaded()`, and `.subscribe()` on the query handle.
-
-`core/module-graph` keeps deprecated `getStatus` and `getGraphRevision` aliases that delegate to
-`status` and `graphRevision` for backwards compatibility with external consumers.
 
 ### Internal operation naming
 
@@ -441,12 +453,12 @@ re-runs on HMR. The default `services` preset hook in
 [common-preset.ts](../../core-server/presets/common-preset.ts) still throws if the preset is applied
 more than once in the same process, which catches misconfigured preset wiring early.
 
-Registration must not start subscriptions that execute commands, because the attached tools CLI registers the same services. Its first [state sync](#state-sync-multi-master) advances every query from the initial state to the dev server's current one, so such a subscription would treat old changes as new and send their commands to the dev server. Export the subscription next to `register…Service` and start it from the `experimental_devServer` preset hook, which only the dev server applies; in [common-preset.ts](../../core-server/presets/common-preset.ts), `services` queues it beside the registration and `experimental_devServer` starts the queue.
+Registration must not start subscriptions that execute commands, because the attached tools CLI registers the same services. Its first [state sync](#state-sync-multi-master) advances every query from the initial state to the dev server's current one, so such a subscription would treat old changes as new and send their commands to the dev server. Export the subscription next to `register…Service` and start it from the `experimental_devServer` preset hook, which only the dev server applies; in [common-preset.ts](../../core-server/presets/common-preset.ts), `services` queues it beside the registration and `experimental_devServer` starts the queue. `experimental_devServer` applies `services` through `applyServicesPresetOnce` and awaits it, so the dev server needs no separate `services` call and the queue is always complete.
 
 The internal Storybook config registers an example debug service through a dedicated preset file
 ([`code/.storybook/services-preset.ts`](../../../../.storybook/services-preset.ts)), gated on
-`STORYBOOK_OPEN_SERVICE_DEBUG=true`. The flag stays unset by default so normal `yarn storybook:ui`
-and `yarn storybook:ui:build` runs do not register the debug service.
+`STORYBOOK_OPEN_SERVICE_DEBUG=true`. The flag stays unset by default so normal `pnpm storybook:ui`
+and `pnpm storybook:ui:build` runs in `code/` do not register the debug service.
 
 ## Runtime Flow
 
@@ -539,7 +551,10 @@ State is a **deep reactive proxy** (`deepSignal` from `deepsignal`, backed by `@
 created in [service-runtime.ts](./service-runtime.ts). There is no top-level state atom and no Immer:
 
 - Reading a field through `ctx.self.state` tracks a fine-grained signal for exactly that field
-  (including not-yet-present record keys, which fire when the key is later added).
+  (including not-yet-present record keys, which fire when the key is later added). Only property
+  reads and key enumeration (`Object.keys`) are tracked. `key in state.record`, `Object.hasOwn` and
+  other own-key checks are not, so a handler that checks a key this way does not re-run when the key
+  is added. The lint rule `local-rules/no-untracked-service-state-key-check` flags these checks.
 - `setState((state) => …)` mutates the proxy **in place** inside a batch, so one call notifies
   subscribers once, and only the fields it actually changed are invalidated. The recipe writes
   through a recording proxy, and **one `setState` call is one sync entry**: when the recipe returns,
@@ -575,7 +590,7 @@ Subscriptions are implemented in [query-runtime.ts](./query-runtime.ts):
 2. Setup validates the input synchronously. If the query has a `load`, it is run inside its own `effect()` so the external signals it reads synchronously are tracked: when they change, the effect re-runs and the load re-fires (see "Load"). Writes from a superseded run are dropped (each run carries an epoch; `setState` is gated on it), so a slow stale load can't clobber a newer result. The effect is torn down with the subscription.
 3. A `computed()` runs the synchronous handler against the deep-signal proxy, so its dependency footprint is exactly what it reads. The output is always validated, but where validation runs depends on the subscription:
    - **No selector:** the value is validated here and emitted. Reading the whole value to validate it is the correct footprint for a whole-value subscriber, and it keeps the emitted value identical to a direct `query.get()` pull.
-   - **With a selector:** validation runs untracked (so it does not register dependencies) and only `selector(value)` is read (then detached to a plain snapshot), so a sibling field the selector ignores never re-runs the handler.
+   - **With a selector:** validation runs untracked (so it does not register dependencies) and only `selector(value)` is read, with every field inside it (it is detached to a plain snapshot), so an in-place change inside the selected slice re-runs the handler and a sibling field the selector ignores does not.
 4. A per-subscription **lifecycle signal** carries `status` / `loadStatus` / `error` (see [Query state](#query-state)). The reactive-load effect writes it: it flips to `loading` when a load starts (preserving `pending` vs `success` so the first load reads as `isInitialLoading` and a re-load as `isRefreshing`), then to `success`/`idle` or `error`/`idle` as the load settles — all gated on the same epoch so a superseded run can't write a stale lifecycle.
 5. An `effect()` reads **both** the lifecycle signal and the data computed, builds a `QueryState`, and emits it. It runs immediately (delivering the current state) and re-runs when the computed's tracked fields change **or** the lifecycle changes — so a status-only change (e.g. a background re-load over an unchanged selected slice) still fires the callback. A write to an unrelated key or field never re-runs the handler. A synchronous handler / output-validation throw is caught here and emitted as `status: 'error'` keeping the last good `data`.
 6. Emissions are deduped on the **whole `QueryState`**: the effect compares the new state with the last emitted one via `es-toolkit` `isEqual` and skips the callback when they are equal. So a load that rewrites a deeply-equal value with no status change does not re-fire subscribers, but a status change always does.
@@ -917,9 +932,11 @@ calls through the manager, or implement the command on a directly-connected peer
 
 If no peer emits `services:command-ack` within a short window, the requester
 rejects with `OpenServiceRemoteCommandUnhandledError` — the common case in a static build when a
-query's `load` calls a server-only command. Once a peer acknowledges, the requester waits for
-`services:command-result` or `services:command-error` as before. Unregistering the service still
-rejects outstanding calls with `OpenServiceRemoteCommandDisconnectedError`.
+query's `load` calls a server-only command. The window runs as chained short ticks, so a requester
+whose own thread was blocked past it usually still handles an ack that arrived meanwhile. Once a
+peer acknowledges, the requester waits for `services:command-result` or `services:command-error` as
+before. Unregistering the service still rejects outstanding calls with
+`OpenServiceRemoteCommandDisconnectedError`.
 
 A peer that receives an invoke it cannot dispatch does not stay silent: a non-delegated runtime
 replies `services:command-unhandled` — per-service when it hosts the service but lacks that
@@ -1036,7 +1053,7 @@ type ExampleState = {
   values: Record<string, string | undefined>;
 };
 
-const entryIdSchema = v.object({ entryId: v.string() });
+const entryIdSchema = v.strictObject({ entryId: v.string() });
 const valueSchema = v.nullable(v.string());
 
 export const exampleServiceDef = defineService({
@@ -1050,9 +1067,7 @@ export const exampleServiceDef = defineService({
       output: valueSchema,
       handler: (input, ctx) => ctx.self.state.values[input.entryId] ?? null,
       load: async (input, ctx) => {
-        if (!(input.entryId in ctx.self.state.values)) {
-          await ctx.self.commands.preloadValue(input);
-        }
+        await ctx.self.commands.preloadValue(input);
       },
       staticPath: () => 'state.json',
       staticInputs: async () => [{ entryId: 'a' }, { entryId: 'b' }],
@@ -1060,10 +1075,15 @@ export const exampleServiceDef = defineService({
   },
   commands: {
     preloadValue: {
-      description: 'Fills state for one id.',
+      description: 'Fills state for one id, unless it is already filled.',
       input: entryIdSchema,
       output: v.void(),
       handler: async (input, ctx) => {
+        // Check here, not in the load: state the load reads becomes a dependency, so the
+        // load would re-run when this command writes the value.
+        if (ctx.self.state.values[input.entryId] !== undefined) {
+          return;
+        }
         ctx.self.setState((state) => {
           state.values[input.entryId] = 'ready';
         });

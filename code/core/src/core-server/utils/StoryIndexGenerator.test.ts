@@ -3,7 +3,7 @@ import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { basename } from 'pathe';
+import { basename, join as joinPosix } from 'pathe';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -2235,7 +2235,7 @@ describe('StoryIndexGenerator', () => {
 
           expect(logger.warn).toHaveBeenCalledTimes(1);
           expect(logger.warn).toHaveBeenCalledWith(
-            `No stories found in ${join(options.workingDir, 'errors', fileName)}`
+            `No stories found in ${joinPosix(options.workingDir, 'errors', fileName)}`
           );
         }
       );

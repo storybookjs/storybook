@@ -68,4 +68,13 @@ describe('experimental_docgenProvider', () => {
       typeScriptSpecifier: { specifier: '@typescript/native', configDir: '/workspace/.storybook' },
     });
   });
+
+  it('hands the worker the docgen tsconfig, resolved from the config directory', async () => {
+    const result = await experimental_docgenProvider(
+      [],
+      optionsWith({}, {}, { docgenTsconfig: '../tsconfig.docgen.json' })
+    );
+
+    expect(result[0].options).toMatchObject({ tsconfig: '/workspace/tsconfig.docgen.json' });
+  });
 });

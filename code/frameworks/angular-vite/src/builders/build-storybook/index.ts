@@ -34,6 +34,7 @@ import { errorSummary, printErrorDetails } from '../utils/error-handler.ts';
 import type { StandaloneOptions } from '../utils/standalone-options.ts';
 import { normalizeStatsJson } from '../utils/stats-json.ts';
 import { Channel } from 'storybook/internal/channels';
+import { BUILDER_OPTIONS_ENV } from '../../builder-options-env.ts';
 import { resolveTsconfig } from '../../find-tsconfig.ts';
 
 addToGlobalContext('cliVersion', versions.storybook);
@@ -166,9 +167,12 @@ export const commandBuilder: BuilderHandlerFn<StorybookBuilderOptions> = async (
   // (spawned later inside buildStaticStandalone with extendEnv: true) so
   // its framework preset sees the same Angular config the parent build
   // sees.
-  process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON = JSON.stringify(
-    standaloneOptions.angularBuilderOptions
-  );
+  process.env[BUILDER_OPTIONS_ENV] = JSON.stringify({
+    ...standaloneOptions.angularBuilderOptions,
+    // Style and load paths in the target options are workspace-root-relative; the addon-vitest
+    // child runs with a different Vite root, so it needs the workspace root to resolve them.
+    workspaceRoot: context.workspaceRoot,
+  });
 
   await runInstance({ ...standaloneOptions, mode: 'static' });
   if (logTracker.shouldWriteLogsToFile) {

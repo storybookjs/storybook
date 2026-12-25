@@ -158,8 +158,8 @@ async function buildComponentMetaDocgen(
     displayName: parsePath(sfcPath).name,
     ...meta,
     exposed,
-    // production records the absolute module id; argTypes/snippets never read it, and an
-    // absolute path must not leak into snapshots
+    // production records the module id relative to the working directory; argTypes/snippets never
+    // read it, and a snapshot must not depend on where the fixtures live
     sourceFiles: '<sfc>',
   };
 }

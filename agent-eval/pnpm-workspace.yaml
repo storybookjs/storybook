@@ -1,0 +1,35 @@
+# Without its own workspace root here, pnpm would install the monorepo's workspace.
+packages:
+  - .
+
+minimumReleaseAge: 10080
+
+# Their install scripts only build optional native add-ons (ssh2, cpu-features) or check versions
+# (protobufjs).
+ignoredBuiltDependencies:
+  - cpu-features
+  - protobufjs
+  - ssh2
+
+# Only packages whose install script builds or fetches a native binary the project uses.
+onlyBuiltDependencies:
+  - '@swc/core'
+  - esbuild
+  - sharp
+
+# Fails the install when a dependency's install script is in neither list.
+strictDepBuilds: true
+
+# See RESOLUTIONS.md.
+overrides:
+  '@ai-sdk/anthropic': ^2.0.0
+  '@babel/runtime': ^7.28.4
+  '@babel/types': ^7.28.4
+  '@types/node': ^22.19.1
+  caniuse-lite: 1.0.30001810
+  esbuild: ^0.28.0
+  'radix-ui@^1.4.3': 1.6.0
+  typescript: ^6.0.3
+
+patchedDependencies:
+  '@vercel/agent-eval@1.2.0': patches/@vercel-agent-eval-npm-1.2.0-861deb21a0.patch

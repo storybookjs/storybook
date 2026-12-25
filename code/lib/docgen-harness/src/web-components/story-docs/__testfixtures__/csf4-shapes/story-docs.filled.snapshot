@@ -1,4 +1,4 @@
 {
-  "Bare": "<csf-shapes label="Factory &amp; &lt;changed>"></csf-shapes>",
-  "Primary": "<csf-shapes label="Factory &amp; &lt;changed>" count="4"></csf-shapes>",
+  "Bare": "html`<csf-shapes label="Factory &amp; &lt;changed>"></csf-shapes>`",
+  "Primary": "html`<csf-shapes label="Factory &amp; &lt;changed>" count="4"></csf-shapes>`",
 }

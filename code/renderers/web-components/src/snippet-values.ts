@@ -1,4 +1,12 @@
-import { findTagEnd, parseHtml } from './html-parse.ts';
+import { printValue } from 'storybook/internal/docs-tools/snippets';
+
+import { IDENTIFIER } from './arg-keys.ts';
+import { type TopLevelNode, topLevelNodes } from './html-parse.ts';
+import type { ScriptListener, ScriptProperty } from './snippet-holes.ts';
+
+// The `<` of `</script` or `<!--`, which would end or break a `<script>`.
+export const SCRIPT_BREAK = /<(?=\/script|!--)/i;
+const SCRIPT_BREAKS = /(\\*)<(?=\/script|!--)/gi;
 
 // How a story-docs snippet prints one arg value in html, for the story-docs build that prints the
 // static snippet and for `printHole`, which prints a value a control changed, so both print a
@@ -49,9 +57,10 @@ export const cssDeclarations = (
   return declarations.length === 0 ? undefined : declarations.join(' ');
 };
 
-// A part or state rule, as a line of the `<style>`.
+// A part or state rule, as a line of the `<style>`. CSS reads `<\/style` as `</style`, which would
+// end the `<style>`.
 export const styleRule = (selector: string, declarations: string): string =>
-  `  ${selector} { ${declarations} }`;
+  `  ${selector} { ${declarations.replace(/<\/(?=style)/gi, '<\\/')} }`;
 
 // The `<style>` of part and state rules.
 export const styleElement = (rules: { selector: string; declarations: string }[]): string => {
@@ -75,33 +84,131 @@ export const inlineText = (text: string, first: boolean, last: boolean): string 
   return collapsed;
 };
 
-// How the html of a named slot takes its `slot` attribute: on its one element, or on a `<span>`
-// around it. The default slot, and a slot with no html, takes none.
-export function slotPlacement(name: string, html: string): 'none' | 'element' | 'span' {
+// The html of a named slot as Storybook's render slots it: each element at its top takes the
+// `slot` attribute, text that is not blank goes in a `<span>` that takes it, and blank text and
+// comments are left out. The default slot, and html it cannot read, stays as written.
+export function slottedHtml(name: string, html: string): string {
   if (name === 'default' || html === '') {
-    return 'none';
+    return html;
   }
-  const nodes = parseHtml(html);
-  const [only] = nodes;
-  return nodes.length === 1 &&
-    only?.kind === 'element' &&
-    !only.selfClosing &&
-    !only.attributes.some((attribute) => attribute.name === 'slot')
-    ? 'element'
-    : 'span';
+  const nodes = topLevelNodes(html);
+  if (nodes.some((node) => node.kind === 'malformed')) {
+    return `<span ${quotedAttribute('slot', name)}>${html}</span>`;
+  }
+  const slot = quotedAttribute('slot', name);
+  return nodes
+    .map((node) => {
+      const text = html.slice(node.start, node.end);
+      switch (node.kind) {
+        case 'comment':
+        case 'malformed':
+          return '';
+        case 'text':
+          return text.trim() === '' ? '' : `<span ${slot}>${text}</span>`;
+        case 'element':
+          return slottedStartTag(html, node, slot) + html.slice(node.tagEnd, node.end);
+      }
+    })
+    .join('');
 }
 
-// The html of a slot with its `slot` attribute, which its one element takes after its others.
-export function slottedHtml(name: string, html: string): string {
-  switch (slotPlacement(name, html)) {
-    case 'none':
-      return html;
-    case 'element': {
-      // The one element opens the html, so its start tag ends before the first `>` it reads.
-      const end = findTagEnd(html, 0)! - 1;
-      return `${html.slice(0, end)} ${quotedAttribute('slot', name)}${html.slice(end)}`;
-    }
-    case 'span':
-      return `<span ${quotedAttribute('slot', name)}>${html}</span>`;
+export const isObjectValue = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
+// Lit's own `isTemplateResult` and `isDirectiveResult` tests, so the manager, which bundles the hole
+// printer, does not bundle `lit`.
+export const isLitValue = (value: unknown): boolean =>
+  isObjectValue(value) &&
+  (('_$litType$' in value && value._$litType$ !== undefined) ||
+    ('_$litDirective$' in value && value._$litDirective$ !== undefined));
+
+// How Storybook's render binds a value of an attribute's arg: an object, or a `true`-default
+// field's `false`, as the property of the arg's name, except that an `attrOnly` arg drops an object.
+export const attributeBinding = (
+  value: unknown,
+  trueDefault?: boolean,
+  attrOnly?: boolean
+): 'attribute' | 'property' | 'none' => {
+  if (isObjectValue(value)) {
+    return attrOnly ? 'none' : 'property';
   }
+  return value === false && trueDefault ? 'property' : 'attribute';
+};
+
+// The `<script>` after an html snippet, or '' while it has no statement. A property prints the value
+// of its arg in `changed`, where a control changed it, else its code.
+export function printScript(
+  { properties, listeners }: { properties: ScriptProperty[]; listeners: ScriptListener[] },
+  changed: Record<string, unknown> = {}
+): string {
+  const assignments = properties.flatMap(({ name, arg, code, attribute }) => {
+    if (arg === undefined || !Object.hasOwn(changed, arg)) {
+      return code === undefined ? [] : [{ name, code }];
+    }
+    const value = changed[arg];
+    return value === undefined ||
+      value === null ||
+      (attribute && attributeBinding(value, attribute === 'object-or-false') !== 'property')
+      ? []
+      : [{ name, code: printValue(value, arg, { quote: "'", opaque: isLitValue }) }];
+  });
+  if (assignments.length === 0 && listeners.length === 0) {
+    return '';
+  }
+  const host = freeName('host', [
+    ...assignments.map(({ code }) => code),
+    ...listeners.map(({ handler }) => handler),
+  ]);
+  const statements = [
+    ...assignments.map(({ name, code }) => `${host}${memberAccess(name)} = ${scriptCode(code)};`),
+    ...listeners.map(
+      ({ event, handler }) =>
+        `${host}.addEventListener(${scriptString(event)}, ${scriptCode(handler)});`
+    ),
+  ];
+  return `<script>\n  {\n    const ${host} = document.currentScript.previousElementSibling;${statements
+    .map((statement) => `\n    ${statement}`)
+    .join('')}\n  }\n</script>`;
 }
+
+// A string in a `<script>`, which `<` cannot end.
+const scriptString = (value: string): string =>
+  printValue(value, '', { quote: "'" }).replace(/</g, '\\x3C');
+
+// An odd run of backslashes ends in the escape `\<`, which `\x3C` replaces.
+const scriptCode = (code: string): string =>
+  code.replace(
+    SCRIPT_BREAKS,
+    (_, slashes: string) => `${slashes.length % 2 ? slashes.slice(1) : slashes}\\x3C`
+  );
+
+const memberAccess = (name: string): string =>
+  IDENTIFIER.test(name) ? `.${name}` : `[${scriptString(name)}]`;
+
+// `name`, or `name` with a number, so that it is no name `code` reads.
+const freeName = (name: string, code: string[]): string => {
+  const reads = (candidate: string): boolean =>
+    code.some((text) => new RegExp(`(?<![\\w$])${candidate}(?![\\w$])`).test(text));
+  let candidate = name;
+  for (let index = 2; reads(candidate); index++) {
+    candidate = `${name}${index}`;
+  }
+  return candidate;
+};
+
+// The start tag of an element with the `slot` attribute after its others, in place of its own.
+const slottedStartTag = (
+  html: string,
+  node: Extract<TopLevelNode, { kind: 'element' }>,
+  slot: string
+): string => {
+  const close = node.selfClosing ? ' />' : '>';
+  if (node.attributes.some((attribute) => attribute.name.toLowerCase() === 'slot')) {
+    const attributes = node.attributes
+      .filter((attribute) => attribute.name.toLowerCase() !== 'slot')
+      .map(({ name, value }) => (value === undefined ? name : quotedAttribute(name, value)));
+    return `<${[node.name, ...attributes, slot].join(' ')}${close}`;
+  }
+  const head = html.slice(node.start, node.tagEnd - 1);
+  return `${node.selfClosing ? head.replace(/\s*\/\s*$/, '') : head.trimEnd()} ${slot}${close}`;
+};

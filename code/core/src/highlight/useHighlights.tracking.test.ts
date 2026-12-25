@@ -22,6 +22,18 @@ describe('useHighlights', () => {
 
   beforeEach(() => {
     vi.stubGlobal('__STORYBOOK_HIGHLIGHT_INITIALIZED', false);
+    // Happy DOM keeps its mutation listener callback in a WeakRef. It can be collected
+    // between mutations even while the observer is registered, unlike a browser observer.
+    // Keep callbacks alive for the duration of this test.
+    vi.stubGlobal(
+      'WeakRef',
+      class<T extends object> {
+        constructor(private value: T) {}
+        deref() {
+          return this.value;
+        }
+      }
+    );
     // Browsers call a ResizeObserver back once for each observed element; happy-dom never does.
     vi.stubGlobal(
       'ResizeObserver',
@@ -89,8 +101,7 @@ describe('useHighlights', () => {
     expect(highlightBoxes()).toHaveLength(2);
 
     storybookRoot.querySelector('.item')!.remove();
-    await settle();
-    expect(highlightBoxes()).toHaveLength(1);
+    await vi.waitFor(() => expect(highlightBoxes()).toHaveLength(1));
   });
 
   it('moves a box when a mutation moves its element without changing the tracked set', async () => {
@@ -142,6 +153,26 @@ describe('useHighlights', () => {
     await settle();
 
     expect(rect).not.toHaveBeenCalled();
+  });
+
+  it('updates sticky boxes when the page scrolls', async () => {
+    storybookRoot.insertAdjacentHTML(
+      'beforeend',
+      '<button id="target" style="position: sticky; top: 0">Target</button>'
+    );
+    const target = document.getElementById('target')!;
+    const rect = vi.spyOn(target, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(10, 20, 100, 30));
+    channel.emit(HIGHLIGHT, { id: 'test', selectors: ['#target'] });
+    await settle();
+    expect(highlightBoxes()[0].style.top).toBe('20px');
+
+    rect.mockReturnValue(new DOMRect(10, 5, 100, 30));
+    document.dispatchEvent(new Event('scroll'));
+    await settle();
+
+    expect(highlightBoxes()[0].style.top).toBe('5px');
+    expect(rect).toHaveBeenCalled();
   });
 
   it('does not bring back boxes from a frame queued before a reset', async () => {

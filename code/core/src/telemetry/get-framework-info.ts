@@ -1,9 +1,12 @@
 import {
+  getFrameworkPackageInfo,
+  getFrameworkPackageName,
   getStorybookInfo,
   readDependencyManifest,
+  readFrameworkNameFromSource,
   rendererPackages,
 } from 'storybook/internal/common';
-import type { StorybookConfig } from 'storybook/internal/types';
+import type { CoreCommon_StorybookInfo, StorybookConfig } from 'storybook/internal/types';
 
 import { normalize, resolve } from 'pathe';
 import type { PackageJson } from 'type-fest';
@@ -49,12 +52,15 @@ const findRendererDependency = (packageJson: PackageJson | undefined) => {
   return peerDependencies.length === 1 ? peerDependencies[0] : undefined;
 };
 
-export async function getFrameworkInfo(mainConfig: StorybookConfig, configDir: string) {
-  const { frameworkPackage, rendererPackage, builderPackage } = await getStorybookInfo(configDir);
-
-  const frameworkOptions =
-    typeof mainConfig.framework === 'object' ? mainConfig.framework.options : {};
-
+const toFrameworkInfo = async (
+  {
+    frameworkPackage,
+    rendererPackage,
+    builderPackage,
+  }: Pick<CoreCommon_StorybookInfo, 'frameworkPackage' | 'rendererPackage' | 'builderPackage'>,
+  configDir: string,
+  frameworkOptions: Record<string, any> | undefined
+) => {
   const renderer =
     rendererPackage ??
     // A framework missing from the registry still names its renderer in its dependencies
@@ -70,4 +76,29 @@ export async function getFrameworkInfo(mainConfig: StorybookConfig, configDir: s
     builder: builderPackage ? cleanAndSanitizePath(builderPackage) : undefined,
     renderer: renderer ? cleanAndSanitizePath(renderer) : undefined,
   };
+};
+
+export async function getFrameworkInfo(mainConfig: StorybookConfig, configDir: string) {
+  const frameworkOptions =
+    typeof mainConfig.framework === 'object' ? mainConfig.framework.options : {};
+
+  return toFrameworkInfo(await getStorybookInfo(configDir), configDir, frameworkOptions);
+}
+
+/**
+ * Reads the framework from the main config source, without evaluating it. Use it when the main
+ * config cannot be evaluated: `storybook init --skip-install` writes a main config that imports
+ * the framework package before that package is installed.
+ */
+export async function getFrameworkInfoFromSource(configDir: string) {
+  const frameworkPackage = getFrameworkPackageName(
+    { framework: await readFrameworkNameFromSource(configDir) },
+    configDir
+  );
+  if (!frameworkPackage) {
+    return undefined;
+  }
+
+  // Framework options can hold any expression, so only an evaluated config has them
+  return toFrameworkInfo(await getFrameworkPackageInfo(frameworkPackage), configDir, {});
 }

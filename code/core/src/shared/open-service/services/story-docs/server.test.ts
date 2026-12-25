@@ -4,7 +4,6 @@ import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 
 import { getChannel } from '../../../../channels/channel-slot.ts';
 import { createTestChannel, type SpiedTestChannel } from '../../../../channels/test-channel.ts';
-import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
 import { SERVICE_ENTRY, type EntryPayload } from '../../service-channel.ts';
 import { serviceRegistryApi } from '../../service-registry.ts';
@@ -13,10 +12,16 @@ import { createReconciler } from '../../service-sync.ts';
 import { readAllComponents } from '../component-state-key.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
 import { storyDocsServiceDef } from './definition.ts';
-import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from './server.ts';
-import type { SnippetTemplate } from '../../../../docs-tools/snippetTemplate.ts';
-import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
-import { Tag } from '../../../constants/tags.ts';
+import { subscribeStoryDocsToModuleGraphChanges } from './server.ts';
+import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
+import type { StoryDocsPayload } from './types.ts';
+import {
+  type StoryDocsProviderForOneInput as StoryDocsProvider,
+  makeGetIndex,
+  makeStoryDocsPayload,
+  makeStoryEntry,
+  registerStoryDocsServiceForEachInput as registerStoryDocsService,
+} from './story-docs.test-helpers.ts';
 
 // `<Button label="…" />` with its label in a hole.
 const buttonTemplate = (
@@ -31,37 +36,8 @@ const vegaTemplate: SnippetTemplate = ['<Vega', { kind: 'attrs', spread: true, t
 
 afterEach(() => {
   clearRegistry();
+  vi.unstubAllGlobals();
 });
-
-function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
-  return {
-    id,
-    name: id.split('--').slice(1).join('--') || 'Default',
-    title,
-    type: 'story',
-    subtype: 'story',
-    importPath: `./${title.toLowerCase()}.stories.tsx`,
-    tags: [Tag.MANIFEST],
-  };
-}
-
-function makeStoryDocsPayload(overrides: Partial<StoryDocsPayload> = {}): StoryDocsPayload {
-  return {
-    id: 'button',
-    name: 'Button',
-    path: './button.stories.tsx',
-    stories: {},
-    ...overrides,
-  };
-}
-
-function makeGetIndex(entries: IndexEntry[]) {
-  const index: StoryIndex = {
-    v: 5,
-    entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
-  };
-  return () => Promise.resolve(index);
-}
 
 describe('story-docs open service', () => {
   it('stores and returns story-docs payloads from the provider', async () => {
@@ -71,7 +47,7 @@ describe('story-docs open service', () => {
         'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
       },
     });
-    const provider = vi.fn<StoryDocsProvider>(async () => payload);
+    const provider = vi.fn<StoryDocsProvider['extract']>(async () => payload);
 
     const service = registerStoryDocsService({
       getIndex: makeGetIndex([entry]),
@@ -81,6 +57,58 @@ describe('story-docs open service', () => {
     await expect(service.commands.extractStoryDocs({ id: 'button' })).resolves.toEqual(payload);
     expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })).toEqual(payload);
     expect(provider).toHaveBeenCalledWith({ entry });
+  });
+
+  it('extracts a component once for the calls that arrive while its extraction runs', async () => {
+    const entry = makeStoryEntry('button--primary', 'Button');
+    const payload = makeStoryDocsPayload();
+    let finish = (_: StoryDocsPayload) => {};
+    const provider = vi.fn<StoryDocsProvider['extract']>(
+      () => new Promise<StoryDocsPayload>((resolve) => (finish = resolve))
+    );
+    const service = registerStoryDocsService({
+      getIndex: makeGetIndex([entry]),
+      storyDocsProvider: provider,
+    });
+
+    const first = service.commands.extractStoryDocs({ id: 'button' });
+    const second = service.commands.extractStoryDocs({ id: 'button' });
+    await vi.waitFor(() => expect(provider).toHaveBeenCalled());
+    finish(payload);
+
+    await expect(Promise.all([first, second])).resolves.toEqual([payload, payload]);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it('fills a story template with the given args through the registered hole printer', async () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: true });
+    vi.stubGlobal(Symbol.for('storybook/docs-tools/print-hole'), undefined);
+    registerPrintHole((_, value) => `label="${String(value)}"`);
+    const service = registerStoryDocsService({
+      getIndex: makeGetIndex([makeStoryEntry('button--primary', 'Button')]),
+      storyDocsProvider: async () =>
+        makeStoryDocsPayload({
+          stories: {
+            'button--primary': {
+              id: 'button--primary',
+              name: 'Primary',
+              snippet: '<Button label="Hi" />',
+              template: buttonTemplate(),
+            },
+          },
+        }),
+      liveSnippets: true,
+    });
+
+    await expect(
+      service.queries.liveSnippet.loaded({ storyId: 'button--primary', args: { label: 'Go' } })
+    ).resolves.toEqual({ snippet: '<Button label="Go" />' });
+    expect(
+      service.queries.liveSnippet.get({ storyId: 'button--primary', args: {}, unset: ['label'] })
+    ).toEqual({ snippet: '<Button label="undefined" />' });
+    expect(service.queries.liveSnippet.get({ storyId: 'button--primary', args: {} })).toEqual({
+      snippet: '<Button label="Hi" />',
+    });
   });
 
   it('keeps a template only while it prints the snippet and has the shape of one', async () => {
@@ -299,7 +327,7 @@ describe('story-docs open service', () => {
       { ...makeStoryEntry('vega--bar', 'Vega'), importPath: chart },
     ];
 
-    const extractFile: StoryDocsProvider = async ({ entry }) => ({
+    const extractFile: StoryDocsProvider['extract'] = async ({ entry }) => ({
       id: 'vega',
       name: 'Vega',
       path: entry.importPath,
@@ -410,7 +438,7 @@ describe('story-docs open service', () => {
       makeStoryEntry('button--ghost', 'Button'),
     ];
     const payload = makeStoryDocsPayload({ import: "import { Button } from './button';" });
-    const provider = vi.fn<StoryDocsProvider>(async () => payload);
+    const provider = vi.fn<StoryDocsProvider['extract']>(async () => payload);
     const service = registerStoryDocsService({
       getIndex: makeGetIndex(entries),
       storyDocsProvider: provider,
@@ -470,7 +498,7 @@ describe('story-docs open service', () => {
         { ...makeStoryEntry('vega--bar', 'Vega'), importPath: './chart.stories.tsx' },
         { ...makeStoryEntry('vega--heatmap', 'Vega'), importPath: './ranges.stories.tsx' },
       ];
-      const provider = vi.fn<StoryDocsProvider>(async () => makeStoryDocsPayload());
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
       const getIndex = makeGetIndex(entries);
       const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
       subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
@@ -490,7 +518,7 @@ describe('story-docs open service', () => {
     // when their story file changes so snippets stay fresh after the edit.
     it('re-extracts already-extracted components when their story file changes', async () => {
       const entry = makeStoryEntry('button--primary', 'Button');
-      const provider = vi.fn<StoryDocsProvider>(async () => makeStoryDocsPayload());
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
       const getIndex = makeGetIndex([entry]);
       const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
       subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
@@ -506,8 +534,100 @@ describe('story-docs open service', () => {
       await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
     });
 
+    it('re-extracts a component whose story file changes while it is being extracted', async () => {
+      const entry = makeStoryEntry('button--primary', 'Button');
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
+      const getIndex = makeGetIndex([entry]);
+      const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
+      subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.storyDocs.loaded({ id: 'button', scope: 'all' });
+      provider.mockImplementationOnce(() => new Promise(() => {}));
+      void service.commands.extractStoryDocs({ id: 'button' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(3));
+    });
+
+    it('extracts again for a call after a story file changes during its first extraction', async () => {
+      const entry = makeStoryEntry('button--primary', 'Button');
+      let finishFirst = (_: StoryDocsPayload) => {};
+      const provider = vi
+        .fn<StoryDocsProvider['extract']>()
+        .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+        .mockImplementation(async () => makeStoryDocsPayload({ name: 'New' }));
+      const getIndex = makeGetIndex([entry]);
+      const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
+      subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      const firstLoad = service.commands.extractStoryDocs({ id: 'button' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+      const afterChange = service.commands.extractStoryDocs({ id: 'button' });
+      finishFirst(makeStoryDocsPayload({ name: 'Old' }));
+      await firstLoad;
+
+      await expect(afterChange).resolves.toMatchObject({ name: 'New' });
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })?.name).toBe('New');
+    });
+
+    it('keeps the refreshed story docs when the extraction a file change replaced finishes later', async () => {
+      const entry = makeStoryEntry('button--primary', 'Button');
+      let finishReplaced = (_: StoryDocsPayload) => {};
+      const provider = vi
+        .fn<StoryDocsProvider['extract']>()
+        .mockImplementationOnce(async () => makeStoryDocsPayload({ name: 'Start' }))
+        .mockImplementationOnce(() => new Promise((resolve) => (finishReplaced = resolve)))
+        .mockImplementation(async () => makeStoryDocsPayload({ name: 'New' }));
+      const getIndex = makeGetIndex([entry]);
+      const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
+      subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.storyDocs.loaded({ id: 'button', scope: 'all' });
+      const replaced = service.commands.extractStoryDocs({ id: 'button' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+      await vi.waitFor(() =>
+        expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })?.name).toBe('New')
+      );
+      finishReplaced(makeStoryDocsPayload({ name: 'Old' }));
+      await replaced;
+
+      expect(service.queries.storyDocs.get({ id: 'button', scope: 'all' })?.name).toBe('New');
+    });
+
+    it('re-extracts a component whose story file changes while it is being extracted, after a repeated registration', async () => {
+      const entry = makeStoryEntry('button--primary', 'Button');
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
+      const getIndex = makeGetIndex([entry]);
+      const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
+      registerStoryDocsService({ getIndex, storyDocsProvider: provider });
+      subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
+      await service.queries.storyDocs.loaded({ id: 'button', scope: 'all' });
+      provider.mockImplementationOnce(() => new Promise(() => {}));
+      void service.commands.extractStoryDocs({ id: 'button' });
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(2));
+
+      const moduleGraph = getService('core/module-graph', { internal: true });
+      await moduleGraph.commands._applyGraphUpdate({
+        bumpedStoryFiles: ['./button.stories.tsx'],
+      });
+
+      await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(3));
+    });
+
     it('does not re-extract components that were never extracted', async () => {
-      const provider = vi.fn<StoryDocsProvider>(async () => makeStoryDocsPayload());
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
       const getIndex = makeGetIndex([makeStoryEntry('button--primary', 'Button')]);
       registerStoryDocsService({ getIndex, storyDocsProvider: provider });
       subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
@@ -572,7 +692,7 @@ describe('story-docs open service', () => {
         ];
         const getIndex = () => makeGetIndex(entries)();
         const extraction = Promise.withResolvers<StoryDocsPayload>();
-        const provider = vi.fn<StoryDocsProvider>(() => extraction.promise);
+        const provider = vi.fn<StoryDocsProvider['extract']>(() => extraction.promise);
         const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
         subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
         if (stored) {
@@ -599,7 +719,7 @@ describe('story-docs open service', () => {
       ];
       const getIndex = () => makeGetIndex(entries)();
       const buttonExtraction = Promise.withResolvers<StoryDocsPayload>();
-      const provider = vi.fn<StoryDocsProvider>(({ entry }) =>
+      const provider = vi.fn<StoryDocsProvider['extract']>(({ entry }) =>
         entry.title === 'Button'
           ? buttonExtraction.promise
           : Promise.resolve(makeStoryDocsPayload({ id: 'card' }))
@@ -705,7 +825,7 @@ describe('story-docs open service', () => {
       const original = [makeStoryEntry('button--primary', 'Button')];
       let entries = original;
       const getIndex = () => makeGetIndex(entries)();
-      const provider = vi.fn<StoryDocsProvider>(async () => makeStoryDocsPayload());
+      const provider = vi.fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload());
       const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
       subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });
       const emitted: Array<StoryDocsPayload | undefined> = [];
@@ -737,7 +857,7 @@ describe('story-docs open service', () => {
       const getIndex = () => makeGetIndex(entries)();
       const firstExtraction = Promise.withResolvers<StoryDocsPayload>();
       const provider = vi
-        .fn<StoryDocsProvider>(async () => makeStoryDocsPayload())
+        .fn<StoryDocsProvider['extract']>(async () => makeStoryDocsPayload())
         .mockReturnValueOnce(firstExtraction.promise);
       const service = registerStoryDocsService({ getIndex, storyDocsProvider: provider });
       subscribeStoryDocsToModuleGraphChanges({ channel, getIndex, workingDir: process.cwd() });

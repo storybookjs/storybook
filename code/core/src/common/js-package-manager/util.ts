@@ -1,6 +1,6 @@
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
 
-import { compare, gt, prerelease, valid } from 'semver';
+import { compare, isGreaterThan, isPrerelease, isValid } from 'verkit';
 
 import { logger } from '../../node-logger/index.ts';
 import { isCI } from '../utils/envs.ts';
@@ -66,7 +66,8 @@ export const runStorybookInstallPrecheck = async (
   }
 };
 
-type DependencyTree = Record<string, { version: string; dependencies?: DependencyTree }>;
+// npm lists a package it cannot find (`missing`) without a version.
+type DependencyTree = Record<string, { version?: string; dependencies?: DependencyTree }>;
 
 // Breadth-first, so the version a project depends on comes before those its dependencies bring in.
 export const findInstallationsInDependencyTree = (
@@ -78,7 +79,11 @@ export const findInstallationsInDependencyTree = (
   let level = Object.entries(tree);
   while (level.length > 0) {
     for (const [name, { version }] of level) {
-      if (regexes.some((regex) => regex.test(name)) && !versions[name]?.includes(version)) {
+      if (
+        typeof version === 'string' &&
+        regexes.some((regex) => regex.test(name)) &&
+        !versions[name]?.includes(version)
+      ) {
         (versions[name] ??= []).push(version);
       }
     }
@@ -182,13 +187,13 @@ export const parseYarnMinimalAgeGateMinutes = (value: string | null | undefined)
 export const readPackageVersions = (value: unknown): string[] | null => {
   if (Array.isArray(value)) {
     const versions = value.filter(
-      (entry): entry is string => typeof entry === 'string' && !!valid(entry)
+      (entry): entry is string => typeof entry === 'string' && isValid(entry)
     );
     return versions.length > 0 ? versions : null;
   }
 
   if (value && typeof value === 'object') {
-    const versions = Object.keys(value).filter((version) => !!valid(version));
+    const versions = Object.keys(value).filter((version) => isValid(version));
     return versions.length > 0 ? versions.sort(compare) : null;
   }
 
@@ -204,12 +209,17 @@ export const parseReleaseTime = (value: unknown): Date | null => {
   return Number.isNaN(releaseTime.getTime()) ? null : releaseTime;
 };
 
+/**
+ * Unwrap the one-element array that npm 12 puts around an object field printed by `npm info <spec>
+ * <field> --json`. pnpm < 11 forwards `view` to npm, so its output can be wrapped too.
+ *
+ * https://github.com/npm/cli/releases/tag/v12.0.0
+ */
+export const unwrapNpmInfoField = (value: unknown): unknown =>
+  Array.isArray(value) && value.length === 1 ? value[0] : value;
+
 export const parsePackageTimeMap = (value: unknown): Record<string, string> | null => {
-  // pnpm < 11 forwards `view` to npm. With npm 12, the time map is wrapped in an array.
-  // https://github.com/npm/cli/releases/tag/v12.0.0
-  if (Array.isArray(value) && value.length === 1) {
-    value = value[0];
-  }
+  value = unwrapNpmInfoField(value);
 
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;
@@ -238,7 +248,7 @@ export const getLatestStableVersionAdheringToMinimumAgeGate = (
   let latestStableVersion: string | null = null;
 
   for (const [version, releaseTime] of Object.entries(timeMap)) {
-    if (!valid(version) || prerelease(version)) {
+    if (!isValid(version) || isPrerelease(version)) {
       continue;
     }
 
@@ -247,7 +257,7 @@ export const getLatestStableVersionAdheringToMinimumAgeGate = (
       continue;
     }
 
-    if (!latestStableVersion || gt(version, latestStableVersion)) {
+    if (!latestStableVersion || isGreaterThan(version, latestStableVersion)) {
       latestStableVersion = version;
     }
   }

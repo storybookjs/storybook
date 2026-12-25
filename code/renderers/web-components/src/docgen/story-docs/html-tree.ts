@@ -1,4 +1,10 @@
-import type { HoleMarks } from 'storybook/internal/docs-tools';
+import {
+  type HoleMarks,
+  SNIPPET_INDENT as INDENT,
+  SNIPPET_PRINT_WIDTH,
+  printOpeningTag,
+} from 'storybook/internal/docs-tools';
+import { reindent } from 'storybook/internal/csf-tools';
 
 import {
   type ElementNode,
@@ -12,7 +18,14 @@ import { escapeAttribute, inlineText, quotedAttribute } from '../../snippet-valu
 type InlineText = { hasText: boolean; text: string };
 // With marks, the printer prints the template of the html: the same html with each hole marked.
 // `tags` holds the hole of each node that prints part of a value.
-type Marks = { mark: HoleMarks<HtmlHolePlace>['mark']; tags: Map<HtmlNode, HoleTag> } | undefined;
+// `measure` gives the html a marked print prints, which every layout decision reads.
+type Marks =
+  | {
+      mark: HoleMarks<HtmlHolePlace>['mark'];
+      measure: (code: string) => string;
+      tags: Map<HtmlNode, HoleTag>;
+    }
+  | undefined;
 
 interface HoleTag {
   hole: HtmlHole;
@@ -21,15 +34,15 @@ interface HoleTag {
   last: boolean;
 }
 
-const INLINE_LIMIT = 80;
-const INDENT = '  ';
+const litExpression = (code: string): string => `\${${code}}`;
+
 // Html laid out in 80 columns. With `marks`, the template of the same html: each `hole` node and
 // attribute marks what it prints as its hole. A value that prints nothing goes at the end of the
 // content it stands in, and an attribute that does at the end of the start tag.
 export function printHtml(nodes: HtmlNode[], marks?: HoleMarks<HtmlHolePlace>): string {
   const tags = new Map<HtmlNode, HoleTag>();
   const expanded = expandHoles(nodes, tags);
-  const marked = marks && { mark: marks.mark, tags };
+  const marked = marks && { mark: marks.mark, measure: marks.unmark, tags };
   const lines = expanded.filter(isPrintable).map((node) => printNode(node, 0, marked));
   const html = lines.join('\n');
   return html + placeholderHoles(expanded, html ? '\n' : '', marked);
@@ -106,6 +119,9 @@ const printNodeText = (node: HtmlNode, depth: number, marks: Marks): string => {
       return printElement(node, depth, marks);
     case 'malformed':
       return node.text;
+    // The code's lines come indented for depth 1.
+    case 'expression':
+      return `${indent}${litExpression(reindent(node.code, INDENT, indent))}`;
     case 'rawText':
       return printRawTextElement(node, depth, marks);
     case 'text':
@@ -138,7 +154,7 @@ const printElement = (node: ElementNode, depth: number, marks: Marks): string =>
 
   const inline = inlineElementText(node, true, undefined)?.text;
   if (inline) {
-    if (indent.length + inline.length <= INLINE_LIMIT) {
+    if (indent.length + inline.length <= SNIPPET_PRINT_WIDTH) {
       return `${indent}${marks ? inlineElementText(node, true, marks)!.text : inline}`;
     }
   }
@@ -158,7 +174,7 @@ const printChildLines = (children: HtmlNode[], depth: number, marks: Marks): str
     }
     const inline = inlineChildrenText(group, undefined);
     const indent = INDENT.repeat(depth);
-    if (inline && inline.hasText && indent.length + inline.text.length <= INLINE_LIMIT) {
+    if (inline && inline.hasText && indent.length + inline.text.length <= SNIPPET_PRINT_WIDTH) {
       lines.push(`${indent}${marks ? inlineChildrenText(group, marks)!.text : inline.text}`);
     } else {
       group.forEach((child) => lines.push(printNode(child, depth, marks)));
@@ -246,6 +262,11 @@ const inlineChildText = (node: HtmlNode, marks: Marks): InlineText | undefined =
       const inline = inlineElementText(node, false, marks);
       return inline ? { hasText: false, text: inline.text } : undefined;
     }
+    // A single-line expression sits inline; one of several lines keeps them, so it is its own line.
+    case 'expression':
+      return node.code.includes('\n')
+        ? undefined
+        : { hasText: true, text: litExpression(node.code) };
     case 'comment':
     case 'malformed':
     case 'rawText':
@@ -277,20 +298,18 @@ const printStartTag = (
   marks: Marks
 ): string => {
   const indent = INDENT.repeat(depth);
-  const compact = printCompactStartTag(node, undefined);
-  if (indent.length + compact.length <= INLINE_LIMIT || shown(node.attributes).length === 0) {
-    return `${indent}${marks ? printCompactStartTag(node, marks) : compact}`;
-  }
-  const lines = shown(node.attributes).map(
-    (attribute) => `${indent}${INDENT}${printHtmlAttribute(attribute, marks)}`
+  const { text } = printOpeningTag(
+    {
+      open: `<${node.name}`,
+      attributes: [
+        ...shown(node.attributes).map((attribute) => printHtmlAttribute(attribute, marks)),
+        (separator) => omittedHoles(node.attributes, separator, marks),
+      ],
+      close: '>',
+    },
+    { indent, measure: marks?.measure }
   );
-  const omitted = omittedHoles(node.attributes, `\n${indent}${INDENT}`, marks);
-  return [
-    `${indent}<${node.name}`,
-    ...lines.slice(0, -1),
-    lines.at(-1) + omitted,
-    `${indent}>`,
-  ].join('\n');
+  return `${indent}${text}`;
 };
 
 const printCompactStartTag = (
@@ -331,7 +350,12 @@ const printHtmlAttribute = (attribute: HtmlAttribute, marks: Marks): string => {
       .join('');
     return `${name}="${marked}"`;
   }
-  const printed = value === undefined ? name : quotedAttribute(name, value);
+  const printed =
+    attribute.expression !== undefined
+      ? `${name}=${litExpression(attribute.expression)}`
+      : value === undefined
+        ? name
+        : quotedAttribute(name, value);
   return marks && hole ? marks.mark(hole, printed) : printed;
 };
 

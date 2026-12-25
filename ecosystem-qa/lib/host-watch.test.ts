@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+import { join } from 'pathe';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   parseDockerStats,
@@ -8,6 +12,7 @@ import {
   reporter,
   sampleLine,
   type HostSample,
+  watchHost,
 } from './host-watch.ts';
 
 const MEMINFO = [
@@ -199,5 +204,39 @@ describe('reporter', () => {
     expect(at(47)).toEqual(['log']);
     expect(at(59)).toEqual([]);
     expect(at(60)).toEqual(['log']);
+  });
+});
+
+describe('watchHost', () => {
+  // A real folder: memfs does not honour O_NOFOLLOW.
+  it('writes no sample through a symlink, says so, and still hands the reading on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-watch-'));
+    try {
+      const target = join(dir, 'host-file.sh');
+      writeFileSync(target, 'echo original\n');
+      const file = join(dir, 'host-samples.jsonl');
+      symlinkSync(target, file);
+      const report = vi.fn();
+      const onSample = vi.fn(async () => {});
+
+      const watch = watchHost({
+        file,
+        startedAt: new Date(),
+        diskDir: dir,
+        container: () => undefined,
+        report,
+        onSample,
+      });
+      await vi.waitFor(() => expect(onSample).toHaveBeenCalled());
+      watch.stop();
+
+      expect(readFileSync(target, 'utf8')).toBe('echo original\n');
+      expect(report).toHaveBeenCalledWith({
+        level: 'log',
+        line: expect.stringContaining(`The runner did not write ${file}:`),
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

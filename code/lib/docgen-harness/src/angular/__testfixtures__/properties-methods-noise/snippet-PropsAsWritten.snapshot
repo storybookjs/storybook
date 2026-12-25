@@ -1,4 +1,5 @@
 <sb-properties-methods-noise
-    [title]="'Paged results'"
-    (densityChange)="densityChange($event)">
+  [title]="'Paged results'"
+  (densityChange)="densityChange($event)"
+>
 </sb-properties-methods-noise>

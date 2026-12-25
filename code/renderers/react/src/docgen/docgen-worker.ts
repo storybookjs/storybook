@@ -8,13 +8,13 @@
  * threading itself — it only describes this module to core through the `experimental_docgenProvider`
  * preset.
  *
- * The only `typescript` option this provider reads is `docgenSpecifier`, the package it loads
- * TypeScript from. `ComponentMetaManager` builds its own program, and the other docgen-relevant TS
- * option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
+ * The `typescript` options this provider reads are `docgenSpecifier`, the package it loads
+ * TypeScript from, and `docgenTsconfig`. `ComponentMetaManager` builds its own program, and the other
+ * docgen-relevant TS option (`reactDocgenTypescriptOptions`, including `propFilter`) applies solely to the
  * `react-docgen-typescript` engine used by the legacy manifest path — not here.
  */
 import {
-  type TypeScriptSpecifierForDocgen,
+  type DocgenTypeScriptOptions,
   createLazyDocgenMiddleware,
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
@@ -23,11 +23,10 @@ import type { DocgenMiddleware } from 'storybook/internal/types';
 import { loadDocgenTypeScript } from '@storybook/component-meta-typescript';
 
 import { ComponentMetaManager } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
-import { buildDocgenPayloads } from './buildDocgen.ts';
+import { createStoryReaders } from '../componentManifest/resolveComponents.ts';
+import { buildBasicDocgen, buildDocgenPayloads } from './buildDocgen.ts';
 
-export interface ReactDocgenOptions {
-  typeScriptSpecifier?: TypeScriptSpecifierForDocgen;
-}
+export type ReactDocgenOptions = DocgenTypeScriptOptions;
 
 /**
  * Builds the React docgen middleware. Owns one {@link ComponentMetaManager} for the worker's
@@ -37,16 +36,31 @@ export interface ReactDocgenOptions {
  */
 export const createDocgenProvider = ({
   typeScriptSpecifier,
+  ...programOptions
 }: ReactDocgenOptions = {}): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async () => {
       try {
-        return new ComponentMetaManager(await loadDocgenTypeScript(typeScriptSpecifier));
+        const manager = new ComponentMetaManager(
+          await loadDocgenTypeScript(typeScriptSpecifier),
+          undefined,
+          { keepParsedFilesOnRecycle: true, ...programOptions }
+        );
+        manager.startWatching();
+        return manager;
       } catch (err) {
         logger.warn(`React docgen is unavailable. ${err instanceof Error ? err.message : err}`);
         return undefined;
       }
     },
-    extractBatch: (componentMetaManager, inputs) =>
-      buildDocgenPayloads(inputs, { componentMetaManager }),
+    // The resolution follows the tsconfig that the program reads, `typescript.docgenTsconfig` too.
+    extractBasic: (inputs) => {
+      const context = { docgenTsconfig: programOptions.tsconfig, readers: createStoryReaders() };
+      return Promise.allSettled(inputs.map((input) => buildBasicDocgen(input, context)));
+    },
+    extract: (componentMetaManager, inputs) =>
+      buildDocgenPayloads(inputs, {
+        componentMetaManager,
+        docgenTsconfig: programOptions.tsconfig,
+      }),
   });

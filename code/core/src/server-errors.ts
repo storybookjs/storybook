@@ -1,6 +1,5 @@
 import picocolors from 'picocolors';
 import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
-import { isTypeScript71Stable } from './common/utils/typescript-7-1-stable.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -309,7 +308,7 @@ export class OpenServiceRemoteCommandConfigDriftError extends StorybookError {
       name: 'OpenServiceRemoteCommandConfigDriftError',
       category: Category.CORE_COMMON,
       code: 30,
-      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other). Restart the attached Storybook with a configuration matching this process.`,
+      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other) or different Storybook versions. Restart the attached Storybook so that it matches this process.`,
     });
   }
 }
@@ -374,12 +373,7 @@ const typeScriptRemedy = ({
 }: {
   apis?: TypeScriptDocgenApis;
   specifier?: string;
-}): TypeScriptRemedy =>
-  specifier
-    ? 'specifier'
-    : apis.includes('native') && isTypeScript71Stable()
-      ? 'native'
-      : 'compiler';
+}): TypeScriptRemedy => (specifier ? 'specifier' : apis.includes('native') ? 'native' : 'compiler');
 
 const missingTypeScriptMessage = (remedy: TypeScriptRemedy, specifier?: string) => {
   switch (remedy) {
@@ -489,6 +483,46 @@ export class TypeScriptWithoutCompilerApiError extends StorybookError {
         unusableTypeScriptMessage(typeScriptRemedy(data), data.version, data.specifier),
         data.builderDocgenFallback
       ),
+    });
+  }
+}
+
+export class SvelteContentMapperMissingError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      tsconfig?: string;
+    }
+  ) {
+    const tsconfig =
+      data.tsconfig ?? 'the tsconfig.json that includes the component, or create one that does';
+    super({
+      name: 'SvelteContentMapperMissingError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        TypeScript 7.1 reads ${data.componentPath} only through the Svelte content mapper.
+        Install \`@sveltejs/ts-content-mapper\` and add \`"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]\` to ${tsconfig}.`,
+    });
+  }
+}
+
+export class SvelteContentMapperFailedError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      diagnostics: string[];
+    }
+  ) {
+    super({
+      name: 'SvelteContentMapperFailedError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        The Svelte content mapper could not read ${data.componentPath}. Check the component for syntax errors.
+        ${data.diagnostics.join('\n')}`,
     });
   }
 }
@@ -1034,12 +1068,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -1052,7 +1086,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });
@@ -1298,6 +1332,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
   }
 }
 
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
+    });
+  }
+}
+
 export class NoStatsForViteDevError extends StorybookError {
   constructor() {
     super({
@@ -1319,6 +1369,20 @@ export class ViteModuleGraphSubscriptionError extends StorybookError {
       category: Category.BUILDER_VITE,
       code: 2,
       message: 'Vite module graph listeners must be registered before the builder starts.',
+    });
+  }
+}
+
+export class ViteModuleImporterPathError extends StorybookError {
+  constructor(public data: { moduleImporter: string }) {
+    super({
+      name: 'ViteModuleImporterPathError',
+      category: Category.BUILDER_VITE,
+      code: 3,
+      message: dedent`
+        \`internal_moduleImporter\` must be an absolute path, received: ${data.moduleImporter}
+
+        The generated preview modules import it, so a relative path would not resolve against your config. Use, for example, \`fileURLToPath(import.meta.resolve('./importer.ts'))\`.`,
     });
   }
 }

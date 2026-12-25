@@ -26,7 +26,7 @@ const modelValue = ref(⟦value modelValue in="script"⟫'draft'⟧);
 </script>
 
 <template>
-  <ModelWithRuntimeEmits v-model="modelValue"⟦props * except=["modelValue"] ~" "⟫⟧ />
+  <ModelWithRuntimeEmits v-model="modelValue"⟦props * except=["modelValue"] separator=" " ~" "⟫⟧ />
 </template>",
     },
   },

@@ -100,9 +100,14 @@ describe('VitePlugin', () => {
     const { default: VitePlugin } = await import('./index.ts');
 
     const plugins = VitePlugin({ dir: '/root' });
-    const tsconfigPlugin = await plugins[0];
+    const tsconfigPlugin = plugins[0];
     const configPlugin = plugins[1];
 
+    expect(loadConfigMock).not.toHaveBeenCalled();
+
+    await tsconfigPlugin?.configResolved?.({});
+
+    expect(loadConfigMock).toHaveBeenCalledTimes(1);
     expect(loadJsConfigMock).toHaveBeenCalledWith('/root', nextConfig);
     expect(tsconfigPathsMock).toHaveBeenCalledWith({
       projects: ['/root/tsconfig.json'],
@@ -115,6 +120,7 @@ describe('VitePlugin', () => {
       },
     });
     expect((await configPlugin?.config?.({}))?.resolve).not.toHaveProperty('tsconfigPaths');
+    expect(loadConfigMock).toHaveBeenCalledTimes(1);
   });
 
   it('injects vite-tsconfig-paths when load-jsconfig is a function export', async () => {
@@ -123,13 +129,47 @@ describe('VitePlugin', () => {
     const { default: VitePlugin } = await import('./index.ts');
 
     const plugins = VitePlugin({ dir: '/root' });
-    await plugins[0];
+    await plugins[0]?.configResolved?.({});
 
     expect(loadJsConfigMock).toHaveBeenCalledWith('/root', nextConfig);
     expect(tsconfigPathsMock).toHaveBeenCalledWith({
       projects: ['/root/tsconfig.json'],
       root: '/root',
     });
+  });
+
+  it('does not call loadNextConfig at factory time even when next.config throws', async () => {
+    loadConfigMock.mockRejectedValue(new Error('Missing REQUIRED_CMS_TOKEN for production build'));
+
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({ dir: '/root' });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadConfigMock).not.toHaveBeenCalled();
+
+    await expect(plugins[1]?.config?.({})).rejects.toThrow(
+      'Missing REQUIRED_CMS_TOKEN for production build'
+    );
+    expect(loadConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call loadNextConfig at factory time on Vite 8 when next.config throws', async () => {
+    getViteMajorVersionMock.mockReturnValue(8);
+    loadConfigMock.mockRejectedValue(new Error('Missing REQUIRED_CMS_TOKEN for production build'));
+
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({ dir: '/root' });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(plugins[0]).toBeNull();
+    expect(loadConfigMock).not.toHaveBeenCalled();
+
+    await expect(plugins[1]?.config?.({})).rejects.toThrow(
+      'Missing REQUIRED_CMS_TOKEN for production build'
+    );
+    expect(loadConfigMock).toHaveBeenCalledTimes(1);
   });
 
   it('uses native tsconfig paths support on Vite 8 and newer', async () => {

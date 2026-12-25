@@ -2,7 +2,7 @@ import { dirname, resolve } from 'pathe';
 
 import { createRequire } from 'node:module';
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
-import type { PluginOption } from 'vite';
+import type { Plugin, PluginOption } from 'vite';
 
 import { vitePluginNextEnv } from './plugins/next-env/plugin.ts';
 import { vitePluginNextFont } from './plugins/next-font/plugin.ts';
@@ -48,34 +48,72 @@ export type PluginOptions = {
   image?: NextImagePluginOptions;
 };
 
+function createLazyTsconfigPathsPlugin(
+  resolvedDir: string,
+  ensureNextConfigLoaded: () => Promise<NextConfigComplete>
+): Plugin {
+  let inner: Plugin | undefined;
+
+  return {
+    name: 'vite-tsconfig-paths',
+    async configResolved(config) {
+      const nextConfig = await ensureNextConfigLoaded();
+      const loadedJSConfig = await loadJsConfig(resolvedDir, nextConfig);
+      inner = vitePluginTsconfigPaths(resolvedDir, loadedJSConfig.jsConfigPath);
+
+      const hook = inner.configResolved;
+      if (typeof hook === 'function') {
+        await hook.call(this, config);
+      } else if (hook && typeof hook.handler === 'function') {
+        await hook.handler.call(this, config);
+      }
+    },
+    resolveId(id, importer, options) {
+      const hook = inner?.resolveId;
+      if (!hook) {
+        return;
+      }
+
+      if (typeof hook === 'function') {
+        return hook.call(this, id, importer, options);
+      }
+
+      return hook.handler.call(this, id, importer, options);
+    },
+  };
+}
+
 function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginOption[] {
   const resolvedDir = resolve(dir);
   const isVite8orNewer = getViteMajorVersion() >= 8;
   const nextConfigResolver = Promise.withResolvers<NextConfigComplete>();
 
-  const nodeEnv = process.env.NODE_ENV;
-  const phase =
-    nodeEnv === 'development'
-      ? PHASE_DEVELOPMENT_SERVER
-      : nodeEnv === 'test'
-        ? PHASE_TEST
-        : PHASE_PRODUCTION_BUILD;
+  let nextConfigLoadPromise: Promise<NextConfigComplete> | undefined;
+  const ensureNextConfigLoaded = (): Promise<NextConfigComplete> => {
+    if (!nextConfigLoadPromise) {
+      const nodeEnv = process.env.NODE_ENV;
+      const phase =
+        nodeEnv === 'development'
+          ? PHASE_DEVELOPMENT_SERVER
+          : nodeEnv === 'test'
+            ? PHASE_TEST
+            : PHASE_PRODUCTION_BUILD;
 
-  loadNextConfig(phase, resolvedDir).then(nextConfigResolver.resolve, nextConfigResolver.reject);
+      nextConfigLoadPromise = loadNextConfig(phase, resolvedDir);
+      nextConfigLoadPromise.then(nextConfigResolver.resolve, nextConfigResolver.reject);
+    }
+
+    return nextConfigResolver.promise;
+  };
 
   return [
-    isVite8orNewer
-      ? null
-      : nextConfigResolver.promise.then(async (nextConfig) => {
-          const loadedJSConfig = await loadJsConfig(resolvedDir, nextConfig);
-          return vitePluginTsconfigPaths(resolvedDir, loadedJSConfig.jsConfigPath);
-        }),
+    isVite8orNewer ? null : createLazyTsconfigPathsPlugin(resolvedDir, ensureNextConfigLoaded),
     {
       name: 'vite-plugin-storybook-nextjs',
       enforce: 'pre' as const,
       async config(config) {
         const isNext16orNewer = getNextjsMajorVersion() >= 16;
-        const nextConfig = await nextConfigResolver.promise;
+        const nextConfig = await ensureNextConfigLoaded();
 
         const executionEnvironment = getExecutionEnvironment(config);
         const resolveConfig = {

@@ -12,7 +12,7 @@ import { telemetry } from 'storybook/internal/telemetry';
 import { throttle } from 'es-toolkit/function';
 import { toMerged } from 'es-toolkit/object';
 
-import { globalSettings } from '../../cli/index.ts';
+import { globalSettings } from '../../cli/globalSettings.ts';
 import { universalTestProviderStore } from '../stores/test-provider.ts';
 import { get as getEventCacheEntry } from '../../telemetry/event-cache.ts';
 import { isStoryCreatedByAISetup } from '../../telemetry/ai-setup-utils.ts';

@@ -51,7 +51,7 @@ export const testStory = ({
   testName?: string;
   componentName?: string;
 }) => {
-  return async (context: TestContext & { story: ComposedStoryFn }) => {
+  return async (context: TestContext & { story?: ComposedStoryFn }) => {
     const annotations = getCsfFactoryAnnotations(story, meta);
 
     const test =
@@ -130,10 +130,16 @@ export const testStory = ({
     _task.meta.componentPath = componentPath;
     _task.meta.componentName = componentName;
 
-    await setViewport(composedStory.parameters, composedStory.globals);
+    try {
+      await setViewport(composedStory.parameters, composedStory.globals);
 
-    await composedStory.run(undefined);
+      await composedStory.run(undefined);
 
-    _task.meta.reports = composedStory.reporting.reports;
+      _task.meta.reports = composedStory.reporting.reports;
+    } finally {
+      // Vitest keeps each test's context on its task, so a composed story left here stays
+      // reachable (with its unmounted DOM) until the whole file finishes.
+      delete context.story;
+    }
   };
 };

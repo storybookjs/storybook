@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Options, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
@@ -26,7 +27,9 @@ function makeInput(importPath: string): StoryDocsProviderInput {
 
 describe('vue3 experimental_storyDocsProvider', () => {
   it('passes through unchanged when the Vue docgen descriptor is absent', async (): Promise<void> => {
-    const nextStoryDocs = vi.fn(async (): Promise<StoryDocsPayload> => NEXT_PAYLOAD);
+    const nextStoryDocs = {
+      extract: vi.fn(forEachInput(async (): Promise<StoryDocsPayload> => NEXT_PAYLOAD)),
+    };
     const options = {
       presets: {
         apply: vi.fn(async () => []),
@@ -36,6 +39,8 @@ describe('vue3 experimental_storyDocsProvider', () => {
     const provider = await experimental_storyDocsProvider(nextStoryDocs, options);
 
     expect(provider).toBe(nextStoryDocs);
-    expect(await provider(makeInput('./Button.stories.ts'))).toBe(NEXT_PAYLOAD);
+    expect(await forOneInput(provider.extract)(makeInput('./Button.stories.ts'))).toBe(
+      NEXT_PAYLOAD
+    );
   });
 });

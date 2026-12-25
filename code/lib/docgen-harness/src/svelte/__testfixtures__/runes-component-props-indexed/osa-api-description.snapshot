@@ -1,7 +1,9 @@
 ## Props
 
 ```
-export type ModalProps = {
+export interface ModalProps extends
+  DOMAttributes, HTMLAttributes, AriaAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (436 props)
+{
   /** Confirm button variant. */
   confirmType?: "primary" | "secondary" = "primary";
   /** Open state. */
@@ -16,5 +18,5 @@ export type ModalProps = {
   footer?: Snippet<[]>;
   /** Cancel callback. */
   onCancelModal?: () => void;
-} & HTMLAttributes<HTMLDialogElement>
+}
 ```

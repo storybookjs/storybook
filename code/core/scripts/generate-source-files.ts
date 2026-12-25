@@ -9,6 +9,7 @@ import { glob } from 'glob';
 import { format } from 'oxfmt';
 import { rolldown } from 'rolldown';
 import { dedent } from 'ts-dedent';
+import { parse as parseYaml } from 'yaml';
 
 const CODE_DIR = join(import.meta.dirname, '..', '..', '..', 'code');
 const CORE_ROOT_DIR = join(CODE_DIR, 'core');
@@ -19,12 +20,13 @@ type WorkspacePackage = {
   version: string;
   path: string;
   publishConfig?: { access?: string };
+  peerDependencies?: Record<string, string>;
 };
 
 async function getWorkspace(): Promise<WorkspacePackage[]> {
-  const {
-    workspaces: { packages: patterns },
-  } = JSON.parse(await readFile(join(ROOT_DIR, 'package.json'), 'utf-8'));
+  const { packages: patterns } = parseYaml(
+    await readFile(join(ROOT_DIR, 'pnpm-workspace.yaml'), 'utf-8')
+  );
 
   const workspaces: string[][] = await Promise.all(
     patterns.map((pattern: string) => glob(pattern, { cwd: ROOT_DIR }))
@@ -60,10 +62,14 @@ async function getWorkspace(): Promise<WorkspacePackage[]> {
 // save this list into ./code/core/src/types/frameworks.ts and export it as a union type.
 // The name of the type is `SupportedFrameworks`. Add additionally 'qwik' and `solid` to that list.
 export const generateSourceFiles = async () => {
-  // generateExportsFile scans core source (including the two files written
+  // generateExportsFile scans core source (including the files written
   // below) with rolldown; run the writers first so the scan never observes
   // them mid-rewrite.
-  await Promise.all([generateFrameworksFile(), generateVersionsFile()]);
+  await Promise.all([
+    generateFrameworksFile(),
+    generateVersionsFile(),
+    generatePeerDependenciesFile(),
+  ]);
   await generateExportsFile();
 };
 
@@ -119,8 +125,46 @@ async function generateVersionsFile(): Promise<void> {
   await writeGeneratedFile(destination, formatted);
 }
 
+// The upgrade checks the peers of the version it installs before installing it, so it can't read
+// them from `node_modules`
+async function generatePeerDependenciesFile(): Promise<void> {
+  const destination = join(CORE_ROOT_DIR, 'src', 'common', 'peer-dependencies.ts');
+
+  const workspace = await getWorkspace();
+  const workspaceNames = new Set(workspace.map(({ name }) => name));
+
+  const peerDependencies = JSON.stringify(
+    workspace
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .reduce<Record<string, Record<string, string>>>((acc, i) => {
+        if (i.publishConfig?.access !== 'public') {
+          return acc;
+        }
+        const external = Object.entries(i.peerDependencies ?? {}).filter(
+          ([name]) => !workspaceNames.has(name)
+        );
+        if (external.length > 0) {
+          acc[i.name] = Object.fromEntries(external);
+        }
+        return acc;
+      }, {})
+  );
+
+  const { code: formatted } = await format(
+    'peer-dependencies.ts',
+    dedent`
+      // auto generated file, do not edit
+      export default ${peerDependencies} as Partial<Record<string, Record<string, string>>>;
+    `,
+    { singleQuote: true }
+  );
+
+  await writeGeneratedFile(destination, formatted);
+}
+
 async function generateFrameworksFile(): Promise<void> {
   const thirdPartyFrameworks = [
+    'analog',
     'astro',
     'html-rsbuild',
     'nuxt',

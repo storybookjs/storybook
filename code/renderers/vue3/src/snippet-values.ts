@@ -10,10 +10,10 @@
 // - `attr`: the attribute `name`, the arg's own name unless it says otherwise, left out while the
 //   arg is unset.
 // - `props`: the args a control set, as an args binding passes them, but those in `except`, which
-//   the element prints already.
+//   the element prints already, each after `separator`.
 // - `slots`: the slots in `slots`, which a story without a render function leaves unset, that a
 //   control set, as children of its component, indented by `indent`. With `tag`, the hole is the
-//   end of the self-closing tag, which it opens to hold them.
+//   end of the self-closing tag, which it opens to hold them, and `closing` while it holds none.
 // - `text`: the text of an interpolation, or with `slot`, a slot's content.
 // - `value`: code. In `script`, the whole value a `<script setup>` const or `ref()` declares; in a
 //   setup `statement`, an `interpolation` or an `attribute` value quoted with `quote`, an operand,
@@ -21,8 +21,9 @@
 //   reads on after it with a `.`, as `(5).toFixed()` does.
 export type VueHolePlace =
   | AttrPlace
-  | { kind: 'props'; except: string[] }
-  | { kind: 'slots'; slots: string[]; indent: string; tag?: string }
+  | { kind: 'props'; except: string[]; separator: string }
+  | { kind: 'slots'; slots: string[]; indent: string; tag?: undefined }
+  | { kind: 'slots'; slots: string[]; indent: string; tag: string; closing: string }
   | { kind: 'text'; slot?: boolean }
   | ValuePlace;
 

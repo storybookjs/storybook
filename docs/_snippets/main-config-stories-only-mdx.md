@@ -16,7 +16,7 @@ const config = defineMain({
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 4"
 // Replace your-framework with the framework you are using, e.g., nextjs, nextjs-vite, react-vite, etc.
 import { defineMain } from '@storybook/your-framework/node';
 
@@ -51,7 +51,7 @@ const config = defineMain({
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 const config = defineMain({
@@ -85,7 +85,7 @@ const config = defineMain({
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 const config = defineMain({
@@ -120,7 +120,7 @@ export default config;
 ```
 
 ```ts filename=".storybook/main.ts" renderer="common" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 // Replace your-framework with the framework you are using, e.g., nextjs-vite, vue3-vite, angular, sveltekit, etc.
 import type { Preview } from '@storybook/your-framework';
 
@@ -138,8 +138,8 @@ const preview: Preview = {
 export default preview;
 ```
 
-```js filename=".storybook/main.js" renderer="common" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+```js filename=".storybook/main.mjs" renderer="common" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   // ...
   // define at least one local story/page here

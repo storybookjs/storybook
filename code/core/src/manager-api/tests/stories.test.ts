@@ -1,5 +1,5 @@
 import type { Mocked } from 'vitest';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CONFIG_ERROR,
@@ -21,12 +21,11 @@ import {
 } from 'storybook/internal/core-events';
 import { logger } from 'storybook/internal/client-logger';
 import {
+  type API_FilterFunction,
   type API_PreparedIndexEntry,
   type API_StoryEntry,
   type StoryIndex,
 } from 'storybook/internal/types';
-
-import { global } from '@storybook/global';
 
 import { EventEmitter } from 'events';
 
@@ -46,8 +45,12 @@ import {
 } from './mockStoriesEntries.ts';
 
 const mockGetEntries = vi.fn();
-const fetch = vi.mocked(global.fetch);
-const requestIdleCallback = vi.mocked(global.requestIdleCallback);
+const fetch = vi.fn(() => ({
+  json: () => ({ v: 5, entries: mockGetEntries() }),
+})) as unknown as ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+const requestIdleCallback = vi.fn() as unknown as ReturnType<
+  typeof vi.fn<typeof globalThis.requestIdleCallback>
+>;
 const getEventMetadata = vi.mocked(getEventMetadataOriginal);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -57,14 +60,12 @@ vi.mock('../stores/status.ts');
 vi.mock('../lib/events.ts', () => ({
   getEventMetadata: vi.fn(() => ({ sourceType: 'local' })),
 }));
-vi.mock('@storybook/global', () => ({
-  global: {
-    ...globalThis,
-    fetch: vi.fn(() => ({ json: () => ({ v: 5, entries: mockGetEntries() }) })),
-    CONFIG_TYPE: 'DEVELOPMENT',
-    requestIdleCallback: vi.fn(),
-  },
-}));
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('CONFIG_TYPE', 'DEVELOPMENT');
+  vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+});
 
 function createMockStore(initialState: Partial<State> = {}) {
   let state = initialState;
@@ -375,6 +376,124 @@ describe('stories API', () => {
         title: 'a',
         name: '2',
         tags: ['shared', 'two-specific'],
+      });
+    });
+
+    it('leaves docs entries out of the tags of component entries', () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store } = moduleArgs;
+      api.setIndex({
+        v: 5,
+        entries: {
+          'a--docs': {
+            type: 'docs',
+            id: 'a--docs',
+            title: 'a',
+            name: 'Docs',
+            tags: ['autodocs'],
+            storiesImports: [],
+            importPath: './a.ts',
+          },
+          'a--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'a--1',
+            title: 'a',
+            name: '1',
+            tags: ['autodocs', 'draft'],
+            importPath: './a.ts',
+          },
+          'a--2': {
+            type: 'story',
+            subtype: 'story',
+            id: 'a--2',
+            title: 'a',
+            name: '2',
+            tags: ['draft'],
+            importPath: './a.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(index!.a).toMatchObject({ type: 'component', tags: ['draft'] });
+    });
+
+    it('uses the docs entries for the tags of a component entry when no story is shown', () => {
+      const onlyDocs: API_FilterFunction = (entry) => entry.type === 'docs';
+      const moduleArgs = createMockModuleArgs({ initialState: { filters: { onlyDocs } } });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store } = moduleArgs;
+      api.setIndex({
+        v: 5,
+        entries: {
+          'a--docs': {
+            type: 'docs',
+            id: 'a--docs',
+            title: 'a',
+            name: 'Docs',
+            tags: ['autodocs', 'draft'],
+            storiesImports: [],
+            importPath: './a.ts',
+          },
+          'a--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'a--1',
+            title: 'a',
+            name: '1',
+            tags: ['autodocs'],
+            importPath: './a.ts',
+          },
+        },
+      });
+      const { filteredIndex } = store.getState();
+      expect(filteredIndex!.a).toMatchObject({
+        type: 'component',
+        children: ['a--docs'],
+        tags: ['autodocs', 'draft'],
+      });
+    });
+
+    it('leaves docs pages of nested titles out of the tags of component entries', () => {
+      const docsPage = (id: string, title: string): API_PreparedIndexEntry => ({
+        type: 'docs',
+        id,
+        title,
+        name: id,
+        tags: ['dev', 'unattached-mdx'],
+        storiesImports: [],
+        importPath: `./${id}.mdx`,
+      });
+      const indexWithGuides = (guides: API_PreparedIndexEntry[]) => {
+        const moduleArgs = createMockModuleArgs({});
+        const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+        api.setIndex({
+          v: 5,
+          entries: Object.fromEntries(
+            [
+              {
+                type: 'story',
+                subtype: 'story',
+                id: 'c-button--primary',
+                title: 'C/Button',
+                name: 'Primary',
+                tags: ['dev', 'beta'],
+                importPath: './button.ts',
+              } as API_PreparedIndexEntry,
+              ...guides,
+            ].map((entry) => [entry.id, entry])
+          ),
+        });
+        return moduleArgs.store.getState().index!['c-button'];
+      };
+
+      const oneGuide = [docsPage('c-button-guides--usage', 'C/Button/Guides')];
+      const twoGuides = [...oneGuide, docsPage('c-button-guides--theming', 'C/Button/Guides')];
+      expect(indexWithGuides(oneGuide)).toMatchObject({ type: 'component', tags: ['dev', 'beta'] });
+      expect(indexWithGuides(twoGuides)).toMatchObject({
+        type: 'component',
+        tags: ['dev', 'beta'],
       });
     });
 
@@ -703,7 +822,7 @@ describe('stories API', () => {
 
       expect(fetch).toHaveBeenCalledTimes(1);
       provider.channel.emit(STORY_INDEX_INVALIDATED);
-      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 
       // this side-effect is in an un-awaited promise.
       await wait(16);
@@ -748,7 +867,7 @@ describe('stories API', () => {
       );
 
       provider.channel.emit(STORY_INDEX_INVALIDATED);
-      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
 
       // this side-effect is in an un-awaited promise.
       await wait(16);
@@ -1637,7 +1756,7 @@ describe('stories API', () => {
     });
 
     it('falls back to setTimeout to preload siblings when requestIdleCallback is unavailable', async () => {
-      Reflect.deleteProperty(global, 'requestIdleCallback');
+      vi.stubGlobal('requestIdleCallback', undefined);
       try {
         const initialState = { storyId: 'component-a--story-1', viewMode: 'story' };
         const moduleArgs = createMockModuleArgs({
@@ -1664,7 +1783,6 @@ describe('stories API', () => {
         ]);
       } finally {
         vi.useRealTimers();
-        global.requestIdleCallback = requestIdleCallback;
       }
     });
   });

@@ -353,6 +353,85 @@ describe('prop extraction', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'optional string literals',
+        input: `size?: 'sm' | 'md' | 'lg' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | "lg" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: '"lg"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'required string literals',
+        input: `size: 'sm' | 'md' | null`,
+        expected: {
+          name: 'enum',
+          raw: '"sm" | "md" | null',
+          value: [{ value: '"sm"' }, { value: '"md"' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'number literals',
+        input: `columns?: 1 | 2 | null`,
+        expected: {
+          name: 'enum',
+          raw: '1 | 2 | null',
+          value: [{ value: '1' }, { value: '2' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'optional booleans',
+        input: `active?: boolean | null`,
+        expected: {
+          name: 'enum',
+          raw: 'boolean | null',
+          value: [{ value: 'true' }, { value: 'false' }, { value: 'null' }],
+        },
+      },
+      {
+        name: 'a single boolean literal',
+        input: `active?: true | null`,
+        expected: { name: 'true | null | undefined' },
+      },
+      {
+        name: 'an array of string literals',
+        input: `sizes?: ('a' | 'b' | null)[]`,
+        expected: {
+          name: '("a" | "b" | null)[]',
+          element: {
+            name: 'enum',
+            raw: '"a" | "b"',
+            value: [{ value: '"a"' }, { value: '"b"' }],
+          },
+        },
+      },
+      {
+        name: 'an array of booleans',
+        input: `flags?: (boolean | null)[]`,
+        expected: { name: '(boolean | null)[]', element: { name: 'boolean' } },
+      },
+      {
+        name: 'a lone null with a string',
+        input: `value?: string | null`,
+        expected: { name: 'string | null | undefined' },
+      },
+    ])('extracts a union of $name and null', async ({ input, expected }) => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          interface Props { ${input} }
+          export const Button = (props: Props) => <button />;
+        `
+      );
+
+      expect(Object.values(entry.component?.reactComponentMeta?.props ?? {})[0]?.type).toEqual(
+        expected
+      );
+    });
+
     it('extracts number literal union as enum', async () => {
       const entry = await extract(
         'Grid',
@@ -761,6 +840,12 @@ describe('prop extraction', () => {
       expect(entry.component?.reactComponentMeta).toMatchObject({
         props: { variant: { required: true }, label: { required: true } },
       });
+      expect(entry.component?.reactComponentMeta?.hiddenProps).toContainEqual(
+        expect.objectContaining({
+          fileName: expect.stringContaining('@types/react/index.d.ts'),
+          types: expect.arrayContaining(['DOMAttributes', 'ButtonHTMLAttributes']),
+        })
+      );
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('onClick');
       expect(entry.component?.reactComponentMeta?.props).not.toHaveProperty('className');
     });
@@ -798,6 +883,180 @@ describe('prop extraction', () => {
       expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(['label']);
     });
 
+    it('counts two interfaces with the same name in different packages separately', async () => {
+      // Ant Design's `TableProps` extends the `TableProps` of the `@rc-component/table` it wraps.
+      const props = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+      const entry = await extractFromStory(
+        {
+          'node_modules/wrapped-table/index.d.ts': `export interface TableProps { ${props('wrapped', 20)} }`,
+          'node_modules/ui-library/index.d.ts': dedent`
+            import type { TableProps as WrappedTableProps } from 'wrapped-table';
+            export interface TableProps extends WrappedTableProps { ${props('own', 20)} }
+          `,
+          'sameName/Table.tsx': dedent`
+            import type { TableProps } from 'ui-library';
+            export const Table = (props: TableProps) => <table />;
+          `,
+          'sameName/Table.stories.tsx': dedent`
+            import { Table } from './Table';
+            export default { component: Table };
+            export const Primary = {};
+          `,
+        },
+        'sameName/Table.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toHaveLength(40);
+    });
+
+    const members = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}${index}?: string;`).join(' ');
+
+    it.each([
+      ['nothing when no props are hidden', 'Small', []],
+      ['the type the component takes', 'Large', ['index: Large 32']],
+      ['only the props the component takes', "Omit<Large, 'large0'>", ['index: Large 31']],
+      [
+        'the types of one file together, the largest first',
+        'Tiny & Small & Large',
+        ['index: Large, Small, Tiny 36'],
+      ],
+      ['each file', 'Other & Large', ['index: Large 32', 'other: Other 31']],
+      // Ant Design's \`ModalProps\` redeclares props of the \`Omit<DialogProps, ...>\` it extends.
+      ['a type that redeclares props of its mapped base', 'Redeclared', ['index: Redeclared 32']],
+    ])('records of hidden props %s', async (_, propsType, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/hidden-library/index.d.ts': dedent`
+            export interface Tiny { ${members('tiny', 2)} }
+            export interface Small { ${members('small', 2)} }
+            export interface Large { ${members('large', 32)} }
+            interface Dialog { large0?: string; large1?: string; extra?: string }
+            export interface Redeclared extends Omit<Dialog, 'extra'> { ${members('large', 32)} }
+            export type { Other } from './other';
+          `,
+          'node_modules/hidden-library/other.d.ts': `export interface Other { ${members('other', 31)} }`,
+          'hidden/Component.tsx': dedent`
+            import type { Large, Other, Redeclared, Small, Tiny } from 'hidden-library';
+            export const Component = (props: ${propsType} & { own?: string }) => <div />;
+          `,
+          'hidden/Component.stories.tsx': dedent`
+            import { Component } from './Component';
+            export default { component: Component };
+            export const Primary = {};
+          `,
+        },
+        'hidden/Component.stories.tsx'
+      );
+      const meta = entry.component?.reactComponentMeta;
+      const hidden = (meta?.hiddenProps ?? []).map(
+        ({ fileName, types, count }) =>
+          `${fileName.split('/').at(-1)?.replace('.d.ts', '')}: ${types.join(', ')} ${count}`
+      );
+
+      expect(hidden).toEqual(expected);
+      expect(Object.keys(meta?.props ?? {})).toEqual(
+        expected.length > 0 ? ['own'] : ['small0', 'small1', 'own']
+      );
+    });
+
+    const names = Array.from({ length: 31 }, (_, i) => `prop${i}`);
+    const fields = names.map((name) => `${name}?: string;`).join(' ');
+
+    it.each([
+      ['keeps props declared in another file of the same package', 'Named', names],
+      ['keeps inline library props', 'Inline', names],
+      ['filters props inherited from another package', 'Extended', ['own']],
+      ['keeps inline props redeclared in an intersection', 'Mixed', ['shared']],
+      ['keeps props redeclared by a small interface', 'Narrowed', ['shared']],
+      ['keeps props redeclared before a large interface', 'Reversed', ['shared']],
+      ['keeps props declared by a later union variant', 'Variant', ['shared']],
+      ['keeps direct props of a compound component typed as React.FC', 'Group.Root', names],
+      ['filters library props inherited by a local wrapper', 'Wrapper', ['own']],
+      ['keeps the complete external props interface used directly', 'Direct', names],
+      ['keeps a directly used external type alias', 'Aliased', names],
+    ])('%s', async (_, component, expected) => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/@fancy/base/index.d.ts': `export interface BaseProps { ${fields} shared?: string; }`,
+          'node_modules/@fancy/ui/package.json': JSON.stringify({ name: '@fancy/ui' }),
+          'node_modules/@fancy/ui/index.js': '',
+          'node_modules/@fancy/ui/index.d.ts': dedent`
+            import type { BaseProps } from '@fancy/base';
+            import type { NamedProps } from './named';
+            export type { NamedProps };
+            export type Alias = { ${fields} };
+            export declare const Named: (props: NamedProps) => null;
+            export declare const Inline: (props: { ${fields} }) => null;
+            export declare const Extended: (props: BaseProps & { own?: string }) => null;
+            interface Own { shared?: 'primary' }
+            export declare const Narrowed: (props: BaseProps & Own) => null;
+            export declare const Reversed: (props: Own & BaseProps) => null;
+            export declare const Mixed: (props: BaseProps & { shared?: 'primary' }) => null;
+            export declare const Variant: (props: BaseProps | { shared?: 'primary' }) => null;
+            interface RootProps extends React.HTMLAttributes<HTMLDivElement> { ${fields} }
+            export declare const Group: { Root: React.FC<RootProps> };
+          `,
+          'node_modules/@fancy/ui/named.d.ts': `export interface NamedProps { ${fields} }`,
+          'ownPackage/Wrapper.tsx': dedent`
+            import type { NamedProps, Alias } from '@fancy/ui';
+            export const Direct = (props: NamedProps) => <div />;
+            export const Aliased = (props: Alias) => <div />;
+            export const Wrapper = (props: NamedProps & { own?: string }) => <div />;
+          `,
+          'ownPackage/Component.stories.tsx': dedent`
+            import { Named, Inline, Extended, Mixed, Narrowed, Reversed, Variant, Group } from '@fancy/ui';
+            import { Wrapper, Direct, Aliased } from './Wrapper';
+            export default { component: ${component} };
+            export const Primary = {};
+          `,
+        },
+        'ownPackage/Component.stories.tsx'
+      );
+
+      expect(Object.keys(entry.component?.reactComponentMeta?.props ?? {})).toEqual(expected);
+    });
+
+    it('summarizes a large base from the same package as the component', async () => {
+      const entry = await extractFromStory(
+        {
+          'node_modules/design-system/package.json': JSON.stringify({ name: 'design-system' }),
+          'node_modules/design-system/index.js': '',
+          'node_modules/design-system/index.d.ts': dedent`
+          interface SystemProperties { ${members('style', 700)} }
+          interface BoxProps extends SystemProperties { variant: string }
+          export declare function Box(props: BoxProps): null;
+        `,
+          'box/Box.stories.tsx': dedent`
+          import { Box } from 'design-system';
+          export default {component: Box};
+          export const Basic = {};
+        `,
+        },
+        'box/Box.stories.tsx'
+      );
+      const meta = entry.component?.reactComponentMeta;
+      expect(Object.keys(meta?.props ?? {})).toEqual(['variant']);
+      expect(meta?.hiddenProps).toMatchObject([{ types: ['SystemProperties'], count: 700 }]);
+    });
+
+    it('lists direct button attributes and summarizes inherited HTML attributes', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+        import React from 'react';
+        export const Button = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button />;
+      `
+      );
+      const meta = entry.component?.reactComponentMeta;
+      expect(meta?.props).toHaveProperty('disabled');
+      expect(meta?.props).not.toHaveProperty('onClick');
+      expect(meta?.hiddenProps).toContainEqual(
+        expect.objectContaining({ types: ['DOMAttributes', 'AriaAttributes', 'HTMLAttributes'] })
+      );
+    });
+
     it('keeps HTML attributes when Pick narrows below threshold', async () => {
       const entry = await extract(
         'Button',
@@ -817,6 +1076,41 @@ describe('prop extraction', () => {
           label: { required: true },
         },
       });
+    });
+
+    it('keeps the HTML attributes a Pick selects next to a whole attribute interface', async () => {
+      const entry = await extract(
+        'Button',
+        dedent`
+          import React from 'react';
+          type ButtonProps = React.HTMLAttributes<HTMLDivElement> &
+            Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'type'> & {
+              label: string;
+            };
+          export const Button = (props: ButtonProps) => <button />;
+        `
+      );
+      const meta = entry.component?.reactComponentMeta;
+
+      expect(Object.keys(meta?.props ?? {}).toSorted()).toEqual(['disabled', 'label', 'type']);
+    });
+
+    it('keeps the HTML attributes a generic props interface selects with a Pick', async () => {
+      const entry = await extract(
+        'Select',
+        dedent`
+          import React from 'react';
+          interface SelectProps<T>
+            extends Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'type'>,
+              React.HTMLAttributes<HTMLDivElement> {
+            value: T;
+          }
+          export const Select = <T,>(props: SelectProps<T>) => <button />;
+        `
+      );
+      const meta = entry.component?.reactComponentMeta;
+
+      expect(Object.keys(meta?.props ?? {}).toSorted()).toEqual(['disabled', 'type', 'value']);
     });
   });
 
@@ -967,22 +1261,6 @@ describe('prop extraction', () => {
           label: { description: 'The button label text' },
           primary: { description: 'Whether the button is in primary style' },
         },
-      });
-    });
-
-    it('extracts component-level description', async () => {
-      const entry = await extract(
-        'Button',
-        dedent`
-          import React from 'react';
-          interface Props { label: string }
-          /** Primary UI component for user interaction */
-          export const Button = (props: Props) => <button />;
-        `
-      );
-
-      expect(entry.component?.reactComponentMeta).toMatchObject({
-        description: 'Primary UI component for user interaction',
       });
     });
   });

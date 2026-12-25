@@ -1,5 +1,7 @@
 <h1>Migration</h1>
 
+- [From version 11.0.3 to 11.0.4](#from-version-1103-to-1104)
+  - [Server-side docgen builds its TypeScript program from the stories](#server-side-docgen-builds-its-typescript-program-from-the-stories)
 - [From version 10.x to 11.0.0](#from-version-10x-to-1100)
   - [`@storybook/codemod` is no longer published](#storybookcodemod-is-no-longer-published)
   - [ESLint plugin: `meta-inline-properties` replaced by `static-csf-properties`](#eslint-plugin-meta-inline-properties-replaced-by-static-csf-properties)
@@ -10,6 +12,7 @@
   - [Legacy highlight object format removed](#legacy-highlight-object-format-removed)
   - [Tag filtering API](#tag-filtering-api)
   - [`storybook/test` is no longer a manager global](#storybooktest-is-no-longer-a-manager-global)
+  - [`@storybook/global` is deprecated](#storybookglobal-is-deprecated)
   - [Addon `TAB` registration removed](#addon-tab-registration-removed)
   - [`useThemeParameters` removed](#usethemeparameters-removed)
   - [`storybook dev` no longer opens a browser by default](#storybook-dev-no-longer-opens-a-browser-by-default)
@@ -61,6 +64,7 @@
     - [Community packages that need a release](#community-packages-that-need-a-release)
     - [Changes for tooling that imports Storybook's internal entry points](#changes-for-tooling-that-imports-storybooks-internal-entry-points)
   - [Create React App support removed](#create-react-app-support-removed)
+  - [React Native: Actions, Backgrounds and Controls are built in](#react-native-actions-backgrounds-and-controls-are-built-in)
   - [`@storybook/angular-vite`: legacy animation modules are no longer auto-converted](#storybookangular-vite-legacy-animation-modules-are-no-longer-auto-converted)
   - [`storybook add` and `storybook remove` leave an `addons` they cannot edit safely](#storybook-add-and-storybook-remove-leave-an-addons-they-cannot-edit-safely)
   - [Internal CSF tools use the unified mutation API](#internal-csf-tools-use-the-unified-mutation-api)
@@ -649,6 +653,30 @@
   - [Packages renaming](#packages-renaming)
   - [Deprecated embedded addons](#deprecated-embedded-addons)
 
+## From version 11.0.3 to 11.0.4
+
+### Server-side docgen builds its TypeScript program from the stories
+
+A prop can be missing from Controls and the docs, or its type can fall back, when a `declare module` or `declare global` sits in a `.ts` file that neither a story nor your preview file imports. To get it back, do one of these:
+
+- Import the file in your preview file. When it must not run in Storybook, such as an app's entry file, a type-only import is enough: `import type {} from '../src/main';`.
+- Move the declaration to a `.d.ts` file that the tsconfig includes.
+- Set [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig) to `'full'`:
+
+  ```ts
+  // .storybook/main.ts
+  typescript: {
+    docgenTsconfig: 'full',
+  },
+  ```
+
+This happens because server-side docgen (`features.docgenServer`) builds its TypeScript program from fewer files. It still uses the closest `tsconfig.json` that includes each file, with all its compiler options. It used to build the program from every file that tsconfig includes. It now builds it from the tsconfig's story files (the files your `stories` entries match), its `.d.ts` files outside `node_modules`, and your preview file. Your components come in through the imports of the stories and the preview file. In a monorepo whose root tsconfig includes the whole repository, docgen uses much less memory and time.
+
+This is the new default value of `typescript.docgenTsconfig`, `'auto'`, for React, Angular, Vue and Svelte. With `'full'`, the program is built from every file of the tsconfig as before, now with the preview file as well. Two renderers differ:
+
+- Svelte used to build the program from every `.svelte` file of the tsconfig. It now follows the rule above.
+- Web Components build the program from the files each story reaches and the `.d.ts` files, without the preview file, and treat `'full'` as `'auto'`. Import the file from a story, or move the declaration to a `.d.ts` file.
+
 ## From version 10.x to 11.0.0
 
 ### `@storybook/codemod` is no longer published
@@ -911,6 +939,19 @@ Storybook 11 removes the experimental and undocumented tag filtering names. They
 
 The manager no longer provides `storybook/test` as a global (`__STORYBOOK_TEST__`), so the browser no longer downloads its test libraries with every manager load. `storybook/test` is for stories and their tests, and no known manager addon imported it. If your addon's manager entry imports `storybook/test` anyway, it still builds, but the addon then bundles its own copy. Move that code to the addon's preview entry, or drop the import.
 
+### `@storybook/global` is deprecated
+
+`@storybook/global` is a pre-ES2020 ponyfill for `globalThis`. Storybook no longer uses it, so use `globalThis` instead:
+
+```diff
+- import { global } from '@storybook/global';
+-
+- const { document } = global;
++ const { document } = globalThis;
+```
+
+`storybook` still depends on the package, so existing imports keep working in Storybook 11. In the Storybook preview, code that imports it logs a deprecation warning in the browser console. Vitest, portable stories and manager code load the package itself and log nothing. Storybook 12 removes the dependency. If you keep importing `@storybook/global`, add it to your own `dependencies`.
+
 ### Addon `TAB` registration removed
 
 `addons.add` no longer accepts `type: types.TAB`. Storybook does not render addon tabs beside the canvas. This is an addon-author change. There is no automigration.
@@ -956,8 +997,9 @@ Keep any existing precedence between the theme parameters and your selected them
 Storybook now starts the development server without automatically opening it in a browser. The CLI
 continues to print the local URL, which you can open manually.
 
-The `--no-open` flag has been removed. Remove it from your scripts, otherwise `storybook dev` fails
-with `unknown option '--no-open'`.
+The `--no-open` flag has been removed. If your scripts still pass it, `storybook dev` warns once
+that the flag was removed and continues without opening a browser (the new default). Switch to
+`--open` to keep opening a browser.
 
 To keep opening Storybook automatically, add `--open` to your command or package script:
 
@@ -973,13 +1015,15 @@ Angular projects that start Storybook through the `start-storybook` builder of `
 
 ### `viewport.defaultViewport` parameter and `responsiveViewport` removed
 
-Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead:
+Storybook 11 removes the deprecated `parameters.viewport.defaultViewport` parameter and the `responsiveViewport` export from `storybook/viewport`. Set the viewport with the `globals` API instead, as `initialGlobals` in the preview and as `globals` in a meta or story:
 
 ```diff
 // .storybook/preview.ts
 export default {
--  viewport: {
--    defaultViewport: 'mobile1',
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
 -  },
 +  initialGlobals: {
 +    viewport: {
@@ -988,6 +1032,30 @@ export default {
 +  },
 };
 ```
+
+```diff
+// Button.stories.ts
+export const Mobile = {
+-  parameters: {
+-    viewport: {
+-      defaultViewport: 'mobile1',
+-    },
+-  },
++  globals: {
++    viewport: {
++      value: 'mobile1',
++    },
++  },
+};
+```
+
+The `viewport-default-viewport` automigration moves it in your preview and story files when you upgrade, or when you run `npx storybook automigrate viewport-default-viewport`.
+
+When the same object already sets a `viewport` global with a `value`, the automigration keeps it and removes `defaultViewport`.
+Files it cannot edit safely, such as stories that share one `parameters` object, are listed in `automigrations-summary.md` for you to change by hand.
+
+Before, the Vitest addon let any viewport global take precedence over any `defaultViewport`, even one set in the preview over one set in a story, and the Storybook UI ignored `defaultViewport`.
+After the migration, the more specific value wins, like every other global, and the UI shows the story in that viewport with the viewport toolbar locked.
 
 `parameters.viewport.viewports` and `parameters.viewport.options`, which define the available viewports, remain unchanged.
 
@@ -1082,6 +1150,8 @@ export default {
   },
 };
 ```
+
+The `globaltypes-default-value` automigration moves literal defaults to `initialGlobals` when you upgrade, or when you run `npx storybook automigrate globaltypes-default-value`. Existing initial values take precedence. If a detected default cannot be moved safely, the preview file stays unchanged and `automigrations-summary.md` explains what needs a manual change. Defaults defined entirely in imported modules are not scanned; migrate those manually.
 
 See [From version 8.x to 9.0.0](#from-version-8x-to-900) for details on the `initialGlobals` change.
 
@@ -1268,7 +1338,7 @@ You can also run it with `storybook automigrate docgen-server`.
 Server-side docgen replaces React's `typescript.reactDocgen` and Vue's `framework.options.docgen`.
 For React it reads props from TypeScript types, and defaults from inline destructuring and `defaultProps`, with destructuring taking precedence.
 It does not read `propTypes`, so a component that declares its props only through `propTypes` shows no props.
-RDT options such as `propFilter` and a Vue docgen `tsconfig` have no server equivalent.
+RDT options such as `propFilter` have no server equivalent. A Vue docgen `tsconfig` keeps working: server docgen reads it as [`typescript.docgenTsconfig`](https://storybook.js.org/docs/api/main-config/main-config-typescript#docgentsconfig).
 Set `features.docgenServer: false` to keep builder extraction.
 For Angular-Vite, `framework.options.compodoc: false` does not disable the docgen server; use the feature flag to opt out.
 
@@ -1301,10 +1371,10 @@ Storybook loads them only when builder docgen runs. When your main config sets `
 | `typescript.reactDocgen` | Add to devDependencies |
 | --- | --- |
 | `'react-docgen'` (default) | `react-docgen` |
-| `'react-docgen-typescript'` | Vite: `@joshwooding/vite-plugin-react-docgen-typescript@^0.7.0` (Storybook does not accept a newer version yet) and `react-docgen-typescript`. Webpack: `@storybook/react-docgen-typescript-plugin@1.0.6--canary.9.0c3f3b7.0` (this exact version; the `latest` tag is older) and `react-docgen-typescript` |
+| `'react-docgen-typescript'` | Vite: `@joshwooding/vite-plugin-react-docgen-typescript@^0.7.0` (Storybook does not accept a newer version) and `react-docgen-typescript`. Webpack: `@storybook/react-docgen-typescript-plugin@1.0.6--canary.9.0c3f3b7.0` (this exact version; the `latest` tag is older) and `react-docgen-typescript` |
 
-Projects without a usable `typescript` (no `typescript` package, or TypeScript 7.0) only get docgen from the `react-docgen` fallback when `react-docgen` is installed. Projects on TypeScript 7.1 or newer use server-side docgen.
-`storybook init` and the `typescript-7-react-docgen` automigration add `react-docgen` to React projects on TypeScript 7.0. Once a project is on TypeScript 7.1 or newer, Storybook no longer uses it, and you can remove `react-docgen` from your devDependencies.
+Projects without a usable `typescript` (no `typescript` package, or TypeScript 7.0) only get docgen from the `react-docgen` fallback when `react-docgen` is installed. Upgrade to TypeScript 7.1 or newer to use server-side docgen.
+Earlier Storybook 11 releases added `react-docgen` to React projects on TypeScript 7.0. Once a project is on TypeScript 7.1 or newer, Storybook no longer uses it, and you can remove `react-docgen` from your devDependencies. Keep it if your main config sets `features.docgenServer: false`: builder docgen still needs it.
 
 In `react-docgen-typescript` mode, `react-docgen` is optional and only documents JavaScript files. Without it, JavaScript components get no props, and Storybook does not warn about that.
 
@@ -1336,22 +1406,22 @@ Storybook 11 requires TypeScript 5.9 or newer. Upgrade your project's TypeScript
 
 There is no automatic source migration. Updating the compiler can expose errors in application code or dependencies that require project-specific fixes.
 
-`typescript` is now a required peer dependency of the React, Vue 3, Svelte and Web Components renderers and their frameworks, also in JavaScript projects, because server-side docgen uses it to read components and JSDoc. If your project has no `typescript` dependency, add `typescript@^6` to your devDependencies, whatever your package manager. Yarn does not install a missing peer dependency. npm and pnpm do, but they install the newest version in the range, which can be TypeScript 7.0, which docgen cannot use. The `typescript-dependency` automigration adds `typescript@^6` for you when your project has no TypeScript.
+`typescript` is now a required peer dependency of the React, Vue 3, Svelte and Web Components renderers and their frameworks, also in JavaScript projects, because server-side docgen uses it to read components and JSDoc. If your project has no `typescript` dependency, add one to your devDependencies, whatever your package manager: `typescript@^7.1` for React and Svelte, `typescript@^6` for the other renderers. Yarn does not install a missing peer dependency. npm and pnpm do, but they install the newest version in the range, which is TypeScript 7. Of these renderers, only React and Svelte can use TypeScript 7 for docgen, and only 7.1 or newer. The `typescript-dependency` automigration adds the right version for you when your project has no TypeScript.
 
-Svelte and Web Components no longer ship their own TypeScript 6. Before, their docgen also worked in projects on TypeScript 7. Now these projects need the side-by-side setup below, like Vue 3 and Angular projects.
+Svelte and Web Components no longer ship their own TypeScript 6. Before, their docgen also worked in projects on TypeScript 7. Now Svelte projects on TypeScript 7 need TypeScript 7.1 or newer, and Web Components projects need the side-by-side setup below, like Vue 3 and Angular projects.
 
-TypeScript 7.0 does not include an API that Storybook can use to generate Controls and the Docs args table. TypeScript 7.1 and newer include one, which React and `@storybook/angular-vite` use. For the other renderers, and for React projects that stay on TypeScript 7.0, keep TypeScript 7 for `tsc`, and point the `typescript` package at TypeScript 6. npm, Yarn, and pnpm all accept this alias:
+TypeScript 7.0 does not include an API that Storybook can use to generate Controls and the Docs args table. TypeScript 7.1 and newer include one, which React, Svelte and `@storybook/angular-vite` use. React and Svelte projects can upgrade to TypeScript 7.1 or newer; the `typescript-native-api` automigration offers that upgrade. Svelte reads `.svelte` files on TypeScript 7.1 through the Svelte content mapper: the automigration installs `@sveltejs/ts-content-mapper` and adds `"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]` to your tsconfig files. For the other renderers, keep TypeScript 7 for `tsc`, and point the `typescript` package at TypeScript 6. npm, Yarn, and pnpm all accept this alias:
 
 ```json
 {
   "devDependencies": {
-    "@typescript/native": "npm:typescript@^7",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
 ```
 
-With `@storybook/angular-vite`, and in React projects that keep TypeScript 6 for other tools, set `typescript.docgenSpecifier: '@typescript/native'` in `.storybook/main.ts` once that package is TypeScript 7.1 or newer, so docgen reads your components with it.
+With `@storybook/angular-vite`, and in React and Svelte projects that keep TypeScript 6 for other tools, set `typescript.docgenSpecifier: '@typescript/native'` in `.storybook/main.ts`, so docgen reads your components with TypeScript 7.1.
 
 `npx tsc` stays on TypeScript 7. Replacing only the `typescript` entry removes `tsc` and leaves `tsc6`. This is the [side-by-side setup from the TypeScript team](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0). The same steps are on the [TypeScript page](https://storybook.js.org/docs/configure/integration/typescript#typescript-7).
 
@@ -1607,7 +1677,7 @@ Run the automigration to remove the calls it can handle - those that only pass y
 npx storybook automigrate vitest-setup-file
 ```
 
-It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
+It rewrites those setup files, deletes the ones that end up empty, and drops their `setupFiles` entries from the Vitest or Vite config that referenced them. A setup file that ends up empty stays in place as an empty file when none of the Vitest or Vite configs that the automigration reads lists it or computes a `setupFiles` entry at runtime, because a config outside its search may still load it. It stops with per-file instructions when a call cannot be removed safely, which includes custom annotations, a setup file it cannot parse, a `setupFiles` entry computed at runtime, and a file shared with a Vitest project that has no Storybook plugin.
 
 To migrate a file yourself:
 
@@ -1753,7 +1823,9 @@ export default {
 ```
 
 Run `npx storybook automigrate story-sort-to-main` to move statically readable object and array configurations automatically, including local constants used only by that configuration.
-Comparator functions, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
+It also moves a comparator written inline as an arrow function or a named function expression, exactly as written.
+Only the function moves, so the comparator must not read anything else from the preview module, such as an import or a constant.
+Comparators written as methods or anonymous function expressions, comparators referenced by name, imported values, and shared or reassigned variables need manual migration: move them and their dependencies to `storySorts` in main, and remove the preview setting.
 
 ### Angular: requires Angular 21 or higher
 
@@ -1795,7 +1867,6 @@ Storybook no longer bundles Babel or recast to read and write story and config f
 
 These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` fields such as `_ast`, so they stop loading on Storybook 11 until they publish a release for it. No release with the fix is known yet; upgrade each once it ships:
 
-- `storybook-solidjs-vite`
 - `msw-storybook-addon`, for its migration CLI
 - `storybook-addon-test-codegen`
 - `@storybook/experimental-devtools`
@@ -1803,6 +1874,8 @@ These packages read `storybook/internal/babel` or Babel-shaped `csf-tools` field
 - `storybook-detox-test-runner`
 - `@parcel/transformer-storybook`, used by `storybook-builder-parcel`
 - `storybook-builder-rsbuild`, which passes the removed `babelParser` to Storybook's mocking utilities
+
+`storybook-solidjs-vite` supports Storybook 11 from its 11.x releases. Until 11.x is published to `latest`, install `storybook-solidjs-vite@next`.
 
 #### Changes for tooling that imports Storybook's internal entry points
 
@@ -1846,6 +1919,32 @@ Babel itself is still used where it compiles your code, for example by `@storybo
 Storybook 11 no longer publishes `@storybook/preset-create-react-app`, so Storybook setups that render Create React App projects through the CRA preset stop working, and `storybook upgrade` blocks upgrading while `@storybook/preset-create-react-app` is installed.
 
 Migrating off Create React App is not a hard requirement. To keep using Storybook with a Create React App project, run it with the Vite-based `@storybook/react-vite` framework instead of the CRA preset. `storybook init` scaffolds that setup for you: if it cannot detect a builder, it asks you to choose one (Vite, Webpack 5, or Rsbuild). Because Create React App does not use Vite itself, additional Vite configuration may be necessary to make your application work in Storybook. For example, mirroring the loaders, aliases, and environment variables your components rely on. If you prefer to migrate your app off Create React App entirely, [Vite's guide](https://vite.dev/guide/) covers the steps.
+
+### React Native: Actions, Backgrounds and Controls are built in
+
+`@storybook/react-native` 11 registers the Actions, Backgrounds and Controls addons itself. `@storybook/addon-ondevice-actions`, `@storybook/addon-ondevice-backgrounds` and `@storybook/addon-ondevice-controls` are now deprecated stubs that register nothing, and new projects no longer install them.
+
+The automigration (`rn-remove-built-in-ondevice-addons`) removes these packages from `deviceAddons` (or `addons`) in your React Native config (`.rnstorybook/main.ts`, or a `.storybook/main.ts` whose framework is `@storybook/react-native`):
+
+```diff
+// .rnstorybook/main.ts
+const main: StorybookConfig = {
+  stories: ['../components/**/*.stories.?(ts|tsx|js|jsx)'],
+-  deviceAddons: [
+-    '@storybook/addon-ondevice-controls',
+-    '@storybook/addon-ondevice-backgrounds',
+-    '@storybook/addon-ondevice-actions',
+-    '@storybook/addon-ondevice-notes',
+-  ],
++  deviceAddons: ['@storybook/addon-ondevice-notes'],
+};
+```
+
+It does not uninstall the packages. Uninstall them once nothing imports from them. An import such as `withBackgrounds` from `@storybook/addon-ondevice-backgrounds` no longer does anything, because backgrounds are applied without it: remove the import and the decorator first.
+
+The automigration only removes entries it can read without running your config. An entry that reaches the array through a spread, a condition, an imported value or a function call such as `getAbsolutePath(...)` stays listed. Remove it by hand: from version 11 the package registers nothing (at most it logs a deprecation warning), but an older version still registers its addon.
+
+Regenerate `storybook.requires.ts` afterwards (it's done for you when Metro starts with `withStorybook`), so it no longer imports the removed packages. `@storybook/addon-ondevice-notes` is not built in and stays where it is.
 
 ### `@storybook/angular-vite`: legacy animation modules are no longer auto-converted
 
@@ -2147,7 +2246,7 @@ It never reads argTypes or waits for docgen, so a story renders the same with or
 | `<name>-part`, `<name>-state`                               | `::part(<name>)` / `:state(<name>)` rule scoped to the story |
 | anything else                                               | property                                                     |
 
-`undefined` and `null` leave an arg unbound. `''` reaches a property but never sets an attribute.
+`undefined` leaves an arg unbound. `null` and `''` reach a property but never set an attribute, slot or style.
 
 An element registered after the story renders, for example by an autoloader or a lazy import, cannot be inspected, so its plain keys fall back to properties; suffixed keys still bind.
 

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -40,7 +41,7 @@ const entryFor = (importPath: string): IndexEntry => ({
 
 describe('experimental_storyDocsProvider', () => {
   it('passes through when the Svelte docgen worker is not registered', async () => {
-    const next = vi.fn(async () => DOWNSTREAM);
+    const next = { extract: vi.fn(forEachInput(async () => DOWNSTREAM)) };
     const others: DocgenProviderDescriptor[] = [{ moduleSpecifier: '/addon/docgen-worker.js' }];
 
     await expect(
@@ -58,11 +59,13 @@ describe('experimental_storyDocsProvider', () => {
     { importPath: './Button.stories.js', builds: true },
   ])('$importPath is built: $builds', async ({ importPath, builds }) => {
     const provider = await experimental_storyDocsProvider(
-      async () => DOWNSTREAM,
+      { extract: forEachInput(async () => DOWNSTREAM) },
       svelteWorkerOptions
     );
 
-    await expect(provider({ entry: entryFor(importPath) })).resolves.toBe(DOWNSTREAM);
+    await expect(forOneInput(provider.extract)({ entry: entryFor(importPath) })).resolves.toBe(
+      DOWNSTREAM
+    );
     expect(buildStoryDocsPayload).toHaveBeenCalledTimes(builds ? 1 : 0);
   });
 
@@ -78,19 +81,21 @@ describe('experimental_storyDocsProvider', () => {
         },
       });
       const provider = await experimental_storyDocsProvider(
-        async () => DOWNSTREAM,
+        { extract: forEachInput(async () => DOWNSTREAM) },
         svelteWorkerOptions
       );
 
-      await expect(provider({ entry: entryFor(importPath) })).resolves.toEqual({
-        id: 'button',
-        name: 'Button',
-        path: importPath,
-        import: "import Button from './Button.svelte';",
-        stories: {
-          'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
-        },
-      });
+      await expect(forOneInput(provider.extract)({ entry: entryFor(importPath) })).resolves.toEqual(
+        {
+          id: 'button',
+          name: 'Button',
+          path: importPath,
+          import: "import Button from './Button.svelte';",
+          stories: {
+            'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+          },
+        }
+      );
     }
   );
 });

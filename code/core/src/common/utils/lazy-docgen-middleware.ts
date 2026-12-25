@@ -3,10 +3,14 @@ import type {
   DocgenPayload,
   DocgenProvider,
   DocgenProviderInput,
+  DocgenResult,
 } from '../../shared/open-service/services/docgen/types.ts';
+import { overDownstream, settleList } from './provider-list.ts';
 import { STORY_FILE_TEST_REGEXP, getStoryImportPathFromEntry } from './select-component-entry.ts';
 
-interface BaseOptions<TManager> {
+export type { DocgenResult };
+
+export interface LazyDocgenMiddlewareOptions<TManager> {
   /**
    * Story file paths this middleware extracts from; any other path passes through.
    * Defaults to CSF story files, so a renderer with its own story format (e.g. `.stories.svelte`)
@@ -19,111 +23,70 @@ interface BaseOptions<TManager> {
    * Return `undefined` to permanently pass through to the rest of the chain.
    */
   createManager: () => Promise<TManager | undefined>;
-}
-
-interface ExtractOption<TManager> {
   /**
-   * Extracts one payload
-   * Returns `undefined` to delegate the request downstream
+   * Extracts the inputs that a call asks for in full: one result per input, in the same order. A
+   * fulfilled `undefined` delegates that input downstream. What the inputs share, it does once:
+   * such as reading the barrel they all import from, and giving a program the files of them all.
    */
-  extract: (manager: TManager, input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
-  extractBatch?: undefined;
-}
-
-interface ExtractBatchOption<TManager> {
-  extract?: undefined;
+  extract: (manager: TManager, inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
   /**
-   * Extracts the requests that arrived close together in one call. Settles one result per input,
-   * in the same order; a fulfilled `undefined` delegates that request downstream. For a renderer
-   * with setup that the components of a static build or an extract-all share.
+   * Extracts the inputs that a call asks for at `detail: 'basic'`, from source and without the
+   * manager, so that a listing never starts a type checker. As `extract` in every other way.
+   * Without this option, a basic input is extracted in full.
    */
-  extractBatch: (manager: TManager, inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>;
+  extractBasic?: (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
+  /**
+   * Joins the payload of this middleware with the one from downstream. By default the fields of
+   * this middleware win.
+   */
+  merge?: (ours: DocgenPayload, downstream: DocgenPayload | undefined) => DocgenPayload;
 }
 
-export type LazyDocgenMiddlewareOptions<TManager> = BaseOptions<TManager> &
-  (ExtractOption<TManager> | ExtractBatchOption<TManager>);
-
-export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
-
-interface Queued {
-  input: DocgenProviderInput;
-  resolve: (payload: DocgenPayload | undefined) => void;
-  reject: (reason: unknown) => void;
-}
-
-const startAfterThisEventLoopTurn = (start: () => void) => setImmediate(start);
-
-function createBatcher(extractBatch: (inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>) {
-  let queue: Queued[] = [];
-  let running = false;
-
-  const runBatchesUntilQueueIsEmpty = async () => {
-    while (queue.length > 0) {
-      const batch = queue;
-      queue = [];
-      try {
-        const results = await extractBatch(batch.map(({ input }) => input));
-        batch.forEach(({ resolve, reject }, index) => {
-          const result = results[index];
-          if (result.status === 'fulfilled') {
-            resolve(result.value);
-          } else {
-            reject(result.reason);
-          }
-        });
-      } catch (error) {
-        batch.forEach(({ reject }) => reject(error));
-      }
-    }
-    running = false;
-  };
-
-  return (input: DocgenProviderInput) =>
-    new Promise<DocgenPayload | undefined>((resolve, reject) => {
-      queue.push({ input, resolve, reject });
-      if (!running) {
-        running = true;
-        startAfterThisEventLoopTurn(runBatchesUntilQueueIsEmpty);
-      }
-    });
-}
-
+/**
+ * The middleware of a renderer's docgen. Of the inputs that a call asks for, it extracts the ones
+ * from its own story files, in one call of `extract` and one of `extractBasic`, and joins each
+ * payload with the one from downstream.
+ */
 export function createLazyDocgenMiddleware<TManager>({
   storyFileTest = STORY_FILE_TEST_REGEXP,
   createManager,
   extract,
-  extractBatch,
+  extractBasic,
+  merge,
 }: LazyDocgenMiddlewareOptions<TManager>): DocgenMiddleware {
   let managerPromise: Promise<TManager | undefined> | undefined;
   const getManager = () => (managerPromise ??= createManager());
-  let batcher: ReturnType<typeof createBatcher> | undefined;
 
-  const extractOne = (manager: TManager, input: DocgenProviderInput) => {
-    if (extract) {
-      return extract(manager, input);
-    }
-    batcher ??= createBatcher((inputs) => extractBatch(manager, inputs));
-    return batcher(input);
+  const isOurs = (input: DocgenProviderInput) => {
+    const storyImportPath = getStoryImportPathFromEntry(input.entry);
+    return !!storyImportPath && storyFileTest.test(storyImportPath);
+  };
+
+  const extractFull = async (inputs: readonly DocgenProviderInput[]): Promise<DocgenResult[]> => {
+    const manager = await getManager();
+    return manager
+      ? extract(manager, inputs)
+      : inputs.map(() => ({ status: 'fulfilled', value: undefined }));
   };
 
   return (nextDocgen: DocgenProvider): DocgenProvider =>
-    async (input) => {
-      const storyImportPath = getStoryImportPathFromEntry(input.entry);
-      if (!storyImportPath || !storyFileTest.test(storyImportPath)) {
-        return nextDocgen(input);
-      }
+    async (inputs) => {
+      const ours = inputs.filter(isOurs);
+      // Without `extractBasic`, a basic input is extracted in full.
+      const basic = extractBasic ? ours.filter((input) => input.detail === 'basic') : [];
+      const full = extractBasic ? ours.filter((input) => input.detail !== 'basic') : ours;
+      const [basicResults, fullResults] = await Promise.all([
+        settleList(basic, extractBasic ?? extractFull),
+        settleList(full, extractFull),
+      ]);
+      const resultOf = new Map<DocgenProviderInput, DocgenResult>([
+        ...basic.map((input, index) => [input, basicResults[index]] as const),
+        ...full.map((input, index) => [input, fullResults[index]] as const),
+      ]);
 
-      const manager = await getManager();
-      if (!manager) {
-        return nextDocgen(input);
-      }
-
-      const ours = await extractOne(manager, input);
-      if (!ours) {
-        return nextDocgen(input);
-      }
-
-      const downstream = await nextDocgen(input);
-      return { ...downstream, ...ours };
+      const downstream = await settleList(inputs, nextDocgen);
+      return inputs.map((input, index) =>
+        overDownstream(resultOf.get(input), downstream[index], merge)
+      );
     };
 }

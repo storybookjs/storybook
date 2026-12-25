@@ -20,7 +20,7 @@ import BasicButton from './BasicButton.vue';
 </script>
 
 <template>
-  <BasicButton⟦attr label ~" "⟫ label="Submit"⟧⟦props * except=["label"] ~" "⟫⟧ />
+  <BasicButton⟦attr label ~" "⟫ label="Submit"⟧⟦props * except=["label"] separator=" " ~" "⟫⟧ />
 </template>",
     },
   },

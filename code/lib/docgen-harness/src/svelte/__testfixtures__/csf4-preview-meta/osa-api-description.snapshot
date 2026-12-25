@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type TagProps = {
+export interface TagProps {
   /** Visible label text. */
   label: string;
   /** Colour tone. */

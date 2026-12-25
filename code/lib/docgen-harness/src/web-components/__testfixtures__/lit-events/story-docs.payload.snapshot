@@ -6,22 +6,8 @@
     "webcomponentsfixtures-lit-events--args-default-render": {
       "id": "webcomponentsfixtures-lit-events--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<lit-events value="default event"></lit-events>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('my-change', () => {});
-    host.addEventListener('my-close', () => {});
-  }
-</script>",
-      "template": "<lit-events⟦attr value mode="field" ~" "⟫ value="default event"⟧></lit-events>
-<script>
-  {
-    const host = document.currentScript.previousElementSibling;
-    host.addEventListener('my-change', () => {});
-    host.addEventListener('my-close', () => {});
-  }
-</script>",
+      "snippet": "html`<lit-events value="default event" @my-change=${() => {}} @my-close=${() => {}}></lit-events>`",
+      "template": "html`<lit-events⟦attr value mode="field" ~" "⟫ value="default event"⟧ @my-change=${() => {}} @my-close=${() => {}}></lit-events>`",
     },
     "webcomponentsfixtures-lit-events--dom-node": {
       "id": "webcomponentsfixtures-lit-events--dom-node",

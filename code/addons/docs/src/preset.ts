@@ -2,14 +2,18 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { StoryIndexGenerator } from 'storybook/internal/core-server';
+import type { EnrichCsfOptions } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 import type { Options, PresetProperty, StorybookConfigRaw } from 'storybook/internal/types';
-
-import type { CsfPluginOptions } from '@storybook/csf-plugin';
 
 import { resolvePackageDir } from '../../../core/src/shared/utils/module';
 import type { CompileOptions } from './compiler';
 import { registerMdxService } from './mdx-service/server.ts';
+
+type DocsOptions = Options & {
+  csfPluginOptions?: EnrichCsfOptions | null;
+  mdxPluginOptions?: CompileOptions;
+};
 
 /**
  * Get the resolvedReact preset, which points either to the user's react dependencies or the react
@@ -30,20 +34,13 @@ const getResolvedReact = async (options: Options) => {
   };
 };
 
-async function webpack(
-  webpackConfig: any = {},
-  options: Options & {
-    csfPluginOptions: CsfPluginOptions | null;
-    mdxPluginOptions?: CompileOptions;
-  } /* & Parameters<
-      typeof createCompiler
-    >[0] */
-) {
+async function webpack(webpackConfig: any = {}, options: DocsOptions) {
   const { module = {} } = webpackConfig;
 
   const { csfPluginOptions = {}, mdxPluginOptions = {} } = options;
 
   const enrichCsf = await options.presets.apply('experimental_enrichCsf');
+  const { webpack: csfPluginWebpack } = await import('./csf-plugin/index.ts');
 
   const rehypeSlug = (await import('rehype-slug')).default;
   const rehypeExternalLinks = (await import('rehype-external-links')).default;
@@ -107,7 +104,7 @@ async function webpack(
 
       ...(csfPluginOptions
         ? [
-            (await import('@storybook/csf-plugin')).webpack({
+            csfPluginWebpack({
               ...csfPluginOptions,
               enrichCsf,
             }),
@@ -141,7 +138,7 @@ async function webpack(
 
 const docs: PresetProperty<'docs'> = (input = {}, options) => {
   if (options?.build?.test?.disableAutoDocs) {
-    return undefined;
+    return {};
   }
 
   const result: StorybookConfigRaw['docs'] = {
@@ -156,14 +153,13 @@ const docs: PresetProperty<'docs'> = (input = {}, options) => {
   return result;
 };
 
-export const addons: PresetProperty<'addons'> = [
-  import.meta.resolve('@storybook/react-dom-shim/preset'),
-];
-
-export const viteFinal = async (config: any, options: Options) => {
+export const viteFinal = async (config: any, options: DocsOptions) => {
   const { plugins = [] } = config;
+  const { csfPluginOptions = {} } = options;
 
   const { mdxPlugin } = await import('./mdx-plugin');
+  const { vite: csfPluginVite } = await import('./csf-plugin/index.ts');
+  const enrichCsf = await options.presets.apply('experimental_enrichCsf');
 
   // Use the resolvedReact preset to alias react and react-dom to either the users version or the version shipped with addon-docs
   const { react, reactDom, mdx } = await getResolvedReact(options);
@@ -183,6 +179,15 @@ export const viteFinal = async (config: any, options: Options) => {
       },
     }),
   };
+
+  if (csfPluginOptions) {
+    plugins.unshift(
+      csfPluginVite({
+        ...csfPluginOptions,
+        enrichCsf,
+      })
+    );
+  }
 
   // add alias plugin early to ensure any other plugins that also add the aliases will override this
   // eg. the preact vite plugin adds its own aliases
@@ -218,29 +223,35 @@ export const resolvedReact = async (existing: any) => ({
 export const services = async (_value: void, options: Options): Promise<void> => {
   const features = await options.presets.apply('features');
 
-  if (
-    features?.experimentalDocgenServer &&
-    features?.componentsManifest &&
-    !options.ignorePreview
-  ) {
-    const generator = await options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
-
+  if (features?.docgenServer && features?.componentsManifest) {
     registerMdxService({
-      getIndex: () => generator.getIndex(),
+      getIndex: () =>
+        options.presets
+          .apply<StoryIndexGenerator>('storyIndexGenerator')
+          .then((generator) => generator.getIndex()),
     });
   }
 };
 
-const optimizeViteDeps = [
-  '@storybook/addon-docs',
-  '@storybook/addon-docs/blocks',
-  '@storybook/addon-docs > @mdx-js/react',
-  '@storybook/addon-docs > @storybook/react-dom-shim',
-  'react-dom/client',
-  'react/jsx-runtime',
-  'react',
-];
+// The React entries are only pre-bundled when React is the resolved implementation. When
+// resolvedReact points at preact/compat (the Preact renderer), a project without React installed
+// cannot resolve them in Vite's dependency optimizer, so every run warns about them (#36686);
+// addon-docs' own entries resolve through its dependencies and stay.
+const optimizeViteDeps = async (input: string[] = [], options: Options): Promise<string[]> => {
+  const resolvedReact = (await options.presets.apply('resolvedReact', {})) as {
+    react?: string;
+    reactDom?: string;
+  };
+  const usesPreactCompat =
+    resolvedReact.react === 'preact/compat' || resolvedReact.reactDom === 'preact/compat';
+  return [
+    ...input,
+    '@storybook/addon-docs',
+    '@storybook/addon-docs/blocks',
+    '@storybook/addon-docs > @mdx-js/react',
+    ...(usesPreactCompat ? [] : ['react-dom/client', 'react/jsx-runtime', 'react']),
+  ];
+};
 
 export { webpackX as webpack, docsX as docs, optimizeViteDeps };
 export { manifests as experimental_manifests } from './manifest';
-export { experimental_docgenProvider } from './docgen';

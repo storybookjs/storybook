@@ -1,0 +1,32 @@
+/* Design tokens. The app switches themes with the `data-mode` attribute on <html>. */
+:root {
+  --color-bg-page: #ffffff;
+  --color-bg-card: #f3f4f6;
+  --color-bg-inverse: #111827;
+  --color-text: #111827;
+  --color-text-muted: #4b5563;
+  --color-accent: #1d4ed8;
+  --color-accent-contrast: #ffffff;
+}
+
+html[data-mode='dark'] {
+  --color-bg-page: #0f172a;
+  --color-bg-card: #1e293b;
+  --color-bg-inverse: #f8fafc;
+  --color-text: #f8fafc;
+  --color-text-muted: #cbd5e1;
+  --color-accent: #60a5fa;
+  --color-accent-contrast: #0f172a;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+/* The app paints its own page background; <body> stays unstyled. */
+.app {
+  background: var(--color-bg-page);
+  color: var(--color-text);
+  min-height: 100vh;
+}

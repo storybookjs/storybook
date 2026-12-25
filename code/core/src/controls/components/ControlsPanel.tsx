@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { ArgTypes } from 'storybook/internal/types';
-
-import { global } from '@storybook/global';
+import { STORY_FINISHED, STORY_PREPARED } from 'storybook/internal/core-events';
+import type { ArgTypes, DocgenPayload, StoryId } from 'storybook/internal/types';
 
 import { dequal as deepEqual } from 'dequal';
 import { mergeServiceArgTypes } from '../../docs-tools/argTypes/docgenServiceArgTypes.ts';
 import {
   useArgTypes,
   useArgs,
+  useChannel,
   useGlobals,
   useParameter,
   useServiceQuery,
@@ -16,7 +16,7 @@ import {
   useStorybookState,
 } from 'storybook/manager-api';
 import type { DocgenService } from 'storybook/open-service';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import {
   ArgsTable,
@@ -32,6 +32,11 @@ const clean = (obj: { [key: string]: any }) =>
     (acc, [key, value]) => (value !== undefined ? Object.assign(acc, { [key]: value }) : acc),
     {} as typeof obj
   );
+
+// True when at least one row carries an interactive control, i.e. the args table renders rows instead
+// of its "No controls" empty state. Used to decide between showing controls and the loading skeleton
+// while docgen for the story is still pending, so the empty state never flashes before docgen lands.
+const hasAnyControl = (rows: ArgTypes) => Object.values(rows).some((arg) => arg?.control);
 
 const AddonWrapper = styled.div<{ showSaveFromUI: boolean }>(({ showSaveFromUI, theme }) => ({
   // `minHeight` (not `height`) so the wrapper fills a short panel but grows with tall
@@ -92,7 +97,7 @@ function ControlsPanelTable({
   const api = useStorybookApi();
   const storyData = api.getCurrentStoryData();
 
-  const hasControls = Object.values(rows).some((arg) => arg?.control);
+  const hasControls = hasAnyControl(rows);
   const withPresetColors = applyPresetColors(rows, presetColors);
 
   const hasUpdatedArgs = useMemo(
@@ -105,7 +110,7 @@ function ControlsPanelTable({
     storyData.type === 'story' &&
     storyData.subtype !== 'test' &&
     hasUpdatedArgs &&
-    global.CONFIG_TYPE === 'DEVELOPMENT' &&
+    globalThis.CONFIG_TYPE === 'DEVELOPMENT' &&
     disableSaveFromUI !== true;
 
   return (
@@ -150,6 +155,61 @@ function LegacyControlsPanel(props: ControlsPanelProps) {
   return <ControlsPanelTable {...props} rows={rows} isLoading={isLoading} />;
 }
 
+// Mounted only once the docgen gate opens, because subscribing starts the load. It reports upward so the
+// table below keeps its position, and its control state, when the gate opens.
+function DocgenQuery({
+  docgenService,
+  id,
+  onChange,
+}: {
+  docgenService: DocgenService;
+  id: string;
+  onChange: (state: { payload?: DocgenPayload; isInitialLoading: boolean }) => void;
+}) {
+  const { data, isInitialLoading } = useServiceQuery(docgenService.queries.docgen, { id });
+  useEffect(() => {
+    onChange({ payload: data, isInitialLoading });
+  }, [data, isInitialLoading, onChange]);
+  return null;
+}
+
+// Tracks whether it is safe to query docgen for the selected story, gating the CPU-bound worker
+// extraction out of the first-render window so it never starves the dev server's bundling or the
+// preview's render/paint. The gate resets on every story change.
+//
+// In a static build there is no bundling to contend with and docgen is precomputed JSON, so the gate
+// is open from the start. In dev it opens once the story reaches a safe point in its lifecycle:
+// STORY_FINISHED by default, or — with the STORYBOOK_DOCGEN_STORY_PREPARED env var — the earlier
+// STORY_PREPARED (the story module has been delivered to the browser, before it mounts and paints),
+// trading a slice of the first-render budget for an earlier Controls population. The server reads the
+// env var and injects it into the manager as the DOCGEN_STORY_PREPARED global so it can be evaluated
+// per project.
+function useStoryDocgenGateReady(storyId: StoryId): boolean {
+  const isDevelopment = globalThis.CONFIG_TYPE === 'DEVELOPMENT';
+  const requestAtStoryPrepared = globalThis.DOCGEN_STORY_PREPARED === true;
+  // Key readiness by the story it was opened for (derived during render, not via an effect). On a
+  // story switch this is immediately false for the new id, so we never render one frame with a stale
+  // `ready=true` that would mount the query before the new story emits its gate event.
+  const [readyStoryId, setReadyStoryId] = useState<StoryId | null>(null);
+  const ready = !isDevelopment || readyStoryId === storyId;
+
+  // STORY_PREPARED carries `{ id }`; STORY_FINISHED carries `{ storyId }`.
+  const gateEvent = requestAtStoryPrepared ? STORY_PREPARED : STORY_FINISHED;
+  useChannel(
+    {
+      [gateEvent]: (payload: { id?: StoryId; storyId?: StoryId }) => {
+        const eventStoryId = requestAtStoryPrepared ? payload?.id : payload?.storyId;
+        if (eventStoryId === storyId) {
+          setReadyStoryId(storyId);
+        }
+      },
+    },
+    [storyId, requestAtStoryPrepared, gateEvent]
+  );
+
+  return ready;
+}
+
 function ServiceControlsPanel({
   docgenService,
   ...props
@@ -158,21 +218,39 @@ function ServiceControlsPanel({
   const storyData = api.getCurrentStoryData();
   const [, , , initialArgs] = useArgs();
   // Custom argTypes (project + meta + story annotations) for the selected story arrive over the
-  // channel via STORY_PREPARED. With experimentalDocgenServer, prepareStory skips second-pass
+  // channel via STORY_PREPARED. With docgenServer, prepareStory skips second-pass
   // enhancers so these stay annotation-only; mergeServiceArgTypes layers them on server docgen.
   const customArgTypes = useArgTypes();
   const id = storyData.id.split('--')[0];
-  const { data: docgenPayload, isInitialLoading } = useServiceQuery(docgenService.queries.docgen, {
-    id,
-  });
-  const isStoryPrepared = storyData.type === 'story' ? storyData.prepared : true;
+  const isStory = storyData.type === 'story';
+  // In a static build docgen is precomputed and there is no gate, so the loading decision must not
+  // hang on `prepared` — treat non-development as always prepared. In dev this is unchanged.
+  const isDevelopment = globalThis.CONFIG_TYPE === 'DEVELOPMENT';
+  const isStoryPrepared = !isDevelopment || (isStory ? storyData.prepared : true);
+  // Docs entries don't emit the story lifecycle events the gate listens for, so it only applies to
+  // actual stories; everything else queries docgen right away.
+  const gateReady = useStoryDocgenGateReady(storyData.id);
+  const queryReady = !isStory || gateReady;
+
+  const [docgen, setDocgen] = useState<{
+    id: string;
+    payload?: DocgenPayload;
+    isInitialLoading: boolean;
+  }>();
+  const onDocgenChange = useCallback(
+    (state: { payload?: DocgenPayload; isInitialLoading: boolean }) => setDocgen({ id, ...state }),
+    [id]
+  );
+  const current = queryReady && docgen?.id === id ? docgen : undefined;
+  const docgenPayload = current?.payload;
 
   // The manager Controls panel only ever shows the main component's rows; subcomponent tabs are a
   // docs-blocks-only feature, so this intentionally ignores `payload.subcomponents` to match the
   // legacy panel's behavior.
+  const docgenResolved = !!current && !current.isInitialLoading;
   const rows = useMemo(
     () =>
-      docgenPayload
+      docgenResolved
         ? mergeServiceArgTypes({
             payload: docgenPayload,
             storyId: storyData.id,
@@ -181,11 +259,25 @@ function ServiceControlsPanel({
             customArgTypes,
           })
         : customArgTypes,
-    [docgenPayload, initialArgs, storyData.id, storyData.parameters, customArgTypes]
+    [docgenResolved, docgenPayload, initialArgs, storyData.id, storyData.parameters, customArgTypes]
   );
 
+  // Keep the skeleton up only while there is genuinely nothing to show: the story isn't prepared, or
+  // docgen hasn't resolved yet and there are no annotation controls to fall back on. Once docgen
+  // resolves (even to nothing) the table or its "No controls" empty state is the real answer.
+  const isDocgenLoading = !docgenResolved;
+
   return (
-    <ControlsPanelTable {...props} rows={rows} isLoading={!isStoryPrepared || isInitialLoading} />
+    <>
+      {queryReady && (
+        <DocgenQuery docgenService={docgenService} id={id} onChange={onDocgenChange} />
+      )}
+      <ControlsPanelTable
+        {...props}
+        rows={rows}
+        isLoading={!isStoryPrepared || (isDocgenLoading && !hasAnyControl(rows))}
+      />
+    </>
   );
 }
 

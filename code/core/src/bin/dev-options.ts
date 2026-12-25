@@ -57,7 +57,7 @@ export function resolveDevCommandOptions<TOptions extends DevCommandOptions>(
     port: isClaudePreview
       ? (PORT ?? options.port ?? SBCONFIG_PORT)
       : (options.port ?? SBCONFIG_PORT ?? PORT),
-    open: isClaudePreview ? false : options.open,
+    open: options.open ?? false,
   });
 
   if (!result.success) {

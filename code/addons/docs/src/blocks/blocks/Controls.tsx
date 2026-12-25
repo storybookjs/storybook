@@ -1,13 +1,13 @@
 import type { FC } from 'react';
 import React, { useContext } from 'react';
 
-import { useId } from '@react-aria/utils';
+import { useId } from 'react-aria/useId';
 
 import type { Args, Globals, Renderer, StrictArgTypes } from 'storybook/internal/csf';
 import type { DocsContextProps, ModuleExports, PreparedStory } from 'storybook/internal/types';
 
-import { filterArgTypes } from 'storybook/preview-api';
 import type { PropDescriptor } from 'storybook/preview-api';
+import { filterArgTypes } from 'storybook/preview-api';
 
 import type { SortType } from '../components';
 import { ArgsTable as PureArgsTable, TabbedArgsTable } from '../components';
@@ -50,6 +50,7 @@ type ControlsTablesProps = ControlsInteractiveState & {
   exclude?: PropDescriptor;
   sort?: SortType;
   storyId: string;
+  docsLang?: string;
 };
 
 function getControlsFilterProps(story: PreparedStory, props: ControlsProps): ControlsParameters {
@@ -89,6 +90,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
   globals,
   updateArgs,
   resetArgs,
+  docsLang,
 }) => {
   const filteredMainRows = filterArgTypes(mainRows, include, exclude);
 
@@ -107,6 +109,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
         globals={globals}
         updateArgs={updateArgs}
         resetArgs={resetArgs}
+        docsLang={docsLang}
       />
     );
   }
@@ -134,6 +137,7 @@ const ControlsTables: FC<ControlsTablesProps> = ({
       resetArgs={resetArgs}
       storyId={storyId}
       controlsId={controlsId}
+      docsLang={docsLang}
     />
   );
 };
@@ -155,12 +159,13 @@ const LegacyControls: FC<ControlsStoryProps> = ({ story, context, ...props }) =>
       {...filterProps}
       storyId={story.id}
       {...interactiveState}
+      docsLang={parameters?.docs?.lang}
     />
   );
 };
 
 const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...props }) => {
-  const { parameters, argTypes, component } = story;
+  const { parameters, argTypes } = story;
   const filterProps = getControlsFilterProps(story, props);
   const interactiveState = useControlsInteractiveState(story, context);
   const { rows: serviceRows, isInitialLoading } = useDocgenServiceRows({
@@ -181,12 +186,13 @@ const DocgenServiceControls: FC<ControlsStoryProps> = ({ story, context, ...prop
 
   return (
     <ControlsTables
-      mainName={getComponentName(component) ?? serviceRows.serviceComponentName}
+      mainName={serviceRows.serviceComponentName}
       mainRows={serviceRows.mainRows}
       subcomponentRows={serviceRows.subcomponentRows}
       {...filterProps}
       storyId={story.id}
       {...interactiveState}
+      docsLang={parameters?.docs?.lang}
     />
   );
 };
@@ -204,7 +210,7 @@ const ControlsImpl: FC<ControlsProps> = (props) => {
 
   const storyProps = { ...props, story, context };
 
-  return globalThis.FEATURES?.experimentalDocgenServer ? (
+  return globalThis.FEATURES?.docgenServer ? (
     <DocgenServiceControls {...storyProps} />
   ) : (
     <LegacyControls {...storyProps} />

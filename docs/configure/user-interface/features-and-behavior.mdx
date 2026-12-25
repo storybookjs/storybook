@@ -35,9 +35,10 @@ The following options are configurable under the `layout` namespace:
 
 The following options are configurable under the `ui` namespace:
 
-| Name                | Type    | Description              | Example Value |
-| ------------------- | ------- | ------------------------ | ------------- |
-| **enableShortcuts** | Boolean | Enable/disable shortcuts | `true`        |
+| Name                | Type    | Description                                                                                                   | Example Value                                    |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **enableShortcuts** | Boolean | Enable/disable shortcuts                                                                                      | `true`                                           |
+| **shortcuts**       | Object  | Default key bindings of keyboard shortcuts, see [Configure keyboard shortcuts](#configure-keyboard-shortcuts) | `{ togglePanel: ['alt', 'P'], focusNav: false }` |
 
 <Callout variant="info">
 
@@ -150,6 +151,16 @@ By default, Storybook displays a toolbar at the top of the UI, allowing you to a
 | **layout.showToolbar**   | Boolean | The setting for whether the end user wants to see the toolbar     | `true` or `false`                                     |
 
 <CodeSnippets path="storybook-manager-toolbar-hide-on-docs.md" />
+
+### Configure keyboard shortcuts
+
+Each user can rebind Storybook's keyboard shortcuts on the **Keyboard shortcuts** page, and their browser saves those choices. To change the default bindings for everyone who uses your Storybook, set `ui.shortcuts` in `addons.setConfig`, keyed by action name. Set an action to `false` to leave it without a binding. A binding that a user sets on the **Keyboard shortcuts** page still takes precedence for that user, and **Restore defaults** returns to the bindings you configured.
+
+<CodeSnippets path="storybook-manager-shortcuts.md" />
+
+The built-in action names are the keys of `defaultShortcuts` in the [manager API source](https://github.com/storybookjs/storybook/blob/next/code/core/src/manager-api/modules/shortcuts.ts), and Storybook warns in the browser console about a name or a value it ignores. A shortcut that an addon registers with `api.setAddonShortcut` is named `${addonId}-${actionName}`: the measure addon's `storybook/measure-addon` id and `measure` action give `storybook/measure-addon-measure`. A binding lists any of the modifiers `alt`, `control`, `meta` and `shift`, then one key, such as `P`, `/`, `ArrowUp`, `F6` or `space`.
+
+To turn off every shortcut instead, set `ui.enableShortcuts` to `false`.
 
 ## Change detection
 

@@ -8,6 +8,9 @@ import { CheckIcon } from '@storybook/icons';
 import {
   type API_KeyCollection,
   eventToShortcut,
+  hardcodedShortcutActions,
+  hasShortcut,
+  isReservedShortcut,
   shortcutMatchesShortcut,
   shortcutToHumanString,
 } from 'storybook/manager-api';
@@ -147,8 +150,6 @@ export type Feature = keyof typeof shortcutLabels;
 
 type ConfiguredShortcut = { shortcut: API_KeyCollection; error: boolean; hardcoded?: boolean };
 
-// Shortcuts that cannot be changed by the user (imposed by third-party libraries).
-const hardcodedShortcuts = ['goToPreviousLandmark', 'goToNextLandmark'];
 function toShortcutState(
   shortcutKeys: ShortcutsScreenProps['shortcutKeys']
 ): Record<Feature, ConfiguredShortcut> {
@@ -157,7 +158,7 @@ function toShortcutState(
     state[key] = {
       shortcut: shortcutKeys[key as Feature],
       error: false,
-      hardcoded: hardcodedShortcuts.includes(key),
+      hardcoded: hardcodedShortcutActions.includes(key as Feature),
     };
   }
 
@@ -214,9 +215,7 @@ class ShortcutsScreen extends Component<ShortcutsScreenProps, ShortcutsScreenSta
       Array.isArray(key) ? key.at(-1) : key
     ) as string[];
 
-    // Escape is reserved. Overlays across the manager close on Escape, and a saved binding
-    // would swallow the key at the document level before an overlay receives it.
-    const isReservedKey = normalizedShortcut.length === 1 && normalizedShortcut[0] === 'escape';
+    const isReservedKey = isReservedShortcut(normalizedShortcut);
 
     // Check we don't match any other shortcuts
     const error =
@@ -340,7 +339,7 @@ class ShortcutsScreen extends Component<ShortcutsScreenProps, ShortcutsScreenSta
               // @ts-expect-error (Converted from ts-ignore)
               onKeyDown={this.onKeyDown}
               value={shortcut ? shortcutToHumanString(shortcut) : ''}
-              placeholder="Type keys"
+              placeholder={shortcut && !hasShortcut(shortcut) ? 'None' : 'Type keys'}
               readOnly
             />
           )}

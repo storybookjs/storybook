@@ -1,4 +1,5 @@
-import { ProjectType, globalSettings } from 'storybook/internal/cli';
+import type { ProjectType } from 'storybook/internal/cli';
+import { globalSettings } from 'storybook/internal/cli';
 import { isCI } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import type {
@@ -82,14 +83,8 @@ export class UserPreferencesCommand {
       userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
-    // React Native-only projects don't have differentiated install workflows yet
-    // (see #34873): skip the install-type prompt and always use the minimal
-    // ("light") configuration for React Native.
-    const isReactNativeOnly = options.projectType === ProjectType.REACT_NATIVE;
-
-    // Get install type
     let installType: InstallType;
-    if (isReactNativeOnly) {
+    if (!FeatureCompatibilityService.supportsInstallTypeChoice(options.projectType)) {
       installType = 'light';
       await this.telemetryService.trackInstallType(installType);
     } else {

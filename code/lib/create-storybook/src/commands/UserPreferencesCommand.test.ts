@@ -619,10 +619,9 @@ describe('UserPreferencesCommand', () => {
   });
 
   describe('React Native-only projects', () => {
-    it('should skip the install-type prompt and use the minimal config for existing users', async () => {
+    it('uses the minimal config and records the explicit onboarding opt-out', async () => {
       Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
-      // Not a new user - normally this would trigger the install-type prompt
       vi.mocked(prompt.select).mockResolvedValueOnce(false);
 
       const result = await command.execute({
@@ -630,27 +629,22 @@ describe('UserPreferencesCommand', () => {
         projectType: ProjectType.REACT_NATIVE,
       });
 
-      // Only the new-user prompt should have run - the install-type prompt must be skipped
       expect(prompt.select).toHaveBeenCalledTimes(1);
-      expect(prompt.select).not.toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'What configuration should we install?' }),
+      expect(prompt.select).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'New to Storybook?' }),
         expect.anything()
       );
+      expect(result).toEqual({
+        newUser: false,
+        selectedFeatures: new Set(),
+        userDecidedFeatures: new Set([Feature.ONBOARDING]),
+      });
 
-      // Minimal ("light") config: none of the recommended features are installed
-      expect(result.selectedFeatures.has(Feature.DOCS)).toBe(false);
-      expect(result.selectedFeatures.has(Feature.A11Y)).toBe(false);
-      expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
-      expect(result.userDecidedFeatures.has(Feature.DOCS)).toBe(false);
-      expect(result.userDecidedFeatures.has(Feature.A11Y)).toBe(false);
-      expect(result.userDecidedFeatures.has(Feature.TEST)).toBe(false);
-
-      // The automatic choice is still recorded for telemetry
       const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
-      expect(telemetryService.trackInstallType).toHaveBeenCalledWith('light');
+      expect(telemetryService.trackInstallType).toHaveBeenCalledExactlyOnceWith('light');
     });
 
-    it('should use the minimal config for new users without prompting', async () => {
+    it('uses the minimal config when a new user requests onboarding', async () => {
       Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
@@ -660,9 +654,11 @@ describe('UserPreferencesCommand', () => {
         projectType: ProjectType.REACT_NATIVE,
       });
 
-      expect(result.newUser).toBe(true);
-      expect(result.selectedFeatures.has(Feature.DOCS)).toBe(false);
-      expect(result.selectedFeatures.has(Feature.A11Y)).toBe(false);
+      expect(result).toEqual({
+        newUser: true,
+        selectedFeatures: new Set(),
+        userDecidedFeatures: new Set(),
+      });
     });
 
     it('should use the minimal config in non-interactive mode', async () => {
@@ -672,7 +668,8 @@ describe('UserPreferencesCommand', () => {
       });
 
       expect(prompt.select).not.toHaveBeenCalled();
-      expect(result.selectedFeatures.has(Feature.DOCS)).toBe(false);
+      expect(result.selectedFeatures).toEqual(new Set());
+      expect(result.userDecidedFeatures).toEqual(new Set());
     });
 
     it('should use the minimal config when --yes is set', async () => {
@@ -698,27 +695,82 @@ describe('UserPreferencesCommand', () => {
       });
 
       expect(prompt.select).not.toHaveBeenCalled();
-      expect(result.selectedFeatures.has(Feature.DOCS)).toBe(false);
+      expect(result.selectedFeatures).toEqual(new Set());
+      expect(result.userDecidedFeatures).toEqual(new Set());
     });
 
-    it('should still prompt for install type for React Native Web projects', async () => {
-      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    it.each([
+      { isAiSetupAvailable: false, selectedFeatures: [Feature.AI] },
+      { isAiSetupAvailable: true, selectedFeatures: [Feature.AI, Feature.TEST] },
+    ])(
+      'applies the AI choice when assisted setup availability is $isAiSetupAvailable',
+      async ({ isAiSetupAvailable, selectedFeatures }) => {
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+        vi.mocked(prompt.select).mockResolvedValueOnce(true);
+        vi.mocked(prompt.confirm).mockResolvedValueOnce(true);
 
-      vi.mocked(prompt.select)
-        .mockResolvedValueOnce(false) // not a new user
-        .mockResolvedValueOnce('recommended'); // install type
+        const result = await command.execute({
+          ...defaultExecuteOptions,
+          projectType: ProjectType.REACT_NATIVE,
+          isAiAvailable: true,
+          isAiSetupAvailable,
+        });
 
-      const result = await command.execute({
-        ...defaultExecuteOptions,
-        projectType: ProjectType.REACT_NATIVE_WEB,
-      });
+        expect(prompt.select).toHaveBeenCalledTimes(1);
+        expect(prompt.confirm).toHaveBeenCalledTimes(1);
+        expect(result.selectedFeatures).toEqual(new Set(selectedFeatures));
+        expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
+      }
+    );
 
-      expect(prompt.select).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'What configuration should we install?' }),
-        expect.anything()
-      );
-      expect(result.selectedFeatures.has(Feature.DOCS)).toBe(true);
-    });
+    it.each([{ features: [Feature.DOCS] }, { features: [] }])(
+      'honors an explicit feature override of $features',
+      async ({ features }) => {
+        const featuresCommand = new UserPreferencesCommand({
+          packageManager: PackageManagerName.NPM,
+          disableTelemetry: true,
+          features,
+        });
+
+        const result = await featuresCommand.execute({
+          ...defaultExecuteOptions,
+          projectType: ProjectType.REACT_NATIVE,
+          isAiAvailable: true,
+        });
+
+        expect(result.selectedFeatures).toEqual(new Set(features));
+        expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+      }
+    );
+  });
+
+  describe('React Native Web projects', () => {
+    it.each([ProjectType.REACT_NATIVE_WEB, ProjectType.REACT_NATIVE_AND_RNW])(
+      'offers the recommended configuration to existing users of %s',
+      async (projectType) => {
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+
+        vi.mocked(prompt.select)
+          .mockResolvedValueOnce(false) // not a new user
+          .mockResolvedValueOnce('recommended'); // install type
+
+        const result = await command.execute({
+          ...defaultExecuteOptions,
+          projectType,
+        });
+
+        expect(prompt.select).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'What configuration should we install?' }),
+          expect.anything()
+        );
+        expect(result.selectedFeatures).toEqual(
+          new Set([Feature.DOCS, Feature.A11Y, Feature.TEST])
+        );
+        expect(result.userDecidedFeatures).toEqual(
+          new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
+        );
+      }
+    );
   });
 
   describe('executeUserPreferences helper', () => {

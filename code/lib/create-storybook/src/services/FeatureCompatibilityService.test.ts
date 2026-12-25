@@ -43,6 +43,17 @@ describe('FeatureCompatibilityService', () => {
     });
   });
 
+  describe('supportsInstallTypeChoice', () => {
+    it.each([
+      [ProjectType.REACT_NATIVE, false],
+      [ProjectType.REACT_NATIVE_WEB, true],
+      [ProjectType.REACT_NATIVE_AND_RNW, true],
+      [ProjectType.REACT, true],
+    ])('reports install type choice support for %s as %s', (projectType, supported) => {
+      expect(FeatureCompatibilityService.supportsInstallTypeChoice(projectType)).toBe(supported);
+    });
+  });
+
   describe('validateTestFeatureCompatibility', () => {
     let mockValidateCompatibility: ReturnType<typeof vi.fn>;
 

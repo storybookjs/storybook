@@ -12,6 +12,9 @@ const ONBOARDING_PROJECT_TYPES: ProjectType[] = [
   ProjectType.ANGULAR,
 ];
 
+// The React Native-only generator skips the base generator that installs the recommended features.
+const PROJECT_TYPES_WITHOUT_INSTALL_TYPE_CHOICE: ProjectType[] = [ProjectType.REACT_NATIVE];
+
 export interface FeatureCompatibilityResult {
   compatible: boolean;
   reasons?: string[];
@@ -30,6 +33,10 @@ export class FeatureCompatibilityService {
     return ONBOARDING_PROJECT_TYPES.includes(
       projectType as (typeof ONBOARDING_PROJECT_TYPES)[number]
     );
+  }
+
+  static supportsInstallTypeChoice(projectType: ProjectType): boolean {
+    return !PROJECT_TYPES_WITHOUT_INSTALL_TYPE_CHOICE.includes(projectType);
   }
 
   /**

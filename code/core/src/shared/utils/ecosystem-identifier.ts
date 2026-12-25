@@ -66,6 +66,14 @@ export const STYLING_PACKAGES = [
   'fela',
 ] as const;
 
+export const TOKEN_PACKAGES = [
+  '*style-dictionary*',
+  '@terrazzo/*',
+  '@tokens-studio/*',
+  '@specifyapp/*',
+  '@supernovaio/*',
+] as const;
+
 export const STATE_MANAGEMENT_PACKAGES = [
   '*redux*',
   '@reduxjs/*',
@@ -161,7 +169,9 @@ export function matchesPackagePattern(
   dependencyName: string,
   patterns: readonly string[]
 ): boolean {
-  return patterns.some((pattern) => globToRegex(pattern).test(dependencyName));
+  return patterns.some((pattern) =>
+    pattern.includes('*') ? globToRegex(pattern).test(dependencyName) : pattern === dependencyName
+  );
 }
 
 export function isStateManagementPackage(dependencyName: string): boolean {

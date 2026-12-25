@@ -6,9 +6,16 @@
     "webcomponentsfixtures-lit-property-only--args-default-render": {
       "id": "webcomponentsfixtures-lit-property-only--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<lit-property-only label="Default render"></lit-property-only>",
-      "template": "<lit-property-only⟦attr label mode="field" ~" "⟫ label="Default render"⟧></lit-property-only>⟦props * properties=[{"arg":"items","name":"items","tag":"lit-property-only"},{"arg":"config","name":"config","tag":"lit-property-only"}] ~"\n"⟫⟧",
-      "warning": "Incomplete snippet: properties without an attribute: `items`, `config`.",
+      "snippet": "html`<lit-property-only
+  label="Default render"
+  .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}
+  .config=${{ dense: true, theme: 'dark' }}
+></lit-property-only>`",
+      "template": "html`<lit-property-only⟦attr label mode="field" ~"\n  "⟫
+  label="Default render"⟧⟦prop items ~"\n  "⟫
+  .items=${[{ name: 'Alpha' }, { name: 'Beta' }]}⟧⟦prop config ~"\n  "⟫
+  .config=${{ dense: true, theme: 'dark' }}⟧
+></lit-property-only>`",
     },
     "webcomponentsfixtures-lit-property-only--dom-node": {
       "id": "webcomponentsfixtures-lit-property-only--dom-node",

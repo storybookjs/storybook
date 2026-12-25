@@ -60,7 +60,7 @@ export class MissingStoryAfterHmrError extends StorybookError {
         - Did you just rename a story?
         - Did you remove it from your CSF file?
         - Are you sure a story with the id '${data.storyId}' exists?
-        - Please check the values in the stories field of your main.js config and see if they would match your CSF File.
+        - Please check the values in the stories field of your main config and see if they would match your CSF File.
         - Also check the browser console and terminal for potential error messages.`,
     });
   }
@@ -179,7 +179,7 @@ export class EmptyIndexError extends StorybookError {
       message: dedent`
         Couldn't find any stories in your Storybook.
 
-        - Please check your stories field of your main.js config: does it match correctly?
+        - Please check your stories field of your main config: does it match correctly?
         - Also check the browser console and terminal for error messages.`,
     });
   }
@@ -195,7 +195,7 @@ export class NoStoryMatchError extends StorybookError {
         Couldn't find story matching '${data.storySpecifier}'.
 
         - Are you sure a story with that id exists?
-        - Please check your stories field of your main.js config.
+        - Please check your stories field of your main config.
         - Also check the browser console and terminal for error messages.`,
     });
   }
@@ -331,14 +331,15 @@ export class ArgTypesRemovedFromStoryContextError extends StorybookError {
       category: Category.PREVIEW_API,
       code: 17,
       documentation:
-        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#argtypes-removed-from-loaders-beforeeach-play-and-aftereach',
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#argtypes-removed-from-the-story-context',
       message: dedent`
-        \`argTypes\` is no longer part of the story context passed to loaders, beforeEach, play and afterEach.
+        \`argTypes\` is no longer part of the story context passed to render functions, decorators, loaders, beforeEach, play and afterEach.
 
         Story: ${data.storyId}
 
         With server-side docgen the preview only holds the arg types you declared yourself, so this object was incomplete while looking complete.
         - Read \`args\` for the values passed to the story.
+        - Read component metadata, such as the inputs or props a component declares, with the reflection API of your framework.
         - Inspect the resolved arg types in the Controls panel or the ArgTypes doc block.`,
     });
   }

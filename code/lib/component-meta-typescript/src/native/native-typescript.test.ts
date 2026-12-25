@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ts from 'typescript';
 
@@ -8,6 +8,7 @@ import {
   createCompilerDocgenTypeScript,
 } from '../docgen-typescript.ts';
 import { loadTestNativeTypeScriptModules } from '../testing.ts';
+import { type NativeCommandLine, NativeProject } from './native-project.ts';
 import { type NativeTypeScriptModules, createNativeDocgenTypeScript } from './native-typescript.ts';
 
 const MEMBERS = [
@@ -23,6 +24,7 @@ const MEMBERS = [
   'getJSDocStart',
   'getJSDocTagCommentStart',
   'getJSDocTags',
+  'getJSDocTypeTag',
   'getLineAndCharacterOfPosition',
   'getModifiers',
   'getSeeTagReference',
@@ -32,10 +34,11 @@ const MEMBERS = [
 ] as const;
 
 const ENUMS = {
+  IndexKind: ['Number'],
   JsxEmit: ['ReactJSX'],
   ModuleKind: ['ESNext'],
   ModuleResolutionKind: ['Bundler'],
-  ObjectFlags: ['Reference'],
+  ObjectFlags: ['Mapped', 'Reference'],
   ScriptTarget: ['Latest'],
   SymbolFlags: ['Alias', 'All', 'EnumMember', 'Optional', 'Property'],
   SyntaxKind: [
@@ -65,16 +68,21 @@ const ENUMS = {
   ],
   TypeFlags: [
     'Any',
+    'Boolean',
     'BooleanLiteral',
+    'ESSymbol',
     'EnumLiteral',
     'Never',
     'Null',
+    'Number',
     'NumberLiteral',
     'Object',
+    'String',
     'StringLiteral',
     'TypeParameter',
     'Undefined',
     'Unknown',
+    'Void',
   ],
   TypeFormatFlags: ['InTypeAlias', 'NoTruncation'],
 } as const;
@@ -212,5 +220,40 @@ describe.each([
         /^\s*The value\./
       );
     });
+  });
+});
+
+class TestNativeProject extends NativeProject {}
+
+describe('NativeProject', () => {
+  it('re-reads its command line once on demand after a burst of file creation and deletion events', () => {
+    const api = new modules.sync.API({ cwd: process.cwd() });
+    apis.push(api);
+    const typescript = createNativeDocgenTypeScript(modules, api);
+    const initial: NativeCommandLine = { fileNames: [], options: {} };
+    const refreshed: NativeCommandLine = { fileNames: ['/project/src/New.ts'], options: {} };
+    const getCommandLine = vi.fn(() => refreshed);
+    const project = new TestNativeProject(
+      api,
+      typescript,
+      initial,
+      '/project/tsconfig.json',
+      getCommandLine
+    );
+
+    try {
+      for (let index = 0; index < 10; index++) {
+        project.onFilesChanged([{ filePath: `/project/tmp-${index}.txt`, type: 'created' }]);
+      }
+      project.onFilesChanged([{ filePath: '/project/tmp-0.txt', type: 'deleted' }]);
+
+      expect(getCommandLine).not.toHaveBeenCalled();
+      expect(project.getCommandLine()).toBe(refreshed);
+      expect(getCommandLine).toHaveBeenCalledTimes(1);
+      expect(project.getCommandLine()).toBe(refreshed);
+      expect(getCommandLine).toHaveBeenCalledTimes(1);
+    } finally {
+      project.dispose();
+    }
   });
 });

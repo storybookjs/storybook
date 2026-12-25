@@ -8,14 +8,14 @@ Storybook's API allows developers to interact programmatically with Storybook. W
 
 ## Core Addon API
 
-Our API is exposed via two distinct modules. Each one is tied to one of the two runtimes that addon code can execute in, and only works there:
+The addon API is exposed through two modules, depending on whether your code runs in the manager UI or while rendering a story:
 
 - `storybook/manager-api` runs in the **manager**, the Storybook application that surrounds the preview iframe (sidebar, toolbar, addon panel). Use it to register addon UI with `addons.register()` and `addons.add()`, to read and change Storybook's state (current story, globals, layout, notifications), and for the React hooks that panel, tool and tab components use to do so.
 - `storybook/preview-api` runs in the **preview**, the iframe where stories render. Use it for decorators (`makeDecorator`) and for code that runs inside a story's render function (`useArgs`, `useGlobals`, `useStoryContext`).
 
 <CodeSnippets path="storybook-addons-api-imports.md" />
 
-The two modules are not interchangeable, even where they export the same name. The manager hooks are React hooks that read the context provided by the manager UI: inside a React component that is not under that provider (for example in the preview iframe), `useStorybookApi()` returns `undefined` and the first method call on it throws, and outside of React rendering they fail like any other React hook. The preview hooks are not React hooks: Storybook runs them itself while rendering a story, so calling them anywhere else throws `Storybook preview hooks can only be called inside decorators and story functions`. Import from the module that matches where your code runs, and see [Storybook hooks](#storybook-hooks) for the hooks that exist in both.
+The two modules are not interchangeable, even where they export the same hook name. Manager hooks are React hooks that require the manager context. Preview hooks use Storybook's own hook context while rendering stories, including portable stories. Calling a preview hook outside that context throws `Storybook preview hooks can only be called inside decorators and story functions`. See [Storybook hooks](#storybook-hooks) for the hooks that exist in both.
 
 ### addons.add()
 

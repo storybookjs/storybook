@@ -121,13 +121,17 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
           }
         });
 
-        const rewritten = src.toString();
+        if (didRewrite || readsInlinedGlobal) {
+          ensurePreviewRuntimePrecedesGlobals(src, id);
+        }
+
+        if (!src.hasChanged()) {
+          return undefined;
+        }
+
         return {
-          code:
-            didRewrite || readsInlinedGlobal
-              ? ensurePreviewRuntimePrecedesGlobals(rewritten, id)
-              : rewritten,
-          map: null,
+          code: src.toString(),
+          map: src.generateMap({ hires: 'boundary', source: id }).toString(),
         };
       },
     },
@@ -137,12 +141,14 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
 const bundledPreviewRuntimePattern = /[/\\]dist[/\\]preview[/\\]/;
 
 // Call setup() so init still runs when side-effect imports of this package are dropped.
-export function ensurePreviewRuntimePrecedesGlobals(code: string, id: string) {
+export function ensurePreviewRuntimePrecedesGlobals(src: MagicString, id: string): void {
   if (bundledPreviewRuntimePattern.test(id.split('?')[0])) {
-    return code;
+    return;
   }
 
-  return `import { setup as __sbInitializePreviewGlobals } from ${JSON.stringify(previewRuntimePath)};\n__sbInitializePreviewGlobals();\n${code}`;
+  src.prepend(
+    `import { setup as __sbInitializePreviewGlobals } from ${JSON.stringify(previewRuntimePath)};\n__sbInitializePreviewGlobals();\n`
+  );
 }
 
 function getDefaultImportReplacement(match: string) {

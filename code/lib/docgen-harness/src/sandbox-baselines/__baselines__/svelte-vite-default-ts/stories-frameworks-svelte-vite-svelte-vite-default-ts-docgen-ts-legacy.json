@@ -401,13 +401,13 @@
           "summary": "123"
         },
         "type": {
-          "summary": "string | number"
+          "summary": "number | string"
         }
       },
       "type": {
         "name": "other",
         "required": false,
-        "value": "string | number"
+        "value": "number | string"
       }
     }
   },

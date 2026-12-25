@@ -126,14 +126,14 @@ export function getPortalDecoratorExample(projectInfo: ProjectInfo): string {
 }
 
 export function getMainConfigExample(projectInfo: ProjectInfo): string {
-  const { configDir, language } = projectInfo;
-  const ts = ext(language, false);
+  const { configDir, mainConfigFile } = projectInfo;
   const typeImport = getTypeImportSource(projectInfo);
 
-  if (language === 'js') {
+  // The syntax must match the file, not the project: a TypeScript project can have a main.js.
+  if (!/\.[cm]?ts$/.test(mainConfigFile)) {
     return dedent`
       \`\`\`js
-      // ${configDir}/main.js
+      // ${configDir}/${mainConfigFile}
       const config = { staticDirs: ['../public'] };
       export default config;
       \`\`\`
@@ -141,8 +141,8 @@ export function getMainConfigExample(projectInfo: ProjectInfo): string {
   }
 
   return dedent`
-    \`\`\`${ts}
-    // ${configDir}/main.${ts}
+    \`\`\`ts
+    // ${configDir}/${mainConfigFile}
     import type { StorybookConfig } from '${typeImport}';
 
     const config: StorybookConfig = { staticDirs: ['../public'] };

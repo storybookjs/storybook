@@ -15,6 +15,7 @@ import { getMswInitCommand, getVitestStorybookRunCommand } from 'storybook/inter
 import { dedent } from 'ts-dedent';
 
 import type { ProjectInfo } from '../../project-info.ts';
+import { getMainConfigExample } from './partials/examples.ts';
 import { getDocsMarkdownUrl } from '../setup-utils/docs-markdown-url.ts';
 import { getTypeImportSource } from '../setup-utils/type-import-source.ts';
 
@@ -649,16 +650,7 @@ export function instructions(projectInfo: ProjectInfo): string {
 
     ${getMswPreviewExample(projectInfo)}
 
-    \`\`\`ts
-    // ${configDir}/main.ts
-    import type { StorybookConfig } from "${typeImport}";
-
-    const config: StorybookConfig = {
-      staticDirs: ["../public"],
-    };
-
-    export default config;
-    \`\`\`
+    ${getMainConfigExample(projectInfo)}
 
     Keep these mocks global.
     Do not put fetch mocks in individual stories.

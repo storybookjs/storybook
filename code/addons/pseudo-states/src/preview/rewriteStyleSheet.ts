@@ -6,7 +6,8 @@ const pseudoStates = Object.values(PSEUDO_STATES);
 const selectorStartPattern = /[|>+~,\s(]/;
 // WebKit is especially slow at evaluating the previous variable-length lookbehinds across large
 // stylesheets. Match candidates once, then validate escapes and pseudo-element context by index.
-const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})`, 'g');
+// Require the state name to end the CSS identifier so longer pseudo-classes are not matched.
+const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})(?![\\w-])`, 'g');
 const excludedPseudoElementPattern = new RegExp(
   `(?:${EXCLUDED_PSEUDO_ELEMENT_PATTERNS.join('|')})\\S*`,
   'g'
@@ -81,8 +82,8 @@ const replacePseudoStateMatches = (
 // valid even after pseudo-state selectors are expanded.
 const maximumSelectorsPerRule = 4000;
 
-const findWhereRanges = (selector: string): [number, number][] => {
-  const ranges: [number, number][] = [];
+const findWhereRanges = (selector: string): IndexRange[] => {
+  const ranges: IndexRange[] = [];
   const parentheses: (number | undefined)[] = [];
   let quote: string | undefined;
 
@@ -104,7 +105,7 @@ const findWhereRanges = (selector: string): [number, number][] => {
     } else if (character === ')') {
       const start = parentheses.pop();
       if (start !== undefined) {
-        ranges.push([start, index + 1]);
+        ranges.push({ start, end: index + 1 });
       }
     }
   }
@@ -167,7 +168,11 @@ const replacePseudoStatesWithAncestorSelector = (
   return withoutPseudoStates.startsWith(':host-context(')
     ? withoutPseudoStates.replace(/^(:host-context\(\S+\))/, `$1${selectors}`)
     : forShadowDOM
-      ? `:host(${selectors}) ${withoutPseudoStates}`
+      ? zeroSpecificitySelectors &&
+        !additionalHostSelectors &&
+        extracted.states.length === extracted.zeroSpecificityStates.length
+        ? `:where(:host(${zeroSpecificitySelectors})) ${withoutPseudoStates}`
+        : `:host(${selectors}) ${withoutPseudoStates}`
       : `${selectors} ${withoutPseudoStates}`;
 };
 
@@ -186,7 +191,7 @@ const extractPseudoStates = (selector: string) => {
       withoutPseudoStates += '*';
     }
     states.add(match.state);
-    const target = whereRanges.some(([start, end]) => match.index >= start && match.index < end)
+    const target = whereRanges.some(({ start, end }) => match.index >= start && match.index < end)
       ? zeroSpecificityStates
       : nonZeroSpecificityStates;
     target.add(match.state);

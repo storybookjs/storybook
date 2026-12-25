@@ -1,3 +1,5 @@
+import { printValue } from 'storybook/internal/docs-tools/snippets';
+
 import { DEFAULT_SLOT_NAME } from '../../arg-keys.ts';
 import { readCssPropertySyntax, readTypeText } from './manifest/type-text.ts';
 import {
@@ -14,8 +16,7 @@ import type {
   ManifestEvent,
 } from './manifest/types.ts';
 import { deprecationMessage, firstValue, trimmedOrUndefined } from './utils.ts';
-
-export const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+import { IDENTIFIER } from '../../arg-keys.ts';
 
 export function buildApiDescription(declaration: ManifestDeclaration): string | undefined {
   const api = classifyDeclaration(declaration);
@@ -267,5 +268,5 @@ function commentLines(text: string): string[] {
 }
 
 function memberName(name: string): string {
-  return IDENTIFIER.test(name) ? name : `'${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  return IDENTIFIER.test(name) ? name : printValue(name, '', { quote: "'" });
 }

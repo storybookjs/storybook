@@ -1,6 +1,21 @@
+import { forEachInput } from '../../../../common/utils/provider-list.ts';
 import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { Tag } from '../../../constants/tags.ts';
-import type { StoryDocsPayload } from './types.ts';
+import { type RegisterStoryDocsServiceOptions, registerStoryDocsService } from './server.ts';
+import type { StoryDocsPayload, StoryDocsProviderInput } from './types.ts';
+
+/** A story-docs provider as most tests write one: it extracts one story file per call. */
+export type StoryDocsProviderForOneInput = {
+  extract: (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
+};
+
+/** `registerStoryDocsService` for a provider that extracts one story file per call. */
+export const registerStoryDocsServiceForEachInput = ({
+  storyDocsProvider,
+  ...options
+}: Omit<RegisterStoryDocsServiceOptions, 'storyDocsProvider'> & {
+  storyDocsProvider: StoryDocsProviderForOneInput['extract'];
+}) => registerStoryDocsService({ ...options, storyDocsProvider: forEachInput(storyDocsProvider) });
 
 export function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
   return {

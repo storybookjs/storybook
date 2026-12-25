@@ -8,7 +8,10 @@ import {
 import {
   cssDeclarations,
   escapeAttribute,
+  attributeBinding,
+  isLitValue,
   printAttribute,
+  printScript,
   quotedAttribute,
   slotText,
   slottedHtml,
@@ -16,12 +19,15 @@ import {
   styleRule,
 } from '../snippet-values.ts';
 import { escapeTemplateText } from '../lit-template.ts';
-import type { HtmlHolePlace } from '../snippet-holes.ts';
+import type { HtmlHole, HtmlHolePlace } from '../snippet-holes.ts';
 
 // Prints a changed arg for a hole of a template from `build-story-docs.ts`, with the printer the
 // static snippet prints a value in that place with; see `HtmlHolePlace`. Markup is escaped as the
 // static snippet's is.
-export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) => {
+export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) =>
+  hole.language === 'html' ? printHtmlHole(hole, changed) : printLitHole(hole, changed);
+
+const printLitHole = (hole: Extract<HtmlHole, { language?: never }>, changed: unknown): string => {
   const arg = hole.arg ?? '';
   const value = printable(arg, changed);
   switch (hole.kind) {
@@ -35,18 +41,54 @@ export const printHole: PrintHole<HtmlHolePlace> = (hole, changed) => {
     case 'guard':
       throw new UnprintableArgError(arg);
     case 'attr':
-      // Storybook's render sets an object, or a `true`-default field's `false`, as a property.
-      if ((typeof value === 'object' && value !== null) || (value === false && hole.trueDefault)) {
-        return `.${arg}=\${${printValue(value, arg, { quote: "'", opaque: isLitValue })}}`;
+      switch (attributeBinding(value, hole.trueDefault, hole.attrOnly)) {
+        case 'attribute':
+          return escapeTemplateText(printMarkup(hole, value, changed));
+        case 'none':
+          // Storybook's render drops an object an `-attr` key holds.
+          return '';
+        default:
+          return `.${arg}=\${${printValue(value, arg, { quote: "'", opaque: isLitValue })}}`;
       }
-      return escapeTemplateText(printMarkup(hole, value, changed));
     default:
       return escapeTemplateText(printMarkup(hole, value, changed));
   }
 };
 
+// The `<script>` after the element sets a value an attribute's arg holds as a property, and the
+// render drops an object an `-attr` key holds, so the attribute prints nothing for either.
+const printHtmlHole = (hole: Extract<HtmlHole, { language: 'html' }>, changed: unknown): string => {
+  if (hole.kind === 'script') {
+    return printScript(
+      hole,
+      Object.fromEntries(
+        [...changedArgs(changed)].map(([arg, value]) => [arg, printable(arg, value)])
+      )
+    );
+  }
+  const arg = hole.arg ?? '';
+  const value = printable(arg, changed);
+  switch (hole.kind) {
+    case 'guard':
+      throw new UnprintableArgError(arg);
+    case 'attr':
+      switch (attributeBinding(value, hole.trueDefault, hole.attrOnly)) {
+        case 'attribute':
+          return printMarkup(hole, value, changed);
+        default:
+          return '';
+      }
+    default:
+      return printMarkup(hole, value, changed);
+  }
+};
+
+// The args a control changed, which core gives an `args` or `spread` hole as an object.
+const changedArgs = (changed: unknown): Map<string, unknown> =>
+  new Map(typeof changed === 'object' && changed !== null ? Object.entries(changed) : []);
+
 const printMarkup = (
-  hole: Exclude<HtmlHolePlace, { kind: 'code' | 'prop' | 'guard' }> & { arg?: string },
+  hole: Exclude<HtmlHolePlace, { kind: 'code' | 'prop' | 'script' | 'guard' }> & { arg?: string },
   value: unknown,
   changed: unknown
 ): string => {
@@ -57,13 +99,13 @@ const printMarkup = (
     case 'css':
       return escapeAttribute(cssDeclarations([{ name: hole.property ?? arg, value }]) ?? '');
     case 'cssattr': {
-      const args = changed as Record<string, unknown>;
+      const args = changedArgs(changed);
       const style = cssDeclarations(
         hole.properties
-          .filter((property) => Object.hasOwn(args, property.arg))
+          .filter((property) => args.has(property.arg))
           .map((property) => ({
             name: property.property,
-            value: printable(property.arg, args[property.arg]),
+            value: printable(property.arg, args.get(property.arg)),
           }))
       );
       return style === undefined ? '' : quotedAttribute('style', style);
@@ -90,11 +132,3 @@ function printable(arg: string, value: unknown): unknown {
   }
   return value;
 }
-
-// Lit's own `isTemplateResult` and `isDirectiveResult` tests, so the manager, which bundles this
-// printer, does not bundle `lit`.
-const isLitValue = (value: unknown) =>
-  typeof value === 'object' &&
-  value !== null &&
-  (('_$litType$' in value && value._$litType$ !== undefined) ||
-    ('_$litDirective$' in value && value._$litDirective$ !== undefined));

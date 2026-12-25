@@ -24,5 +24,6 @@ export type ComponentRef = ComponentImportRef & {
 export interface ResolvedComponentTarget {
   componentRef: ComponentRef;
   propsType: ts.Type;
+  typeParams?: string;
   symbol: ts.Symbol;
 }

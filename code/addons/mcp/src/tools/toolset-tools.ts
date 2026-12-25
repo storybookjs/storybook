@@ -1,11 +1,3 @@
-/**
- * Adapter from core's public toolsets to MCP tools.
- *
- * Everything an MCP client can observe stays here — the derived tool names, the transport, the
- * session, and the app resource — while the data, prose and telemetry payloads come from the
- * toolset the method belongs to.
- */
-
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { getService } from 'storybook/internal/core-server';
 import { logger } from 'storybook/internal/node-logger';
@@ -41,8 +33,6 @@ export type ToolsetToolOptions = {
    * only, so MCP usage data stays continuous across versions. The toolsets know nothing of them.
    */
   mcpEventName: string;
-  /** Extra MCP-only tool metadata, e.g. the preview app resource. */
-  extras?: Record<string, unknown>;
   /** Wraps the input schema before publishing it (used for friendlier validation errors). */
   wrapSchema?: (schema: StandardSchemaV1) => StandardSchemaV1;
   /**
@@ -174,7 +164,6 @@ export function getToolsetToolMetadata(options: ToolsetToolOptions) {
       ? { schema: options.wrapSchema ? options.wrapSchema(method.input) : method.input }
       : {}),
     ...(method.output ? { outputSchema: method.output } : {}),
-    ...options.extras,
   };
 }
 

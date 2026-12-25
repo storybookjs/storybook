@@ -93,7 +93,11 @@ export const sourceUrlManifestProvider: ManifestProvider = async (_request, path
   const response = await fetch(manifestUrl, {
     signal: AbortSignal.timeout(REF_MANIFEST_FETCH_TIMEOUT_MS),
   });
-  if (response.status === 401) {
+  // Another 401, such as one from basic auth, comes with no MCP server to send the agent to.
+  if (
+    response.status === 401 &&
+    response.headers.get('www-authenticate')?.includes('resource_metadata=')
+  ) {
     throw new RequiresOwnMcpError({ ...source, url: source.url });
   }
   return readManifestText(response, manifestUrl);

@@ -1,0 +1,12 @@
+{
+  "Bare": {
+    "filled": "<csf-shapes label="Factory &amp; &lt;changed>"></csf-shapes>",
+    "snippet": "<csf-shapes label="Factory"></csf-shapes>",
+    "template": "<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Factory"⟧⟦attr count mode="field" language="html" ~" "⟫⟧></csf-shapes>⟦script label,count properties=[{"name":"label","arg":"label","attribute":"object"},{"name":"count","arg":"count","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+  "Primary": {
+    "filled": "<csf-shapes label="Factory &amp; &lt;changed>" count="4"></csf-shapes>",
+    "snippet": "<csf-shapes label="Factory" count="3"></csf-shapes>",
+    "template": "<csf-shapes⟦attr label mode="field" language="html" ~" "⟫ label="Factory"⟧⟦attr count mode="field" language="html" ~" "⟫ count="3"⟧></csf-shapes>⟦script label,count properties=[{"name":"label","arg":"label","attribute":"object"},{"name":"count","arg":"count","attribute":"object"}] listeners=[] language="html" ~"\n"⟫⟧",
+  },
+}

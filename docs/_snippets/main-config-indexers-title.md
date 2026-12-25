@@ -25,7 +25,7 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
@@ -57,7 +57,7 @@ const combosIndexer: Indexer = {
 export default defineMain({
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
@@ -87,11 +87,11 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/vue3-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 const combosIndexer = {
@@ -117,7 +117,7 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/vue3-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
@@ -147,11 +147,11 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/angular',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 const combosIndexer = {
@@ -177,7 +177,7 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/web-components-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
@@ -207,7 +207,7 @@ const combosIndexer = {
 export default defineMain({
   framework: '@storybook/web-components-vite',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 });
 ```
 
@@ -239,7 +239,7 @@ const combosIndexer: Indexer = {
 const config: StorybookConfig = {
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 };
 
 export default config;
@@ -270,7 +270,7 @@ const combosIndexer = {
 const config = {
   framework: '@storybook/your-framework',
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  experimental_indexers: async (existingIndexers) => [...existingIndexers, combosIndexer],
+  experimental_indexers: async (existingIndexers) => [combosIndexer, ...existingIndexers],
 };
 
 export default config;

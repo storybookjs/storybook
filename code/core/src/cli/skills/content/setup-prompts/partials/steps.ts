@@ -227,7 +227,7 @@ export function mswStep(
 
   return {
     title: 'Add only the test infrastructure the selected stories need',
-    body: `If a selected story makes network requests during rendering or interaction, register \`msw-storybook-addon\` with \`storybook add\` (which also adds it to the \`addons\` field of \`${configDir}/main.${ts}\`), install MSW, and generate the worker script:
+    body: `If a selected story makes network requests during rendering or interaction, register \`msw-storybook-addon\` with \`storybook add\` (which also adds it to the \`addons\` field of \`${configDir}/${projectInfo.mainConfigFile}\`), install MSW, and generate the worker script:
 
     \`\`\`bash
     ${mswAddonAdd}
@@ -235,7 +235,7 @@ export function mswStep(
     ${mswInit}
     \`\`\`
 ${csfNextNote}
-    Make sure \`${configDir}/main.${ts}\` serves \`./public\`:
+    Make sure \`${configDir}/${projectInfo.mainConfigFile}\` serves \`./public\`:
 
     ${getMainConfigExample(projectInfo)}
 
@@ -318,7 +318,7 @@ export function themesStep(
     initialGlobals: { backgrounds: { value: 'page' } },
     \`\`\`
 
-    If the themes set background colors literally instead of through variables, declare the background variables yourself through \`previewHead\` in \`${configDir}/main.${ts}\`, giving each one a value under every theme selector, and reference those.
+    If the themes set background colors literally instead of through variables, declare the background variables yourself through \`previewHead\` in \`${configDir}/${projectInfo.mainConfigFile}\`, giving each one a value under every theme selector, and reference those.
     `,
   };
 }

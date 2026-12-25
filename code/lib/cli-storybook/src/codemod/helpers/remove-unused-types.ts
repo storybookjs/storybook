@@ -66,6 +66,10 @@ export function removeUnusedTypes(editor: SourceEditor): void {
           referencedTypes.add(node.id.name);
         }
       } else if (node.type === 'Identifier') {
+        // Only the declaration itself can be ignored. A type reference can share its name.
+        if (editor.scopes.bindingOf(node)?.identifier === node) {
+          return;
+        }
         if (isTypeDeclaration(parent) && parent.id === node) {
           return;
         }

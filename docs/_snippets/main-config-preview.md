@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="Body (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="Body (CSF 4)"
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { defineMain } from '@storybook/your-framework/node';
 
@@ -26,7 +26,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="Head (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="Head (CSF 4)"
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
 import { defineMain } from '@storybook/your-framework/node';
 
@@ -71,7 +71,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="angular" language="js" tabTitle="Body (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="angular" language="js" tabTitle="Body (CSF 4)"
 import { defineMain } from '@storybook/angular/node';
 
 export default defineMain({
@@ -99,7 +99,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="Head (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="Head (CSF 4)"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 export default defineMain({
@@ -129,7 +129,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="angular" language="js" tabTitle="Head (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="angular" language="js" tabTitle="Head (CSF 4)"
 import { defineMain } from '@storybook/angular/node';
 
 export default defineMain({
@@ -157,7 +157,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="Body (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="Body (CSF 4)"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 export default defineMain({
@@ -185,7 +185,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="Head (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="Head (CSF 4)"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 export default defineMain({
@@ -217,7 +217,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="common" language="js" tabTitle="Body (CSF 3)"
+```js filename=".storybook/main.mjs" renderer="common" language="js" tabTitle="Body (CSF 3)"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   previewBody: (body) => `
@@ -248,7 +248,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="common" language="js" tabTitle="Head (CSF 3)"
+```js filename=".storybook/main.mjs" renderer="common" language="js" tabTitle="Head (CSF 3)"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   previewHead: (head) => `

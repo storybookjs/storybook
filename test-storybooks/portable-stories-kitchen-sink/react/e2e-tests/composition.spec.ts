@@ -1,12 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-import { SbPage } from '../../../../code/e2e-sandbox/util';
+import { SbPage } from '../../../../code/e2e-sandbox/util.ts';
 
 const STORYBOOK_URL = 'http://localhost:6006';
 
 test.describe('composition', () => {
-  // the composed storybook can be slow to load, so we need to increase the timeout
-  test.describe.configure({ mode: 'serial', timeout: 60000, retries: 2 });
+  test.beforeEach(async ({ page }) => {
+    await page.route(
+      (url) => !['localhost', '127.0.0.1'].includes(url.hostname),
+      (route) => route.abort()
+    );
+  });
+
   test('should filter and render composed stories', async ({ page }) => {
     await page.goto(STORYBOOK_URL);
     const sbPage = new SbPage(page, expect);
@@ -53,17 +58,16 @@ test.describe('composition', () => {
     await expect(buttonStory).toBeVisible();
     await buttonStory.click();
 
-    // Note: this could potentially be flaky due to it accessing a hosted Storybook
     await expect(
       page
         .locator('iframe[title="storybook-ref-storybook\\@8\\.0\\.0"]')
         .contentFrame()
-        .getByRole('button')
+        .getByRole('button', { name: 'Primary' })
     ).toBeVisible({ timeout: 15000 });
   });
 
   test('should filter and render composed stories on mobile', async ({ page }) => {
-    page.setViewportSize({ width: 320, height: 800 });
+    await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(STORYBOOK_URL);
     const sbPage = new SbPage(page, expect);
     await sbPage.waitUntilLoaded();
@@ -79,7 +83,9 @@ test.describe('composition', () => {
     await expect(page.getByTitle('Storybook 7.6.18')).toBeVisible();
 
     // Expect composed stories to be available in the sidebar
-    await expect(await sbPage.revealSidebarRow('components-badge', 'storybook@8.0.0')).toBeVisible();
+    await expect(
+      await sbPage.revealSidebarRow('components-badge', 'storybook@8.0.0')
+    ).toBeVisible();
     await (await sbPage.revealSidebarRow('components-badge', 'storybook@8.0.0')).click();
     await expect(
       await sbPage.revealSidebarRow('components-badge--default', 'storybook@8.0.0')
@@ -111,12 +117,11 @@ test.describe('composition', () => {
     await expect(buttonStory).toBeVisible();
     await buttonStory.click();
 
-    // Note: this could potentially be flaky due to it accessing a hosted Storybook
     await expect(
       page
         .locator('iframe[title="storybook-ref-storybook\\@8\\.0\\.0"]')
         .contentFrame()
-        .getByRole('button')
+        .getByRole('button', { name: 'Primary' })
     ).toBeVisible({ timeout: 15000 });
   });
 });

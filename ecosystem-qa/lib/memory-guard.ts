@@ -1,15 +1,14 @@
-import { appendFileSync } from 'node:fs';
-
+import { writeEvidence } from './evidence-file.ts';
 import { STALLED_PERCENT, type HostSample, type Report } from './host-watch.ts';
 
-export interface SandboxProcess {
+interface SandboxProcess {
   pid: number;
   parent: number;
   rssMb: number;
   command: string;
 }
 
-export interface Command {
+interface Command {
   // The process the command began with, and the one of its processes that holds the most memory.
   started: SandboxProcess;
   largest: SandboxProcess;
@@ -184,7 +183,7 @@ export const memoryGuard = (guard: Guard) => {
     }
     const line = `${state} The runner ends the command that holds the most, ${command.rssMb} MB in ${command.pids.length} process(es): ${short(command.started.command)}${command.largest === command.started ? '' : `. Its largest process, with ${command.largest.rssMb} MB: ${short(command.largest.command)}`}`;
     // Written first: the agent looks for it the moment its command returns.
-    appendFileSync(guard.logFile, `${line}\n`);
+    writeEvidence(guard.logFile, `${line}\n`, 'append', (refused) => say('unwritten', refused));
     await guard.inSandbox(container, ['kill', '-KILL', ...command.pids.map(String)]);
     say('ended', line);
   };

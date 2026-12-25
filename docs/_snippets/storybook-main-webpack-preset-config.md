@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="common" language="js"
+```js filename=".storybook/main.mjs" renderer="common" language="js"
 export async function webpack(baseConfig, options) {
   // Modify or replace config.
   // Mutating the original reference object can cause unexpected bugs,

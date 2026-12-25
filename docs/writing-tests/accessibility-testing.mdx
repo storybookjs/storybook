@@ -183,7 +183,7 @@ When you run accessibility tests, the results are reported in the Storybook UI. 
 
 You can also toggle on highlighting in the Storybook UI to see which elements are causing the violation, and click on a highlighted element to see the violations details in a popover menu.
 
-![Storybook UI with a highlighted element with a popover menu showing accessbility violation details](../_assets/writing-tests/addon-a11y-debug-violations.png)
+![Storybook UI with a highlighted element with a popover menu showing accessibility violation details](../_assets/writing-tests/addon-a11y-debug-violations.png)
 
 ## Automate with CI
 
@@ -232,7 +232,7 @@ Modern React components often use asynchronous techniques like [Suspense](https:
 
 To address this issue, we have introduced a feature flag: `developmentModeForBuild`. This feature flag allows you to set `process.env.NODE_ENV` to `'development'` in built Storybooks, enabling development-related optimizations that are typically disabled in production builds. One of those development optimizations is React’s [`act` utility](https://react.dev/reference/react/act), which helps ensure that all updates related to a test are processed and applied before making assertions, like a11y checks.
 
-To enable this feature flag, add the following configuration to your `.storybook/main.js|ts` file:
+To enable this feature flag, add the following configuration to your `.storybook/main.js|mjs|ts` file:
 
 <CodeSnippets path="main-config-features-development-mode-for-build.md" />
 

@@ -23,6 +23,7 @@ import webpackModule from 'webpack';
 import type { Configuration } from 'webpack';
 import VirtualModulePlugin from 'webpack-virtual-modules';
 
+import { WebpackStoryStylesPlugin } from '../plugins/webpack-story-styles-plugin.ts';
 import type { TypescriptOptions } from '../types.ts';
 import {
   developmentPreviewChunkFilename,
@@ -186,6 +187,9 @@ export default async (
         ),
       }),
       isProd ? null : new HotModuleReplacementPlugin(),
+      features?.isolateStoryStyles !== false
+        ? new WebpackStoryStylesPlugin({ stories, workingDir })
+        : null,
       new CaseSensitivePathsPlugin(),
       quiet ? null : new ProgressPlugin({ modulesCount }),
       shouldCheckTs ? new ForkTsCheckerWebpackPlugin(tsCheckOptions) : null,

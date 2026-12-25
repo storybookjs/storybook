@@ -252,6 +252,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
     importFn?: ModuleImportFn;
     storyIndex?: StoryIndex;
   }) {
+    this.stylesheetManager.invalidate();
     await super.onStoriesChanged({ importFn, storyIndex });
 
     if (this.selectionStore.selection) {
@@ -335,6 +336,19 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       const request = this.takePreload();
       // One unknown id from a ref's fallback iframe must not fail the batch.
       await Promise.allSettled(request.ids.map((id) => this.storyStoreValue?.loadEntry(id)));
+      if (this.stylesheetManager.isEnabled() && this.storyStoreValue) {
+        const importPaths: string[] = [];
+        for (const id of request.ids) {
+          const entry = this.storyStoreValue.storyIndex.entries[id];
+          if (entry) {
+            importPaths.push(entry.importPath);
+            if (entry.type === 'docs' && entry.storiesImports) {
+              importPaths.push(...entry.storiesImports);
+            }
+          }
+        }
+        await this.stylesheetManager.syncImportPaths(importPaths);
+      }
     }
     this.preloadsDrained = null;
   }
@@ -504,6 +518,18 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
+    if (this.stylesheetManager.isEnabled()) {
+      const nextImportPaths =
+        entry.type === 'docs'
+          ? [entry.importPath, ...(entry.storiesImports ?? [])]
+          : [entry.importPath];
+      await this.stylesheetManager.setActiveImportPaths(nextImportPaths);
+      if (isSuperseded()) {
+        if (!render.torndown) await this.teardownRender(render);
+        return;
+      }
+    }
+
     // If we are rendering something new (as opposed to re-rendering the same or first story), emit
     if (lastSelection && (storyIdChanged || viewModeChanged)) {
       this.channel.emit(STORY_CHANGED, storyId);
@@ -616,12 +642,14 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   }
 
   renderMissingStory() {
+    this.stylesheetManager.setActiveImportPaths([]);
     this.view.showNoPreview();
     this.channel.emit(STORY_MISSING);
   }
 
   renderStoryLoadingException(storySpecifier: StorySpecifier, err: Error) {
     // logger.error(`Unable to load story '${storySpecifier}':`);
+    this.stylesheetManager.setActiveImportPaths([]);
     logger.error(err);
     this.view.showErrorDisplay(err);
     this.channel.emit(STORY_MISSING, storySpecifier);

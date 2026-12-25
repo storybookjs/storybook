@@ -5197,4 +5197,117 @@ describe('PreviewWeb', () => {
       `);
     });
   });
+
+  describe('story stylesheet isolation', () => {
+    const appendStyleTag = (id: string) => {
+      const existing = document.head.querySelector(`style[data-vite-dev-id="${id}"]`);
+      if (existing) {
+        return existing as HTMLStyleElement;
+      }
+      const el = document.createElement('style');
+      el.setAttribute('data-vite-dev-id', id);
+      document.head.appendChild(el);
+      return el;
+    };
+
+    const isStyleEnabled = (el: HTMLStyleElement) =>
+      el.getAttribute('media') !== 'not all' && !el.disabled;
+
+    beforeEach(() => {
+      document.head.innerHTML = '';
+      location.search = '?id=component-one--a';
+    });
+
+    it('isolates stylesheets per story file on navigation while keeping shared and global styles active', async () => {
+      const globalStyle = appendStyleTag('/src/global.css');
+      const styleMap: Record<string, string[]> = {
+        './src/ComponentOne.stories.js': ['/src/shared.css', '/src/one.css'],
+        './src/ComponentTwo.stories.js': ['/src/shared.css', '/src/two.css'],
+      };
+      vi.stubGlobal('FEATURES', { isolateStoryStyles: true });
+      vi.stubGlobal('__STORYBOOK_STORY_STYLES__', {
+        getStylesForImportPath: (importPath: string) => styleMap[importPath] ?? [],
+      });
+
+      const customImportFn: ModuleImportFn = vi.fn(async (path) => {
+        if (path === './src/ComponentOne.stories.js') {
+          appendStyleTag('/src/shared.css');
+          appendStyleTag('/src/one.css');
+        } else if (path === './src/ComponentTwo.stories.js') {
+          appendStyleTag('/src/two.css');
+        }
+        return importFn(path);
+      });
+
+      const preview = await createAndRenderPreview({ importFn: customImportFn });
+      const sharedStyle = document.head.querySelector(
+        'style[data-vite-dev-id="/src/shared.css"]'
+      ) as HTMLStyleElement;
+      const oneStyle = document.head.querySelector(
+        'style[data-vite-dev-id="/src/one.css"]'
+      ) as HTMLStyleElement;
+
+      expect(isStyleEnabled(globalStyle)).toBe(true);
+      expect(isStyleEnabled(sharedStyle)).toBe(true);
+      expect(isStyleEnabled(oneStyle)).toBe(true);
+
+      mockChannel.emit.mockClear();
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await waitForRender();
+
+      const twoStyle = document.head.querySelector(
+        'style[data-vite-dev-id="/src/two.css"]'
+      ) as HTMLStyleElement;
+
+      expect(isStyleEnabled(globalStyle)).toBe(true);
+      expect(isStyleEnabled(sharedStyle)).toBe(true);
+      expect(isStyleEnabled(oneStyle)).toBe(false);
+      expect(isStyleEnabled(twoStyle)).toBe(true);
+
+      mockChannel.emit.mockClear();
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+      await waitForRender();
+
+      expect(isStyleEnabled(sharedStyle)).toBe(true);
+      expect(isStyleEnabled(oneStyle)).toBe(true);
+      expect(isStyleEnabled(twoStyle)).toBe(false);
+
+      (preview as any).stylesheetManager?.dispose?.();
+    });
+
+    it('keeps preloaded story styles disabled until that story is selected', async () => {
+      const styleMap: Record<string, string[]> = {
+        './src/ComponentOne.stories.js': ['/src/one.css'],
+        './src/ComponentTwo.stories.js': ['/src/two.css'],
+      };
+      vi.stubGlobal('FEATURES', { isolateStoryStyles: true });
+      vi.stubGlobal('__STORYBOOK_STORY_STYLES__', {
+        getStylesForImportPath: (importPath: string) => styleMap[importPath] ?? [],
+      });
+
+      const customImportFn: ModuleImportFn = vi.fn(async (path) => {
+        if (path === './src/ComponentOne.stories.js') {
+          appendStyleTag('/src/one.css');
+        } else if (path === './src/ComponentTwo.stories.js') {
+          appendStyleTag('/src/two.css');
+        }
+        return importFn(path);
+      });
+
+      const preview = await createAndRenderPreview({ importFn: customImportFn });
+      const oneStyle = document.head.querySelector(
+        'style[data-vite-dev-id="/src/one.css"]'
+      ) as HTMLStyleElement;
+
+      await preview.onPreloadStories({ ids: ['component-two--c'] });
+      const twoStyle = document.head.querySelector(
+        'style[data-vite-dev-id="/src/two.css"]'
+      ) as HTMLStyleElement;
+
+      expect(isStyleEnabled(oneStyle)).toBe(true);
+      expect(isStyleEnabled(twoStyle)).toBe(false);
+
+      (preview as any).stylesheetManager?.dispose?.();
+    });
+  });
 });

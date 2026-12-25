@@ -5,17 +5,13 @@ import { runInNewContext } from 'node:vm';
 
 import { fs as memfs, vol } from 'memfs';
 import type { NextConfig } from 'next';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import webpack, { type Configuration as WebpackConfig } from 'webpack';
 
-import { getNextjsVersion } from '../utils.ts';
 import { configureImages } from './webpack.ts';
-
-vi.mock('../utils.ts', { spy: true });
 
 beforeEach(() => {
   vol.reset();
-  vi.mocked(getNextjsVersion).mockReturnValue('15.0.0');
 });
 
 const getImageLoaderAlias = (nextConfig: NextConfig = {}) => {

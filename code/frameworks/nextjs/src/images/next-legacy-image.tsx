@@ -5,7 +5,6 @@ import React from 'react';
 import { ImageContext as ImageContextValue } from '@storybook/nextjs/image-context';
 
 import type * as _NextLegacyImage from 'next/legacy/image';
-// @ts-ignore import is aliased in webpack config
 import imageLoader from '@storybook/nextjs/image-loader';
 // @ts-ignore import is aliased in webpack config
 import OriginalNextLegacyImage from 'sb-original/next/legacy/image';

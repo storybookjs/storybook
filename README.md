@@ -221,9 +221,9 @@ Storybook is organized as a monorepo. Useful scripts include:
 
 #### `pnpm fmt:check`
 
-> Checks formatting across the repository with oxfmt
+> Checks formatting with oxfmt (exclusions include Markdown outside the docs, YAML, and generated files)
 
-- `pnpm fmt:write` fixes formatting across the repository
+- `pnpm fmt:write` - fixes formatting in the same files
 
 #### `pnpm test`
 

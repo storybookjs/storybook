@@ -26,7 +26,7 @@ In addition to supporting the most popular frameworks in the industry, Storybook
 
 ### Remix 3
 
-There is no `@storybook/remix` package. In a Remix 3 project, `storybook init` sets up the HTML renderer with the Vite builder. You can also choose them explicitly:
+There is no `@storybook/remix` package. In a Remix 3 project, `storybook init` sets up the HTML renderer and uses Vite unless it detects another supported builder. You can also choose Vite explicitly:
 
 ```bash
 storybook init --type html --builder vite
@@ -61,7 +61,7 @@ This was tried with Storybook 11.0.0-alpha.6, `@storybook/html-vite`, Vite 7, an
 
 ## Configure
 
-Every modern web application has unique requirements and relies on various tools and frameworks. By default, with Storybook, you get an out-of-the-box configuration generated to work with most frameworks. However, you can extend your existing configuration file (i.e., `./storybook/main.js|ts|cjs`) and provide additional options. Below is an abridged table with available options and examples of configuring Storybook for your framework.
+Every modern web application has unique requirements and relies on various tools and frameworks. By default, with Storybook, you get an out-of-the-box configuration generated to work with most frameworks. However, you can extend your existing configuration file (i.e., `./storybook/main.js|mjs|ts|cjs`) and provide additional options. Below is an abridged table with available options and examples of configuring Storybook for your framework.
 
 <CodeSnippets path="main-config-framework.md" />
 

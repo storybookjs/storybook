@@ -31,7 +31,7 @@ const hole = (ref: HoleRef<Place>, text: string, space?: string): TemplateHole<P
 // A test printer, not a renderer's: it prints a filled hole as `[place arg=value]`, so a test
 // shows which hole the template asked for and with what value. A renderer prints real code.
 const echo: PrintHole<Place> = (ref, value) =>
-  `[${ref.kind} ${ref.spread ? '*' : ref.arg}=${JSON.stringify(value)}]`;
+  `[${ref.kind} ${ref.spread ? '*' : (ref.arg ?? ref.args.join(','))}=${JSON.stringify(value)}]`;
 
 describe('fillTemplate', () => {
   const template: SnippetTemplate<Place> = [
@@ -61,6 +61,23 @@ describe('fillTemplate', () => {
     expect(fillTemplate(template, { args: { theme: 'light' } }, echo)).toBe(
       '<Button label="Go"[attrs *={"theme":"light"}] />'
     );
+  });
+
+  it.each([
+    { name: 'none changed', changes: { args: { theme: 'x' } }, received: [] },
+    { name: 'one set', changes: { args: { label: 'Stop' } }, received: [{ label: 'Stop' }] },
+    {
+      name: 'one set, one cleared',
+      changes: { args: { size: 'lg' }, unset: ['label'] },
+      received: [{ label: undefined, size: 'lg' }],
+    },
+  ])('gives an args hole those of its args that changed: $name', ({ changes, received }) => {
+    const seen: unknown[] = [];
+    fillTemplate([hole({ kind: 'text', args: ['label', 'size'] }, 'Go')], changes, (_, value) => {
+      seen.push(value);
+      return '';
+    });
+    expect(seen).toStrictEqual(received);
   });
 
   it('prints the space before a print, and leaves it out with an empty one', () => {
@@ -193,6 +210,7 @@ describe('isSnippetTemplate', () => {
         'a',
         { kind: 'x', arg: 'a', text: '' },
         { kind: 'x', spread: true, text: '', space: ' ' },
+        { kind: 'x', args: ['a', 'b'], text: '' },
       ])
     ).toBe(true);
   });
@@ -203,6 +221,8 @@ describe('isSnippetTemplate', () => {
     expect(isSnippetTemplate([{ kind: 'x', arg: 'a', spread: true, text: '' }])).toBe(false);
     expect(isSnippetTemplate([{ arg: 'a', text: '' }])).toBe(false);
     expect(isSnippetTemplate([{ kind: 'x', arg: 'a', spread: 1, text: '' }])).toBe(false);
+    expect(isSnippetTemplate([{ kind: 'x', arg: 'a', args: ['a'], text: '' }])).toBe(false);
+    expect(isSnippetTemplate([{ kind: 'x', args: [1], text: '' }])).toBe(false);
   });
 });
 
@@ -230,6 +250,13 @@ describe('createHoleMarks', () => {
     const marked = `f(${marks.mark({ kind: 'value', arg: 'a' }, '1')})`;
     expect(marked).toMatch(/^f\(\/\*.+\*\/1\/\*.\*\/\)$/);
     expect(marks.toTemplate(marked)).toEqual(['f(', { kind: 'value', arg: 'a', text: '1' }, ')']);
+  });
+
+  it('gives the code a marked print prints, also for a piece of it', () => {
+    const marks = createHoleMarks<Place>([], (mark) => `/*${mark}*/`);
+    const marked = `f(${marks.mark({ kind: 'value', arg: 'a' }, '1')}, 2)`;
+    expect(marks.unmark(marked)).toBe('f(1, 2)');
+    expect(marks.unmark(marked.slice(0, marked.indexOf('1') + 1))).toBe('f(1');
   });
 
   it('marks the same hole alike, and leaves an empty space out', () => {

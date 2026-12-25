@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'pathe';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -7,16 +7,18 @@ import {
   MinimumReleaseAgeHandledError,
 } from 'storybook/internal/server-errors';
 
+import detectIndent from 'detect-indent';
 import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
-import { coerce, gte, prerelease } from 'semver';
+import { coerce, isGreaterThanOrEqual, isPrerelease, isValid } from 'verkit';
 import { dedent } from 'ts-dedent';
 import { Document, isMap, parseDocument } from 'yaml';
 
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand, executeCommandSync } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
+import * as effects from '../utils/effects.ts';
+import { getProjectRelativePath } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import { type OverrideSource, toOverrides } from './overrides.ts';
@@ -118,8 +120,8 @@ export class PNPMProxy extends JsPackageManager {
   }
 
   #pnpmGte(minimum: string): boolean {
-    const version = coerce(this.#readPnpmVersion());
-    return version != null && gte(version, minimum);
+    const version = coerce(this.#readPnpmVersion() ?? '');
+    return version != null && isGreaterThanOrEqual(version, minimum);
   }
 
   /**
@@ -227,7 +229,7 @@ export class PNPMProxy extends JsPackageManager {
     };
   }
 
-  protected override getDeclaredRange(packageName: string, declared: string): string | null {
+  public override getDeclaredRange(packageName: string, declared: string): string | null {
     const catalogName = this.#getCatalogName(declared);
     if (catalogName === null) {
       return super.getDeclaredRange(packageName, declared);
@@ -268,11 +270,17 @@ export class PNPMProxy extends JsPackageManager {
       const keyPath = [...this.#catalogKeyPath(workspace.doc, catalog!), name];
       const current = String(workspace.doc.getIn(keyPath) ?? '');
       const modifier =
-        /^[~^]/.test(version) || prerelease(version) ? '' : (current.match(/^[~^]/)?.[0] ?? '');
+        !isValid(version) || isPrerelease(version) ? '' : (current.match(/^[~^]/)?.[0] ?? '');
       workspace.doc.setIn(keyPath, `${modifier}${version}`);
     }
     this.#writeWorkspaceYaml(workspace);
     return upgrades.filter(({ catalog }) => catalog === null).map(({ specifier }) => specifier);
+  }
+
+  /** Adds `pnpm-workspace.yaml`, where `upgrade` writes the versions of catalog dependencies. */
+  override getDependencyFilePaths(): string[] {
+    const path = this.#findWorkspaceYamlPath();
+    return path ? [...super.getDependencyFilePaths(), path] : super.getDependencyFilePaths();
   }
 
   /** Adds the `overrides` of `pnpm-workspace.yaml`, which pnpm 10 reads alongside package.json. */
@@ -361,7 +369,9 @@ export class PNPMProxy extends JsPackageManager {
         doc.setIn(['allowBuilds', pkg], true);
       }
       this.#writeWorkspaceYaml({ path, doc });
-      logger.info(`Approved build scripts for ${pending.join(', ')} in ${path}`);
+      logger.info(
+        `Approved build scripts for ${pending.join(', ')} in ${getProjectRelativePath(path)}`
+      );
     } catch (e) {
       logger.warn(
         `Could not allow build scripts of ${STORYBOOK_BUILD_SCRIPT_PACKAGES.join(', ')} in ${path}: ${String(e)}`
@@ -371,7 +381,7 @@ export class PNPMProxy extends JsPackageManager {
 
   #writeWorkspaceYaml({ path, doc }: { path: string; doc: Document }): void {
     logger.debug(`Writing pnpm workspace file ${path}`);
-    writeFileSync(path, doc.toString(), 'utf8');
+    effects.writeFileSync(path, doc.toString());
   }
 
   // pnpm reads the nearest file above the package, even past the VCS and Storybook project roots.
@@ -386,7 +396,13 @@ export class PNPMProxy extends JsPackageManager {
       return null;
     }
     try {
-      const doc = parseDocument(readFileSync(path, 'utf8'));
+      const source = effects.readFileSync(path);
+      // `toString()` lays the whole file out again, so it has to use the indent the file came with.
+      // YAML indents with spaces only; a tab can only come from a comment line.
+      const { type, amount } = detectIndent(source);
+      const doc = parseDocument(source, {
+        toStringDefaults: { indent: type === 'space' ? amount : 2 },
+      });
       if (doc.errors.length > 0) {
         throw doc.errors[0];
       }

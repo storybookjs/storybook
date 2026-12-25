@@ -99,6 +99,7 @@ export class FrameworkDetectionService {
       return supportedBuilders[0];
     }
 
+    // Without a detected supported builder, prefer the single Storybook-maintained framework.
     if (renderer && usableBuilders.length === 0) {
       const ownBuilders = supportedBuilders.filter(
         (builder) => !this.isCommunityFramework(renderer, builder)

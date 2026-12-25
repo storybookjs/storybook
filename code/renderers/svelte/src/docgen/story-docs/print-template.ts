@@ -11,6 +11,8 @@ import {
   type HoleMarks,
   type SnippetTemplate,
   createHoleMarks,
+  type TagAttribute,
+  layOutWrittenTag,
   withHoleSpace,
 } from 'storybook/internal/docs-tools';
 import { walk } from 'zimmerframe';
@@ -98,6 +100,47 @@ export function printTemplate({
     };
     const written = ({ start, end }: Span) => code.slice(start, end);
     const edits: MarkedEdit[] = [];
+    // The elements that spread the args, each laid out once after the walk.
+    const spreadTags = new Map<object, SpreadTag>();
+
+    // Puts each attribute of a tag written on one line on a line of its own once its spreads of the
+    // args make the line too long, in place of the edits of its attributes. Returns where the
+    // bracket that ends the tag starts then.
+    function layOutTag({ element, spreads }: SpreadTag): number | undefined {
+      const { start } = at(element);
+      const nameEnd = start + 1 + element.name.length;
+      const lastAttribute = element.attributes.at(-1);
+      let closeStart = lastAttribute ? at(lastAttribute).end : nameEnd;
+      while (/\s/.test(code[closeStart] ?? '')) closeStart++;
+      const close = code.startsWith('/>', closeStart) ? '/>' : code[closeStart] === '>' ? '>' : '';
+      if (!close) return undefined;
+
+      const attributes = element.attributes.flatMap((attribute): TagAttribute[] => {
+        const pieces = spreads.get(attribute);
+        if (pieces) return [...pieces.props, pieces.added];
+        const range = at(attribute);
+        const own = edits
+          .filter((edit) => edit.start >= range.start && edit.end <= range.end)
+          .map((edit) => ({
+            start: edit.start - range.start,
+            end: edit.end - range.start,
+            value: edit.marked ?? edit.value,
+          }));
+        return [applyEdits(written(range), own)];
+      });
+      const text = layOutWrittenTag(code, { start, nameEnd, closeStart, close }, attributes, {
+        measure: marks?.unmark,
+      });
+      if (text === undefined) return undefined;
+      const outside = edits.filter((edit) => edit.start < nameEnd || edit.end > closeStart);
+      edits.splice(0, edits.length, ...outside, {
+        start: nameEnd,
+        end: closeStart,
+        value: text,
+        marked: text,
+      });
+      return closeStart;
+    }
 
     walk<SvelteAST.SvelteNode, null>(ast.fragment, null, {
       Attribute(node, { path, next }) {
@@ -161,30 +204,37 @@ export function printTemplate({
             ? []
             : [[key, printProp(key, printed)]];
         });
-        const spread = spreadPlace(code, at(node), mark, props, [
+        const except = [
           ...props.map(([key]) => key),
           ...writtenProps,
           ...destructured,
           ...Object.keys(snippets),
-        ]);
-        edits.push(spread);
+        ];
+        const pieces: SpreadPieces = {
+          props: props.map(([arg, prop]) => mark({ kind: 'prop', arg }, prop)),
+          // The args a control adds stand `space` apart, as the props of the spread do.
+          added: (space) =>
+            mark({ kind: 'props', except, separator: space, spread: true }, '', space),
+        };
+        edits.push(spreadPlace(code, at(node), pieces));
+        if (
+          !element ||
+          !('attributes' in element) ||
+          !('name' in element) ||
+          typeof element.name !== 'string'
+        ) {
+          return;
+        }
+        const tag: SpreadTag = spreadTags.get(element) ?? {
+          element: { ...element, name: element.name },
+          spreads: new Map(),
+        };
+        tag.spreads.set(node, pieces);
+        spreadTags.set(element, tag);
         const children = Object.entries(snippets).flatMap(([key, snippet]) =>
           passed(key) ? [snippet] : []
         );
-        if (!children.length || element?.type !== 'Component') return;
-        const { start, end } = at(element);
-        if (code.slice(start, end).endsWith('/>')) {
-          let from = end - 2;
-          while (from > spread.end && /[ \t]/.test(code[from - 1])) from--;
-          edits.push({
-            start: from,
-            end,
-            value: `>\n${children.join('\n')}\n</${element.name}>`,
-          });
-        } else {
-          const close = code.lastIndexOf('</', end - 1);
-          edits.push({ start: close, end: close, value: `${children.join('\n')}\n` });
-        }
+        if (children.length && element.type === 'Component') tag.children = children;
       },
       ExpressionTag(node, { path }) {
         const range = at(node.expression);
@@ -251,7 +301,28 @@ export function printTemplate({
       },
     });
 
+    for (const tag of spreadTags.values()) {
+      const closeStart = layOutTag(tag);
+      if (tag.children) edits.push(openedFor(tag, tag.children, closeStart));
+    }
     return edits;
+
+    // The edit that puts the snippets a component passes as its children, opening it where it
+    // closes itself: at its bracket where its tag is broken, else after its last attribute.
+    function openedFor(
+      { element }: SpreadTag,
+      children: string[],
+      closeStart: number | undefined
+    ): MarkedEdit {
+      const { end } = at(element);
+      if (!code.slice(0, end).endsWith('/>')) {
+        const close = code.lastIndexOf('</', end - 1);
+        return { start: close, end: close, value: `${children.join('\n')}\n` };
+      }
+      let from = closeStart ?? end - 2;
+      if (closeStart === undefined) while (/[ \t]/.test(code[from - 1])) from--;
+      return { start: from, end, value: `>\n${children.join('\n')}\n</${element.name}>` };
+    }
   };
 
   const snippet = applyEdits(code, collect());
@@ -277,41 +348,41 @@ function propValue(value: Node): PropValue {
   };
 }
 
-// The edit of a `{...args}` spread, which prints the props one per line when they are long. It
-// replaces the whitespace before the spread too: the spread's line when it prints no props and is
-// alone on it, else the spaces before it. In the template each prop is a hole, followed by one for
-// the args a control sets, except the `printed` names.
-function spreadPlace(
-  code: string,
-  span: Span,
-  mark: Mark,
-  props: [string, string][],
-  printed: string[]
-): MarkedEdit {
-  const values = props.map(([, prop]) => prop);
-  const onePerLine = values.join(' ').length > 50;
-  const separator = onePerLine ? '\n  ' : ' ';
-  const holes = props.map(([arg, prop]) => mark({ kind: 'prop', arg }, prop));
-  // The args a control adds stand `space` apart, as the props of the spread do.
-  const added = (space: string) =>
-    mark({ kind: 'props', except: printed, separator: space, spread: true }, '', space);
+// The props a `{...args}` spread prints, each marked as its hole, and the hole for the args a
+// control adds, given the whitespace that stands before each prop.
+interface SpreadPieces {
+  props: string[];
+  added: (space: string) => string;
+}
+
+// An element that spreads the args, with the props of each of its spreads, and the snippets it
+// passes as its children.
+interface SpreadTag {
+  element: { name: string; attributes: readonly object[] };
+  spreads: Map<object, SpreadPieces>;
+  children?: string[];
+}
+
+// The edit of a `{...args}` spread: its props one a line where the spread stands on a line of its
+// own, else on its line. A spread that prints no props takes the whitespace before it too, or its
+// whole line where it stands alone on one.
+function spreadPlace(code: string, span: Span, { props, added }: SpreadPieces): MarkedEdit {
   const { end } = span;
   let { start } = span;
-  if (onePerLine) while (start > 0 && /[ \t]/.test(code[start - 1])) start--;
-  if (props.length) {
-    const [value, marked] = [values, holes].map((pieces) => pieces.join(separator));
-    return onePerLine
-      ? {
-          start,
-          end,
-          value: `\n  ${value}\n`,
-          marked: `\n  ${marked}${added(separator)}\n`,
-        }
-      : { start, end, value, marked: `${marked}${added(separator)}` };
-  }
   const lineStart = code.lastIndexOf('\n', start - 1) + 1;
   const lineEnd = code.indexOf('\n', end);
-  if (lineEnd !== -1 && !code.slice(lineStart, start).trim() && !code.slice(end, lineEnd).trim()) {
+  const ownLine =
+    lineEnd !== -1 && !code.slice(lineStart, start).trim() && !code.slice(end, lineEnd).trim();
+  if (props.length) {
+    const separator = ownLine ? `\n${code.slice(lineStart, start)}` : ' ';
+    return {
+      start,
+      end,
+      value: props.join(separator),
+      marked: `${props.join(separator)}${added(separator)}`,
+    };
+  }
+  if (ownLine) {
     // The line goes, so the args a control adds go on lines of their own.
     return {
       start: lineStart - 1,

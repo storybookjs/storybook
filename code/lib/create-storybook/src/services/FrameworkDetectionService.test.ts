@@ -256,7 +256,7 @@ describe('FrameworkDetectionService', () => {
           });
         });
 
-        it('uses the Storybook framework of the renderer without prompting', async () => {
+        it('ignores a detected unsupported builder and chooses Vite without prompting', async () => {
           const result = await service.detectBuilder(SupportedRenderer.HTML);
 
           expect(result).toBe(SupportedBuilder.VITE);

@@ -68,17 +68,19 @@ For the framework-specific details, see the [full migration notes][full-migratio
 
 `typescript` is now a required peer dependency of the React, Vue 3, Svelte, and Web Components renderers and frameworks. This applies to JavaScript projects too (`typescript` will be installed, but does not need to be used for compiling). This is because [server-side docgen](#server-side-docgen-is-on-by-default) uses TypeScript to read the JSDoc and type annotations in your components.
 
-Additionally, the latest version of TypeScript, 7.0, does not include the compiler API that Storybook uses to generate Controls and the args table. Therefore, Storybook cannot use TypeScript 7 for these purposes and requires TypeScript 5.9 or 6.x.
+TypeScript 7.0 does not include an API that Storybook can use to generate Controls and the args table. TypeScript 7.1 and newer include one, which React uses. React projects need TypeScript 5.9, 6.x, or 7.1 and newer. Projects with the other renderers need TypeScript 5.9 or 6.x.
 
-Package managers vary in their peer dependency handling. Yarn does not install a missing peer dependency. npm and pnpm do, but they install TypeScript 7, which docgen cannot use.
+Package managers vary in their peer dependency handling. Yarn does not install a missing peer dependency. npm and pnpm do, but they install the newest TypeScript 7, which docgen can use only in React projects.
 
-If your project has no `typescript` dependency, run this command to add `typescript@^6` for you:
+If your project has no `typescript` dependency, run this command to add `typescript@^7.1` (React) or `typescript@^6` (the other renderers) for you:
 
 ```sh
 npx storybook@next automigrate typescript-dependency
 ```
 
-To use TypeScript 6 for Storybook while keeping TypeScript 7 for `tsc` (i.e. for your app), point the `typescript` package at TypeScript 6:
+If your React project is on TypeScript 7.0, upgrade to `typescript@^7.1`. `storybook upgrade` offers to do that for you.
+
+For the other renderers, to use TypeScript 6 for Storybook while keeping TypeScript 7 for `tsc` (i.e. for your app), point the `typescript` package at TypeScript 6:
 
 ```json title="package.json"
 {
@@ -131,6 +133,7 @@ These automigrations are new in Storybook 11. To run one again later, use `npx s
 | `component-subtitle`              | Moves `parameters.componentSubtitle` to `parameters.docs.subtitle`                                                              |
 | `csf-next-mocked-args`            | Wraps mock API calls on args in `mocked()` in CSF 4 (aka CSF Next) stories                                                      |
 | `docgen-server`                   | Renames `features.experimentalDocgenServer` to `docgenServer`                                                                   |
+| `globaltypes-default-value`       | Moves `globalTypes.<name>.defaultValue` to `initialGlobals`, preserving existing initial values                                 |
 | `remove-change-detection-flag`    | Deletes the removed `features.changeDetection` flag                                                                             |
 | `remove-experimental-review`      | Deletes the removed `features.experimentalReview` flag                                                                          |
 | `remove-legacy-feature-flags`     | Deletes the removed `features.argTypeTargetsV7` and `features.disallowImplicitActionsInRenderV8` flags                          |
@@ -138,11 +141,20 @@ These automigrations are new in Storybook 11. To run one again later, use `npx s
 | `skills`                          | Replaces the `stories` agent skill with `component-docs`, `write-stories`, `test-stories` and `ui-review`                       |
 | `story-sort-to-main`              | Moves `parameters.options.storySort` from the preview to [`storySorts`](../api/main-config/main-config-story-sorts.mdx) in main |
 | `tag-filter-api`                  | Renames the tag options `excludeFromSidebar` and `excludeFromDocsStories`, and `experimental_setFilter(s)`                      |
-| `typescript-dependency`           | Adds `typescript@^6` when your project has no TypeScript                                                                        |
+| `typescript-dependency`           | Adds `typescript@^7.1` (React, Svelte) or `typescript@^6` when your project has no TypeScript                                   |
+| `typescript-native-api`           | Upgrades a React or Svelte project from TypeScript 7.0 to `typescript@^7.1`                                                     |
+| `viewport-default-viewport`       | Moves `parameters.viewport.defaultViewport` to `initialGlobals` in the preview and `globals` in stories                         |
 | `vitest-setup-file`               | Removes `setProjectAnnotations` calls from Vitest setup files                                                                   |
 | `web-components-runtime-manifest` | Replaces `setCustomElementsManifest()` with `framework.options.customElementsManifest`                                          |
 
 An automigration stops when it cannot safely edit a file. It then prints instructions for you to make the necessary changes manually, and lists affected files in `automigrations-summary.md`.
+
+**Angular projects using Webpack:** Storybook skills require `@storybook/angular-vite`. If you skip the switch to Vite during the upgrade, Storybook skips installing the skills. To switch to Vite and install the skills later, run these commands in order.
+
+```sh
+npx storybook automigrate angular-to-angular-vite
+npx storybook automigrate skills
+```
 
 ## What changes after you upgrade
 
@@ -175,7 +187,7 @@ Check your Controls panel, docs pages, and args tables after you upgrade:
 - **Web Components** event, slot, and part argType keys get a suffix, such as `my-change-event`. See [Manual migrations](#web-components).
 - **Svelte** `Snippet` and callback props [move to the slots and events categories](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#svelte).
 
-To keep builder docgen, set `features.docgenServer: false` in `.storybook/main.js|ts`. Builder docgen is [deprecated](#builder-docgen-to-server-side-docgen) and will be removed in Storybook 12.
+To keep builder docgen, set `features.docgenServer: false` in `.storybook/main.js|mjs|ts`. Builder docgen is [deprecated](#builder-docgen-to-server-side-docgen) and will be removed in Storybook 12.
 
 ### Other changed defaults
 
@@ -200,8 +212,8 @@ Rows are grouped by where the change happens: `.storybook/main`, `.storybook/pre
 | Run `storybook ai setup`                                                                                              | Run `storybook skills setup` instead. See the [`storybook ai` notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#storybook-ai-command-removed).                                                                                                                                                                              |
 | Set `framework.options.legacyRootApi` in `.storybook/main`                                                            | Delete it. The upgrade stops until you do. See the [React notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#react-require-v18-and-up).                                                                                                                                                                                      |
 | Set `features.legacyDecoratorFileOrder` in `.storybook/main`                                                          | Delete it, then check that your preview decorators still work. See the [decorator order notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#featureslegacydecoratorfileorder-removed).                                                                                                                                        |
-| Set `defaultValue` on a toolbar entry in `globalTypes` in `.storybook/preview`                                        | Set the value in `initialGlobals`. Also move any undocumented keys out of the entry. See the [`globalTypes` notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed).                                                                                        |
-| Set `parameters.viewport.defaultViewport` or import `responsiveViewport` in `.storybook/preview`                      | Set `initialGlobals.viewport.value` instead, and remove the import. See the [viewport notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#viewportdefaultviewport-parameter-and-responsiveviewport-removed).                                                                                                                  |
+| Have `globalTypes` defaults that the automigration cannot move, or undocumented keys in a toolbar entry               | Move the remaining defaults to `initialGlobals` and any undocumented keys out of the entry. See the [`globalTypes` notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#toolbar-globaltypes-entries-index-signature-and-defaultvalue-removed).                                                                                 |
+| Import `responsiveViewport` in `.storybook/preview`                                                                   | Remove the import. See the [viewport notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#viewportdefaultviewport-parameter-and-responsiveviewport-removed).                                                                                                                                                                   |
 | Set `sidebar.filters` in `.storybook/manager`                                                                         | Use the `hideFromSidebar` tag option or `setFilter`. See the [tag filtering notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#tag-filtering-api).                                                                                                                                                                           |
 
 ### Stories and tests
@@ -260,9 +272,9 @@ For monorepos and manual upgrade steps, see [Upgrade to CSF 4](../writing-storie
 
 ### Builder docgen to server-side docgen
 
-Builder docgen is deprecated. This covers React's `react-docgen` and `react-docgen-typescript`, the Vue 3 Vite `docgen` option, and the Svelte `docgen` option. It runs when you set `features.docgenServer: false`, and Storybook then prints a deprecation warning. React projects on TypeScript 7.0 also fall back to it until Storybook supports TypeScript 7.1. Remove that setting to use [server-side docgen](#server-side-docgen-is-on-by-default). React no longer installs the builder docgen packages: if you keep `docgenServer: false`, add `react-docgen` (or, for `typescript.reactDocgen: 'react-docgen-typescript'`, the plugin for your builder and `react-docgen-typescript`) to your devDependencies, or Storybook stops with the install command. See the [builder docgen notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#builder-docgen-is-deprecated).
+Builder docgen is deprecated. This covers React's `react-docgen` and `react-docgen-typescript`, the Vue 3 Vite `docgen` option, and the Svelte `docgen` option. It runs when you set `features.docgenServer: false`, and Storybook then prints a deprecation warning. React projects on TypeScript 7.0 also fall back to it when `react-docgen` is installed; upgrade them to TypeScript 7.1 to use server-side docgen instead. Remove that setting to use [server-side docgen](#server-side-docgen-is-on-by-default). React no longer installs the builder docgen packages: if you keep `docgenServer: false`, add `react-docgen` (or, for `typescript.reactDocgen: 'react-docgen-typescript'`, the plugin for your builder and `react-docgen-typescript`) to your devDependencies, or Storybook stops with the install command. See the [builder docgen notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#builder-docgen-is-deprecated).
 
-`angular-vite` projects may opt-in to server-side docgen by setting `features.experimentalDocgenServer: true` in `.storybook/main.js|ts`. For more details, see the [framework documentation](../get-started/frameworks/angular-vite.mdx#component-documentation).
+`angular-vite` projects may opt-in to server-side docgen by setting `features.experimentalDocgenServer: true` in `.storybook/main.js|mjs|ts`. For more details, see the [framework documentation](../get-started/frameworks/angular-vite.mdx#component-documentation).
 
 ### Next.js Webpack to Next.js Vite
 
@@ -270,7 +282,7 @@ The Webpack-based `@storybook/nextjs` framework is deprecated. Follow the [instr
 
 ### Web Components runtime manifest API to `customElementsManifest`
 
-`setCustomElementsManifest()` and `setCustomElements()` are deprecated. With server-side docgen, Storybook reads your elements from your source files, so you can remove the call from `.storybook/preview.js|ts`. To keep a manifest you generate yourself, set its path in `framework.options.customElementsManifest` in `.storybook/main.js|ts`. The `web-components-runtime-manifest` automigration does both for you. See the [Web Components manifest notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#web-components-the-runtime-custom-elements-manifest-api-is-deprecated).
+`setCustomElementsManifest()` and `setCustomElements()` are deprecated. With server-side docgen, Storybook reads your elements from your source files, so you can remove the call from `.storybook/preview.js|ts`. To keep a manifest you generate yourself, set its path in `framework.options.customElementsManifest` in `.storybook/main.js|mjs|ts`. The `web-components-runtime-manifest` automigration does both for you. See the [Web Components manifest notes](https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#web-components-the-runtime-custom-elements-manifest-api-is-deprecated).
 
 ## New projects
 

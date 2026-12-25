@@ -4,7 +4,6 @@ import { STORY_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 
 import { getChannel } from '../../../../channels/channel-slot.ts';
 import { createTestChannel, type SpiedTestChannel } from '../../../../channels/test-channel.ts';
-import type { IndexEntry, StoryIndex } from '../../../../types/modules/indexer.ts';
 import { buildStaticFiles, clearRegistry, getService } from '../../server.ts';
 import { SERVICE_ENTRY, type EntryPayload } from '../../service-channel.ts';
 import { serviceRegistryApi } from '../../service-registry.ts';
@@ -13,10 +12,16 @@ import { createReconciler } from '../../service-sync.ts';
 import { readAllComponents } from '../component-state-key.ts';
 import { registerTestModuleGraphService } from '../module-graph/module-graph.test-helpers.ts';
 import { storyDocsServiceDef } from './definition.ts';
-import { registerStoryDocsService, subscribeStoryDocsToModuleGraphChanges } from './server.ts';
+import { subscribeStoryDocsToModuleGraphChanges } from './server.ts';
 import { type SnippetTemplate, registerPrintHole } from '../../../../docs-tools/snippetTemplate.ts';
-import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
-import { Tag } from '../../../constants/tags.ts';
+import type { StoryDocsPayload } from './types.ts';
+import {
+  type StoryDocsProviderForOneInput as StoryDocsProvider,
+  makeGetIndex,
+  makeStoryDocsPayload,
+  makeStoryEntry,
+  registerStoryDocsServiceForEachInput as registerStoryDocsService,
+} from './story-docs.test-helpers.ts';
 
 // `<Button label="…" />` with its label in a hole.
 const buttonTemplate = (
@@ -33,36 +38,6 @@ afterEach(() => {
   clearRegistry();
   vi.unstubAllGlobals();
 });
-
-function makeStoryEntry(id: string, title = 'Comp'): IndexEntry {
-  return {
-    id,
-    name: id.split('--').slice(1).join('--') || 'Default',
-    title,
-    type: 'story',
-    subtype: 'story',
-    importPath: `./${title.toLowerCase()}.stories.tsx`,
-    tags: [Tag.MANIFEST],
-  };
-}
-
-function makeStoryDocsPayload(overrides: Partial<StoryDocsPayload> = {}): StoryDocsPayload {
-  return {
-    id: 'button',
-    name: 'Button',
-    path: './button.stories.tsx',
-    stories: {},
-    ...overrides,
-  };
-}
-
-function makeGetIndex(entries: IndexEntry[]) {
-  const index: StoryIndex = {
-    v: 5,
-    entries: Object.fromEntries(entries.map((entry) => [entry.id, entry])),
-  };
-  return () => Promise.resolve(index);
-}
 
 describe('story-docs open service', () => {
   it('stores and returns story-docs payloads from the provider', async () => {

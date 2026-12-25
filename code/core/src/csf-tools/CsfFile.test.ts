@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { Tag } from '../shared/constants/tags.ts';
+
 // eslint-disable-next-line depend/ban-dependencies
 import yaml from 'js-yaml';
 import { dedent } from 'ts-dedent';
@@ -155,6 +157,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -170,6 +173,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -202,6 +206,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -235,6 +240,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -266,6 +272,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -295,6 +302,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -325,6 +333,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -338,6 +347,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -368,6 +378,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -381,6 +392,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -411,6 +423,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -424,6 +437,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -455,6 +469,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -468,6 +483,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -503,6 +519,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -519,6 +536,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -554,6 +572,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -570,6 +589,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -605,6 +625,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -621,6 +642,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -653,6 +675,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -666,6 +689,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -698,6 +722,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -711,6 +736,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -743,6 +769,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -756,6 +783,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -791,6 +819,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -807,6 +836,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -842,6 +872,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -857,6 +888,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -887,6 +919,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -900,6 +933,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -934,6 +968,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -967,6 +1002,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1001,6 +1037,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1040,6 +1077,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1074,6 +1112,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1090,6 +1129,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1119,6 +1159,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1132,6 +1173,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1181,6 +1223,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1197,6 +1240,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1232,6 +1276,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1343,6 +1388,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1356,6 +1402,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1451,6 +1498,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1464,6 +1512,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1525,6 +1574,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1559,6 +1609,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1593,6 +1644,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1625,6 +1677,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1659,6 +1712,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1866,6 +1920,44 @@ describe('CsfFile', () => {
   });
 
   describe('tags', () => {
+    it.each([
+      { metaTags: [], storyTags: [], expected: false },
+      { metaTags: Object.values(Tag), storyTags: [], expected: false },
+      { metaTags: [], storyTags: Object.values(Tag), expected: false },
+      { metaTags: [], storyTags: Object.values(Tag).map((tag) => `!${tag}`), expected: false },
+      { metaTags: Object.values(Tag).map((tag) => `!${tag}`), storyTags: [], expected: false },
+      { metaTags: ['design-system'], storyTags: [], expected: true },
+      { metaTags: [], storyTags: ['autodocs', 'design-system'], expected: true },
+      { metaTags: ['design-system'], storyTags: ['!design-system'], expected: true },
+      { metaTags: [], storyTags: ['!design-system'], expected: true },
+      { metaTags: ['!design-system'], storyTags: [], expected: true },
+      { metaTags: [], storyTags: ['', '  ', '!', '!  '], expected: false },
+    ])('records user tag usage for $metaTags / $storyTags', ({ metaTags, storyTags, expected }) => {
+      const { stories } = loadCsf(
+        `export default { tags: ${JSON.stringify(metaTags)} };
+         export const A = { tags: ${JSON.stringify(storyTags)} };`,
+        { makeTitle }
+      ).parse();
+
+      expect(stories[0].__stats.userTags).toBe(expected);
+      expect(stories[0].__stats.tags).toBe(true);
+    });
+
+    it('records user tags inherited by factory stories', () => {
+      const { stories } = loadCsf(
+        dedent`
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          const Base = meta.story({ tags: ['design-system'] });
+          export const A = Base.extend({});
+          export const B = Base.extend({ tags: ['!design-system'] });
+        `,
+        { makeTitle }
+      ).parse();
+
+      expect(stories.map((story) => story.__stats.userTags)).toEqual([true, true]);
+    });
+
     it('csf2', () => {
       expect(
         parse(
@@ -1891,6 +1983,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -1926,6 +2019,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -1968,6 +2062,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -2005,6 +2100,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -2067,6 +2163,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -2104,6 +2201,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -2137,6 +2235,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2168,6 +2267,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2198,6 +2298,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2230,6 +2331,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2262,6 +2364,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2297,6 +2400,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2332,6 +2436,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -2366,6 +2471,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -2406,6 +2512,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--a
           __stats:
             factory: false
@@ -2415,6 +2523,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2428,6 +2537,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--b
           __stats:
             factory: false
@@ -2437,6 +2548,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2468,6 +2580,8 @@ describe('CsfFile', () => {
           metaId: component-id
           tags:
             - component-tag
+          metaTags:
+            - component-tag
           __id: custom-story-id
           __stats:
             factory: false
@@ -2477,6 +2591,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2513,6 +2628,11 @@ describe('CsfFile', () => {
             - story-tag-dup
             - story-tag-dup
             - inherit-tag-dup
+          metaTags:
+            - component-tag
+            - component-tag-dup
+            - component-tag-dup
+            - inherit-tag-dup
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2522,6 +2642,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2573,6 +2694,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2582,6 +2704,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2612,6 +2735,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2621,6 +2745,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2651,6 +2776,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2660,6 +2786,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2690,6 +2817,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2699,6 +2827,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2768,6 +2897,7 @@ describe('CsfFile', () => {
               beforeEach: true
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2800,6 +2930,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: true
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2831,6 +2962,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: true
@@ -2859,6 +2991,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: true
@@ -2893,6 +3026,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2906,6 +3040,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2936,6 +3071,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2968,6 +3104,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2981,6 +3118,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3013,6 +3151,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3026,6 +3165,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3119,6 +3259,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3179,6 +3320,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3214,6 +3356,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3249,6 +3392,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3280,6 +3424,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -3293,6 +3438,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false

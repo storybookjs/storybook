@@ -13,10 +13,11 @@ import { tagFilterApi } from './tag-filter-api.ts';
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 
-const configDir = resolve('.storybook');
-const mainConfigPath = resolve('.storybook/main.ts');
-const managerConfigPath = resolve('.storybook/manager.ts');
-const storyPath = resolve('src/Button.stories.ts');
+// The runner globs the config folder on the real disk, so it must not exist there.
+const configDir = resolve('/project/.storybook');
+const mainConfigPath = resolve('/project/.storybook/main.ts');
+const managerConfigPath = resolve('/project/.storybook/manager.ts');
+const storyPath = resolve('/project/src/Button.stories.ts');
 const options = {
   packageManager: vi.mocked(JsPackageManager.prototype),
   mainConfig: { stories: [] },

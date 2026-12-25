@@ -225,6 +225,23 @@ describe('renderJsx', () => {
     `);
   });
 
+  it('prefers the inner memo component displayName over its function name', () => {
+    // oxlint-disable-next-line react/display-name -- displayName is assigned to the inner component below
+    const Memo = React.memo(
+      Object.assign(
+        function Inner(props: PropsWithChildren) {
+          return <div>{props.children}</div>;
+        },
+        { displayName: 'CustomName' }
+      )
+    );
+    expect(renderJsx(<Memo>I am memo!</Memo>)).toMatchInlineSnapshot(`
+      <CustomName>
+        I am memo!
+      </CustomName>
+    `);
+  });
+
   it('memo component wrapping a forwardRef component', () => {
     const MyMemoForwardRef: FC<PropsWithChildren> = React.memo(
       React.forwardRef<FC, PropsWithChildren>(function MyForwardRefComponent(props, _ref) {

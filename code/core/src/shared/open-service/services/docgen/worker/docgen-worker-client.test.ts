@@ -1,16 +1,21 @@
-// Unit tests for the docgen worker client's dispatch / readiness / failure plumbing. A real worker is
-// replaced with an EventEmitter stand-in so the tests stay hermetic.
+import { totalmem } from 'node:os';
+import { type HeapInfo, getHeapStatistics } from 'node:v8';
+import type { WorkerOptions } from 'node:worker_threads';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DocgenProviderDescriptor } from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
-/** Only the surface the tests touch; the runtime instance is a real Node EventEmitter subclass. */
 interface FakeWorker {
+  options: WorkerOptions | undefined;
   posted: DocgenWorkerRequest[];
   postMessage: ReturnType<typeof vi.fn>;
   terminate: ReturnType<typeof vi.fn>;
   unref: ReturnType<typeof vi.fn>;
+  ref: ReturnType<typeof vi.fn>;
+  /** `message` listeners registered at the moment `unref()` ran; see the ordering test below. */
+  messageListenersAtUnref: number;
   emit: (event: string, ...args: unknown[]) => boolean;
 }
 
@@ -21,7 +26,10 @@ vi.mock('node:worker_threads', async () => {
 
   class FakeWorkerImpl extends NodeEventEmitter {
     posted: DocgenWorkerRequest[] = [];
-    constructor() {
+    constructor(
+      _scriptPath: string,
+      public options?: WorkerOptions
+    ) {
       super();
       fakeWorkers.push(this as unknown as FakeWorker);
     }
@@ -29,7 +37,11 @@ vi.mock('node:worker_threads', async () => {
       this.posted.push(msg);
     });
     terminate = vi.fn(async () => 0);
-    unref = vi.fn();
+    messageListenersAtUnref = -1;
+    unref = vi.fn(() => {
+      this.messageListenersAtUnref = this.listenerCount('message');
+    });
+    ref = vi.fn();
   }
 
   return { Worker: FakeWorkerImpl };
@@ -38,12 +50,26 @@ vi.mock('node:worker_threads', async () => {
 vi.mock('node:fs', () => ({ existsSync: vi.fn(() => true) }));
 
 vi.mock('../../../../utils/module.ts', () => ({
-  // Include a drive letter so `fileURLToPath()` accepts it on Windows too (a driveless file URL
-  // throws ERR_INVALID_FILE_URL_PATH there, which would make the client resolve to undefined).
+  // Drive letter included so `fileURLToPath()` accepts this URL on Windows too.
   importMetaResolve: vi.fn(() => 'file:///C:/fake/storybook/docgen-worker.js'),
 }));
 
 vi.mock('storybook/internal/node-logger', { spy: true });
+vi.mock('node:os', { spy: true });
+vi.mock('node:v8', { spy: true });
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+// What `process.constrainedMemory()` returns on Linux when no container limit is set.
+const NO_CONTAINER_LIMIT = 2 ** 64 - 1;
+
+function setMemory(memory: { machine: number; container: number; processHeapLimitMb: number }) {
+  vi.mocked(totalmem).mockReturnValue(memory.machine);
+  vi.spyOn(process, 'constrainedMemory').mockReturnValue(memory.container);
+  vi.mocked(getHeapStatistics).mockReturnValue({
+    heap_size_limit: memory.processHeapLimitMb * MB,
+  } as HeapInfo);
+}
 
 const loadModule = async () => import('./docgen-worker-client.ts');
 
@@ -51,7 +77,6 @@ const DESCRIPTORS: DocgenProviderDescriptor[] = [
   { moduleSpecifier: '/fake/react/docgen-worker.js' },
 ];
 
-/** Resolve the worker's `init` ack so awaiting `extract` calls can proceed. */
 function ackInit(worker: FakeWorker, error?: { name: string; message: string }) {
   worker.emit(
     'message',
@@ -61,10 +86,11 @@ function ackInit(worker: FakeWorker, error?: { name: string; message: string }) 
 
 beforeEach(() => {
   fakeWorkers.length = 0;
+  setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4192 });
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
   fakeWorkers.length = 0;
 });
 
@@ -86,61 +112,118 @@ describe('createDocgenWorkerClient', () => {
     expect(fakeWorkers).toHaveLength(0);
   });
 
+  it('forwards the current log level in the init request', async () => {
+    const { logger } = await import('storybook/internal/node-logger');
+    vi.mocked(logger.getLogLevel).mockReturnValueOnce('debug');
+
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS)!;
+    client.extract([{ entry: { id: 'button--primary' } as any }]).catch(() => undefined);
+
+    expect(fakeWorkers[0].posted[0]).toEqual({
+      type: 'init',
+      descriptors: DESCRIPTORS,
+      logLevel: 'debug',
+    });
+  });
+
   it('spawns the worker lazily on the first extract and posts init with descriptors', async () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
-    const promise = client.extract({ id: 'button--primary' } as any);
+    const promise = client.extract([{ entry: { id: 'button--primary' } as any }]);
     const worker = fakeWorkers[0];
 
     expect(fakeWorkers).toHaveLength(1);
-    expect(worker.posted[0]).toEqual({ type: 'init', descriptors: DESCRIPTORS });
-    expect(worker.unref).toHaveBeenCalled();
+    expect(worker.posted[0]).toMatchObject({ type: 'init', descriptors: DESCRIPTORS });
+    expect(worker.unref).not.toHaveBeenCalled();
 
-    // Drive the extract to completion so dispose isn't racing a not-yet-queued request.
     ackInit(worker);
     await Promise.resolve();
     const extractMsg = worker.posted.find((m) => m.type === 'extract') as { id: number };
+    // Loose on purpose: a transient unref can land before the extract continuation runs.
+    expect(worker.ref).toHaveBeenCalled();
     worker.emit('message', {
       type: 'extract',
       id: extractMsg.id,
-      payload: { id: 'button', name: 'Button', path: './button.stories.tsx', jsDocTags: {} },
+      results: [
+        { payload: { id: 'button', name: 'Button', path: './button.stories.tsx', jsDocTags: {} } },
+      ],
     } satisfies DocgenWorkerResponse);
-    await expect(promise).resolves.toMatchObject({ id: 'button' });
+    await expect(promise).resolves.toMatchObject([{ value: { id: 'button' } }]);
+    const lastRef = Math.max(...worker.ref.mock.invocationCallOrder);
+    const lastUnref = Math.max(...worker.unref.mock.invocationCallOrder);
+    expect(lastUnref).toBeGreaterThan(lastRef);
+
+    // Attaching a `message` listener re-refs the port, so unref before that holds the loop open.
+    expect(worker.messageListenersAtUnref).toBeGreaterThan(0);
   });
 });
 
 describe('DocgenWorkerClient.extract', () => {
-  it('waits for init, dispatches the entry, and resolves the payload', async () => {
+  it('waits for init, dispatches the inputs, and resolves their results', async () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
     const entry = { id: 'button--primary', importPath: './button.stories.tsx' } as any;
-    const promise = client.extract(entry);
+    const promise = client.extract([{ entry }]);
     const worker = fakeWorkers[0];
 
-    // Nothing is dispatched until init is acked.
     expect(worker.posted.filter((m) => m.type === 'extract')).toHaveLength(0);
     ackInit(worker);
     await Promise.resolve();
 
     const extractMsg = worker.posted.find((m) => m.type === 'extract');
-    expect(extractMsg).toMatchObject({ type: 'extract', entry });
+    expect(extractMsg).toMatchObject({ type: 'extract', inputs: [{ entry }] });
 
     worker.emit('message', {
       type: 'extract',
       id: (extractMsg as { id: number }).id,
-      payload: { id: 'button', name: 'Button', path: './button.stories.tsx', jsDocTags: {} },
+      results: [
+        { payload: { id: 'button', name: 'Button', path: './button.stories.tsx', jsDocTags: {} } },
+      ],
     } satisfies DocgenWorkerResponse);
 
-    await expect(promise).resolves.toMatchObject({ id: 'button', name: 'Button' });
+    await expect(promise).resolves.toMatchObject([
+      { status: 'fulfilled', value: { id: 'button', name: 'Button' } },
+    ]);
+  });
+
+  it('sends the components of one call in one message, and resolves one result for each', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS)!;
+
+    const inputs = ['a', 'b', 'c'].map((id) => ({ entry: { id } as any }));
+    const promise = client.extract(inputs);
+    const worker = fakeWorkers[0];
+    ackInit(worker);
+    await Promise.resolve();
+
+    const extractMessages = worker.posted.filter((m) => m.type === 'extract');
+    expect(extractMessages).toEqual([{ type: 'extract', id: expect.any(Number), inputs }]);
+
+    worker.emit('message', {
+      type: 'extract',
+      id: (extractMessages[0] as { id: number }).id,
+      results: [
+        { payload: { id: 'a', name: 'A', path: './a.stories.ts', jsDocTags: {} } },
+        { error: { name: 'Error', message: 'b failed' } },
+        {},
+      ],
+    } satisfies DocgenWorkerResponse);
+
+    await expect(promise).resolves.toEqual([
+      { status: 'fulfilled', value: expect.objectContaining({ id: 'a' }) },
+      { status: 'rejected', reason: expect.objectContaining({ message: 'b failed' }) },
+      { status: 'fulfilled', value: undefined },
+    ]);
   });
 
   it('rejects extract calls when init fails', async () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
-    const promise = client.extract({ id: 'x' } as any);
+    const promise = client.extract([{ entry: { id: 'x' } as any }]);
     const worker = fakeWorkers[0];
     ackInit(worker, { name: 'Error', message: 'boom' });
 
@@ -151,20 +234,18 @@ describe('DocgenWorkerClient.extract', () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
-    const promise = client.extract({ id: 'x' } as any);
+    const promise = client.extract([{ entry: { id: 'x' } as any }]);
     const worker = fakeWorkers[0];
-    // Worker dies during boot, before its `init` ack — `ready` must reject so the awaiting extract
-    // fails fast instead of hanging forever.
     worker.emit('exit', 1);
 
     await expect(promise).rejects.toThrow(/exited unexpectedly/);
   });
 
-  it('rejects with the error name/message from a failed extraction', async () => {
+  it('gives the error name/message of a failed extraction as the result of its input', async () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
-    const promise = client.extract({ id: 'x' } as any);
+    const promise = client.extract([{ entry: { id: 'x' } as any }]);
     const worker = fakeWorkers[0];
     ackInit(worker);
     await Promise.resolve();
@@ -173,19 +254,22 @@ describe('DocgenWorkerClient.extract', () => {
     worker.emit('message', {
       type: 'extract',
       id: extractMsg.id,
-      error: { name: 'DocgenError', message: 'extraction exploded' },
+      results: [{ error: { name: 'DocgenError', message: 'extraction exploded' } }],
     } satisfies DocgenWorkerResponse);
 
-    await expect(promise).rejects.toThrowError(
-      expect.objectContaining({ name: 'DocgenError', message: 'extraction exploded' })
-    );
+    await expect(promise).resolves.toEqual([
+      {
+        status: 'rejected',
+        reason: expect.objectContaining({ name: 'DocgenError', message: 'extraction exploded' }),
+      },
+    ]);
   });
 
   it('rejects in-flight extractions when the worker exits unexpectedly', async () => {
     const { createDocgenWorkerClient } = await loadModule();
     const client = createDocgenWorkerClient(DESCRIPTORS)!;
 
-    const promise = client.extract({ id: 'x' } as any);
+    const promise = client.extract([{ entry: { id: 'x' } as any }]);
     const worker = fakeWorkers[0];
     ackInit(worker);
     await Promise.resolve();
@@ -193,5 +277,109 @@ describe('DocgenWorkerClient.extract', () => {
     worker.emit('exit', 1);
 
     await expect(promise).rejects.toThrow(/exited unexpectedly/);
+  });
+
+  it('names the death in every extract that follows it', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS)!;
+
+    const first = client.extract([{ entry: { id: 'x' } as any }]);
+    ackInit(fakeWorkers[0]);
+    await Promise.resolve();
+    fakeWorkers[0].emit('error', new Error('worker ran out of memory'));
+    await expect(first).rejects.toThrow('worker ran out of memory');
+
+    // Never served a request, so the next extract reuses the corpse rather than respawning into
+    // the same failure - and says what that failure was.
+    await expect(client.extract([{ entry: { id: 'y' } as any }])).rejects.toThrow(
+      'docgen worker is no longer running: worker ran out of memory'
+    );
+    expect(fakeWorkers).toHaveLength(1);
+  });
+
+  it('spawns a replacement once a dead worker had served requests', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS)!;
+
+    const first = client.extract([{ entry: { id: 'x' } as any }]);
+    ackInit(fakeWorkers[0]);
+    await Promise.resolve();
+    const extractMsg = fakeWorkers[0].posted.find((m) => m.type === 'extract') as { id: number };
+    fakeWorkers[0].emit('message', {
+      type: 'extract',
+      id: extractMsg.id,
+      results: [{ payload: { id: 'x', name: 'X', path: './x.stories.ts', jsDocTags: {} } }],
+    } satisfies DocgenWorkerResponse);
+    await expect(first).resolves.toMatchObject([{ value: { id: 'x' } }]);
+
+    fakeWorkers[0].emit('error', new Error('worker ran out of memory'));
+
+    const second = client.extract([{ entry: { id: 'y' } as any }]);
+    expect(fakeWorkers).toHaveLength(2);
+    ackInit(fakeWorkers[1]);
+    await Promise.resolve();
+    const retryMsg = fakeWorkers[1].posted.find((m) => m.type === 'extract') as { id: number };
+    fakeWorkers[1].emit('message', {
+      type: 'extract',
+      id: retryMsg.id,
+      results: [{ payload: { id: 'y', name: 'Y', path: './y.stories.ts', jsDocTags: {} } }],
+    } satisfies DocgenWorkerResponse);
+    await expect(second).resolves.toMatchObject([{ value: { id: 'y' } }]);
+  });
+});
+
+describe('docgen worker heap limit', () => {
+  async function spawnWorker() {
+    const { createDocgenWorkerClient } = await loadModule();
+    void createDocgenWorkerClient(DESCRIPTORS)!.extract([{ entry: { id: 'x' } as any }]);
+    return fakeWorkers[0];
+  }
+
+  it('gives the worker half of the machine memory', async () => {
+    setMemory({ machine: 12 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+  });
+
+  it('gives the worker half of the machine memory when the platform reports no limit', async () => {
+    setMemory({ machine: 12 * GB, container: 0, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+  });
+
+  it('caps the limit at 8 GB on a large machine', async () => {
+    setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 4192 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 8192 } });
+  });
+
+  it("takes half of a container's limit, not of the machine", async () => {
+    setMemory({ machine: 64 * GB, container: 8 * GB, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toEqual({ resourceLimits: { maxOldGenerationSizeMb: 4096 } });
+  });
+
+  it("keeps the inherited limit when half of a container's limit is not higher", async () => {
+    setMemory({ machine: 64 * GB, container: 4 * GB, processHeapLimitMb: 2144 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toBeUndefined();
+  });
+
+  it('keeps the inherited limit when the process already has a higher one', async () => {
+    setMemory({ machine: 64 * GB, container: NO_CONTAINER_LIMIT, processHeapLimitMb: 12_288 });
+
+    const worker = await spawnWorker();
+
+    expect(worker.options).toBeUndefined();
   });
 });

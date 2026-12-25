@@ -14,9 +14,18 @@
     },
   },
   "level": {
-    "defaultValue": undefined,
+    "control": {
+      "labels": {
+        "0": "Level.Low",
+        "1": "Level.High",
+      },
+    },
     "description": "Priority, a locally declared numeric enum.",
     "name": "level",
+    "options": [
+      0,
+      1,
+    ],
     "table": {
       "category": "props",
       "defaultValue": undefined,
@@ -25,15 +34,29 @@
       },
     },
     "type": {
-      "name": "other",
+      "name": "enum",
       "required": false,
-      "value": "Level | undefined",
+      "value": [
+        0,
+        1,
+      ],
     },
   },
   "severity": {
-    "defaultValue": undefined,
+    "control": {
+      "labels": {
+        "error": "Severity.Error",
+        "info": "Severity.Info",
+        "warning": "Severity.Warning",
+      },
+    },
     "description": "Alert severity, an imported string enum.",
     "name": "severity",
+    "options": [
+      "info",
+      "warning",
+      "error",
+    ],
     "table": {
       "category": "props",
       "defaultValue": undefined,
@@ -42,9 +65,13 @@
       },
     },
     "type": {
-      "name": "other",
+      "name": "enum",
       "required": true,
-      "value": "Severity",
+      "value": [
+        "info",
+        "warning",
+        "error",
+      ],
     },
   },
 }

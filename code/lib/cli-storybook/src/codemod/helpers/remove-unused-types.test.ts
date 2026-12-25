@@ -17,7 +17,7 @@ const unescape = (str: string) => str.replace(/\r\n/g, '\n');
 describe('removeUnusedTypes', () => {
   const getTransformed = (source: string) => {
     const csf = loadCsf(source, { makeTitle: () => 'FIXME' }).parse();
-    removeUnusedTypes(csf._ast.program, csf._ast);
+    removeUnusedTypes(csf.editor);
     return printCsf(csf).code;
   };
 
@@ -86,6 +86,43 @@ describe('removeUnusedTypes', () => {
       - 
         export default { component: Button };
     `);
+  });
+
+  it('removes an unused story type that shares a name with a decorator parameter', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react-native';
+      type Story = StoryObj;
+      export default { decorators: [(Story) => <Story />] };
+    `;
+
+    expect(getTransformed(source)).toMatchInlineSnapshot(
+      `export default { decorators: [(Story) => <Story />] };`
+    );
+  });
+
+  it.each(['(Story = Fallback) => null', '(...Story) => null'])(
+    'ignores the parameter declaration in %s',
+    (decorator) => {
+      const source = dedent`
+        import type { StoryObj } from '@storybook/react-native';
+        type Story = StoryObj;
+        export default { decorators: [${decorator}] };
+      `;
+
+      expect(getTransformed(source)).toBe(`export default { decorators: [${decorator}] };`);
+    }
+  );
+
+  it('keeps a referenced type even when a value has the same name', () => {
+    const source = dedent`
+      import type { StoryObj } from '@storybook/react-native';
+      const Story = 1;
+      type Story = StoryObj;
+      export type Preserved = Story;
+      export default {};
+    `;
+
+    expect(getTransformed(source)).toBe(source);
   });
 
   it('should not remove used Storybook types', async () => {

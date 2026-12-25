@@ -234,7 +234,7 @@ const rerunLines = (request: RunRequest, plan: SavedPlan | undefined, out: strin
       `--clone-dir ${join(out, `${dir}-clone`)}`,
     ].join(' ');
   return [
-    `  run again     ${command(`--version ${request.version}`, 'before')}`,
+    `  run again     ${command(request.build ? `--build ${request.build}` : `--version ${request.version}`, 'before')}`,
     scope
       ? `                It runs every entry of part ${scope.part} of batch ${scope.batch} again: ${scope.entries.map(({ id }) => id).join(', ')}.`
       : `                It runs every check of the tier ${request.tier} again.`,

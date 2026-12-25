@@ -199,7 +199,8 @@ describe('generateProjectAnnotationsCodeFromPreviews', () => {
             hmrPreviewAnnotationModules[1] ?? preview_2178760794
           ];
           const preview = configs[1].default;
-          return preview?._tag === 'Preview' ? preview.composed : composeConfigs(configs);
+          return preview != null && typeof preview === 'object' && preview._tag === 'Preview'
+            ? preview.composed : composeConfigs(configs);
         }
 
         if (import.meta.hot) {
@@ -351,6 +352,9 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
           previewAnnotations
         );
 
+        expect((await getProjectAnnotations()).initialGlobals).toMatchObject({
+          backgrounds: { value: 'light' },
+        });
         expectUpdatedPreview(await getProjectAnnotations([...presetsNotUpdated, updatedPreview()]));
       }
     );
@@ -420,6 +424,20 @@ describe('getProjectAnnotations with HMR-updated modules', () => {
       });
     }
   );
+
+  it('composes named exports from an updated preset with a definePreview default when there is no user preview', async () => {
+    const getProjectAnnotations = await loadGetProjectAnnotations('.', [
+      presetAddon,
+      presetPreview,
+    ]);
+    const annotations = await getProjectAnnotations([
+      undefined,
+      { ...updatedPreset, ...updatedPreview() },
+    ]);
+
+    expect(annotations.parameters).toEqual({ presetAddon: true, updatedPreset: true });
+    expect(annotations.decorators).toEqual([withUpdatedPreset, withPresetAddon]);
+  });
 });
 
 describe('getProjectAnnotations with a module importer', () => {

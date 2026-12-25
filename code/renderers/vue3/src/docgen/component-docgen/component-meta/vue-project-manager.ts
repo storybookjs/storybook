@@ -32,6 +32,7 @@ import { createParsedCommandLine, getAllExtensions } from '@vue/language-core';
 import type ts from 'typescript';
 import { type ComponentMetaChecker, createCheckerByJson } from 'vue-component-meta';
 import {
+  type ComparedFiles,
   type DocgenTypeScript,
   type RefreshHost,
   createCompilerDocgenTypeScript,
@@ -130,14 +131,19 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
 
   /** Push files the program does not know yet into the checker (inferred-project inclusion). */
   ensureFiles(fileNames: string[]): void {
-    for (const fileName of fileNames) {
-      const normalized = slash(fileName);
-      if (this.hasSourceFile(normalized)) {
+    // One program answers for them all: asking again after a file joined builds a new program.
+    const program = this.program();
+    for (const fileName of new Set(fileNames.map(slash))) {
+      if (program?.getSourceFile(fileName)) {
         continue;
       }
-      const text = tryReadFile(normalized);
+      // Stat before read, so that an edit after this is seen as one: the next program may be built
+      // only later, and would take the modification time of then for this text.
+      const mtime = statMtime(fileName);
+      const text = tryReadFile(fileName);
       if (text !== undefined) {
-        this.checker.updateFile(normalized, text);
+        this.checker.updateFile(fileName, text);
+        this.mtimes.set(fileName, mtime);
       }
     }
   }
@@ -146,7 +152,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
   // the story that asks, import. An edit goes to the checker as text. A deleted file, or an import
   // that failed but finds a file now, needs a new checker: the old one keeps every file it read and
   // every import it could not resolve.
-  ensureFresh(componentPath: string, requestFiles: string[] = []): void {
+  ensureFresh(componentPath: string, requestFiles: string[] = [], compared?: ComparedFiles): void {
     const { typescript, docgenTypeScript } = this.factory;
     const fileName = slash(componentPath);
     const host: RefreshHost = {
@@ -181,7 +187,7 @@ export class VueComponentMetaProject implements ComponentMetaProjectBase {
       retry: () => this.recreate(fileName),
       refused: this.refusedImports,
     };
-    refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)]);
+    refreshImports(docgenTypeScript, host, [fileName, ...requestFiles.map(slash)], compared, this);
   }
 
   private recreate(componentPath: string): void {
@@ -346,16 +352,24 @@ export class VueComponentMetaManager extends ComponentMetaManager<
    * Checker for the tsconfig project that covers `componentPath`, with that file guaranteed
    * present and fresh. Extraction only ever feeds the checker the component file — the story file
    * is parsed separately with babel. `storyPath` is the story that asks: the files it imports are
-   * compared with the disk too, since they can declare types the component uses.
+   * compared with the disk too, since they can declare types the component uses. `compared` is
+   * what the call that asks compared already.
    */
-  getCheckerForFile(componentPath: string, storyPath?: string): ComponentMetaChecker {
+  getCheckerForFile(
+    componentPath: string,
+    storyPath?: string,
+    compared?: ComparedFiles
+  ): ComponentMetaChecker {
     const project = this.getProjectForFile(componentPath);
     project.ensureFiles([componentPath]);
-    project.ensureFresh(componentPath, this.requestFiles(storyPath));
+    project.ensureFresh(componentPath, this.requestFiles(storyPath), compared);
     return project.checker;
   }
 
-  /** Post-extraction heap check; Vue has no batch surface, so callers invoke this per payload. */
+  /**
+   * Post-extraction heap check. Callers invoke it per payload, also in the middle of a list: a
+   * large list would otherwise hold the types of all its components until its last one.
+   */
   recycleIfHeapPressured(): void {
     this.recycleProjectsIfHeapPressured();
   }

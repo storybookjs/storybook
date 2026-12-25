@@ -68,14 +68,21 @@ export interface StoryDocsPayload {
   error?: StoryDocsError;
 }
 
+/** What a provider has for one story file, or the reason its extraction failed. */
+export type StoryDocsResult = PromiseSettledResult<StoryDocsPayload | undefined>;
+
 /**
  * The value of the `experimental_storyDocsProvider` preset chain. Each preset receives the next
  * provider and returns it with what it adds, such as `{ ...next, extract }`, so a field it does not
  * set stays.
  */
 export interface StoryDocsProvider {
-  /** Extracts one component's story docs, or `undefined` when it has none. */
-  extract: (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
+  /**
+   * Extracts the story docs of the story files that a caller asks for together: one result per
+   * input, in the same order, with `undefined` for one that has none. What the inputs of a call
+   * share, such as the barrel their components are imported from, a provider reads once.
+   */
+  extract: (inputs: readonly StoryDocsProviderInput[]) => Promise<StoryDocsResult[]>;
   /**
    * Absolute path of a module that registers, with `registerPrintHole` when imported, the hole
    * printer for the templates `extract` writes. With `features.experimentalLiveServerSnippets`,

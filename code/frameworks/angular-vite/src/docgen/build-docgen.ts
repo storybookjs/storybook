@@ -5,7 +5,11 @@ import {
   getStoryImportPathFromEntry,
   readDeclarationDocs,
 } from 'storybook/internal/common';
-import type { MetaComponentResolution, ResolvedMetaComponent } from 'storybook/internal/common';
+import type {
+  MetaComponentResolution,
+  ResolveMetaComponent,
+  ResolvedMetaComponent,
+} from 'storybook/internal/common';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -21,6 +25,7 @@ import type {
   PropsTableMode,
 } from '@storybook/angular-cm';
 import { extractArgTypesFromData } from '@storybook/angular-cm';
+import type { ComparedFiles } from '@storybook/component-meta-typescript';
 import { buildApiDescription } from './api-description.ts';
 import { type ResolvedStorySubcomponent, resolveStoryComponents } from './resolve-component.ts';
 
@@ -56,7 +61,8 @@ export interface AngularComponentMetaSource {
   extractComponentMeta(
     componentPath: string,
     names: { exportName: string; localName?: string },
-    storyPath?: string
+    storyPath?: string,
+    compared?: ComparedFiles
   ): AngularComponentMetaResult | undefined;
 }
 
@@ -65,7 +71,13 @@ export interface BuildDocgenContext {
   options: AngularDocgenOptions;
   logger: ParsingLogger;
   resolvePath?: (importPath: string) => string;
+  /** What the call that extracts this component with others resolves with and compared already. */
+  resolveMetaComponent?: ResolveMetaComponent;
+  compared?: ComparedFiles;
 }
+
+export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath' | 'resolveMetaComponent'> &
+  Partial<Pick<BuildDocgenContext, 'logger'>>;
 
 const inputsOf = (entry: AngularClassMeta) =>
   'inputsClass' in entry ? (entry.inputsClass ?? []) : [];
@@ -184,7 +196,7 @@ const extractClassDocgen = (
   displayName: string,
   reference: string,
   story: StoryFile,
-  { manager, options, logger }: BuildDocgenContext
+  { manager, options, logger, compared }: BuildDocgenContext
 ): ClassDocgen => {
   const pathLikeStory = (file: string) =>
     componentPathFromStory(story.importPath, story.filePath, file);
@@ -208,7 +220,8 @@ const extractClassDocgen = (
     meta = manager.extractComponentMeta(
       component.path,
       { exportName: component.exportName, localName: component.localName },
-      story.filePath
+      story.filePath,
+      compared
     );
   } catch (err) {
     return {
@@ -318,7 +331,7 @@ type DescribedStoryComponent = {
 // means "no Angular component here", so callers fall through to the next provider.
 export const describeStoryComponent = (
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'resolvePath'> & Partial<Pick<BuildDocgenContext, 'logger'>>
+  context: DescribeContext
 ): DescribedStoryComponent | undefined => {
   const storyImportPath = getStoryImportPathFromEntry(input.entry);
   if (!storyImportPath) {
@@ -331,7 +344,8 @@ export const describeStoryComponent = (
   const storyFilePath = resolvePath(storyImportPath);
   const { component: resolved, subcomponents } = resolveStoryComponents(
     storyFilePath,
-    input.entry.title
+    input.entry.title,
+    context.resolveMetaComponent
   );
   const id = getComponentIdFromEntry(input.entry);
   const story: StoryFile = { importPath: storyImportPath, filePath: storyFilePath };
@@ -367,10 +381,29 @@ export const describeStoryComponent = (
   };
 };
 
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta declares. Empty when the story file documents none it can follow.
+ */
+export const componentFilesOf = (
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): string[] => {
+  const described = describeStoryComponent(input, context);
+  if (!described || 'error' in described) {
+    return [];
+  }
+  return [
+    described.component,
+    ...described.subcomponents.flatMap(({ resolution }) =>
+      'reason' in resolution ? [] : [resolution.component]
+    ),
+  ].flatMap(({ path }) => path ?? []);
+};
+
 export const buildBasicDocgen = (
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'resolvePath'> &
-    Partial<Pick<BuildDocgenContext, 'logger'>> = {}
+  context: DescribeContext = {}
 ): AngularDocgenPayload | undefined => {
   const described = describeStoryComponent(input, context);
   if (!described) {

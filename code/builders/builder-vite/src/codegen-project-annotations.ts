@@ -100,11 +100,13 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
     configs.push(loadPreviewFile(previewFile, annotations.length));
   }
 
-  // A definePreview re-exported from another module is only recognizable once it is loaded
+  // A definePreview re-exported from another module is only recognizable once it is loaded.
+  // Inline the Preview tag check to avoid including the CSF factory in legacy preview bundles.
   const returnProjectAnnotations = previewFile
     ? dedent`
         const preview = configs[${annotations.length}].default;
-        return preview?._tag === 'Preview' ? preview.composed : composeConfigs(configs);
+        return preview != null && typeof preview === 'object' && preview._tag === 'Preview'
+          ? preview.composed : composeConfigs(configs);
       `
     : 'return composeConfigs(configs);';
 

@@ -1,204 +1,24 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { extractJSDocInfo } from 'storybook/internal/csf-tools';
+import { svelte2tsx } from 'svelte2tsx';
+import { VERSION } from 'svelte/compiler';
+import defaultTypeScript from 'typescript';
+import type ts from 'typescript';
+import { createCompilerDocgenTypeScript } from '@storybook/component-meta-typescript';
 
-import svelte2tsx, { internalHelpers } from 'svelte2tsx';
-import { VERSION, parse } from 'svelte/compiler';
-import ts from 'typescript';
+import { type Docgen, type DocgenOptions, extractDocgen } from './extract-docgen.ts';
 
-export type Docgen = {
-  name?: string;
-  description?: string;
-  jsDocTags?: Record<string, string[]>;
-  props: PropInfo[];
-  events?: PropInfo[];
-  slots?: PropInfo[];
-};
+export type { Docgen, Type } from './extract-docgen.ts';
 
-export type PropInfo = {
-  name: string;
-  type?: Type;
-  optional?: boolean;
-  defaultValue?: DefaultValue;
-  description?: string;
-  jsDocTags?: { name: string; text: string }[];
-  typeText?: string;
-};
+// Without `jsx`, TypeScript resolves `import Inner from './Inner.svelte'` to `Inner.svelte.tsx` but
+// leaves that file out of the program (TS6142). Builder docgen shares this on purpose; svelte2tsx
+// output has no JSX, so its output does not change. A function, because TypeScript 7 has no `JsxEmit`.
+const defaultOptions = (typescript: typeof ts): ts.CompilerOptions => ({
+  jsx: typescript.JsxEmit.Preserve,
+});
 
-type BaseType = object;
-
-type ScalarType = BaseType & {
-  type: 'number' | 'string' | 'boolean' | 'symbol' | 'any' | 'null' | 'undefined' | 'void';
-};
-type FunctionType = BaseType & {
-  type: 'function';
-  text: string;
-};
-type LiteralType = BaseType & {
-  type: 'literal';
-  value: string | number | boolean;
-  text: string;
-};
-type ArrayType = BaseType & {
-  type: 'array';
-  text: string;
-};
-type ObjectType = BaseType & {
-  type: 'object';
-  text: string;
-};
-type UnionType = BaseType & {
-  type: 'union';
-  types: Type[];
-};
-type IntersectionType = BaseType & {
-  type: 'intersection';
-  types: Type[];
-};
-
-export type Type =
-  | ScalarType
-  | LiteralType
-  | FunctionType
-  | ArrayType
-  | ObjectType
-  | UnionType
-  | IntersectionType;
-
-type DefaultValue = {
-  text: string;
-};
-
-function convertType(type: ts.Type, checker: ts.TypeChecker): Type | undefined {
-  // TypeScript compiler uses bit flags to represent type information.
-  // Note the use of the bitwise AND (&) operator here.
-  // See examples at: https://github.com/search?q=repo%3Amicrosoft%2FTypeScript+TypeFlags.&type=code
-  if (type.flags & ts.TypeFlags.Any) {
-    return { type: 'any' };
-  }
-  if (type.flags & ts.TypeFlags.Number) {
-    return { type: 'number' };
-  }
-  if (type.flags & ts.TypeFlags.String) {
-    return { type: 'string' };
-  }
-  if (type.flags & ts.TypeFlags.Boolean) {
-    return { type: 'boolean' };
-  }
-  if (type.flags & ts.TypeFlags.ESSymbol) {
-    return { type: 'symbol' };
-  }
-  if (type.flags & ts.TypeFlags.Null) {
-    return { type: 'null' };
-  }
-  if (type.flags & ts.TypeFlags.Undefined) {
-    return { type: 'undefined' };
-  }
-  if (type.flags & ts.TypeFlags.Void) {
-    return { type: 'void' };
-  }
-  if (type.getCallSignatures().length > 0) {
-    return { type: 'function', text: checker.typeToString(type) };
-  }
-  if (type.flags & ts.TypeFlags.Object) {
-    const indexType = checker.getIndexTypeOfType(type, ts.IndexKind.Number);
-    if (indexType) {
-      return { type: 'array', text: checker.typeToString(type) };
-    }
-    return { type: 'object', text: checker.typeToString(type) };
-  }
-  if (type.isNumberLiteral() || type.isStringLiteral()) {
-    return {
-      type: 'literal',
-      value: type.value,
-      text:
-        type.flags & ts.TypeFlags.EnumLiteral
-          ? checker.typeToString(type)
-          : JSON.stringify(type.value),
-    };
-  }
-  if (type.flags & ts.TypeFlags.BooleanLiteral) {
-    const text = checker.typeToString(type);
-    return { type: 'literal', value: text === 'true', text: text };
-  }
-  if (type.isUnion()) {
-    // TypeA | TypeB
-    const types = type.types
-      .map((t) => convertType(t, checker))
-      .filter((t) => {
-        return t !== undefined && t.type !== 'undefined';
-      }) as Type[];
-
-    // Boolean is represented as 'true' | 'false' in TypeScript's type checker,
-    // so we need to merge them into a single 'boolean' type.
-    const idxTrue = types.findIndex((t) => t.type === 'literal' && t.value === true);
-    const idxFalse = types.findIndex((t) => t.type === 'literal' && t.value === false);
-    if (idxTrue !== -1 && idxFalse !== -1) {
-      types.splice(Math.max(idxTrue, idxFalse), 1);
-      types.splice(Math.min(idxTrue, idxFalse), 1, { type: 'boolean' });
-    }
-
-    return types.length > 1 ? { type: 'union', types: types } : types[0];
-  }
-  if (type.isIntersection()) {
-    // TypeA & TypeB
-    const types = type.types
-      .map((t) => convertType(t, checker))
-      .filter((t) => t !== undefined) as Type[];
-    return { type: 'intersection', types };
-  }
-
-  return undefined;
-}
-
-function initializerToDefaultValue(
-  expr: ts.Expression,
-  checker: ts.TypeChecker
-): DefaultValue | undefined {
-  if (ts.isNumericLiteral(expr)) {
-    return { text: expr.text };
-  } else if (ts.isStringLiteral(expr)) {
-    return { text: JSON.stringify(expr.text) };
-  } else if (ts.isIdentifier(expr) || ts.isPropertyAccessExpression(expr)) {
-    const symbol = checker.getSymbolAtLocation(expr);
-    if (symbol && checker.isUndefinedSymbol(symbol)) {
-      return undefined;
-    }
-    const type = checker.getTypeAtLocation(expr);
-    if (type.flags & ts.TypeFlags.EnumLiteral) {
-      return { text: checker.typeToString(type) };
-    } else if (type.isLiteral()) {
-      // string or number
-      return { text: JSON.stringify(type.value) };
-    } else if (type.flags & ts.TypeFlags.Null) {
-      return { text: 'null' };
-    } else if (type.flags & ts.TypeFlags.BooleanLiteral) {
-      return { text: checker.typeToString(type) };
-    } else if (type.getCallSignatures().length > 0) {
-      return { text: 'function' };
-    }
-  } else if (
-    ts.isArrayLiteralExpression(expr) ||
-    ts.isObjectLiteralExpression(expr) ||
-    ts.isNewExpression(expr)
-  ) {
-    return { text: expr.getText() };
-  } else if (ts.isArrowFunction(expr)) {
-    return { text: 'function' };
-  }
-  switch (expr.kind) {
-    case ts.SyntaxKind.TrueKeyword:
-      return { text: 'true' };
-    case ts.SyntaxKind.FalseKeyword:
-      return { text: 'false' };
-    case ts.SyntaxKind.NullKeyword:
-      return { text: 'null' };
-  }
-  return { text: '...' };
-}
-
-const FORCED_OPTIONS: ts.CompilerOptions = {
+export const FORCED_OPTIONS = {
   sourceMap: false,
   noEmit: true,
   strict: true,
@@ -206,12 +26,13 @@ const FORCED_OPTIONS: ts.CompilerOptions = {
   checkJs: true,
   skipLibCheck: true,
   skipDefaultLibCheck: true,
-};
+} satisfies ts.CompilerOptions;
 
 /**
- * A parsed config, as a docgen program is built from it. `rootNames` are the config's `.svelte` files
- * as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and `projectReferences` are
- * what core's component-meta manager matches components against.
+ * A parsed config. `rootNames`, what builder docgen's program is built from, are the config's
+ * `.svelte` files as svelte2tsx `.svelte.tsx` files, then the svelte2tsx shim; `fileNames` and
+ * `projectReferences` are what core's component-meta manager matches components against and picks
+ * the server program's roots from.
  */
 export interface SvelteCommandLine {
   fileNames: string[];
@@ -220,31 +41,33 @@ export interface SvelteCommandLine {
   projectReferences?: readonly ts.ProjectReference[];
 }
 
-export type DocgenOptions = { server?: boolean; documentationSource?: string };
-
 /** Map a `.svelte` component to the `.svelte.tsx` file svelte2tsx compiles it to. */
 export function virtualFileName(fileName: string): string {
   return fileName.endsWith('.svelte') ? `${fileName}.tsx` : fileName;
 }
 
-function shimFileName(server: boolean): string {
+export function shimFileName(server: boolean): string {
   const shimFilename = import.meta.resolve('svelte2tsx/svelte-shims-v4.d.ts');
   return server ? fileURLToPath(shimFilename) : shimFilename;
 }
 
 // A tsconfig anywhere up the tree wins over a closer jsconfig.
-function findSvelteConfig(basepath: string): string | undefined {
+function findSvelteConfig(basepath: string, typescript: typeof ts): string | undefined {
   return (
-    ts.findConfigFile(basepath, ts.sys.fileExists) ||
-    ts.findConfigFile(basepath, ts.sys.fileExists, 'jsconfig.json')
+    typescript.findConfigFile(basepath, typescript.sys.fileExists) ||
+    typescript.findConfigFile(basepath, typescript.sys.fileExists, 'jsconfig.json')
   );
 }
 
-export function parseSvelteConfig(configPath: string, server = true): SvelteCommandLine {
-  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
-  const config = ts.parseJsonConfigFileContent(
+export function parseSvelteConfig(
+  configPath: string,
+  server = true,
+  typescript: typeof ts = defaultTypeScript
+): SvelteCommandLine {
+  const configFile = typescript.readConfigFile(configPath, typescript.sys.readFile);
+  const config = typescript.parseJsonConfigFileContent(
     configFile.config,
-    ts.sys,
+    typescript.sys,
     path.dirname(configPath),
     undefined,
     configPath,
@@ -253,7 +76,7 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
       {
         extension: 'svelte',
         isMixedContent: true,
-        scriptKind: ts.ScriptKind.Deferred,
+        scriptKind: typescript.ScriptKind.Deferred,
       },
     ]
   );
@@ -268,6 +91,7 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
       shimFileName(server),
     ],
     options: {
+      ...defaultOptions(typescript),
       ...config.options,
       ...FORCED_OPTIONS,
     },
@@ -275,12 +99,19 @@ export function parseSvelteConfig(configPath: string, server = true): SvelteComm
 }
 
 /** Build the config for a component no tsconfig or jsconfig covers. */
-export function inferredCommandLine(server = true): SvelteCommandLine {
-  return { fileNames: [], rootNames: [shimFileName(server)], options: FORCED_OPTIONS };
+export function inferredCommandLine(
+  server = true,
+  typescript: typeof ts = defaultTypeScript
+): SvelteCommandLine {
+  return {
+    fileNames: [],
+    rootNames: [shimFileName(server)],
+    options: { ...defaultOptions(typescript), ...FORCED_OPTIONS },
+  };
 }
 
 function loadConfig(basepath: string, server: boolean): SvelteCommandLine {
-  const configPath = findSvelteConfig(basepath);
+  const configPath = findSvelteConfig(basepath, defaultTypeScript);
   return configPath ? parseSvelteConfig(configPath, server) : inferredCommandLine(server);
 }
 
@@ -301,47 +132,12 @@ export function createDocgenCache(): DocgenCache {
   };
 }
 
-// Like React's server docgen, so that extending `HTMLButtonAttributes` lists no native attributes.
-const LARGE_DECLARATION_FILE_THRESHOLD = 30;
-
-function declarationFile(prop: ts.Symbol): string | undefined {
-  const declaration =
-    prop.valueDeclaration ?? (prop as any)?.links?.syntheticOrigin?.valueDeclaration;
-  return declaration?.getSourceFile().fileName;
-}
-
-// The props a mapped type such as `Pick<HTMLButtonAttributes, 'type'>` selects count apart from the
-// props the declaration file brings by inheritance, so a few picked props stay.
-function declarationSource(prop: ts.Symbol): object | string | undefined {
-  return (prop as any)?.links?.mappedType ?? declarationFile(prop);
-}
-
-function isLibraryProp(prop: ts.Symbol): boolean {
-  const file = declarationFile(prop);
-  return !!file && (file.endsWith('.d.ts') || file.includes('/node_modules/'));
-}
-
-function largeDeclarationSources(props: ts.Symbol[]): Set<object | string> {
-  const counts = new Map<object | string, number>();
-  for (const prop of props) {
-    const source = declarationSource(prop);
-    if (source && isLibraryProp(prop)) {
-      counts.set(source, (counts.get(source) ?? 0) + 1);
-    }
-  }
-  return new Set(
-    [...counts]
-      .filter(([, count]) => count > LARGE_DECLARATION_FILE_THRESHOLD)
-      .map(([source]) => source)
-  );
-}
-
 // TypeScript 7's `typescript` package exports only its version, without the compiler API.
-export function assertCompilerApi() {
-  if (typeof ts.createProgram !== 'function') {
+export function assertCompilerApi(typescript: typeof ts = defaultTypeScript) {
+  if (typeof typescript.createProgram !== 'function') {
     // eslint-disable-next-line local-rules/no-uncategorized-errors
     throw new Error(
-      `Svelte docgen needs the TypeScript compiler API, which \`typescript@${ts.version}\` does not have. ` +
+      `Svelte docgen needs the TypeScript compiler API, which \`typescript@${typescript.version}\` does not have. ` +
         'Install TypeScript 6 next to TypeScript 7, as described in ' +
         'https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0'
     );
@@ -369,7 +165,28 @@ export function generateDocgen(
     cache.oldProgram
   );
   cache.oldProgram = program;
-  return extractDocgen(program, program.getTypeChecker(), targetFileName, options);
+  const sourceFile = program.getSourceFile(targetFileName);
+  return sourceFile
+    ? extractDocgen(
+        createCompilerDocgenTypeScript(defaultTypeScript),
+        program.getTypeChecker(),
+        sourceFile,
+        options
+      )
+    : { props: [] };
+}
+
+// Whether `fileName` is on disk, counting a virtual `.svelte.tsx` file as its `.svelte` file.
+export function svelteFileExists(
+  fileName: string,
+  typescript: typeof ts = defaultTypeScript
+): boolean {
+  return typescript.sys.fileExists(fileName) || typescript.sys.fileExists(diskFileName(fileName));
+}
+
+// The file on disk behind a program file: a virtual `.svelte.tsx` file is its `.svelte` file.
+export function diskFileName(fileName: string): string {
+  return /\.svelte\.[jt]sx$/.test(fileName) ? fileName.slice(0, -4) : fileName;
 }
 
 /**
@@ -380,11 +197,12 @@ export function createDocgenProgram(
   rootNames: string[],
   compilerOptions: ts.CompilerOptions,
   cache: DocgenCache,
-  oldProgram?: ts.Program
+  oldProgram?: ts.Program,
+  typescript: typeof ts = defaultTypeScript
 ): ts.Program {
-  assertCompilerApi();
+  assertCompilerApi(typescript);
   // Create a custom host
-  const originalHost = ts.createCompilerHost(compilerOptions);
+  const originalHost = typescript.createCompilerHost(compilerOptions);
   const host: ts.CompilerHost = {
     ...originalHost,
     readFile(fileName) {
@@ -405,19 +223,7 @@ export function createDocgenProgram(
         return true;
       }
 
-      let exists = originalHost.fileExists(fileName);
-      if (exists) {
-        return exists;
-      }
-
-      // Virtual .svelte.tsx file
-      if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {
-        fileName = fileName.slice(0, -4); // remove .tsx or .jsx
-        exists = originalHost.fileExists(fileName);
-        return exists;
-      }
-
-      return false;
+      return svelteFileExists(fileName, typescript);
     },
     getSourceFile(fileName, languageVersion, onError) {
       if (fileName.endsWith('.svelte.tsx') || fileName.endsWith('.svelte.jsx')) {
@@ -425,8 +231,8 @@ export function createDocgenProgram(
 
         const realFileName = fileName.slice(0, -4); // remove .tsx or .jsx
 
-        const modifiedTime: Date | undefined = ts.sys.getModifiedTime
-          ? ts.sys.getModifiedTime(realFileName)
+        const modifiedTime: Date | undefined = typescript.sys.getModifiedTime
+          ? typescript.sys.getModifiedTime(realFileName)
           : undefined;
         if (modifiedTime) {
           const cachedModifiedTime = cache.filenameToModifiedTime[fileName];
@@ -442,18 +248,18 @@ export function createDocgenProgram(
 
         const isTsFile = /<script\s+[^>]*?lang=('|")(ts|typescript)('|")/.test(content);
 
-        const tsx = svelte2tsx.svelte2tsx(content, {
+        const tsx = svelte2tsx(content, {
           version: VERSION,
           isTsFile,
           mode: 'dts',
         });
 
-        const sourceFile = ts.createSourceFile(
+        const sourceFile = typescript.createSourceFile(
           fileName,
           tsx.code,
           languageVersion,
           true,
-          isTsFile ? ts.ScriptKind.TS : ts.ScriptKind.JS // Set to 'JS' to enable TypeScript to parse JSDoc.
+          isTsFile ? typescript.ScriptKind.TS : typescript.ScriptKind.JS // Set to 'JS' to enable TypeScript to parse JSDoc.
         );
 
         // update cache
@@ -474,8 +280,8 @@ export function createDocgenProgram(
         if (cachedSourceFile && staticCaching) {
           return cachedSourceFile;
         }
-        const modifiedTime: Date | undefined = ts.sys.getModifiedTime
-          ? ts.sys.getModifiedTime(fileName)
+        const modifiedTime: Date | undefined = typescript.sys.getModifiedTime
+          ? typescript.sys.getModifiedTime(fileName)
           : undefined;
         if (modifiedTime) {
           const cachedModifiedTime = cache.filenameToModifiedTime[fileName];
@@ -489,7 +295,7 @@ export function createDocgenProgram(
           return;
         }
 
-        const sourceFile = ts.createSourceFile(fileName, content, languageVersion, true);
+        const sourceFile = typescript.createSourceFile(fileName, content, languageVersion, true);
 
         // update cache
         cache.filenameToSourceFile[fileName] = sourceFile;
@@ -503,199 +309,5 @@ export function createDocgenProgram(
     },
   };
 
-  return ts.createProgram({ rootNames, options: compilerOptions, host, oldProgram });
-}
-
-/** Read the docs of `targetFileName`, a `.svelte.tsx` file of `program`, through `checker`. */
-export function extractDocgen(
-  program: ts.Program,
-  checker: ts.TypeChecker,
-  targetFileName: string,
-  options: DocgenOptions
-): Docgen {
-  const sourceFile = program.getSourceFile(targetFileName);
-  if (sourceFile === undefined) {
-    return {
-      props: [],
-    };
-  }
-
-  const propMap: Map<string, PropInfo> = new Map();
-  const events: PropInfo[] = [];
-  const slots: PropInfo[] = [];
-
-  // Get render function generated by svelte2tsx
-  const renderFunction = sourceFile.statements.find((statement) => {
-    return (
-      ts.isFunctionDeclaration(statement) && statement.name?.text === internalHelpers.renderName
-    );
-  }) as ts.FunctionDeclaration | undefined;
-  if (renderFunction === undefined) {
-    return {
-      props: [],
-    };
-  }
-
-  let propsType: ts.Type | undefined;
-
-  const signature = checker.getSignatureFromDeclaration(renderFunction);
-
-  if (signature && signature.declaration) {
-    // Get props type from ReturnType<render>
-    const type = checker.getReturnTypeOfSignature(signature);
-
-    type.getProperties().forEach((retObjProp) => {
-      if (retObjProp.name === 'events' || retObjProp.name === 'slots') {
-        const decl = signature.getDeclaration();
-        const members = checker.getTypeOfSymbolAtLocation(retObjProp, decl);
-        const target = retObjProp.name === 'events' ? events : slots;
-        for (const member of members.getProperties()) {
-          const memberType = checker.getTypeOfSymbolAtLocation(member, decl);
-          target.push({
-            name: member.getName(),
-            description:
-              [
-                ts.displayPartsToString(member.getDocumentationComment(checker)),
-                retObjProp.name === 'slots'
-                  ? memberType
-                      .getProperties()
-                      .map((param) => `\`${param.getName()}\``)
-                      .join(' ')
-                  : undefined,
-              ]
-                .filter(Boolean)
-                .join('\n\n') || undefined,
-            type: convertType(memberType, checker),
-            typeText: checker.typeToString(memberType, undefined, ts.TypeFormatFlags.NoTruncation),
-          });
-        }
-      }
-      if (retObjProp.name === 'props') {
-        const decl = signature.getDeclaration();
-        propsType = checker.getTypeOfSymbolAtLocation(retObjProp, decl);
-        const props = propsType.getProperties();
-        const bulkSources = largeDeclarationSources(props);
-        props.forEach((prop) => {
-          const name = prop.getName();
-          let description =
-            ts.displayPartsToString(prop.getDocumentationComment(checker)) || undefined;
-
-          // Infer prop type
-          const propType = checker.getTypeOfSymbolAtLocation(prop, decl);
-
-          if (prop.valueDeclaration) {
-            // Comment from JSDoc '@type {type} comment'
-            const typeTag = ts.getJSDocTypeTag(prop.valueDeclaration);
-            if (typeTag?.comment) {
-              description = ((description || '') + '\n' + typeTag.comment).trim();
-            }
-          }
-
-          // Ignore props from svelte/elements.d.ts (HTMLAttributes, AriaAttributes and DOMAttributes).
-          // Some libraries use these for {...$$restProps}
-          const source = declarationSource(prop);
-          if (
-            options.server
-              ? source !== undefined && bulkSources.has(source) && isLibraryProp(prop)
-              : declarationFile(prop)?.includes('node_modules/svelte/elements.d.ts')
-          ) {
-            return;
-          }
-
-          // Check if this prop is optional
-          const optional = (prop.flags & ts.SymbolFlags.Optional) !== 0;
-          propMap.set(name, {
-            name,
-            optional,
-            description,
-            type: convertType(propType, checker),
-            typeText: checker.typeToString(propType, undefined, ts.TypeFormatFlags.NoTruncation),
-            jsDocTags: prop.getJsDocTags(checker).map((tag) => ({
-              name: tag.name,
-              text: ts.displayPartsToString(tag.text),
-            })),
-          });
-        });
-      }
-    });
-  }
-
-  renderFunction.body?.forEachChild((node) => {
-    if (ts.isVariableStatement(node)) {
-      node.declarationList.declarations.forEach((declaration) => {
-        // Extract default values from:
-        //     let { <name> = <defaultValue>, ... }: <propsType> = $props();
-
-        if (ts.isObjectBindingPattern(declaration.name)) {
-          const isPropsRune =
-            declaration.initializer &&
-            ts.isCallExpression(declaration.initializer) &&
-            ts.isIdentifier(declaration.initializer.expression) &&
-            declaration.initializer.expression.text === '$props';
-
-          const isPropsType =
-            declaration.type && propsType === checker.getTypeFromTypeNode(declaration.type);
-
-          if (isPropsRune || isPropsType) {
-            declaration.name.elements.forEach((element) => {
-              const name = element.name.getText();
-              const prop = propMap.get(name);
-              if (prop && element.initializer) {
-                if (
-                  ts.isCallExpression(element.initializer) &&
-                  ts.isIdentifier(element.initializer.expression) &&
-                  element.initializer.expression.text === '$bindable'
-                ) {
-                  prop.jsDocTags = [...(prop.jsDocTags ?? []), { name: 'bindable', text: '' }];
-                }
-                const defaultValue = initializerToDefaultValue(element.initializer, checker);
-                if (defaultValue) {
-                  prop.defaultValue = defaultValue;
-                }
-              }
-            });
-          }
-        }
-
-        // Extract default values from:
-        //    export let <name> = <defaultValue>
-        if (
-          ts.isVariableDeclaration(declaration) &&
-          ts.isIdentifier(declaration.name) &&
-          propMap.has(declaration.name.text)
-        ) {
-          const prop = propMap.get(declaration.name.text);
-          if (prop && declaration.initializer) {
-            prop.optional = true;
-            const defaultValue = initializerToDefaultValue(declaration.initializer, checker);
-            if (defaultValue) {
-              prop.defaultValue = defaultValue;
-            }
-          }
-        }
-      });
-    }
-  });
-
-  const source = options.documentationSource;
-  const comment =
-    source &&
-    parse(source, { modern: true }).fragment.nodes.find(
-      (node) => node.type === 'Comment' && /@component\b/.test(node.data)
-    );
-  const docs =
-    comment && comment.type === 'Comment'
-      ? extractJSDocInfo(
-          comment.data
-            .replace(/@component\b/, '')
-            .replace(/\s+(@[a-zA-Z]+\b)/g, '\n$1')
-            .trim()
-        )
-      : undefined;
-  return {
-    props: Array.from(propMap.values()),
-    events,
-    slots,
-    ...(docs ? { description: docs.description.trim(), jsDocTags: docs.tags } : {}),
-  };
+  return typescript.createProgram({ rootNames, options: compilerOptions, host, oldProgram });
 }

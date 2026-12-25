@@ -13,10 +13,18 @@ import { NxProjectDetectedError } from 'storybook/internal/server-errors';
 import type { SupportedLanguage } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
-import semver from 'semver';
 import { dedent } from 'ts-dedent';
+import { findMinimumForRange, isValidRange } from 'verkit';
 
 import type { CommandOptions } from '../generators/types.ts';
+
+// `remix` >=3 is Remix 3. `@remix-run/dev` is Remix 2 and stays on the React path.
+function isRemix3VersionRange(versionRange: string | null | undefined): boolean {
+  if (!versionRange || !isValidRange(versionRange)) {
+    return false;
+  }
+  return (findMinimumForRange(versionRange)?.major ?? 0) >= 3;
+}
 
 type TemplateMatcher = {
   files?: boolean[];
@@ -40,6 +48,13 @@ export class ProjectTypeService {
   /** Sorted configuration to match a Storybook preset template */
   getSupportedTemplates(): TemplateConfiguration[] {
     return [
+      {
+        preset: ProjectType.ASTRO,
+        dependencies: ['astro'],
+        matcherFunction: ({ dependencies }) => {
+          return dependencies?.every(Boolean) ?? true;
+        },
+      },
       {
         preset: ProjectType.NUXT,
         dependencies: ['nuxt'],
@@ -137,6 +152,15 @@ export class ProjectTypeService {
           return dependencies?.every(Boolean) ?? true;
         },
       },
+      {
+        preset: ProjectType.HTML,
+        dependencies: {
+          remix: (versionRange) => isRemix3VersionRange(versionRange),
+        },
+        matcherFunction: ({ dependencies }) => {
+          return dependencies?.every(Boolean) ?? false;
+        },
+      },
       // DO NOT MOVE ANY TEMPLATES BELOW THIS LINE
       // React is part of every Template, after Storybook is initialized once
       {
@@ -173,18 +197,8 @@ export class ProjectTypeService {
       const detectedType = await this.detectProjectType(options);
 
       // prompting handled by command layer
-
       if (detectedType === ProjectType.UNDETECTED || detectedType === null) {
-        logger.error(dedent`
-          Unable to initialize Storybook in this directory.
-
-          Storybook couldn't detect a supported framework or configuration for your project. Make sure you're inside a framework project (e.g., React, Vue, Svelte, Angular, Next.js) and that its dependencies are installed.
-
-          Tips:
-          - Run init in an empty directory or create a new framework app first.
-          - If this directory contains unrelated files, try a new directory for Storybook.
-        `);
-        throw new HandledError('Storybook failed to detect your project type');
+        return ProjectType.UNDETECTED;
       }
 
       if (detectedType === ProjectType.NX) {
@@ -212,8 +226,8 @@ export class ProjectTypeService {
 
   private eqMajor(versionRange: string, major: number) {
     // Uses validRange to avoid a throw from minVersion if an invalid range gets passed
-    if (semver.validRange(versionRange)) {
-      return semver.minVersion(versionRange)?.major === major;
+    if (isValidRange(versionRange)) {
+      return findMinimumForRange(versionRange)?.major === major;
     }
     return false;
   }
@@ -306,9 +320,10 @@ export class ProjectTypeService {
   ): Promise<boolean> {
     const version = packageJson.dependencies?.[name] || packageJson.devDependencies?.[name];
     if (version && typeof matcher === 'function') {
-      const resolvedVersion = version.startsWith('catalog:')
-        ? await this.jsPackageManager.getDeclaredVersionSpecifier(name)
-        : version;
+      // Tags (`latest`, `next`) and `catalog:` are not ranges. Matchers need the installed version.
+      const resolvedVersion = isValidRange(version)
+        ? version
+        : await this.jsPackageManager.getDeclaredVersionSpecifier(name);
       return matcher(resolvedVersion ?? version);
     }
     return !!version;

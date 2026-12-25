@@ -28,6 +28,7 @@ const OptionsSelect = styled.select(styleResets, ({ theme }) => ({
   boxSizing: 'border-box',
   position: 'relative',
   padding: '6px 10px',
+  paddingInlineEnd: '28px', // Reserve space for the chevron and its 12px inset.
   width: '100%',
 
   color: theme.input.color || 'inherit',

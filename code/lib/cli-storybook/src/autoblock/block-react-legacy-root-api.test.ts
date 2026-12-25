@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'vitest';
 
-import type { StorybookConfig } from 'storybook/internal/types';
+import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { blocker } from './block-react-legacy-root-api.ts';
+import type { AutoblockOptions } from './types.ts';
 
-const check = (framework: StorybookConfig['framework']) =>
+const check = (framework: StorybookConfigRaw['framework']) =>
   blocker.check({
-    packageManager: {} as any,
-    mainConfig: { stories: [], framework } as StorybookConfig,
+    packageManager: {} as AutoblockOptions['packageManager'],
+    mainConfig: { stories: [], framework } as StorybookConfigRaw,
     mainConfigPath: '.storybook/main.ts',
     configDir: '.storybook',
+    storiesPaths: [],
   });
 
 describe('blocks', () => {

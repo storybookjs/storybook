@@ -1,6 +1,16 @@
-import { join } from "node:path";
-
 import type { StorybookConfig } from "@storybook/react-vite";
+
+import { join } from "pathe";
+
+import { serveRef } from "../composition-fixtures/serve.ts";
+
+const startRefs = async () => ({
+  "storybook@8.0.0": await serveRef("8.0.0"),
+  "storybook@7.6.18": await serveRef("7.6.18"),
+});
+
+// The docs tools and the manager apply the refs preset separately.
+let refs: ReturnType<typeof startRefs> | undefined;
 
 const config: StorybookConfig = {
   stories: ["../stories/**/*.stories.@(js|jsx|mjs|ts|tsx)"],
@@ -35,16 +45,8 @@ const config: StorybookConfig = {
       },
     };
   },
-  refs: {
-    "storybook@8.0.0": {
-      title: "Storybook 8.0.0",
-      url: "https://635781f3500dd2c49e189caf-gckybvsekn.chromatic.com/",
-    },
-    "storybook@7.6.18": {
-      title: "Storybook 7.6.18",
-      url: "https://635781f3500dd2c49e189caf-oljwjdrftz.chromatic.com/",
-    },
-  },
+  // Only build-dev.ts sets localAddress. Ignore inherited refs to keep manager probes local.
+  refs: (_incomingRefs, { localAddress }) => (localAddress ? (refs ??= startRefs()) : {}),
 };
 
 export default config;

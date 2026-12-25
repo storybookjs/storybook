@@ -26,17 +26,14 @@ describe('ProjectTypeService', () => {
   });
 
   describe('autoDetectProjectType', () => {
-    it('logs a helpful message when framework cannot be detected', async () => {
+    it('returns UNDETECTED when framework cannot be detected', async () => {
       const service = new ProjectTypeService(pm);
       const options = { html: false } as unknown as CommandOptions;
       vi.spyOn(service, 'detectProjectType').mockResolvedValue(ProjectType.UNDETECTED);
 
-      await expect(service.autoDetectProjectType(options)).rejects.toThrowError(
-        'Storybook failed to detect your project type'
-      );
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Unable to initialize Storybook in this directory.')
-      );
+      // messaging and prompting for undetected projects is handled by the command layer
+      await expect(service.autoDetectProjectType(options)).resolves.toBe(ProjectType.UNDETECTED);
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
     it('throws NxProjectDetectedError when NX project is detected', async () => {
@@ -65,6 +62,20 @@ describe('ProjectTypeService', () => {
       vi.spyOn(service, 'isNxProject').mockReturnValue(false);
       const result = await service.autoDetectProjectType({ html: false } as CommandOptions);
       expect(result).toBe(ProjectType.NEXTJS);
+    });
+
+    it('detects VUE3 when vue is the next tag and nothing is installed', async () => {
+      (pm as any).primaryPackageJson.packageJson = {
+        dependencies: { vue: 'next' },
+      };
+      (pm.getDeclaredVersionSpecifier as any) = vi.fn(async () => null);
+      const service = new ProjectTypeService(pm);
+      // @ts-expect-error private method spy
+      vi.spyOn(service, 'isNxProject').mockReturnValue(false);
+
+      await expect(service.autoDetectProjectType({ html: false } as CommandOptions)).resolves.toBe(
+        ProjectType.VUE3
+      );
     });
 
     it('detects VUE3 when vue major is 3', async () => {
@@ -124,9 +135,9 @@ describe('ProjectTypeService', () => {
       // @ts-expect-error private method spy
       vi.spyOn(service, 'isNxProject').mockReturnValue(false);
 
-      await expect(
-        service.autoDetectProjectType({ html: false } as CommandOptions)
-      ).rejects.toThrowError('Storybook failed to detect your project type');
+      await expect(service.autoDetectProjectType({ html: false } as CommandOptions)).resolves.toBe(
+        'undetected'
+      );
     });
 
     it('detects SVELTEKIT via @sveltejs/kit', async () => {
@@ -149,6 +160,17 @@ describe('ProjectTypeService', () => {
       vi.spyOn(service, 'isNxProject').mockReturnValue(false);
       const result = await service.autoDetectProjectType({ html: false } as CommandOptions);
       expect(result).toBe(ProjectType.WEB_COMPONENTS);
+    });
+
+    it('detects ASTRO via astro, ahead of the UI library it integrates', async () => {
+      (pm as any).primaryPackageJson.packageJson = {
+        dependencies: { astro: '^5.5.3', '@astrojs/react': '^4.2.3', react: '^19.0.0' },
+      };
+      const service = new ProjectTypeService(pm);
+      // @ts-expect-error private method spy
+      vi.spyOn(service, 'isNxProject').mockReturnValue(false);
+      const result = await service.autoDetectProjectType({ html: false } as CommandOptions);
+      expect(result).toBe(ProjectType.ASTRO);
     });
 
     it('detects SOLID via solid-js', async () => {
@@ -283,6 +305,64 @@ describe('ProjectTypeService', () => {
       expect(result).toBe(ProjectType.NUXT);
     });
 
+    describe('Remix', () => {
+      beforeEach(() => {
+        // @ts-expect-error private method spy
+        vi.spyOn(ProjectTypeService.prototype, 'isNxProject').mockReturnValue(false);
+      });
+
+      const detect = (packageJson: Record<string, unknown>) => {
+        (pm as any).primaryPackageJson.packageJson = packageJson;
+        return new ProjectTypeService(pm).autoDetectProjectType({ html: false } as CommandOptions);
+      };
+
+      it('detects Remix 3 as the HTML renderer', async () => {
+        await expect(detect({ dependencies: { remix: '^3.0.0' } })).resolves.toBe(ProjectType.HTML);
+      });
+
+      it('detects Remix 3 from devDependencies', async () => {
+        await expect(detect({ devDependencies: { remix: '3.0.0' } })).resolves.toBe(
+          ProjectType.HTML
+        );
+      });
+
+      it('prefers the HTML renderer when Remix 3 is installed next to React', async () => {
+        await expect(detect({ dependencies: { remix: '^3.0.0', react: '^19.0.0' } })).resolves.toBe(
+          ProjectType.HTML
+        );
+      });
+
+      it('does not treat Remix 2 (@remix-run/dev) as Remix 3', async () => {
+        await expect(
+          detect({ dependencies: { '@remix-run/dev': '^2.15.0', react: '^18.2.0' } })
+        ).resolves.toBe(ProjectType.REACT);
+      });
+
+      it('does not treat remix@2 as Remix 3', async () => {
+        await expect(detect({ dependencies: { remix: '^2.0.0', react: '^18.2.0' } })).resolves.toBe(
+          ProjectType.REACT
+        );
+      });
+
+      it.each(['latest', 'next'])(
+        'detects Remix 3 when %s is installed as version 3',
+        async (tag) => {
+          (pm.getDeclaredVersionSpecifier as any) = vi.fn(async () => '3.2.0');
+
+          await expect(detect({ dependencies: { remix: tag } })).resolves.toBe(ProjectType.HTML);
+          expect(pm.getDeclaredVersionSpecifier).toHaveBeenCalledWith('remix');
+        }
+      );
+
+      it('does not treat a remix dist-tag as Remix 3 when version 2 is installed', async () => {
+        (pm.getDeclaredVersionSpecifier as any) = vi.fn(async () => '2.15.0');
+
+        await expect(detect({ dependencies: { remix: 'latest', react: '^18.2.0' } })).resolves.toBe(
+          ProjectType.REACT
+        );
+      });
+    });
+
     it('detects REACT via peerDependencies', async () => {
       (pm as any).primaryPackageJson.packageJson = {
         peerDependencies: { react: '^18.0.0' },
@@ -325,9 +405,9 @@ describe('ProjectTypeService', () => {
       // @ts-expect-error private method spy
       vi.spyOn(service, 'isNxProject').mockReturnValue(false);
 
-      await expect(
-        service.autoDetectProjectType({ html: false } as CommandOptions)
-      ).rejects.toThrowError('Storybook failed to detect your project type');
+      await expect(service.autoDetectProjectType({ html: false } as CommandOptions)).resolves.toBe(
+        ProjectType.UNDETECTED
+      );
     });
   });
 

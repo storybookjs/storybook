@@ -219,7 +219,7 @@ test.describe('Web Components docgen server', () => {
   for (const { row, expected } of DOCS_ROWS) {
     test(`docs ArgTypes row ${row} shows "${expected}"`, async ({ page }) => {
       const sbPage = new SbPage(page, expect);
-      await sbPage.deepLinkToStory(storybookUrl, COUNTER_TITLE, 'docs');
+      await sbPage.navigateToStory(COUNTER_TITLE, 'docs');
 
       const argsTable = sbPage.previewRoot().locator('.docblock-argstable').first();
       await expect(argsTable.getByRole('row', { name: row })).toContainText(expected);

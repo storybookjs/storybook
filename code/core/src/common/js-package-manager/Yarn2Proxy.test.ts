@@ -7,6 +7,7 @@ import { logger } from '../../node-logger/index.ts';
 import { executeCommand } from '../utils/command.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { Yarn2Proxy } from './Yarn2Proxy.ts';
+import { STORYBOOK_PACKAGE_PATTERNS } from './util.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   prompt: {
@@ -39,21 +40,32 @@ describe('Yarn 2 Proxy', () => {
   });
 
   describe('installDependencies', () => {
-    it('should run `yarn`', async () => {
-      // sort of un-mock part of the function so executeCommand (also mocked) is called
-      vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
-        await Promise.resolve(fn());
-      });
-      const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({
-        stdout: '',
-      } as any);
-
-      await yarn2Proxy.installDependencies();
-
-      expect(executeCommandSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ command: 'yarn', args: ['install'] })
-      );
+    afterEach(() => {
+      vi.unstubAllEnvs();
     });
+
+    it.each([
+      ['set', 'true'],
+      ['unset', undefined],
+    ])(
+      'runs `yarn install --no-immutable` when CI is %s, so the lockfile can change',
+      async (_, ci) => {
+        vi.stubEnv('CI', ci);
+        // sort of un-mock part of the function so executeCommand (also mocked) is called
+        vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
+          await Promise.resolve(fn());
+        });
+        const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({
+          stdout: '',
+        } as any);
+
+        await yarn2Proxy.installDependencies();
+
+        expect(executeCommandSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ command: 'yarn', args: ['install', '--no-immutable'] })
+        );
+      }
+    );
 
     it('keeps the original error when Yarn 6 finds no candidates', async () => {
       vi.mocked(prompt.executeTaskWithSpinner).mockImplementationOnce(async (fn: any) => {
@@ -154,6 +166,58 @@ describe('Yarn 2 Proxy', () => {
         expect.any(String)
       );
       expect(executeCommandSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPublishedPeerDependencies', () => {
+    const readPeers = () =>
+      yarn2Proxy.getPublishedPeerDependencies('@storybook/react-native', '11.0.0-next.0');
+
+    describe('when the version has peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '{"name":"@storybook/react-native","peerDependencies":{"storybook":"^10.5.4"}}',
+        } as any);
+      });
+
+      it('reads them through the package manager', async () => {
+        await expect(readPeers()).resolves.toEqual({ storybook: '^10.5.4' });
+        expect(mockedExecuteCommand).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: 'yarn',
+            args: [
+              'npm',
+              'info',
+              '@storybook/react-native@11.0.0-next.0',
+              '--fields',
+              'peerDependencies',
+              '--json',
+            ],
+          })
+        );
+      });
+    });
+
+    describe('when the version has no peer dependencies', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockResolvedValue({
+          stdout: '{"name":"@storybook/react-native"}',
+        } as any);
+      });
+
+      it('returns an empty object', async () => {
+        await expect(readPeers()).resolves.toEqual({});
+      });
+    });
+
+    describe('when the lookup fails', () => {
+      beforeEach(() => {
+        mockedExecuteCommand.mockRejectedValue(new Error('401 Unauthorized'));
+      });
+
+      it('returns null', async () => {
+        await expect(readPeers()).resolves.toBeNull();
+      });
     });
   });
 
@@ -260,6 +324,42 @@ describe('Yarn 2 Proxy', () => {
         dedupeCommand: 'yarn dedupe',
       });
     });
+
+    it('should read the version from colourised yarn output', async () => {
+      // yarn info --name-only --recursive vitest, as Yarn prints it with colour level 2, e.g. on GitHub Actions
+      mockedExecuteCommand.mockResolvedValue({
+        stdout:
+          '└─ \x1b[38;5;173mvitest\x1b[39m\x1b[38;5;111m@\x1b[39m\x1b[38;5;111mnpm:5.1.2\x1b[39m\n',
+      } as any);
+
+      const metadata = await yarn2Proxy.findInstallations(['vitest']);
+
+      expect(metadata?.dependencies).toEqual({
+        vitest: [{ location: '', version: '5.1.2' }],
+      });
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
+
+    it('should disable colours for internal commands whose output is parsed', async () => {
+      mockedExecuteCommand.mockResolvedValue({ stdout: '4320\n' } as any);
+
+      await yarn2Proxy.runInternalCommand(
+        'config',
+        ['get', 'npmMinimalAgeGate'],
+        undefined,
+        'pipe'
+      );
+
+      expect(mockedExecuteCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          env: expect.objectContaining({ YARN_ENABLE_COLORS: 'false' }),
+        })
+      );
+    });
   });
 
   describe('precheckStorybookPackageInstall', () => {
@@ -270,7 +370,6 @@ describe('Yarn 2 Proxy', () => {
 
     afterEach(() => {
       vi.useRealTimers();
-      vi.unstubAllGlobals();
     });
 
     it('should update npmPreapprovedPackages in non-interactive mode when npmMinimalAgeGate blocks Storybook', async () => {
@@ -314,13 +413,7 @@ describe('Yarn 2 Proxy', () => {
             'set',
             'npmPreapprovedPackages',
             '--json',
-            JSON.stringify([
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
-            ]),
+            JSON.stringify(STORYBOOK_PACKAGE_PATTERNS),
           ],
         })
       );
@@ -394,11 +487,7 @@ describe('Yarn 2 Proxy', () => {
             JSON.stringify([
               'foo',
               '@storybook/preset-react-webpack',
-              'storybook',
-              '@storybook/*',
-              'eslint-plugin-storybook',
-              '@chromatic-com/storybook',
-              'chromatic',
+              ...STORYBOOK_PACKAGE_PATTERNS,
             ]),
           ],
         })
@@ -529,8 +618,7 @@ describe('Yarn 2 Proxy', () => {
       mockedExecuteCommand
         .mockResolvedValueOnce({ stdout: '1440\n' } as any)
         .mockResolvedValueOnce({
-          stdout:
-            "[\n  'storybook',\n  '@storybook/*',\n  'eslint-plugin-storybook',\n  '@chromatic-com/storybook',\n  'chromatic',\n]\n",
+          stdout: `[\n${STORYBOOK_PACKAGE_PATTERNS.map((pattern) => `  '${pattern}',`).join('\n')}\n]\n`,
         } as any);
 
       await expect(

@@ -247,16 +247,33 @@ export const ArrayMultiReadonly: Story = {
   ...argTypeMultiSelect,
 };
 
-// Under `dir="rtl"` the chevron's logical inset resolves to the left edge — the
-// inline end — so it stays clear of the option text. Only the single `select`
-// renders a chevron, so `multi-select` is unaffected.
+// Verifies that `insetInlineEnd` on the chevron resolves to the physical left in an
+// RTL context, keeping the chevron at the inline end of the select regardless of
+// writing direction. Single-select only; multi-select renders no chevron.
+const longRtlOption = 'A long option label that should not overlap the chevron';
+
 export const Rtl: Story = {
   ...Array,
+  args: {
+    value: longRtlOption,
+    argType: { options: [longRtlOption, ...arrayOptions] },
+  },
   decorators: [
     (Story) => (
-      <div dir="rtl">
+      <div dir="rtl" style={{ width: 200 }}>
         <Story />
       </div>
     ),
   ],
+  play: async ({ canvas }) => {
+    const select = canvas.getByRole('combobox');
+    const wrapper = select.parentElement as HTMLElement;
+    const chevron = wrapper.querySelector('svg') as SVGElement;
+    const wrapperBox = wrapper.getBoundingClientRect();
+    const chevronBox = chevron.getBoundingClientRect();
+    // In RTL, insetInlineEnd resolves to `left`; the chevron must sit in the left (inline-end) half.
+    await expect(chevronBox.right).toBeLessThan(wrapperBox.left + wrapperBox.width / 2);
+    const inlineEndPadding = parseFloat(getComputedStyle(select).paddingInlineEnd);
+    await expect(inlineEndPadding).toBeGreaterThanOrEqual(chevronBox.right - wrapperBox.left);
+  },
 };

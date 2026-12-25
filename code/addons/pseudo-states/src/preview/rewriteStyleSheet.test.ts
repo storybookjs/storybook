@@ -122,6 +122,27 @@ describe('rewriteStyleSheet', () => {
     expect(rewriteStyleSheet(sheet as any)).toEqual(false);
   });
 
+  it('does not rewrite pseudo-classes that start with a pseudo-state name', () => {
+    const sheet = new Sheet(`
+      html:active-view-transition-type(slide) .box { view-transition-name: box }
+      html:active-view-transition .box { view-transition-name: box }
+      .marker:target-current { color: red }
+      b:hover_x { color: red }
+      c:focusa { color: red }
+    `);
+
+    expect(rewriteStyleSheet(sheet as unknown as CSSStyleSheet)).toEqual(false);
+    expect(sheet.cssRules).toHaveLength(5);
+    expect(sheet.cssRules.map((rule) => rule.cssText).join('\n')).not.toContain('.pseudo-');
+  });
+
+  it('rewrites a pseudo-state when its name ends the CSS identifier', () => {
+    const sheet = new Sheet('a:focus-within { color: red }');
+
+    expect(rewriteStyleSheet(sheet as unknown as CSSStyleSheet)).toEqual(true);
+    expect(sheet.cssRules[0].cssText).toContain('a.pseudo-focus-within');
+  });
+
   it('does not create additional rules', () => {
     const sheet = new Sheet('a:hover { color: red }');
     rewriteStyleSheet(sheet as any);

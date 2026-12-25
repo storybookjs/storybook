@@ -7,6 +7,7 @@ import { resolve } from 'pathe';
 import { isDynamicPattern } from 'tinyglobby';
 import { type Plugin, version } from 'vite';
 
+import { getModuleImporter } from '../utils/module-importer.ts';
 import { processPreviewAnnotation } from '../utils/process-preview-annotation.ts';
 import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
 
@@ -47,11 +48,13 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
 
       const projectRoot = resolve(options.configDir, '..');
 
-      const [extraOptimizeDeps, storyIndexGenerator, previewAnnotations] = await Promise.all([
-        options.presets.apply<string[]>('optimizeViteDeps', []),
-        options.presets.apply<StoryIndexGenerator>('storyIndexGenerator'),
-        options.presets.apply<PreviewAnnotation[]>('previewAnnotations', [], options),
-      ]);
+      const [extraOptimizeDeps, storyIndexGenerator, previewAnnotations, moduleImporter] =
+        await Promise.all([
+          options.presets.apply<string[]>('optimizeViteDeps', []),
+          options.presets.apply<StoryIndexGenerator>('storyIndexGenerator'),
+          options.presets.apply<PreviewAnnotation[]>('previewAnnotations', [], options),
+          getModuleImporter(options),
+        ]);
 
       const index: StoryIndex = await storyIndexGenerator.getIndex();
 
@@ -90,6 +93,7 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
             ...mockRedirectIncludeEntries,
             ...getUniqueImportPaths(index).map((path) => escapeGlobPath(path)),
             ...previewAnnotationEntries.map((path) => escapeGlobPath(path)),
+            ...(moduleImporter ? [escapeGlobPath(moduleImporter)] : []),
           ],
           // Extra deps explicitly included by Storybook presets (e.g. framework-specific packages).
           include: [...extraOptimizeDeps, ...(config.optimizeDeps?.include ?? [])],

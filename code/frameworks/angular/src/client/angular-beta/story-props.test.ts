@@ -22,17 +22,50 @@ it('keeps shared inputs aliased and picks up changes to an existing story arg', 
 });
 
 it('copies renamed plain args and preserves mapped values and non-data properties', () => {
+  class Model {
+    size = 10;
+  }
+
   const callback = vi.fn();
   const date = new Date(0);
-  const config = Object.freeze({ callback, date });
+  const model = new Model();
+  const config = Object.freeze({ callback, date, model });
   const mapped = { value: 'Resolved' };
-  const { props } = isolateStoryProps({ options: config, mapped }, { config, mapped: 'selected' });
+  const { props } = isolateStoryProps(
+    { options: config, mapped, model },
+    { config, mapped: 'selected', model }
+  );
 
   expect(props?.options).not.toBe(config);
   expect(Object.isFrozen(props?.options)).toBe(true);
   expect(props?.options.callback).toBe(callback);
   expect(props?.options.date).toBe(date);
+  expect(props?.options.model).toBe(model);
+  expect(props?.model).toBe(model);
   expect(props?.mapped).toBe(mapped);
+});
+
+it('preserves cycles and refreshes their rendered references when the source changes', () => {
+  type Node = { label: string; links: Node[] };
+  const node: Node = { label: 'Original', links: [] };
+  node.links.push(node);
+  const args = { node, links: node.links };
+
+  const initial = isolateStoryProps(args, args);
+  expect(initial.props?.node).not.toBe(node);
+  expect(initial.props?.node.links).toBe(initial.props?.links);
+  expect(initial.props?.links[0]).toBe(initial.props?.node);
+
+  const unchanged = isolateStoryProps(args, args, initial.copies);
+  expect(unchanged.props?.node).toBe(initial.props?.node);
+  expect(unchanged.props?.links).toBe(initial.props?.links);
+
+  node.label = 'Updated';
+  const updated = isolateStoryProps(args, args, unchanged.copies);
+  expect(updated.props?.node.label).toBe('Updated');
+  expect(updated.props?.node.links).toBe(updated.props?.links);
+  expect(updated.props?.links[0]).toBe(updated.props?.node);
+  expect(initial.props?.node.label).toBe('Original');
 });
 
 it('keeps a selected item identical to the item in the rendered list', () => {

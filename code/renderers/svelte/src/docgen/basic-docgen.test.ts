@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
@@ -105,7 +106,10 @@ let root: string;
 
 // The name and docs of a basic request, which a listing shows.
 const summarize = async (entry: IndexEntry) => {
-  const payload = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const payload = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+    detail: 'basic',
+  });
   return (
     payload && { name: payload.name, description: payload.description, summary: payload.summary }
   );
@@ -147,8 +151,13 @@ it.each(stories)('describes %s at basic detail as at full detail', async (file) 
   const entry = entryFor(file);
   // A docgen provider of its own: the engine fails every component of a project once it has read
   // one that svelte2tsx cannot compile, such as Broken.svelte.
-  const docgen = await createDocgenProvider()(async () => undefined)({ entry });
-  const basic = await createDocgenProvider()(async () => undefined)({ entry, detail: 'basic' });
+  const docgen = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+  });
+  const basic = await forOneInput(createDocgenProvider()(forEachInput(async () => undefined)))({
+    entry,
+    detail: 'basic',
+  });
 
   expect(basicFields(basic)).toEqual(basicFields(docgen));
 });

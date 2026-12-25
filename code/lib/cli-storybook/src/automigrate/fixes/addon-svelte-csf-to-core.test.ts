@@ -306,6 +306,15 @@ describe('addon-svelte-csf-to-core', () => {
       );
     });
 
+    it('does not follow symbolic links in the directory scan by default', async () => {
+      await check();
+
+      expect(vi.mocked(globby)).toHaveBeenCalledWith(
+        ['**/.storybook', '**/.rnstorybook'],
+        expect.objectContaining({ onlyDirectories: true, followSymbolicLinks: false })
+      );
+    });
+
     it('does not follow symbolic links in the file scan', async () => {
       await check();
 

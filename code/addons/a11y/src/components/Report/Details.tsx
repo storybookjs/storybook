@@ -9,6 +9,7 @@ import { styled } from 'storybook/theming/emotion';
 
 import { getFriendlySummaryForAxeResult } from '../../axeRuleMappingHelper.ts';
 import type { EnhancedNodeResult, EnhancedResult, RuleType } from '../../types.ts';
+import { isHttpUrl } from '../../utils.ts';
 import { useA11yContext } from '../A11yContext.tsx';
 
 const StyledSyntaxHighlighter = styled(SyntaxHighlighter)(
@@ -143,9 +144,11 @@ export const Details = ({ id, item, type, selection, handleSelectionChange }: De
       <RuleId>{item.id}</RuleId>
       <Description>
         {getFriendlySummaryForAxeResult(item)}{' '}
-        <Link href={item.helpUrl} target="_blank" rel="noopener noreferrer" withArrow>
-          Learn how to resolve this violation
-        </Link>
+        {isHttpUrl(item.helpUrl) && (
+          <Link href={item.helpUrl} target="_blank" rel="noopener noreferrer" withArrow>
+            Learn how to resolve this violation
+          </Link>
+        )}
       </Description>
     </Info>
 

@@ -80,13 +80,8 @@ describe('a11yRunner', () => {
 
     await run(input, 'example-story');
 
-    expect(axeMock.configure).toHaveBeenCalledWith({
-      rules: [
-        { id: 'region', enabled: false },
-        { id: 'target-size', enabled: false },
-        { id: 'color-contrast', enabled: true },
-      ],
-    });
+    expect(axeMock.configure).toHaveBeenCalledWith({ rules: [{ id: 'region', enabled: false }] });
+    expect(axeMock.configure).toHaveBeenCalledWith(input.config);
     expect(axeMock.run).toHaveBeenCalledWith(expect.any(Object), {
       runOnly: ['wcag2a'],
       rules: {

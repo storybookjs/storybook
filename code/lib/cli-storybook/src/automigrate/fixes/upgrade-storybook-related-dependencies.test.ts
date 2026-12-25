@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { JsPackageManager } from 'storybook/internal/common';
+import { type JsPackageManager, getIncompatibleStorybookPackages } from 'storybook/internal/common';
 import type { StorybookConfig } from 'storybook/internal/types';
 
-import * as docsUtils from '../../doctor/getIncompatibleStorybookPackages.ts';
 import { checkFix } from '../helpers/fix-test-utils.ts';
 import { upgradeStorybookRelatedDependencies } from './upgrade-storybook-related-dependencies.ts';
 
-vi.mock('../../doctor/getIncompatibleStorybookPackages');
+vi.mock('storybook/internal/common', { spy: true });
 
 const check = async ({
   packageManager,
@@ -59,7 +58,7 @@ describe('upgrade-storybook-related-dependencies fix', () => {
         hasIncompatibleDependencies: true,
       },
     ];
-    vi.mocked(docsUtils.getIncompatibleStorybookPackages).mockResolvedValue(analyzedPackages);
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue(analyzedPackages);
 
     const mockPackageManager = {
       getAllDependencies: () =>
@@ -100,11 +99,10 @@ describe('upgrade-storybook-related-dependencies fix', () => {
   });
 
   it('keeps the major of a lockstep-scoped package whose siblings stay behind', async () => {
-    vi.mocked(docsUtils.getIncompatibleStorybookPackages).mockResolvedValue([
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
       {
         packageName: '@nx/storybook',
         packageVersion: '22.7.5',
-        availableUpdate: '23.2.1',
         hasIncompatibleDependencies: true,
       },
     ]);
@@ -128,11 +126,10 @@ describe('upgrade-storybook-related-dependencies fix', () => {
   });
 
   it('upgrades a package across majors when its scope is not lockstep', async () => {
-    vi.mocked(docsUtils.getIncompatibleStorybookPackages).mockResolvedValue([
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
       {
         packageName: '@chromatic-com/storybook',
         packageVersion: '3.2.7',
-        availableUpdate: '4.1.0',
         hasIncompatibleDependencies: true,
       },
     ]);
@@ -165,7 +162,7 @@ describe('upgrade-storybook-related-dependencies fix', () => {
   ])(
     'caps msw-storybook-addon %s below its next major with constraint %s',
     async (beforeVersion, expectedConstraint, afterVersion) => {
-      vi.mocked(docsUtils.getIncompatibleStorybookPackages).mockResolvedValue([]);
+      vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([]);
       const latestVersion = vi.fn(async (_packageName: string, constraint?: string) =>
         constraint === '<3.0.0' ? '2.0.8' : '3.0.3'
       );
@@ -186,7 +183,7 @@ describe('upgrade-storybook-related-dependencies fix', () => {
   );
 
   it('upgrades other packages across majors next to a capped msw-storybook-addon', async () => {
-    vi.mocked(docsUtils.getIncompatibleStorybookPackages).mockResolvedValue([]);
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([]);
     const latestVersion = vi.fn(async (packageName: string, constraint?: string) => {
       if (packageName === 'msw-storybook-addon') {
         return constraint === '<3.0.0' ? '2.0.7' : '3.0.3';

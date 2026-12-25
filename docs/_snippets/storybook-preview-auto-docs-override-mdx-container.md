@@ -1,8 +1,8 @@
-```jsx filename=".storybook/preview.jsx" renderer="react" language="js" tabTitle="CSF 4"
+```jsx filename=".storybook/preview.jsx" renderer="common" language="js" tabTitle="CSF 4"
 import * as React from 'react';
 import { MDXProvider } from '@mdx-js/react';
 
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
 import addonDocs from '@storybook/addon-docs';
 import { DocsContainer } from '@storybook/addon-docs/blocks';
@@ -36,197 +36,12 @@ export default definePreview({
 });
 ```
 
-```tsx filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 4"
+```tsx filename=".storybook/preview.tsx" renderer="common" language="ts" tabTitle="CSF 4"
 import * as React from 'react';
 import { MDXProvider } from '@mdx-js/react';
 
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
-import addonDocs from '@storybook/addon-docs';
-import { DocsContainer } from '@storybook/addon-docs/blocks';
-
-import * as DesignSystem from 'your-design-system';
-
-export const MyDocsContainer = (props) => (
-  <MDXProvider
-    components={{
-      h1: DesignSystem.H1,
-      h2: DesignSystem.H2,
-    }}
-  >
-    <DocsContainer {...props} />
-  </MDXProvider>
-);
-
-export default definePreview({
-  addons: [addonDocs()],
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/,
-      },
-    },
-    docs: {
-      container: MyDocsContainer,
-    },
-  },
-});
-```
-
-```tsx filename=".storybook/preview.ts" renderer="vue" language="ts" tabTitle="CSF 4"
-import * as React from 'react';
-import { MDXProvider } from '@mdx-js/react';
-
-import { definePreview } from '@storybook/vue3-vite';
-import addonDocs from '@storybook/addon-docs';
-import { DocsContainer } from '@storybook/addon-docs/blocks';
-
-import * as DesignSystem from 'your-design-system';
-
-export const MyDocsContainer = (props) => (
-  <MDXProvider
-    components={{
-      h1: DesignSystem.H1,
-      h2: DesignSystem.H2,
-    }}
-  >
-    <DocsContainer {...props} />
-  </MDXProvider>
-);
-
-export default definePreview({
-  addons: [addonDocs()],
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/,
-      },
-    },
-    docs: {
-      container: MyDocsContainer,
-    },
-  },
-});
-```
-
-```jsx filename=".storybook/preview.js" renderer="vue" language="js" tabTitle="CSF 4"
-import * as React from 'react';
-import { MDXProvider } from '@mdx-js/react';
-
-import { definePreview } from '@storybook/vue3-vite';
-import addonDocs from '@storybook/addon-docs';
-import { DocsContainer } from '@storybook/addon-docs/blocks';
-
-import * as DesignSystem from 'your-design-system';
-
-export const MyDocsContainer = (props) => (
-  <MDXProvider
-    components={{
-      h1: DesignSystem.H1,
-      h2: DesignSystem.H2,
-    }}
-  >
-    <DocsContainer {...props} />
-  </MDXProvider>
-);
-
-export default definePreview({
-  addons: [addonDocs()],
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/,
-      },
-    },
-    docs: {
-      container: MyDocsContainer,
-    },
-  },
-});
-```
-
-```tsx filename=".storybook/preview.ts" renderer="angular" language="ts" tabTitle="CSF 4"
-import * as React from 'react';
-import { MDXProvider } from '@mdx-js/react';
-
-import { definePreview } from '@storybook/angular';
-import addonDocs from '@storybook/addon-docs';
-import { DocsContainer } from '@storybook/addon-docs/blocks';
-
-import * as DesignSystem from 'your-design-system';
-
-export const MyDocsContainer = (props) => (
-  <MDXProvider
-    components={{
-      h1: DesignSystem.H1,
-      h2: DesignSystem.H2,
-    }}
-  >
-    <DocsContainer {...props} />
-  </MDXProvider>
-);
-
-export default definePreview({
-  addons: [addonDocs()],
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/,
-      },
-    },
-    docs: {
-      container: MyDocsContainer,
-    },
-  },
-});
-```
-
-```jsx filename=".storybook/preview.js" renderer="web-components" language="js" tabTitle="CSF 4"
-import * as React from 'react';
-import { MDXProvider } from '@mdx-js/react';
-
-import { definePreview } from '@storybook/web-components-vite';
-import addonDocs from '@storybook/addon-docs';
-import { DocsContainer } from '@storybook/addon-docs/blocks';
-
-import * as DesignSystem from 'your-design-system';
-
-export const MyDocsContainer = (props) => (
-  <MDXProvider
-    components={{
-      h1: DesignSystem.H1,
-      h2: DesignSystem.H2,
-    }}
-  >
-    <DocsContainer {...props} />
-  </MDXProvider>
-);
-
-export default definePreview({
-  addons: [addonDocs()],
-  parameters: {
-    controls: {
-      matchers: {
-        color: /(background|color)$/i,
-        date: /Date$/,
-      },
-    },
-    docs: {
-      container: MyDocsContainer,
-    },
-  },
-});
-```
-
-```tsx filename=".storybook/preview.ts" renderer="web-components" language="ts" tabTitle="CSF 4"
-import * as React from 'react';
-import { MDXProvider } from '@mdx-js/react';
-
-import { definePreview } from '@storybook/web-components-vite';
 import addonDocs from '@storybook/addon-docs';
 import { DocsContainer } from '@storybook/addon-docs/blocks';
 
@@ -260,7 +75,7 @@ export default definePreview({
 ```
 
 ```tsx filename=".storybook/preview.ts|tsx" renderer="common" language="ts" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import * as React from 'react';
 import { MDXProvider } from '@mdx-js/react';
 
@@ -299,7 +114,7 @@ export default preview;
 ```
 
 ```jsx filename=".storybook/preview.js|jsx" renderer="common" language="js" tabTitle="CSF 3"
-// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/writing-stories/csf#upgrade-to-csf-4
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import * as React from 'react';
 import { MDXProvider } from '@mdx-js/react';
 

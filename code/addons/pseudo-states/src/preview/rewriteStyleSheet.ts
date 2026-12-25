@@ -6,7 +6,8 @@ const pseudoStates = Object.values(PSEUDO_STATES);
 const selectorStartPattern = /[|>+~,\s(]/;
 // WebKit is especially slow at evaluating the previous variable-length lookbehinds across large
 // stylesheets. Match candidates once, then validate escapes and pseudo-element context by index.
-const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})`, 'g');
+// Require the state name to end the CSS identifier so longer pseudo-classes are not matched.
+const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})(?![\\w-])`, 'g');
 const excludedPseudoElementPattern = new RegExp(
   `(?:${EXCLUDED_PSEUDO_ELEMENT_PATTERNS.join('|')})\\S*`,
   'g'

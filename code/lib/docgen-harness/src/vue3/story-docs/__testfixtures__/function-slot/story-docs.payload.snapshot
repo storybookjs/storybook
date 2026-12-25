@@ -24,7 +24,7 @@ import FunctionSlotPanel from './FunctionSlotPanel.vue';
 </script>
 
 <template>
-  <FunctionSlotPanel⟦props * except=["default"] ~" "⟫⟧>
+  <FunctionSlotPanel⟦props * except=["default"] separator=" " ~" "⟫⟧>
     <ChildButton label="Click me" />
   </FunctionSlotPanel>
 </template>",

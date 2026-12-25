@@ -1,9 +1,10 @@
+import { SourceMap } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mergeConfig } from 'vitest/config';
 import type { InlineConfig } from 'vitest/node';
 
-import { validateConfigurationFiles } from 'storybook/internal/common';
+import { validateConfigurationFiles, versions } from 'storybook/internal/common';
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 
@@ -77,8 +78,25 @@ async function getPluginConfig(invokingRoot: string, inputTestConfig?: InlineCon
     throw new Error('The plugin config hook returned no test config');
   }
 
-  return { root: config.root, test: config.test, plugin };
+  return { root: config.root, test: config.test, optimizeDeps: config.optimizeDeps, plugin };
 }
+
+describe('storybook version', () => {
+  it('refuses to start with a storybook package of another major', async () => {
+    const installedVersions: Record<string, string> = versions;
+    const coreVersion = installedVersions.storybook;
+    installedVersions.storybook = '1.0.0';
+
+    try {
+      await expect(storybookTest({ configDir: CONFIG_DIR })).rejects.toThrow(
+        'is not compatible with storybook@1.0.0'
+      );
+      expect(experimental_loadStorybook).not.toHaveBeenCalled();
+    } finally {
+      installedVersions.storybook = coreVersion;
+    }
+  });
+});
 
 describe('story test patterns', () => {
   // The plugin sets the project root itself, so story globs have to be written relative to that
@@ -97,6 +115,41 @@ describe('story test patterns', () => {
 
     expect(config.root).toBe(PACKAGE_ROOT);
     expect(config.test.include).toEqual(['stories/**/*.stories.tsx']);
+  });
+});
+
+describe('component tests', () => {
+  const COMPONENT_PATH = `${PACKAGE_ROOT}/src/Badge.tsx`;
+
+  async function transformComponent(code: string, id: string) {
+    vi.stubEnv('STORYBOOK_COMPONENT_PATHS', COMPONENT_PATH);
+    const plugins = await storybookTest({ configDir: CONFIG_DIR });
+    const plugin = plugins.find((p) => p.name === 'storybook:component-test-transform-plugin')!;
+    const { handler } = plugin.transform as {
+      handler: (code: string, id: string) => Promise<{ code: string; map: object } | undefined>;
+    };
+
+    return handler(code, id);
+  }
+
+  it('maps the component source past the generated test imports', async () => {
+    const code = `import { Body } from './typography';\n\nexport const Badge = () => <Body />;`;
+
+    const { code: transformed, map } = (await transformComponent(code, COMPONENT_PATH))!;
+    const lines = transformed.split('\n');
+    const line = lines.indexOf('export const Badge = () => <Body />;');
+
+    expect(new SourceMap(map as never).findOrigin(line + 1, 1)).toEqual({
+      fileName: COMPONENT_PATH,
+      lineNumber: 3,
+      columnNumber: 1,
+    });
+  });
+
+  it('leaves a file outside the component paths untouched', async () => {
+    await expect(
+      transformComponent('export const Other = () => null;', `${PACKAGE_ROOT}/src/Other.tsx`)
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -132,7 +185,7 @@ describe('internal setup files', () => {
     };
 
     await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] } },
+      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
       project,
     });
 
@@ -175,7 +228,7 @@ describe('browser API permissions', () => {
     const { plugin } = await getPluginConfig(PACKAGE_ROOT, inputTestConfig);
     const project = { config: { setupFiles: [], ...projectConfig } };
     await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] } },
+      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
       project,
     });
     return project.config;
@@ -217,5 +270,38 @@ describe('browser API permissions', () => {
     const config = await configureVitest({}, { api: loopbackDefaults() });
 
     expect(config.api).toEqual(loopbackDefaults());
+  });
+});
+
+describe('optimizeDeps', () => {
+  const withFramework = (frameworkName: string) => {
+    const applyPreset = presetApply.getMockImplementation()!;
+    presetApply.mockImplementation(async (key: string, fallback?: unknown) => {
+      if (key === 'framework') {
+        return { name: frameworkName };
+      }
+      return applyPreset(key, fallback);
+    });
+  };
+
+  it.each(['@storybook/react-vite', '@storybook/nextjs-vite'])(
+    'pre-bundles react-dom/test-utils for %s',
+    async (frameworkName) => {
+      withFramework(frameworkName);
+
+      const { optimizeDeps } = await getPluginConfig(PACKAGE_ROOT);
+
+      expect(optimizeDeps?.include).toContain('react-dom/test-utils');
+    }
+  );
+
+  it('does not pre-bundle react-dom/test-utils for Preact', async () => {
+    // '@storybook/preact-vite' contains 'react', so a substring check on the framework name
+    // used to add this entry to Preact projects without React installed (#36686).
+    withFramework('@storybook/preact-vite');
+
+    const { optimizeDeps } = await getPluginConfig(PACKAGE_ROOT);
+
+    expect(optimizeDeps?.include).not.toContain('react-dom/test-utils');
   });
 });

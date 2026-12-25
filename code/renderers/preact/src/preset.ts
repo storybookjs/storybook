@@ -35,4 +35,8 @@ export const resolvedReact = async (existing: any) => {
   }
 };
 
-export const optimizeViteDeps = ['preact/compat/jsx-runtime'];
+export const optimizeViteDeps = [
+  // Vite skips the renderer's dist entry, so pre-bundle Preact to share one instance with hooks.
+  'preact',
+  'preact/compat/jsx-runtime',
+];

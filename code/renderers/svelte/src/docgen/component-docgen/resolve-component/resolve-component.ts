@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import {
   type ExportReader,
+  type ResolveComponentNode,
   createComponentNodeResolver,
   createModuleResolver,
   defaultResolveConditionNames,
@@ -78,6 +79,13 @@ const exportReader: ExportReader = {
 // module script, and the declaration core follows an import to is a `.svelte` file's default.
 const resolveComponentExpression = createComponentNodeResolver({ reader: exportReader });
 
+/**
+ * A resolver for the story files that one call resolves together, which reads each module once.
+ * Make one per call, and do not keep it after the call.
+ */
+export const snapshotComponentResolver = (): ResolveComponentNode =>
+  resolveComponentExpression.snapshot();
+
 const unresolved = (specifier: string, exportName: string) =>
   new Error(`Could not resolve \`${specifier}\` export \`${exportName}\``);
 
@@ -102,7 +110,8 @@ async function readStoryFile(entry: IndexEntry): Promise<StoryFile | undefined> 
 // of `meta.subcomponents`. Throws when the node names an import that does not lead to a component.
 function resolveComponentNode(
   story: StoryFile,
-  node?: ESTreeNode
+  node?: ESTreeNode,
+  resolve: ResolveComponentNode = resolveComponentExpression
 ): ResolvedSvelteComponent | undefined {
   const { module, meta } =
     'csf' in story
@@ -114,7 +123,7 @@ function resolveComponentNode(
   const expression = node ?? meta;
   if (!expression) return undefined;
 
-  const resolved = resolveComponentExpression(module, expression);
+  const resolved = resolve(module, expression);
   if ('reason' in resolved) {
     switch (resolved.reason) {
       case 'unreadable-component-expression':
@@ -136,18 +145,31 @@ function resolveComponentNode(
   return { componentPath: path, exportName, name: localName };
 }
 
+// `resolve` is the resolver of the call that resolves this story file with others.
 export async function resolveStoryComponent(
-  entry: IndexEntry
+  entry: IndexEntry,
+  resolve?: ResolveComponentNode
 ): Promise<ResolvedSvelteComponent | undefined> {
   const story = await readStoryFile(entry);
-  return story && resolveComponentNode(story);
+  return story && resolveComponentNode(story, undefined, resolve);
+}
+
+// The meta component of a story file the caller has already parsed as CSF, as
+// `resolveStoryComponent` resolves it.
+export function resolveCsfComponent(
+  storyPath: string,
+  csf: CsfFile,
+  resolve?: ResolveComponentNode
+): ResolvedSvelteComponent | undefined {
+  return resolveComponentNode({ storyPath, csf }, undefined, resolve);
 }
 
 // The components a meta lists in `subcomponents`, by the name it lists them under. They resolve
 // like the meta's own component. One that does not resolve is left out, so it does not cost the
 // main component its docs.
 export async function resolveStorySubcomponents(
-  entry: IndexEntry
+  entry: IndexEntry,
+  resolve?: ResolveComponentNode
 ): Promise<Record<string, ResolvedSvelteComponent>> {
   const story = await readStoryFile(entry);
   if (!story) return {};
@@ -161,7 +183,7 @@ export async function resolveStorySubcomponents(
   const resolved: Record<string, ResolvedSvelteComponent> = {};
   for (const { name, node } of declared) {
     try {
-      const component = resolveComponentNode(story, node);
+      const component = resolveComponentNode(story, node, resolve);
       if (component) resolved[name] = { ...component, name };
     } catch {
       continue;

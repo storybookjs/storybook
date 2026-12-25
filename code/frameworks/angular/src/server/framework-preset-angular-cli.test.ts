@@ -320,7 +320,7 @@ describe('framework-preset-angular-cli', () => {
 });
 
 describe('webpackFinal ngDevMode define', () => {
-  const definesFor = async (extra: Partial<PresetOptions> & { enableProdMode?: boolean }) => {
+  const definesFor = async (extra: Partial<PresetOptions>) => {
     const { getWebpackConfig } = await import('./angular-cli-webpack.js');
     vi.mocked(getWebpackConfig).mockResolvedValue({ plugins: [] } as any);
     mockedGetProjectRoot.mockReturnValue('/test/project');
@@ -342,8 +342,7 @@ describe('webpackFinal ngDevMode define', () => {
   };
 
   it('defines ngDevMode as false in a production build', async () => {
-    // Core always fills `build.test`, so a fixture without it would not
-    // match what this preset really receives.
+    // Core populates build.test even for ordinary production builds.
     const defines = await definesFor({
       configType: 'PRODUCTION',
       build: { test: {} },
@@ -357,18 +356,17 @@ describe('webpackFinal ngDevMode define', () => {
     // so the define must not fold them away.
     const defines = await definesFor({
       configType: 'PRODUCTION',
-      build: { test: {} },
       enableProdMode: false,
     });
     expect(defines).not.toHaveProperty('ngDevMode');
   });
 
   it('leaves ngDevMode undefined when enableProdMode is not set', async () => {
-    const defines = await definesFor({ configType: 'PRODUCTION', build: { test: {} } });
+    const defines = await definesFor({ configType: 'PRODUCTION' });
     expect(defines).not.toHaveProperty('ngDevMode');
   });
 
-  it('leaves ngDevMode undefined in a test build, which still runs Angular dev checks', async () => {
+  it('leaves ngDevMode undefined in a test build', async () => {
     const defines = await definesFor({
       configType: 'PRODUCTION',
       test: true,
@@ -381,7 +379,6 @@ describe('webpackFinal ngDevMode define', () => {
   it('leaves ngDevMode undefined in a development build', async () => {
     const defines = await definesFor({
       configType: 'DEVELOPMENT',
-      build: { test: {} },
       enableProdMode: true,
     });
     expect(defines).not.toHaveProperty('ngDevMode');

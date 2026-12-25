@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { SbPage } from "../../../../code/e2e-tests/util";
+import { SbPage } from "../../../../code/e2e-sandbox/util.ts";
 
 const STORYBOOK_URL = "http://localhost:6006";
 const TEST_STORY_PATH = path.resolve(
@@ -119,13 +119,12 @@ test.describe("component testing", () => {
       await clearStatusesButton.click({ force: true });
     }
 
-    const watchModeToggle = page.getByRole("switch", { name: "Watch mode" });
-    if (
-      (await watchModeToggle.isVisible()) &&
-      (await watchModeToggle.getAttribute("aria-checked")) === "true"
-    ) {
-      await watchModeToggle.click({ force: true });
+    const watchModeToggle = page.getByRole("switch", { name: /^Watch mode/ });
+    await expect(watchModeToggle).toBeEnabled({ timeout: 30000 });
+    if (await watchModeToggle.isChecked()) {
+      await watchModeToggle.click();
     }
+    await expect(watchModeToggle).not.toBeChecked();
 
     const configs = [
       page.getByRole("checkbox", { name: "Coverage" }),
@@ -155,11 +154,8 @@ test.describe("component testing", () => {
 
     await sbPage.viewAddonPanel("Interactions");
 
-    // For whatever reason, when visiting a story sometimes the story element is collapsed and that causes flake
-    const testStoryElement = await page.getByRole("button", {
-      name: "Test",
-      exact: true,
-    });
+    // For whatever reason, when visiting a story sometimes the component row is collapsed and that causes flake
+    const testStoryElement = await sbPage.revealSidebarRow("addons-group-test");
     if ((await testStoryElement.getAttribute("aria-expanded")) !== "true") {
       await testStoryElement.click();
     }
@@ -187,7 +183,7 @@ test.describe("component testing", () => {
     );
     await expect(failingStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: success"
+      "Test status: Success"
     );
     await expect(sbPage.panelContent()).toContainText(
       /This interaction test passed in the CLI, but the tests failed in this browser/
@@ -200,7 +196,7 @@ test.describe("component testing", () => {
     );
     await expect(successfulStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: error"
+      "Test status: Error"
     );
     await expect(sbPage.panelContent()).toContainText(
       /This interaction test passed in this browser, but the tests failed in the CLI/
@@ -258,7 +254,7 @@ test.describe("component testing", () => {
     );
     await expect(successfulStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: success"
+      "Test status: Success"
     );
 
     // Assert for expected failure
@@ -267,7 +263,7 @@ test.describe("component testing", () => {
     );
     await expect(failingStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: error"
+      "Test status: Error"
     );
 
     // Assert that filter works as intended
@@ -317,7 +313,7 @@ test.describe("component testing", () => {
     );
     await expect(successfulStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: success"
+      "Test status: Success"
     );
 
     // Assert for expected failure
@@ -326,7 +322,7 @@ test.describe("component testing", () => {
     );
     await expect(failingStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: error"
+      "Test status: Error"
     );
 
     // Assert that filter works as intended
@@ -373,7 +369,7 @@ test.describe("component testing", () => {
     );
     await expect(failingStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: error"
+      "Test status: Error"
     );
   });
 
@@ -413,7 +409,7 @@ test.describe("component testing", () => {
 
     await expect(failingStoryElement).toHaveAttribute(
       "aria-label",
-      "Test status: error"
+      "Test status: Error"
     );
   });
 
@@ -527,10 +523,11 @@ test.describe("component testing", () => {
       .getByRole("button", { name: "test" });
     await expect(storyElement).toBeVisible({ timeout: 30000 });
 
-    // Act - Open sidebar context menu, start focused test then close menu
-    await page
-      .locator('[data-item-id="addons-group-test--expected-failure"]')
-      .hover();
+    // Act - Open sidebar context menu, start focused test then close menu. The row is scrolled
+    // to the middle first: at the edges, the sticky rows or the floating bottom widget cover it.
+    await (
+      await sbPage.revealSidebarRow("addons-group-test--expected-failure")
+    ).hover();
     await page
       .locator(
         '[data-item-id="addons-group-test--expected-failure"] button[data-testid="context-menu"]'
@@ -549,9 +546,9 @@ test.describe("component testing", () => {
     await page.click("body");
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: success"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Success"]'
       )
-    ).toHaveCount(1);
+    ).toHaveCount(3); // 1 story, 1 component, 1 group
   });
 
   test("should show unhandled errors in the testing module", async ({
@@ -570,8 +567,9 @@ test.describe("component testing", () => {
     const storyElement = sbPage.getCanvasBodyElement().getByText("Hello world");
     await expect(storyElement).toBeVisible({ timeout: 30000 });
 
-    // Act - Open sidebar context menu and start focused test
-    await page.locator('[data-item-id="example-unhandlederrors"]').hover();
+    // Act - Open sidebar context menu and start focused test. The row is scrolled to the middle
+    // first: at the edges, the sticky rows or the floating bottom widget cover it.
+    await (await sbPage.revealSidebarRow("example-unhandlederrors")).hover();
     await page
       .locator(
         '[data-item-id="example-unhandlederrors"] button[data-testid="context-menu"]'
@@ -624,8 +622,9 @@ test.describe("component testing", () => {
       .getByRole("button", { name: "test" });
     await expect(storyElement).toBeVisible({ timeout: 30000 });
 
-    // Act - Open sidebar context menu and start focused test
-    await page.locator('[data-item-id="addons-group-test"]').hover();
+    // Act - Open sidebar context menu and start focused test. The row is scrolled to the middle
+    // first: at the edges, the sticky rows or the floating bottom widget cover it.
+    await (await sbPage.revealSidebarRow("addons-group-test")).hover();
     await page
       .locator(
         '[data-item-id="addons-group-test"] button[data-testid="context-menu"]'
@@ -660,12 +659,12 @@ test.describe("component testing", () => {
     await page.click("body");
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: success"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Success"]'
       )
     ).toHaveCount(8);
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: error"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Error"]'
       )
     ).toHaveCount(3); // 1 story, 1 component, 1 group
   });
@@ -685,8 +684,9 @@ test.describe("component testing", () => {
       .getByRole("button", { name: "test" });
     await expect(storyElement).toBeVisible({ timeout: 30000 });
 
-    // Act - Open sidebar context menu and start focused test
-    await page.locator('[data-item-id="addons-group"]').hover();
+    // Act - Open sidebar context menu and start focused test. The row is scrolled to the middle
+    // first: at the edges, the sticky rows or the floating bottom widget cover it.
+    await (await sbPage.revealSidebarRow("addons-group")).hover();
     await page
       .locator(
         '[data-item-id="addons-group"] button[data-testid="context-menu"]'
@@ -721,19 +721,19 @@ test.describe("component testing", () => {
     );
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: error"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Error"]'
       )
     ).toHaveCount(4); // 1 visible/expanded story, 1 expanded component, 1 collapsed component, 1 group
 
     await page.click("body");
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: success"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Success"]'
       )
     ).toHaveCount(8);
     await expect(
       page.locator(
-        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: error"]'
+        '#storybook-explorer-menu [data-testid="tree-status-button"][aria-label="Test status: Error"]'
       )
     ).toHaveCount(4);
   });
@@ -761,10 +761,9 @@ test.describe("component testing", () => {
     // Wait for Vitest to have (re)started
     await page.waitForTimeout(2000);
 
-    // Act - Open sidebar context menu and start focused test
-    await page
-      .locator('[data-item-id="example-button--csf-3-primary"]')
-      .hover();
+    // Act - Open sidebar context menu and start focused test. The row is scrolled to the middle
+    // first: at the edges, the sticky rows or the floating bottom widget cover it.
+    await (await sbPage.revealSidebarRow("example-button--csf-3-primary")).hover();
     await page
       .locator(
         '[data-item-id="example-button--csf-3-primary"] button[data-testid="context-menu"]'

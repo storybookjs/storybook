@@ -1,14 +1,19 @@
 import type { ProjectType } from 'storybook/internal/cli';
 import { globalSettings } from 'storybook/internal/cli';
-import { type JsPackageManager, isCI } from 'storybook/internal/common';
+import { isCI } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
-import type { SupportedBuilder, SupportedFramework } from 'storybook/internal/types';
+import type {
+  SupportedBuilder,
+  SupportedFramework,
+  SupportedRenderer,
+} from 'storybook/internal/types';
 import { Feature } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
 import { dedent } from 'ts-dedent';
 
 import type { CommandOptions } from '../generators/types.ts';
+import { createPromptCancelOptions } from '../prompt-cancel.ts';
 import { FeatureCompatibilityService } from '../services/FeatureCompatibilityService.ts';
 import { TelemetryService } from '../services/TelemetryService.ts';
 
@@ -22,13 +27,19 @@ export interface UserPreferencesResult {
    * installed based on the project type or other constraints.
    */
   selectedFeatures: Set<Feature>;
+  /** The features that a prompt or the `--features` flag decided, not a default. */
+  userDecidedFeatures: Set<Feature>;
 }
 
 export interface UserPreferencesOptions {
   skipPrompt?: boolean;
   framework: SupportedFramework | null;
   builder: SupportedBuilder;
+  renderer: SupportedRenderer;
   projectType: ProjectType;
+  isTestFeatureAvailable: boolean;
+  isAiAvailable: boolean;
+  isAiSetupAvailable: boolean;
 }
 
 /**
@@ -45,8 +56,6 @@ export interface UserPreferencesOptions {
 export class UserPreferencesCommand {
   constructor(
     private readonly commandOptions: CommandOptions,
-    packageManager: JsPackageManager,
-    private readonly featureService = new FeatureCompatibilityService(packageManager),
     private readonly telemetryService = new TelemetryService()
   ) {}
 
@@ -56,13 +65,8 @@ export class UserPreferencesCommand {
     const isInteractive = process.stdout.isTTY && !isCI();
     const skipPrompt = !isInteractive || !!this.commandOptions.yes;
 
-    const isTestFeatureAvailable = await this.isTestFeatureAvailable(
-      options.framework,
-      options.builder
-    );
-
     // Get new user preference
-    const newUser = await this.promptNewUser(skipPrompt);
+    const { newUser, decided: decidedOnboarding } = await this.promptNewUser(skipPrompt);
 
     const commandOptionsFeatures = this.handleCommandOptionsFeatureFlag();
 
@@ -70,23 +74,46 @@ export class UserPreferencesCommand {
       return {
         newUser,
         selectedFeatures: commandOptionsFeatures,
+        userDecidedFeatures: new Set(Object.values(Feature)),
       };
+    }
+
+    const userDecidedFeatures = new Set<Feature>();
+    if (decidedOnboarding) {
+      userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
     // Get install type
     const installType: InstallType =
       !newUser && !this.commandOptions.features
-        ? await this.promptInstallType(skipPrompt, isTestFeatureAvailable)
+        ? await this.promptInstallType(skipPrompt, options.isTestFeatureAvailable)
         : 'recommended';
+    if (!newUser && !skipPrompt) {
+      userDecidedFeatures.add(Feature.DOCS).add(Feature.A11Y).add(Feature.TEST);
+    }
+
+    const useAi = options.isAiAvailable
+      ? await this.promptAiSetup(skipPrompt, options.isAiSetupAvailable)
+      : false;
+    if (options.isAiAvailable && !skipPrompt) {
+      userDecidedFeatures.add(Feature.AI);
+    }
 
     const selectedFeatures = this.determineFeatures(
       installType,
       newUser,
-      isTestFeatureAvailable,
-      options.projectType
+      options.isTestFeatureAvailable,
+      options.projectType,
+      useAi,
+      options.isAiSetupAvailable
     );
 
-    return { newUser, selectedFeatures };
+    // Accepting AI setup turns off the onboarding that a new user asked for, without a question.
+    if (newUser && !selectedFeatures.has(Feature.ONBOARDING)) {
+      userDecidedFeatures.delete(Feature.ONBOARDING);
+    }
+
+    return { newUser, selectedFeatures, userDecidedFeatures };
   }
 
   private handleCommandOptionsFeatureFlag(): Set<Feature> | null {
@@ -106,29 +133,38 @@ export class UserPreferencesCommand {
     return null;
   }
 
-  /** Prompt user about onboarding */
-  private async promptNewUser(skipPrompt: boolean): Promise<boolean> {
+  /**
+   * Prompt user about onboarding. `decided` is true when the user answered now, or chose "don't ask
+   * again" before.
+   */
+  private async promptNewUser(
+    skipPrompt: boolean
+  ): Promise<{ newUser: boolean; decided: boolean }> {
     const settings = await globalSettings();
     const { skipOnboarding } = settings.value.init || {};
     let isNewUser = skipOnboarding !== undefined ? !skipOnboarding : true;
+    const prompted = !skipPrompt && !skipOnboarding;
 
-    if (skipPrompt || skipOnboarding) {
+    if (!prompted) {
       settings.value.init ||= {};
       settings.value.init.skipOnboarding = !!skipOnboarding;
     } else {
-      isNewUser = await prompt.select({
-        message: 'New to Storybook?',
-        options: [
-          {
-            label: `${picocolors.bold('Yes:')} Help me with onboarding`,
-            value: true,
-          },
-          {
-            label: `${picocolors.bold('No:')} Skip onboarding & don't ask again`,
-            value: false,
-          },
-        ],
-      });
+      isNewUser = await prompt.select(
+        {
+          message: 'New to Storybook?',
+          options: [
+            {
+              label: `${picocolors.bold('Yes:')} Help me with onboarding`,
+              value: true,
+            },
+            {
+              label: `${picocolors.bold('No:')} Skip onboarding & don't ask again`,
+              value: false,
+            },
+          ],
+        },
+        createPromptCancelOptions(this.telemetryService, 'new-user-ask-onboarding')
+      );
 
       settings.value.init ||= {};
       settings.value.init.skipOnboarding = !isNewUser;
@@ -144,7 +180,7 @@ export class UserPreferencesCommand {
       logger.warn(`Failed to save user settings: ${err}`);
     }
 
-    return isNewUser;
+    return { newUser: isNewUser, decided: prompted || skipOnboarding === true };
   }
 
   /** Prompt user for install type */
@@ -159,19 +195,22 @@ export class UserPreferencesCommand {
       : `Recommended: Component development and docs`;
 
     if (!skipPrompt) {
-      installType = await prompt.select({
-        message: 'What configuration should we install?',
-        options: [
-          {
-            label: recommendedLabel,
-            value: 'recommended',
-          },
-          {
-            label: `Minimal: Just the essentials for component development.`,
-            value: 'light',
-          },
-        ],
-      });
+      installType = await prompt.select(
+        {
+          message: 'What configuration should we install?',
+          options: [
+            {
+              label: recommendedLabel,
+              value: 'recommended',
+            },
+            {
+              label: `Minimal: Just the essentials for component development.`,
+              value: 'light',
+            },
+          ],
+        },
+        createPromptCancelOptions(this.telemetryService, 'install-type')
+      );
     }
 
     await this.telemetryService.trackInstallType(installType);
@@ -184,7 +223,9 @@ export class UserPreferencesCommand {
     installType: InstallType,
     newUser: boolean,
     isTestFeatureAvailable: boolean,
-    projectType: ProjectType
+    projectType: ProjectType,
+    useAi: boolean,
+    isAiSetupAvailable: boolean
   ): Set<Feature> {
     const features = new Set<Feature>();
 
@@ -200,28 +241,51 @@ export class UserPreferencesCommand {
       }
     }
 
+    if (useAi) {
+      features.add(Feature.AI);
+    }
+
+    if (useAi && isAiSetupAvailable) {
+      if (isTestFeatureAvailable) {
+        features.add(Feature.TEST);
+      }
+
+      // We leave onboarding for sandboxes as we test onboarding in CI
+      if (!process.env.IN_STORYBOOK_SANDBOX) {
+        features.delete(Feature.ONBOARDING);
+      }
+    }
+
     return features;
   }
 
-  /** Validate test feature compatibility and prompt user if issues found */
-  private async isTestFeatureAvailable(
-    framework: SupportedFramework | null,
-    builder: SupportedBuilder
-  ): Promise<boolean> {
-    const result = await this.featureService.validateTestFeatureCompatibility(
-      framework,
-      builder,
-      process.cwd()
-    );
+  /** Prompt user about AI-assisted Storybook setup */
+  private async promptAiSetup(skipPrompt: boolean, isAiSetupAvailable: boolean): Promise<boolean> {
+    const useAi = skipPrompt
+      ? true
+      : await prompt.confirm(
+          {
+            message: isAiSetupAvailable
+              ? 'Do you want AI features, like skills and prompts, in your Storybook?'
+              : 'Do you want AI features, like skills, in your Storybook?',
+            initialValue: true,
+          },
+          createPromptCancelOptions(this.telemetryService, 'ai-setup')
+        );
 
-    return result.compatible;
+    if (useAi && isAiSetupAvailable) {
+      await this.telemetryService.trackAiSetupNudge({ skipPrompt });
+    }
+
+    return useAi;
   }
 }
 
 export const executeUserPreferences = ({
   options,
-  packageManager,
   ...restOptions
-}: UserPreferencesOptions & { options: CommandOptions; packageManager: JsPackageManager }) => {
-  return new UserPreferencesCommand(options, packageManager).execute(restOptions);
+}: UserPreferencesOptions & {
+  options: CommandOptions;
+}) => {
+  return new UserPreferencesCommand(options).execute(restOptions);
 };

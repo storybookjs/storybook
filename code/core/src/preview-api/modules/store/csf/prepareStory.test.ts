@@ -11,7 +11,7 @@ import type {
   StoryContext,
 } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
+import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
 
 import type { UserEventObject } from 'storybook/test';
 
@@ -21,12 +21,6 @@ import { UNTARGETED } from '../args.ts';
 import { composeConfigs } from './composeConfigs.ts';
 import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
 import { prepareContext, prepareMeta, prepareStory as realPrepareStory } from './prepareStory.ts';
-
-vi.mock('@storybook/global', async (importOriginal) => ({
-  global: {
-    ...(await importOriginal<typeof import('@storybook/global')>()),
-  },
-}));
 
 const id = 'id';
 const name = 'name';
@@ -168,6 +162,18 @@ describe('prepareStory', () => {
       );
 
       expect(parameters).toEqual(expect.objectContaining({ __isArgsStory: false }));
+    });
+
+    it('sets `__hasSourceTransform` only for a story with a `docs.source.transform`', () => {
+      const withTransform = prepareStory(
+        { id, name, moduleExport, parameters: { docs: { source: { transform: () => '' } } } },
+        { id, title },
+        { render: () => {} }
+      );
+      const without = prepareStory({ id, name, moduleExport }, { id, title }, { render: () => {} });
+
+      expect(withTransform.parameters.__hasSourceTransform).toBe(true);
+      expect(without.parameters).not.toHaveProperty('__hasSourceTransform');
     });
   });
 
@@ -570,6 +576,125 @@ describe('prepareStory', () => {
     });
   });
 
+  describe('argTypes in the context of decorators and render functions', () => {
+    const argTypes = { one: { name: 'one', type: { name: 'string' as const } } };
+
+    const renderStory = (
+      story: PreparedStory,
+      render: (context: StoryContext) => unknown = story.unboundStoryFn
+    ) => {
+      const hooks = new HooksContext();
+      const context = prepareContext({ args: story.initialArgs, globals: {}, ...story });
+      try {
+        return render({ ...addExtraContext(context), hooks });
+      } finally {
+        hooks.clean();
+      }
+    };
+
+    beforeEach(() => {
+      addons.setChannel({ on: vi.fn(), removeListener: vi.fn() } as any);
+    });
+
+    it('throws when a decorator reads argTypes', () => {
+      const story = prepareStory(
+        { id, name, argTypes, decorators: [(storyFn, context) => context.argTypes], moduleExport },
+        { id, title },
+        { render }
+      );
+
+      expect(() => renderStory(story)).toThrow(ArgTypesRemovedFromStoryContextError);
+    });
+
+    it('throws when a render function reads argTypes', () => {
+      const story = prepareStory(
+        { id, name, argTypes, render: (args, context) => context.argTypes, moduleExport },
+        { id, title },
+        {}
+      );
+
+      expect(() => renderStory(story)).toThrow(ArgTypesRemovedFromStoryContextError);
+      expect(() => renderStory(story, story.undecoratedStoryFn)).toThrow(
+        ArgTypesRemovedFromStoryContextError
+      );
+    });
+
+    it('throws when a decorator reads argTypes under a framework decorator applicator', () => {
+      const story = prepareStory(
+        { id, name, argTypes, decorators: [(storyFn, context) => context.argTypes], moduleExport },
+        { id, title },
+        {
+          render,
+          applyDecorators: (storyFn, decorators) =>
+            decorators.reduce(
+              (decorated, decorator) => (context) =>
+                decorator((update) => decorated({ ...context, ...update }), context),
+              storyFn
+            ),
+        }
+      );
+
+      expect(() => renderStory(story)).toThrow(ArgTypesRemovedFromStoryContextError);
+    });
+
+    it('lets a framework decorator applicator identify a decorator by its originalFn', () => {
+      const decorator = vi.fn((storyFn) => storyFn());
+      let received: unknown[] = [];
+      prepareStory(
+        { id, name, decorators: [decorator], moduleExport },
+        { id, title },
+        {
+          render,
+          applyDecorators: (storyFn, decorators) => {
+            received = decorators;
+            return storyFn;
+          },
+        }
+      );
+
+      expect(received).toEqual([expect.objectContaining({ originalFn: decorator })]);
+    });
+
+    it('lets a decorator pass its context on to the story function', () => {
+      const story = prepareStory(
+        {
+          id,
+          name,
+          argTypes,
+          args: { one: 'initial' },
+          decorators: [(storyFn, context) => storyFn(context)],
+          render: (args, context) => [args, 'argTypes' in context],
+          moduleExport,
+        },
+        { id, title },
+        {}
+      );
+
+      expect(renderStory(story)).toEqual([{ one: 'initial' }, false]);
+    });
+
+    it('keeps argTypes hidden when an outer decorator updates the context', () => {
+      const story = prepareStory(
+        {
+          id,
+          name,
+          argTypes,
+          args: { one: 'initial' },
+          decorators: [
+            (storyFn, context) => [context.args, 'argTypes' in context, storyFn()],
+            (storyFn) => storyFn({ args: { one: 'updated' } }),
+          ],
+          render: (args, context) => [args, 'argTypes' in context],
+          moduleExport,
+        },
+        { id, title },
+        {}
+      );
+
+      expect(renderStory(story)).toEqual([{ one: 'updated' }, false, [{ one: 'updated' }, false]]);
+    });
+  });
+
   describe('mapping', () => {
     it('maps labels to values in prepareContext', () => {
       const story = prepareStory(
@@ -616,113 +741,155 @@ describe('prepareStory', () => {
     });
   });
 
-  describe('with `FEATURES.argTypeTargetsV7`', () => {
+  it('filters out targeted args', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        args: { a: 1, b: 2 },
+        argTypes: { b: { name: 'b', target: 'foo' } },
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith(
+      { a: 1 },
+      expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
+    );
+  });
+
+  it('filters out conditional args', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        args: { a: 1, b: 2 },
+        argTypes: { b: { name: 'b', if: { arg: 'a', truthy: false } } },
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith(
+      { a: 1 },
+      expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
+    );
+  });
+
+  it('adds argsByTarget to context', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        args: { a: 1, b: 2 },
+        argTypes: { b: { name: 'b', target: 'foo' } },
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith(
+      { a: 1 },
+      expect.objectContaining({ argsByTarget: { [UNTARGETED]: { a: 1 }, foo: { b: 2 } } })
+    );
+  });
+
+  it('always sets args, even when all are targetted', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        args: { b: 2 },
+        argTypes: { b: { name: 'b', target: 'foo' } },
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ argsByTarget: { foo: { b: 2 } } })
+    );
+  });
+
+  it('always sets args, even when none are set for the story', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith({}, expect.objectContaining({ argsByTarget: {} }));
+  });
+
+  describe('with `FEATURES.docgenServer`', () => {
     beforeEach(() => {
-      global.FEATURES = { argTypeTargetsV7: true };
+      vi.stubGlobal('FEATURES', { docgenServer: true });
     });
-    it('filters out targeted args', () => {
-      const renderMock = vi.fn();
-      const firstStory = prepareStory(
+
+    it('skips second-pass argTypes enhancers so args are not inferred in prepareStory', () => {
+      const { argTypes } = prepareStory(
         {
           id,
           name,
-          args: { a: 1, b: 2 },
-          argTypes: { b: { name: 'b', target: 'foo' } },
+          args: { size: 'large', label: 'Button' },
           moduleExport,
         },
-        { id, title },
-        { render: renderMock }
+        {
+          id,
+          title,
+          argTypes: { backgroundColor: { name: 'backgroundColor', control: 'color' } },
+        },
+        { render }
       );
 
-      const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
-      firstStory.unboundStoryFn(addExtraContext(context));
-      expect(renderMock).toHaveBeenCalledWith(
-        { a: 1 },
-        expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
-      );
+      expect(argTypes.backgroundColor).toEqual({ name: 'backgroundColor', control: 'color' });
+      expect(argTypes.size).toBeUndefined();
+      expect(argTypes.label).toBeUndefined();
     });
 
-    it('filters out conditional args', () => {
-      const renderMock = vi.fn();
-      const firstStory = prepareStory(
+    it('keeps user-authored control overrides without inferring types from args', () => {
+      const { argTypes } = prepareStory(
         {
           id,
           name,
-          args: { a: 1, b: 2 },
-          argTypes: { b: { name: 'b', if: { arg: 'a', truthy: false } } },
+          args: { size: 'large' },
           moduleExport,
         },
-        { id, title },
-        { render: renderMock }
-      );
-
-      const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
-      firstStory.unboundStoryFn(addExtraContext(context));
-      expect(renderMock).toHaveBeenCalledWith(
-        { a: 1 },
-        expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
-      );
-    });
-
-    it('adds argsByTarget to context', () => {
-      const renderMock = vi.fn();
-      const firstStory = prepareStory(
         {
           id,
-          name,
-          args: { a: 1, b: 2 },
-          argTypes: { b: { name: 'b', target: 'foo' } },
-          moduleExport,
+          title,
+          argTypes: { size: { name: 'size', control: 'select' } },
         },
-        { id, title },
-        { render: renderMock }
+        { render }
       );
 
-      const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
-      firstStory.unboundStoryFn(addExtraContext(context));
-      expect(renderMock).toHaveBeenCalledWith(
-        { a: 1 },
-        expect.objectContaining({ argsByTarget: { [UNTARGETED]: { a: 1 }, foo: { b: 2 } } })
-      );
-    });
-
-    it('always sets args, even when all are targetted', () => {
-      const renderMock = vi.fn();
-      const firstStory = prepareStory(
-        {
-          id,
-          name,
-          args: { b: 2 },
-          argTypes: { b: { name: 'b', target: 'foo' } },
-          moduleExport,
-        },
-        { id, title },
-        { render: renderMock }
-      );
-
-      const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
-      firstStory.unboundStoryFn(addExtraContext(context));
-      expect(renderMock).toHaveBeenCalledWith(
-        {},
-        expect.objectContaining({ argsByTarget: { foo: { b: 2 } } })
-      );
-    });
-
-    it('always sets args, even when none are set for the story', () => {
-      const renderMock = vi.fn();
-      const firstStory = prepareStory(
-        {
-          id,
-          name,
-          moduleExport,
-        },
-        { id, title },
-        { render: renderMock }
-      );
-
-      const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
-      firstStory.unboundStoryFn(addExtraContext(context));
-      expect(renderMock).toHaveBeenCalledWith({}, expect.objectContaining({ argsByTarget: {} }));
+      expect(argTypes.size).toEqual({ name: 'size', control: 'select' });
+      expect(argTypes.size?.type).toBeUndefined();
     });
   });
 });
@@ -804,7 +971,6 @@ describe('prepareMeta', () => {
     // omitting the properties from preparedStory that are not in preparedMeta
     const {
       name: storyName,
-      story,
       applyLoaders,
       applyBeforeEach,
       applyAfterEach,

@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
 import type { StoryRef } from '../getComponentImports.ts';
-import { extractFromStory, withProject } from './componentMetaExtractor.test-helpers.ts';
+import { findMatchingComponent } from '../resolveComponents.ts';
+import { findExactComponentMatch } from '../subcomponents.ts';
+import {
+  extractFromStory,
+  loadDeclaredSubcomponentComponents,
+  resetProjectVolume,
+  withProject,
+} from './componentMetaExtractor.test-helpers.ts';
+
+afterEach(() => {
+  resetProjectVolume();
+});
 
 describe('compound component extraction', () => {
   it('extracts props for Accordion.Root, not Item or Trigger', async () => {
@@ -53,54 +64,6 @@ describe('compound component extraction', () => {
     // Should NOT have Item or Trigger props
     expect(entry.component?.reactComponentMeta?.props?.value).toBeUndefined();
     expect(entry.component?.reactComponentMeta?.props?.asChild).toBeUndefined();
-  });
-
-  it('uses Root description and jsDocTags, not wrapper Accordion', async () => {
-    const entry = await extractFromStory(
-      {
-        'accordion.tsx': dedent`
-          import React from 'react';
-
-          interface RootProps {
-            /** Root size */
-            size?: 'sm' | 'md';
-          }
-
-          /**
-           * Root-specific description
-           * @summary Root summary
-           */
-          const Root = ({ size = 'md' }: RootProps) => <div data-size={size} />;
-
-          interface ItemProps {
-            value: string;
-          }
-          const Item = (props: ItemProps) => <div />;
-
-          /**
-           * Wrapper description
-           * @summary Wrapper summary
-           */
-          export const Accordion = { Root, Item };
-        `,
-        'accordion.stories.tsx': dedent`
-          import React from 'react';
-          import { Accordion } from './accordion';
-          export default {};
-          export const Default = () => <Accordion.Root />;
-        `,
-      },
-      'accordion.stories.tsx',
-      { componentName: 'Accordion.Root' }
-    );
-
-    expect(entry.component?.reactComponentMeta).toMatchObject({
-      displayName: 'Accordion.Root',
-      description: 'Root-specific description',
-      jsDocTags: { summary: ['Root summary'] },
-      props: { size: { defaultValue: { value: "'md'" } } },
-    });
-    expect(entry.component?.importOverride).toBeUndefined();
   });
 
   it('extracts Aligner props when targeting Button.Aligner, Button props otherwise', async () => {
@@ -198,108 +161,6 @@ describe('compound component extraction', () => {
     );
   });
 
-  it('uses Aligner metadata for default-exported Button.Aligner', async () => {
-    const entry = await extractFromStory(
-      {
-        'button.tsx': dedent`
-          import React from 'react';
-
-          interface ButtonProps {
-            variant?: 'solid' | 'outline';
-          }
-          const Button = (props: ButtonProps) => <button />;
-
-          interface AlignerProps {
-            /** Aligner direction */
-            side?: 'start' | 'end';
-          }
-
-          /**
-           * Aligner-specific description
-           * @summary Aligner summary
-           */
-          const Aligner = ({ side = 'start' }: AlignerProps) => <div data-side={side} />;
-
-          /**
-           * Wrapper description
-           * @summary Wrapper summary
-           */
-          const ButtonRoot = Button as typeof Button & {
-            Aligner: typeof Aligner;
-          };
-
-          ButtonRoot.Aligner = Aligner;
-
-          export default ButtonRoot;
-        `,
-        'button.stories.tsx': dedent`
-          import React from 'react';
-          import Button from './button';
-          export default { component: Button };
-          export const AlignerStory = () => <Button.Aligner />;
-        `,
-      },
-      'button.stories.tsx',
-      { componentName: 'Button.Aligner' }
-    );
-
-    expect(entry.component?.reactComponentMeta).toMatchObject({
-      displayName: 'Button.Aligner',
-      description: 'Aligner-specific description',
-      jsDocTags: { summary: ['Aligner summary'] },
-      props: { side: { defaultValue: { value: "'start'" } } },
-    });
-    expect(entry.component?.importOverride).toBeUndefined();
-  });
-
-  it('inherits @import from wrapper for compound members', async () => {
-    const entry = await extractFromStory(
-      {
-        'accordion.tsx': dedent`
-          import React from 'react';
-
-          interface RootProps {
-            /** Root size */
-            size?: 'sm' | 'md';
-          }
-
-          /**
-           * Root-specific description
-           * @summary Root summary
-           */
-          const Root = ({ size = 'md' }: RootProps) => <div data-size={size} />;
-
-          interface ItemProps {
-            value: string;
-          }
-          const Item = (props: ItemProps) => <div />;
-
-          /**
-           * Wrapper description
-           * @import import { Accordion } from '@design-system/components/accordion';
-           */
-          export const Accordion = { Root, Item };
-        `,
-        'accordion.stories.tsx': dedent`
-          import React from 'react';
-          import { Accordion } from './accordion';
-          export default {};
-          export const Default = () => <Accordion.Root />;
-        `,
-      },
-      'accordion.stories.tsx',
-      { componentName: 'Accordion.Root' }
-    );
-
-    expect(entry.component?.reactComponentMeta).toMatchObject({
-      description: 'Root-specific description',
-      props: { size: { defaultValue: { value: "'md'" } } },
-    });
-    expect(entry.component?.importOverride).toBe(
-      "import { Accordion } from '@design-system/components/accordion';"
-    );
-  });
-
   it('extracts Dialog.Root and Button in the same batch', async () => {
     // Uses withProject directly because this test extracts two story files in one batch.
     await withProject(
@@ -378,42 +239,202 @@ describe('compound component extraction', () => {
     );
   });
 
-  it('extracts description, @import, and @summary from component JSDoc', async () => {
-    const entry = await extractFromStory(
+  it('extracts declared compound subcomponent without JSX when meta.component is the base export', async () => {
+    await withProject(
       {
         'button.tsx': dedent`
           import React from 'react';
 
-          export interface ButtonProps {
-            label: string;
+          interface ButtonProps {
+            variant?: 'solid' | 'outline';
           }
+          const Button = (props: ButtonProps) => <button />;
 
-          /**
-           * Primary UI component for user interaction
-           * @import import { Button } from '@design-system/components/override';
-           * @summary Fast summary
-           */
-          export const Button = ({ label }: ButtonProps) => <button>{label}</button>;
+          interface AlignerProps {
+            side?: 'start' | 'end';
+          }
+          const Aligner = (props: AlignerProps) => <div />;
+
+          const ButtonRoot = Button as typeof Button & {
+            Aligner: typeof Aligner;
+          };
+          ButtonRoot.Aligner = Aligner;
+
+          export default ButtonRoot;
         `,
         'button.stories.tsx': dedent`
-          import React from 'react';
-          import { Button } from './button';
-          export default { component: Button };
-          export const Default = () => <Button label="Click" />;
+          import type { Meta } from '@storybook/react';
+          import Button from './button';
+
+          const meta = {
+            title: 'Example/Button',
+            component: Button,
+            subcomponents: { Aligner: Button.Aligner },
+          } satisfies Meta<typeof Button>;
+
+          export default meta;
         `,
       },
-      'button.stories.tsx'
-    );
+      async (project, filePaths) => {
+        const { storyPath, csf, components } = await loadDeclaredSubcomponentComponents({
+          filePaths,
+          storyFileName: 'button.stories.tsx',
+          title: 'Example/Button',
+        });
 
-    expect(entry.component).toMatchObject({
-      reactComponentMeta: {
-        description: 'Primary UI component for user interaction',
+        const mainComponent = findMatchingComponent(components, csf._meta?.component, 'Button');
+        const alignerEntry = {
+          storyPath,
+          component: findExactComponentMatch(components, 'Button.Aligner'),
+        };
+
+        project.extractPropsFromStories([{ storyPath, component: mainComponent }, alignerEntry]);
+
+        expect(mainComponent?.reactComponentMeta?.props?.variant).toBeDefined();
+        expect(mainComponent?.reactComponentMeta?.props?.side).toBeUndefined();
+
+        expect(alignerEntry.component?.reactComponentMeta?.props?.side).toBeDefined();
+        expect(alignerEntry.component?.reactComponentMeta?.props?.variant).toBeUndefined();
+      }
+    );
+  });
+
+  it('extracts declared subcomponents from namespace import without JSX', async () => {
+    await withProject(
+      {
+        'controls-parameters.tsx': dedent`
+          import React from 'react';
+
+          type MainProps = { a?: string; b: string };
+          export const ControlsParameters = ({ a = 'a', b }: MainProps) => <div>{a}{b}</div>;
+
+          type SubcomponentAProps = { e: boolean; c: boolean; d?: boolean };
+          export const SubcomponentA = ({ d = false }: SubcomponentAProps) => <div />;
+
+          type SubcomponentBProps = { g: number; h: number; f?: number };
+          export const SubcomponentB = ({ f = 42 }: SubcomponentBProps) => <div />;
+        `,
+        'controls-parameters.stories.tsx': dedent`
+          import type { Meta } from '@storybook/react';
+          import * as UI from './controls-parameters';
+
+          const meta = {
+            title: 'Example/ControlsParameters',
+            component: UI.ControlsParameters,
+            subcomponents: { SubcomponentA: UI.SubcomponentA, SubcomponentB: UI.SubcomponentB },
+          } satisfies Meta<typeof UI.ControlsParameters>;
+
+          export default meta;
+        `,
       },
-      componentJsDocTags: {
-        import: ["import { Button } from '@design-system/components/override';"],
-        summary: ['Fast summary'],
+      async (project, filePaths) => {
+        const { storyPath, csf, declaredSubcomponents, components } =
+          await loadDeclaredSubcomponentComponents({
+            filePaths,
+            storyFileName: 'controls-parameters.stories.tsx',
+            title: 'Example/ControlsParameters',
+          });
+
+        const mainComponent = findMatchingComponent(
+          components,
+          csf._meta?.component,
+          'ControlsParameters'
+        );
+        const subcomponentEntries = declaredSubcomponents.map((declared) => ({
+          storyPath,
+          component: findExactComponentMatch(components, declared.componentName),
+        }));
+
+        project.extractPropsFromStories([
+          { storyPath, component: mainComponent },
+          ...subcomponentEntries,
+        ]);
+
+        expect(mainComponent?.reactComponentMeta?.props?.a).toBeDefined();
+        expect(mainComponent?.reactComponentMeta?.props?.b).toBeDefined();
+
+        const subcomponentA = subcomponentEntries[0].component;
+        const subcomponentB = subcomponentEntries[1].component;
+
+        expect(subcomponentA?.reactComponentMeta?.props?.e).toBeDefined();
+        expect(subcomponentA?.reactComponentMeta?.props?.c).toBeDefined();
+        expect(subcomponentA?.reactComponentMeta?.props?.a).toBeUndefined();
+
+        expect(subcomponentB?.reactComponentMeta?.props?.g).toBeDefined();
+        expect(subcomponentB?.reactComponentMeta?.props?.h).toBeDefined();
+        expect(subcomponentB?.reactComponentMeta?.props?.b).toBeUndefined();
+      }
+    );
+  });
+
+  it('extracts declared subcomponents from meta without JSX', async () => {
+    await withProject(
+      {
+        'controls-parameters.tsx': dedent`
+          import React from 'react';
+
+          type MainProps = { a?: string; b: string };
+          export const ControlsParameters = ({ a = 'a', b }: MainProps) => <div>{a}{b}</div>;
+
+          type SubcomponentAProps = { e: boolean; c: boolean; d?: boolean };
+          export const SubcomponentA = ({ d = false }: SubcomponentAProps) => <div />;
+
+          type SubcomponentBProps = { g: number; h: number; f?: number };
+          export const SubcomponentB = ({ f = 42 }: SubcomponentBProps) => <div />;
+        `,
+        'controls-parameters.stories.tsx': dedent`
+          import type { Meta } from '@storybook/react';
+          import { ControlsParameters, SubcomponentA, SubcomponentB } from './controls-parameters';
+
+          const meta = {
+            title: 'Example/ControlsParameters',
+            component: ControlsParameters,
+            subcomponents: { SubcomponentA, SubcomponentB },
+          } satisfies Meta<typeof ControlsParameters>;
+
+          export default meta;
+        `,
       },
-      importOverride: "import { Button } from '@design-system/components/override';",
-    });
+      async (project, filePaths) => {
+        const { storyPath, csf, declaredSubcomponents, components } =
+          await loadDeclaredSubcomponentComponents({
+            filePaths,
+            storyFileName: 'controls-parameters.stories.tsx',
+            title: 'Example/ControlsParameters',
+          });
+
+        const mainComponent = findMatchingComponent(
+          components,
+          csf._meta?.component,
+          'ControlsParameters'
+        );
+        const subcomponentEntries = declaredSubcomponents.map((declared) => ({
+          storyPath,
+          component: findExactComponentMatch(components, declared.componentName),
+        }));
+
+        project.extractPropsFromStories([
+          { storyPath, component: mainComponent },
+          ...subcomponentEntries,
+        ]);
+
+        expect(mainComponent?.reactComponentMeta?.props?.a).toBeDefined();
+        expect(mainComponent?.reactComponentMeta?.props?.b).toBeDefined();
+        expect(mainComponent?.reactComponentMeta?.props?.e).toBeUndefined();
+
+        const subcomponentA = subcomponentEntries[0].component;
+        const subcomponentB = subcomponentEntries[1].component;
+
+        expect(subcomponentA?.reactComponentMeta?.props?.e).toBeDefined();
+        expect(subcomponentA?.reactComponentMeta?.props?.c).toBeDefined();
+        expect(subcomponentA?.reactComponentMeta?.props?.d).toBeDefined();
+        expect(subcomponentA?.reactComponentMeta?.props?.a).toBeUndefined();
+
+        expect(subcomponentB?.reactComponentMeta?.props?.g).toBeDefined();
+        expect(subcomponentB?.reactComponentMeta?.props?.h).toBeDefined();
+        expect(subcomponentB?.reactComponentMeta?.props?.f).toBeDefined();
+        expect(subcomponentB?.reactComponentMeta?.props?.b).toBeUndefined();
+      }
+    );
   });
 });

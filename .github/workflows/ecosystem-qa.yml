@@ -1,0 +1,94 @@
+name: 'Ecosystem QA: plan sweep'
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: 'A QA plan in ecosystem-qa/plans/, by file name'
+        type: string
+        required: true
+      batch:
+        description: 'The batch of the plan to run'
+        type: string
+        required: true
+      plan_hash:
+        description: 'Run nothing when the plan at this commit has another hash (set by the batch before)'
+        type: string
+        default: ''
+      chain:
+        description: 'Start the next batch of the plan when this one is reported, unless the spend cap is reached'
+        type: boolean
+        default: false
+      version:
+        description: 'Storybook version to upgrade to (empty: the version of the plan)'
+        type: string
+        default: ''
+      build:
+        description: 'A pkg.pr.new build on the line of the plan to upgrade to in place of a version: its commit SHA, short or full, or its address, such as https://pkg.pr.new/storybook@f9e865b'
+        type: string
+        default: ''
+      engines:
+        description: 'Agent engines to run'
+        type: choice
+        options: ['claude', 'codex', 'claude,codex']
+        default: 'claude'
+      budget_minutes:
+        description: 'Minutes a run may take before the agent has to answer; it is stopped 15 minutes later (empty: 90)'
+        type: string
+        default: ''
+      dry:
+        description: 'Write proposals to the Step Summary instead of filing them'
+        type: boolean
+        default: true
+      from_runs:
+        description: 'Comma-separated run ids: collect and group the results of these earlier runs instead of running agents'
+        type: string
+        default: ''
+      groups:
+        description: 'A groups.json document to use instead of asking the model, for splitting a wrong merge by hand'
+        type: string
+        default: ''
+  # Pushing to it needs write access, as a dispatch does.
+  push:
+    branches: ['qa/plans']
+    paths: ['ecosystem-qa/plans/**']
+permissions: {}
+
+# A group holds one running and one waiting run, so each batch of a plan has a group of its own: a
+# chained batch never waits behind the batch that started it and never cancels a waiting one.
+concurrency:
+  group: ${{ inputs.plan && format('ecosystem-qa-plan-{0}-{1}-{2}', inputs.plan, inputs.batch, inputs.from_runs) || format('ecosystem-qa-push-{0}', github.sha) }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Plan sweep
+    uses: ./.github/workflows/ecosystem-qa-sweep.yml
+    # The most that a job of the sweep asks for; each job lowers it to its own.
+    permissions:
+      actions: write
+      attestations: write
+      contents: write
+      discussions: write
+      id-token: write
+      issues: write
+      packages: write
+    with:
+      kind: ${{ github.event_name == 'push' && 'plan-push' || 'plan' }}
+      plan: ${{ inputs.plan }}
+      batch: ${{ inputs.batch }}
+      plan_hash: ${{ inputs.plan_hash }}
+      # The sweep makes a plan-push dry and chained itself. A push has no form, so these give the two
+      # boolean inputs a value there.
+      chain: ${{ github.event_name == 'push' || inputs.chain }}
+      version: ${{ inputs.version }}
+      build: ${{ inputs.build }}
+      engines: ${{ inputs.engines }}
+      budget_minutes: ${{ inputs.budget_minutes }}
+      dry: ${{ github.event_name == 'push' || inputs.dry }}
+      from_runs: ${{ inputs.from_runs }}
+      groups: ${{ inputs.groups }}
+    secrets:
+      ECOSYSTEM_QA_ANTHROPIC_API_KEY: ${{ secrets.ECOSYSTEM_QA_ANTHROPIC_API_KEY }}
+      ECOSYSTEM_QA_OPENAI_API_KEY: ${{ secrets.ECOSYSTEM_QA_OPENAI_API_KEY }}
+      STORYBOOK_BOT_APP_PRIVATE_KEY: ${{ secrets.STORYBOOK_BOT_APP_PRIVATE_KEY }}

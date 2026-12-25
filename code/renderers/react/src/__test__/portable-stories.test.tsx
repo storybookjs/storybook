@@ -6,8 +6,10 @@ import React from 'react';
 
 import type { Meta } from '@storybook/react';
 
+import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
+
 import { expectTypeOf } from 'expect-type';
-import { addons } from 'storybook/preview-api';
+import { addons, useEffect } from 'storybook/preview-api';
 
 import { composeStories, composeStory, setProjectAnnotations } from '../index.ts';
 import type { Button } from './Button.tsx';
@@ -119,6 +121,61 @@ describe('projectAnnotations', () => {
   });
 });
 
+describe('argTypes', () => {
+  const meta = {
+    title: 'Example/ArgTypes',
+    argTypes: { label: { control: 'text' } },
+  } satisfies Meta;
+
+  it('throws when a render function reads argTypes', () => {
+    const Story = composeStory(
+      { render: (args, context) => <div>{Object.keys(context.argTypes)}</div> },
+      meta
+    );
+
+    expect(() => render(<Story />)).toThrow(ArgTypesRemovedFromStoryContextError);
+  });
+
+  it('throws when a decorator reads argTypes', () => {
+    const Story = composeStory(
+      {
+        render: () => <div />,
+        decorators: [(StoryFn, context) => <div>{Object.keys(context.argTypes)}</div>],
+      },
+      meta
+    );
+
+    expect(() => render(<Story />)).toThrow(ArgTypesRemovedFromStoryContextError);
+  });
+
+  it('lets a render function and a decorator enumerate the context without argTypes', () => {
+    let renderKeys: string[] = [];
+    let decoratorKeys: string[] = [];
+    const Story = composeStory(
+      {
+        render: (args, context) => {
+          renderKeys = Object.keys(context);
+          return <div />;
+        },
+        decorators: [
+          (StoryFn, context) => {
+            decoratorKeys = Object.keys(context);
+            return <StoryFn />;
+          },
+        ],
+      },
+      meta
+    );
+
+    render(<Story />);
+
+    expect(renderKeys).toContain('args');
+    expect(renderKeys).not.toContain('argTypes');
+    expect(decoratorKeys).toContain('args');
+    expect(decoratorKeys).not.toContain('argTypes');
+  });
+});
+
 describe('CSF3', () => {
   it('renders with inferred globalRender', () => {
     const Primary = composeStory(ButtonStories.CSF3Button, ButtonStories.default);
@@ -184,6 +241,31 @@ it('should pass with decorators that need addons channel', () => {
   render(<PrimaryWithChannels>Hello world</PrimaryWithChannels>);
   const buttonElement = screen.getByText(/Hello world/i);
   expect(buttonElement).not.toBeNull();
+});
+
+// Regression: preview-api `useEffect` (the hook addon-themes' withThemeByDataAttribute uses, not
+// React's) registered by a decorator must run under portable stories, so theme/direction side
+// effects actually apply to the DOM before the play function / a11y check observe it.
+it('flushes preview-api useEffect side-effects from decorators after run', async () => {
+  const WithThemeEffect = composeStory(ButtonStories.CSF3Primary, ButtonStories.default, {
+    decorators: [
+      (StoryFn: any) => {
+        useEffect(() => {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          return () => document.documentElement.removeAttribute('data-theme');
+        }, []);
+        return StoryFn();
+      },
+    ],
+  });
+
+  try {
+    expect(document.documentElement.getAttribute('data-theme')).toBeNull();
+    await WithThemeEffect.run();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  } finally {
+    document.documentElement.removeAttribute('data-theme');
+  }
 });
 
 describe('ComposeStories types', () => {

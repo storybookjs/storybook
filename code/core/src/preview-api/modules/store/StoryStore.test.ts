@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ProjectAnnotations, Renderer, StoryIndex } from 'storybook/internal/types';
 
+import { definePreview } from '../../../csf/csf-factories.ts';
+import { getCoreAnnotations } from '../../../csf/core-annotations.ts';
 import { StoryStore } from './StoryStore.ts';
 import { composeConfigs } from './csf/composeConfigs.ts';
+import { normalizeProjectAnnotations } from './csf/normalizeProjectAnnotations.ts';
 import { prepareStory } from './csf/prepareStory.ts';
 import { processCSFFile } from './csf/processCSFFile.ts';
 import type { HooksContext } from './hooks.ts';
@@ -22,17 +25,11 @@ vi.mock('./csf/processCSFFile', async (importOriginal) => ({
   ),
 }));
 
-vi.mock('@storybook/global', async (importOriginal) => ({
-  global: {
-    ...(await importOriginal<typeof import('@storybook/global')>()),
-  },
-}));
-
 vi.mock('storybook/internal/client-logger');
 
 const componentOneExports = {
-  default: { title: 'Component One' },
-  a: { args: { foo: 'a' } },
+  default: { title: 'Component One', argTypes: { foo: { description: 'from meta' } } },
+  a: { args: { foo: 'a' }, argTypes: { foo: { control: 'text' } } },
   b: { args: { foo: 'b' } },
 };
 const componentTwoExports = {
@@ -105,6 +102,53 @@ describe('StoryStore', () => {
       expect(store.projectAnnotations!.argTypes).toEqual({
         a: { name: 'a', type: { name: 'string' } },
       });
+    });
+
+    // The number of loaders contributed by the core annotations (actions + test addons).
+    // We use loaders as a deterministic, FEATURES-independent signal for "core was injected".
+    const coreLoaderCount = normalizeProjectAnnotations(composeConfigs(getCoreAnnotations()))
+      .loaders!.length;
+
+    it('injects the core annotations exactly once for a plain (CSF1/2/3) preview', () => {
+      // `projectAnnotations` here is what the Vite/Webpack codegen produces for a CSF3 preview:
+      // a `composeConfigs(rawModules)` WITHOUT the core annotations.
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+
+      expect(coreLoaderCount).toBeGreaterThan(0);
+      expect(store.projectAnnotations.loaders).toHaveLength(coreLoaderCount);
+    });
+
+    it('does NOT double the core annotations for a CSF4 (definePreview) composed preview', () => {
+      // `definePreview().composed` is what the codegen returns for a CSF4 preview. It already
+      // contains the core annotations and is flagged as such.
+      const composed = definePreview({ renderToCanvas: () => {} }).composed;
+      const store = new StoryStore(storyIndex, importFn, composed);
+
+      // Core is present exactly once, matching the already-composed preview.
+      expect(store.projectAnnotations.loaders).toEqual(composed.loaders);
+      expect(store.projectAnnotations.loaders).toHaveLength(coreLoaderCount);
+    });
+
+    it('regression guard: an un-flagged composed preview would double the core annotations', () => {
+      const composed = definePreview({ renderToCanvas: () => {} }).composed;
+      // Strip the (non-enumerable) marker to simulate the pre-fix behavior.
+      const unflagged = { ...composed };
+      const store = new StoryStore(storyIndex, importFn, unflagged);
+
+      // Without the marker, the store prepends core again -> loaders are doubled.
+      expect(store.projectAnnotations.loaders!.length).toBe(coreLoaderCount * 2);
+    });
+
+    it('does NOT double the core annotations via setProjectAnnotations for a CSF4 preview (HMR)', () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const composed = definePreview({ renderToCanvas: () => {} }).composed;
+
+      // The HMR path (setProjectAnnotations) only re-normalizes the incoming project annotations,
+      // it never prepends core, so an already-core-composed CSF4 preview stays at core x1.
+      store.setProjectAnnotations(composed as unknown as ProjectAnnotations<any>);
+
+      expect(store.projectAnnotations.loaders).toEqual(composed.loaders);
+      expect(store.projectAnnotations.loaders).toHaveLength(coreLoaderCount);
     });
   });
 
@@ -296,6 +340,11 @@ describe('StoryStore', () => {
                 },
               },
               "foo": {
+                "control": {
+                  "disable": false,
+                  "type": "text",
+                },
+                "description": "from meta",
                 "name": "foo",
                 "type": {
                   "name": "string",
@@ -450,6 +499,57 @@ describe('StoryStore', () => {
       await store.cleanupStory(story);
       expect(hooks.clean).toHaveBeenCalled();
     });
+
+    it('runs each callback once when two cleanups of the story overlap', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const callback = vi.fn();
+      store.addCleanupCallbacks(story, callback);
+
+      await Promise.all([store.cleanupStory(story), store.cleanupStory(story)]);
+
+      expect(callback).toHaveBeenCalledOnce();
+    });
+
+    it('runs every callback once when one of them throws, then rethrows', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const first = vi.fn();
+      const failing = vi.fn(() => {
+        throw new Error('cleanup failed');
+      });
+      const last = vi.fn();
+      store.addCleanupCallbacks(story, first, failing, last);
+
+      await expect(store.cleanupStory(story)).rejects.toThrow('cleanup failed');
+      await store.cleanupStory(story);
+
+      expect(first).toHaveBeenCalledOnce();
+      expect(failing).toHaveBeenCalledOnce();
+      expect(last).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a callback registered while an earlier cleanup of the story runs', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      let finishFirstCleanup = () => {};
+      store.addCleanupCallbacks(
+        story,
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirstCleanup = resolve;
+          })
+      );
+      const firstCleanup = store.cleanupStory(story);
+      const laterCallback = vi.fn();
+      store.addCleanupCallbacks(story, laterCallback);
+      finishFirstCleanup();
+      await firstCleanup;
+
+      await store.cleanupStory(story);
+
+      expect(laterCallback).toHaveBeenCalledOnce();
+    });
   });
 
   describe('loadAllCSFFiles', () => {
@@ -489,6 +589,11 @@ describe('StoryStore', () => {
                 },
               },
               "foo": {
+                "control": {
+                  "disable": false,
+                  "type": "text",
+                },
+                "description": "from meta",
                 "name": "foo",
                 "type": {
                   "name": "string",
@@ -555,6 +660,7 @@ describe('StoryStore', () => {
                 },
               },
               "foo": {
+                "description": "from meta",
                 "name": "foo",
                 "type": {
                   "name": "string",
@@ -680,6 +786,46 @@ describe('StoryStore', () => {
           },
         }
       `);
+    });
+
+    it('sets story to the parent story name for test entries and keeps the deprecated kind field', async () => {
+      const testExports = {
+        default: { title: 'Component One' },
+        a: { args: { foo: 'a' } },
+        'a--test': { args: { foo: 'a' } },
+      };
+      const testImportFn = vi.fn(async (path) =>
+        path === './src/ComponentOne.stories.js' ? testExports : componentTwoExports
+      );
+      const testIndex: StoryIndex = {
+        v: 5,
+        entries: {
+          'component-one--a': {
+            type: 'story',
+            subtype: 'story',
+            id: 'component-one--a',
+            title: 'Component One',
+            name: 'A',
+            importPath: './src/ComponentOne.stories.js',
+          },
+          'component-one--a-test': {
+            type: 'story',
+            subtype: 'test',
+            id: 'component-one--a-test',
+            title: 'Component One',
+            name: 'A Test',
+            parent: 'component-one--a',
+            parentName: 'A',
+            importPath: './src/ComponentOne.stories.js',
+          },
+        },
+      };
+      const store = new StoryStore(testIndex, testImportFn, projectAnnotations);
+      await store.cacheAllCSFFiles();
+
+      const extracted = store.extract();
+      expect(extracted['component-one--a-test'].story).toBe('A');
+      expect(extracted['component-one--a-test'].kind).toBe('Component One');
     });
 
     it('does not include (legacy) docs only stories by default', async () => {

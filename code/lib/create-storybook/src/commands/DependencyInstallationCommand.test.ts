@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { JsPackageManager } from 'storybook/internal/common';
+import { HandledError, type JsPackageManager } from 'storybook/internal/common';
+import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
 import { Feature } from 'storybook/internal/types';
 
 import { DependencyCollector } from '../dependency-collector.ts';
@@ -19,6 +20,8 @@ describe('DependencyInstallationCommand', () => {
     command = new DependencyInstallationCommand(dependencyCollector, mockPackageManager);
 
     vi.clearAllMocks();
+    vi.mocked(mockPackageManager.addDependencies).mockResolvedValue(undefined);
+    vi.mocked(mockPackageManager.installDependencies).mockResolvedValue(undefined);
   });
 
   describe('execute', () => {
@@ -34,6 +37,17 @@ describe('DependencyInstallationCommand', () => {
         { type: 'devDependencies', skipInstall: true },
         ['storybook@8.0.0']
       );
+      expect(mockPackageManager.installDependencies).toHaveBeenCalled();
+    });
+
+    it('installs without collected packages when init upgraded a dependency', async () => {
+      await command.execute({
+        skipInstall: false,
+        selectedFeatures: new Set(),
+        upgradedDependencies: true,
+      });
+
+      expect(mockPackageManager.addDependencies).not.toHaveBeenCalled();
       expect(mockPackageManager.installDependencies).toHaveBeenCalled();
     });
 
@@ -98,6 +112,34 @@ describe('DependencyInstallationCommand', () => {
 
       expect(mockPackageManager.addDependencies).not.toHaveBeenCalled();
       expect(mockPackageManager.installDependencies).not.toHaveBeenCalled();
+    });
+
+    it('should rethrow minimum-release-age install errors', async () => {
+      dependencyCollector.addDevDependencies(['storybook@10.4.0-alpha.17']);
+      vi.mocked(mockPackageManager.installDependencies).mockRejectedValue(
+        new MinimumReleaseAgeHandledError({ message: 'pnpm blocked package installation' })
+      );
+
+      await expect(
+        command.execute({
+          skipInstall: false,
+          selectedFeatures: new Set([Feature.DOCS]),
+        })
+      ).rejects.toThrow('pnpm blocked package installation');
+    });
+
+    it('throws a handled error that keeps the install failure as its cause', async () => {
+      dependencyCollector.addDevDependencies(['storybook@10.4.0-alpha.17']);
+      const installError = new Error('npm error code ETARGET');
+      vi.mocked(mockPackageManager.installDependencies).mockRejectedValue(installError);
+
+      const execution = command.execute({
+        skipInstall: false,
+        selectedFeatures: new Set([Feature.DOCS]),
+      });
+
+      await expect(execution).rejects.toBeInstanceOf(HandledError);
+      await expect(execution).rejects.toMatchObject({ cause: installError });
     });
 
     it('should not collect test dependencies if test feature is not selected', async () => {

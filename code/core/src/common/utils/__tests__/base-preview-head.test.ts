@@ -21,7 +21,7 @@ const runDevToolsBridge = (previewWindow: StubWindow) => {
   )?.[1];
 
   if (!scriptBody) {
-    throw new Error('base-preview-head.html no longer contains an inline script');
+    throw new Error('base-preview-head.html dev tools bridge script marker is missing');
   }
 
   new Function('window', scriptBody)(previewWindow);
@@ -52,12 +52,6 @@ describe('base-preview-head.html dev tools bridge', () => {
 
     expect('__REACT_DEVTOOLS_GLOBAL_HOOK__' in previewWindow).toBe(false);
     expect('__VUE_DEVTOOLS_GLOBAL_HOOK__' in previewWindow).toBe(false);
-
-    if (!Object.hasOwn(previewWindow, '__REACT_DEVTOOLS_GLOBAL_HOOK__')) {
-      previewWindow.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers: new Map() };
-    }
-
-    expect(previewWindow.__REACT_DEVTOOLS_GLOBAL_HOOK__).toEqual({ renderers: new Map() });
   });
 
   it('keeps a hook the preview installed itself when the top frame has none', () => {

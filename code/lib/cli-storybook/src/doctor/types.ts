@@ -1,4 +1,8 @@
-import type { JsPackageManager, PackageManagerName } from 'storybook/internal/common';
+import type {
+  JsPackageManager,
+  PackageIssuesReport,
+  PackageManagerName,
+} from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 export interface DoctorOptions {
@@ -25,10 +29,10 @@ export interface ProjectDoctorData {
 
 export enum DiagnosticType {
   MISSING_STORYBOOK_DEPENDENCY = 'missing_storybook_dependency',
-  INCOMPATIBLE_PACKAGES = 'incompatible_packages',
+  PACKAGE_ISSUES = 'package_issues',
+  UNMET_PEER_DEPENDENCIES = 'unmet_peer_dependencies',
   STORYBOOK_OVERRIDES = 'storybook_overrides',
-  MISMATCHING_VERSIONS = 'mismatching_versions',
-  DUPLICATED_DEPENDENCIES = 'duplicated_dependencies',
+  OUTDATED_WORKSPACE_PACKAGES = 'outdated_workspace_packages',
   CONFIGURATION_ERROR = 'configuration_error',
   DEPRECATED_PACKAGES = 'deprecated_packages',
 }
@@ -53,6 +57,7 @@ export interface DiagnosticResult {
 export interface DoctorCheckResult extends DiagnosticMessage {
   type: DiagnosticType;
   project: DiagnosticDoctorData;
+  packageIssues?: PackageIssuesReport;
 }
 
 export interface ProjectDoctorResults {
@@ -60,4 +65,6 @@ export interface ProjectDoctorResults {
   status: 'healthy' | 'has_issues' | 'check_error';
   diagnostics: Record<DiagnosticType, DiagnosticStatus>;
   messages: Record<DiagnosticType, string>;
+  // Kept as data so the issues of several projects merge into one list.
+  packageIssues?: PackageIssuesReport;
 }

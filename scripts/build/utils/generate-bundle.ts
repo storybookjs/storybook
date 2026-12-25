@@ -23,6 +23,7 @@ import {
   getExternal,
 } from './entry-utils.ts';
 import { cjsRequirePlugin } from './cjs-require-plugin.ts';
+import { esbuildHoistedModulePaths, rolldownHoistedModulePaths } from './hoisted-module-paths.ts';
 import { tiePreviewRuntimeSetup } from './preview-runtime-entry.ts';
 
 // repo root/bench/esbuild-metafiles/core
@@ -182,6 +183,8 @@ export async function generateBundle({
     },
     plugins: [
       rawPlugin(),
+      // Before `postbuild`, which may read the output.
+      esbuildHoistedModulePaths,
       {
         name: 'postbuild',
         setup(build) {
@@ -268,6 +271,7 @@ export async function generateBundle({
       plugins: [
         rolldownNoDynamicRequireGuard,
         ...(useGlobals ? [rolldownGlobalExternalsPlugin()] : []),
+        rolldownHoistedModulePaths,
       ],
       resolve: {
         alias,
@@ -372,7 +376,8 @@ export async function generateBundle({
     return {
       entryPoint,
       outDir,
-      chunkDir: outDir === 'manager' ? '_manager-chunks' : '_chunks',
+      // Jekyll (GitHub Pages) ignores `_`-prefixed dirs, so an underscore 404s the manager.
+      chunkDir: outDir === 'manager' ? 'sb-manager-chunks' : '_chunks',
       useGlobals,
     };
   };

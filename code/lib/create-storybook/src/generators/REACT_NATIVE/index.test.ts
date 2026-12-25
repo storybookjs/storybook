@@ -78,11 +78,12 @@ describe('REACT_NATIVE generator module', () => {
     expect(packageManager.getVersionedPackages).toHaveBeenCalledWith(
       expect.arrayContaining([
         'cross-env',
-        '@storybook/addon-ondevice-controls@^11.0.0-next.5',
-        '@storybook/addon-ondevice-actions@^11.0.0-next.5',
         '@storybook/react-native@^11.0.0-next.5',
         '@storybook/react-native-ui-lite@^11.0.0-next.5',
       ])
+    );
+    expect(packageManager.getVersionedPackages).not.toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringMatching(/^@storybook\/addon-ondevice-/)])
     );
     expect(resolveReactNativeOnDeviceVersion).toHaveBeenCalledWith(
       packageManager,

@@ -1,4 +1,4 @@
-import { createMetaComponentResolver } from 'storybook/internal/common';
+import { type ResolveMetaComponent, createMetaComponentResolver } from 'storybook/internal/common';
 import type { CsfFile, ESTreeNode } from 'storybook/internal/csf-tools';
 
 /** The component a story file documents, located on disk. */
@@ -22,6 +22,28 @@ export type UnresolvedComponentReason =
 
 const resolveComponent = createMetaComponentResolver({ extensions: ['.vue'] });
 
+export type ResolveVueMetaComponent = (
+  csf: CsfFile,
+  storyPath: string,
+  componentNode?: ESTreeNode
+) => { component: ResolvedVueComponent } | { reason: UnresolvedComponentReason };
+
+const resolverWith =
+  (resolve: ResolveMetaComponent): ResolveVueMetaComponent =>
+  (csf, storyPath, componentNode) => {
+    const resolved = resolve(csf, storyPath, componentNode);
+    if ('reason' in resolved) {
+      return resolved;
+    }
+
+    const { localName, importId, path, exportName } = resolved.component;
+    if (!importId || !path) {
+      return { reason: 'no-component-import' };
+    }
+
+    return { component: { localName, importId, path, exportName } };
+  };
+
 /**
  * Locates the component behind `meta.component` in a parsed CSF file.
  *
@@ -30,20 +52,11 @@ const resolveComponent = createMetaComponentResolver({ extensions: ['.vue'] });
  * no component at all. Passing `componentNode` resolves a declared subcomponent's expression
  * instead, through the same following.
  */
-export function resolveMetaComponent(
-  csf: CsfFile,
-  storyPath: string,
-  componentNode?: ESTreeNode
-): { component: ResolvedVueComponent } | { reason: UnresolvedComponentReason } {
-  const resolved = resolveComponent(csf, storyPath, componentNode);
-  if ('reason' in resolved) {
-    return resolved;
-  }
+export const resolveMetaComponent = resolverWith(resolveComponent);
 
-  const { localName, importId, path, exportName } = resolved.component;
-  if (!importId || !path) {
-    return { reason: 'no-component-import' };
-  }
-
-  return { component: { localName, importId, path, exportName } };
-}
+/**
+ * A {@link resolveMetaComponent} for the story files that one call resolves together, which reads
+ * each module once. Make one per call, and do not keep it after the call.
+ */
+export const snapshotMetaComponentResolver = (): ResolveVueMetaComponent =>
+  resolverWith(resolveComponent.snapshot());

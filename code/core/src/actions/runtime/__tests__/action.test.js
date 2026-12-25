@@ -99,7 +99,6 @@ describe('Depth config', () => {
 describe('Implicit actions during rendering', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it('throws ImplicitActionsDuringRendering while a render is playing', () => {

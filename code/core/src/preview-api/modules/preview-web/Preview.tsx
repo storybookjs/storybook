@@ -43,17 +43,17 @@ import type {
   StoryRenderOptions,
 } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
-import { StoryStore } from '../../store.ts';
+import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
 import type { MdxDocsRender } from './render/MdxDocsRender.ts';
 import { StoryRender } from './render/StoryRender.ts';
 
-const { fetch } = global;
-
 const STORY_INDEX_PATH = './index.json';
+
+// Read once when the preview runtime loads, before user code such as `.storybook/preview.ts`
+// runs, so a fetch mock in user code can't intercept Storybook's own story index request.
+const { fetch } = globalThis;
 
 export type MaybePromise<T> = Promise<T> | T;
 
@@ -71,6 +71,8 @@ export class Preview<TRenderer extends Renderer> {
   private projectAnnotationsBeforeInitialization?: ProjectAnnotations<TRenderer>;
 
   private beforeAllCleanup?: CleanupCallback | void;
+
+  private projectAnnotationsChange?: Promise<void>;
 
   protected storeInitializationPromise: Promise<void>;
 
@@ -126,15 +128,25 @@ export class Preview<TRenderer extends Renderer> {
     this.setupListeners();
 
     try {
-      const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
-      await this.runBeforeAllHook(projectAnnotations);
-      await this.initializeWithProjectAnnotations(projectAnnotations);
+      await this.queueProjectAnnotationsChange(async () => {
+        const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
+        await this.runBeforeAllHook(projectAnnotations);
+        await this.initializeWithProjectAnnotations(projectAnnotations);
+      });
       // eslint-disable-next-line compat/compat
       const userAgent = globalThis?.navigator?.userAgent;
       await this.channel.emit(PREVIEW_INITIALIZED, { userAgent });
     } catch (err) {
       this.rejectStoreInitializationPromise(err as Error);
     }
+  }
+
+  // A change waits for the one before it, so the last to arrive is the last applied
+  private queueProjectAnnotationsChange(change: () => Promise<void>) {
+    const previous = this.projectAnnotationsChange;
+    const current = previous ? previous.then(change, change) : change();
+    this.projectAnnotationsChange = current;
+    return current;
   }
 
   ready() {
@@ -154,7 +166,14 @@ export class Preview<TRenderer extends Renderer> {
 
   async getProjectAnnotationsOrRenderError(): Promise<ProjectAnnotations<TRenderer>> {
     try {
-      const projectAnnotations = await this.getProjectAnnotations();
+      // Compose the core annotations in here (the same way the store and portable stories do) so the
+      // `beforeAll` hooks they contribute — e.g. registering the `core/docgen` and `core/story-docs`
+      // services in the preview — run at init. Plain (CSF1-3) previews don't fold core annotations
+      // into `getProjectAnnotations()`, and core annotations would otherwise only be prepended later,
+      // inside the store, which is too late for the `beforeAll` we run below.
+      const projectAnnotations = composeProjectAnnotationsWithCore<TRenderer>([
+        await this.getProjectAnnotations(),
+      ]);
 
       this.renderToCanvas = projectAnnotations.renderToCanvas;
 
@@ -206,7 +225,6 @@ export class Preview<TRenderer extends Renderer> {
   protected initializeWithStoryIndex(storyIndex: StoryIndex): void {
     if (!this.projectAnnotationsBeforeInitialization) {
       // This is a protected method and so shouldn't be called out of order by users
-      // eslint-disable-next-line local-rules/no-uncategorized-errors
       throw new Error('Cannot call initializeWithStoryIndex until project annotations resolve');
     }
 
@@ -246,19 +264,21 @@ export class Preview<TRenderer extends Renderer> {
   }: {
     getProjectAnnotations: () => MaybePromise<ProjectAnnotations<TRenderer>>;
   }) {
-    delete this.previewEntryError;
-    this.getProjectAnnotations = getProjectAnnotations;
+    await this.queueProjectAnnotationsChange(async () => {
+      delete this.previewEntryError;
+      this.getProjectAnnotations = getProjectAnnotations;
 
-    const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
-    await this.runBeforeAllHook(projectAnnotations);
+      const projectAnnotations = await this.getProjectAnnotationsOrRenderError();
+      await this.runBeforeAllHook(projectAnnotations);
 
-    if (!this.storyStoreValue) {
-      await this.initializeWithProjectAnnotations(projectAnnotations);
-      return;
-    }
+      if (!this.storyStoreValue) {
+        await this.initializeWithProjectAnnotations(projectAnnotations);
+        return;
+      }
 
-    this.storyStoreValue.setProjectAnnotations(projectAnnotations);
-    this.emitGlobals();
+      this.storyStoreValue.setProjectAnnotations(projectAnnotations);
+      this.emitGlobals();
+    });
   }
 
   async onStoryIndexChanged() {

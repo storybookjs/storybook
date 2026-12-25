@@ -2,6 +2,7 @@
 export enum SupportedFramework {
   // CORE
   ANGULAR = 'angular',
+  ANGULAR_VITE = 'angular-vite',
   EMBER = 'ember',
   HTML_VITE = 'html-vite',
   NEXTJS = 'nextjs',
@@ -17,6 +18,8 @@ export enum SupportedFramework {
   VUE3_VITE = 'vue3-vite',
   WEB_COMPONENTS_VITE = 'web-components-vite',
   // COMMUNITY
+  ANALOG = 'analog',
+  ASTRO = 'astro',
   HTML_RSBUILD = 'html-rsbuild',
   NUXT = 'nuxt',
   QWIK = 'qwik',

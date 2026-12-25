@@ -116,7 +116,13 @@ async function loaderTransform(this: any, parentTrace: any, source?: string, inp
   // Transpiles the broken syntax to the closest non-broken modern syntax.
   // E.g. it won't transpile parameter destructuring in Safari
   // which would break how we detect if the mount context property is used in the play function.
-  programmaticOptions.env.bugfixes = true;
+  if (
+    !globalThis.FEATURES ||
+    !('babelRemoveBugfixes' in globalThis.FEATURES) ||
+    !globalThis.FEATURES.babelRemoveBugfixes
+  ) {
+    programmaticOptions.env.bugfixes = true;
+  }
 
   if (!programmaticOptions.inputSourceMap) {
     delete programmaticOptions.inputSourceMap;
@@ -153,19 +159,17 @@ export function pitch(this: any) {
   (async () => {
     let isWasm: boolean = false;
 
-    if (!!nextSwcUtils.isWasm) {
-      isWasm = await nextSwcUtils.isWasm();
-      // @ts-expect-error Relevant from Next.js >= 16.0.2-canary.12
+    // Next.js < 16.0.2 exports `isWasm`; later versions only have `getBindingsSync`.
+    const legacySwcUtils: typeof nextSwcUtils & { isWasm?: () => Promise<boolean> } = nextSwcUtils;
+
+    if (!!legacySwcUtils.isWasm) {
+      isWasm = await legacySwcUtils.isWasm();
     } else if (!!nextSwcUtils.getBindingsSync) {
       await nextSwcUtils.loadBindings();
-      // @ts-expect-error Relevant from Next.js >= 16.0.2-canary.12
       isWasm = nextSwcUtils.getBindingsSync().isWasm;
     }
 
     if (
-      // TODO: Evaluate if this is correct after removing pnp compatibility code in SB11
-      // TODO: investigate swc file reading in PnP mode?
-      !process.versions.pnp &&
       !EXCLUDED_PATHS.test(this.resourcePath) &&
       this.loaders.length - 1 === this.loaderIndex &&
       isAbsolute(this.resourcePath) &&

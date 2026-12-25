@@ -48,13 +48,19 @@ export class FrameworkDetectionCommand {
       builder = options.builder as SupportedBuilder;
     } else if (metadata.builderOverride) {
       if (typeof metadata.builderOverride === 'function') {
-        builder = await metadata.builderOverride({ telemetryService: this.telemetryService });
+        builder = await metadata.builderOverride({
+          options,
+          telemetryService: this.telemetryService,
+        });
       } else {
         builder = metadata.builderOverride;
       }
     } else {
-      // Detect builder from project configuration
-      builder = await this.frameworkDetectionService.detectBuilder();
+      // Detect builder from project configuration. A generator with a fixed framework has no
+      // renderer-builder pair to check.
+      builder = await this.frameworkDetectionService.detectBuilder(
+        metadata.framework === undefined ? metadata.renderer : undefined
+      );
     }
 
     // Get framework and renderer from metadata

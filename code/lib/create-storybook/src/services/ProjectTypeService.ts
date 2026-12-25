@@ -1,18 +1,30 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { ProjectType } from 'storybook/internal/cli';
+import {
+  ProjectType,
+  detectIncompatiblePackageVersions,
+  detectLanguage,
+} from 'storybook/internal/cli';
 import { HandledError, getProjectRoot } from 'storybook/internal/common';
 import type { JsPackageManager, PackageJsonWithMaybeDeps } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 import { NxProjectDetectedError } from 'storybook/internal/server-errors';
-import { SupportedLanguage } from 'storybook/internal/types';
+import type { SupportedLanguage } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
-import semver from 'semver';
 import { dedent } from 'ts-dedent';
+import { findMinimumForRange, isValidRange } from 'verkit';
 
 import type { CommandOptions } from '../generators/types.ts';
+
+// `remix` >=3 is Remix 3. `@remix-run/dev` is Remix 2 and stays on the React path.
+function isRemix3VersionRange(versionRange: string | null | undefined): boolean {
+  if (!versionRange || !isValidRange(versionRange)) {
+    return false;
+  }
+  return (findMinimumForRange(versionRange)?.major ?? 0) >= 3;
+}
 
 type TemplateMatcher = {
   files?: boolean[];
@@ -37,6 +49,13 @@ export class ProjectTypeService {
   getSupportedTemplates(): TemplateConfiguration[] {
     return [
       {
+        preset: ProjectType.ASTRO,
+        dependencies: ['astro'],
+        matcherFunction: ({ dependencies }) => {
+          return dependencies?.every(Boolean) ?? true;
+        },
+      },
+      {
         preset: ProjectType.NUXT,
         dependencies: ['nuxt'],
         matcherFunction: ({ dependencies }) => {
@@ -45,9 +64,10 @@ export class ProjectTypeService {
       },
       {
         preset: ProjectType.TANSTACK_REACT,
-        dependencies: ['@tanstack/start', '@tanstack/react-start', '@tanstack/react-router'],
-        matcherFunction: ({ dependencies }) => {
-          return dependencies?.some(Boolean) ?? false;
+        dependencies: ['@tanstack/react-start', '@tanstack/react-router'],
+        peerDependencies: ['@tanstack/react-start', '@tanstack/react-router'],
+        matcherFunction: ({ dependencies, peerDependencies }) => {
+          return (dependencies?.some(Boolean) || peerDependencies?.some(Boolean)) ?? false;
         },
       },
       {
@@ -87,16 +107,6 @@ export class ProjectTypeService {
         peerDependencies: ['react-native', 'react-native-scripts', 'expo'],
         matcherFunction: ({ dependencies, peerDependencies }) => {
           return (dependencies?.some(Boolean) || peerDependencies?.some(Boolean)) ?? false;
-        },
-      },
-      {
-        preset: ProjectType.REACT_SCRIPTS,
-        // For projects using a custom/forked `react-scripts` package.
-        files: ['/node_modules/.bin/react-scripts'],
-        // For standard CRA projects
-        dependencies: ['react-scripts'],
-        matcherFunction: ({ dependencies, files }) => {
-          return (dependencies?.every(Boolean) || files?.every(Boolean)) ?? false;
         },
       },
       {
@@ -142,6 +152,15 @@ export class ProjectTypeService {
           return dependencies?.every(Boolean) ?? true;
         },
       },
+      {
+        preset: ProjectType.HTML,
+        dependencies: {
+          remix: (versionRange) => isRemix3VersionRange(versionRange),
+        },
+        matcherFunction: ({ dependencies }) => {
+          return dependencies?.every(Boolean) ?? false;
+        },
+      },
       // DO NOT MOVE ANY TEMPLATES BELOW THIS LINE
       // React is part of every Template, after Storybook is initialized once
       {
@@ -178,18 +197,8 @@ export class ProjectTypeService {
       const detectedType = await this.detectProjectType(options);
 
       // prompting handled by command layer
-
       if (detectedType === ProjectType.UNDETECTED || detectedType === null) {
-        logger.error(dedent`
-          Unable to initialize Storybook in this directory.
-
-          Storybook couldn't detect a supported framework or configuration for your project. Make sure you're inside a framework project (e.g., React, Vue, Svelte, Angular, Next.js) and that its dependencies are installed.
-
-          Tips:
-          - Run init in an empty directory or create a new framework app first.
-          - If this directory contains unrelated files, try a new directory for Storybook.
-        `);
-        throw new HandledError('Storybook failed to detect your project type');
+        return ProjectType.UNDETECTED;
       }
 
       if (detectedType === ProjectType.NX) {
@@ -207,97 +216,18 @@ export class ProjectTypeService {
   }
 
   async detectLanguage(): Promise<SupportedLanguage> {
-    let language = SupportedLanguage.JAVASCRIPT;
-
-    if (existsSync('jsconfig.json')) {
-      return language;
-    }
-
-    const isTypescriptDirectDependency = !!this.jsPackageManager.getAllDependencies().typescript;
-
-    if (isTypescriptDirectDependency) {
-      const incompatibleReasons = await this.detectIncompatiblePackageVersions();
-      if (incompatibleReasons.length === 0) {
-        language = SupportedLanguage.TYPESCRIPT;
-      }
-    } else {
-      // No direct dependency on TypeScript, but could be a transitive dependency
-      // This is eg the case for Nuxt projects, which support a recent version of TypeScript
-      // Check for tsconfig.json (https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
-      if (existsSync('tsconfig.json')) {
-        language = SupportedLanguage.TYPESCRIPT;
-      }
-    }
-
-    return language;
+    return detectLanguage(this.jsPackageManager);
   }
 
   /** Check installed tooling versions for TypeScript compatibility constraints */
   async detectIncompatiblePackageVersions(): Promise<string[]> {
-    const getModulePackageJSONVersion = async (pkg: string) => {
-      return (await this.jsPackageManager.getModulePackageJSON(pkg))?.version ?? null;
-    };
-
-    const [
-      typescriptVersion,
-      prettierVersion,
-      babelPluginTransformTypescriptVersion,
-      typescriptEslintParserVersion,
-      eslintPluginStorybookVersion,
-    ] = await Promise.all([
-      getModulePackageJSONVersion('typescript'),
-      getModulePackageJSONVersion('prettier'),
-      getModulePackageJSONVersion('@babel/plugin-transform-typescript'),
-      getModulePackageJSONVersion('@typescript-eslint/parser'),
-      getModulePackageJSONVersion('eslint-plugin-storybook'),
-    ]);
-
-    const satisfies = (version: string | null, range: string) => {
-      if (!version) {
-        return false;
-      }
-      return semver.satisfies(version, range, { includePrerelease: true });
-    };
-
-    const incompatibleReasons: string[] = [];
-
-    if (typescriptVersion && !satisfies(typescriptVersion, '>=4.9.0')) {
-      incompatibleReasons.push(`typescript ${typescriptVersion} is below 4.9.0`);
-    }
-    if (prettierVersion && !semver.gte(prettierVersion, '2.8.0')) {
-      incompatibleReasons.push(`prettier ${prettierVersion} is below 2.8.0`);
-    }
-    if (
-      babelPluginTransformTypescriptVersion &&
-      !satisfies(babelPluginTransformTypescriptVersion, '>=7.20.0')
-    ) {
-      incompatibleReasons.push(
-        `@babel/plugin-transform-typescript ${babelPluginTransformTypescriptVersion} is below 7.20.0`
-      );
-    }
-    if (typescriptEslintParserVersion && !satisfies(typescriptEslintParserVersion, '>=5.44.0')) {
-      incompatibleReasons.push(
-        `@typescript-eslint/parser ${typescriptEslintParserVersion} is below 5.44.0`
-      );
-    }
-    // Treat Storybook canary/prerelease versions (e.g. 0.0.0-pr-*) as compatible
-    if (
-      eslintPluginStorybookVersion &&
-      !eslintPluginStorybookVersion.startsWith('0.0.0-') &&
-      !satisfies(eslintPluginStorybookVersion, '>=0.6.8')
-    ) {
-      incompatibleReasons.push(
-        `eslint-plugin-storybook ${eslintPluginStorybookVersion} is below 0.6.8`
-      );
-    }
-
-    return incompatibleReasons;
+    return detectIncompatiblePackageVersions(this.jsPackageManager);
   }
 
   private eqMajor(versionRange: string, major: number) {
     // Uses validRange to avoid a throw from minVersion if an invalid range gets passed
-    if (semver.validRange(versionRange)) {
-      return semver.minVersion(versionRange)?.major === major;
+    if (isValidRange(versionRange)) {
+      return findMinimumForRange(versionRange)?.major === major;
     }
     return false;
   }
@@ -317,13 +247,13 @@ export class ProjectTypeService {
     }
   }
 
-  private detectFrameworkPreset(packageJson: PackageJsonWithMaybeDeps): ProjectType | null {
-    const result = [...this.getSupportedTemplates(), this.getUnsupportedTemplate()].find(
-      (framework) => {
-        return this.getProjectType(packageJson, framework) !== null;
+  private async detectFrameworkPreset(packageJson: PackageJsonWithMaybeDeps): Promise<ProjectType> {
+    for (const framework of [...this.getSupportedTemplates(), this.getUnsupportedTemplate()]) {
+      if ((await this.getProjectType(packageJson, framework)) !== null) {
+        return framework.preset;
       }
-    );
-    return result ? result.preset : ProjectType.UNDETECTED;
+    }
+    return ProjectType.UNDETECTED;
   }
 
   /** Template that matches unsupported frameworks */
@@ -337,10 +267,10 @@ export class ProjectTypeService {
     };
   }
 
-  private getProjectType(
+  private async getProjectType(
     packageJson: PackageJsonWithMaybeDeps,
     framework: TemplateConfiguration
-  ): ProjectType | null {
+  ): Promise<ProjectType | null> {
     const matcher: TemplateMatcher = {
       dependencies: [false],
       peerDependencies: [false],
@@ -357,8 +287,8 @@ export class ProjectTypeService {
     }
 
     if (dependencySearches.length > 0) {
-      matcher.dependencies = dependencySearches.map(([name, matchFn]) =>
-        this.hasDependency(packageJson, name, matchFn)
+      matcher.dependencies = await Promise.all(
+        dependencySearches.map(([name, matchFn]) => this.hasDependency(packageJson, name, matchFn))
       );
     }
 
@@ -383,14 +313,18 @@ export class ProjectTypeService {
     return matcherFunction(matcher) ? preset : null;
   }
 
-  private hasDependency(
+  private async hasDependency(
     packageJson: PackageJsonWithMaybeDeps,
     name: string,
     matcher?: (version: string) => boolean
-  ) {
+  ): Promise<boolean> {
     const version = packageJson.dependencies?.[name] || packageJson.devDependencies?.[name];
     if (version && typeof matcher === 'function') {
-      return matcher(version);
+      // Tags (`latest`, `next`) and `catalog:` are not ranges. Matchers need the installed version.
+      const resolvedVersion = isValidRange(version)
+        ? version
+        : await this.jsPackageManager.getDeclaredVersionSpecifier(name);
+      return matcher(resolvedVersion ?? version);
     }
     return !!version;
   }

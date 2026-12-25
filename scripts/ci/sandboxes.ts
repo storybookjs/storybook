@@ -2,11 +2,11 @@ import { join } from 'path';
 
 import * as sandboxTemplates from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
 import { type TemplateKey } from '../../code/lib/cli-storybook/src/sandbox-templates.ts';
-import { BEFORE_SANDBOX_NPM_MIN_VERSION } from '../utils/constants.ts';
 import { build_linux } from './common-jobs.ts';
 import { LINUX_ROOT_DIR, SANDBOX_DIR, WINDOWS_ROOT_DIR, WORKING_DIR } from './utils/constants.ts';
 import {
   artifact,
+  npm,
   sandboxArchive,
   server,
   testResults,
@@ -17,8 +17,15 @@ import {
 } from './utils/helpers.ts';
 import type { JobOrNoOpJob, Workflow } from './utils/types.ts';
 import { defineJob, defineNoOpJob, isWorkflowOrAbove } from './utils/types.ts';
+import { getLockedVersion } from './utils/workspace.ts';
 
 const DOCGEN_HARNESS_DIR = 'code/lib/docgen-harness';
+
+/**
+ * The Chromatic job runs the CLI through npx, so it needs none of the repository's node_modules.
+ * The version is read from the lockfile because this generator runs before anything is installed.
+ */
+const CHROMATIC_VERSION = getLockedVersion('scripts', 'chromatic');
 
 /**
  * Verifies the committed docgen baselines against the sandbox that was just built.
@@ -33,7 +40,7 @@ function getDocgenBaselineSteps(templateKey: string) {
       run: {
         name: 'Verify docgen baselines',
         working_directory: DOCGEN_HARNESS_DIR,
-        command: `yarn baselines:sandbox --template ${templateKey}`,
+        command: `pnpm baselines:sandbox --template ${templateKey}`,
       },
     },
   ];
@@ -46,7 +53,6 @@ function getSandboxSetupSteps(template: string) {
   if (templateData.extraCiSteps?.ensureMinNodeVersion) {
     extraSteps.push({
       'node/install': {
-        'install-yarn': true,
         // Currently using Node 22.22.3 as minimum supported version for Angular sandboxes
         'node-version': '22.22.3',
       },
@@ -72,6 +78,12 @@ const XLARGE_DEV_TEMPLATES = new Set<string>([
   'react-webpack/18-ts',
   'vue3-vite/default-ts',
 ]);
+
+/**
+ * Sandbox creation peaks at 4.3 GB on every template but these, so it fits medium+ (6 GB). The
+ * Angular CLI webpack build peaks at 5.6 GB.
+ */
+const LARGE_CREATE_TEMPLATES = new Set<string>(['angular-cli/default-ts']);
 
 function defineSandboxJob_dev({
   directory,
@@ -111,7 +123,7 @@ function defineSandboxJob_dev({
                   name: 'Run storybook',
                   working_directory: 'code',
                   background: true,
-                  command: `yarn task dev --template ${template} --no-link -s dev`,
+                  command: `pnpm task dev --template ${template} --no-link -s dev`,
                 },
               },
               server.wait(['6006']),
@@ -123,7 +135,7 @@ function defineSandboxJob_dev({
                   },
                   command: [
                     'TEST_FILES=$(circleci tests glob "code/e2e-sandbox/*.{test,spec}.{ts,js,mjs}")',
-                    `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests-dev --template ${template} --no-link -s e2e-tests-dev --junit" --verbose --index=0 --total=1`,
+                    `echo "$TEST_FILES" | circleci tests run --command="xargs pnpm task e2e-tests-dev --template ${template} --no-link -s task --junit" --index=0 --total=1`,
                   ].join('\n'),
                 },
               },
@@ -139,8 +151,7 @@ function defineSandboxJob_dev({
                 run: {
                   name: 'Run storybook smoke test',
                   working_directory: 'code',
-                  background: true,
-                  command: `yarn task smoke-test --template ${template} --no-link -s dev`,
+                  command: `pnpm task smoke-test --template ${template} --no-link -s dev`,
                 },
               },
             ]),
@@ -162,7 +173,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
     () => ({
       executor: {
         name: 'sb_node_22_browsers',
-        class: 'large',
+        class: LARGE_CREATE_TEMPLATES.has(key) ? 'large' : 'medium+',
       },
       steps: [
         ...getSandboxSetupSteps(key),
@@ -173,35 +184,19 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
             name: 'Start Event Collector',
             working_directory: `scripts`,
             background: true,
-            command: 'yarn jiti ./event-log-collector.ts',
+            command: 'pnpm exec jiti ./event-log-collector.ts',
           },
         },
         server.wait([...verdaccio.ports, '6007']),
-        {
-          run: {
-            name: 'Setup Corepack',
-            command: [
-              //
-              'sudo corepack enable',
-              'which yarn',
-              'yarn --version',
-            ].join('\n'),
-          },
-        },
         ...('inDevelopment' in data && data.inDevelopment
           ? [
-              {
-                run: {
-                  name: 'Install npm with min-release-age support',
-                  // Node's bundled npm is older and silently ignores NPM_CONFIG_MIN_RELEASE_AGE
-                  // during scaffold; `ensureNpmSupportsMinReleaseAge` fails the generate task on it.
-                  command: `sudo npm install -g npm@${BEFORE_SANDBOX_NPM_MIN_VERSION}`,
-                },
-              },
+              // Node's bundled npm silently ignores NPM_CONFIG_MIN_RELEASE_AGE during scaffold;
+              // `ensureNpmSupportsMinReleaseAge` fails the generate task on it.
+              npm.installPinnedVersion(),
               {
                 run: {
                   name: 'Generate Sandbox',
-                  command: `yarn task generate --template ${key} --no-link -s generate --debug`,
+                  command: `pnpm task generate --template ${key} --no-link -s generate --debug`,
                   environment: {
                     STORYBOOK_SANDBOX_GENERATE: 1,
                     STORYBOOK_TELEMETRY_DEBUG: 1,
@@ -214,7 +209,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
         {
           run: {
             name: 'Create Sandbox',
-            command: `yarn task sandbox --template ${key} --no-link -s sandbox --debug`,
+            command: `pnpm task sandbox --template ${key} --no-link -s sandbox --debug`,
             environment: {
               STORYBOOK_CLI_SKIP_PLAYWRIGHT_INSTALLATION: 1,
               STORYBOOK_TELEMETRY_DEBUG: 1,
@@ -232,7 +227,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
                 run: {
                   name: 'Run prepare',
                   working_directory: `${LINUX_ROOT_DIR}/${SANDBOX_DIR}/${id}`,
-                  command: `yarn prepare`,
+                  command: `pnpm prepare`,
                 },
               },
             ]
@@ -240,7 +235,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
         {
           run: {
             name: 'Build storybook',
-            command: `yarn task build --template ${key} --no-link -s build`,
+            command: `pnpm task build --template ${key} --no-link -s build`,
           },
         },
         ...getDocgenBaselineSteps(key),
@@ -266,13 +261,12 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
     () => ({
       executor: {
         name: 'sb_node_22_classic',
-        class: 'medium',
+        class: 'small',
       },
       steps: [
         ...getSandboxSetupSteps(key),
         'checkout', // we need the full git history for chromatic
         workspace.attach(),
-        workspace.unpack(),
         workspace.unpackSandbox(id),
         {
           // we copy to the working directory to get git history, which chromatic needs for baselines
@@ -284,10 +278,20 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
         {
           run: {
             name: 'Running Chromatic',
-            command: `yarn task chromatic --template ${key} --no-link -s chromatic`,
+            working_directory: join(LINUX_ROOT_DIR, WORKING_DIR, 'sandbox', path),
+            // The sandbox's .npmrc points npx and pnpm at the local registry, which this job doesn't run.
+            // The Chromatic CLI runs `pnpm --version`; the image's pnpm 11 reads only pnpm_config_*.
             environment: {
-              STORYBOOK_SANDBOX_ROOT: `./sandbox`,
+              npm_config_registry: 'https://registry.npmjs.org/',
+              pnpm_config_registry: 'https://registry.npmjs.org/',
             },
+            command: [
+              `npx --yes chromatic@${CHROMATIC_VERSION}`,
+              '--debug',
+              '--exit-zero-on-changes',
+              '--storybook-build-dir=storybook-static',
+              `--projectToken="$CHROMATIC_TOKEN_${key.toUpperCase().replace(/\/|-|\./g, '_')}"`,
+            ].join(' '),
           },
         },
       ],
@@ -307,7 +311,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
         {
           run: {
             name: 'Running Vitest',
-            command: `yarn task vitest-integration --template ${key} --no-link -s vitest-integration --junit`,
+            command: `pnpm task vitest-integration --template ${key} --no-link -s vitest-integration --junit`,
           },
         },
         // Diagnostics for browser-mode crashes ("Browser connection was closed"). `store_artifacts`
@@ -335,7 +339,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
           run: {
             name: 'Serve storybook',
             background: true,
-            command: `yarn task serve --template ${key} --no-link -s serve`,
+            command: `pnpm task serve --template ${key} --no-link -s serve`,
           },
         },
         server.wait(['8001']),
@@ -347,7 +351,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
             },
             command: [
               `TEST_FILES=$(circleci tests glob "code/e2e-sandbox/*.{test,spec}.{ts,js,mjs}")`,
-              `echo "$TEST_FILES" | circleci tests run --command="xargs yarn task e2e-tests --template ${key} --no-link -s e2e-tests --junit" --verbose --index=0 --total=1`,
+              `echo "$TEST_FILES" | circleci tests run --command="xargs pnpm task e2e-tests --template ${key} --no-link -s e2e-tests --junit" --index=0 --total=1`,
             ].join('\n'),
           },
         },
@@ -361,27 +365,6 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
     }),
     [createJob]
   );
-  const testRunnerJob = defineJob(
-    `${name} (test-runner)`,
-    () => ({
-      executor: {
-        name: 'sb_playwright',
-        class: 'medium',
-      },
-      steps: [
-        ...getSandboxSetupSteps(key),
-        ...workflow.restoreLinux({ sandboxId: id }),
-        {
-          run: {
-            name: 'Running test-runner',
-            command: `yarn task test-runner --template ${key} --no-link -s test-runner --junit`,
-          },
-        },
-        testResults.persist(join(LINUX_ROOT_DIR, WORKING_DIR, 'test-results')),
-      ],
-    }),
-    [createJob]
-  );
 
   const jobs = [
     createJob,
@@ -389,19 +372,7 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
     !skipTasks?.includes('chromatic') ? chromaticJob : undefined,
     !skipTasks?.includes('vitest-integration') ? vitestJob : undefined,
     !skipTasks?.includes('e2e-tests') ? e2eJob : undefined,
-
-    /**
-     * Question: What is this for? Do we want to know if the test-runner works? Or do we want to
-     * know if the sandbox works?
-     *
-     * If it's the first, we actually only need to run the test-runner job once, on any sandbox. If
-     * it's the second, we need to run the test-runner job for each sandbox, but then we don't need
-     * to run it when we're already running the chromatic job.
-     */
-    !skipTasks?.includes('test-runner') && skipTasks.includes('chromatic')
-      ? testRunnerJob
-      : undefined,
-  ].filter(Boolean);
+  ].filter((job) => job !== undefined);
   return {
     id,
     name: key,
@@ -409,32 +380,18 @@ export function defineSandboxFlow<Key extends string>(key: Key) {
     jobs,
     createJob,
     devJob,
+    chromaticJob,
   };
 }
 
-export function defineSandboxTestRunner(sandbox: ReturnType<typeof defineSandboxFlow>) {
-  return defineJob(
-    `${sandbox.id}--test-runner`,
-    () => ({
-      executor: {
-        name: 'sb_playwright',
-        class: 'medium',
-      },
-      steps: [
-        ...getSandboxSetupSteps(sandbox.name),
-        ...workflow.restoreLinux({ sandboxId: sandbox.id }),
-        {
-          run: {
-            name: 'Running test-runner',
-            command: `yarn task test-runner --template ${sandbox.name} --no-link -s test-runner --junit`,
-          },
-        },
-        testResults.persist(join(LINUX_ROOT_DIR, WORKING_DIR, 'test-results')),
-      ],
-    }),
-    [sandbox.createJob]
-  );
-}
+// The sandbox was installed on Linux, so its node_modules holds Linux binaries and store paths.
+const windowsSandboxInstall = (path: string) => ({
+  run: {
+    name: 'Run Install',
+    working_directory: `${WINDOWS_ROOT_DIR}\\${SANDBOX_DIR}\\${path}`,
+    command: ['rm -rf node_modules', 'pnpm install'].join('\n'),
+  },
+});
 
 export function defineWindowsSandboxDev(sandbox: ReturnType<typeof defineSandboxFlow>) {
   return defineJob(
@@ -450,33 +407,27 @@ export function defineWindowsSandboxDev(sandbox: ReturnType<typeof defineSandbox
         workspace.unpackSandbox(sandbox.id, WINDOWS_ROOT_DIR),
         verdaccio.start(),
         server.wait([...verdaccio.ports]),
-        {
-          run: {
-            name: 'Run Install',
-            working_directory: `${WINDOWS_ROOT_DIR}\\${SANDBOX_DIR}\\${sandbox.path}`,
-            command: 'yarn install',
-          },
-        },
+        windowsSandboxInstall(sandbox.path),
         {
           run: {
             name: 'Install playwright',
-            command: 'yarn playwright install chromium --with-deps',
+            command: 'pnpm exec playwright install chromium --with-deps',
           },
         },
         {
           run: {
             name: 'Run storybook',
             background: true,
-            working_directory: `${WINDOWS_ROOT_DIR}\\${SANDBOX_DIR}\\${sandbox.path}`,
-            command: 'yarn storybook --port 8001',
+            working_directory: 'code',
+            command: `pnpm task dev --template ${sandbox.name} --no-link -s dev`,
           },
         },
-        server.wait(['8001']),
+        server.wait(['6006']),
         {
           run: {
             name: 'Running E2E Tests',
             working_directory: 'code',
-            command: `yarn task e2e-tests-dev --template ${sandbox.name} --no-link -s e2e-tests-dev --junit`,
+            command: `pnpm task e2e-tests-dev --template ${sandbox.name} --no-link -s task --junit`,
           },
         },
         testResults.persist(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}\\test-results`),
@@ -500,30 +451,24 @@ export function defineWindowsSandboxBuild(sandbox: ReturnType<typeof defineSandb
         workspace.unpackSandbox(sandbox.id, WINDOWS_ROOT_DIR),
         verdaccio.start(),
         server.wait([...verdaccio.ports]),
-        {
-          run: {
-            name: 'Run Install',
-            working_directory: `${WINDOWS_ROOT_DIR}\\${SANDBOX_DIR}\\${sandbox.path}`,
-            command: 'yarn install',
-          },
-        },
+        windowsSandboxInstall(sandbox.path),
         {
           run: {
             name: 'Install playwright',
-            command: 'yarn playwright install chromium --with-deps',
+            command: 'pnpm exec playwright install chromium --with-deps',
           },
         },
         {
           run: {
             name: 'Build storybook',
-            command: `yarn task build --template ${sandbox.name} --no-link -s build`,
+            command: `pnpm task build --template ${sandbox.name} --no-link -s build`,
           },
         },
         {
           run: {
             name: 'Serve storybook',
             background: true,
-            command: `yarn task serve --template ${sandbox.name} --no-link -s serve`,
+            command: `pnpm task serve --template ${sandbox.name} --no-link -s serve`,
           },
         },
         server.wait(['8001']),
@@ -531,7 +476,7 @@ export function defineWindowsSandboxBuild(sandbox: ReturnType<typeof defineSandb
           run: {
             name: 'Running E2E Tests',
             working_directory: 'code',
-            command: `yarn task e2e-tests --template ${sandbox.name} --no-link -s e2e-tests`,
+            command: `pnpm task e2e-tests --template ${sandbox.name} --no-link -s e2e-tests`,
           },
         },
       ],
@@ -542,12 +487,17 @@ export function defineWindowsSandboxBuild(sandbox: ReturnType<typeof defineSandb
 
 export const sandboxesNoOpJob = defineNoOpJob('sandboxes', [build_linux]);
 
+/** Define the Windows build and dev E2E jobs, which run against the first daily sandbox. */
+export function getWindowsSandboxes(): JobOrNoOpJob[] {
+  const sandbox = defineSandboxFlow(sandboxTemplates.daily[0]);
+
+  return [defineWindowsSandboxBuild(sandbox), defineWindowsSandboxDev(sandbox)];
+}
+
 const getListOfSandboxes = (workflow: Workflow) => {
   switch (workflow) {
     case 'normal':
       return sandboxTemplates.normal;
-    case 'merged':
-      return sandboxTemplates.merged;
     case 'daily':
       return sandboxTemplates.daily;
     default:
@@ -561,11 +511,7 @@ export function getSandboxes(workflow: Workflow) {
   const list: JobOrNoOpJob[] = sandboxes.flatMap((sandbox) => sandbox.jobs);
 
   if (isWorkflowOrAbove(workflow, 'daily')) {
-    const windows_sandbox_build = defineWindowsSandboxBuild(sandboxes[0]);
-    const windows_sandbox_dev = defineWindowsSandboxDev(sandboxes[0]);
-    const testRunner = defineSandboxTestRunner(sandboxes[0]);
-
-    list.push(windows_sandbox_build, windows_sandbox_dev, testRunner);
+    list.push(...getWindowsSandboxes());
   }
 
   return list;

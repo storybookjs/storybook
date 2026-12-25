@@ -1,17 +1,20 @@
 import type { TestError } from 'vitest';
 import type { TestResult, TestState } from 'vitest/node';
 
-import type { experimental_UniversalStore } from 'storybook/internal/core-server';
+import type { internal_UniversalStore } from 'storybook/internal/core-server';
 import type {
   Options,
+  PreviewAnnotation,
   StatusStoreByTypeId,
   StatusValue,
+  StoryIndex,
   TestProviderStoreById,
 } from 'storybook/internal/types';
 
 import type { BuilderOptions } from '@storybook/builder-vite';
 
 import { throttle } from 'es-toolkit/function';
+import { omit } from 'es-toolkit/object';
 import type { Report } from 'storybook/preview-api';
 
 import { STATUS_TYPE_ID_A11Y, STATUS_TYPE_ID_COMPONENT_TEST, storeOptions } from '../constants.ts';
@@ -25,17 +28,31 @@ import type {
   VitestError,
 } from '../types.ts';
 import { errorToErrorLike } from '../utils.ts';
-import { VitestManager } from './vitest-manager.ts';
+import { VitestManager, toModuleId } from './vitest-manager.ts';
+
+// The axe rules that passed or did not apply make up nearly all of a run's a11y results, and the
+// run-end event carries every story's results to each browser on the server channel.
+const trimA11yReport = (report: Report): Report => {
+  if (report.type !== 'a11y' || !report.result) {
+    return report;
+  }
+  return {
+    ...report,
+    result: omit(report.result as Record<string, unknown>, ['passes', 'inapplicable']),
+  };
+};
 
 export type TestManagerOptions = {
   storybookOptions: Options;
   configLoader?: BuilderOptions['configLoader'];
-  store: experimental_UniversalStore<StoreState, StoreEvent>;
+  store: internal_UniversalStore<StoreState, StoreEvent>;
   componentTestStatusStore: StatusStoreByTypeId;
   a11yStatusStore: StatusStoreByTypeId;
   testProviderStore: TestProviderStoreById;
+  previewAnnotations: PreviewAnnotation[];
   onError?: (message: string, error: Error) => void;
   onReady?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 };
 
 /** Matches the banner that vitest-plugin/setup-file.ts prepends to the message of failed stories. */
@@ -78,11 +95,40 @@ export class TestManager {
 
   private testProviderStore: TestManagerOptions['testProviderStore'];
 
+  private runAbortController?: AbortController;
+
   private onReady?: TestManagerOptions['onReady'];
+
+  private onBusyChange?: TestManagerOptions['onBusyChange'];
+
+  private activeOperations = 0;
 
   public storybookOptions: Options;
 
   public readonly configLoader?: TestManagerOptions['configLoader'];
+
+  private _storyIndex: StoryIndex = { v: 5, entries: {} };
+
+  public get storyIndex(): StoryIndex {
+    return this._storyIndex;
+  }
+
+  public set storyIndex(index: StoryIndex) {
+    const previousImportPaths = new Set(
+      Object.values(this._storyIndex.entries).map((entry) => entry.importPath)
+    );
+    this._storyIndex = index;
+    const newImportPaths = new Set(
+      Object.values(index.entries)
+        .map((entry) => entry.importPath)
+        .filter((importPath) => !previousImportPaths.has(importPath))
+    );
+    // Files added to the index may never be reported by Vitest's own watcher (e.g. when they
+    // live outside the Vite root), so make sure Vitest picks them up before the next run
+    this.vitestManager.registerTestFiles([...newImportPaths].map(toModuleId));
+  }
+
+  public readonly previewAnnotations: PreviewAnnotation[];
 
   private batchedTestCaseResults: {
     storyId: string;
@@ -104,8 +150,10 @@ export class TestManager {
     this.a11yStatusStore = options.a11yStatusStore;
     this.testProviderStore = options.testProviderStore;
     this.onReady = options.onReady;
+    this.onBusyChange = options.onBusyChange;
     this.storybookOptions = options.storybookOptions;
     this.configLoader = options.configLoader;
+    this.previewAnnotations = options.previewAnnotations;
 
     this.vitestManager = new VitestManager(this);
 
@@ -126,7 +174,8 @@ export class TestManager {
 
   async handleTriggerRunEvent(event: TriggerRunEvent) {
     await this.runTestsWithState({
-      storyIds: event.payload.storyIds,
+      // The stories of a run of files are known once Vitest has matched the files
+      storyIds: event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
       triggeredBy: event.payload.triggeredBy,
       configOverride: event.payload.configOverride,
       callback: async () => {
@@ -141,21 +190,37 @@ export class TestManager {
     });
   }
 
-  async handleCancelEvent() {
-    try {
-      this.store.setState((s) => ({
-        ...s,
-        cancelling: true,
-      }));
-      await this.vitestManager.cancelCurrentRun();
-    } catch (err) {
-      this.reportFatalError('Failed to cancel tests', err);
-    } finally {
-      this.store.setState((s) => ({
-        ...s,
-        cancelling: false,
-      }));
+  async withActivity<T>(operation: () => Promise<T>): Promise<T> {
+    if (++this.activeOperations === 1) {
+      this.onBusyChange?.(true);
     }
+    try {
+      return await operation();
+    } finally {
+      if (--this.activeOperations === 0) {
+        this.onBusyChange?.(false);
+      }
+    }
+  }
+
+  async handleCancelEvent() {
+    return this.withActivity(async () => {
+      this.runAbortController?.abort();
+      try {
+        this.store.setState((s) => ({
+          ...s,
+          cancelling: true,
+        }));
+        await this.vitestManager.cancelCurrentRun();
+      } catch (err) {
+        this.reportFatalError('Failed to cancel tests', err);
+      } finally {
+        this.store.setState((s) => ({
+          ...s,
+          cancelling: false,
+        }));
+      }
+    });
   }
 
   async runTestsWithState({
@@ -169,42 +234,67 @@ export class TestManager {
     configOverride?: RunConfig;
     callback: () => Promise<void>;
   }) {
-    this.componentTestStatusStore.unset(storyIds);
-    this.a11yStatusStore.unset(storyIds);
+    return this.withActivity(async () => {
+      this.componentTestStatusStore.unset(storyIds);
+      this.a11yStatusStore.unset(storyIds);
 
-    this.runComponentTestStatuses = [];
-    this.runA11yStatuses = [];
-    this.runReports = {};
-    this.runA11yReports = {};
+      this.runComponentTestStatuses = [];
+      this.runA11yStatuses = [];
+      this.runReports = {};
+      this.runA11yReports = {};
 
-    const runConfig = configOverride ?? this.store.getState().config;
+      const runConfig = configOverride ?? this.store.getState().config;
 
-    this.store.setState((s) => ({
-      ...s,
-      currentRun: {
-        ...storeOptions.initialState.currentRun,
-        triggeredBy,
-        startedAt: Date.now(),
-        storyIds: storyIds,
-        config: runConfig,
-      },
-    }));
-    await this.testProviderStore.runWithState(async () => {
-      await callback();
-      this.store.send({
-        type: 'TEST_RUN_COMPLETED',
-        payload: {
-          ...this.store.getState().currentRun,
-          componentTestStatuses: this.runComponentTestStatuses,
-          a11yStatuses: this.runA11yStatuses,
-          a11yReports: this.runA11yReports,
-          reports: this.runReports,
+      this.store.setState((s) => ({
+        ...s,
+        currentRun: {
+          ...storeOptions.initialState.currentRun,
+          triggeredBy,
+          startedAt: Date.now(),
+          storyIds: storyIds,
+          config: runConfig,
         },
-      });
-      if (this.store.getState().currentRun.unhandledErrors.length > 0) {
-        throw new Error('Tests completed but there are unhandled errors');
+      }));
+      const abortController = new AbortController();
+      this.runAbortController = abortController;
+      this.testProviderStore.setState('test-provider-state:running');
+      try {
+        await callback();
+        this.store.send({
+          type: 'TEST_RUN_COMPLETED',
+          payload: {
+            ...this.store.getState().currentRun,
+            componentTestStatuses: this.runComponentTestStatuses,
+            a11yStatuses: this.runA11yStatuses,
+            a11yReports: this.runA11yReports,
+            reports: this.runReports,
+          },
+        });
+        if (this.store.getState().currentRun.unhandledErrors.length > 0) {
+          throw new Error('Tests completed but there are unhandled errors');
+        }
+        this.testProviderStore.setState(
+          abortController.signal.aborted
+            ? 'test-provider-state:pending'
+            : 'test-provider-state:succeeded'
+        );
+      } catch {
+        this.testProviderStore.setState('test-provider-state:crashed');
+      } finally {
+        if (this.runAbortController === abortController) {
+          this.runAbortController = undefined;
+        }
       }
     });
+  }
+
+  setRunStories(storyIds: string[], matchedFileCount: number | undefined) {
+    this.componentTestStatusStore.unset(storyIds);
+    this.a11yStatusStore.unset(storyIds);
+    this.store.setState((s) => ({
+      ...s,
+      currentRun: { ...s.currentRun, storyIds, matchedFileCount },
+    }));
   }
 
   onTestModuleCollected(collectedTestCount: number) {
@@ -230,7 +320,11 @@ export class TestManager {
       return;
     }
 
-    this.batchedTestCaseResults.push({ storyId, testResult, reports });
+    this.batchedTestCaseResults.push({
+      storyId,
+      testResult,
+      reports: reports?.map(trimA11yReport),
+    });
     this.throttledFlushTestCaseResults();
   }
 
@@ -239,7 +333,7 @@ export class TestManager {
       return true;
     }
 
-    const entry = this.store.getState().index.entries[storyId];
+    const entry = this.storyIndex.entries[storyId];
     return entry?.type === 'story' && !!entry.parent && requestedStoryIds.includes(entry.parent);
   }
 

@@ -9,6 +9,7 @@ import { experimental_docgenProvider } from '../../../../frameworks/angular-vite
 
 const optionsWithFeatures = (features: Record<string, unknown>) =>
   ({
+    configDir: '/project/.storybook',
     presets: {
       apply: async (key: string, fallback?: unknown) => (key === 'features' ? features : fallback),
     },
@@ -19,7 +20,7 @@ const optionsWithFeatures = (features: Record<string, unknown>) =>
 test('angular-vite registers a docgen provider pointing at a worker module that exists', async () => {
   const descriptors = await experimental_docgenProvider(
     [],
-    optionsWithFeatures({ experimentalDocgenServer: true, angularFilterNonInputControls: true })
+    optionsWithFeatures({ angularFilterNonInputControls: true })
   );
 
   expect(descriptors).toHaveLength(1);
@@ -28,8 +29,4 @@ test('angular-vite registers a docgen provider pointing at a worker module that 
   // The worker receives exactly the props-table mode; the in-process analyzer derives everything
   // else from the component files themselves.
   expect(descriptors[0].options).toEqual({ propsTable: 'inputs' });
-});
-
-test('contributes no descriptor when the docgen server feature is off', async () => {
-  await expect(experimental_docgenProvider([], optionsWithFeatures({}))).resolves.toEqual([]);
 });

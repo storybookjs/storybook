@@ -2,17 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { Tag } from '../shared/constants/tags.ts';
+
 // eslint-disable-next-line depend/ban-dependencies
 import yaml from 'js-yaml';
 import { dedent } from 'ts-dedent';
 
-import {
-  type CsfOptions,
-  formatCsf,
-  isModuleMock,
-  isValidPreviewPath,
-  loadCsf,
-} from './CsfFile.ts';
+import { type CsfOptions, formatCsf, isModuleMock, loadCsf, printCsf } from './CsfFile.ts';
+import { parseExpression } from './estree/ast.ts';
 
 expect.addSnapshotSerializer({
   print: (val: any) => yaml.dump(val).trimEnd(),
@@ -25,7 +22,10 @@ const makeTitle = (userTitle?: string) => {
 
 const parse = (code: string, includeParameters?: boolean) => {
   const { stories, meta } = loadCsf(code, { makeTitle }).parse();
-  const filtered = includeParameters ? stories : stories.map(({ parameters, ...rest }) => rest);
+  const filtered = stories.map(({ exportName, factory, ...story }) => {
+    const { parameters, ...rest } = story;
+    return includeParameters ? story : rest;
+  });
   return { meta, stories: filtered };
 };
 
@@ -35,6 +35,64 @@ const transform = (code: string, options: Partial<CsfOptions> = { makeTitle }) =
 };
 
 describe('CsfFile', () => {
+  it('edits its source through editor, program and appendStatement, and their deprecated aliases', () => {
+    const csf = loadCsf("export default { title: 'A' };\nexport const B = {};\n", {
+      makeTitle,
+    }).parse();
+
+    expect(csf._editor).toBe(csf.editor);
+    expect(csf._program).toBe(csf.program);
+    expect(csf.program.body).toHaveLength(2);
+    csf.appendStatement('export const C = {};');
+    csf._appendStatement('export const D = {};');
+    csf.editor.commit();
+
+    expect(csf.program.body).toHaveLength(4);
+    expect(csf.stories.map(({ name }) => name)).toEqual(['B', 'C', 'D']);
+  });
+
+  it('tells a CSF factory story from other stories', () => {
+    const factoryFile = loadCsf(
+      dedent`
+        import { config } from '#.storybook/preview';
+        const meta = config.meta({ component: 'foo' });
+        export const A = meta.story({});
+        export const B = A.extend({});
+        export { B as C };
+      `,
+      { makeTitle }
+    ).parse();
+    const csf3 = loadCsf("export default { title: 'A' };\nexport const A = {};\n", {
+      makeTitle,
+    }).parse();
+
+    expect(factoryFile.stories.map(({ exportName, factory }) => [exportName, factory])).toEqual([
+      ['A', true],
+      ['B', true],
+      ['C', true],
+    ]);
+    expect(csf3.stories.map(({ factory }) => factory)).toEqual([false]);
+  });
+
+  it('prints an edited CRLF source with CRLF line endings', () => {
+    const source = ['export default { title: "foo/bar" };', '', 'export const Story = {};'].join(
+      '\r\n'
+    );
+    const csf = loadCsf(source, { makeTitle }).parse();
+    const [story] = csf.objects({ meta: false });
+    story.set(['args', 'label'], 'Hi');
+    expect(printCsf(csf).code).toBe(
+      'export default { title: "foo/bar" };\r\n\r\nexport const Story = { args: { label: "Hi" } };'
+    );
+  });
+
+  it('reports the line and column of a CSF error in a CRLF source', () => {
+    const source = ['const title = "foo";', 'export default { title: `${title}/bar` };'].join(
+      '\r\n'
+    );
+    expect(() => loadCsf(source, { makeTitle }).parse()).toThrow('(line 2, col 24)');
+  });
+
   describe('basic', () => {
     it('filters out non-story exports', () => {
       const code = `
@@ -67,9 +125,7 @@ describe('CsfFile', () => {
           { transformInlineMeta: true }
         )
       ).toMatchInlineSnapshot(`
-        "const _meta = {
-          title: 'foo/bar'
-        };
+        "const _meta = { title: 'foo/bar' };
         export default _meta;"
       `);
     });
@@ -101,6 +157,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -116,6 +173,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -148,6 +206,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -181,6 +240,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -212,6 +272,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -241,6 +302,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -271,6 +333,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -284,6 +347,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -314,6 +378,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -327,6 +392,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -357,6 +423,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -370,6 +437,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -401,6 +469,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -414,6 +483,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -449,6 +519,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -465,6 +536,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -500,6 +572,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -516,6 +589,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -551,6 +625,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -567,6 +642,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -599,6 +675,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -612,6 +689,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -644,6 +722,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -657,6 +736,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -689,6 +769,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -702,6 +783,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -737,6 +819,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -753,6 +836,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -777,7 +861,7 @@ describe('CsfFile', () => {
           title: foo/bar/baz
         stories:
           - id: foo-bar-baz--a
-            name: A
+            name: Story A
             localName: story1
             parameters:
               __id: foo-bar-baz--a
@@ -788,11 +872,12 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
           - id: foo-bar-baz--あ
-            name: あ
+            name: Story B
             localName: story2
             parameters:
               __id: foo-bar-baz--あ
@@ -803,6 +888,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -833,6 +919,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -846,6 +933,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -880,6 +968,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -913,6 +1002,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -947,6 +1037,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -986,6 +1077,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1020,6 +1112,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1036,6 +1129,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1047,16 +1141,16 @@ describe('CsfFile', () => {
         parse(
           dedent`
           export default { title: 'foo/bar' };
-          export { default as A } from './A';
-          export { B } from './B';
+          export { default as PrimaryButton } from './A';
+          export { SecondaryButton } from './B';
         `
         )
       ).toMatchInlineSnapshot(`
         meta:
           title: foo/bar
         stories:
-          - id: foo-bar--a
-            name: A
+          - id: foo-bar--primary-button
+            name: Primary Button
             localName: default
             __stats:
               play: false
@@ -1065,12 +1159,13 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
-          - id: foo-bar--b
-            name: B
-            localName: B
+          - id: foo-bar--secondary-button
+            name: Secondary Button
+            localName: SecondaryButton
             __stats:
               play: false
               render: false
@@ -1078,10 +1173,26 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
       `);
+    });
+
+    it('names an export specifier story after its export when it has no name of its own', () => {
+      const { stories } = loadCsf(
+        dedent`
+          export default { title: 'foo/bar' };
+          const Primary = { name: 'Local' };
+          const emptyName = { name: '' };
+          export { Primary as Local, emptyName as EmptyName };
+          export { Primary as RemoteStory } from './other.stories';
+        `,
+        { makeTitle }
+      ).parse();
+
+      expect(stories.map(({ name }) => name)).toEqual(['Local', 'Empty Name', 'Remote Story']);
     });
 
     it('named exports order', () => {
@@ -1112,6 +1223,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1128,6 +1240,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1163,6 +1276,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1226,6 +1340,18 @@ describe('CsfFile', () => {
       expect(formatCsf(csf)).toBe(source);
     });
 
+    it('does not read the meta of a destructured factory meta configuration', () => {
+      const source = dedent`
+        import preview from './preview';
+        const { config } = { config: { title: 'Inner' }, title: 'Outer' };
+        const meta = preview.meta(config);
+        export const Basic = meta.story({});
+      `;
+      const csf = loadCsf(source, { makeTitle }).parse();
+
+      expect(csf.meta.title).toBe('Default Title');
+    });
+
     it('bad meta', () => {
       expect(() =>
         parse(
@@ -1262,6 +1388,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1275,10 +1402,51 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
       `);
+    });
+
+    it.each(['export { Missing };', 'export { type Missing };', 'export type { Missing };'])(
+      'rejects %s of a name the file never declares',
+      (exported) => {
+        expect(() =>
+          loadCsf(`export default {};\n${exported}`, {
+            makeTitle,
+            fileName: 'foo/bar.stories.ts',
+          }).parse()
+        ).toThrow(/^Export 'Missing' is not defined \(2:\d+\) in foo\/bar\.stories\.ts$/);
+      }
+    );
+
+    it('rejects an export of `global`, which `declare global` does not declare', () => {
+      expect(() =>
+        loadCsf('export default {};\ndeclare global {}\nexport { global };', {
+          makeTitle,
+          fileName: 'foo/bar.stories.ts',
+        }).parse()
+      ).toThrow("Export 'global' is not defined");
+    });
+
+    it.each([
+      'type X = {};\nexport { X };',
+      'type X = {};\nexport { type X };',
+      'interface X {}\nexport { X };',
+      'enum X {}\nexport { X };',
+      'namespace X {}\nexport { X };',
+      'namespace X.Y {}\nexport { X };',
+      'declare function X(): void;\nexport { X };',
+      "import type { X } from './x';\nexport { X };",
+      "export { X } from './x';",
+    ])('accepts the export in %s', (declaration) => {
+      expect(() =>
+        loadCsf(`export default {};\n${declaration}`, {
+          makeTitle,
+          fileName: 'foo/bar.stories.ts',
+        }).parse()
+      ).not.toThrow();
     });
 
     it('dynamic titles', () => {
@@ -1330,6 +1498,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1343,6 +1512,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: true
               mount: false
               moduleMock: false
@@ -1368,24 +1538,6 @@ describe('CsfFile', () => {
         A.y = 2;
         export const B = () => {};
         B.z = 3;
-    `;
-      const csf = loadCsf(input, { makeTitle }).parse();
-      expect(Object.keys(csf._storyAnnotations.A)).toEqual(['x', 'y']);
-      expect(Object.keys(csf._storyAnnotations.B)).toEqual(['z']);
-    });
-
-    it('v1-style story annotations', () => {
-      const input = dedent`
-        export default { title: 'foo/bar' };
-        export const A = () => {};
-        A.story = {
-          x: 1,
-          y: 2,
-        }
-        export const B = () => {};
-        B.story = {
-          z: 3,
-        }
     `;
       const csf = loadCsf(input, { makeTitle }).parse();
       expect(Object.keys(csf._storyAnnotations.A)).toEqual(['x', 'y']);
@@ -1422,6 +1574,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1456,6 +1609,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1490,6 +1644,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1522,6 +1677,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1556,6 +1712,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1613,7 +1770,194 @@ describe('CsfFile', () => {
     });
   });
 
+  describe('setImport and removeImport', () => {
+    const load = (code: string) => loadCsf(code, { makeTitle }).parse();
+
+    it('merges named imports into the value import of the module and keeps import type apart', () => {
+      const csf = load(dedent`
+        import type { Meta } from '@storybook/react';
+        import type { Mock } from 'storybook/test';
+        import { expect } from 'storybook/test';
+        import { Button } from './Button';
+
+        export default { component: Button } satisfies Meta;
+        export const Primary = {};
+      `);
+
+      expect(csf.setImport(['expect', 'userEvent', 'fn as mockFn'], 'storybook/test')).toEqual({
+        ok: true,
+        changed: true,
+      });
+      expect(csf.setImport(['userEvent'], 'storybook/test')).toEqual({ ok: true, changed: false });
+      expect(csf.changed).toBe(true);
+      expect(printCsf(csf).code).toBe(dedent`
+        import type { Meta } from '@storybook/react';
+        import type { Mock } from 'storybook/test';
+        import { expect, userEvent, fn as mockFn } from 'storybook/test';
+        import { Button } from './Button';
+
+        export default { component: Button } satisfies Meta;
+        export const Primary = {};
+      `);
+    });
+
+    it('adds an import after the others with the quotes and semicolons of the file', () => {
+      const csf = load(dedent`
+        import { Button } from "./Button"
+
+        export default { component: Button }
+        export const Primary = {}
+      `);
+
+      csf.setImport(['expect'], 'storybook/test');
+
+      expect(printCsf(csf).code).toBe(dedent`
+        import { Button } from "./Button"
+        import { expect } from "storybook/test"
+
+        export default { component: Button }
+        export const Primary = {}
+      `);
+    });
+
+    it('removes every import of a name, but only the matching import of an alias', () => {
+      const csf = load(dedent`
+        import { expect, fn } from 'storybook/test';
+        import { fn as spy, userEvent } from 'storybook/test';
+        import { userEvent as user } from 'storybook/test';
+
+        export default { title: 'A' };
+        export const Primary = {};
+      `);
+
+      expect(csf.removeImport(['fn', 'userEvent as user'], 'storybook/test')).toEqual({
+        ok: true,
+        changed: true,
+      });
+      expect(csf.removeImport(['fn'], 'storybook/test')).toEqual({ ok: true, changed: false });
+      expect(printCsf(csf).code).toBe(dedent`
+        import { expect } from 'storybook/test';
+        import { userEvent } from 'storybook/test';
+
+        export default { title: 'A' };
+        export const Primary = {};
+      `);
+    });
+
+    it('refuses a removal that leaves a file the CSF indexer rejects', () => {
+      const source = dedent`
+        import { Primary } from './Shared.stories';
+
+        export default { title: 'A' };
+        export { Primary };
+      `;
+      const csf = load(source);
+
+      const result = csf.removeImport(['Primary'], './Shared.stories');
+
+      expect(result).toEqual({
+        ok: false,
+        changed: false,
+        diagnostic: {
+          code: 'invalid-csf',
+          target: { kind: 'file' },
+          path: [],
+          message: expect.stringContaining("Export 'Primary' is not defined"),
+        },
+      });
+      expect(csf.mutationDiagnostics).toEqual([result.ok ? undefined : result.diagnostic]);
+      expect(printCsf(csf).code).toBe(source);
+      expect(csf.changed).toBe(false);
+      expect(csf.stories.map(({ name }) => name)).toEqual(['Primary']);
+    });
+
+    it('rolls back with the transaction it runs in', () => {
+      const source = dedent`
+        export default { title: 'A' };
+        export const Primary = { args: { label: 'Hi', text: 'Hi' } };
+      `;
+      const csf = load(source);
+      const [story] = csf.objects({ meta: false });
+
+      const kept = csf.transaction(() => {
+        csf.setImport(['fn'], 'storybook/test');
+        story.set(['args', 'onClick'], parseExpression('fn()'));
+        story.rename(['args', 'label'], 'text');
+      });
+
+      expect(kept).toBe(false);
+      expect(printCsf(csf).code).toBe(source);
+      expect(csf.changed).toBe(false);
+    });
+
+    it('rolls back the transaction it is refused in', () => {
+      const source = dedent`
+        import { fn } from 'storybook/test';
+        import { Primary } from './Shared.stories';
+
+        export default { title: 'A' };
+        export { Primary };
+      `;
+      const csf = load(source);
+
+      const kept = csf.transaction(() => {
+        csf.removeImport(['fn'], 'storybook/test');
+        csf.removeImport(['Primary'], './Shared.stories');
+      });
+
+      expect(kept).toBe(false);
+      expect(printCsf(csf).code).toBe(source);
+      expect(csf.changed).toBe(false);
+    });
+
+    it('throws for a name that is not an identifier, leaving the file as it was', () => {
+      const source = "export default { title: 'A' };\nexport const Primary = {};";
+      const csf = load(source);
+
+      expect(() => csf.setImport(['a-b'], 'x')).toThrow('import name');
+      expect(printCsf(csf).code).toBe(source);
+    });
+  });
+
   describe('tags', () => {
+    it.each([
+      { metaTags: [], storyTags: [], expected: false },
+      { metaTags: Object.values(Tag), storyTags: [], expected: false },
+      { metaTags: [], storyTags: Object.values(Tag), expected: false },
+      { metaTags: [], storyTags: Object.values(Tag).map((tag) => `!${tag}`), expected: false },
+      { metaTags: Object.values(Tag).map((tag) => `!${tag}`), storyTags: [], expected: false },
+      { metaTags: ['design-system'], storyTags: [], expected: true },
+      { metaTags: [], storyTags: ['autodocs', 'design-system'], expected: true },
+      { metaTags: ['design-system'], storyTags: ['!design-system'], expected: true },
+      { metaTags: [], storyTags: ['!design-system'], expected: true },
+      { metaTags: ['!design-system'], storyTags: [], expected: true },
+      { metaTags: [], storyTags: ['', '  ', '!', '!  '], expected: false },
+    ])('records user tag usage for $metaTags / $storyTags', ({ metaTags, storyTags, expected }) => {
+      const { stories } = loadCsf(
+        `export default { tags: ${JSON.stringify(metaTags)} };
+         export const A = { tags: ${JSON.stringify(storyTags)} };`,
+        { makeTitle }
+      ).parse();
+
+      expect(stories[0].__stats.userTags).toBe(expected);
+      expect(stories[0].__stats.tags).toBe(true);
+    });
+
+    it('records user tags inherited by factory stories', () => {
+      const { stories } = loadCsf(
+        dedent`
+          import { config } from '#.storybook/preview';
+          const meta = config.meta({});
+          const Base = meta.story({ tags: ['design-system'] });
+          export const A = Base.extend({});
+          export const B = Base.extend({ tags: ['!design-system'] });
+        `,
+        { makeTitle }
+      ).parse();
+
+      expect(stories.map((story) => story.__stats.userTags)).toEqual([true, true]);
+    });
+
     it('csf2', () => {
       expect(
         parse(
@@ -1639,6 +1983,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -1674,6 +2019,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -1705,7 +2051,7 @@ describe('CsfFile', () => {
             - X
         stories:
           - id: foo-bar--exported-name
-            name: exportedName
+            name: Exported Name
             localName: localName
             parameters:
               __id: foo-bar--exported-name
@@ -1716,6 +2062,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -1753,6 +2100,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -1815,6 +2163,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -1852,6 +2201,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -1885,6 +2235,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1916,6 +2267,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -1946,6 +2298,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -1978,6 +2331,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2010,6 +2364,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2045,6 +2400,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: true
               moduleMock: false
@@ -2080,6 +2436,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: false
               mount: false
               moduleMock: false
@@ -2114,6 +2471,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: true
+              userTags: true
               storyFn: true
               mount: false
               moduleMock: false
@@ -2154,6 +2512,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--a
           __stats:
             factory: false
@@ -2163,6 +2523,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2176,6 +2537,8 @@ describe('CsfFile', () => {
             - component-tag
             - story-tag
             - play-fn
+          metaTags:
+            - component-tag
           __id: component-id--b
           __stats:
             factory: false
@@ -2185,6 +2548,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2216,6 +2580,8 @@ describe('CsfFile', () => {
           metaId: component-id
           tags:
             - component-tag
+          metaTags:
+            - component-tag
           __id: custom-story-id
           __stats:
             factory: false
@@ -2225,6 +2591,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2261,6 +2628,11 @@ describe('CsfFile', () => {
             - story-tag-dup
             - story-tag-dup
             - inherit-tag-dup
+          metaTags:
+            - component-tag
+            - component-tag-dup
+            - component-tag-dup
+            - inherit-tag-dup
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2270,6 +2642,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: true
+            userTags: true
             storyFn: false
             mount: false
             moduleMock: false
@@ -2321,6 +2694,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2330,6 +2704,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2360,6 +2735,7 @@ describe('CsfFile', () => {
         - exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2369,6 +2745,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2399,6 +2776,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2408,6 +2786,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2438,6 +2817,7 @@ describe('CsfFile', () => {
           exportName: A
           title: custom foo title
           tags: []
+          metaTags: []
           __id: custom-foo-title--a
           __stats:
             factory: false
@@ -2447,6 +2827,7 @@ describe('CsfFile', () => {
             beforeEach: false
             globals: false
             tags: false
+            userTags: false
             storyFn: false
             mount: false
             moduleMock: false
@@ -2454,6 +2835,40 @@ describe('CsfFile', () => {
           subtype: story
           name: A
       `);
+    });
+  });
+
+  describe('component import', () => {
+    const componentImport = (code: string) =>
+      loadCsf(code, { makeTitle, fileName: 'Button.stories.ts' }).parse().componentImport;
+
+    it.each([
+      {
+        code: `import { Button as B } from './Button';\nexport default { component: B };`,
+        expected: { source: './Button', imported: 'Button', local: 'B' },
+      },
+      {
+        code: `import Button from './Button';\nexport default { component: Button };`,
+        expected: { source: './Button', imported: 'default', local: 'Button' },
+      },
+      {
+        code: `import { 'my-button' as B } from 'lib';\nexport default { component: B };`,
+        expected: { source: 'lib', imported: 'my-button', local: 'B' },
+      },
+      {
+        code: `import preview from '#.storybook/preview';\nimport { Button } from './Button';\nconst meta = preview.meta({ component: Button });\nexport const A = meta.story();`,
+        expected: { source: './Button', imported: 'Button', local: 'Button' },
+      },
+    ])('reads $expected.local from $expected.source', ({ code, expected }) => {
+      expect(componentImport(code)).toEqual(expected);
+    });
+
+    it.each([
+      `export default {};`,
+      `const Button = () => null;\nexport default { component: Button };`,
+      `import * as UI from './ui';\nexport default { component: UI.Button };`,
+    ])('is undefined for %s', (code) => {
+      expect(componentImport(code)).toBeUndefined();
     });
   });
 
@@ -2482,6 +2897,7 @@ describe('CsfFile', () => {
               beforeEach: true
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2514,6 +2930,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: true
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: false
@@ -2545,6 +2962,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: true
@@ -2573,6 +2991,7 @@ describe('CsfFile', () => {
               beforeEach: false
               globals: false
               tags: false
+              userTags: false
               storyFn: false
               mount: false
               moduleMock: true
@@ -2607,6 +3026,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2620,6 +3040,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2650,6 +3071,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2682,6 +3104,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2695,6 +3118,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2727,6 +3151,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2740,10 +3165,71 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
         `);
+      });
+
+      it('combines the tags of the parent stories of an extend call', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            const Base = meta.story({ tags: ['base'], play: async () => {} });
+            export const A = Base.extend({ tags: ['a'] });
+            export const B = A.extend({});
+            export const C = A.extend({ tags: ['!base', 'c'] });
+            export const D = meta.story({ tags: ['d'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['base', 'a', 'play-fn'],
+          B: ['base', 'a', 'play-fn'],
+          C: ['base', 'a', '!base', 'c', 'play-fn'],
+          D: ['d'],
+        });
+      });
+
+      it('combines the tags of a parent story that the extend call reads through an alias', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            export const A = meta.story({ tags: ['a'], play: async () => {} });
+            const Alias = A;
+            export const B = Alias.extend({ tags: ['b'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['a', 'play-fn'],
+          B: ['a', 'b', 'play-fn'],
+        });
+      });
+
+      it('indexes a story whose parent story is not exported and has tags it cannot read', () => {
+        const { stories } = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            import { sharedTags } from './tags';
+            const meta = config.meta({ component: 'foo' });
+            const Base = meta.story({ tags: sharedTags });
+            const Spread = meta.story({ tags: [...sharedTags, 'spread'], play: async () => {} });
+            export const A = Base.extend({ tags: ['a'] });
+            export const B = Spread.extend({ tags: ['b'] });
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(Object.fromEntries(stories.map(({ name, tags }) => [name, tags]))).toEqual({
+          A: ['a'],
+          B: ['b', 'play-fn'],
+        });
       });
 
       it('story test - index snapshot', () => {
@@ -2773,6 +3259,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2833,6 +3320,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2868,6 +3356,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2903,6 +3392,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2934,6 +3424,7 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
@@ -2947,10 +3438,30 @@ describe('CsfFile', () => {
                 beforeEach: false
                 globals: false
                 tags: false
+                userTags: false
                 storyFn: false
                 mount: false
                 moduleMock: false
         `);
+      });
+
+      it('story typed with meta.type<>()', () => {
+        const parsed = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            export const A = meta.story({})
+            export const B = meta.type<{ args: { icon: string } }>().story({ name: 'Typed' })
+            export const C = meta.type<{ args: { icon: string } }>().type<{ args: { size: number } }>().story()
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(parsed.stories).toMatchObject([
+          { id: 'default-title--a', name: 'A', __stats: { factory: true } },
+          { id: 'default-title--b', name: 'Typed', __stats: { factory: true } },
+          { id: 'default-title--c', name: 'C', __stats: { factory: true } },
+        ]);
       });
     });
     describe('errors', () => {
@@ -3002,7 +3513,7 @@ describe('CsfFile', () => {
         `
           )
         ).toThrowErrorMatchingInlineSnapshot(`
-          [MultipleMetaError: CSF: multiple meta objects 
+          [MultipleMetaError: CSF: multiple meta objects (line 3, col 15)
 
           More info: https://storybook.js.org/docs/writing-stories?ref=error#default-export]
         `);
@@ -3056,6 +3567,57 @@ describe('CsfFile', () => {
         ).parse();
         // Only factory stories are indexed, non-factory exports are skipped
         expect(Object.keys(parsed._stories)).toEqual(['A']);
+      });
+
+      it('reads factory stories exported with export specifiers', () => {
+        const parsed = loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview'
+            const meta = config.meta({ component: 'foo' });
+            const $__Button = meta.story({ tags: ['a'] });
+            const $__Typed = meta.story({ tags: ['b'] }) satisfies ReturnType<typeof meta.story>;
+            const someHelper = () => {};
+            function helperFunction() {}
+            class HelperClass {}
+            export { $__Button as Button, $__Typed as Typed, someHelper, helperFunction, HelperClass };
+            export { Other } from './Other.stories';
+            import { Imported } from './Imported.stories';
+            export { Imported };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(
+          parsed.stories.map(({ name, tags, __stats }) => ({
+            name,
+            tags,
+            factory: __stats.factory,
+          }))
+        ).toEqual([
+          { name: 'Button', tags: ['a'], factory: true },
+          { name: 'Typed', tags: ['b'], factory: true },
+          { name: 'Other', tags: undefined, factory: undefined },
+          { name: 'Imported', tags: undefined, factory: undefined },
+        ]);
+      });
+
+      it('reads a .story() call behind an export specifier as a plain story in a non-factory file', () => {
+        const parsed = loadCsf(
+          dedent`
+            export default { title: 'foo' };
+            const Local = api.story({ tags: ['a'] });
+            export { Local as Story };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(
+          parsed.stories.map(({ name, tags, __stats }) => ({
+            name,
+            tags,
+            factory: __stats.factory,
+          }))
+        ).toEqual([{ name: 'Story', tags: undefined, factory: undefined }]);
       });
 
       it('excludeStories still works with factories', () => {
@@ -3164,24 +3726,5 @@ describe('isModuleMock', () => {
 
     expect(isModuleMock('#foo.mocktail')).toBe(false);
     expect(isModuleMock('#foo.mock.test.ts')).toBe(false);
-  });
-});
-
-describe('isValidPreviewPath', () => {
-  it.each([
-    ['#.storybook/preview', true],
-    ['../../.storybook/preview', true],
-    ['/path/to/.storybook/preview', true],
-    ['./preview', true],
-    ['./preview.ts', true],
-    ['./preview.tsx', true],
-    ['./preview.js', true],
-    ['./preview.jsx', true],
-    ['./preview.mjs', true],
-    ['foo', false],
-    ['#.storybook/bad-preview', false],
-    ['preview', false],
-  ])('isValidPreviewPath("%s") === %s', (path, expected) => {
-    expect(isValidPreviewPath(path)).toBe(expected);
   });
 });

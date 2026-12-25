@@ -7,7 +7,7 @@ harness=(
   '.github/workflows/ecosystem-qa.yml' '.github/workflows/ecosystem-qa-pr.yml'
   '.github/workflows/ecosystem-qa-static.yml' '.github/workflows/ecosystem-qa-sweep.yml'
   'agent-eval/lib/usage.ts' 'agent-eval/lib/utils/type.ts' 'scripts/utils/gh.ts'
-  '.nvmrc' '.yarnrc.yml' '.yarn/releases/**'
+  '.nvmrc' '.github/actions/setup-node-and-install/package-managers/**'
 )
 # What no sweep executes, so a change on the default branch there leaves a running chain alone.
 unused=('ecosystem-qa/plans/**' 'ecosystem-qa/README.md' 'ecosystem-qa/RUNBOOK.md' '.github/workflows/ecosystem-qa-pr.yml' 'ecosystem-qa/**/*.test.ts')

@@ -16,7 +16,13 @@ import {
 import { log } from '../logger.ts';
 import type { StoreEvent } from '../types.ts';
 import type { StoreState } from '../types.ts';
-import { killTestRunner, runTestRunner, sendStoryIndexToTestRunner } from './boot-test-runner.ts';
+import {
+  GRACEFUL_SHUTDOWN_TIMEOUT_MS,
+  IDLE_SHUTDOWN_MS,
+  killTestRunner,
+  runTestRunner,
+  sendStoryIndexToTestRunner,
+} from './boot-test-runner.ts';
 
 let stdout: (chunk: Buffer | string) => void;
 let stderr: (chunk: Buffer | string) => void;
@@ -51,8 +57,14 @@ const child = vi.hoisted(() => ({
       }
     }
   ),
+  connected: true,
   send: vi.fn(),
   kill: vi.fn(),
+  catch: vi.fn(),
+}));
+
+const testProviderStore = vi.hoisted(() => ({
+  setState: vi.fn(),
 }));
 
 vi.mock('storybook/internal/common', async (importOriginal) => {
@@ -78,6 +90,7 @@ vi.mock('storybook/internal/core-server', async (importOriginal) => {
   const actual = await importOriginal<typeof import('storybook/internal/core-server')>();
   return {
     ...actual,
+    experimental_getTestProviderStore: vi.fn(() => testProviderStore),
     internal_universalStatusStore: {
       subscribe: vi.fn(() => () => {}),
     },
@@ -134,6 +147,7 @@ describe('bootTestRunner', () => {
     vi.mocked(executeNodeCommand).mockClear();
     vi.mocked(log).mockClear();
     child.send.mockClear();
+    testProviderStore.setState.mockClear();
     storyIndexGenerator.getIndex.mockReset();
     storyIndexGenerator.getIndex.mockResolvedValue(storyIndex);
   });
@@ -741,7 +755,9 @@ describe('bootTestRunner', () => {
     type FakeChild = ReturnType<typeof fakeChild>;
     const fakeChild = () => {
       const handlers: Record<string, (...args: any[]) => void> = {};
+      let rejectSpawnHandler: ((error: Error) => void) | undefined;
       return {
+        connected: true,
         stdout: { on: vi.fn() },
         stderr: { on: vi.fn() },
         on: vi.fn((event: string, handler: (...args: any[]) => void) => {
@@ -749,8 +765,12 @@ describe('bootTestRunner', () => {
         }),
         send: vi.fn(),
         kill: vi.fn(),
+        catch: vi.fn((handler: (error: Error) => void) => {
+          rejectSpawnHandler = handler;
+        }),
         message: (event: unknown) => handlers.message(event),
         exit: (code: number | null, signal: string | null) => handlers.exit(code, signal),
+        rejectSpawn: (error: Error) => rejectSpawnHandler?.(error),
       };
     };
     let spawned: FakeChild[];
@@ -897,6 +917,319 @@ describe('bootTestRunner', () => {
 
       expect(spawned[1].kill).not.toHaveBeenCalled();
       expect(fatalErrors).toHaveBeenCalledTimes(1);
+    });
+
+    it('should shut down an idle child after a completed run without reporting a fatal error', async () => {
+      const fatalErrors = vi.fn();
+      mockStore.subscribe('FATAL_ERROR', fatalErrors);
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      mockStore.setState((s) => ({
+        ...s,
+        currentRun: { ...s.currentRun, startedAt: 1000, finishedAt: 1200 },
+      }));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS - 1);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+      expect(spawned[0].kill).not.toHaveBeenCalled();
+
+      spawned[0].exit(0, null);
+      await vi.advanceTimersByTimeAsync(GRACEFUL_SHUTDOWN_TIMEOUT_MS);
+
+      expect(spawned[0].kill).not.toHaveBeenCalled();
+      expect(fatalErrors).not.toHaveBeenCalled();
+      expect(mockStore.getState().currentRun.finishedAt).toBe(1200);
+    });
+
+    it('should force-kill an idle child if it does not exit after the shutdown request', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+      expect(spawned[0].kill).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(GRACEFUL_SHUTDOWN_TIMEOUT_MS);
+      expect(spawned[0].kill).toHaveBeenCalledWith('SIGKILL');
+    });
+
+    it('should kill and arm a SIGKILL fallback when idle shutdown cannot send over IPC', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].connected = false;
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+      expect(spawned[0].kill).toHaveBeenCalledWith();
+
+      await vi.advanceTimersByTimeAsync(GRACEFUL_SHUTDOWN_TIMEOUT_MS);
+      expect(spawned[0].kill).toHaveBeenCalledWith('SIGKILL');
+    });
+
+    it('should wait for a shutting-down idle child to exit before spawning a fresh child', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+
+      storyIndexGenerator.getIndex.mockResolvedValue(indexV2);
+      await sendStoryIndexToTestRunner(storyIndexGenerator as never);
+
+      trigger('b');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(spawned).toHaveLength(1);
+
+      spawned[0].exit(0, null);
+      await vi.waitFor(() => expect(spawned).toHaveLength(2));
+      spawned[1].message({ type: 'ready' });
+
+      await vi.waitFor(() => expect(typesSentTo(spawned[1])).toEqual(['index', 'TRIGGER_RUN:b']));
+      expect(spawned[1].send).toHaveBeenCalledWith({
+        type: STORY_INDEX_CHANNEL_EVENT_NAME,
+        args: [indexV2],
+        from: 'server',
+      });
+    });
+
+    it('should terminate a shutting-down child and clear its fallback timer on killTestRunner', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+
+      killTestRunner();
+      expect(spawned[0].kill).toHaveBeenCalledTimes(1);
+      expect(spawned[0].kill).toHaveBeenCalledWith();
+
+      await vi.advanceTimersByTimeAsync(GRACEFUL_SHUTDOWN_TIMEOUT_MS);
+      expect(spawned[0].kill).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep the child alive while busy and shut down only after the child reports idle', async () => {
+      bootOnTrigger();
+      trigger('a');
+      trigger('b');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() =>
+        expect(typesSentTo(spawned[0])).toEqual(['index', 'TRIGGER_RUN:a', 'TRIGGER_RUN:b'])
+      );
+      spawned[0].message({ type: 'runner-busy', busy: true });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS * 2);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+
+      spawned[0].message({ type: 'runner-busy', busy: false });
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+    });
+
+    it('should cancel the idle shutdown timer when a new run is triggered before it expires', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS - 1000);
+      trigger('b');
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+
+      expect(spawned).toHaveLength(1);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+      expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:b');
+    });
+
+    it('should keep the child alive while watch mode is on and shut it down once watch mode is off and idle', async () => {
+      mockStore.setState((s) => ({ ...s, watching: true }));
+      const boot = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await boot;
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS * 2);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+
+      spawned[0].message({ type: 'runner-busy', busy: true });
+      mockStore.setState((s) => ({ ...s, watching: false }));
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS * 2);
+      expect(spawned[0].send).not.toHaveBeenCalledWith({ type: 'shutdown' });
+
+      spawned[0].message({ type: 'runner-busy', busy: false });
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+    });
+
+    it('should cancel a queued run instead of forwarding CANCEL_RUN before TRIGGER_RUN during boot', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      mockStore.send({ type: 'CANCEL_RUN' });
+      expect(spawned[0].send).not.toHaveBeenCalled();
+      expect(testProviderStore.setState).toHaveBeenCalledWith('test-provider-state:pending');
+
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toEqual(['index']));
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+    });
+
+    it('should reset stale run counts and coverage summary while cold-rebooting after idle shutdown', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      mockStore.setState((s) => ({
+        ...s,
+        currentRun: {
+          ...s.currentRun,
+          componentTestCount: { success: 25, error: 0 },
+          totalTestCount: 25,
+          coverageSummary: { status: 'positive', percentage: 90 },
+          startedAt: 1000,
+          finishedAt: 1200,
+        },
+      }));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      spawned[0].exit(0, null);
+      expect(mockStore.getState().currentRun.componentTestCount.success).toBe(25);
+      expect(mockStore.getState().currentRun.coverageSummary).toEqual({
+        status: 'positive',
+        percentage: 90,
+      });
+
+      trigger('b');
+      expect(mockStore.getState().currentRun.componentTestCount).toEqual({ success: 0, error: 0 });
+      expect(mockStore.getState().currentRun.totalTestCount).toBeUndefined();
+      expect(mockStore.getState().currentRun.coverageSummary).toBeUndefined();
+    });
+
+    it('should still forward CANCEL_RUN during boot when no TRIGGER_RUN is queued without wedging idle shutdown', async () => {
+      mockStore.setState((s) => ({ ...s, watching: true }));
+      const boot = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      mockStore.send({ type: 'CANCEL_RUN' });
+      expect(spawned[0].send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: STORE_CHANNEL_EVENT_NAME,
+          args: [expect.objectContaining({ event: { type: 'CANCEL_RUN' } })],
+        })
+      );
+
+      spawned[0].message({ type: 'ready' });
+      await boot;
+
+      mockStore.setState((s) => ({ ...s, watching: false }));
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[0].send).toHaveBeenCalledWith({ type: 'shutdown' });
+    });
+
+    it('should reset stale run counts when a run is triggered during an ongoing watch-mode reboot', async () => {
+      bootOnTrigger();
+      mockStore.setState((s) => ({
+        ...s,
+        watching: true,
+        currentRun: {
+          ...s.currentRun,
+          componentTestCount: { success: 25, error: 0 },
+          totalTestCount: 25,
+          startedAt: 1000,
+          finishedAt: 1200,
+        },
+      }));
+      const boot = runTestRunner({ channel: mockChannel, store: mockStore, options: mockOptions });
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      trigger('b');
+      expect(mockStore.getState().currentRun.componentTestCount).toEqual({ success: 0, error: 0 });
+      expect(mockStore.getState().currentRun.totalTestCount).toBeUndefined();
+
+      spawned[0].message({ type: 'ready' });
+      await boot;
+    });
+
+    it('should report a spawn failure immediately without waiting for the start timeout', async () => {
+      const fatalErrors = vi.fn();
+      mockStore.subscribe('FATAL_ERROR', fatalErrors);
+      const boot = runTestRunner({
+        channel: mockChannel,
+        store: mockStore,
+        options: mockOptions,
+      });
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+      spawned[0].rejectSpawn(Object.assign(new Error('spawn E2BIG'), { code: 'E2BIG' }));
+
+      await expect(boot).rejects.toThrow('spawn E2BIG');
+      expect(fatalErrors).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            message: 'Failed to start test runner process',
+            error: expect.objectContaining({ message: 'spawn E2BIG' }),
+          }),
+        }),
+        expect.anything()
+      );
+    });
+
+    it('should shut down cleanly again on a rebooted child after an idle shutdown', async () => {
+      bootOnTrigger();
+      trigger('a');
+      await vi.waitFor(() => expect(spawned).toHaveLength(1));
+      spawned[0].message({ type: 'ready' });
+      await vi.waitFor(() => expect(typesSentTo(spawned[0])).toContain('TRIGGER_RUN:a'));
+      spawned[0].message({ type: 'runner-busy', busy: false });
+
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      spawned[0].exit(0, null);
+
+      mockStore.setState((s) => ({ ...s, watching: true }));
+      const reboot = runTestRunner({
+        channel: mockChannel,
+        store: mockStore,
+        options: mockOptions,
+      });
+      await vi.waitFor(() => expect(spawned).toHaveLength(2));
+      spawned[1].message({ type: 'ready' });
+      await reboot;
+
+      mockStore.setState((s) => ({ ...s, watching: false }));
+      await vi.advanceTimersByTimeAsync(IDLE_SHUTDOWN_MS);
+      expect(spawned[1].send).toHaveBeenCalledWith({ type: 'shutdown' });
+      expect(spawned[0].send.mock.calls.filter(([msg]) => msg.type === 'shutdown')).toHaveLength(1);
     });
   });
 });

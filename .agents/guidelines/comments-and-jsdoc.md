@@ -18,7 +18,7 @@ Delete the comment, reread the code, and write down the question you can no long
 ## The mechanical rules
 
 **1. `/** */` is reserved for the package's public API.**
-Public API means what a consumer can import from the package entry point, not what a file happens to `export`. Everything else is a `//` comment. The syntax tells a reviewer who the audience is without reading a word of it.
+Public API means what a consumer can import from the package entry point, not what a file happens to `export`. The one exception is the JSDoc above a story file's `meta`, which Storybook renders as the component description (see [Code Authoring Principles](./code-authoring.md)). Everything else is a `//` comment. The syntax tells a reviewer who the audience is without reading a word of it.
 
 **2. A comment may never be longer than the code it describes.**
 If the block is longer than the body, delete the block or shrink the code.

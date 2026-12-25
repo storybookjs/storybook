@@ -192,36 +192,36 @@ Looking for a first issue to tackle?
 
 Storybook is organized as a monorepo. Useful scripts include:
 
-#### `yarn`
+#### `pnpm install`
 
 > Installs dependencies
 
-#### `yarn task`
+#### `pnpm task`
 
 > Lets you compile the codebase, run tests, create a sandbox, etc
 
-#### `yarn storybook:ui`
+#### `pnpm --dir code storybook:ui`
 
 > Runs Storybook's own Storybook with our UI components
 
-- `yarn task compile` - builds the whole monorepo, needed once before you build --watch
-- `yarn --cwd code build --watch storybook` - lets you rebuild Storybook's core package in the background as you make change
-- `yarn storybook:ui` - opens our Storybook and detects file changes made by the build script
+- `pnpm task compile` - builds the whole monorepo, needed once before you build --watch
+- `pnpm --dir code build --watch storybook` - lets you rebuild Storybook's core package in the background as you make change
+- `pnpm --dir code storybook:ui` - opens our Storybook and detects file changes made by the build script
 
-#### `yarn lint`
+#### `pnpm lint`
 
 > boolean check if code conforms to linting rules - uses oxlint
 
-- `yarn --cwd code lint:js:cmd <file> --fix` - will lint one file (path relative to `code/`) and automatically fix it
-- `yarn fmt:check` - will check formatting - uses oxfmt
-- `yarn fmt:write` - will automatically fix formatting
+- `pnpm --dir code lint:js:cmd <file> --fix` - will lint one file (path relative to `code/`) and automatically fix it
+- `pnpm fmt:check` - will check formatting - uses oxfmt
+- `pnpm fmt:write` - will automatically fix formatting
 
-#### `yarn test`
+#### `pnpm test`
 
-> boolean check if unit tests all pass - uses vitest
+> boolean check if unit tests all pass - uses Vitest
 
-- `yarn test:watch` - will run unit tests in watch-mode
-- `yarn storybook:vitest` - will run the stories of Storybook's own UI as tests in watch-mode, through the [Vitest addon](code/addons/vitest/)
+- `pnpm test:watch` - will run unit tests in watch-mode
+- `pnpm storybook:vitest` - will run the stories of Storybook's own UI as tests in watch-mode, through the [Vitest addon](code/addons/vitest/)
 
 ### Sponsors
 

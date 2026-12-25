@@ -568,6 +568,37 @@ export class ConfigFile implements CsfObject {
     return decl;
   };
 
+  private getDefaultExportDiagnostic(
+    declaration: Node,
+    resolved: Node | undefined,
+    isTopLevel: boolean
+  ) {
+    const exported = unwrapExpression(declaration);
+    const binding =
+      isTopLevel && exported.type === 'Identifier'
+        ? this.editor.scopes.bindingOf(exported)
+        : undefined;
+    const imported =
+      binding?.kind === 'import' &&
+      binding.declaration?.type === 'ImportDeclaration' &&
+      binding.declaration.importKind !== 'type' &&
+      (binding.node.type !== 'ImportSpecifier' || binding.node.importKind !== 'type')
+        ? binding.declaration
+        : undefined;
+
+    return imported
+      ? dedent`
+          Cannot statically read the default export in ${this.fileName ? `'${this.fileName}'` : 'a config file'}: its value comes from '${imported.source.value}'.
+          Storybook does not follow imports when analyzing this config file.
+        `
+      : getCsfParsingErrorMessage({
+          fileName: this.fileName,
+          expectedType: 'ObjectExpression',
+          foundType: resolved?.type,
+          node: resolved || declaration,
+        });
+  }
+
   parse() {
     walk(this.program, (node, parent) => {
       const isTopLevel = parent?.type === 'Program';
@@ -594,31 +625,7 @@ export class ConfigFile implements CsfObject {
         if (decl?.type === 'ObjectExpression') {
           this._parseExportsObject(decl);
         } else {
-          const exported = unwrapExpression(node.declaration as Node);
-          const binding =
-            isTopLevel && exported.type === 'Identifier'
-              ? this.editor.scopes.bindingOf(exported)
-              : undefined;
-          const imported =
-            binding?.kind === 'import' &&
-            binding.declaration?.type === 'ImportDeclaration' &&
-            binding.declaration.importKind !== 'type' &&
-            (binding.node.type !== 'ImportSpecifier' || binding.node.importKind !== 'type')
-              ? binding.declaration
-              : undefined;
-          logger.debug(
-            imported
-              ? dedent`
-                  Cannot statically read the default export in ${this.fileName ? `'${this.fileName}'` : 'a config file'}: its value comes from '${imported.source.value}'.
-                  Storybook does not follow imports when analyzing this config file.
-                `
-              : getCsfParsingErrorMessage({
-                  fileName: this.fileName,
-                  expectedType: 'ObjectExpression',
-                  foundType: decl?.type,
-                  node: decl || node.declaration,
-                })
-          );
+          logger.debug(this.getDefaultExportDiagnostic(node.declaration as Node, decl, isTopLevel));
         }
       } else if (node.type === 'ExportNamedDeclaration') {
         if (node.declaration?.type === 'VariableDeclaration') {

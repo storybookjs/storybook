@@ -8,7 +8,8 @@ import { getBaseSWCOptions } from './options.ts';
 
 type VitestSWCTransformConfigParams = {
   filename: string;
-  inputSourceMap: SourceMap;
+  inputSourceMap: SourceMap | undefined;
+  sourceMaps: boolean;
   isServerEnvironment: boolean;
   loadedJSConfig: Awaited<ReturnType<typeof loadJsConfig>>;
   nextDirectories: ReturnType<typeof findPagesDir>;
@@ -29,6 +30,7 @@ export type SWCEnv =
 export const getVitestSWCTransformConfig = ({
   filename,
   inputSourceMap,
+  sourceMaps,
   isServerEnvironment,
   loadedJSConfig,
   nextDirectories,
@@ -64,6 +66,7 @@ export const getVitestSWCTransformConfig = ({
 
   return {
     ...baseOptions,
+    sourceMaps,
     fontLoaders: {
       fontLoaders: ['next/font/local', 'next/font/google'],
       relativeFilePathFromRoot: path.relative(rootDir, filename),

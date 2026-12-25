@@ -1,6 +1,10 @@
-import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook/internal/common';
+import {
+  createLazyDocgenMiddleware,
+  forEachInput,
+  loadTypeScriptCompilerApi,
+} from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware } from 'storybook/internal/types';
+import type { DocgenMiddleware, DocgenProviderInput } from 'storybook/internal/types';
 
 import type { WebComponentsDocgenOptions } from './component-docgen/build-docgen.ts';
 import { buildDocgenPayload } from './component-docgen/build-docgen.ts';
@@ -13,17 +17,19 @@ import { errorMessage } from './component-docgen/utils.ts';
 export const createDocgenProvider = ({
   manifestPaths,
   previewFilePath,
+  tsconfig,
 }: WebComponentsDocgenOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
     createManager: async (): Promise<TagResolver | undefined> => {
-      const sources = await loadSourceManager(previewFilePath, manifestPaths.length > 0);
+      const sources = await loadSourceManager(previewFilePath, tsconfig, manifestPaths.length > 0);
       const [first, ...rest] = [
         ...(manifestPaths.length > 0 ? [new CemManager(manifestPaths)] : []),
         ...(sources ? [sources] : []),
       ];
       return first ? firstMatch([first, ...rest]) : undefined;
     },
-    extract: async (resolver, input) => buildDocgenPayload(input, { resolver }),
+    extract: (resolver, inputs) =>
+      forEachInput((input: DocgenProviderInput) => buildDocgenPayload(input, { resolver }))(inputs),
   });
 
 /**
@@ -32,6 +38,7 @@ export const createDocgenProvider = ({
  */
 async function loadSourceManager(
   previewFilePath: string | undefined,
+  tsconfig: string | undefined,
   hasManifest: boolean
 ): Promise<SourceManager | undefined> {
   try {
@@ -39,7 +46,7 @@ async function loadSourceManager(
       loadTypeScriptCompilerApi(() => import('typescript')),
       loadGenerator(),
     ]);
-    return new SourceManager(typescript, generator, previewFilePath);
+    return new SourceManager(typescript, generator, previewFilePath, tsconfig);
   } catch (error) {
     (hasManifest ? logger.debug : logger.warn)(
       `Web components docgen cannot generate declarations from sources: ${errorMessage(error)}`

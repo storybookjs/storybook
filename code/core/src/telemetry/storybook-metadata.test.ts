@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getStorybookInfo, isCI } from 'storybook/internal/common';
+import { getStorybookInfo, isCI, loadMainConfig } from 'storybook/internal/common';
 import {
   type PackageJson,
   type StorybookConfig,
@@ -26,9 +26,11 @@ import {
   getActualPackageVersion,
   getActualPackageVersions,
 } from './package-json.ts';
+import { getFrameworkInfoFromSource } from './get-framework-info.ts';
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
 import {
   computeStorybookMetadata,
+  getStorybookMetadata,
   metaFrameworks,
   sanitizeAddonName,
 } from './storybook-metadata.ts';
@@ -896,6 +898,32 @@ describe('storybook-metadata', () => {
           },
         }
       `);
+    });
+  });
+
+  describe('before the dependencies are installed', () => {
+    const configDir = '/project/.storybook';
+    const frameworkInfo = {
+      framework: { name: '@storybook/sveltekit', options: {} },
+      renderer: '@storybook/svelte',
+      builder: '@storybook/builder-vite',
+    };
+
+    beforeEach(() => {
+      // What Node throws when it evaluates the import of the framework that is not installed
+      vi.mocked(loadMainConfig).mockRejectedValue(
+        Object.assign(new Error("Cannot find package '@storybook/sveltekit'"), {
+          code: 'ERR_MODULE_NOT_FOUND',
+        })
+      );
+      vi.mocked(getFrameworkInfoFromSource).mockResolvedValue(frameworkInfo);
+    });
+
+    it('reports the framework, renderer and builder from the main config source', async () => {
+      const metadata = await getStorybookMetadata(configDir);
+
+      expect(getFrameworkInfoFromSource).toHaveBeenCalledWith(configDir);
+      expect(metadata).toMatchObject(frameworkInfo);
     });
   });
 });

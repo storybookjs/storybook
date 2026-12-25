@@ -48,7 +48,10 @@ vi.mock('node:worker_threads', async () => {
         this.emit('message', {
           id: msg.id,
           ok: true,
-          edges: [{ specifier: `edge-for:${msg.filePath}`, kind: 'static', importedNames: null }],
+          parsed: {
+            edges: [{ specifier: `edge-for:${msg.filePath}`, kind: 'static', importedNames: null }],
+            barrel: null,
+          },
         });
       });
     });
@@ -86,11 +89,12 @@ describe('OxcWorkerPool', () => {
     const { OxcWorkerPool } = await loadModule();
     const pool = new OxcWorkerPool('/fake/script.js', 2);
 
-    const edges = await pool.parse('/src/a.ts', 'import "x";');
+    const parsed = await pool.parse('/src/a.ts', 'import "x";');
 
-    expect(edges).toEqual([
-      { specifier: 'edge-for:/src/a.ts', kind: 'static', importedNames: null },
-    ]);
+    expect(parsed).toEqual({
+      edges: [{ specifier: 'edge-for:/src/a.ts', kind: 'static', importedNames: null }],
+      barrel: null,
+    });
     await pool.dispose();
   });
 
@@ -104,9 +108,9 @@ describe('OxcWorkerPool', () => {
       pool.parse('/src/c.ts', 'x'),
     ]);
 
-    expect(a[0].specifier).toBe('edge-for:/src/a.ts');
-    expect(b[0].specifier).toBe('edge-for:/src/b.ts');
-    expect(c[0].specifier).toBe('edge-for:/src/c.ts');
+    expect(a.edges[0].specifier).toBe('edge-for:/src/a.ts');
+    expect(b.edges[0].specifier).toBe('edge-for:/src/b.ts');
+    expect(c.edges[0].specifier).toBe('edge-for:/src/c.ts');
     await pool.dispose();
   });
 

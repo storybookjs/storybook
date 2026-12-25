@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="With Webpack (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="With Webpack (CSF 4)"
 // Replace your-framework with the framework you are using (e.g., react-webpack5, nextjs)
 import { defineMain } from '@storybook/your-framework/node';
 
@@ -24,7 +24,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="With Vite (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="With Vite (CSF 4)"
 // Replace your-framework with the framework you are using (e.g., react-vite, nextjs-vite)
 import { defineMain } from '@storybook/your-framework/node';
 
@@ -111,7 +111,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="With Webpack (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="With Webpack (CSF 4)"
 import { defineMain } from '@storybook/web-components-webpack5/node';
 
 export default defineMain({
@@ -153,7 +153,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="With Vite (CSF 4)"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="With Vite (CSF 4)"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 import graphql from 'vite-plugin-graphql-loader';
@@ -199,7 +199,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="common" language="js" tabTitle="With Webpack (CSF 3)"
+```js filename=".storybook/main.mjs" renderer="common" language="js" tabTitle="With Webpack (CSF 3)"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   // Replace your-framework with the framework you are using (e.g., react-webpack5, nextjs, etc.)
@@ -244,7 +244,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="common" language="js" tabTitle="With Vite (CSF 3)"
+```js filename=".storybook/main.mjs" renderer="common" language="js" tabTitle="With Vite (CSF 3)"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import graphql from 'vite-plugin-graphql-loader';
 

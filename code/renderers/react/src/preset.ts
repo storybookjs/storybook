@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   getProjectRoot,
-  getTypeScriptSpecifierForDocgen,
+  getDocgenTypeScriptOptions,
   isModuleNotFoundError,
   isTypeScriptReadyForDocgen,
 } from 'storybook/internal/common';
@@ -161,10 +161,7 @@ export async function internal_getArgTypesData(
     return extractArgTypesFromComponentFile({
       componentFilePath: absoluteComponentFilePath,
       componentExportName,
-      typeScriptSpecifier:
-        configDir && presets
-          ? await getTypeScriptSpecifierForDocgen({ configDir, presets })
-          : undefined,
+      ...(configDir && presets && (await getDocgenTypeScriptOptions({ configDir, presets }))),
     });
   }
 

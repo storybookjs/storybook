@@ -267,7 +267,8 @@ describe('addon-svelte-csf-to-core', () => {
       ['.storybook', 'packages/ui'],
       ['.rnstorybook', 'packages/ui'],
       ['.storybook', 'packages/(web)'],
-      ['.storybook', 'packages/[ui]'],
+      // `{a,b}` is a brace expansion and needs escaping; `[ui]` already matches literally.
+      ['.storybook', 'packages/{a,b}'],
     ])(
       'leaves out a nested project with its own %s directory in %s',
       async (configName, nested) => {
@@ -302,6 +303,18 @@ describe('addon-svelte-csf-to-core', () => {
       expect(vi.mocked(globby)).toHaveBeenCalledWith(
         ['**/*.{svelte,js,jsx,mjs,cjs,ts,tsx,mts,cts,mdx}'],
         expect.objectContaining({ gitignore: true })
+      );
+    });
+
+    it('does not follow symbolic links in the file scan', async () => {
+      await check();
+
+      // The directory glob already sets followSymbolicLinks: false; the file glob must too, so
+      // that a symlinked nested project's files are not listed as needing manual changes when
+      // that project's own migration pass will rewrite them.
+      expect(vi.mocked(globby)).toHaveBeenCalledWith(
+        ['**/*.{svelte,js,jsx,mjs,cjs,ts,tsx,mts,cts,mdx}'],
+        expect.objectContaining({ followSymbolicLinks: false })
       );
     });
 

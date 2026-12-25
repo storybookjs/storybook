@@ -384,6 +384,7 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
       await globWorkspaceFiles(SOURCE_FILES, {
         cwd: projectDir,
         gitignore: true,
+        followSymbolicLinks: false,
         ignoreDirectories: nestedProjectDirs.map((dir) => relative(projectDir, dir)),
       })
     )

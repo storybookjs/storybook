@@ -7,6 +7,7 @@ import {
   JsPackageManager,
   LOCK_FILES,
   getPkgPrNewPackageSpecifier,
+  getProjectRelativePath,
   getProjectRoot,
   isPkgPrNewVersionSpecifier,
   isSatelliteAddon,
@@ -27,11 +28,11 @@ import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
-import { basename, dirname, join, normalize, resolve } from 'pathe';
+import { basename, dirname, join, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import { globby, globbySync } from 'globby';
 import picocolors from 'picocolors';
-import { lt, prerelease, rsort } from 'semver';
+import { isLessThan, isPrerelease, sortReversed } from 'verkit';
 
 import { autoblock } from './autoblock/index.ts';
 import type { AutoblockerResult } from './autoblock/types.ts';
@@ -202,7 +203,7 @@ const validateUpgradeCompatibility = (
   beforeVersion: string,
   isCanary: boolean
 ): void => {
-  if (!isCanary && lt(currentVersion, beforeVersion)) {
+  if (!isCanary && isLessThan(currentVersion, beforeVersion)) {
     throw new UpgradeStorybookToLowerVersionError({
       beforeVersion,
       currentVersion: currentVersion,
@@ -311,7 +312,7 @@ const processProject = async ({
 }): Promise<CollectProjectsResult> => {
   try {
     onScanStart();
-    const name = configDir.replace(getProjectRoot(), '');
+    const name = getProjectRelativePath(configDir);
 
     logger.debug(`Getting Storybook data...`);
     const {
@@ -353,11 +354,11 @@ const processProject = async ({
 
     // Calculate version flags
     const isCLIOutdated =
-      latestCLIVersionOnNPM != null && lt(currentCLIVersion, latestCLIVersionOnNPM);
+      latestCLIVersionOnNPM != null && isLessThan(currentCLIVersion, latestCLIVersionOnNPM);
     const isCLIExactLatest = currentCLIVersion === latestCLIVersionOnNPM;
-    const isCLIPrerelease = prerelease(currentCLIVersion) !== null;
+    const isCLIPrerelease = !!isPrerelease(currentCLIVersion);
     const isCLIExactPrerelease = currentCLIVersion === latestPrereleaseCLIVersionOnNPM;
-    const isUpgrade = lt(versionInstalled, currentCLIVersion);
+    const isUpgrade = isLessThan(versionInstalled, currentCLIVersion);
 
     // Check for blockers
     let autoblockerCheckResults: AutoblockerResult<unknown>[] | null = null;
@@ -516,13 +517,15 @@ export const generateUpgradeSpecs = async (
             const versions = await Promise.all(
               tags.map((tag) => packageManager.latestVersion(tag))
             );
-            const [mostRecentVersion] = rsort(versions.filter((version) => version !== null));
+            const [mostRecentVersion] = sortReversed(
+              versions.filter((version) => version !== null)
+            );
             if (!mostRecentVersion) {
               return null;
             }
             const { modifier } = getVersionModifier(dependencies[dependency] ?? '');
             const finalModifier =
-              isCLIPrerelease && prerelease(mostRecentVersion) ? prereleaseModifier : modifier;
+              isCLIPrerelease && isPrerelease(mostRecentVersion) ? prereleaseModifier : modifier;
             return `${dependency}@${finalModifier}${mostRecentVersion}`;
           } catch {
             return null;
@@ -616,18 +619,8 @@ const formatProjectDirectories = (
 
   return projectData
     .map((project) => project.configDir)
-    .map((dir) => `${modifier} ${picocolors.cyan(shortenPath(dir))}`)
+    .map((dir) => `${modifier} ${picocolors.cyan(getProjectRelativePath(dir))}`)
     .join('\n');
-};
-
-/**
- * Shortens a path to the relative path from the project root
- *
- * @param path - The path to shorten
- * @returns The shortened path
- */
-export const shortenPath = (path: string) => {
-  return normalize(path).replace(normalize(getProjectRoot()), '');
 };
 
 /**
@@ -678,7 +671,7 @@ const handleMultipleProjects = async (
       message: 'Select which projects to upgrade',
       // Only the projects it can upgrade; the others were named above.
       options: validProjects.map(({ configDir }) => ({
-        label: shortenPath(configDir),
+        label: getProjectRelativePath(configDir),
         value: configDir,
       })),
     });
@@ -711,7 +704,7 @@ export const formatUnreadableProjects = (projects: readonly CollectProjectsError
     'Not upgrading these Storybook projects, because Storybook could not read them:',
     ...projects.map(
       (project) =>
-        `${logger.SYMBOLS.error} ${shortenPath(project.configDir)}: ${unreadableReason(project)}`
+        `${logger.SYMBOLS.error} ${getProjectRelativePath(project.configDir)}: ${unreadableReason(project)}`
     ),
     ...(pnpError ? [`More info on Yarn Plug'n'Play: ${pnpError.documentation}`] : []),
   ].join('\n');
@@ -741,8 +734,8 @@ export const getProjects = async (
   | {
       allProjects: CollectProjectsSuccessResult[];
       selectedProjects: CollectProjectsSuccessResult[];
-      /** The Storybooks that were found but could not be read, so they are in neither list. */
-      unreadProjects: number;
+      /** The config dirs of Storybooks that were found but could not be read. */
+      unreadConfigDirs: string[];
     }
   | undefined
 > => {
@@ -792,7 +785,7 @@ export const getProjects = async (
       return {
         allProjects: validProjects,
         selectedProjects: validProjects,
-        unreadProjects: errorProjects.length,
+        unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
       };
     }
 
@@ -800,7 +793,7 @@ export const getProjects = async (
     if (validProjects.length === 0 && errorProjects.length > 0) {
       const errorMessage = errorProjects
         .map((project) => {
-          const relativePath = shortenPath(project.configDir);
+          const relativePath = getProjectRelativePath(project.configDir);
           return `${relativePath}:\n${project.error.stack || project.error.message}`;
         })
         .join('\n');
@@ -818,7 +811,11 @@ export const getProjects = async (
     );
 
     return selectedProjects
-      ? { allProjects: validProjects, selectedProjects, unreadProjects: errorProjects.length }
+      ? {
+          allProjects: validProjects,
+          selectedProjects,
+          unreadConfigDirs: errorProjects.map(({ configDir }) => configDir),
+        }
       : undefined;
   } catch (error) {
     if (

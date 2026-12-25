@@ -4,6 +4,6 @@ import { existsSync } from 'node:fs';
 // dependencies in the repo root in another major version, and the run fails far from the cause.
 if (!existsSync(new URL('../node_modules', import.meta.url))) {
   throw new Error(
-    'ecosystem-qa is not installed. Run `yarn --cwd ecosystem-qa install` from the repo root.'
+    'ecosystem-qa is not installed. Run `pnpm --dir ecosystem-qa install` from the repo root.'
   );
 }

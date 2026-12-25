@@ -20,7 +20,7 @@ export const readJsonFile = async (
  * search starts at `cwd`, the project root by default. With `gitignore`, files that `.gitignore`
  * files leave out are skipped too. `ignoreDirectories` are paths relative to `cwd` whose contents
  * are skipped; glob characters in them, as in `packages/(web)`, are taken literally. With
- * `directories`, it returns directories instead of files, without following symbolic links.
+ * `directories`, it returns directories instead of files, without following symbolic links by default. File scans can also opt out of following links.
  */
 export const globWorkspaceFiles = async (
   patterns: string[],
@@ -28,11 +28,13 @@ export const globWorkspaceFiles = async (
     cwd = getProjectRoot(),
     gitignore = false,
     directories = false,
+    followSymbolicLinks = !directories,
     ignoreDirectories = [],
   }: {
     cwd?: string;
     gitignore?: boolean;
     directories?: boolean;
+    followSymbolicLinks?: boolean;
     ignoreDirectories?: string[];
   } = {}
 ): Promise<string[]> => {
@@ -48,7 +50,8 @@ export const globWorkspaceFiles = async (
     ],
     absolute: true,
     gitignore,
-    ...(directories ? { onlyFiles: false, onlyDirectories: true, followSymbolicLinks: false } : {}),
+    followSymbolicLinks,
+    ...(directories ? { onlyFiles: false, onlyDirectories: true } : {}),
   });
 };
 

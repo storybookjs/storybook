@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OpenServiceDocgenMissingComponentError } from '../../../../server-errors.ts';
 import { clearRegistry } from '../../server.ts';
-import { registerStoryDocsService } from './server.ts';
-import { makeGetIndex, makeStoryDocsPayload, makeStoryEntry } from './story-docs.test-helpers.ts';
-import type { StoryDocsPayload, StoryDocsProvider } from './types.ts';
+import {
+  type StoryDocsProviderForOneInput as StoryDocsProvider,
+  makeGetIndex,
+  makeStoryDocsPayload,
+  makeStoryEntry,
+  registerStoryDocsServiceForEachInput as registerStoryDocsService,
+} from './story-docs.test-helpers.ts';
+import type { StoryDocsPayload } from './types.ts';
 
 afterEach(() => {
   clearRegistry();

@@ -1,5 +1,7 @@
-import type { ArgTypes, PreparedStory } from 'storybook/internal/types';
+import type { ArgTypes, PreparedStory, SBType, StrictArgTypes } from 'storybook/internal/types';
 import type { Args, StoryId } from 'storybook/internal/types';
+
+import { mapValues, omit } from 'es-toolkit/object';
 
 import { getService } from '../../../shared/open-service/preview.ts';
 import { DEEPLY_EQUAL, combineArgs, deepDiff, mapArgsToTypes, validateOptions } from './args.ts';
@@ -10,7 +12,7 @@ function deleteUndefined(obj: Record<string, any>) {
   return obj;
 }
 
-const getDocgenArgTypes = (story: PreparedStory<any>): ArgTypes | undefined => {
+const getDocgenArgTypes = (story: PreparedStory<any>): StrictArgTypes | undefined => {
   if (!story.componentId) {
     return undefined;
   }
@@ -24,6 +26,41 @@ const getDocgenArgTypes = (story: PreparedStory<any>): ArgTypes | undefined => {
   }
 };
 
+const describesValue = (type?: SBType): boolean => {
+  switch (type?.name) {
+    case 'array':
+      return describesValue(type.value);
+    case 'object':
+      return !!type.value;
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'enum':
+    case 'function':
+    case 'symbol':
+      return true;
+    default:
+      return false;
+  }
+};
+
+// A docgen type that only names an interface or a union must not replace what the story says about
+// an arg. Props the story does not mention keep that type, so `mapArgsToTypes` still rejects
+// structured URL values for them.
+const withoutVagueTypes = (
+  story: PreparedStory<any>,
+  docgenArgTypes: StrictArgTypes = {}
+): ArgTypes =>
+  mapValues(docgenArgTypes, (argType, name) => {
+    const isKnownToStory =
+      Object.hasOwn(story.argTypes, name) || Object.hasOwn(story.initialArgs, name);
+    // `inferArgTypes` would type a Date as an empty object.
+    const isUntypedDate = story.initialArgs[name] instanceof Date && !story.argTypes[name]?.type;
+    return isKnownToStory && !isUntypedDate && !describesValue(argType.type)
+      ? omit(argType, ['type'])
+      : argType;
+  });
+
 /**
  * Both validation passes below drop args they have no `argType` for, so every arg needs one.
  *
@@ -35,7 +72,7 @@ const getDocgenArgTypes = (story: PreparedStory<any>): ArgTypes | undefined => {
 export const argTypesForValidation = (story: PreparedStory<any>): ArgTypes =>
   globalThis.FEATURES?.docgenServer
     ? mergeDocgenArgTypes({
-        docgenArgTypes: getDocgenArgTypes(story),
+        docgenArgTypes: withoutVagueTypes(story, getDocgenArgTypes(story)),
         customArgTypes: story.argTypes,
         storyId: story.id,
         initialArgs: story.initialArgs,

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { DocgenPayload, StrictArgTypes } from 'storybook/internal/types';
+import type {
+  ArgTypes,
+  Args,
+  DocgenPayload,
+  PreparedStory,
+  SBType,
+  StrictArgTypes,
+} from 'storybook/internal/types';
 
 import { clearChannel, setChannel } from '../../../channels/channel-slot.ts';
 import { Channel } from '../../../channels/main.ts';
@@ -8,6 +15,7 @@ import { clearRegistry, registerService } from '../../../shared/open-service/ser
 import { docgenServiceDef } from '../../../shared/open-service/services/docgen/definition.ts';
 import { parseArgsParam } from '../preview-web/parseArgsParam.ts';
 import { ArgsStore } from './ArgsStore.ts';
+import { normalizeInputTypes } from './csf/normalizeInputTypes.ts';
 
 vi.mock('storybook/internal/client-logger');
 
@@ -407,6 +415,145 @@ describe('ArgsStore', () => {
 
         store.updateFromPersisted(story, parseArgsParam('size:large'));
         expect(store.get(story.id)).toEqual({ label: 'Changed', size: 'large' });
+      });
+
+      describe('when docgen names a type without describing it', () => {
+        const address: StrictArgTypes[string]['type'] = { name: 'other', value: 'Address' };
+        const vagueArgTypes: StrictArgTypes = {
+          address: { name: 'address', type: address },
+          items: { name: 'items', type: { name: 'array', value: address } },
+          settings: { name: 'settings', type: { name: 'object' } as SBType },
+          width: {
+            name: 'width',
+            type: { name: 'union', value: [{ name: 'string' }, { name: 'number' }] },
+          },
+          start: { name: 'start', type: { name: 'other', value: 'Date' } },
+          onSelect: { name: 'onSelect', type: { name: 'other', value: 'SelectHandler' } },
+        };
+
+        const applyUrlArgs = async (
+          urlArgs: string,
+          { argTypes = {}, initialArgs = {} }: { argTypes?: ArgTypes; initialArgs?: Args }
+        ) => {
+          vi.stubGlobal('FEATURES', { docgenServer: true });
+          const { seed } = registerMockDocgenService();
+          await seed('example-button', createDocgenPayload('example-button', vagueArgTypes));
+          const store = new ArgsStore();
+          const story = {
+            id: 'example-button--primary',
+            componentId: 'example-button',
+            initialArgs,
+            argTypes: normalizeInputTypes(argTypes),
+          } as unknown as PreparedStory;
+          store.setInitial(story);
+          store.updateFromPersisted(story, parseArgsParam(urlArgs));
+          return store.get(story.id);
+        };
+
+        it('infers the type from the initial value', async () => {
+          const initialArgs = {
+            address: { city: 'Berlin', zip: 10115 },
+            items: [{ label: 'One', count: 1 }],
+            settings: { theme: 'light' },
+            width: 'auto',
+          };
+          expect(
+            await applyUrlArgs(
+              'address.city:Bonn;items[0].label:Two;settings.theme:dark;width:full',
+              { initialArgs }
+            )
+          ).toEqual({
+            address: { city: 'Bonn', zip: 10115 },
+            items: [{ label: 'Two', count: 1 }],
+            settings: { theme: 'dark' },
+            width: 'full',
+          });
+        });
+
+        it('applies structured values to args that the story declares without a type', async () => {
+          expect(
+            await applyUrlArgs(
+              'address.city:Bonn;items[0].label:One;settings.theme:dark;width:full',
+              {
+                argTypes: {
+                  address: { control: 'object' },
+                  items: { control: 'object' },
+                  settings: { control: 'object' },
+                  width: { control: 'text' },
+                },
+              }
+            )
+          ).toEqual({
+            address: { city: 'Bonn' },
+            items: [{ label: 'One' }],
+            settings: { theme: 'dark' },
+            width: 'full',
+          });
+        });
+
+        it('rejects structured values for props that the story does not mention', async () => {
+          expect(
+            await applyUrlArgs('address.city:Bonn;items[0].label:One;settings.theme:dark', {
+              argTypes: { label: { control: 'text' } },
+              initialArgs: { label: 'Button' },
+            })
+          ).toEqual({ label: 'Button' });
+        });
+
+        it('rejects structured values that the declared type does not allow', async () => {
+          expect(
+            await applyUrlArgs('address.city:Bonn;settings.theme:dark', {
+              argTypes: {
+                address: { type: 'function' },
+                settings: { type: { name: 'object' } as SBType },
+              },
+            })
+          ).toEqual({});
+        });
+
+        it('does not replace a callback with a URL value', async () => {
+          const onSelect = () => {};
+          expect(await applyUrlArgs('onSelect:foo', { initialArgs: { onSelect } })).toEqual({
+            onSelect,
+          });
+        });
+
+        it('retains the original date when docgen only names the Date type', async () => {
+          const start = new Date('2025-01-01T00:00:00.000Z');
+          const args = await applyUrlArgs('start:!date(2026-01-02T00:00:00.000Z)', {
+            initialArgs: { start },
+          });
+          expect(args.start).toEqual(start);
+        });
+      });
+
+      it('validates args that the story declares without a type against a complete docgen type', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const { seed } = registerMockDocgenService();
+        await seed(
+          'example-button',
+          createDocgenPayload('example-button', {
+            size: { name: 'size', type: { name: 'enum', value: ['small', 'large'] } },
+            tags: { name: 'tags', type: { name: 'array', value: { name: 'string' } } },
+            onClick: { name: 'onClick', type: { name: 'function' } },
+          })
+        );
+
+        const store = new ArgsStore();
+        const story = {
+          id: 'example-button--primary',
+          componentId: 'example-button',
+          initialArgs: {},
+          argTypes: {
+            size: { name: 'size', control: { type: 'select' } },
+            tags: { name: 'tags', control: { type: 'object' } },
+            onClick: { name: 'onClick', control: { disable: true } },
+          },
+        } as unknown as PreparedStory;
+        store.setInitial(story);
+
+        store.updateFromPersisted(story, parseArgsParam('size:huge;tags:new;onClick:foo'));
+        expect(store.get(story.id)).toEqual({});
       });
 
       it('retains docgen-typed persisted args when initialArgs change on reload', async () => {

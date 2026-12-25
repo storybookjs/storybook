@@ -1,3 +1,6 @@
+# Local wayfinder artifacts (canonical tracker is GitHub issues)
+.wayfinder/
+
 node_modules
 *.log
 .idea
@@ -22,17 +25,7 @@ tsconfig.dts-tmp-*.json
 
 .env.local
 
-# https://yarnpkg.com/getting-started/qa#which-files-should-be-gitignored
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
-
-# For sandboxes
-/**/.pnp.*
+# Folders that a Yarn run in the repository leaves behind
 /**/.yarn/*
 !/**/.yarn/patches
 !/**/.yarn/plugins
@@ -41,7 +34,6 @@ tsconfig.dts-tmp-*.json
 !/**/.yarn/versions
 
 # test-storybooks
-test-storybooks/ember-cli/ember-output
 test-storybooks/angular-cli/addon-jest.testresults.json
 
 .circleci/*.generated.yml
@@ -53,6 +45,7 @@ coverage/
 /**/LICENSE
 code/docs/public
 package-lock.json
+!/.github/actions/setup-node-and-install/package-managers/package-lock.json
 storybook-static
 .jest-test-results.json
 *.jar
@@ -80,6 +73,8 @@ CLAUDE.local.md
 .claude/*
 !.claude/skills/
 !.claude/skills/**
+!.claude/agents/
+!.claude/agents/**
 .cursor/mcp.json
 .vscode/mcp.json
 .mcp.json
@@ -98,3 +93,6 @@ scripts/eval/results
 
 # Vercel CLI link/pull output for the agent-eval playground (CI runs from the repo root)
 .vercel
+
+# Perf suite results written by the docgen perf jobs
+code/lib/docgen-harness/perf-results

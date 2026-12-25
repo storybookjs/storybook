@@ -77,7 +77,7 @@ const SUPPORTED_PROJECTS: Record<string, SupportedProject> = {
     },
     createScript: {
       npm: 'npm create vite@latest . -- --template lit-ts',
-      yarn: 'yarn create vite . --template lit-ts && touch yarn.lock && yarn set version berry && yarn config set nodeLinker pnp',
+      yarn: 'yarn create vite . --template lit-ts && touch yarn.lock && yarn set version berry && yarn config set nodeLinker node-modules',
       pnpm: 'pnpm create vite@latest . --template lit-ts',
     },
   },
@@ -142,7 +142,7 @@ export const scaffoldNewProject = async (
     await telemetry(
       'exit',
       { eventType: 'init', reason: 'scaffold-other' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     logger.warn(
       'To install Storybook on another framework, first generate a project with that framework and then rerun this command.'

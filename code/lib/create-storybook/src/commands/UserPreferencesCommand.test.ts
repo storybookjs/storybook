@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AddonVitestService, ProjectType, globalSettings } from 'storybook/internal/cli';
 import { PackageManagerName, isCI } from 'storybook/internal/common';
@@ -28,18 +28,7 @@ interface CommandWithPrivates {
 
 describe('UserPreferencesCommand', () => {
   let command: UserPreferencesCommand;
-  // `process.stdout.isTTY` is ambient process state and exposes no getter to spy on in this
-  // environment, so tests mutate it via Object.defineProperty through a small helper and
-  // always restore the original value after each test (mirrors withTelemetry.test.ts) to
-  // avoid leaking interactivity between tests.
-  const originalStdoutIsTTY = process.stdout.isTTY;
-
-  const setStdoutIsTTY = (value: boolean | undefined) => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value,
-      configurable: true,
-    });
-  };
+  const originalIsTTYDescriptor = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
 
   const defaultExecuteOptions = {
     framework: null as null,
@@ -47,11 +36,19 @@ describe('UserPreferencesCommand', () => {
     renderer: 'react' as SupportedRenderer,
     projectType: ProjectType.REACT,
     isTestFeatureAvailable: true,
+    isAiAvailable: false,
     isAiSetupAvailable: false,
   };
 
-  afterEach(() => {
-    setStdoutIsTTY(originalStdoutIsTTY);
+  afterAll(() => {
+    if (originalIsTTYDescriptor) {
+      Object.defineProperty(process.stdout, 'isTTY', originalIsTTYDescriptor);
+    } else {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: undefined,
+        configurable: true,
+      });
+    }
   });
 
   beforeEach(() => {
@@ -114,6 +111,12 @@ describe('UserPreferencesCommand', () => {
     vi.mocked(logger.log).mockImplementation(() => {});
     vi.mocked(isCI).mockReturnValue(false);
 
+    // Reset isTTY to avoid leaking between tests
+    Object.defineProperty(process.stdout, 'isTTY', {
+      value: undefined,
+      configurable: true,
+    });
+
     // Reset sandbox env to avoid leaking between tests (or from the actual test environment)
     delete process.env.IN_STORYBOOK_SANDBOX;
 
@@ -140,7 +143,10 @@ describe('UserPreferencesCommand', () => {
 
     it('should prompt for new user in interactive mode', async () => {
       // Mock TTY
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
 
@@ -158,7 +164,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should track prompt cancellation for the new user prompt and exit cleanly', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true);
 
@@ -167,7 +176,7 @@ describe('UserPreferencesCommand', () => {
       const onCancel = vi.mocked(prompt.select).mock.calls[0]?.[1]?.onCancel;
       const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
 
-      await onCancel?.();
+      await onCancel?.('cancel');
 
       const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
       expect(telemetryService.trackPromptCancel).toHaveBeenCalledWith('new-user-ask-onboarding');
@@ -177,7 +186,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should prompt for install type when not a new user', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select)
         .mockResolvedValueOnce(false) // not new user
@@ -191,7 +203,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should remove test feature if isTestFeatureAvailable is false', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
 
@@ -203,6 +218,79 @@ describe('UserPreferencesCommand', () => {
       expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
       expect(result.selectedFeatures.has(Feature.DOCS)).toBe(true);
       expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(true);
+    });
+  });
+
+  describe('userDecidedFeatures', () => {
+    const interactive = () =>
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    const aiOptions = { ...defaultExecuteOptions, isAiAvailable: true, isAiSetupAvailable: true };
+
+    it('is empty when no prompt runs', async () => {
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set());
+    });
+
+    it('holds every feature when a returning user answers the install type and AI prompts', async () => {
+      interactive();
+      vi.mocked(prompt.select)
+        .mockResolvedValueOnce(false) // not new user
+        .mockResolvedValueOnce('recommended');
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+    });
+
+    it('holds onboarding and AI for a new user, who gets the recommended features without a prompt', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(false);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.ONBOARDING, Feature.AI]));
+    });
+
+    it('leaves out onboarding when accepting AI setup turns off the onboarding a new user asked for', async () => {
+      interactive();
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true);
+
+      const result = await command.execute(aiOptions);
+
+      expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(false);
+      expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
+    });
+
+    it('holds onboarding when the user chose "don\'t ask again" before', async () => {
+      interactive();
+      vi.mocked(globalSettings).mockResolvedValue({
+        value: { init: { skipOnboarding: true } },
+        save: vi.fn().mockResolvedValue(undefined),
+      } as unknown as Awaited<ReturnType<typeof globalSettings>>);
+      vi.mocked(prompt.select).mockResolvedValueOnce('light');
+
+      const result = await command.execute(defaultExecuteOptions);
+
+      expect(result.userDecidedFeatures).toEqual(
+        new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
+      );
+    });
+
+    it('holds every feature when the --features flag selects them', async () => {
+      const featuresCommand = new UserPreferencesCommand({
+        packageManager: PackageManagerName.NPM,
+        disableTelemetry: true,
+        features: [Feature.DOCS],
+      });
+
+      const result = await featuresCommand.execute(defaultExecuteOptions);
+
+      expect(result.selectedFeatures).toEqual(new Set([Feature.DOCS]));
+      expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
     });
   });
 
@@ -231,21 +319,24 @@ describe('UserPreferencesCommand', () => {
 
   describe('AI setup prompt', () => {
     it('should include AI feature when user accepts AI setup in interactive mode', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI setup: yes
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
       expect(prompt.confirm).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining(
-            'Would you like to install AI features (MCP addon and prompt suggestions)?'
-          ),
+          message: 'Do you want AI features, like skills and prompts, in your Storybook?',
+          initialValue: true,
         }),
         expect.objectContaining({ onCancel: expect.any(Function) })
       );
@@ -253,13 +344,17 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should not include ONBOARDING feature when user accepts AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI setup: yes
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -268,7 +363,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should include ONBOARDING when AI is selected inside a sandbox (IN_STORYBOOK_SANDBOX)', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI setup: yes
 
@@ -278,6 +376,7 @@ describe('UserPreferencesCommand', () => {
       try {
         const result = await command.execute({
           ...defaultExecuteOptions,
+          isAiAvailable: true,
           isAiSetupAvailable: true,
         });
 
@@ -293,13 +392,17 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should not include AI feature when user declines AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(false); // AI setup: no
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -307,10 +410,14 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should default AI to true when prompts are skipped (non-interactive)', async () => {
-      setStdoutIsTTY(undefined);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: undefined,
+        configurable: true,
+      });
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -319,7 +426,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should default AI to true when --yes flag is used', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       const commandOptions: CommandOptions = {
         packageManager: PackageManagerName.NPM,
@@ -338,6 +448,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await yesCommand.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -345,22 +456,76 @@ describe('UserPreferencesCommand', () => {
       expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
     });
 
-    it('should not prompt for AI setup when isAiSetupAvailable is false', async () => {
-      setStdoutIsTTY(true);
+    it('should not prompt for AI setup when isAiAvailable is false', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
 
       const result = await command.execute({
         ...defaultExecuteOptions,
-        isAiSetupAvailable: false,
+        isAiAvailable: false,
       });
 
       expect(prompt.confirm).not.toHaveBeenCalled();
       expect(result.selectedFeatures.has(Feature.AI)).toBe(false);
     });
 
+    it('should keep onboarding when AI is accepted where AI setup is not available', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI: yes
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        isAiAvailable: true,
+        isAiSetupAvailable: false,
+      });
+
+      expect(prompt.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Do you want AI features, like skills, in your Storybook?',
+        }),
+        expect.anything()
+      );
+      expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
+      expect(result.selectedFeatures.has(Feature.ONBOARDING)).toBe(true);
+      const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
+      expect(telemetryService.trackAiSetupNudge).not.toHaveBeenCalled();
+    });
+
+    it('should not add the test feature to minimal installs where AI setup is not available', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+
+      vi.mocked(prompt.select)
+        .mockResolvedValueOnce(false) // not new user
+        .mockResolvedValueOnce('light'); // minimal install
+      vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI: yes
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        isAiAvailable: true,
+        isAiSetupAvailable: false,
+      });
+
+      expect(result.selectedFeatures.has(Feature.AI)).toBe(true);
+      expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
+    });
+
     it('should include test feature in minimal installs when user accepts AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select)
         .mockResolvedValueOnce(false) // not new user
@@ -369,6 +534,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -379,7 +545,10 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should not include test feature in minimal installs when user declines AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select)
         .mockResolvedValueOnce(false) // not new user
@@ -388,6 +557,7 @@ describe('UserPreferencesCommand', () => {
 
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -397,13 +567,17 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should track ai-prompt-nudge telemetry when user accepts AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(true); // AI setup: yes
 
       await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -412,13 +586,17 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should not track ai-prompt-nudge telemetry when user declines AI setup', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
       vi.mocked(prompt.confirm).mockResolvedValueOnce(false); // AI setup: no
 
       await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -430,6 +608,7 @@ describe('UserPreferencesCommand', () => {
       // Non-interactive (no TTY) with AI available — auto-accepts
       const result = await command.execute({
         ...defaultExecuteOptions,
+        isAiAvailable: true,
         isAiSetupAvailable: true,
       });
 
@@ -441,7 +620,7 @@ describe('UserPreferencesCommand', () => {
 
   describe('React Native-only projects', () => {
     it('should skip the install-type prompt and use the minimal config for existing users', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
       // Not a new user - normally this would trigger the install-type prompt
       vi.mocked(prompt.select).mockResolvedValueOnce(false);
@@ -462,6 +641,9 @@ describe('UserPreferencesCommand', () => {
       expect(result.selectedFeatures.has(Feature.DOCS)).toBe(false);
       expect(result.selectedFeatures.has(Feature.A11Y)).toBe(false);
       expect(result.selectedFeatures.has(Feature.TEST)).toBe(false);
+      expect(result.userDecidedFeatures.has(Feature.DOCS)).toBe(false);
+      expect(result.userDecidedFeatures.has(Feature.A11Y)).toBe(false);
+      expect(result.userDecidedFeatures.has(Feature.TEST)).toBe(false);
 
       // The automatic choice is still recorded for telemetry
       const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
@@ -469,7 +651,7 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should use the minimal config for new users without prompting', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
       vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
 
@@ -494,7 +676,7 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should use the minimal config when --yes is set', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
       const commandOptions: CommandOptions = {
         packageManager: PackageManagerName.NPM,
@@ -520,7 +702,7 @@ describe('UserPreferencesCommand', () => {
     });
 
     it('should still prompt for install type for React Native Web projects', async () => {
-      setStdoutIsTTY(true);
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
 
       vi.mocked(prompt.select)
         .mockResolvedValueOnce(false) // not a new user

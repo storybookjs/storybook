@@ -1,7 +1,7 @@
 import { Architect, createBuilder } from '@angular-devkit/architect';
 import { TestingArchitectHost } from '@angular-devkit/architect/testing';
 import { schema } from '@angular-devkit/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildStaticStandalone } from 'storybook/internal/core-server';
 import { JsPackageManagerFactory } from 'storybook/internal/common';
 
@@ -72,6 +72,7 @@ describe('Build Storybook Builder', () => {
     );
 
     // Manually add the builder, as angular uses `require` calls in addBuilderFromPackage which bypass mocking
+    assert(schema.isJsonSchema(buildSchema));
     architectHost.addBuilder('@storybook/angular:build-storybook', handler, '', buildSchema);
   });
 
@@ -202,6 +203,26 @@ describe('Build Storybook Builder', () => {
       })
     );
   });
+
+  it.each(['statsJson', 'webpackStatsJson'])(
+    'treats the empty string the Angular CLI produces for a bare %s flag as true',
+    async (option) => {
+      const run = await architect.scheduleBuilder('@storybook/angular:build-storybook', {
+        tsConfig: 'path/to/tsConfig.json',
+        compodoc: false,
+        [option]: '',
+      });
+
+      const output = await run.result;
+
+      await run.stop();
+
+      expect(output.success).toBeTruthy();
+      expect(buildStaticStandalone).toHaveBeenCalledWith(
+        expect.objectContaining({ [option]: true })
+      );
+    }
+  );
 
   it('should throw error', async () => {
     vi.mocked(buildStaticStandalone).mockRejectedValue(true);

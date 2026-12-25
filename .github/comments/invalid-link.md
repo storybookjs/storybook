@@ -47,4 +47,4 @@ Upvoting issues to show your interest will help us prioritize and address them a
 
 - [Create a Storybook reproduction](https://storybook.js.org/docs/react/contribute/how-to-reproduce)
 - [How to create a Minimal, Complete, and Verifiable example](https://stackoverflow.com/help/mcve)
-- [Contributing to Storybook](https://storybook.js.org/docs/contribute/how-to-contribute)
+- [Contributing to Storybook](https://github.com/storybookjs/storybook/blob/next/docs/contribute/index.mdx)

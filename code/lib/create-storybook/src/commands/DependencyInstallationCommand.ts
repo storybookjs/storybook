@@ -1,7 +1,7 @@
 import { AddonVitestService } from 'storybook/internal/cli';
-import type { JsPackageManager } from 'storybook/internal/common';
+import { HandledError, type JsPackageManager } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
-import { ErrorCollector } from 'storybook/internal/telemetry';
+import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
 import { Feature } from 'storybook/internal/types';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
@@ -9,6 +9,8 @@ import type { DependencyCollector } from '../dependency-collector.ts';
 type DependencyInstallationCommandParams = {
   skipInstall: boolean;
   selectedFeatures: Set<Feature>;
+  /** Init changed a declared version in package.json, so the install runs without new packages too. */
+  upgradedDependencies?: boolean;
 };
 
 /**
@@ -30,11 +32,12 @@ export class DependencyInstallationCommand {
   async execute({
     skipInstall = false,
     selectedFeatures,
-  }: DependencyInstallationCommandParams): Promise<{ status: 'success' | 'failed' }> {
+    upgradedDependencies = false,
+  }: DependencyInstallationCommandParams): Promise<void> {
     await this.collectAddonDependencies(selectedFeatures);
 
     if (!this.dependencyCollector.hasPackages() && skipInstall) {
-      return { status: 'success' };
+      return;
     }
 
     const { dependencies, devDependencies } = this.dependencyCollector.getAllPackages();
@@ -66,19 +69,24 @@ export class DependencyInstallationCommand {
 
     task.success('Dependencies added to package.json', { showLog: true });
 
-    if (!skipInstall && this.dependencyCollector.hasPackages()) {
+    if (!skipInstall && (this.dependencyCollector.hasPackages() || upgradedDependencies)) {
       try {
         await this.packageManager.installDependencies();
       } catch (err) {
-        ErrorCollector.addError(err);
-        return { status: 'failed' };
+        if (err instanceof MinimumReleaseAgeHandledError) {
+          throw err;
+        }
+
+        throw new HandledError(err);
       }
     }
-
-    return { status: 'success' };
   }
 
-  /** Collect addon dependencies without installing them */
+  /**
+   * Collect addon dependencies (the caller adds them to package.json and installs them afterwards).
+   * For pnpm catalog workspaces this also registers the derived entries in pnpm-workspace.yaml so
+   * the subsequent install can resolve their `catalog:` specifiers.
+   */
   private async collectAddonDependencies(selectedFeatures: Set<Feature>): Promise<void> {
     try {
       if (selectedFeatures.has(Feature.TEST)) {

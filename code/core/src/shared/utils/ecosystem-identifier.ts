@@ -18,7 +18,30 @@ export const TEST_PACKAGES = [
   'msw',
   'miragejs',
   'sinon',
+] as const;
+
+export const VRT_PACKAGES = [
+  '@alwaysmeticulous/*',
+  '@applitools/*',
+  '@argos-ci/*',
+  '@blazediff/*',
+  '@chromatic-com/*',
+  '@lambdatest/smartui-*',
+  '@percy/*',
+  '@saucelabs/visual*',
+  '@visual-regression-tracker/*',
+  '@vizzly-testing/*',
+  'backstopjs',
   'chromatic',
+  'happo',
+  'happo.io',
+  'jest-image-snapshot',
+  'loki',
+  'lost-pixel',
+  'reg-cli',
+  'reg-suit',
+  'sherlo',
+  'testplane',
 ] as const;
 
 export const STYLING_PACKAGES = [
@@ -30,6 +53,7 @@ export const STYLING_PACKAGES = [
   '@emotion/*',
   'less',
   'styled-components',
+  '@stylexjs/*',
   'bootstrap',
   'goober',
   'stylus',
@@ -40,6 +64,14 @@ export const STYLING_PACKAGES = [
   'semantic-ui',
   'foundation-sites',
   'fela',
+] as const;
+
+export const TOKEN_PACKAGES = [
+  '*style-dictionary*',
+  '@terrazzo/*',
+  '@tokens-studio/*',
+  '@specifyapp/*',
+  '@supernovaio/*',
 ] as const;
 
 export const STATE_MANAGEMENT_PACKAGES = [
@@ -108,6 +140,22 @@ export const ROUTER_PACKAGES = [
   '@reach/router',
 ] as const;
 
+// Bundlers and their direct tooling. Storybook's own builder packages are reported separately
+// (as storybookPackages), so patterns here stay exact or scoped to avoid re-matching them.
+export const BUNDLER_PACKAGES = [
+  'webpack',
+  'webpack-cli',
+  'webpack-dev-server',
+  'vite',
+  'rolldown',
+  'rolldown-vite',
+  'esbuild',
+  'parcel',
+  '@parcel/*',
+  '@rspack/*',
+  '@rsbuild/*',
+] as const;
+
 export function globToRegex(pattern: string): RegExp {
   // Escape special regex characters except *
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
@@ -121,7 +169,9 @@ export function matchesPackagePattern(
   dependencyName: string,
   patterns: readonly string[]
 ): boolean {
-  return patterns.some((pattern) => globToRegex(pattern).test(dependencyName));
+  return patterns.some((pattern) =>
+    pattern.includes('*') ? globToRegex(pattern).test(dependencyName) : pattern === dependencyName
+  );
 }
 
 export function isStateManagementPackage(dependencyName: string): boolean {

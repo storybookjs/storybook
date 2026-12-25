@@ -131,15 +131,19 @@ describe('GitDiffProvider', () => {
   let untrackedResult: ExecaMockResult;
   let stagedAddedResult: ExecaMockResult;
   let intentToAddResult: ExecaMockResult;
+  let headCommitResult: ExecaMockResult;
+  let statusPorcelainResult: ExecaMockResult;
 
   beforeEach(() => {
     vi.clearAllMocks();
     repoRootResult = resolved('/repo');
-    stagedResult = resolved('src/Button.tsx\n');
-    unstagedResult = resolved('src/Button.tsx\n');
-    untrackedResult = resolved('src/Button.css\n');
-    stagedAddedResult = resolved('src/NewButton.stories.tsx\n');
+    stagedResult = resolved('src/Button.tsx\0');
+    unstagedResult = resolved('src/Button.tsx\0');
+    untrackedResult = resolved('src/Button.css\0');
+    stagedAddedResult = resolved('src/NewButton.stories.tsx\0');
     intentToAddResult = resolved('');
+    headCommitResult = resolved('abc123\n');
+    statusPorcelainResult = resolved('');
 
     vi.mocked(execa).mockImplementation(((_command: string | URL, ...rest: unknown[]) => {
       const args = Array.isArray(rest[0]) ? rest[0] : [];
@@ -147,17 +151,21 @@ describe('GitDiffProvider', () => {
       const result =
         gitArgs === 'rev-parse --show-toplevel'
           ? repoRootResult
-          : gitArgs === 'diff --name-only --diff-filter=ad --cached'
+          : gitArgs === 'diff --name-only -z --diff-filter=ad --cached'
             ? stagedResult
-            : gitArgs === 'diff --name-only --diff-filter=ad'
+            : gitArgs === 'diff --name-only -z --diff-filter=ad'
               ? unstagedResult
-              : gitArgs === 'ls-files --others --exclude-standard'
+              : gitArgs === 'ls-files --others --exclude-standard -z'
                 ? untrackedResult
-                : gitArgs === 'diff --name-only --diff-filter=A --cached'
+                : gitArgs === 'diff --name-only -z --diff-filter=A --cached'
                   ? stagedAddedResult
-                  : gitArgs === 'diff --name-only --diff-filter=A'
+                  : gitArgs === 'diff --name-only -z --diff-filter=A'
                     ? intentToAddResult
-                    : undefined;
+                    : gitArgs === 'rev-parse HEAD'
+                      ? headCommitResult
+                      : gitArgs === 'status --porcelain'
+                        ? statusPorcelainResult
+                        : undefined;
 
       if (!result) {
         throw new Error(`Unexpected git args: ${gitArgs}`);
@@ -185,13 +193,34 @@ describe('GitDiffProvider', () => {
   });
 
   it('includes intent-to-add files in new', async () => {
-    intentToAddResult = resolved('src/IntentToAdd.ts\n');
+    intentToAddResult = resolved('src/IntentToAdd.ts\0');
     const provider = new GitDiffProvider('/repo');
 
     await expect(provider.getChangedFiles()).resolves.toEqual({
       changed: new Set(['src/Button.tsx']),
       new: new Set(['src/Button.css', 'src/NewButton.stories.tsx', 'src/IntentToAdd.ts']),
     });
+  });
+
+  it('returns the current HEAD commit hash', async () => {
+    headCommitResult = resolved('deadbeef\n');
+    const provider = new GitDiffProvider('/repo');
+
+    await expect(provider.getHeadCommit()).resolves.toBe('deadbeef');
+  });
+
+  it('returns true when working tree is clean', async () => {
+    statusPorcelainResult = resolved('');
+    const provider = new GitDiffProvider('/repo');
+
+    await expect(provider.isWorkingTreeClean()).resolves.toBe(true);
+  });
+
+  it('returns false when working tree has changes', async () => {
+    statusPorcelainResult = resolved(' M src/Button.tsx\n?? src/NewButton.stories.tsx\n');
+    const provider = new GitDiffProvider('/repo');
+
+    await expect(provider.isWorkingTreeClean()).resolves.toBe(false);
   });
 
   it('throws a typed unavailable error when git cannot find a repository', async () => {
@@ -212,7 +241,9 @@ describe('GitDiffProvider', () => {
     await expect(provider.getChangedFiles()).rejects.toEqual(
       expect.objectContaining({
         name: 'ChangeDetectionFailureError',
-        message: expect.stringContaining('git diff --name-only --diff-filter=ad --cached failed'),
+        message: expect.stringContaining(
+          'git diff --name-only -z --diff-filter=ad --cached failed'
+        ),
       })
     );
     await expect(provider.getChangedFiles()).rejects.toBeInstanceOf(ChangeDetectionFailureError);

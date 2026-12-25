@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { program } from 'commander';
 import picocolors from 'picocolors';
-import semver from 'semver';
+import { isPrerelease, isValid } from 'verkit';
 import { z } from 'zod';
 
 import { esMain } from '../utils/esmain.ts';
@@ -43,9 +43,9 @@ type Options = {
   dryRun?: boolean;
 };
 
-const validateOptions = (args: unknown[], options: { [key: string]: any }): options is Options => {
+const validateOptions = (args: unknown[], options: unknown): options is Options => {
   optionsSchema.parse(options);
-  if (args.length !== 1 || !semver.valid(args[0] as string)) {
+  if (args.length !== 1 || !isValid(args[0] as string)) {
     console.error(
       `🚨 Invalid arguments, expected a single argument with the version to generate changelog for, eg. ${picocolors.green(
         '7.1.0-beta.8'
@@ -65,8 +65,7 @@ const writeToChangelogFile = async ({
   version: string;
   verbose?: boolean;
 }) => {
-  const isPrerelease = semver.prerelease(version) !== null;
-  const changelogFilename = isPrerelease ? 'CHANGELOG.prerelease.md' : 'CHANGELOG.md';
+  const changelogFilename = isPrerelease(version) ? 'CHANGELOG.prerelease.md' : 'CHANGELOG.md';
   const changelogPath = join(__dirname, '..', '..', changelogFilename);
 
   if (verbose) {
@@ -77,35 +76,6 @@ const writeToChangelogFile = async ({
   const nextChangelog = [changelogText, currentChangelog].join('\n\n');
 
   await writeFile(changelogPath, nextChangelog);
-};
-
-const writeToDocsVersionFile = async ({
-  changelogText,
-  version,
-  verbose,
-}: {
-  changelogText: string;
-  version: string;
-  verbose?: boolean;
-}) => {
-  const isPrerelease = semver.prerelease(version) !== null;
-  const filename = isPrerelease ? 'next.json' : 'latest.json';
-  const filepath = join(__dirname, '..', '..', 'docs', 'versions', filename);
-
-  if (verbose) {
-    console.log(`📝 Writing changelog to ${picocolors.blue(filepath)}`);
-  }
-
-  const textWithoutHeading = changelogText.split('\n').slice(2).join('\n').replaceAll('"', '\\"');
-
-  const content = {
-    version,
-    info: {
-      plain: textWithoutHeading,
-    },
-  };
-
-  await writeFile(filepath, JSON.stringify(content));
 };
 
 export const run = async (args: unknown[], options: unknown) => {
@@ -129,7 +99,6 @@ export const run = async (args: unknown[], options: unknown) => {
   }
 
   await writeToChangelogFile({ changelogText, version, verbose });
-  await writeToDocsVersionFile({ changelogText, version, verbose });
 
   console.log(`✅ Wrote Changelog to file`);
 };

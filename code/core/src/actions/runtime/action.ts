@@ -2,8 +2,6 @@ import { logger } from 'storybook/internal/client-logger';
 import { ImplicitActionsDuringRendering } from 'storybook/internal/preview-errors';
 import type { Renderer } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import type { PreviewWeb } from 'storybook/preview-api';
 import { addons } from 'storybook/preview-api';
 
@@ -57,26 +55,22 @@ export function action(name: string, options: ActionOptions = {}): HandlerFuncti
   const handler = function actionHandler(...args: any[]) {
     if (options.implicit) {
       const preview =
-        '__STORYBOOK_PREVIEW__' in global
-          ? (global.__STORYBOOK_PREVIEW__ as unknown as PreviewWeb<Renderer>)
+        '__STORYBOOK_PREVIEW__' in globalThis
+          ? (globalThis.__STORYBOOK_PREVIEW__ as unknown as PreviewWeb<Renderer>)
           : undefined;
       const storyRenderer = preview?.storyRenders.find(
         (render) => render.phase === 'playing' || render.phase === 'rendering'
       );
 
       if (storyRenderer) {
-        // Stories embedded in a docs page render with viewMode === 'docs'.
-        // There's no play-function semantics in docs rendering, so an implicit
-        // action firing during a lifecycle hook should warn rather than throw —
-        // otherwise it crashes the entire docs page (see #33758).
-        const inDocs = storyRenderer.viewMode === 'docs';
-        const deprecated = inDocs || !globalThis?.FEATURES?.disallowImplicitActionsInRenderV8;
         const error = new ImplicitActionsDuringRendering({
           phase: storyRenderer.phase!,
           name,
-          deprecated,
         });
-        if (deprecated) {
+        // Stories embedded in a docs page render with viewMode === 'docs'.
+        // Implicit actions during any docs-page lifecycle (rendering or autoplay)
+        // should warn instead of throw — otherwise the entire docs page crashes (#33758).
+        if (storyRenderer.viewMode === 'docs') {
           logger.warn(error);
         } else {
           throw error;

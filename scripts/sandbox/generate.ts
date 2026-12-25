@@ -2,6 +2,8 @@ import { cp, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
+import { logger } from 'storybook/internal/node-logger';
+
 import * as ghActions from '@actions/core';
 import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
@@ -22,15 +24,27 @@ import {
 import {
   AFTER_DIR_NAME,
   BEFORE_DIR_NAME,
+  GENERATED_MARKER,
   LOCAL_REGISTRY_URL,
   REPROS_DIRECTORY,
+  ROOT_DIRECTORY,
   SCRIPT_TIMEOUT,
 } from '../utils/constants.ts';
 import { esMain } from '../utils/esmain.ts';
+import { dropInheritedPnpmConfig } from '../utils/package-manager-env.ts';
 import type { OptionValues } from '../utils/options.ts';
 import { createOptions } from '../utils/options.ts';
+import { assertPinnedPnpm, dropCachedLocalRegistryMetadata } from '../utils/pnpm.ts';
+import {
+  BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS,
+  PUBLISHED_SANDBOX_USER_AGENT,
+  ensureNpmSupportsMinReleaseAge,
+  finishAfterStorybook,
+  preapproveLocallyPublishedPackages,
+  refreshBeforeStorybookLockfile,
+  writeScaffoldNpmrc,
+} from './utils/package-manager.ts';
 import { getStackblitzUrl, renderTemplate } from './utils/template.ts';
-import { localizeYarnConfigFiles, setupYarn } from './utils/yarn.ts';
 
 const isCI = process.env.GITHUB_ACTIONS === 'true' || process.env.CI === 'true';
 
@@ -50,39 +64,25 @@ const sbInit = async (
   await runCommand(`${sbCliBinaryPath} ${fullFlags.join(' ')}`, { cwd, env }, debug);
 };
 
-type LocalRegistryProps = {
-  action: () => Promise<void>;
-  cwd: string;
-  env: Record<string, any>;
-  debug: boolean;
-};
-
-const withLocalRegistry = async ({ action, cwd, env, debug }: LocalRegistryProps) => {
-  const prevUrl = 'https://registry.npmjs.org/';
-  let error;
-  try {
-    console.log(`📦 Configuring local registry: ${LOCAL_REGISTRY_URL}`);
-    // NOTE: for some reason yarn prefers the npm registry in
-    // local development, so always use npm
-    await runCommand(`npm config set registry ${LOCAL_REGISTRY_URL} -g`, { cwd, env }, debug);
-    await action();
-  } catch (e) {
-    error = e;
-  } finally {
-    console.log(`📦 Restoring registry: ${prevUrl}`);
-    await runCommand(`npm config set registry ${prevUrl} -g`, { cwd, env }, debug);
-
-    if (error) {
-      throw error;
-    }
-  }
-};
-
 const emptyDir = async (dir: string): Promise<void> => {
   await mkdir(dir, { recursive: true });
 
   const names = await readdir(dir);
   await Promise.all(names.map((name) => rm(join(dir, name), { recursive: true, force: true })));
+};
+
+const moveDir = async (from: string, to: string): Promise<void> => {
+  try {
+    await rename(from, to);
+  } catch (error) {
+    // On some platforms (notably Windows), rename doesn't work across different disks volumes
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') {
+      throw error;
+    }
+
+    await cp(from, to, { recursive: true });
+    await rm(from, { recursive: true, force: true });
+  }
 };
 
 const addStorybook = async ({
@@ -91,12 +91,14 @@ const addStorybook = async ({
   flags = [],
   debug,
   env = {},
+  minAgeGateExemptions,
 }: {
   baseDir: string;
   localRegistry: boolean;
   flags?: string[];
   debug?: boolean;
   env?: Record<string, unknown>;
+  minAgeGateExemptions?: string[];
 }) => {
   const beforeDir = join(baseDir, BEFORE_DIR_NAME);
   const afterDir = join(baseDir, AFTER_DIR_NAME);
@@ -110,7 +112,30 @@ const addStorybook = async ({
       await addResolutions(tmpDir);
     }
 
-    await sbInit(tmpDir, env, [...flags, `--package-manager=${PackageManagerName.YARN1}`], debug);
+    // This install is the only step that runs package code, so it keeps the
+    // age gate inherited from before-storybook (`SANDBOX_MINIMUM_RELEASE_AGE`).
+    // The locally published Storybook packages are seconds old and can never
+    // satisfy it, so they are allowlisted by name rather than the gate being
+    // switched off.
+    await preapproveLocallyPublishedPackages(tmpDir, minAgeGateExemptions);
+
+    // `sbInit` forces `CI=true`, which makes pnpm install frozen, but adding
+    // Storybook changes the manifest. The registry is set for this step only,
+    // so the before-storybook lockfile never resolves through the local one.
+    const sbInitEnv = {
+      ...env,
+      npm_config_frozen_lockfile: 'false',
+      ...(localRegistry && { npm_config_registry: LOCAL_REGISTRY_URL }),
+    };
+
+    await sbInit(
+      tmpDir,
+      sbInitEnv,
+      [...flags, `--package-manager=${PackageManagerName.PNPM}`],
+      debug
+    );
+
+    await finishAfterStorybook(tmpDir);
   } catch (e) {
     console.log('error', e);
     await rm(tmpDir, { recursive: true, force: true });
@@ -127,11 +152,25 @@ export const runCommand = async (script: string, options: ExecaOptions, debug = 
   }
 
   return execaCommand(script, {
-    stdout: debug ? 'inherit' : 'ignore',
+    // Capture (not discard) stdout when not streaming, so a failing command's
+    // output is available on the thrown error for diagnostics.
+    stdout: debug ? 'inherit' : 'pipe',
     shell: true,
     cleanup: true,
     ...options,
   });
+};
+
+/** Render an execa (or generic) error with its captured stdout/stderr for logs. */
+const formatCommandError = (error: unknown): string => {
+  const e = error as { stack?: string; message?: string; stdout?: string; stderr?: string };
+  return [
+    e.stack ?? e.message ?? String(error),
+    e.stdout ? `--- stdout ---\n${e.stdout}` : '',
+    e.stderr ? `--- stderr ---\n${e.stderr}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 };
 
 const addDocumentation = async (
@@ -183,6 +222,13 @@ const runGenerators = async (
   localRegistry = true,
   debug = false
 ) => {
+  await ensureNpmSupportsMinReleaseAge();
+  await assertPinnedPnpm(ROOT_DIRECTORY);
+
+  if (localRegistry) {
+    await dropCachedLocalRegistryMetadata({ cwd: ROOT_DIRECTORY, debug });
+  }
+
   if (debug) {
     console.log('Debug mode enabled. Verbose logs will be printed to the console.');
   }
@@ -192,12 +238,13 @@ const runGenerators = async (
   const limit = pLimit(1);
 
   const generationResults = await Promise.allSettled(
-    generators.map(({ dirName, name, script, env, initOptions }) =>
+    generators.map(({ dirName, name, script, env, initOptions, minAgeGateExemptions }) =>
       limit(async () => {
         const baseDir = join(REPROS_DIRECTORY, dirName);
         const beforeDir = join(baseDir, BEFORE_DIR_NAME);
         let createBaseDir: string | undefined;
 
+        const time = process.hrtime();
         try {
           let flags: string[] = ['--no-dev'];
 
@@ -205,29 +252,28 @@ const runGenerators = async (
             flags = [...flags, ...toFlags(initOptions as Record<string, any>)];
           }
 
-          const time = process.hrtime();
           console.log(`🧬 Generating ${name} (${dirName})`);
           await emptyDir(baseDir);
 
-          // We do the creation inside a temp dir to avoid yarn container problems
           createBaseDir = await temporaryDirectory();
-          if (!script.includes('pnp')) {
-            try {
-              await setupYarn({ cwd: createBaseDir });
-            } catch (error) {
-              const message = `❌ Failed to setup yarn in template: ${name} (${dirName})`;
-              if (isCI) {
-                ghActions.error(dedent`${message}
-                  ${(error as any).stack}`);
-              } else {
-                console.error(message);
-                console.error(error);
-              }
-              throw new Error(message);
-            }
-          }
-
           const createBeforeDir = join(createBaseDir, BEFORE_DIR_NAME);
+
+          // Most templates skip the install; CRA and similar still install
+          // with npm, which this gates.
+          const scaffoldEnv = {
+            ...env,
+            CI: 'true',
+            npm_config_user_agent: PUBLISHED_SANDBOX_USER_AGENT,
+            NPM_CONFIG_MIN_RELEASE_AGE: String(BEFORE_SANDBOX_NPM_MIN_RELEASE_AGE_DAYS),
+          };
+
+          const scaffoldCwd = script.includes('{{beforeDir}}') ? createBaseDir : createBeforeDir;
+          if (minAgeGateExemptions?.length) {
+            if (scaffoldCwd === createBeforeDir) {
+              await mkdir(createBeforeDir, { recursive: true });
+            }
+            await writeScaffoldNpmrc(scaffoldCwd, minAgeGateExemptions);
+          }
 
           // Some tools refuse to run inside an existing directory and replace the contents,
           // where as others are very picky about what directories can be called. So we need to
@@ -239,23 +285,24 @@ const runGenerators = async (
                 scriptWithBeforeDir,
                 {
                   cwd: createBaseDir,
-                  env: {
-                    ...env,
-                    CI: 'true',
-                  },
+                  env: scaffoldEnv,
                   timeout: SCRIPT_TIMEOUT,
                 },
                 debug
               );
             } else {
               await mkdir(createBeforeDir, { recursive: true });
-              await runCommand(script, { cwd: createBeforeDir, timeout: SCRIPT_TIMEOUT }, debug);
+              await runCommand(
+                script,
+                { cwd: createBeforeDir, env: scaffoldEnv, timeout: SCRIPT_TIMEOUT },
+                debug
+              );
             }
           } catch (error) {
             const message = `❌ Failed to execute before-script for template: ${name} (${dirName})`;
             if (isCI) {
               ghActions.error(dedent`${message}
-                ${(error as any).stack}`);
+                ${formatCommandError(error)}`);
             } else {
               console.error(message);
               console.error(error);
@@ -263,21 +310,38 @@ const runGenerators = async (
             throw new BeforeScriptExecutionError(message, { cause: error });
           }
 
-          await localizeYarnConfigFiles(createBaseDir, createBeforeDir);
+          // A template that cannot be resolved under the gate keeps its last published pair.
+          try {
+            await refreshBeforeStorybookLockfile({
+              cwd: createBeforeDir,
+              debug,
+              minAgeGateExemptions,
+            });
+          } catch (error) {
+            const message = `❌ Failed to refresh the pnpm lockfile for template: ${name} (${dirName})`;
+            if (isCI) {
+              ghActions.error(dedent`${message}
+                ${formatCommandError(error)}`);
+            } else {
+              console.error(message);
+              console.error(error);
+            }
+            throw error;
+          }
 
           // Now move the created before dir into it's final location and add storybook
-          await rename(createBeforeDir, beforeDir);
+          await moveDir(createBeforeDir, beforeDir);
 
           // Make sure there are no git projects in the folder
           await rm(join(beforeDir, '.git'), { recursive: true, force: true });
 
           try {
-            await addStorybook({ baseDir, localRegistry, flags, debug, env });
+            await addStorybook({ baseDir, localRegistry, flags, debug, env, minAgeGateExemptions });
           } catch (error) {
             const message = `❌ Failed to initialize Storybook in template: ${name} (${dirName})`;
             if (isCI) {
               ghActions.error(dedent`${message}
-                ${(error as any).stack}`);
+                ${formatCommandError(error)}`);
             } else {
               console.error(message);
               console.error(error);
@@ -288,15 +352,6 @@ const runGenerators = async (
           }
 
           await addDocumentation(baseDir, { name, dirName });
-
-          console.log(
-            `✅ Generated ${name} (${dirName}) in ./${relative(
-              process.cwd(),
-              baseDir
-            )} successfully in ${prettyTime(process.hrtime(time))}`
-          );
-        } catch (error) {
-          throw error;
         } finally {
           // Remove node_modules to save space and avoid GH actions failing
           // They're not uploaded to the git sandboxes repo anyway
@@ -315,6 +370,13 @@ const runGenerators = async (
             await rm(createBaseDir, { recursive: true, force: true });
           }
         }
+        await writeFile(join(baseDir, GENERATED_MARKER), '');
+        logger.info(
+          `✅ Generated ${name} (${dirName}) in ./${relative(
+            process.cwd(),
+            baseDir
+          )} successfully in ${prettyTime(process.hrtime(time))}`
+        );
       })
     )
   );
@@ -325,11 +387,18 @@ const runGenerators = async (
     if (hasGenerationErrors) {
       console.log('failed:');
       console.log(
-        generationResults
-          .filter((result) => result.status === 'rejected')
-          .map((_, index) => generators[index].name)
+        generationResults.flatMap((result, index) =>
+          result.status === 'rejected' ? [generators[index].name] : []
+        )
       );
-      throw new Error(`Some sandboxes failed to generate`);
+      throw new Error(`Some sandboxes failed to generate`, {
+        cause: generationResults
+          .filter((result) => result.status === 'rejected')
+          .map((result) => {
+            const generationError = (result as PromiseRejectedResult).reason as Error;
+            return generationError;
+          }),
+      });
     }
     return;
   }
@@ -369,7 +438,14 @@ const runGenerators = async (
     ])
     .write();
 
-  throw new Error(`Some sandboxes failed to generate`);
+  throw new Error(`Some sandboxes failed to generate`, {
+    cause: generationResults
+      .filter((result) => result.status === 'rejected')
+      .map((result) => {
+        const generationError = (result as PromiseRejectedResult).reason as Error;
+        return generationError;
+      }),
+  });
 };
 
 export const options = createOptions({
@@ -430,6 +506,8 @@ async function addResolutions(beforeDir: string) {
 }
 
 if (esMain(import.meta.url)) {
+  dropInheritedPnpmConfig();
+
   program
     .description('Generate sandboxes from a set of possible templates')
     .option('--templates [templates...]', 'Space-delimited list of templates to include')
@@ -440,22 +518,7 @@ if (esMain(import.meta.url)) {
     .option('--debug', 'Print all the logs to the console')
     .option('--local-registry', 'Use local registry', false)
     .action((optionValues) => {
-      let result;
-      if (optionValues.localRegistry) {
-        result = withLocalRegistry({
-          debug: optionValues.debug,
-
-          action: async () => {
-            await generate(optionValues);
-          },
-          cwd: process.cwd(),
-          env: {},
-        });
-      } else {
-        result = generate(optionValues);
-      }
-
-      result
+      generate(optionValues)
         .catch((e) => {
           console.error(e);
           process.exit(1);

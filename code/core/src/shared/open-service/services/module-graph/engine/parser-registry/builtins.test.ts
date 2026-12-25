@@ -15,7 +15,16 @@ const noopContext: ImportParserContext = {
 
 describe('oxcImportParser', () => {
   it('claims the core JS/TS extensions', () => {
-    expect(oxcImportParser.extensions).toEqual(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
+    expect(oxcImportParser.extensions).toEqual([
+      '.ts',
+      '.tsx',
+      '.js',
+      '.jsx',
+      '.mjs',
+      '.cjs',
+      '.mts',
+      '.cts',
+    ]);
   });
 
   it('extracts a regular static `import x from "y"`', async () => {

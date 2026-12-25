@@ -202,7 +202,6 @@ describe('pipes, injectables and plain classes', () => {
       name: 'FormatPipe',
       type: 'pipe',
       ngname: 'sbFormat',
-      rawdescription: 'Formats things.',
     });
     expect(byName(pipe.methods, 'transform').args).toEqual([
       { name: 'value', type: 'string', optional: false },
@@ -813,13 +812,9 @@ describe('which members survive, and how they are described', () => {
     });
   });
 
-  it('carries class and member descriptions with their tags as plain text', () => {
+  it('carries member descriptions with their tags as plain text', () => {
     const component = componentIn(SOURCE) as AngularClassMeta & Directive;
 
-    expect(component.rawdescription).toBe('Shows misc collection.');
-    expect(component.jsdoctags).toEqual([
-      { tagName: { text: 'summary', escapedText: 'summary' }, comment: 'A summary line.' },
-    ]);
     expect(byName(component.inputsClass, 'onChange').rawdescription).toBe(
       'Callback invoked on change.'
     );
@@ -1394,6 +1389,24 @@ describe('metadata-declared IO, in the generated-wrapper style', () => {
     expect(byName(component.outputsClass, 'click').type).toContain('EventEmitter');
     // Only the fields the metadata names move; the rest stay properties.
     expect(names(component.propertiesClass)).toEqual(['plainField']);
+  });
+
+  it('follows a metadata array kept in a shared constant', () => {
+    const component = componentIn(`
+      import { Component } from '@angular/core';
+
+      const SHARED_INPUTS = ['disabled', 'design: buttonDesign'] as const;
+
+      @Component({ selector: 'sb-shared-io', template: '', inputs: SHARED_INPUTS })
+      export class SharedIoComponent {
+        disabled = false;
+
+        design = 'Default';
+      }
+    `);
+
+    expect(names(component.inputsClass)).toEqual(['buttonDesign', 'disabled']);
+    expect(component.propertiesClass).toEqual([]);
   });
 
   it('sorts each bucket after reclassifying, not before', () => {

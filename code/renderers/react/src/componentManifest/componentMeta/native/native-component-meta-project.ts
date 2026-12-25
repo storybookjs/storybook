@@ -1,4 +1,4 @@
-import { NativeProject } from '@storybook/component-meta-typescript';
+import { type ComparedFiles, NativeProject } from '@storybook/component-meta-typescript';
 
 import type { StoryRef } from '../../getComponentImports.ts';
 import type { ReactComponentMetaProject } from '../ComponentMetaProject.ts';
@@ -10,7 +10,11 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
   private warmupTimer?: ReturnType<typeof setTimeout>;
   private entries: StoryRef[] = [];
 
-  extractPropsFromStories(entries: StoryRef[]): void {
+  extractPropsFromStories(
+    entries: StoryRef[],
+    requestFiles: string[] = [],
+    compared?: ComparedFiles
+  ): void {
     if (this.disposed) {
       return;
     }
@@ -20,6 +24,8 @@ export class NativeComponentMetaProject extends NativeProject implements ReactCo
     );
     this.ensureFiles(allFiles);
     this.ensureFresh(allFiles);
+    // Prop types can live in any file reachable through imports, not just the component file.
+    this.refreshImports([...allFiles, ...requestFiles], compared);
 
     try {
       extractEntries(

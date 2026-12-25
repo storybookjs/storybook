@@ -185,13 +185,39 @@ TanStack Query is not automatically set up. The recommended approach is to creat
 
 This setup keeps the router context and React provider pointed at the same `QueryClient` no matter how Storybook renders the story: in the sidebar, in the Docs page, through portable stories, or in a test run. Clearing the cache before each story gives every story fresh query state while preserving one predictable integration point for loaders, route context, decorators, and story-level setup.
 
-You can create a separate `QueryClient` for each story when you need stronger isolation, such as rendering several stories with the same query keys on one Docs page and keeping their cached responses independent. The tradeoff is that you must make the per-story client available to both the router context and the `QueryClientProvider` for that story. If those two places receive different clients, route loaders and components can read different caches, and story setup that calls `setQueryData` may not affect the component being rendered. Per-story clients must be scoped to the preview module lifetime, or explicitly cleaned up by a lifecycle you have verified for your application.
+#### Overriding the shared client
 
-#### Story isolation on Docs pages
+The shared `QueryClient` instance works well for most situations and simplifies the overall configuration and data management across stories. However, this pattern can lead to unexpected behavior, such as query data being overwritten or cleared when multiple stories share the same query keys simultaneously. This becomes more common on a [Docs page](../../writing-docs/autodocs.mdx) where multiple stories can be rendered at the same time. To ensure a consistent and isolated query state for each story, create one client per story and pass the same instance to the router context, the `QueryClientProvider`, and story setup. The [`context`](#context) factory runs before the router's initial load, so route loaders see the story's own client:
 
-The single shared client from the setup above breaks down when several stories render at the same time in one browser context, most often on a [Docs page](../../writing-docs/autodocs.mdx) that shows multiple stories. Simultaneously rendered stories share the single client, so two stories that seed the same query key overwrite each other, and a `beforeEach` cache clear for one story can remove data another story is still reading. A Docs page showing `LoggedInAsAlice` and `LoggedInAsBob` stories seeded through the same key renders the last-seeded user in both.
+```ts title=".storybook/query-clients.ts"
+import { QueryClient } from '@tanstack/react-query';
 
-For per-story isolation, create one client per story and pass the same instance to the router context, the `QueryClientProvider`, and story setup. The [`context`](#context) factory runs before the router's initial load, so route loaders see the story's own client:
+const clients = new Map<string, QueryClient>();
+
+// One QueryClient per story, shared by the router context, the
+// QueryClientProvider, and story setup hooks.
+export function queryClientForStory(storyId: string): QueryClient {
+  let client = clients.get(storyId);
+  if (!client) {
+    client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          staleTime: Infinity,
+        },
+      },
+    });
+    clients.set(storyId, client);
+  }
+  return client;
+}
+```
+
+Then, use the `queryClientForStory` helper to get the dedicated client enabled globally in the `preview.*` configuration file:
+
+<CodeSnippets path="tanstack-react-query-preview-client.md" />
+
+And defined per story:
 
 <CodeSnippets path="tanstack-react-query-per-story-client.md" />
 
@@ -199,13 +225,21 @@ With the factory form, `parameters.tanstack.router.context` is a function, so st
 
 #### Seeding query data per story
 
-In individual stories, use [`beforeEach`](../../writing-tests/interaction-testing.mdx#beforeeach) to call [`setQueryData`](https://tanstack.com/query/latest/docs/reference/QueryClient#queryclientsetquerydata) on the shared `QueryClient` before the component renders. Access it from `parameters.tanstack.router.context`:
+With the shared client from the project setup, use [`beforeEach`](../../writing-tests/interaction-testing.mdx#beforeeach) to call [`setQueryData`](https://tanstack.com/query/latest/docs/reference/QueryClient#queryclientsetquerydata) on the shared `QueryClient` before the component renders. Access it from `parameters.tanstack.router.context`:
 
 <CodeSnippets path="tanstack-react-query-in-story.md" />
 
 ## Component documentation
 
-Storybook 11 reads React component props on the server by default, with the [`typescript`](../../configure/integration/typescript.mdx) package (TypeScript 5.9 or 6, even in JavaScript projects, where it reads types from JSDoc comments). New projects need no docgen configuration and no extra packages.
+Storybook reads your components' props and JSDoc comments, a step called docgen, to generate [controls](../../essentials/controls.mdx) and [documentation](../../writing-docs/autodocs.mdx), and to improve [skill output](../../ai/skills/component-docs.mdx). New projects need no docgen configuration and no extra packages.
+
+This framework supports three docgen engines:
+
+| Docgen engine             | Runs         | Status                         |
+| ------------------------- | ------------ | ------------------------------ |
+| `react-component-meta`    | Server-side  | Recommended, AI-ready, default |
+| `react-docgen`            | Builder-side | Deprecated                     |
+| `react-docgen-typescript` | Builder-side | Deprecated                     |
 
 <Callout variant="info">
 
@@ -222,7 +256,7 @@ The Storybook 10 builder-based docgen is still available, but it is deprecated. 
 
 When a docgen package is missing, Storybook stops and prints the install command. To run without docgen instead, set `typescript.reactDocgen: false`.
 
-Projects on TypeScript 7.0 cannot use server-side docgen. Projects on TypeScript 7.1 or newer can. See [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
+Projects on TypeScript 7.0 cannot use server-side docgen. Upgrade to TypeScript 7.1 or newer, as described in [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
 
 </Callout>
 
@@ -241,7 +275,7 @@ npx storybook automigrate react-vite-to-tanstack-react
 This automigration tool performs the following actions:
 
 1. Updates `package.json` files to replace `@storybook/react-vite` with `@storybook/tanstack-react`.
-2. Updates `.storybook/main.js|ts` to change the framework property (works with both regular and CSF 4 `defineMain` configs).
+2. Updates `.storybook/main.js|mjs|ts` to change the framework property (works with both regular and CSF 4 `defineMain` configs).
 3. Scans and updates import statements that reference `@storybook/react-vite` in your story files and Storybook configuration files (including `@storybook/react-vite/node` used by CSF 4).
 4. Detects manual TanStack Router decorators in `.storybook/preview.*`, the rest of `.storybook/`, and any `*.stories.*` file. When one is found, the CLI offers to copy a ready-to-paste AI prompt to your clipboard that walks an AI assistant through removing the now-redundant decorator.
 
@@ -257,7 +291,7 @@ First, install the framework:
 
 <CodeSnippets path="tanstack-react-install.md" />
 
-Then, update your `.storybook/main.js|ts` to change the framework property:
+Then, update your `.storybook/main.js|mjs|ts` to change the framework property:
 
 <CodeSnippets path="tanstack-react-add-framework.md" />
 

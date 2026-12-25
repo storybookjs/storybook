@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type AvatarProps = {
+export interface AvatarProps {
   /** Display name. */
   name: string;
   /** Avatar size. */

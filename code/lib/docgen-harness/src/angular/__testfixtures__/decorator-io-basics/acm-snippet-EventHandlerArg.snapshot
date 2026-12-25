@@ -1,4 +1,5 @@
 <sb-decorator-io-basics
-    [label]="'Save'"
-    (clicked)="clicked($event)">
+  [label]="'Save'"
+  (clicked)="clicked($event)"
+>
 </sb-decorator-io-basics>

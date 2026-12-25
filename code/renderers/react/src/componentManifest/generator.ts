@@ -1,6 +1,6 @@
 import {
   getStoryImportPathFromEntry,
-  getTypeScriptSpecifierForDocgen,
+  getDocgenTypeScriptOptions,
   selectComponentEntriesByComponentId,
 } from 'storybook/internal/common';
 import type { IndexEntry } from 'storybook/internal/types';
@@ -15,7 +15,7 @@ import {
 import { getSharedComponentMetaManager } from './componentMetaManagerSingleton.ts';
 import { type ComponentRef, type TypescriptOptions } from './getComponentImports.ts';
 import { invalidateParser } from './reactDocgenTypescript.ts';
-import { resolveStoryFileComponents } from './resolveComponents.ts';
+import { createStoryReaders, resolveStoryFileComponents } from './resolveComponents.ts';
 import { invalidateCache } from './utils.ts';
 
 export const manifests: PresetPropertyFn<
@@ -53,16 +53,19 @@ export const manifests: PresetPropertyFn<
   invalidateParser();
 
   const startTime = performance.now();
-  const manager =
-    docgenEngine === 'react-component-meta'
-      ? await getSharedComponentMetaManager(await getTypeScriptSpecifierForDocgen(options))
-      : undefined;
+  const docgenTypeScriptOptions =
+    docgenEngine === 'react-component-meta' ? await getDocgenTypeScriptOptions(options) : undefined;
+  const manager = docgenTypeScriptOptions
+    ? await getSharedComponentMetaManager(docgenTypeScriptOptions)
+    : undefined;
 
   const entriesByUniqueComponent = [
     ...selectComponentEntriesByComponentId(manifestEntries).values(),
   ];
 
-  // Step 1: Resolve components for all entries (one CSF file each).
+  // Step 1: Resolve components for all entries (one CSF file each). They share their readers, so
+  // they read the barrels they share once.
+  const readers = createStoryReaders();
   const resolvedEntries = await Promise.all(
     entriesByUniqueComponent.map(async (entry) => {
       const storyFilePath = getStoryImportPathFromEntry(entry);
@@ -75,6 +78,8 @@ export const manifests: PresetPropertyFn<
         title: entry.title,
         typescriptOptions,
         docgenEngine,
+        docgenTsconfig: docgenTypeScriptOptions?.tsconfig,
+        readers,
       });
       return { entry, storyFilePath, ...resolved };
     })

@@ -652,7 +652,7 @@ describe('doctor', () => {
         expect.stringContaining('.storybook: 1 problem found')
       );
       expect(reported()).toContain(
-        'Could not find or evaluate your Storybook main.js config directory at'
+        'Could not find or evaluate your Storybook main config in the config directory at'
       );
       expect(reported()).not.toContain('Unable to determine Storybook version');
       expect(reported()).not.toContain('undefined');

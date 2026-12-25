@@ -1,6 +1,8 @@
 // Resolves real packages of the monorepo: a bare specifier goes through Node's own resolver, which
 // memfs cannot stand in for.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -54,6 +56,43 @@ describe('getDocgenTypeScriptOptions', () => {
         presets: presetsWith({ docgenTsconfig: '../tsconfig.docgen.json' }),
       })
     ).resolves.toMatchObject({ tsconfig: resolve(configDir, '../tsconfig.docgen.json') });
+  });
+
+  it('passes the preview file of the config directory', async () => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'sb-docgen-preview-'));
+    writeFileSync(resolve(dir, 'preview.ts'), 'export default {};\n');
+    try {
+      await expect(
+        getDocgenTypeScriptOptions({ configDir: dir, presets: presetsWith({}) })
+      ).resolves.toMatchObject({ previewFile: resolve(dir, 'preview.ts') });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('passes the stories entries as patterns relative to the working directory', async () => {
+    const presets = {
+      apply: async (key: string) => (key === 'stories' ? ['../src/**/*.sb.tsx'] : {}),
+    } as unknown as Options['presets'];
+    const { storyFiles } = await getDocgenTypeScriptOptions({ configDir, presets });
+
+    expect(storyFiles?.workingDir).toBe(process.cwd());
+    expect(
+      storyFiles?.patterns.some((pattern) =>
+        new RegExp(pattern).test(
+          `./${relative(process.cwd(), resolve(configDir, '../src/Button.sb.tsx'))}`
+        )
+      )
+    ).toBe(true);
+  });
+
+  it.each([
+    ['auto', { tsconfig: undefined, programRoots: undefined }],
+    ['full', { tsconfig: undefined, programRoots: 'full' }],
+  ])("maps '%s' to programRoots instead of resolving it as a path", async (value, expected) => {
+    await expect(
+      getDocgenTypeScriptOptions({ configDir, presets: presetsWith({ docgenTsconfig: value }) })
+    ).resolves.toMatchObject(expected);
   });
 });
 

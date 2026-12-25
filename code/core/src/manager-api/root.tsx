@@ -485,10 +485,14 @@ export function useAddonState<S>(addonId: string, defaultState?: S) {
   return useSharedState<S>(addonId, defaultState);
 }
 
+/**
+ * @template TArgs Expected story args, supplied by the caller and not checked at runtime.
+ * Outside a story entry, args and initialArgs fall back to empty objects.
+ */
 export function useArgs<TArgs extends Args = Args>(): [
   TArgs,
   (newArgs: Partial<TArgs>) => void,
-  (argNames?: (keyof TArgs)[]) => void,
+  (argNames?: Extract<keyof TArgs, string>[]) => void,
   TArgs,
 ] {
   const { getCurrentStoryData, updateStoryArgs, resetStoryArgs } = useStorybookApi();
@@ -502,8 +506,7 @@ export function useArgs<TArgs extends Args = Args>(): [
     [data, updateStoryArgs]
   );
   const resetArgs = useCallback(
-    (argNames?: (keyof TArgs)[]) =>
-      resetStoryArgs(data as API_StoryEntry, argNames as string[] | undefined),
+    (argNames?: Extract<keyof TArgs, string>[]) => resetStoryArgs(data as API_StoryEntry, argNames),
     [data, resetStoryArgs]
   );
 

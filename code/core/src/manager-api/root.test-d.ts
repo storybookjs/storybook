@@ -10,12 +10,10 @@ test('useArgs carries its generic through args, updates, and resets', () => {
   const [args, updateArgs, resetArgs, initialArgs] = useArgs();
   expectTypeOf(args).toEqualTypeOf<Args>();
   expectTypeOf(updateArgs).parameter(0).toEqualTypeOf<Partial<Args>>();
-  expectTypeOf(resetArgs).parameter(0).toEqualTypeOf<(keyof Args)[] | undefined>();
+  expectTypeOf(resetArgs).parameter(0).toEqualTypeOf<string[] | undefined>();
   expectTypeOf(initialArgs).toEqualTypeOf<Args>();
 
-  // With a generic, args/initialArgs narrow to it, updates accept a Partial of
-  // it, and resets only accept its own keys. Before the fix, `useArgs` took no
-  // type parameters at all, so `useArgs<StoryArgs>()` below would not compile.
+  // Typed updates accept partial args, and resets only accept string keys.
   const [typedArgs, updateTypedArgs, resetTypedArgs, typedInitialArgs] = useArgs<StoryArgs>();
   expectTypeOf(typedArgs).toEqualTypeOf<StoryArgs>();
   expectTypeOf(typedInitialArgs).toEqualTypeOf<StoryArgs>();
@@ -30,4 +28,19 @@ test('useArgs carries its generic through args, updates, and resets', () => {
   updateTypedArgs({ age: 'thirty' });
   // @ts-expect-error size is not a key of StoryArgs
   resetTypedArgs(['size']);
+});
+
+test('resetArgs accepts only string keys, including with default Args', () => {
+  const [, , resetArgs] = useArgs();
+  resetArgs(['any']);
+  // @ts-expect-error the public manager API only accepts string arg names
+  resetArgs([1]);
+
+  const marker = Symbol('marker');
+  const [, , resetTypedArgs] = useArgs<{ name: string; 1: string; [marker]: string }>();
+  resetTypedArgs(['name']);
+  // @ts-expect-error numeric keys are not string arg names
+  resetTypedArgs([1]);
+  // @ts-expect-error symbol keys are not string arg names
+  resetTypedArgs([marker]);
 });

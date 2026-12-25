@@ -1,10 +1,20 @@
 import preview from '../../.storybook/preview';
+import { html } from 'lit';
 import * as HeaderStories from './Header.stories';
-import { Page } from './Page';
+
+import './Page';
 
 const meta = preview.meta({
   title: 'Example/Page',
-  render: (args) => Page(args),
+  component: 'demo-page',
+  render: (args) => html`
+    <demo-page
+      .user=${args.user}
+      .onLogin=${args.onLogin}
+      .onLogout=${args.onLogout}
+      .onCreateAccount=${args.onCreateAccount}
+    ></demo-page>
+  `,
 });
 
 export const LoggedIn = meta.story({

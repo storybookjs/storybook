@@ -2,11 +2,21 @@ import preview from '../../.storybook/preview';
 
 import * as HeaderStories from './Header.stories';
 import type { PageProps } from './Page';
-import { Page } from './Page';
+import { html } from 'lit';
+
+import './Page';
 
 const meta = preview.type<{ args: PageProps }>().meta({
   title: 'Example/Page',
-  render: (args: PageProps) => Page(args),
+  component: 'demo-page',
+  render: (args: PageProps) => html`
+    <demo-page
+      .user=${args.user}
+      .onLogin=${args.onLogin}
+      .onLogout=${args.onLogout}
+      .onCreateAccount=${args.onCreateAccount}
+    ></demo-page>
+  `,
 });
 
 export const LoggedIn = meta.story({

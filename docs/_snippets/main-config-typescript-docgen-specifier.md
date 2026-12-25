@@ -55,3 +55,42 @@ const config: StorybookConfig = {
 
 export default config;
 ```
+
+```js filename=".storybook/main.js" renderer="svelte" language="js" tabTitle="CSF 4"
+import { defineMain } from '@storybook/svelte-vite/node';
+
+export default defineMain({
+  framework: '@storybook/svelte-vite', // or '@storybook/sveltekit'
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|ts|svelte)'],
+  typescript: {
+    docgenSpecifier: '@typescript/native',
+  },
+});
+```
+
+```ts filename=".storybook/main.ts" renderer="svelte" language="ts" tabTitle="CSF 4"
+import { defineMain } from '@storybook/svelte-vite/node';
+
+export default defineMain({
+  framework: '@storybook/svelte-vite', // or '@storybook/sveltekit'
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|ts|svelte)'],
+  typescript: {
+    docgenSpecifier: '@typescript/native',
+  },
+});
+```
+
+```ts filename=".storybook/main.ts" renderer="svelte" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import type { StorybookConfig } from '@storybook/svelte-vite';
+
+const config: StorybookConfig = {
+  framework: '@storybook/svelte-vite', // or '@storybook/sveltekit'
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|ts|svelte)'],
+  typescript: {
+    docgenSpecifier: '@typescript/native',
+  },
+};
+
+export default config;
+```

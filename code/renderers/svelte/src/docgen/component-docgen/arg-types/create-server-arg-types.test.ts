@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import type { Type } from '../svelte2tsx/generate-docgen.ts';
+import type { Type } from '../svelte2tsx/extract-docgen.ts';
 import { createServerArgTypes } from './create-server-arg-types.ts';
 
 const literal = (value: string | number): Type => ({

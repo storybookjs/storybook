@@ -25,7 +25,6 @@ import {
 import { loadMainConfig } from './load-main-config.ts';
 import { loadPreviewOrConfigFile } from './load-preview-or-config-file.ts';
 import { normalizeStories } from './normalize-stories.ts';
-import { isTypeScript71Stable } from './typescript-7-1-stable.ts';
 
 /** Renderers whose docgen needs `typescript`, which they declare as a peer dependency. */
 export const RENDERERS_WITH_TYPESCRIPT_DOCGEN: readonly SupportedRenderer[] = [
@@ -42,6 +41,7 @@ const COMPILER_API_ONLY: readonly TypeScriptDocgenApi[] = ['compiler'];
 const DOCGEN_APIS_BY_RENDERER: Partial<Record<SupportedRenderer, readonly TypeScriptDocgenApi[]>> =
   {
     [SupportedRenderer.REACT]: ['compiler', 'native'],
+    [SupportedRenderer.SVELTE]: ['compiler', 'native'],
     [SupportedRenderer.ANGULAR]: COMPILER_API_ONLY,
   };
 
@@ -49,14 +49,15 @@ export const recommendedTypeScriptDocgenApis = (
   renderer: SupportedRenderer
 ): readonly TypeScriptDocgenApi[] => DOCGEN_APIS_BY_RENDERER[renderer] ?? COMPILER_API_ONLY;
 
+export const NATIVE_TYPESCRIPT_FOR_DOCGEN = 'typescript@^7.1';
+
 export const typeScriptPackageForDocgen = (
   apis: readonly TypeScriptDocgenApi[] = COMPILER_API_ONLY
-) => (apis.includes('native') && isTypeScript71Stable() ? 'typescript@^7.1' : 'typescript@^6');
+) => (apis.includes('native') ? NATIVE_TYPESCRIPT_FOR_DOCGEN : 'typescript@^6');
 
 export const getTypeScriptUpgradeForDocgen = (
   apis: readonly TypeScriptDocgenApi[]
-): string | undefined =>
-  apis.includes('native') && isTypeScript71Stable() ? typeScriptPackageForDocgen(apis) : undefined;
+): string | undefined => (apis.includes('native') ? typeScriptPackageForDocgen(apis) : undefined);
 
 export const getTypeScriptDocgenApi = (version: string): TypeScriptDocgenApi | undefined => {
   const [major, minor] = version.split('.').map(Number);

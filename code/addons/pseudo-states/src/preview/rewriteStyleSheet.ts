@@ -1,14 +1,15 @@
 import { EXCLUDED_PSEUDO_ELEMENT_PATTERNS, PSEUDO_STATES } from '../constants.ts';
-import { splitSelectors } from './splitSelectors.ts';
+import { selectorLiteralPattern, splitSelectors } from './splitSelectors.ts';
 
 const pseudoStates = Object.values(PSEUDO_STATES);
 // Pseudoclass parameters opening parenthesis plus combinators and separators from https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Selectors#combinators_and_separators
 const selectorStartPattern = /[|>+~,\s(]/;
 // WebKit is especially slow at evaluating the previous variable-length lookbehinds across large
 // stylesheets. Match candidates once, then validate escapes and pseudo-element context by index.
-const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})`, 'g');
+// Require the state name to end the CSS identifier so longer pseudo-classes are not matched.
+const pseudoStatePattern = new RegExp(`:(${pseudoStates.join('|')})(?![\\w-])`, 'g');
 const excludedPseudoElementPattern = new RegExp(
-  `(?:${EXCLUDED_PSEUDO_ELEMENT_PATTERNS.join('|')})\\S*`,
+  `${selectorLiteralPattern.source}|((?:${EXCLUDED_PSEUDO_ELEMENT_PATTERNS.join('|')})\\S*)`,
   'g'
 );
 
@@ -26,11 +27,8 @@ type IndexRange = {
 const isInRanges = (index: number, ranges: IndexRange[]) =>
   ranges.some(({ start, end }) => index >= start && index < end);
 
-// \X escapes and quoted strings
-const literalPattern = /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g;
-
 const findLiteralRanges = (selector: string): IndexRange[] =>
-  Array.from(selector.matchAll(literalPattern), ({ index, 0: text }) => ({
+  Array.from(selector.matchAll(selectorLiteralPattern), ({ index, 0: text }) => ({
     start: index,
     end: index + text.length,
   }));
@@ -93,12 +91,10 @@ const findPseudoStates = (selector: string, includeNegated = false) => {
 
 const findExcludedPseudoElementRanges = (selector: string) => {
   const ranges: IndexRange[] = [];
-  excludedPseudoElementPattern.lastIndex = 0;
-
-  let match = excludedPseudoElementPattern.exec(selector);
-  while (match) {
-    ranges.push({ start: match.index, end: match.index + match[0].length });
-    match = excludedPseudoElementPattern.exec(selector);
+  for (const { index, 1: pseudoElement } of selector.matchAll(excludedPseudoElementPattern)) {
+    if (pseudoElement) {
+      ranges.push({ start: index, end: index + pseudoElement.length });
+    }
   }
 
   return ranges;
@@ -229,9 +225,13 @@ const rewriteNegatedPseudoStates = (
 const rewriteRules = ({ cssText, selectorText }: CSSStyleRule, forShadowDOM: boolean) => {
   let didRewrite = false;
   const rewrittenSelectors = splitSelectors(selectorText).flatMap((selector) => {
-    const allPseudoStateMatches = selector.includes('.pseudo-')
-      ? []
-      : findPseudoStates(selector, true);
+    if (
+      selector.includes('.pseudo-') &&
+      selector.replaceAll(selectorLiteralPattern, ' ').includes('.pseudo-')
+    ) {
+      return [selector];
+    }
+    const allPseudoStateMatches = findPseudoStates(selector, true);
     if (allPseudoStateMatches.length === 0) {
       return [selector];
     }

@@ -1,6 +1,6 @@
 {
   "name": "@storybook/angular",
-  "version": "11.1.0-alpha.1",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook for Angular: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -82,6 +82,8 @@
     "@storybook/core-webpack": "workspace:*",
     "@types/node": "^22.19.1",
     "empathic": "^2.0.0",
+    "pathe": "^2.0.3",
+    "type-fest": "^5.6.0",
     "typescript": "^6.0.3",
     "webpack": "5",
     "zone.js": "^0.16.0"

@@ -1,4 +1,4 @@
-```diff filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 4"
+```diff filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 4"
 - import { defineMain } from '@storybook/your-previous-framework/node';
 + import { defineMain } from '@storybook/nextjs-vite/node';
 
@@ -34,7 +34,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```diff filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 3"
+```diff filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   // ...

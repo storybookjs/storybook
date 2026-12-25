@@ -2,7 +2,7 @@ import type { ChangeEvent, FC } from 'react';
 import React, { useMemo } from 'react';
 
 import { darken, lighten, rgba } from 'polished';
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 
 import { parse } from './Number';
 import { getControlId } from './helpers';
@@ -193,7 +193,7 @@ export const RangeControl: FC<RangeProps> = ({
     onChange(parse(event.target.value));
   };
 
-  const hasValue = value !== undefined;
+  const hasValue = value !== undefined && value !== null;
   const numberOFDecimalsPlaces = useMemo(() => getNumberOfDecimalPlaces(step), [step]);
 
   const readonly = !!argType?.table?.readonly;
@@ -215,7 +215,7 @@ export const RangeControl: FC<RangeProps> = ({
         value={value ?? min}
       />
       <RangeCurrentAndMaxLabel numberOFDecimalsPlaces={numberOFDecimalsPlaces} max={max}>
-        {hasValue ? value!.toFixed(numberOFDecimalsPlaces) : '--'} / {max}
+        {hasValue ? value.toFixed(numberOFDecimalsPlaces) : '--'} / {max}
       </RangeCurrentAndMaxLabel>
     </RangeWrapper>
   );

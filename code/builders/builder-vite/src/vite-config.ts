@@ -1,9 +1,17 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
-import { getBuilderOptions, resolvePathInStorybookCache } from 'storybook/internal/common';
+import {
+  getBuilderOptions,
+  getProjectRoot,
+  resolvePathInStorybookCache,
+} from 'storybook/internal/common';
+import { once } from 'storybook/internal/node-logger';
 import type { Options } from 'storybook/internal/types';
 
+import * as find from 'empathic/find';
+import { normalize } from 'pathe';
+import { dedent } from 'ts-dedent';
 import type {
   ConfigEnv,
   InlineConfig,
@@ -17,7 +25,7 @@ import {
   storybookEntryPlugin,
   storybookExternalGlobalsPlugin,
 } from './plugins/index.ts';
-import { viteCorePlugins as corePlugins } from './preset.ts';
+import { corePlugins } from './core-plugins.ts';
 import type { BuilderOptions } from './types.ts';
 
 export type PluginConfigType = 'build' | 'development';
@@ -34,11 +42,63 @@ const configEnvBuild: ConfigEnv = {
   isSsrBuild: false,
 };
 
+// Mirrors Vite's own config-file search list (see Vite's `DEFAULT_CONFIG_FILES`).
+const DEFAULT_VITE_CONFIG_FILES = [
+  'vite.config.js',
+  'vite.config.mjs',
+  'vite.config.ts',
+  'vite.config.cjs',
+  'vite.config.mts',
+  'vite.config.cts',
+];
+
+const warnOnce = once('warn');
+
+// loadConfigFromFile returns null without logging when discovery misses.
+function reportUnloadedUserViteConfig(configDir: string, projectRoot: string): void {
+  const root = getProjectRoot();
+
+  // `last` bounds the search only when the config dir's parent lies inside the project root.
+  // Outside layouts (e.g. `storybook dev -c ../shared/.storybook`) would search to the filesystem
+  // root and can name unrelated configs, so stay quiet there.
+  if (relative(root, projectRoot).startsWith('..')) {
+    return;
+  }
+
+  const found = find.any(DEFAULT_VITE_CONFIG_FILES, {
+    cwd: projectRoot,
+    last: root,
+  });
+
+  if (!found) {
+    return;
+  }
+
+  // Forward slashes keep the pasteable snippet valid on Windows, where a backslash path inside
+  // a JS string literal reads as escapes (`'C:\vite.config.ts'` holds a vertical tab).
+  const unloadedConfig = normalize(found);
+
+  warnOnce(
+    dedent`
+      No user Vite config was loaded: Storybook auto-discovers a Vite config file in "${normalize(projectRoot)}" (the directory above your Storybook config dir "${normalize(configDir)}"), and none was found there.
+      A Vite config was found at "${unloadedConfig}", but it is outside of that directory and was not loaded.
+      To load it, point the "viteConfigPath" builder option at it, e.g. core: { builder: { options: { viteConfigPath: '${unloadedConfig}' } } }.
+      To keep it unloaded and silence this warning, set "viteConfigPath" to null, e.g. core: { builder: { options: { viteConfigPath: null } } }.
+      See: https://storybook.js.org/docs/builders/vite#override-the-default-configuration
+    `
+  );
+}
+
 async function loadUserViteConfig(options: Options, type: PluginConfigType): Promise<ViteConfig> {
   const configEnv = type === 'development' ? configEnvServe : configEnvBuild;
   const { loadConfigFromFile } = await import('vite');
   const { viteConfigPath, configLoader } = await getBuilderOptions<BuilderOptions>(options);
   const projectRoot = resolve(options.configDir, '..');
+
+  // Explicit `null` opts out: keep the user's Vite config unloaded and stay quiet.
+  if (viteConfigPath === null) {
+    return {};
+  }
 
   const loaded = await loadConfigFromFile(
     configEnv,
@@ -48,6 +108,11 @@ async function loadUserViteConfig(options: Options, type: PluginConfigType): Pro
     undefined,
     configLoader
   );
+
+  // An explicit `viteConfigPath` is the user's responsibility; Vite errors on it itself.
+  if (!loaded && viteConfigPath === undefined) {
+    reportUnloadedUserViteConfig(options.configDir, projectRoot);
+  }
 
   return loaded?.config ?? {};
 }
@@ -89,7 +154,7 @@ export async function commonConfig(
   // Storybook's Vite config is assembled from self-contained plugins.
   // The config plugin handles base settings (root, cacheDir, resolve conditions, etc.),
   // while other plugins handle entry points, docgen, and runtime globals.
-  // Shared vite plugins for mocking are defined in `./preset.ts` so that they can be
+  // Shared vite plugins for mocking are defined in `./core-plugins.ts` so that they can be
   // shared between @storybook/builder-vite and @storybook/addon-vitest.
   const sbConfig: InlineConfig = {
     configFile: false,
@@ -114,12 +179,15 @@ export async function commonConfig(
 export async function pluginConfig(options: Options) {
   const plugins = [
     // Shared core plugins (resolve conditions, envPrefix, fs.allow, externals, env vars, etc.)
-    ...(await corePlugins([], options)),
+    ...(await corePlugins(options)),
     await storybookExternalGlobalsPlugin(options),
     // Entry plugin: virtual modules for stories, addon setup, and main app entry
     ...(await storybookEntryPlugin(options)),
     // Builder-specific: webpack-compatible stats for turbosnap/chromatic
-    pluginWebpackStats({ workingDir: process.cwd() }),
+    pluginWebpackStats({
+      workingDir: process.cwd(),
+      recordWatchFiles: Boolean(options.webpackStatsJson || options.statsJson),
+    }),
   ] as PluginOption[];
 
   return plugins;

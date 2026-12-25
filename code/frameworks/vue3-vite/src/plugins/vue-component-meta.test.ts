@@ -76,6 +76,8 @@ describe('vue-component-meta plugin', () => {
   let transform: Awaited<ReturnType<typeof getTransformHandler>>;
   let rejectedExportName: string | undefined;
 
+  // The hook cold-starts the plugin through dynamic imports, which outruns the 10s default on a
+  // loaded CI runner (observed at 10,013ms on Windows), so give it a generous fixed timeout.
   beforeEach(async () => {
     vi.clearAllMocks();
     rejectedExportName = undefined;
@@ -97,7 +99,7 @@ describe('vue-component-meta plugin', () => {
     });
 
     transform = await getTransformHandler();
-  });
+  }, 30_000);
 
   describe('barrel file substring matching (issue #34521)', () => {
     it('should NOT inject __docgenInfo for export names that are substrings of barrel re-export paths (star case)', async () => {
@@ -442,6 +444,49 @@ describe('vue-component-meta plugin', () => {
 
       expect(result!.code).toContain('_sfc_main.__docgenInfo');
       expect(mockChecker.getExportNames).toHaveBeenCalledWith('/project/src/components/Tab.vue');
+    });
+  });
+
+  describe('tsx and jsx ids', () => {
+    it('should inject __docgenInfo carrying slot metadata for a typed .tsx component', async () => {
+      // A .tsx component declares slots via `slots: Object as SlotsType<...>`; the metadata
+      // comes from the checker, not the module text, so the transform must not short-circuit
+      // on the file extension. Recorded shape matches what vue-component-meta emits there.
+      const src = `import { defineComponent } from 'vue';\nexport const Card = defineComponent({});\n`;
+      const id = '/project/src/components/Card.tsx';
+
+      mockChecker.getExportNames.mockReturnValue(['Card']);
+      mockChecker.getComponentMeta.mockImplementation(() => ({
+        ...makeComponentMeta(),
+        slots: [
+          {
+            name: 'default',
+            type: '[] | [{ content: string; } | undefined]',
+            description: 'The content rendered inside the card.',
+            tags: [],
+          },
+        ],
+      }));
+
+      const result = await transform(src, id);
+
+      expect(result).toBeDefined();
+      expect(result!.code).toContain('Card.__docgenInfo');
+      expect(result!.code).toContain(
+        '"slots":[{"name":"default","type":"[] | [{ content: string; } | undefined]"'
+      );
+    });
+
+    it('should inject __docgenInfo for a .jsx component', async () => {
+      const src = `export const Card = {};\n`;
+      const id = '/project/src/components/Card.jsx';
+
+      mockChecker.getExportNames.mockReturnValue(['Card']);
+
+      const result = await transform(src, id);
+
+      expect(result).toBeDefined();
+      expect(result!.code).toContain('Card.__docgenInfo');
     });
   });
 });

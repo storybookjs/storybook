@@ -8,11 +8,12 @@ import {
 } from 'storybook/internal/server-errors';
 
 import { existsSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { SourceMap, createRequire } from 'node:module';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { fs as memfs, vol } from 'memfs';
+import { normalize } from 'pathe';
 import { mergeConfig, normalizePath } from 'vite';
 
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
@@ -26,6 +27,7 @@ import {
   stylePreprocessorCheckPlugin,
   viteFinal,
 } from './preset.ts';
+import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import type { StandaloneOptions } from './builders/utils/standalone-options.ts';
 
 // The plugin's `config` hook looks up the preview file on disk before reading
@@ -42,14 +44,19 @@ vi.mock('vite', { spy: true });
 vi.mock('node:fs', { spy: true });
 // Spy-only as well: the preprocessor check is the one place that asks node for a package, and the
 // tests below need to say which packages a user's project has without installing any of them.
-vi.mock('node:module', { spy: true });
+// Only `createRequire` is spied: spying on the whole module walks Node's module cache, whose cyclic
+// `children` arrays overflow the stack of Vitest's automocker.
+vi.mock(import('node:module'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, createRequire: vi.fn(actual.createRequire) };
+});
 // The only mock that has to replace the module rather than spy on it: loading the real Angular
 // plugin drags a full Angular toolchain into the run, and none of these tests are about it.
 vi.mock('@analogjs/vite-plugin-angular', () => ({ default: (): unknown[] => [] }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(findConfigFile).mockReturnValue(undefined);
+  vi.mocked(findConfigFile).mockReturnValue(null);
   vi.mocked(ensureCompodocDocumentation).mockResolvedValue(undefined);
   vi.mocked(logger.warn).mockImplementation(() => {});
   vi.mocked(mergeConfig).mockImplementation(
@@ -89,7 +96,7 @@ const optionsWith = (
         return key === 'features' ? featureFlags : fallback;
       },
     },
-  }) as unknown as StandaloneOptions;
+  }) as unknown as Parameters<typeof viteFinal>[1];
 
 function runConfig(stylePreprocessorOptions: Record<string, unknown> | undefined) {
   const options = {
@@ -392,6 +399,23 @@ describe('stylePreprocessorCheckPlugin', () => {
   });
 });
 
+describe('viteFinal builder options', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // The addon-vitest child has no builder context; the Storybook process bridges its options.
+  it('takes the builder options from the environment when none were passed', async () => {
+    const bridged = { styles: ['src/styles.css'], workspaceRoot: WORKSPACE_ROOT };
+    vi.stubEnv(BUILDER_OPTIONS_ENV, JSON.stringify(bridged));
+    const options = optionsWith({});
+
+    await viteFinal({ root: WORKSPACE_ROOT }, options);
+
+    expect(options.angularBuilderOptions).toEqual(bridged);
+  });
+});
+
 describe('angularOptionsPlugin global styles', () => {
   const previewPath = resolve(WORKSPACE_ROOT, '.storybook', 'preview.ts');
 
@@ -426,8 +450,35 @@ describe('angularOptionsPlugin global styles', () => {
     (plugin.config as (userConfig: unknown) => unknown)({ root: WORKSPACE_ROOT });
     return (plugin.transform as any).call({}, '// preview', previewPath) as Promise<{
       code: string;
+      map: string;
     }>;
   };
+
+  // The addon-vitest child has no builder context, and its Vite root is the project folder. The
+  // parent builder bridges the workspace root through the options so `styles` still resolve.
+  it('resolves styles against the bridged workspace root when there is no builder context', async () => {
+    const options = {
+      configDir: resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook'),
+      angularBuilderOptions: {
+        styles: ['apps/ui-storybook/.storybook/tailwind.css'],
+        workspaceRoot: WORKSPACE_ROOT,
+      },
+    } as unknown as StandaloneOptions;
+    const projectPreview = resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook/preview.ts');
+    vi.mocked(findConfigFile).mockReturnValue(projectPreview);
+
+    const plugin = angularOptionsPlugin(options, { normalizePath, zoneless: true });
+    (plugin.config as (userConfig: unknown) => unknown)({
+      root: resolve(WORKSPACE_ROOT, 'apps/ui-storybook'),
+    });
+    const { code } = (await (plugin.transform as any).call({}, '// preview', projectPreview)) as {
+      code: string;
+    };
+
+    expect(code).toContain(
+      `import '${normalizePath(resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook/tailwind.css'))}';`
+    );
+  });
 
   it('imports both `styles` spellings the builder schema accepts', async () => {
     const { code } = await runTransform([
@@ -482,6 +533,27 @@ describe('angularOptionsPlugin global styles', () => {
     };
 
     expect(code).toContain("import 'zone.js';");
+  });
+
+  it.each([
+    { styles: ['src/styles.css'], previewLine: 2 },
+    { styles: ['src/styles.css', 'src/theme.scss'], previewLine: 3 },
+  ])(
+    'maps the preview source past $styles.length injected imports',
+    async ({ styles, previewLine }) => {
+      const { code, map } = await runTransform(styles);
+
+      expect(code.split('\n')[previewLine - 1]).toBe('// preview');
+      expect(new SourceMap(JSON.parse(map)).findOrigin(previewLine, 1)).toEqual({
+        fileName: normalize(previewPath),
+        lineNumber: 1,
+        columnNumber: 1,
+      });
+    }
+  );
+
+  it('leaves the preview untouched when there is nothing to inject', async () => {
+    await expect(runTransform([])).resolves.toBeUndefined();
   });
 
   // A package specifier is a legitimate Angular `styles` entry: the builder hands it to a resolver
@@ -574,15 +646,32 @@ describe('viteFinal Compodoc generation', () => {
   });
 
   it('generates nothing when the docgen server extracts in-process instead', async () => {
-    await viteFinal({ root: WORKSPACE_ROOT }, optionsWith({}, { experimentalDocgenServer: true }));
+    await viteFinal({ root: WORKSPACE_ROOT }, optionsWith({}, { docgenServer: true }));
 
     expect(ensureCompodocDocumentation).not.toHaveBeenCalled();
+  });
+
+  it('generates nothing in a test build, which turns the docgen server off to skip docgen', async () => {
+    const result = (await viteFinal(
+      { root: WORKSPACE_ROOT },
+      {
+        ...optionsWith({ propsTable: 'api' }, { componentsManifest: true }),
+        build: { test: { disableDocgen: true } },
+      }
+    )) as any;
+
+    expect(ensureCompodocDocumentation).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+    // A preview that still imports `documentation.json` must build without the generated file.
+    expect(result.plugins.map((plugin: any) => plugin?.name)).toContain(
+      'storybook-angular-vite-compodoc-json-stub'
+    );
   });
 
   it('registers the documentation.json stub only when the docgen server is on', async () => {
     const withServer = await viteFinal(
       { root: WORKSPACE_ROOT },
-      optionsWith({}, { experimentalDocgenServer: true })
+      optionsWith({}, { docgenServer: true })
     );
     const withoutServer = await viteFinal({ root: WORKSPACE_ROOT }, optionsWith({}));
 
@@ -629,14 +718,16 @@ describe('viteFinal tsconfig path resolution', () => {
 describe('features', () => {
   const applyFeatures = features as (existing: unknown, options: unknown) => Promise<any>;
 
-  it('turns the docgen server on by default', async () => {
-    expect(await applyFeatures({}, {})).toMatchObject({ experimentalDocgenServer: true });
+  it('turns component manifests on by default', async () => {
+    expect(await applyFeatures({}, {})).toMatchObject({
+      componentsManifest: true,
+    });
   });
 
   it('keeps other framework and core feature defaults', async () => {
-    expect(await applyFeatures({ componentsManifest: true }, {})).toMatchObject({
+    expect(await applyFeatures({ controls: true }, {})).toMatchObject({
+      controls: true,
       componentsManifest: true,
-      experimentalDocgenServer: true,
     });
   });
 });
@@ -752,7 +843,7 @@ describe('viteFinal props-table wiring', () => {
         .mocked(logger.warn)
         .mock.calls.map(([message]) => String(message))
         .join('\n')
-    ).toContain('experimentalDocgenServer');
+    ).toContain('docgenServer');
   });
 
   const warningsFor = async (featureFlags: Record<string, boolean>) => {
@@ -766,11 +857,11 @@ describe('viteFinal props-table wiring', () => {
   it('points a components-manifest build with the docgen server off at the flag that fixes it', async () => {
     const warnings = await warningsFor({
       componentsManifest: true,
-      experimentalDocgenServer: false,
+      docgenServer: false,
     });
 
     expect(warnings).toContain('no components manifest');
-    expect(warnings).toContain('features: { experimentalDocgenServer: true }');
+    expect(warnings).toContain('features: { docgenServer: true }');
   });
 
   // `@storybook/addon-mcp` turns `componentsManifest` on from its own `features` hook, so the key
@@ -778,7 +869,7 @@ describe('viteFinal props-table wiring', () => {
   it('does not tell the user to drop a feature an addon set on their behalf', async () => {
     const warnings = await warningsFor({
       componentsManifest: true,
-      experimentalDocgenServer: false,
+      docgenServer: false,
     });
 
     expect(warnings).not.toMatch(/drop|remove/i);
@@ -786,13 +877,11 @@ describe('viteFinal props-table wiring', () => {
 
   it('stays quiet about the components manifest when the docgen server is on', async () => {
     await expect(
-      warningsFor({ componentsManifest: true, experimentalDocgenServer: true })
+      warningsFor({ componentsManifest: true, docgenServer: true })
     ).resolves.not.toContain('componentsManifest');
   });
 
   it('stays quiet about the components manifest when it was never asked for', async () => {
-    await expect(warningsFor({ experimentalDocgenServer: false })).resolves.not.toContain(
-      'componentsManifest'
-    );
+    await expect(warningsFor({ docgenServer: false })).resolves.not.toContain('componentsManifest');
   });
 });

@@ -56,6 +56,29 @@ describe('buildTemplate', () => {
     outputs: ['clicked'],
   };
 
+  it('lays out a binding that prints nothing as the static snippet, which leaves it out', () => {
+    const label = `'${'a'.repeat(70)}'`;
+    const unmarked = (code: string) => code.replaceAll('⟦⟧', '');
+    const marked = buildTemplate(
+      'sb-button',
+      {
+        inputs: [
+          { name: 'label', expression: label },
+          { name: 'size', expression: '', attribute: '⟦⟧' },
+        ],
+        outputs: [],
+        selfClosing: true,
+      },
+      unmarked
+    );
+    const plain = buildTemplate('sb-button', {
+      inputs: [{ name: 'label', expression: label }],
+      outputs: [],
+      selfClosing: true,
+    });
+    expect(unmarked(marked).replace(/ +(?= \/>)/, '')).toBe(plain);
+  });
+
   it('keeps the closing tag when the caller does not opt in', () => {
     expect(buildTemplate('sb-button', short)).toBe(`<sb-button [label]="'x'"></sb-button>`);
   });
@@ -70,8 +93,8 @@ describe('buildTemplate', () => {
     expect(buildTemplate('sb-shape-button', { ...long, selfClosing: true })).toBe(
       [
         '<sb-shape-button',
-        `    [label]="'a label long enough to push the tag past the limit'"`,
-        '    (clicked)="clicked($event)"',
+        `  [label]="'a label long enough to push the tag past the limit'"`,
+        '  (clicked)="clicked($event)"',
         '/>',
       ].join('\n')
     );
@@ -95,22 +118,15 @@ describe('buildTemplate', () => {
     );
   });
 
-  it('moves the bracket of a broken void element onto its own line only under the opt-in', () => {
-    expect(buildTemplate('input[appInput]', { ...long, selfClosing: true })).toBe(
-      [
-        '<input appInput',
-        `    [label]="'a label long enough to push the tag past the limit'"`,
-        '    (clicked)="clicked($event)"',
-        '/>',
-      ].join('\n')
-    );
-    expect(buildTemplate('input[appInput]', long)).toBe(
-      [
-        '<input appInput',
-        `    [label]="'a label long enough to push the tag past the limit'"`,
-        '    (clicked)="clicked($event)" />',
-      ].join('\n')
-    );
+  it('moves the bracket of a broken void element onto its own line', () => {
+    const broken = [
+      '<input appInput',
+      `  [label]="'a label long enough to push the tag past the limit'"`,
+      '  (clicked)="clicked($event)"',
+      '/>',
+    ].join('\n');
+    expect(buildTemplate('input[appInput]', { ...long, selfClosing: true })).toBe(broken);
+    expect(buildTemplate('input[appInput]', long)).toBe(broken);
   });
 
   it('keeps the closing tag when the element carries inner content', () => {
@@ -137,7 +153,22 @@ describe('buildComponentOutletTemplate', () => {
 describe('formatTemplateMarkup', () => {
   it('moves nested elements onto their own lines', () => {
     expect(formatTemplateMarkup('<div class="bound"><sb-button></sb-button></div>')).toBe(
-      ['<div class="bound">', '    <sb-button></sb-button>', '</div>'].join('\n')
+      ['<div class="bound">', '  <sb-button></sb-button>', '</div>'].join('\n')
+    );
+  });
+
+  it('breaks attributes written without a space between them one per line', () => {
+    const title = 'a fairly long title attribute value';
+    expect(
+      formatTemplateMarkup(`<sb-button title="${title}"data-test="another long value"></sb-button>`)
+    ).toBe(
+      [
+        '<sb-button',
+        `  title="${title}"`,
+        '  data-test="another long value"',
+        '>',
+        '</sb-button>',
+      ].join('\n')
     );
   });
 
@@ -155,12 +186,13 @@ describe('formatTemplateMarkup', () => {
     ).toBe(
       [
         '<div class="wrap">',
-        '    <sb-button',
-        `        [label]="'Save'"`,
-        '        [count]="7"',
-        `        [kind]="'primary'"`,
-        '        (clicked)="clicked($event)">',
-        '    </sb-button>',
+        '  <sb-button',
+        `    [label]="'Save'"`,
+        '    [count]="7"',
+        `    [kind]="'primary'"`,
+        '    (clicked)="clicked($event)"',
+        '  >',
+        '  </sb-button>',
         '</div>',
       ].join('\n')
     );
@@ -168,13 +200,13 @@ describe('formatTemplateMarkup', () => {
 
   it('keeps a self-closing child on its own line', () => {
     expect(formatTemplateMarkup('<div><sb-icon name="x" /></div>')).toBe(
-      ['<div>', '    <sb-icon name="x" />', '</div>'].join('\n')
+      ['<div>', '  <sb-icon name="x" />', '</div>'].join('\n')
     );
   });
 
   it('places sibling text and elements on their own lines', () => {
     expect(formatTemplateMarkup('<sb-button [label]="\'Save\'"><span>Bye</span></sb-button>')).toBe(
-      [`<sb-button [label]="'Save'">`, '    <span>Bye</span>', '</sb-button>'].join('\n')
+      [`<sb-button [label]="'Save'">`, '  <span>Bye</span>', '</sb-button>'].join('\n')
     );
   });
 

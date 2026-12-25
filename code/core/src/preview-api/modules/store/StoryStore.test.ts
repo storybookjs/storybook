@@ -25,12 +25,6 @@ vi.mock('./csf/processCSFFile', async (importOriginal) => ({
   ),
 }));
 
-vi.mock('@storybook/global', async (importOriginal) => ({
-  global: {
-    ...(await importOriginal<typeof import('@storybook/global')>()),
-  },
-}));
-
 vi.mock('storybook/internal/client-logger');
 
 const componentOneExports = {
@@ -505,6 +499,57 @@ describe('StoryStore', () => {
       await store.cleanupStory(story);
       expect(hooks.clean).toHaveBeenCalled();
     });
+
+    it('runs each callback once when two cleanups of the story overlap', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const callback = vi.fn();
+      store.addCleanupCallbacks(story, callback);
+
+      await Promise.all([store.cleanupStory(story), store.cleanupStory(story)]);
+
+      expect(callback).toHaveBeenCalledOnce();
+    });
+
+    it('runs every callback once when one of them throws, then rethrows', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      const first = vi.fn();
+      const failing = vi.fn(() => {
+        throw new Error('cleanup failed');
+      });
+      const last = vi.fn();
+      store.addCleanupCallbacks(story, first, failing, last);
+
+      await expect(store.cleanupStory(story)).rejects.toThrow('cleanup failed');
+      await store.cleanupStory(story);
+
+      expect(first).toHaveBeenCalledOnce();
+      expect(failing).toHaveBeenCalledOnce();
+      expect(last).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a callback registered while an earlier cleanup of the story runs', async () => {
+      const store = new StoryStore(storyIndex, importFn, projectAnnotations);
+      const story = await store.loadStory({ storyId: 'component-one--a' });
+      let finishFirstCleanup = () => {};
+      store.addCleanupCallbacks(
+        story,
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirstCleanup = resolve;
+          })
+      );
+      const firstCleanup = store.cleanupStory(story);
+      const laterCallback = vi.fn();
+      store.addCleanupCallbacks(story, laterCallback);
+      finishFirstCleanup();
+      await firstCleanup;
+
+      await store.cleanupStory(story);
+
+      expect(laterCallback).toHaveBeenCalledOnce();
+    });
   });
 
   describe('loadAllCSFFiles', () => {
@@ -741,6 +786,46 @@ describe('StoryStore', () => {
           },
         }
       `);
+    });
+
+    it('sets story to the parent story name for test entries and keeps the deprecated kind field', async () => {
+      const testExports = {
+        default: { title: 'Component One' },
+        a: { args: { foo: 'a' } },
+        'a--test': { args: { foo: 'a' } },
+      };
+      const testImportFn = vi.fn(async (path) =>
+        path === './src/ComponentOne.stories.js' ? testExports : componentTwoExports
+      );
+      const testIndex: StoryIndex = {
+        v: 5,
+        entries: {
+          'component-one--a': {
+            type: 'story',
+            subtype: 'story',
+            id: 'component-one--a',
+            title: 'Component One',
+            name: 'A',
+            importPath: './src/ComponentOne.stories.js',
+          },
+          'component-one--a-test': {
+            type: 'story',
+            subtype: 'test',
+            id: 'component-one--a-test',
+            title: 'Component One',
+            name: 'A Test',
+            parent: 'component-one--a',
+            parentName: 'A',
+            importPath: './src/ComponentOne.stories.js',
+          },
+        },
+      };
+      const store = new StoryStore(testIndex, testImportFn, projectAnnotations);
+      await store.cacheAllCSFFiles();
+
+      const extracted = store.extract();
+      expect(extracted['component-one--a-test'].story).toBe('A');
+      expect(extracted['component-one--a-test'].kind).toBe('Component One');
     });
 
     it('does not include (legacy) docs only stories by default', async () => {

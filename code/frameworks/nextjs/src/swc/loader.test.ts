@@ -105,8 +105,15 @@ describe('configureSWCLoader', () => {
       },
     ]);
     // The barrel loader emits `__barrel_optimize__?names=a&wildcard!=!…` requests itself.
-    expect(getUse(barrelRule, '?names=a&wildcard')).toMatchObject([
-      { options: { names: ['a'] } },
+    expect(getUse(barrelRule, '?names=a&wildcard')).toMatchObject([{ options: { names: ['a'] } }]);
+  });
+
+  it('respects a custom Next.js distDir for the barrel loader cache', async () => {
+    const barrelRule = getBarrelRule(
+      await getRules({ ...optimizePackageImportsConfig, distDir: 'custom-dist' })
+    )!;
+    expect(getUse(barrelRule, '?names=a')).toMatchObject([
+      { options: { swcCacheDir: join('/project-root', 'custom-dist', 'cache', 'swc') } },
     ]);
   });
 

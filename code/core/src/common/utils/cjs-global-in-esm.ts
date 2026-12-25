@@ -21,7 +21,7 @@ export function getCommonJsGlobalFromError(error: unknown): string | undefined {
 // points at that helper rather than the entry file or a Storybook internal. Returns `undefined`
 // when no usable frame is found.
 function getErrorSourceFile(error: Error, exclude: string[]): string | undefined {
-  const excluded = new Set(exclude.filter(Boolean));
+  const excluded = exclude.filter(Boolean);
   const cwd = process.cwd();
   let fallback: string | undefined;
 
@@ -36,11 +36,16 @@ function getErrorSourceFile(error: Error, exclude: string[]): string | undefined
     } catch {
       continue;
     }
-    if (excluded.has(file)) {
+    if (excluded.some((excludedFile) => relative(excludedFile, file) === '')) {
       continue;
     }
     const relativePath = relative(cwd, file);
-    if (!relativePath.startsWith('..') && !relativePath.split(sep).includes('node_modules')) {
+    if (
+      !isAbsolute(relativePath) &&
+      relativePath !== '..' &&
+      !relativePath.startsWith(`..${sep}`) &&
+      !relativePath.split(sep).includes('node_modules')
+    ) {
       return relativePath;
     }
     fallback ??= relativePath;

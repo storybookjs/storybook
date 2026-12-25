@@ -136,6 +136,57 @@ describe('toCommonJsGlobalInEsmError', () => {
     expect(wrapped?.data.location).toBe(join('.storybook', 'my_node_modules', 'paths.ts'));
   });
 
+  it('prefers a project frame in a directory starting with two dots', () => {
+    const source = resolve('..helpers', 'paths.ts');
+    const error = new ReferenceError('__dirname is not defined');
+    error.stack = [
+      'ReferenceError: __dirname is not defined',
+      `    at ${pathToFileURL(source).href}:1:1`,
+      `    at ${pathToFileURL(resolve('.storybook/other.ts')).href}:2:1`,
+    ].join('\n');
+    const wrapped = toCommonJsGlobalInEsmError(error, {
+      location: '.storybook/main.ts',
+      sourceExclude: [],
+    });
+    expect(wrapped?.data.location).toBe(join('..helpers', 'paths.ts'));
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'prefers the project frame over an external network share',
+    () => {
+      const error = new ReferenceError('__dirname is not defined');
+      error.stack = [
+        'ReferenceError: __dirname is not defined',
+        '    at file://storybook-test-host/share/paths.ts:1:1',
+        `    at ${pathToFileURL(resolve('.storybook/other.ts')).href}:2:1`,
+      ].join('\n');
+      const wrapped = toCommonJsGlobalInEsmError(error, {
+        location: '.storybook/main.ts',
+        sourceExclude: [],
+      });
+      expect(wrapped?.data.location).toBe(join('.storybook', 'other.ts'));
+    }
+  );
+
+  it.runIf(process.platform === 'win32')(
+    'excludes temporary source even when casing differs',
+    () => {
+      const temp = resolve('.storybook/main.tmp..ts');
+      const differentCase = temp === temp.toLowerCase() ? temp.toUpperCase() : temp.toLowerCase();
+      const error = new ReferenceError('__dirname is not defined');
+      error.stack = [
+        'ReferenceError: __dirname is not defined',
+        `    at ${pathToFileURL(differentCase).href}:1:1`,
+        `    at ${pathToFileURL(resolve('.storybook/other.ts')).href}:2:1`,
+      ].join('\n');
+      const wrapped = toCommonJsGlobalInEsmError(error, {
+        location: '.storybook/main.ts',
+        sourceExclude: [temp],
+      });
+      expect(wrapped?.data.location).toBe(join('.storybook', 'other.ts'));
+    }
+  );
+
   it('excludes the temporary file before an encoded source URL', () => {
     const temp = resolve('.storybook/main.tmp..ts');
     const source = resolve('.storybook/paths #1.ts');

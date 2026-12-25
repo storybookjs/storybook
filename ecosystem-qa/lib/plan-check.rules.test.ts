@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   edited,
+  FIXTURE,
   GROUP_CHECK,
   lineOf,
   pr,
@@ -10,6 +11,7 @@ import {
   WINDOWS_CHECK,
   WINDOWS_WHY,
 } from './plan.fixtures.ts';
+import { fixturePlanAt } from './plan-fixture.ts';
 
 const COMMIT = '998b471a4ad78c7c23426038ef0c4a5261fc41cf';
 
@@ -672,5 +674,55 @@ describe('checkPlanText', () => {
     ],
   ])('accepts %s', (_, from, to) => {
     expect(problemsOf(edited(from, to))).toEqual([]);
+  });
+});
+
+describe('the name of a plan', () => {
+  const VERSION_ROW = '| Version | 11.0.0-beta.3 |';
+  const patch = fixturePlanAt('11.0.2');
+
+  it.each([
+    ['11.0.md', FIXTURE],
+    ['11.0-since-beta.3.md', FIXTURE],
+    ['11.0.0-beta.3.md', FIXTURE],
+    ['11.0.2.md', patch],
+    ['plan.fixture.md', FIXTURE],
+  ])('accepts %s for its header', (file, text) => {
+    expect(problemsOf(text, { file })).toEqual([]);
+  });
+
+  it.each([
+    ['11.1.md', FIXTURE, 'the name 11.1.md is of the line 11.1, not of the line 11.0 of the plan'],
+    [
+      '11.1-since-beta.2.md',
+      FIXTURE,
+      'the name 11.1-since-beta.2.md is of the line 11.1, not of the line 11.0 of the plan',
+    ],
+  ])('refuses %s at the line of the header', (file, text, message) => {
+    expect(problemsOf(text, { file })).toEqual([{ line: lineOf(text, '| Line |'), message }]);
+  });
+
+  it('refuses a plan named after a version that its header does not have', () => {
+    expect(problemsOf(FIXTURE, { file: '11.0.2.md' })).toEqual([
+      {
+        line: lineOf(FIXTURE, VERSION_ROW),
+        message:
+          'the name 11.0.2.md is of the version 11.0.2, not of the version 11.0.0-beta.3 of the plan',
+      },
+    ]);
+  });
+
+  it('refuses a plan named after a version of another line, at its line and its version', () => {
+    expect(problemsOf(patch, { file: '11.1.2.md' })).toEqual([
+      {
+        line: lineOf(patch, '| Line |'),
+        message: 'the name 11.1.2.md is of the line 11.1, not of the line 11.0 of the plan',
+      },
+      {
+        line: lineOf(patch, '| Version |'),
+        message:
+          'the name 11.1.2.md is of the version 11.1.2, not of the version 11.0.2 of the plan',
+      },
+    ]);
   });
 });

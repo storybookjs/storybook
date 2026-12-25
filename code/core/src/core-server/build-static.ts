@@ -1,5 +1,4 @@
-import { cp, mkdir } from 'node:fs/promises';
-import { rm } from 'node:fs/promises';
+import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
@@ -12,24 +11,23 @@ import { logger } from 'storybook/internal/node-logger';
 import { getPrecedingUpgrade, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
-import { join, relative, resolve } from 'pathe';
+import { basename, join, relative, resolve } from 'pathe';
 import picocolors from 'picocolors';
 
 import {
   getRegisteredServices,
   writeOpenServiceStaticFiles,
 } from '../shared/open-service/server.ts';
-import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { resolvePackageDir } from '../shared/utils/module.ts';
 import type { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
+import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { buildOrThrow } from './utils/build-or-throw.ts';
 import { copyAllStaticFilesRelativeToMain } from './utils/copy-all-static-files.ts';
 import { getBuilders } from './utils/get-builders.ts';
 import { writeIndexJson } from './utils/index-json.ts';
 import { writeManifests } from './utils/manifests/manifests.ts';
 import { extractStorybookMetadata } from './utils/metadata.ts';
+import { observeProject } from './utils/observe-project.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
 import { summarizeStoryDocs } from './utils/summarizeStoryDocs.ts';
@@ -50,6 +48,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+
+  // Runs next to the build. The end of the build waits for it, so the file is written before exit.
+  const observation = observeProject(options.configDir);
   // Static builds are not mounted by a host server, so they have no base path.
   options.basePath = '/';
 
@@ -68,7 +69,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   if (frameworkName) {
     corePresets.push(join(frameworkName, 'preset'));
   } else {
-    logger.warn(`you have not specified a framework in your ${options.configDir}/main.js`);
+    logger.warn(`you have not specified a framework in your main config in ${options.configDir}`);
   }
 
   const commonPreset = join(
@@ -126,7 +127,11 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   if (invokedBy) {
     // NOTE: we don't await this event to avoid slowing things down.
     // This could result in telemetry events being lost.
-    telemetry('test-run', { runner: invokedBy, watch: false }, { configDir: options.configDir });
+    telemetry(
+      'test-run',
+      async () => ({ runner: invokedBy, watch: false, projectObservation: await observation }),
+      { configDir: options.configDir }
+    );
   }
 
   const fullOptions: Options = {
@@ -139,7 +144,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   const effects: Promise<void>[] = [];
 
-  global.FEATURES = features;
+  globalThis.FEATURES = features;
   await applyServicesPresetOnce(presets);
 
   if (!options.previewOnly) {
@@ -148,14 +153,18 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     );
   }
 
-  if (staticDirs) {
-    effects.push(
-      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir)
-    );
-  }
+  const staticFilesCopied = Promise.all([
+    presets.apply<string>('favicon'),
+    staticDirs &&
+      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir),
+  ]);
 
-  const coreServerPublicDir = join(resolvePackageDir('storybook'), 'assets/browser');
-  effects.push(cp(coreServerPublicDir, options.outputDir, { recursive: true, force: true }));
+  effects.push(
+    // Copy favicon once static files are copied to avoid race conditions
+    staticFilesCopied.then(([favicon]) =>
+      cp(favicon, join(options.outputDir, basename(favicon)), { force: true })
+    )
+  );
 
   const hasRegisteredServices = getRegisteredServices().length > 0;
   const shouldWriteManifests = features?.componentsManifest;
@@ -228,6 +237,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
           const storyIndex = await generator?.getIndex();
           const payload: any = {
             precedingUpgrade: await getPrecedingUpgrade(),
+            projectObservation: await observation,
           };
           if (storyIndex) {
             payload.storyIndex = summarizeIndex(storyIndex);
@@ -244,6 +254,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
       logger.debug?.(`Build telemetry failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+
+  // The CLI exits right after the build, and no event awaits the observation without telemetry.
+  await observation;
 
   logger.step(`Output directory: ${options.outputDir}`);
 }

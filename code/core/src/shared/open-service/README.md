@@ -158,6 +158,11 @@ Adapters resolve one toolset with `getToolset(id)` or take the whole set via
 `getRegisteredToolsets()`; `@storybook/addon-mcp`, `@storybook/mcp`, and the `storybook tools` CLI
 consume them today.
 
+A toolset method may call a method of another toolset through `getToolset(id)`, which is typed for
+the core toolsets: `test.run` calls `stories.changed` for its `changed` input, so both select the
+same stories. The adapters validate input, not the handler, so the calling method's own input
+schema has to cover what it passes on.
+
 Telemetry classification belongs in Storybook-owned telemetry calls, not on the generic toolset
 definition. A handler returns at most one usage report on its outcome, `telemetry: { payload }`.
 `invokeToolsetMethod` — the one way every surface runs a method — names the report after the
@@ -194,6 +199,11 @@ Methods marked `requiresDevServer` intercept only in **local** mode (start-your-
 guidance). In attached mode they run caller-side. `stories.preview` reads the recorded origin from
 the instance record. See [cli/tools/README.md](../../cli/tools/README.md).
 
+A method may name one array input as `positional` (`test.run` names `files`). The
+`storybook tools` CLI then takes that key as bare arguments too, and passes the values as typed:
+`test run Button` is `test run --files Button`. MCP and the SDK have no bare arguments and ignore
+the trait.
+
 ### Query
 
 A query is:
@@ -221,6 +231,7 @@ Query handlers do **not** receive `commands` or `setState`. Mutations belong in 
 - `ctx.self.queries` — wrapped versions of the service's own queries; calling them inside `load` registers transitively triggered loads into the current drain
 - `ctx.self.commands` — declared commands, used for all state mutation (load contexts do not receive `setState` directly)
 - `ctx.getService(serviceId)` — synchronous
+- `ctx.isStaticBuild` — `true` when running inside `buildStaticFiles()`, `false` on live runtimes
 
 `load` mutations must go through commands. Cross-service `getService(...).queries.*` calls inside a load body are not auto-tracked for the drain; use `await ctx.getService(id).queries.foo.loaded(input)` when you need a cross-service dependency awaited before your own load completes.
 
@@ -279,7 +290,7 @@ A command is:
 - allowed to mutate state through `ctx.self.setState(...)`
 - validated on both input and output
 
-Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`.
+Commands receive a `CommandCtx` whose `self` includes `state`, `queries`, `commands`, and `setState`, along with `getService` and `isStaticBuild`.
 
 A command handler may be implemented in only **some** runtimes — most often a handler supplied at
 server registration that needs Node APIs or server context. A runtime that lacks a local handler does
@@ -446,8 +457,8 @@ Registration must not start subscriptions that execute commands, because the att
 
 The internal Storybook config registers an example debug service through a dedicated preset file
 ([`code/.storybook/services-preset.ts`](../../../../.storybook/services-preset.ts)), gated on
-`STORYBOOK_OPEN_SERVICE_DEBUG=true`. The flag stays unset by default so normal `yarn storybook:ui`
-and `yarn storybook:ui:build` runs do not register the debug service.
+`STORYBOOK_OPEN_SERVICE_DEBUG=true`. The flag stays unset by default so normal `pnpm storybook:ui`
+and `pnpm storybook:ui:build` runs in `code/` do not register the debug service.
 
 ## Runtime Flow
 
@@ -921,9 +932,11 @@ calls through the manager, or implement the command on a directly-connected peer
 
 If no peer emits `services:command-ack` within a short window, the requester
 rejects with `OpenServiceRemoteCommandUnhandledError` — the common case in a static build when a
-query's `load` calls a server-only command. Once a peer acknowledges, the requester waits for
-`services:command-result` or `services:command-error` as before. Unregistering the service still
-rejects outstanding calls with `OpenServiceRemoteCommandDisconnectedError`.
+query's `load` calls a server-only command. The window runs as chained short ticks, so a requester
+whose own thread was blocked past it usually still handles an ack that arrived meanwhile. Once a
+peer acknowledges, the requester waits for `services:command-result` or `services:command-error` as
+before. Unregistering the service still rejects outstanding calls with
+`OpenServiceRemoteCommandDisconnectedError`.
 
 A peer that receives an invoke it cannot dispatch does not stay silent: a non-delegated runtime
 replies `services:command-unhandled` — per-service when it hosts the service but lacks that

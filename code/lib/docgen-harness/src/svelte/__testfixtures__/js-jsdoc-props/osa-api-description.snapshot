@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type JsJsdocPropsProps = {
+export interface JsJsdocPropsProps {
   label: string;
   count?: number = 1;
 }

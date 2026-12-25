@@ -73,7 +73,7 @@ const HARNESS_TOOLS = [
   'require_escalated',
 ];
 
-const RENDER_HINT = 'Run `yarn nx compile claude-plugin` and commit the Codex skills.';
+const RENDER_HINT = 'Run `pnpm exec nx compile claude-plugin` and commit the Codex skills.';
 
 const readSkill = (name: string) =>
   readFileSync(resolve(packageRoot, 'skills', name, 'SKILL.md'), 'utf8');
@@ -112,7 +112,7 @@ describe('canonical skills', () => {
 
 describe('workflow skills', () => {
   it.each(WORKFLOW_SKILLS)(
-    '%s describes what it does, and leaves when to use it to the agent instructions',
+    '%s describes what it does, and does not tell the agent to use it on its own',
     (name) => {
       const description = readSkillDescription(readSkill(name));
       expect(description).not.toMatch(

@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import Module from 'node:module';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { formatExistingFile, JsPackageManager } from 'storybook/internal/common';
 
@@ -13,6 +14,9 @@ import { sveltekitMockingBeforeEach } from './sveltekit-mocking-before-each.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
+
+// Rereads NODE_PATH, which Node otherwise reads only at startup.
+const initModulePaths = () => (Module as unknown as { _initPaths: () => void })._initPaths();
 
 const project = resolve('sveltekit-project');
 const previewConfigPath = resolve(project, '.storybook/preview.ts');
@@ -612,6 +616,56 @@ describe('sveltekit-mocking-before-each', () => {
   });
 
   describe('preview', () => {
+    it('leaves a typed preview factory behind an alias unchanged and reports it', async () => {
+      const source = dedent`
+        import { definePreview } from '@storybook/sveltekit';
+
+        const config = definePreview({
+          parameters: {
+            sveltekit_experimental: { state: { page: { status: 418 } } },
+          },
+        } satisfies Parameters<typeof definePreview>[0]);
+
+        const preview = config;
+        export default preview;
+      `;
+      const { failures, preview } = await migrate({ preview: source });
+
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain('Migrate it by hand:');
+      expect(preview).toBe(source);
+    });
+
+    it('adds beforeEach inside a typed preview factory exported through a variable', async () => {
+      const { failures, preview } = await migrate({
+        preview: dedent`
+          import { definePreview } from '@storybook/sveltekit';
+
+          const preview = definePreview({
+            parameters: {
+              sveltekit_experimental: { state: { page: { status: 418 } } },
+            },
+          } satisfies Parameters<typeof definePreview>[0]);
+
+          export default preview;
+        `,
+      });
+
+      expect(failures).toEqual([]);
+      expect(preview).toMatchInlineSnapshot(`
+        "import { definePreview } from '@storybook/sveltekit';
+        import { page } from '$app/state';
+
+        const preview = definePreview({
+          beforeEach() {
+            page.status = 418;
+          },
+        } satisfies Parameters<typeof definePreview>[0]);
+
+        export default preview;"
+      `);
+    });
+
     it('migrates a preview object, and one made of named exports', async () => {
       const objectPreview = await migrate({
         preview: dedent`
@@ -1050,6 +1104,16 @@ describe('sveltekit-mocking-before-each', () => {
     });
 
     it('reports a Svelte CSF file when the project has no svelte/compiler to read it with', async () => {
+      // pnpm's bin shims put the monorepo's packages on NODE_PATH, which `require` reads from any file.
+      const { NODE_PATH } = process.env;
+      delete process.env.NODE_PATH;
+      initModulePaths();
+      onTestFinished(() => {
+        if (NODE_PATH !== undefined) {
+          process.env.NODE_PATH = NODE_PATH;
+        }
+        initModulePaths();
+      });
       const outside = resolve('/', 'no-svelte-here', 'Page.stories.svelte');
       const story = '<Story parameters={{ sveltekit_experimental: {} }} />';
       vol.fromJSON({ [previewConfigPath]: '', [outside]: story });

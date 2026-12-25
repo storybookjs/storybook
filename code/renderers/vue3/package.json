@@ -1,6 +1,6 @@
 {
   "name": "@storybook/vue3",
-  "version": "10.6.0-beta.0",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook Vue 3 renderer: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -32,7 +32,13 @@
     },
     "./entry-preview": "./dist/entry-preview.js",
     "./entry-preview-docs": "./dist/entry-preview-docs.js",
+    "./internal/docgen": {
+      "types": "./dist/docgen/index.d.ts",
+      "code": "./src/docgen/index.ts",
+      "default": "./dist/docgen/index.js"
+    },
     "./internal/docgen-worker": "./dist/docgen/docgen-worker.js",
+    "./internal/register-print-hole": "./dist/docs/register-print-hole.js",
     "./package.json": "./package.json",
     "./preset": {
       "types": "./dist/preset.d.ts",
@@ -49,7 +55,7 @@
     "!src/**/*"
   ],
   "dependencies": {
-    "@storybook/global": "^5.0.0",
+    "@types/pug": "2.0.10",
     "@vue/compiler-dom": "^3.2.47",
     "@vue/language-core": "^3.2.7",
     "type-fest": "^5.6.0",
@@ -58,21 +64,21 @@
     "vue-docgen-api": "^4.75.1"
   },
   "devDependencies": {
+    "@storybook/component-meta-typescript": "workspace:*",
     "@testing-library/vue": "^8.0.0",
     "@vitejs/plugin-vue": "^4.6.2",
+    "expect-type": "^0.15.0",
+    "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
     "typescript": "^6.0.3",
+    "vite": "^7.3.8",
     "vue": "^3.2.47",
-    "vue-tsc": "latest"
+    "vue-tsc": "^3.3.9"
   },
   "peerDependencies": {
     "storybook": "workspace:^",
-    "typescript": ">= 4.9.x",
+    "typescript": "^5.9.0 || ^6.0.0 || ^7.0.0",
     "vue": "^3.0.0"
-  },
-  "peerDependenciesMeta": {
-    "typescript": {
-      "optional": true
-    }
   },
   "publishConfig": {
     "access": "public"

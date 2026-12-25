@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
+
 import { parse, stringify } from 'telejson';
 
-import { HEARTBEAT_INTERVAL, HEARTBEAT_MAX_LATENCY, WebsocketTransport } from './index.ts';
-
-const TIMEOUT = HEARTBEAT_INTERVAL + HEARTBEAT_MAX_LATENCY;
+import { serializationCases } from '../serialization-test-fixtures.ts';
+import { HEARTBEAT_INTERVAL, WebsocketTransport } from './index.ts';
 
 const socketRef = { current: undefined as unknown as MockWebSocket };
 
-/**
- * Minimal WebSocket stub that keeps outgoing `send` calls separate from incoming messages, so tests
- * can assert heartbeat behavior without a pong echoing straight back into the message handler.
- */
 class MockWebSocket {
   static OPEN = 1;
 
@@ -56,7 +53,6 @@ const createConnectedTransport = () => {
     onError,
   });
   transport.setHandler(handler);
-  // onopen marks the transport ready and starts the heartbeat watchdog
   socketRef.current.onopen?.();
   return { transport, handler, socket: socketRef.current };
 };
@@ -72,81 +68,22 @@ describe('WebsocketTransport heartbeat', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.unstubAllGlobals();
   });
 
-  it('closes with code 3008 when no message is received within the timeout window', () => {
+  it('does not close the socket when no message arrives', () => {
     const { socket } = createConnectedTransport();
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
+    vi.advanceTimersByTime(HEARTBEAT_INTERVAL * 4);
     expect(socket.closed).toBeUndefined();
-
-    vi.advanceTimersByTime(1);
-    expect(socket.closed).toEqual({ code: 3008, reason: 'timeout' });
   });
 
-  it('does not close while the heartbeat is paused, then restarts the watchdog on resume', () => {
-    const { transport, socket } = createConnectedTransport();
-
-    transport.pauseHeartbeat();
-    vi.advanceTimersByTime(TIMEOUT * 3);
-    expect(socket.closed).toBeUndefined();
-
-    transport.resumeHeartbeat();
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    expect(socket.closed).toBeUndefined();
-
-    vi.advanceTimersByTime(1);
-    expect(socket.closed).toEqual({ code: 3008, reason: 'timeout' });
-  });
-
-  it('does not start the receive watchdog when enableHeartbeat is false', () => {
-    const transport = new WebsocketTransport({
-      url: 'ws://localhost:6006',
-      page: 'manager',
-      onError: vi.fn(),
-      enableHeartbeat: false,
-    });
-    transport.setHandler(vi.fn());
-    socketRef.current.onopen?.();
-
-    vi.advanceTimersByTime(TIMEOUT * 3);
-    expect(socketRef.current.closed).toBeUndefined();
-
-    transport.resumeHeartbeat();
-    vi.advanceTimersByTime(TIMEOUT * 3);
-    expect(socketRef.current.closed).toBeUndefined();
-  });
-
-  it('resets the heartbeat and replies with pong when a ping is received', () => {
+  it('replies with pong when a ping is received', () => {
     const { socket } = createConnectedTransport();
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
     socket.receive({ type: 'ping' });
 
     expect(sentEvents(socket)).toContainEqual({ type: 'pong' });
-
-    // The heartbeat was reset, so another near-full window can elapse without closing
-    vi.advanceTimersByTime(TIMEOUT - 1);
     expect(socket.closed).toBeUndefined();
-
-    vi.advanceTimersByTime(1);
-    expect(socket.closed).toEqual({ code: 3008, reason: 'timeout' });
-  });
-
-  it('resets the heartbeat when a non-ping event is received', () => {
-    const { socket } = createConnectedTransport();
-
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    socket.receive({ type: 'test', args: [], from: 'preview' });
-
-    // Any message is evidence the connection is alive, not just a literal ping - so this arrival
-    // must reset the watchdog too, even though it's not the `ping` type.
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    expect(socket.closed).toBeUndefined();
-
-    vi.advanceTimersByTime(1);
-    expect(socket.closed).toEqual({ code: 3008, reason: 'timeout' });
   });
 
   it('does not forward ping events to the channel handler', () => {
@@ -165,38 +102,71 @@ describe('WebsocketTransport heartbeat', () => {
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'test' }));
   });
 
-  it('resets the heartbeat for pings even when the channel handler throws', () => {
+  it('replies with pong even when the channel handler throws', () => {
     const { transport, socket } = createConnectedTransport();
 
-    // Simulate an overloaded/failing channel handler. Heartbeat processing must not depend on it,
-    // otherwise a busy channel could starve the reset and close a healthy connection with code 3008.
     transport.setHandler(() => {
       throw new Error('handler boom');
     });
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
     expect(() => socket.receive({ type: 'ping' })).not.toThrow();
     expect(sentEvents(socket)).toContainEqual({ type: 'pong' });
+  });
+});
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    expect(socket.closed).toBeUndefined();
+describe('WebsocketTransport disconnect', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
   });
 
-  it('resets the heartbeat for non-ping events even when the channel handler throws', () => {
-    const { transport, socket } = createConnectedTransport();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
-    transport.setHandler(() => {
-      throw new Error('handler boom');
+  it('reports that a socket that was open got lost', () => {
+    const { handler, socket } = createConnectedTransport();
+
+    socket.close(1006, '');
+
+    expect(handler).toHaveBeenCalledWith({
+      type: CHANNEL_WS_DISCONNECT,
+      args: [{ code: 1006, reason: '', wasOpen: true }],
+      from: 'manager',
     });
+  });
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    // The handler throwing is expected to propagate to the caller (the socket's own onmessage
-    // dispatch), but the heartbeat reset must already have happened before that point.
-    expect(() => socket.receive({ type: 'test', args: [], from: 'preview' })).toThrow(
-      'handler boom'
-    );
+  it('reports that a socket never opened', () => {
+    const handler = vi.fn();
+    const transport = new WebsocketTransport({
+      url: 'ws://localhost:6006',
+      page: 'manager',
+      onError: vi.fn(),
+    });
+    transport.setHandler(handler);
 
-    vi.advanceTimersByTime(TIMEOUT - 1);
-    expect(socket.closed).toBeUndefined();
+    socketRef.current.close(1006, '');
+
+    expect(handler).toHaveBeenCalledWith({
+      type: CHANNEL_WS_DISCONNECT,
+      args: [{ code: 1006, reason: '', wasOpen: false }],
+      from: 'manager',
+    });
+  });
+});
+
+describe('WebsocketTransport serialization', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+  });
+
+  it.each(serializationCases)('$name', ({ event }) => {
+    const sender = createConnectedTransport();
+    const receiver = createConnectedTransport();
+
+    sender.transport.send(event);
+    expect(sender.socket.sent).toHaveLength(1);
+    receiver.socket.onmessage?.({ data: sender.socket.sent[0] });
+
+    expect(receiver.handler).toHaveBeenCalledExactlyOnceWith(event);
   });
 });

@@ -1,33 +1,26 @@
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 
 import { program } from 'commander';
 // eslint-disable-next-line depend/ban-dependencies
 import { execaCommand } from 'execa';
 import { existsSync } from 'fs';
-// eslint-disable-next-line depend/ban-dependencies
-import { glob } from 'glob';
-import { dirname, join, relative } from 'path';
+import { join } from 'pathe';
 
 import { temporaryDirectory } from '../../code/core/src/common/utils/cli.ts';
 import { REPROS_DIRECTORY } from '../utils/constants.ts';
 import { commitAllToGit } from './utils/git.ts';
 import {
+  assertPublishedTree,
   ensureLockfilePublishRules,
+  replaceGeneratedTemplates,
   sanitizePublishedSandboxes,
 } from './utils/sanitize-published-sandbox.ts';
 import { getTemplatesData, renderTemplate } from './utils/template.ts';
 
 export const logger = console;
 
-const emptyDir = async (dir: string): Promise<void> => {
-  await mkdir(dir, { recursive: true });
-
-  const names = await readdir(dir);
-  await Promise.all(names.map((name) => rm(join(dir, name), { recursive: true, force: true })));
-};
-
 interface PublishOptions {
-  remote?: string;
+  remote: string;
   push?: boolean;
   branch?: string;
 }
@@ -43,26 +36,8 @@ const publish = async (options: PublishOptions & { tmpFolder: string }) => {
   await execaCommand(`git clone ${remote} .`, { cwd: tmpFolder, cleanup: true });
   await execaCommand(`git checkout ${branch}`, { cwd: tmpFolder, cleanup: true });
 
-  // otherwise old files will stick around and result inconsistent states
-  logger.log(`🗑 Delete existing template dirs from clone`);
-
-  // empty all existing directories for sandboxes that have a successful after-storybook directory
-  await Promise.all(
-    // find all successfully generated after-storybook/README.md files
-    // eg. /home/repros/react-vite/default-ts/after-storybook/README.md
-    // README.md being the last file generated, thus representing a successful generation
-    (await glob(join(REPROS_DIRECTORY, '**', 'after-storybook/README.md'))).map((readmePath) => {
-      // get the after-storybook path relative to the source 'repros' directory
-      // eg. ./react-vite/default-ts/after-storybook
-      const pathRelativeToSource = relative(REPROS_DIRECTORY, dirname(readmePath));
-      // get the actual path to the corresponding sandbox directory in the clone
-      // eg. /home/sandboxes-clone/react-vite/default-ts
-      const sandboxDirectoryToEmpty = join(tmpFolder, pathRelativeToSource, '..');
-      return emptyDir(sandboxDirectoryToEmpty);
-    })
-  );
-
-  logger.log(`🚚 Moving template files into the repository`);
+  const templates = await replaceGeneratedTemplates(REPROS_DIRECTORY, tmpFolder);
+  logger.log(`🚚 Replaced ${templates.length} generated template(s) in the repository`);
 
   const templatePath = join(scriptPath, 'templates', 'root.ejs');
   const templateData = { data: templatesData, version: branch === 'main' ? 'latest' : 'next' };
@@ -71,22 +46,19 @@ const publish = async (options: PublishOptions & { tmpFolder: string }) => {
 
   await writeFile(join(tmpFolder, 'README.md'), output);
 
-  logger.log(`🚛 Moving all the repros into the repository`);
-  await cp(REPROS_DIRECTORY, tmpFolder, { recursive: true });
-
-  logger.log(`🧼 Sanitizing published sandboxes (after-storybook .yarnrc.yml + install artifacts)`);
-  const sanitizeResult = await sanitizePublishedSandboxes(tmpFolder);
-  logger.log(
-    `🧼 Sanitize summary: stripped ${sanitizeResult.strippedKeyCount} key(s) from ` +
-      `${sanitizeResult.filteredYarnrcCount} .yarnrc.yml file(s); removed ${sanitizeResult.removedPaths} excluded path(s)`
-  );
+  logger.log(`🧼 Removing install artifacts from the published sandboxes`);
+  const { removedPaths } = await sanitizePublishedSandboxes(tmpFolder);
+  logger.log(`🧼 Removed ${removedPaths} excluded path(s)`);
 
   const gitignoreUpdated = await ensureLockfilePublishRules(tmpFolder);
   logger.log(
     gitignoreUpdated
-      ? `🧼 Added the before-storybook lockfile exception to .gitignore`
+      ? `🧼 Updated the managed lockfile rules in .gitignore`
       : `🧼 .gitignore already publishes the before-storybook lockfile`
   );
+
+  await execaCommand('git add .', { cwd: tmpFolder, cleanup: true });
+  await assertPublishedTree(tmpFolder, templates);
 
   await commitAllToGit({ cwd: tmpFolder, branch });
 
@@ -115,7 +87,7 @@ const publish = async (options: PublishOptions & { tmpFolder: string }) => {
 
 program
   .description('Create a sandbox from a set of possible templates')
-  .option('--remote <remote>', 'Choose the remote to push the contents to')
+  .requiredOption('--remote <remote>', 'Choose the remote to push the contents to')
   .option('--branch <branch>', 'Choose which branch on the remote')
   .option('--push', 'Whether to push the contents to the remote', false)
   .option('--force-push', 'Whether to force push the changes into the repros repository', false);

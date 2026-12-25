@@ -94,16 +94,22 @@ describe('resolveDevCommandOptions', () => {
     });
   });
 
-  it('defaults browser opening to false for Claude preview launches', () => {
-    expect(
-      resolveDevCommandOptions({ open: true }, { env: { CLAUDE_AGENT_SDK_VERSION: '0.1.0' } })
-    ).toMatchObject({
+  it('does not open the browser by default', () => {
+    expect(resolveDevCommandOptions({}, { env: {} })).toMatchObject({
       open: false,
     });
   });
 
-  it('keeps the browser opening default outside Claude preview', () => {
+  it('opens the browser when requested', () => {
     expect(resolveDevCommandOptions({ open: true }, { env: {} })).toMatchObject({
+      open: true,
+    });
+  });
+
+  it('honors an explicit browser request from Claude preview launches', () => {
+    expect(
+      resolveDevCommandOptions({ open: true }, { env: { CLAUDE_AGENT_SDK_VERSION: '0.1.0' } })
+    ).toMatchObject({
       open: true,
     });
   });

@@ -2,6 +2,7 @@ import { SourceType } from './shared.ts';
 
 export type StoryDocsCodePanelParameters = {
   __isArgsStory?: boolean;
+  __isPortableStory?: boolean;
   docs?: {
     source?: {
       code?: string;
@@ -11,14 +12,34 @@ export type StoryDocsCodePanelParameters = {
 };
 
 /**
+ * Where a story's source snippet is generated. Exactly one runtime runs: `'preview'` registers each
+ * renderer's source decorator, which builds the snippet while the story renders; `'server'`
+ * (`features.docgenServer`) registers no source decorator and fills the snippet from the
+ * story-docs service instead.
+ */
+export type SourceSnippetRuntime = 'preview' | 'server';
+
+/** Read which runtime generates source snippets in this Storybook. */
+export function getSourceSnippetRuntime(): SourceSnippetRuntime {
+  return globalThis.FEATURES?.docgenServer ? 'server' : 'preview';
+}
+
+/**
  * Whether the preview story-docs hook should skip emitting a snippet to the manager Code panel.
  *
- * Mirrors {@link skipJsxRender} in the React `jsxDecorator` so static service snippets replace
- * dynamic JSX rendering under the same conditions.
+ * The args/source shape logic mirrors {@link skipJsxRender} in the React `jsxDecorator`, so static
+ * service snippets replace dynamic JSX rendering under the same conditions. It additionally skips
+ * portable stories (vitest, playwright/jest portable): those have no manager Code panel and no OSA
+ * server peer, so the `extractStoryDocs` remote command has no handler and would reject after the
+ * ack timeout — there is nothing to emit to.
  */
 export function shouldSkipStoryDocsEmit(parameters?: StoryDocsCodePanelParameters): boolean {
   const sourceParams = parameters?.docs?.source;
   const isArgsStory = parameters?.__isArgsStory;
+
+  if (parameters?.__isPortableStory) {
+    return true;
+  }
 
   if (sourceParams?.type === SourceType.DYNAMIC) {
     return false;
@@ -40,7 +61,7 @@ export function shouldWaitForServiceSnippet(
   parameters: StoryDocsCodePanelParameters | undefined,
   storyPrepared: boolean | undefined
 ): boolean {
-  if (!globalThis.FEATURES?.experimentalDocgenServer) {
+  if (getSourceSnippetRuntime() !== 'server') {
     return false;
   }
   return !storyPrepared || !shouldSkipStoryDocsEmit(parameters);

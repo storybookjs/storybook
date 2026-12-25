@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 
-import { babelParse, types as t } from 'storybook/internal/babel';
 import { supportedExtensions } from 'storybook/internal/common';
+import { parseModule } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
+import { relative } from 'pathe';
 import {
   type Documentation,
   builtinHandlers as docgenHandlers,
@@ -13,14 +14,13 @@ import {
   parse,
 } from 'react-docgen';
 import { dedent } from 'ts-dedent';
-import * as TsconfigPaths from 'tsconfig-paths';
 
-import { type ComponentRef } from './getComponentImports.ts';
-import { extractJSDocInfo } from './jsdocTags.ts';
+import type { ComponentRef } from './getComponentImports.ts';
 import actualNameHandler from './reactDocgen/actualNameHandler.ts';
 import { ReactDocgenResolveError } from './reactDocgen/docgenResolver.ts';
+import { matchPath } from './resolveComponentPath.ts';
 import exportNameHandler from './reactDocgen/exportNameHandler.ts';
-import { cached, cachedReadFileSync, cachedResolveImport, findTsconfigPath } from './utils.ts';
+import { cached, cachedReadFileSync, cachedResolveImport } from './utils.ts';
 
 export type DocObj = Documentation & {
   actualName: string;
@@ -41,6 +41,21 @@ export function getMatchingDocgen(docgens: DocObj[], component: ComponentRef) {
     return docgens[0];
   }
 
+  if (component.importName === 'default') {
+    const defaultExports = docgens.filter((docgen) => docgen.exportName === 'default');
+    if (defaultExports.length === 1) {
+      return defaultExports[0];
+    }
+    const names = new Set([component.localImportName, component.componentName].filter(Boolean));
+    const matchingName = docgens.find(
+      (docgen) =>
+        names.has(docgen.actualName) || (docgen.displayName && names.has(docgen.displayName))
+    );
+    if (matchingName) {
+      return matchingName;
+    }
+  }
+
   const matchingDocgen =
     docgens.find((docgen) =>
       [component.importName, component.localImportName].includes(docgen.exportName)
@@ -58,29 +73,6 @@ export function getMatchingDocgen(docgens: DocObj[], component: ComponentRef) {
   return matchingDocgen ?? docgens[0];
 }
 
-export function matchPath(id: string, basedir?: string) {
-  basedir ??= process.cwd();
-  const tsconfig = getTsConfig(basedir);
-
-  if (tsconfig.resultType === 'success') {
-    const match = TsconfigPaths.createMatchPath(tsconfig.absoluteBaseUrl, tsconfig.paths, [
-      'browser',
-      'module',
-      'main',
-    ]);
-    return match(id, undefined, undefined, supportedExtensions) ?? id;
-  }
-  return id;
-}
-
-export const getTsConfig = cached(
-  (cwd: string) => {
-    const tsconfigPath = findTsconfigPath(cwd);
-    return TsconfigPaths.loadConfig(tsconfigPath);
-  },
-  { name: 'getTsConfig' }
-);
-
 export const parseWithReactDocgen = cached(
   (code: string, path: string) => {
     return parse(code, {
@@ -95,24 +87,25 @@ export const parseWithReactDocgen = cached(
 
 const getExportPaths = cached(
   (code: string, filePath: string) => {
-    let ast;
+    let program;
     try {
-      ast = babelParse(code);
-    } catch (_) {
+      program = parseModule(code, filePath).program;
+    } catch {
       return [];
     }
 
     const basedir = dirname(filePath);
-    const body = ast.program.body;
-    return body
+    return program.body
       .flatMap((statement) =>
-        t.isExportAllDeclaration(statement)
+        statement.type === 'ExportAllDeclaration'
           ? [statement.source.value]
-          : t.isExportNamedDeclaration(statement) && !!statement.source && !statement.declaration
+          : statement.type === 'ExportNamedDeclaration' &&
+              !!statement.source &&
+              !statement.declaration
             ? [statement.source.value]
             : []
       )
-      .map((id) => matchPath(id, basedir))
+      .map((id) => matchPath(id, filePath))
       .flatMap((id) => {
         try {
           return [cachedResolveImport(id, { basedir })];
@@ -178,7 +171,7 @@ const gatherDocgensForPath = cached(
             path,
             code: '/* File not found or unreadable */',
             name: 'Component file could not be read',
-            message: `Could not read the component file located at "${path}".\nPrefer relative imports if possible.`,
+            message: `Could not read the component file located at "${relative(process.cwd(), path)}".\nPrefer relative imports if possible.`,
           },
         ],
       };
@@ -213,7 +206,11 @@ const gatherDocgensForPath = cached(
         errors,
       };
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      // Babel starts a syntax error with the file name it was given.
+      const message = (e instanceof Error ? e.message : String(e)).replaceAll(
+        path,
+        relative(process.cwd(), path)
+      );
       return {
         docgens,
         errors: [
@@ -251,7 +248,7 @@ export const getReactDocgen = cached(
         message: errors
           .map(
             (e) => dedent`
-            File: ${e.path}
+            File: ${relative(process.cwd(), e.path)}
             Error:
             ${e.message}
             Code:
@@ -291,10 +288,4 @@ export function getReactDocgenImporter() {
 
     throw new ReactDocgenResolveError(filename);
   });
-}
-
-export function getImportTag(docgen: { description?: string }) {
-  const jsdocComment = docgen?.description;
-  const tags = jsdocComment ? extractJSDocInfo(jsdocComment).tags : undefined;
-  return tags?.import?.[0];
 }

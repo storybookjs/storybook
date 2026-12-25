@@ -741,13 +741,13 @@ describe('prepareStory', () => {
     });
 
     it.each([
-      [{ none: undefined, star: 'mapped-star' }, { arg: 'icon', eq: 'star' }, 'mapped-star'],
-      [{ none: undefined, star: 'mapped-star' }, { arg: 'icon', neq: 'none' }, 'mapped-star'],
-      [{ star: '', none: undefined }, { arg: 'icon' }, ''],
-      [{ star: undefined, none: undefined }, { arg: 'icon', exists: true }, undefined],
+      ['eq', { star: 'mapped-star' }, { arg: 'icon', eq: 'star' }, 'mapped-star'],
+      ['neq', { star: 'none' }, { arg: 'icon', neq: 'none' }, 'none'],
+      ['truthy', { star: '' }, { arg: 'icon' }, ''],
+      ['exists', { star: undefined }, { arg: 'icon', exists: true }, undefined],
     ] as const)(
-      'evaluates conditional args against the unmapped value of a mapped arg',
-      (mapping, condition, mappedIcon) => {
+      'evaluates $0 conditional args against the unmapped value of a mapped arg',
+      (_, mapping, condition, mappedIcon) => {
         const story = prepareStory(
           {
             id,
@@ -814,16 +814,16 @@ describe('prepareStory', () => {
     );
   });
 
-  it('evaluates conditional args against targeted args', () => {
+  it('evaluates conditional args against unmapped targeted args', () => {
     const renderMock = vi.fn();
     const firstStory = prepareStory(
       {
         id,
         name,
-        args: { a: 1, b: 2 },
+        args: { a: 1, b: 'selected' },
         argTypes: {
-          a: { name: 'a', if: { arg: 'b', eq: 2 } },
-          b: { name: 'b', target: 'foo' },
+          a: { name: 'a', if: { arg: 'b', eq: 'selected' } },
+          b: { name: 'b', target: 'foo', mapping: { selected: 'mapped' } },
         },
         moduleExport,
       },
@@ -835,7 +835,7 @@ describe('prepareStory', () => {
     firstStory.unboundStoryFn(addExtraContext(context));
     expect(renderMock).toHaveBeenCalledWith(
       { a: 1 },
-      expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
+      expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 'selected' } })
     );
   });
 

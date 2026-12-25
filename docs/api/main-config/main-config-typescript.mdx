@@ -24,7 +24,7 @@ Type:
 
 </If>
 
-<If renderer="angular">
+<If renderer={['angular', 'svelte']}>
 
 ```ts
 {
@@ -38,7 +38,7 @@ Type:
 
 </If>
 
-<If renderer={['vue', 'web-components', 'svelte']}>
+<If renderer={['vue', 'web-components']}>
 
 ```ts
 {
@@ -81,7 +81,7 @@ Options to pass to `fork-ts-checker-webpack-plugin`, if [enabled](#check). See [
 
 <CodeSnippets path="main-config-typescript-check-options.md" />
 
-<If renderer={['react', 'angular']}>
+<If renderer={['react', 'angular', 'svelte']}>
 
 ## `docgenSpecifier`
 
@@ -93,7 +93,7 @@ The TypeScript package that Storybook loads to read your component types for Con
 
 Storybook reads the package's version and uses the API that version has: the compiler API of TypeScript 5.9 and 6, or the API of TypeScript 7.1 and newer, which is faster. TypeScript 7.0 has neither.
 
-Set this option when the `typescript` package must stay on TypeScript 6, for example because Angular's compiler or `typescript-eslint` requires it, and you install TypeScript 7.1 or newer under another name. The [TypeScript 7 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) recommends this side-by-side setup in `package.json`:
+Set this option when the `typescript` package must stay on TypeScript 6, for example because Angular's compiler or `typescript-eslint` requires it, and you install TypeScript 7.1 or newer under another name. For Svelte, TypeScript 7.1 also needs the [Svelte content mapper](../../configure/integration/typescript.mdx#typescript-7) in your tsconfig. The [TypeScript 7 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) recommends this side-by-side setup in `package.json`:
 
 ```json
 {

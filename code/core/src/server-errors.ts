@@ -1,6 +1,5 @@
 import picocolors from 'picocolors';
 import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
-import { isTypeScript71Stable } from './common/utils/typescript-7-1-stable.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -374,12 +373,7 @@ const typeScriptRemedy = ({
 }: {
   apis?: TypeScriptDocgenApis;
   specifier?: string;
-}): TypeScriptRemedy =>
-  specifier
-    ? 'specifier'
-    : apis.includes('native') && isTypeScript71Stable()
-      ? 'native'
-      : 'compiler';
+}): TypeScriptRemedy => (specifier ? 'specifier' : apis.includes('native') ? 'native' : 'compiler');
 
 const missingTypeScriptMessage = (remedy: TypeScriptRemedy, specifier?: string) => {
   switch (remedy) {
@@ -489,6 +483,46 @@ export class TypeScriptWithoutCompilerApiError extends StorybookError {
         unusableTypeScriptMessage(typeScriptRemedy(data), data.version, data.specifier),
         data.builderDocgenFallback
       ),
+    });
+  }
+}
+
+export class SvelteContentMapperMissingError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      tsconfig?: string;
+    }
+  ) {
+    const tsconfig =
+      data.tsconfig ?? 'the tsconfig.json that includes the component, or create one that does';
+    super({
+      name: 'SvelteContentMapperMissingError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        TypeScript 7.1 reads ${data.componentPath} only through the Svelte content mapper.
+        Install \`@sveltejs/ts-content-mapper\` and add \`"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]\` to ${tsconfig}.`,
+    });
+  }
+}
+
+export class SvelteContentMapperFailedError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      diagnostics: string[];
+    }
+  ) {
+    super({
+      name: 'SvelteContentMapperFailedError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        The Svelte content mapper could not read ${data.componentPath}. Check the component for syntax errors.
+        ${data.diagnostics.join('\n')}`,
     });
   }
 }

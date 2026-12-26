@@ -28,7 +28,13 @@ export const useArgsIfDefined = (
 
   // The context's `args` are the rendered args: `argTypes.mapping` applied and hidden conditional
   // args removed. The store and `STORY_ARGS_UPDATED` carry the unmapped args, so start from those.
-  const [args, setArgs] = useState<Args>(storyContext.unmappedArgs);
+  const [state, setState] = useState({ storyId, args: storyContext.unmappedArgs });
+  // A Docs block can switch stories without remounting. Reset synchronously so an iframe never
+  // receives the previous story's args while waiting for the next STORY_ARGS_UPDATED event.
+  if (state.storyId !== storyId) {
+    setState({ storyId, args: storyContext.unmappedArgs });
+  }
+  const args = state.storyId === storyId ? state.args : storyContext.unmappedArgs;
   useEffect(() => {
     const onArgsUpdated = ({ storyId: changedStoryId }: { storyId: string }) => {
       // Use STORY_ARGS_UPDATED as a signal only: read from the docs page's own store rather
@@ -37,7 +43,12 @@ export const useArgsIfDefined = (
       // the postMessage transport) from looping when args contain objects or arrays, whose new
       // identity on each round trip would otherwise look like a change to `changedArgs`.
       if (story && changedStoryId === storyId) {
-        setArgs(context.getStoryContext(story).unmappedArgs);
+        const nextArgs = context.getStoryContext(story).unmappedArgs;
+        setState((previous) =>
+          previous.storyId === storyId && previous.args === nextArgs
+            ? previous
+            : { storyId, args: nextArgs }
+        );
       }
     };
     context.channel.on(STORY_ARGS_UPDATED, onArgsUpdated);

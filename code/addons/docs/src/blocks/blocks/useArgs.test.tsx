@@ -24,6 +24,29 @@ describe('useArgs', () => {
     expect(result.current[0]).toEqual(raw);
   });
 
+  it('reads the current story when the block switches stories without an args event', () => {
+    const channel = new Channel({});
+    const a = { id: 'example--a' } as PreparedStory;
+    const b = { id: 'example--b' } as PreparedStory;
+    const rawA = { label: 'A' };
+    const rawB = { label: 'B', other: true };
+    const context = {
+      channel,
+      getStoryContext: (story: PreparedStory) => ({
+        unmappedArgs: story.id === a.id ? rawA : rawB,
+      }),
+    } as unknown as DocsContextProps;
+
+    const { result, rerender } = renderHook(({ story }) => useArgs(story, context), {
+      initialProps: { story: a },
+    });
+    expect(result.current[0]).toBe(rawA);
+    rerender({ story: b });
+    expect(result.current[0]).toBe(rawB);
+    rerender({ story: a });
+    expect(result.current[0]).toBe(rawA);
+  });
+
   it('reads the docs store rather than accepting a serialized echo from an iframe', () => {
     const channel = new Channel({});
     const story = { id: 'example--primary' } as PreparedStory;

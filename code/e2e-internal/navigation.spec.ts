@@ -6,6 +6,32 @@ import { SbPage } from '../e2e-sandbox/util.ts';
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
 
 test.describe('navigating', () => {
+  test('opens a sidebar leaf in a new tab without navigating the current page', async ({
+    page,
+  }) => {
+    await page.goto(`${storybookUrl}?path=/story/example-button--primary&custom=a%26b%23c`);
+    const link = page.locator('[data-item-id="example-button--docs"]').getByRole('link');
+    await expect(link).toBeVisible();
+    const url = page.url();
+
+    for (const press of ['modified', 'middle'] as const) {
+      const [tab] = await Promise.all([
+        page.context().waitForEvent('page'),
+        press === 'modified'
+          ? link.click({ modifiers: ['ControlOrMeta'] })
+          : link.click({ button: 'middle' }),
+      ]);
+      await expect(tab).toHaveURL((url) => {
+        return (
+          url.searchParams.get('path') === '/docs/example-button--docs' &&
+          url.searchParams.get('custom') === 'a&b#c'
+        );
+      });
+      await expect(page).toHaveURL(url);
+      await tab.close();
+    }
+  });
+
   test('a URL with a partial storyId will redirect to the first story', async ({ page }) => {
     // this is purposefully not using the SbPage class, and the URL is a partial (it does not contain the full storyId)
     await page.goto(`${storybookUrl}?path=/story/example-button`);

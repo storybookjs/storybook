@@ -22,6 +22,12 @@ const managerContext = {
     getElements: fn(() => ({})).mockName('api::getElements'),
     getShortcutKeys: fn(() => ({})).mockName('api::getShortcutKeys'),
     resolveLeafEntry: fn().mockName('api::resolveLeafEntry'),
+    getStoryHrefs: (
+      storyId: string,
+      { refId, viewMode }: { refId?: string; viewMode: string }
+    ) => ({
+      managerHref: `?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}`,
+    }),
   },
 } as any;
 

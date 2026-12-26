@@ -56,7 +56,7 @@ class MyCard extends LitElement {
   getUsers!: () => Promise<string[]>;
 }
 
-class ExampleButton extends LitElement {
+class TestExampleButton extends LitElement {
   primary?: boolean;
   backgroundColor?: string;
   size?: 'small' | 'medium' | 'large';
@@ -66,7 +66,7 @@ class ExampleButton extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'example-button': ExampleButton;
+    'test-example-button': TestExampleButton;
     'my-button': MyButton;
     'my-component': MyComponent;
     'my-card': MyCard;
@@ -448,7 +448,7 @@ describe('Meta args are typed by the keys you provide', () => {
 it('a meta like the Button stories of the sandboxes', () => {
   const meta = preview.meta({
     title: 'Example/Button',
-    component: 'example-button',
+    component: 'test-example-button',
     tags: ['autodocs'],
     argTypes: {
       backgroundColor: { control: 'color' },

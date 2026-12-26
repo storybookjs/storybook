@@ -155,10 +155,9 @@ export const extractFromVueComponentMeta = (
   section: (typeof ARG_TYPE_SECTIONS)[number],
   resolveNamedTypeDetail?: NamedTypeDetailResolver
 ): StrictInputType | undefined => {
-  // ignore global props
-
-  // ignore global props
-  if ('global' in docgenInfo && docgenInfo.global) {
+  // ignore global props, but for a `class` or `style` the component declares itself: vue-component-meta
+  // calls those global too, and gives them their declared type where Vue's own are `unknown`
+  if ('global' in docgenInfo && docgenInfo.global && !declaresAttribute(docgenInfo)) {
     return;
   }
 
@@ -167,7 +166,13 @@ export const extractFromVueComponentMeta = (
   if (section === 'props') {
     const propInfo = docgenInfo as VueDocgenInfoEntry<'vue-component-meta', 'props'>;
     const defaultValue = propInfo.default ? { summary: propInfo.default } : undefined;
-    const type = convertVueComponentMetaProp(propInfo);
+    // A `class` is written as a string, whatever else its type lets it be, but for a set of class
+    // names to choose from.
+    const converted = convertVueComponentMetaProp(propInfo);
+    const type: SBType =
+      propInfo.name === 'class' && converted.name !== 'enum'
+        ? { name: 'string', required: propInfo.required }
+        : converted;
     const enumLabels = getEnumMemberLabels(propInfo.schema);
 
     // Named references to in-project interfaces, object-shape aliases and enums gain the type's
@@ -368,6 +373,13 @@ const isQuotedLiteral = (schema: PropertyMetaSchema): schema is `"${string}"` =>
   typeof schema === 'string' && schema.startsWith('"') && schema.endsWith('"');
 
 type SelectableSchema = `"${string}"` | LiteralSchema;
+
+/**
+ * Whether a component declares `class` or `style` as a prop of its own, which Vue otherwise gives
+ * every component as a global attribute that no control offers.
+ */
+export const declaresAttribute = ({ name, type }: { name: string; type: string }) =>
+  (name === 'class' || name === 'style') && type !== 'unknown';
 
 /**
  * Checks whether every schema stands for one concrete value, which is what makes the union

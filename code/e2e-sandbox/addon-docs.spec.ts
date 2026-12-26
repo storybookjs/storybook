@@ -157,6 +157,31 @@ test.describe('addon-docs', () => {
     await expect(storiesCode).toContainText('Basic');
   });
 
+  test('controls update a story rendered in an iframe', async ({ page }) => {
+    const sbPage = new SbPage(page, expect);
+    await sbPage.navigateToStory('addons/docs/docspage/iframe', 'docs');
+    const root = sbPage.previewRoot();
+
+    const storyIframe = root.locator('.sbdocs-preview iframe').first();
+    const storyFrame = storyIframe.contentFrame();
+    const button = storyFrame.locator('#storybook-root button');
+    await expect(button).toHaveText('Rendered in iframe');
+
+    const labelControl = root.locator('textarea[name=label]');
+    await labelControl.fill('Changed');
+    await labelControl.blur();
+
+    await expect(button).toHaveText('Changed');
+
+    // Reload the story iframe and verify the args are reapplied (reload race fix).
+    await storyIframe.evaluate((el: HTMLIFrameElement) => {
+      el.contentDocument!.documentElement.dataset.beforeReload = 'true';
+      el.contentWindow!.location.reload();
+    });
+    await expect(storyFrame.locator('html')).not.toHaveAttribute('data-before-reload', 'true');
+    await expect(button).toHaveText('Changed', { timeout: 10000 });
+  });
+
   // With server docgen the preview fills the story's snippet template with the current args, so
   // the snippet follows the controls in dev and in static builds alike.
   test('story snippets follow the controls in the Code panel and on the docs page', async ({

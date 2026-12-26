@@ -1,4 +1,9 @@
-import { HandledError, getEnvConfig, optionalEnvToBoolean } from 'storybook/internal/common';
+import {
+  HandledError,
+  getEnvConfig,
+  isTelemetryDisabledByEnv,
+  optionalEnvToBoolean,
+} from 'storybook/internal/common';
 import { logTracker, logger } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
 
@@ -42,11 +47,7 @@ const handleCommandFailure = async (logFilePath: string | boolean): Promise<neve
 const command = (name: string) =>
   program
     .command(name)
-    .option(
-      '--disable-telemetry',
-      'Disable sending telemetry data',
-      optionalEnvToBoolean(process.env.STORYBOOK_DISABLE_TELEMETRY)
-    )
+    .option('--disable-telemetry', 'Disable sending telemetry data', isTelemetryDisabledByEnv())
     .option('--debug', 'Get more logs in debug mode', false)
     .option('--enable-crash-reports', 'Enable sending crash reports to telemetry data')
     .addOption(

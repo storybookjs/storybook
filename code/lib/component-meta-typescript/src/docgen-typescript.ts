@@ -7,17 +7,22 @@ export type DocgenTypeChecker = Pick<
   | 'getBaseTypes'
   | 'getDeclaredTypeOfSymbol'
   | 'getExportsOfModule'
+  | 'getIndexTypeOfType'
   | 'getMergedSymbol'
   | 'getPropertyOfType'
   | 'getResolvedSignature'
+  | 'getReturnTypeOfSignature'
+  | 'getRootSymbols'
   | 'getShorthandAssignmentValueSymbol'
   | 'getSignatureFromDeclaration'
   | 'getSymbolAtLocation'
   | 'getTypeArguments'
   | 'getTypeAtLocation'
+  | 'getTypeFromTypeNode'
   | 'getTypeOfSymbol'
   | 'getTypeOfSymbolAtLocation'
   | 'getVoidType'
+  | 'isUndefinedSymbol'
   | 'resolveName'
   | 'typeToString'
 >;
@@ -62,6 +67,7 @@ export const DOCGEN_NODE_GUARDS = [
   'isInterfaceDeclaration',
   'isIntersectionTypeNode',
   'isJSDoc',
+  'isJSDocPropertyTag',
   'isJSDocSeeTag',
   'isJsxOpeningElement',
   'isJsxSelfClosingElement',
@@ -86,6 +92,7 @@ export const DOCGEN_NODE_GUARDS = [
   'isPropertyDeclaration',
   'isPropertySignature',
   'isQualifiedName',
+  'isReturnStatement',
   'isSatisfiesExpression',
   'isSetAccessor',
   'isSetAccessorDeclaration',
@@ -115,6 +122,7 @@ export type DocgenNodeRewriter = (
 export type DocgenNodeGuards = Pick<typeof ts, (typeof DOCGEN_NODE_GUARDS)[number]>;
 
 export interface DocgenTypeScript extends DocgenNodeGuards {
+  readonly IndexKind: Pick<typeof ts.IndexKind, 'Number'>;
   readonly JsxEmit: Pick<typeof ts.JsxEmit, 'ReactJSX'>;
   readonly ModuleKind: Pick<typeof ts.ModuleKind, 'ESNext'>;
   readonly ModuleResolutionKind: Pick<typeof ts.ModuleResolutionKind, 'Bundler'>;
@@ -153,16 +161,21 @@ export interface DocgenTypeScript extends DocgenNodeGuards {
   readonly TypeFlags: Pick<
     typeof ts.TypeFlags,
     | 'Any'
+    | 'Boolean'
     | 'BooleanLiteral'
+    | 'ESSymbol'
     | 'EnumLiteral'
     | 'Never'
     | 'Null'
+    | 'Number'
     | 'NumberLiteral'
     | 'Object'
+    | 'String'
     | 'StringLiteral'
     | 'TypeParameter'
     | 'Undefined'
     | 'Unknown'
+    | 'Void'
   >;
   readonly TypeFormatFlags: Pick<typeof ts.TypeFormatFlags, 'InTypeAlias' | 'NoTruncation'>;
   readonly factory: Pick<ts.NodeFactory, 'createLiteralTypeNode' | 'createStringLiteral'>;
@@ -176,6 +189,7 @@ export interface DocgenTypeScript extends DocgenNodeGuards {
   getEmptyObjectType(checker: DocgenTypeChecker): ts.Type;
   getJSDocCommentsAndTags(node: ts.Node): readonly (ts.JSDoc | ts.JSDocTag)[];
   getJSDocTags: typeof ts.getJSDocTags;
+  getJSDocTypeTag: typeof ts.getJSDocTypeTag;
   getLineAndCharacterOfPosition: typeof ts.getLineAndCharacterOfPosition;
   getModifiers: typeof ts.getModifiers;
   printNode(node: ts.Node, visit: DocgenNodeRewriter): string;

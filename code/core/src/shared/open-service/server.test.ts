@@ -392,6 +392,65 @@ describe('server static builds', () => {
           'Invalid static path "../escape.json" for query "internal-fixture/invalid-static-path.value": use a relative path with forward slashes and no ".." segments.',
       });
     });
+
+    it('sets ctx.isStaticBuild to true during buildStaticFiles and false on live runtimes', async () => {
+      const seen: { staticInputs: boolean[]; load: boolean[]; command: boolean[] } = {
+        staticInputs: [],
+        load: [],
+        command: [],
+      };
+      const flagServiceDef = defineService({
+        id: 'internal-fixture/is-static-build-flag',
+        description: 'Records ctx.isStaticBuild in staticInputs, load, and commands.',
+        initialState: { value: null as string | null },
+        queries: {
+          value: {
+            description: 'Loads one value.',
+            input: v.object({ id: v.string() }),
+            output: v.nullable(v.string()),
+            handler: (_input, ctx) => ctx.self.state.value,
+            load: async (input, ctx) => {
+              seen.load.push(ctx.isStaticBuild);
+              await ctx.self.commands.setValue({ value: input.id });
+            },
+            staticPath: ({ id }) => `${id}.json`,
+          },
+        },
+        commands: {
+          setValue: {
+            description: 'Stores value.',
+            input: v.object({ value: v.string() }),
+            output: v.undefined(),
+            handler: async ({ value }, ctx) => {
+              seen.command.push(ctx.isStaticBuild);
+              ctx.self.setState((state) => {
+                state.value = value;
+              });
+              return undefined;
+            },
+          },
+        },
+      });
+
+      const live = registerService(flagServiceDef, {
+        queries: {
+          value: {
+            staticInputs: async (ctx) => {
+              seen.staticInputs.push(ctx.isStaticBuild);
+              return [{ id: 'one' }];
+            },
+          },
+        },
+      });
+      await live.queries.value.loaded({ id: 'live' });
+      await buildStaticFiles();
+
+      expect(seen).toEqual({
+        staticInputs: [true],
+        load: [false, true],
+        command: [false, true],
+      });
+    });
   });
 
   describe('writeOpenServiceStaticFiles', () => {

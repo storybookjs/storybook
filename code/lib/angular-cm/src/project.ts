@@ -9,6 +9,7 @@ import * as path from 'node:path';
 
 import type * as ts from 'typescript';
 import {
+  type ComparedFiles,
   type DocgenTypeScript,
   createCompilerDocgenTypeScript,
   type RefreshHost,
@@ -92,11 +93,15 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
     return this.commandLine;
   }
 
-  /** `requestFiles` are the other files the request reads: the story that asks and the preview. */
+  /**
+   * `requestFiles` are the other files the request reads: the story that asks and the preview.
+   * `compared` is what the call that asks compared with the disk already.
+   */
   extract(
     componentPath: string,
     names: ComponentNames,
-    requestFiles: string[] = []
+    requestFiles: string[] = [],
+    compared?: ComparedFiles
   ): AngularComponentMetaResult | undefined {
     const fileName = slash(componentPath);
 
@@ -106,7 +111,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       // Not in the root set: an inferred project, or a component outside the tsconfig's include.
       this.ensureFiles([fileName]);
     }
-    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles]);
+    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles], compared);
 
     const program = this.service.getProgram();
     const sourceFile = program?.getSourceFile(fileName);

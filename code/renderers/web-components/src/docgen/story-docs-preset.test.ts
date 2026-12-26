@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { findFilesUp } from 'storybook/internal/common';
+import { findFilesUp, forEachInput, forOneInput } from 'storybook/internal/common';
 import { logger, once } from 'storybook/internal/node-logger';
 import { addToGlobalContext } from 'storybook/internal/telemetry';
 
@@ -65,10 +65,10 @@ const options = (frameworkOptions?: WebComponentsFrameworkOptions): Options =>
 describe('experimental_storyDocsProvider', () => {
   it('logs file-level story-docs failures before falling back', async () => {
     vi.mocked(buildStoryDocsPayload).mockRejectedValue(new Error('parse failed'));
-    const nextStoryDocs = { extract: vi.fn(async () => ({ id: 'downstream' })) };
+    const nextStoryDocs = { extract: vi.fn(forEachInput(async () => ({ id: 'downstream' }))) };
     const provider = await experimental_storyDocsProvider(nextStoryDocs as never, options());
 
-    await expect(provider.extract({ entry })).resolves.toEqual({ id: 'downstream' });
+    await expect(forOneInput(provider.extract)({ entry })).resolves.toEqual({ id: 'downstream' });
 
     expect(logger.debug).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -117,13 +117,13 @@ describe('experimental_storyDocsProvider', () => {
         path: './input.stories.ts',
         stories: {},
       });
-      const nextStoryDocs = { extract: vi.fn(async () => undefined) };
+      const nextStoryDocs = { extract: vi.fn(forEachInput(async () => undefined)) };
       const provider = await experimental_storyDocsProvider(
         nextStoryDocs as never,
         options(frameworkOptions as WebComponentsFrameworkOptions | undefined)
       );
 
-      await provider.extract({ entry });
+      await provider.extract([{ entry }]);
 
       expect(vi.mocked(buildStoryDocsPayload).mock.calls[0]?.[1].codeSnippetFormat).toBe(expected);
       expect(vi.mocked(addToGlobalContext).mock.calls).toEqual([
@@ -134,7 +134,7 @@ describe('experimental_storyDocsProvider', () => {
   );
 
   it('warns about an unknown format once', async () => {
-    const nextStoryDocs = { extract: vi.fn(async () => undefined) };
+    const nextStoryDocs = { extract: vi.fn(forEachInput(async () => undefined)) };
     // Core reads the hole printer from one provider and builds snippets with another.
     await experimental_storyDocsProvider(
       nextStoryDocs as never,

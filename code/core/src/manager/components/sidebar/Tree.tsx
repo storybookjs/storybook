@@ -87,19 +87,19 @@ const TreeWrapper = styled.div({
   },
 });
 
-// Keeps the note off screen while its row is scrolled past the visible band. Chrome warns whenever
-// it parses the plural name, even in a fallback declaration, so only try it without the singular.
+// Keeps the note off screen while its row scrolls past the visible band. The CSS Anchor Positioning
+// spec renamed anchors-visible to anchor-visible. Chrome warns whenever it parses the deprecated
+// value, so only probe the plural when the singular is unsupported. Drop the plural once all
+// supported browsers accept anchor-visible: https://chromestatus.com/feature/5136123851571200
 const anchorVisibleValue =
-  typeof CSS !== 'undefined'
+  typeof CSS !== 'undefined' && CSS.supports?.('anchor-name: --sb-probe')
     ? ['anchor-visible', 'anchors-visible'].find((value) =>
         CSS.supports?.(`position-visibility: ${value}`)
       )
     : undefined;
 
-// Without CSS anchor positioning the note cannot follow the focused row, so it only renders
-// where that works. The render gate on keyboard focus hides it the rest of the time.
-const supportsAnchorPositioning =
-  !!anchorVisibleValue && !!CSS.supports?.('anchor-name: --sb-probe');
+// The note needs anchor positioning to follow the focused row.
+const supportsAnchorPositioning = anchorVisibleValue !== undefined;
 
 const FocusTooltipNote = styled(TooltipNote)({
   marginBlockStart: 8,

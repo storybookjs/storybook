@@ -185,11 +185,47 @@ TanStack Query is not automatically set up. The recommended approach is to creat
 
 This setup keeps the router context and React provider pointed at the same `QueryClient` no matter how Storybook renders the story: in the sidebar, in the Docs page, through portable stories, or in a test run. Clearing the cache before each story gives every story fresh query state while preserving one predictable integration point for loaders, route context, decorators, and story-level setup.
 
-You can create a separate `QueryClient` for each story when you need stronger isolation, such as rendering several stories with the same query keys on one Docs page and keeping their cached responses independent. The tradeoff is that you must make the per-story client available to both the router context and the `QueryClientProvider` for that story. If those two places receive different clients, route loaders and components can read different caches, and story setup that calls `setQueryData` may not affect the component being rendered. Per-story clients also require explicit cleanup of timers, subscriptions, and cached data owned by each client.
+#### Overriding the shared client
+
+The shared `QueryClient` instance works well for most situations and simplifies the overall configuration and data management across stories. However, this pattern can lead to unexpected behavior, such as query data being overwritten or cleared when multiple stories share the same query keys simultaneously. This becomes more common on a [Docs page](../../writing-docs/autodocs.mdx) where multiple stories can be rendered at the same time. To ensure a consistent and isolated query state for each story, create one client per story and pass the same instance to the router context, the `QueryClientProvider`, and story setup. The [`context`](#context) factory runs before the router's initial load, so route loaders see the story's own client:
+
+```ts title=".storybook/query-clients.ts"
+import { QueryClient } from '@tanstack/react-query';
+
+const clients = new Map<string, QueryClient>();
+
+// One QueryClient per story, shared by the router context, the
+// QueryClientProvider, and story setup hooks.
+export function queryClientForStory(storyId: string): QueryClient {
+  let client = clients.get(storyId);
+  if (!client) {
+    client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          staleTime: Infinity,
+        },
+      },
+    });
+    clients.set(storyId, client);
+  }
+  return client;
+}
+```
+
+Then, use the `queryClientForStory` helper to get the dedicated client enabled globally in the `preview.*` configuration file:
+
+<CodeSnippets path="tanstack-react-query-preview-client.md" />
+
+And defined per story:
+
+<CodeSnippets path="tanstack-react-query-per-story-client.md" />
+
+With the factory form, `parameters.tanstack.router.context` is a function, so story hooks can no longer read the client from parameters. Key the clients by story ID in a shared module and use that helper in story `beforeEach` hooks, as shown above. This example assumes at most one live render of each story ID and retains clients for the lifetime of the preview module. It does not clear a client when a story unmounts: a `beforeEach` cleanup may run before React unmounts, and a cleanup keyed only by story ID could clear a second live render of the same story. If your preview stays mounted for long periods or you render the same story ID twice, use a mount-aware ownership scheme with a verified teardown lifecycle instead.
 
 #### Seeding query data per story
 
-In individual stories, use [`beforeEach`](../../writing-tests/interaction-testing.mdx#beforeeach) to call [`setQueryData`](https://tanstack.com/query/latest/docs/reference/QueryClient#queryclientsetquerydata) on the shared `QueryClient` before the component renders. Access it from `parameters.tanstack.router.context`:
+With the shared client from the project setup, use [`beforeEach`](../../writing-tests/interaction-testing.mdx#beforeeach) to call [`setQueryData`](https://tanstack.com/query/latest/docs/reference/QueryClient#queryclientsetquerydata) on the shared `QueryClient` before the component renders. Access it from `parameters.tanstack.router.context`:
 
 <CodeSnippets path="tanstack-react-query-in-story.md" />
 

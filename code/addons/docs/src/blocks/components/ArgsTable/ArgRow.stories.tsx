@@ -355,7 +355,7 @@ export const LongFunc = {
   play: async ({ canvas }) => {
     const funcButton = canvas.getByRole('button', { name: 'func' });
     funcButton.click();
-    expect(
+    await expect(
       await screen.findByText(/Calculate various metrics between a and b/)
     ).toBeInTheDocument();
   },
@@ -429,7 +429,7 @@ export const LongEnum = {
   play: async ({ canvas, step }) => {
     await step('Expand long enum', async () => {
       canvas.getByRole('button', { name: 'Show 26 more...' }).click();
-      expect(await canvas.findByText(/exclamation-triangle/)).toBeVisible();
+      await expect(await canvas.findByText(/exclamation-triangle/)).toBeVisible();
     });
     await step('Collapse long enum', async () => {
       (await canvas.findByRole('button', { name: 'Show less...' })).click();

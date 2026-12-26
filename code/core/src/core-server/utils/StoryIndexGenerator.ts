@@ -791,8 +791,8 @@ export class StoryIndexGenerator {
       if (extracted?.type === 'error') {
         errors.push(extracted.err);
       } else if (extracted?.type === 'docs') {
+        storiesFiles ??= indexStoriesFilesByImport(files);
         try {
-          storiesFiles ??= indexStoriesFilesByImport(files);
           entries.push(
             this.resolveDocs(specifier, absolutePath, extracted.analysis, storiesFiles, projectTags)
           );

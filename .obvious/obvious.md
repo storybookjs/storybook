@@ -8,4 +8,4 @@ The Storybook packages (`code/`), the build and sandbox tooling (`scripts/`), an
 - Build every change with the `repo-build-it` skill, from step 1 to the hand-over in step 10. Don't change any code before step 1 has pinned the spec.
 - Work on one branch per change, branched from `origin/next`, and open one draft PR into `next`, following the PR description template, as `build-it` says. Don't open PRs into any other branch.
 - Skills live in `.agents/skills/` and guidelines in `.agents/guidelines/`. `.obvious/skills/` and `.obvious/guidelines/` are a generated copy of them, so don't edit them directly.
-- Always use `yarn`. Never run `yarn start`, or `yarn task dev` without an explicit sandbox template.
+- Always use `pnpm`. Never run `pnpm start`, or `pnpm task dev` without an explicit sandbox template.

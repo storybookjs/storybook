@@ -1,6 +1,6 @@
 {
   "name": "@storybook/svelte",
-  "version": "11.1.0-alpha.2",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook Svelte renderer: Develop, document, and test UI components in isolation.",
   "keywords": [
     "storybook",
@@ -99,6 +99,7 @@
     "esrap": "^2.4.0",
     "magic-string": "^1.1.0",
     "memfs": "^4.11.1",
+    "pathe": "^2.0.3",
     "rollup": "^4.43.0",
     "svelte": "^5.39.5",
     "svelte-check": "^4.4.8",

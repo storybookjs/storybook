@@ -618,6 +618,161 @@ describe('UserPreferencesCommand', () => {
     });
   });
 
+  describe('React Native-only projects', () => {
+    it('uses the minimal config and records the explicit onboarding opt-out', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+
+      vi.mocked(prompt.select).mockResolvedValueOnce(false);
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        projectType: ProjectType.REACT_NATIVE,
+      });
+
+      expect(prompt.select).toHaveBeenCalledTimes(1);
+      expect(prompt.select).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'New to Storybook?' }),
+        expect.anything()
+      );
+      expect(result).toEqual({
+        newUser: false,
+        selectedFeatures: new Set(),
+        userDecidedFeatures: new Set([Feature.ONBOARDING]),
+      });
+
+      const telemetryService = (command as unknown as CommandWithPrivates).telemetryService;
+      expect(telemetryService.trackInstallType).toHaveBeenCalledExactlyOnceWith('light');
+    });
+
+    it('uses the minimal config when a new user requests onboarding', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+
+      vi.mocked(prompt.select).mockResolvedValueOnce(true); // new user
+
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        projectType: ProjectType.REACT_NATIVE,
+      });
+
+      expect(result).toEqual({
+        newUser: true,
+        selectedFeatures: new Set(),
+        userDecidedFeatures: new Set(),
+      });
+    });
+
+    it('should use the minimal config in non-interactive mode', async () => {
+      const result = await command.execute({
+        ...defaultExecuteOptions,
+        projectType: ProjectType.REACT_NATIVE,
+      });
+
+      expect(prompt.select).not.toHaveBeenCalled();
+      expect(result.selectedFeatures).toEqual(new Set());
+      expect(result.userDecidedFeatures).toEqual(new Set());
+    });
+
+    it('should use the minimal config when --yes is set', async () => {
+      Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+
+      const commandOptions: CommandOptions = {
+        packageManager: PackageManagerName.NPM,
+        disableTelemetry: true,
+        yes: true,
+      };
+      const yesCommand = new UserPreferencesCommand(commandOptions);
+
+      (yesCommand as unknown as CommandWithPrivates).telemetryService = {
+        trackNewUserCheck: vi.fn(),
+        trackInstallType: vi.fn(),
+        trackAiSetupNudge: vi.fn(),
+        trackPromptCancel: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const result = await yesCommand.execute({
+        ...defaultExecuteOptions,
+        projectType: ProjectType.REACT_NATIVE,
+      });
+
+      expect(prompt.select).not.toHaveBeenCalled();
+      expect(result.selectedFeatures).toEqual(new Set());
+      expect(result.userDecidedFeatures).toEqual(new Set());
+    });
+
+    it.each([
+      { isAiSetupAvailable: false, selectedFeatures: [Feature.AI] },
+      { isAiSetupAvailable: true, selectedFeatures: [Feature.AI, Feature.TEST] },
+    ])(
+      'applies the AI choice when assisted setup availability is $isAiSetupAvailable',
+      async ({ isAiSetupAvailable, selectedFeatures }) => {
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+        vi.mocked(prompt.select).mockResolvedValueOnce(true);
+        vi.mocked(prompt.confirm).mockResolvedValueOnce(true);
+
+        const result = await command.execute({
+          ...defaultExecuteOptions,
+          projectType: ProjectType.REACT_NATIVE,
+          isAiAvailable: true,
+          isAiSetupAvailable,
+        });
+
+        expect(prompt.select).toHaveBeenCalledTimes(1);
+        expect(prompt.confirm).toHaveBeenCalledTimes(1);
+        expect(result.selectedFeatures).toEqual(new Set(selectedFeatures));
+        expect(result.userDecidedFeatures).toEqual(new Set([Feature.AI]));
+      }
+    );
+
+    it.each([{ features: [Feature.DOCS] }, { features: [] }])(
+      'honors an explicit feature override of $features',
+      async ({ features }) => {
+        const featuresCommand = new UserPreferencesCommand({
+          packageManager: PackageManagerName.NPM,
+          disableTelemetry: true,
+          features,
+        });
+
+        const result = await featuresCommand.execute({
+          ...defaultExecuteOptions,
+          projectType: ProjectType.REACT_NATIVE,
+          isAiAvailable: true,
+        });
+
+        expect(result.selectedFeatures).toEqual(new Set(features));
+        expect(result.userDecidedFeatures).toEqual(new Set(Object.values(Feature)));
+      }
+    );
+  });
+
+  describe('React Native Web projects', () => {
+    it.each([ProjectType.REACT_NATIVE_WEB, ProjectType.REACT_NATIVE_AND_RNW])(
+      'offers the recommended configuration to existing users of %s',
+      async (projectType) => {
+        Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+
+        vi.mocked(prompt.select)
+          .mockResolvedValueOnce(false) // not a new user
+          .mockResolvedValueOnce('recommended'); // install type
+
+        const result = await command.execute({
+          ...defaultExecuteOptions,
+          projectType,
+        });
+
+        expect(prompt.select).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'What configuration should we install?' }),
+          expect.anything()
+        );
+        expect(result.selectedFeatures).toEqual(
+          new Set([Feature.DOCS, Feature.A11Y, Feature.TEST])
+        );
+        expect(result.userDecidedFeatures).toEqual(
+          new Set([Feature.ONBOARDING, Feature.DOCS, Feature.A11Y, Feature.TEST])
+        );
+      }
+    );
+  });
+
   describe('executeUserPreferences helper', () => {
     it('should return a valid result', async () => {
       const commandOptions: CommandOptions = {

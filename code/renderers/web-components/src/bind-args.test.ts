@@ -4,6 +4,7 @@ import type { Args } from 'storybook/internal/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import { bindArgs } from './bind-args.ts';
+import { slottedHtml } from './snippet-values.ts';
 
 const X_DEMO_TAG = 'x-demo';
 
@@ -23,7 +24,7 @@ class XDemo extends HTMLElement {
 
   items: string[] = [];
 
-  /** Reflects like a Lit `@property({ reflect: true })` that stringifies its value. */
+  /** A plain setter that stringifies its value; Lit would remove the attribute for `null`. */
   get name(): string | null {
     return this.getAttribute('name');
   }
@@ -87,10 +88,10 @@ describe('bindArgs', () => {
       expectedProperties: { open: false },
     },
     {
-      name: 'leaves undefined and null declared properties unset and assigns empty strings',
+      name: 'leaves undefined declared properties unset and assigns null and empty strings',
       args: { name: undefined, items: null, text: '' },
       expected: '<x-demo></x-demo>',
-      expectedProperties: { name: null, items: [], text: '' },
+      expectedProperties: { name: null, items: null, text: '' },
     },
     {
       name: 'omits an empty observed attribute',
@@ -98,9 +99,9 @@ describe('bindArgs', () => {
       expected: '<x-demo></x-demo>',
     },
     {
-      name: 'leaves a null reflecting property unset',
+      name: 'assigns null to a reflecting property, whose setter decides the attribute',
       args: { name: null },
-      expected: '<x-demo></x-demo>',
+      expected: '<x-demo name="null"></x-demo>',
     },
     {
       name: 'assigns a set reflecting property',
@@ -108,10 +109,16 @@ describe('bindArgs', () => {
       expected: '<x-demo name="demo"></x-demo>',
     },
     {
-      name: 'leaves unset unknown keys unassigned',
-      args: { customValue: null },
+      name: 'leaves undefined unknown keys unassigned',
+      args: { customValue: undefined },
       expected: '<x-demo></x-demo>',
       expectedProperties: { customValue: undefined },
+    },
+    {
+      name: 'assigns null to unknown keys',
+      args: { customValue: null },
+      expected: '<x-demo></x-demo>',
+      expectedProperties: { customValue: null },
     },
     {
       name: 'assigns unknown arg keys as properties',
@@ -227,5 +234,25 @@ describe('bindArgs', () => {
 
   it('returns an empty rules list without style rules', () => {
     expect(bindArgs(document.createElement(X_DEMO_TAG), {})).toEqual([]);
+  });
+});
+
+describe('slottedHtml', () => {
+  it.each([
+    '<b>A</b>',
+    '<b>A</b> <i>B</i>',
+    'Hi <b>A</b> there',
+    '<b class="x" slot="menu">A</b>',
+    '<input value="a"><x-icon />',
+    '<!-- note --><b>A</b>',
+    '<ul><li>A</li></ul>',
+    '<button>Go</button> & <b>x</b>',
+  ])('slots %s as Storybook does', (html) => {
+    const rendered = document.createElement(X_DEMO_TAG);
+    bindArgs(rendered, { 'actions-slot': html });
+    const snippet = document.createElement(X_DEMO_TAG);
+    snippet.innerHTML = slottedHtml('actions', html);
+
+    expect(snippet.innerHTML).toBe(rendered.innerHTML);
   });
 });

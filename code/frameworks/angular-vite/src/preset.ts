@@ -18,11 +18,13 @@ import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import { DOCUMENTATION_JSON, resolveCompodocConfig } from './compodoc-config.ts';
 import { resolvePropsTable, warnAboutPropsTable } from './props-table.ts';
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
 import type { StandaloneOptions } from './builders/utils/standalone-options.ts';
 import type { FrameworkOptions } from './types.ts';
+import MagicString from 'magic-string';
 import type { UserConfig, Plugin } from 'vite';
 
 export { experimental_docgenProvider, experimental_manifests } from './docgen/preset.ts';
@@ -85,11 +87,10 @@ export const viteFinal = async (config: UserConfig, options: Options & Standalon
   // Hydrate angularBuilderOptions from the env var set by the parent
   // storybook dev/build process when this preset runs in the addon-vitest
   // child (where no BuilderContext is available).
-  if (!options.angularBuilderOptions && process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON) {
+  const bridgedBuilderOptions = process.env[BUILDER_OPTIONS_ENV];
+  if (!options.angularBuilderOptions && bridgedBuilderOptions) {
     try {
-      options.angularBuilderOptions = JSON.parse(
-        process.env.STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON
-      );
+      options.angularBuilderOptions = JSON.parse(bridgedBuilderOptions);
     } catch {
       // leave undefined; graceful degradation
     }
@@ -452,8 +453,14 @@ export function angularOptionsPlugin(
     name: 'storybook-angular-vite-options-plugin',
     config(userConfig: UserConfig) {
       resolvedPreviewPath = findConfigFile('preview', options.configDir) ?? undefined;
+      // Outside a builder (the addon-vitest child), the parent builder's workspace root arrives
+      // through the bridged options; `userConfig.root` there is the project folder, not the workspace.
+      const bridgedWorkspaceRoot = options.angularBuilderOptions?.workspaceRoot;
       workspaceRoot =
-        options.angularBuilderContext?.workspaceRoot ?? userConfig?.root ?? process.cwd();
+        options.angularBuilderContext?.workspaceRoot ??
+        (typeof bridgedWorkspaceRoot === 'string' ? bridgedWorkspaceRoot : undefined) ??
+        userConfig?.root ??
+        process.cwd();
       const stylePreprocessorOptions =
         options?.angularBuilderOptions?.stylePreprocessorOptions ?? {};
       // Angular's builder schema (and this framework's builder schema) names the
@@ -507,11 +514,16 @@ export function angularOptionsPlugin(
           imports.push('zone.js');
         }
 
+        if (imports.length === 0) {
+          return;
+        }
+
+        const src = new MagicString(code);
+        src.prepend(imports.map((extraImport) => `import '${extraImport}';\n`).join(''));
+
         return {
-          code: `
-            ${imports.map((extraImport) => `import '${extraImport}';`).join('\n')}
-            ${code}
-          `,
+          code: src.toString(),
+          map: src.generateMap({ hires: true, source: id }).toString(),
         };
       }
 

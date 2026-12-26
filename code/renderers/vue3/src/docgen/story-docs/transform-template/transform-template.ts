@@ -19,6 +19,7 @@ import {
   unwrapExpression,
   walk,
 } from 'storybook/internal/csf-tools';
+import { SNIPPET_INDENT, type TagAttribute, layOutWrittenTag } from 'storybook/internal/docs-tools';
 
 import type { ClassifiedArg } from '../classify-args/classify-args.ts';
 import { isFunctionExpression, printValue, snippetValueOf } from '../../shared/classify-value.ts';
@@ -33,11 +34,11 @@ import {
   renderArgsBindingExpansion,
   renderBoundArgAttribute,
   renderPreparedSfcSnippet,
+  templateIndent,
   sharesWrittenConst,
   type RenderContext,
 } from '../../shared/render-primitives.ts';
 import {
-  type VueHolePlace,
   expressionCode,
   interpolatedText,
   operand,
@@ -117,6 +118,8 @@ interface TransformState {
   argsStory: boolean;
   importBindings: Map<string, ImportBinding>;
   template: string;
+  // The indentation the template's lines share, which the snippet drops.
+  indent: string;
 }
 
 type ElementProp = ElementNode['props'][number];
@@ -128,6 +131,8 @@ interface ElementContext {
   slotChildren: string[];
   // The story component's slots the story leaves unset, which a control can set as its children.
   unsetSlots: string[];
+  // The attributes a `v-bind="args"` expands to, and the hole for those a control adds.
+  expansion?: { attributes: string[]; added: (separator: string) => string };
 }
 
 interface ArgsExpansionPlan {
@@ -239,6 +244,7 @@ export function transformTemplate(
     argsStory: input.argsStory ?? false,
     importBindings: input.importBindings ?? new Map(),
     template,
+    indent: templateIndent(template),
   };
 
   if (input.setup && !seedForwardedSetup(input.setup, state)) {
@@ -430,6 +436,7 @@ function transformElement(node: ElementNode, state: TransformState): boolean {
     return false;
   }
 
+  const propEdits = state.edits.length;
   for (const prop of node.props) {
     if (plan.removed.has(prop)) {
       state.edits.push(replacementFor(prop, '', state.template));
@@ -460,13 +467,19 @@ function transformElement(node: ElementNode, state: TransformState): boolean {
     }
   }
 
+  const closeStart = layOutStartTag(
+    node,
+    plan.directive,
+    element,
+    state.edits.splice(propEdits),
+    state
+  );
+
   // The slots a control sets join those the story sets, or open the tag if it closes itself.
-  const slotsHole = (text: string, tag?: string) =>
-    marked(
-      state.ctx,
-      { kind: 'slots', slots: element.unsetSlots, indent: '', ...(tag && { tag }), spread: true },
-      text
-    );
+  const slotsHole = (text: string, tag?: string) => {
+    const place = { kind: 'slots', slots: element.unsetSlots, indent: '', spread: true } as const;
+    return marked(state.ctx, tag ? { ...place, tag, closing: text } : place, text);
+  };
   if (element.slotChildren.length > 0) {
     // Slot children joining an element that already renders its own content would reorder or
     // duplicate what the story shows, so only an empty element takes them.
@@ -474,14 +487,14 @@ function transformElement(node: ElementNode, state: TransformState): boolean {
       return false;
     }
     const after = element.unsetSlots.length > 0 ? slotsHole('') : '';
-    const edit = slotChildrenEdit(node, element.slotChildren, after, state.template);
+    const edit = slotChildrenEdit(node, element.slotChildren, after, state.template, closeStart);
     if (!edit) {
       return false;
     }
     state.edits.push(edit);
   } else if (node.isSelfClosing && element.unsetSlots.length > 0) {
     const end = node.loc.end.offset;
-    const start = blankRunStart(state.template, end - 2);
+    const start = closeStart ?? blankRunStart(state.template, end - 2);
     state.edits.push({ start, end, text: slotsHole(state.template.slice(start, end), node.tag) });
   }
 
@@ -545,7 +558,7 @@ function planArgsBindingExpansion(
 }
 
 function expandArgsBinding(
-  { directive, surviving, removed }: Required<ArgsExpansionPlan>,
+  { directive, surviving }: Required<ArgsExpansionPlan>,
   attributesByName: Map<string, ElementProp[]>,
   element: ElementContext,
   state: TransformState
@@ -574,14 +587,14 @@ function expandArgsBinding(
     ...surviving.map((arg) => arg.name),
     ...state.slots,
   ];
-  const added = marked(
-    state.ctx,
-    { kind: 'props', except: [...new Set(printed)], spread: true },
-    '',
-    ' '
-  );
+  const except = [...new Set(printed)];
+  element.expansion = {
+    attributes: rendered.attributes,
+    added: (separator) =>
+      marked(state.ctx, { kind: 'props', except, separator, spread: true }, '', separator),
+  };
   const edit = replacementFor(directive, rendered.attributes.join(' '), state.template);
-  state.edits.push({ ...edit, text: edit.text + added });
+  state.edits.push({ ...edit, text: edit.text + element.expansion.added(' ') });
   return true;
 }
 
@@ -1076,6 +1089,74 @@ function replacementFor(prop: { loc: ElementProp['loc'] }, text: string, templat
   return { start: lineStart, end, text };
 }
 
+/**
+ * Puts each attribute of a start tag the story writes on one line on a line of its own once its
+ * `v-bind="args"` makes the line too long, replacing the edits of its attributes. Returns where the
+ * bracket that ends the tag starts then, where the edits that open or close the tag begin.
+ */
+function layOutStartTag(
+  node: ElementNode,
+  directive: DirectiveNode | undefined,
+  element: ElementContext,
+  propEdits: Edit[],
+  state: TransformState
+): number | undefined {
+  const { template } = state;
+  const tagEnd = openTagEndOffset(node, template);
+  const keep = () => {
+    state.edits.push(...propEdits);
+    return undefined;
+  };
+  if (!element.expansion || tagEnd === undefined) {
+    return keep();
+  }
+
+  const attributes: TagAttribute[] = [];
+  for (const prop of node.props) {
+    const start = prop.loc.start.offset;
+    const end = prop.loc.end.offset;
+    if (prop === directive) {
+      attributes.push(...element.expansion.attributes, element.expansion.added);
+      continue;
+    }
+    const inside = propEdits.filter((edit) => edit.start >= start && edit.end <= end);
+    const around = propEdits.filter(
+      (edit) => edit.start < end && edit.end > start && !inside.includes(edit)
+    );
+    if (around.some((edit) => edit.text !== '')) {
+      return keep();
+    }
+    const text =
+      around.length > 0
+        ? ''
+        : applyEdits(
+            template.slice(start, end),
+            inside.map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start }))
+          );
+    if (text !== '') {
+      attributes.push(text);
+    }
+  }
+
+  const close = node.isSelfClosing ? '/>' : '>';
+  const tag = {
+    start: node.loc.start.offset,
+    nameEnd: node.loc.start.offset + 1 + node.tag.length,
+    closeStart: tagEnd - close.length,
+    close,
+  } as const;
+  const text = layOutWrittenTag(template, tag, attributes, {
+    measure: state.ctx.measure,
+    // The snippet's `<template>` holds the markup dedented, one level in.
+    before: (written) => SNIPPET_INDENT + written.slice(state.indent.length),
+  });
+  if (text === undefined) {
+    return keep();
+  }
+  state.edits.push({ start: tag.nameEnd, end: tag.closeStart, text });
+  return tag.closeStart;
+}
+
 function blankRunStart(template: string, index: number): number {
   let cursor = index;
   while (cursor > 0 && BLANK_REGEXP.test(template[cursor - 1])) {
@@ -1104,7 +1185,8 @@ function slotChildrenEdit(
   node: ElementNode,
   children: string[],
   after: string,
-  template: string
+  template: string,
+  closeStart: number | undefined
 ): Edit | undefined {
   const baseIndent = ' '.repeat(Math.max(node.loc.start.column - 1, 0));
   const joined = `\n${children
@@ -1112,8 +1194,8 @@ function slotChildrenEdit(
     .join('\n')}${after}\n${baseIndent}`;
 
   if (node.isSelfClosing) {
-    let start = node.loc.end.offset - 2;
-    while (start > 0 && template[start - 1] === ' ') {
+    let start = closeStart ?? node.loc.end.offset - 2;
+    while (closeStart === undefined && start > 0 && template[start - 1] === ' ') {
       start -= 1;
     }
     return { start, end: node.loc.end.offset, text: `>${joined}</${node.tag}>` };

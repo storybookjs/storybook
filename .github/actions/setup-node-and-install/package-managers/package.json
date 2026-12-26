@@ -1,0 +1,8 @@
+{
+  "name": "storybook-package-managers",
+  "private": true,
+  "description": "The pnpm release that install.sh installs. package-lock.json pins its integrity.",
+  "dependencies": {
+    "pnpm": "10.34.9"
+  }
+}

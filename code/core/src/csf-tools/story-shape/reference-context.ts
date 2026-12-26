@@ -62,10 +62,16 @@ export function createStoryReferenceResolver(
   };
 }
 
-/** Parses a module reached by an import, for a caller that already resolved its path. */
-export const parseReferenceModule = (filePath: string): ReferenceModule | undefined => {
+/**
+ * Parses a module reached by an import, for a caller that already resolved its path. A caller that
+ * already read the file passes its `source`.
+ */
+export const parseReferenceModule = (
+  filePath: string,
+  source?: string
+): ReferenceModule | undefined => {
   try {
-    const editor = new SourceEditor(readFileSync(filePath, 'utf8'), filePath);
+    const editor = new SourceEditor(source ?? readFileSync(filePath, 'utf8'), filePath);
     return { editor, filePath };
   } catch {
     return undefined;

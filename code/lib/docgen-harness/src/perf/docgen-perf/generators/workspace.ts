@@ -201,12 +201,13 @@ export function workspaceProjectFiles(
   const baseTypesPath = 'packages/types/index.ts';
   files[baseTypesPath] = baseTypesSource(options.fanOut, 0);
 
-  const paths: Record<string, string[]> = { '@bench/types': ['packages/types/index.ts'] };
+  // Relative to this config, without `baseUrl`: TypeScript 7 removed `baseUrl`.
+  const paths: Record<string, string[]> = { '@bench/types': ['./packages/types/index.ts'] };
   for (let p = 0; p < options.packages; p++) {
-    paths[`@bench/pkg${p}`] = [`packages/pkg${p}/types.ts`];
+    paths[`@bench/pkg${p}`] = [`./packages/pkg${p}/types.ts`];
   }
   files['tsconfig.base.json'] = JSON.stringify(
-    { compilerOptions: { ...BASE_COMPILER_OPTIONS, baseUrl: '.', paths } },
+    { compilerOptions: { ...BASE_COMPILER_OPTIONS, paths } },
     null,
     2
   );

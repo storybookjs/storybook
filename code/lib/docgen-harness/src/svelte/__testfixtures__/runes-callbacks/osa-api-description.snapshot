@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type CallbacksProps = {
+export interface CallbacksProps {
   /** Click callback. */
   onclick?: (event: MouseEvent) => void;
   /** Change callback. */

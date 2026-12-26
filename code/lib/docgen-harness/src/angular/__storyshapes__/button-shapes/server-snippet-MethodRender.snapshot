@@ -6,7 +6,7 @@ import { ShapeButtonComponent } from './shape-button.component.ts';
   imports: [ShapeButtonComponent],
   template: `
     <div class="wrap">
-        <sb-shape-button></sb-shape-button>
+      <sb-shape-button></sb-shape-button>
     </div>`,
 })
 export class DemoComponent {}

@@ -1,9 +1,9 @@
 ## Props
 
 ```
-export type UnionLiteralProps = {
+export interface UnionLiteralProps {
   /** Size variant. */
-  size?: "small" | "large" | "medium" = "medium";
+  size?: "small" | "medium" | "large" = "medium";
   /** Tone variant. */
   tone?: "info" | "warn" | null;
   /** Numeric level. */

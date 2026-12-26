@@ -16,7 +16,7 @@ Buttons should be used for actions that affect the current page or trigger opera
 ## Props
 
 \`\`\`
-export type Props = {
+export interface Props {
   /** The visual style variant of the button */
   variant?: "primary" | "secondary" | "tertiary" | "danger" = "primary";
   /** The size of the button */
@@ -115,7 +115,7 @@ The Card component provides a consistent way to present information in a contain
 ## Props
 
 \`\`\`
-export type Props = {
+export interface Props {
   /** The visual style variant of the card */
   variant?: "elevated" | "outlined" | "flat" = "elevated";
   /** The amount of internal padding */
@@ -222,7 +222,7 @@ The Input component automatically manages ARIA attributes for labels, descriptio
 ## Props
 
 \`\`\`
-export type Props = {
+export interface Props {
   /** The type of input field */
   type?: "text" | "email" | "password" | "number" | "tel" | "url" = "text";
   /** The label text for the input */

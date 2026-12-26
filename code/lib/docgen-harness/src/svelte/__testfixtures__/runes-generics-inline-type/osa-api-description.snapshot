@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type RadioGroupProps<Value extends string> = {
+export interface RadioGroupProps<Value extends string> {
   /** Anchor target id. */
   anchor?: string;
   /** Visible group label. */

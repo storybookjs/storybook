@@ -24,7 +24,7 @@ const mixed = ⟦value mixed in="script"⟫{ label: 'Intersected', count: 2, ext
 </script>
 
 <template>
-  <IntersectionProps :mixed="mixed"⟦props * except=["mixed"] ~" "⟫⟧ />
+  <IntersectionProps :mixed="mixed"⟦props * except=["mixed"] separator=" " ~" "⟫⟧ />
 </template>",
     },
   },

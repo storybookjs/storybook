@@ -4,7 +4,10 @@
     "allowJs": true
   },
   "include": ["src/**/*", "src/**/*.vue", "template/**/*", "template/**/*.vue"],
-  "exclude": ["src/docgen/component-docgen/__testfixtures__/**"],
+  "exclude": [
+    "src/docgen/component-docgen/__testfixtures__/**",
+    "src/docgen/component-docgen/component-meta/__testfixtures__/aliased-types/**"
+  ],
   "vueCompilerOptions": {
     "target": 3
   }

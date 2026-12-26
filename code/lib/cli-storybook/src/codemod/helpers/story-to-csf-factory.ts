@@ -17,6 +17,7 @@ import { logger } from 'storybook/internal/node-logger';
 import type { FileInfo } from '../../automigrate/codemod.ts';
 import {
   type PreviewImportOptions,
+  STORY_FILE_IMPORT,
   getPreviewImportPath,
   reuseDisallowList,
 } from './csf-factories-utils.ts';
@@ -148,8 +149,7 @@ export async function storyToCsfFactory(info: FileInfo, options: PreviewImportOp
     }
     const importPath = node.source.value;
 
-    // Matches: ./Button.stories, ../components/Card.stories.tsx, etc.
-    if (/\.stories(\.(ts|tsx|js|jsx|mjs|mts|svelte))?$/.test(importPath)) {
+    if (STORY_FILE_IMPORT.test(importPath)) {
       const nonStories = findSvelteCsfNonStoryExports(info.path, importPath);
       node.specifiers.forEach((specifier) => {
         if (specifier.type === 'ImportSpecifier') {

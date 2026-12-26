@@ -23,16 +23,20 @@ const CORE_STORYBOOK_EVALS = [
   '813-monorepo-leaf-create-component',
   '814-write-stories-for-fetching-component',
   '815-write-stories-for-fetching-component-without-msw',
+  '816-edit-component-and-review',
 ] as const;
 
-// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade).
-// They only run on the plugin experiments — the MCP experiments require a
-// Storybook already running at :6006/mcp, which these fixtures don't have.
+// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade /
+// storybook-setup). They only run on the plugin experiments — the MCP
+// experiments require a Storybook already running at :6006/mcp, which these
+// fixtures don't have.
 const LIFECYCLE_STORYBOOK_EVALS = [
   '820-init-no-storybook',
   '821-upgrade-from-sb9',
   '822-upgrade-from-stable',
   '823-setup-outdated-storybook',
+  '824-setup-themed-app',
+  '825-setup-class-theme-literal-colors',
 ] as const;
 
 // The 9xx line: MCP-only ports from the old /eval system that still cover
@@ -188,8 +192,9 @@ export const DEFAULT_EXPERIMENT_CONFIG = {
   onRunComplete: attachRunMetadata,
   // Keep runs at 1: the runner starts all attempts in parallel (earlyExit only
   // aborts in-flight runs), so runs > 1 spins up extra sandboxes even on a pass.
-  runs: 1,
-  earlyExit: true,
+  // EVAL_RUNS=<n> runs every eval n times to the end, to measure how often it passes.
+  runs: Number(process.env.EVAL_RUNS ?? 1),
+  earlyExit: process.env.EVAL_RUNS === undefined,
   // The runner default of 600s is too tight for opus-high on the plugin
   // path: passing runs have taken up to 458s (2026-07-03 CI runs).
   timeout: 900,

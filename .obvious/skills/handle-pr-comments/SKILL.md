@@ -13,7 +13,7 @@ Evaluate review comments on the PR (from the current branch, or a PR number/URL 
 
 2. **Fetch unresolved review threads** via the GraphQL `reviewThreads` field on the pull request — request each thread's `id`, `isResolved`, `isOutdated`, `path`, `line`, and comments. Filter to `isResolved == false`. (Use GraphQL, not REST: only it exposes thread `id`s and resolution state.)
 
-3. **Loop one comment at a time.** Handle bot comments as the "Bot comments" section says. For each human comment: (a) summarize the feedback + file/line, reading surrounding code; (b) suggest a concrete fix; (c) ask via AskQuestion with options — apply suggested fix / apply a different fix / reply only / skip; (d) apply the choice; (e) if applicable, summarize what was changed and ask whether to commit; (f) resolve the thread via the GraphQL `resolveReviewThread` mutation. 
+3. **Loop one comment at a time.** Handle bot comments as the "Bot comments" section says. For each human comment: (a) summarize the feedback + file/line, reading surrounding code; (b) suggest a concrete fix; (c) ask the user with your agent's question tool (`AskUserQuestion` in Claude Code), with options — apply suggested fix / apply a different fix / reply only / skip; (d) apply the choice; (e) if applicable, summarize what was changed and ask whether to commit; (f) resolve the thread via the GraphQL `resolveReviewThread` mutation. 
 
 4. **Report** an overview of what was changed, committed, replied to, skipped, and resolved. Include links.
 

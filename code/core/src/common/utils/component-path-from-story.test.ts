@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 import type * as Pathe from 'pathe';
@@ -24,7 +24,9 @@ afterEach(() => {
 });
 
 const givenStoryFile = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'component-path-'));
+  // Component paths come from a module resolver, which follows the symlink macOS puts its temp
+  // directory behind.
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'component-path-'));
   dirs.push(dir);
   const storyFile = join(dir, 'Button.stories.ts');
   writeFileSync(storyFile, '');

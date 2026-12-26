@@ -4,22 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { BUILDER_OPTIONS_ENV } from '../builder-options-env.ts';
 import { type AngularVitestOptions, storybookAngularVitest } from './vitest.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   logger: { warn: vi.fn() },
 }));
 
-const ENV_KEY = 'STORYBOOK_ANGULAR_BUILDER_OPTIONS_JSON';
-
 describe('storybookAngularVitest', () => {
   beforeEach(() => {
-    delete process.env[ENV_KEY];
+    delete process.env[BUILDER_OPTIONS_ENV];
     vi.mocked(logger.warn).mockClear();
   });
 
   afterEach(() => {
-    delete process.env[ENV_KEY];
+    delete process.env[BUILDER_OPTIONS_ENV];
     vi.doUnmock('@angular/compiler');
   });
 
@@ -33,32 +32,32 @@ describe('storybookAngularVitest', () => {
     const plugin = storybookAngularVitest(options);
 
     expect(plugin.name).toBe('storybook:angular-vitest-options');
-    expect(JSON.parse(process.env[ENV_KEY] as string)).toEqual(options);
+    expect(JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string)).toEqual(options);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('serializes omitted/empty options to {}', () => {
     storybookAngularVitest();
 
-    expect(process.env[ENV_KEY]).toBe('{}');
+    expect(process.env[BUILDER_OPTIONS_ENV]).toBe('{}');
   });
 
   it('keeps the existing env value and warns once when options differ (no-clobber)', () => {
-    process.env[ENV_KEY] = JSON.stringify({ zoneless: true });
+    process.env[BUILDER_OPTIONS_ENV] = JSON.stringify({ zoneless: true });
 
     storybookAngularVitest({ zoneless: false });
 
-    expect(JSON.parse(process.env[ENV_KEY] as string)).toEqual({ zoneless: true });
+    expect(JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string)).toEqual({ zoneless: true });
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   it('does not warn when the existing env value equals the serialized options', () => {
     const options: AngularVitestOptions = { zoneless: false, styles: ['a.css'] };
-    process.env[ENV_KEY] = JSON.stringify(options);
+    process.env[BUILDER_OPTIONS_ENV] = JSON.stringify(options);
 
     storybookAngularVitest(options);
 
-    expect(JSON.parse(process.env[ENV_KEY] as string)).toEqual(options);
+    expect(JSON.parse(process.env[BUILDER_OPTIONS_ENV] as string)).toEqual(options);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
@@ -67,7 +66,7 @@ describe('storybookAngularVitest', () => {
     circular.self = circular;
 
     expect(() => storybookAngularVitest(circular)).toThrow(/non-serializable/);
-    expect(process.env[ENV_KEY]).toBeUndefined();
+    expect(process.env[BUILDER_OPTIONS_ENV]).toBeUndefined();
   });
 
   it('registers the compiler wrapper as a setup file, not the bare @angular/compiler specifier', () => {

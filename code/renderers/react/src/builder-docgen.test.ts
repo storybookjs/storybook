@@ -3,11 +3,7 @@ import { join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  REACT_DOCGEN_FALLBACK_RANGE,
-  checkBuilderDocgenPackages,
-  getTypeScriptForDocgenError,
-} from 'storybook/internal/common';
+import { checkBuilderDocgenPackages, getTypeScriptForDocgenError } from 'storybook/internal/common';
 import { TypeScriptWithoutCompilerApiError } from 'storybook/internal/server-errors';
 import type { Options } from 'storybook/internal/types';
 
@@ -55,11 +51,6 @@ describe('REACT_BUILDER_DOCGEN_PACKAGES', () => {
       expect(packageJson.peerDependencies?.[name], name).toBe(REACT_BUILDER_DOCGEN_PACKAGES[name]);
       expect(packageJson.peerDependenciesMeta?.[name]?.optional, name).toBe(true);
     }
-  });
-
-  // TEMPORARY(ts-7.1): see `typescript-7-react-docgen-fallback.ts` in core.
-  it('match the react-docgen that init and upgrade add on TypeScript 7.0', () => {
-    expect(REACT_DOCGEN_FALLBACK_RANGE).toBe(REACT_BUILDER_DOCGEN_PACKAGES['react-docgen']);
   });
 });
 

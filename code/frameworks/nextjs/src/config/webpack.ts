@@ -71,11 +71,14 @@ const setupRuntimeConfig = (
 
   // TODO: Remove this once we only support Next.js 16 and above
   if (!isNext16orNewer) {
+    // Next.js < 16 has `publicRuntimeConfig`; later versions removed it.
+    const legacyNextConfig: NextConfig & { publicRuntimeConfig?: unknown } = nextConfig;
+
     // this mimics what nextjs does client side
     // https://github.com/vercel/next.js/blob/57702cb2a9a9dba4b552e0007c16449cf36cfb44/packages/next/client/index.tsx#L101
     definePluginConfig['process.env.__NEXT_RUNTIME_CONFIG'] = JSON.stringify({
       serverRuntimeConfig: {},
-      publicRuntimeConfig: nextConfig.publicRuntimeConfig,
+      publicRuntimeConfig: legacyNextConfig.publicRuntimeConfig,
     });
   }
 

@@ -1,5 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
-
 import {
   isExportStory,
   isValidPreviewPath,
@@ -19,6 +17,7 @@ import type {
 import { dedent } from 'ts-dedent';
 
 import { Tag } from '../shared/constants/tags.ts';
+import * as effects from '../common/utils/effects.ts';
 import type { PrintResultType } from './PrintResultType.ts';
 import {
   type CsfMutationDiagnostic,
@@ -66,6 +65,7 @@ type CsfMutationState = {
 };
 
 const mutationStates = new WeakMap<CsfFile, CsfMutationState>();
+const builtInTags = new Set<string>(Object.values(Tag));
 
 export { isCanonicalCsf2BindCall, withoutTypeCalls, isCsfFactoryCall, csfFactoryReceiver };
 
@@ -1047,10 +1047,13 @@ export class CsfFile {
           }
           this._storyAnnotations[exportName] = annotations;
           this._storyStatements[exportName] = decl as Node;
+          // A story of another file has its name there, and the preview takes an empty name as none
+          const ownName =
+            !node.source && isStringLiteral(annotations.name) && annotations.name.value;
           this._stories[exportName] = {
             exportName,
             id: 'FIXME',
-            name: exportName,
+            name: ownName || storyNameFromExport(exportName),
             localName,
             parameters: {},
             factory: storyIsFactory,
@@ -1151,6 +1154,7 @@ export class CsfFile {
           if (isValidPreviewPath(configParent.source.value)) {
             this._metaIsFactory = true;
             this._metaFactoryCall = node;
+            this._metaStatement = ancestors.find((ancestor) => ancestor.type !== 'Program');
             const metaDeclarator = ancestors.findLast(
               (ancestor): ancestor is E.VariableDeclarator => ancestor.type === 'VariableDeclarator'
             );
@@ -1271,6 +1275,10 @@ export class CsfFile {
           stats[annotation as keyof IndexInputStats] =
             !!storyAnnotations[annotation] || !!this._metaAnnotations[annotation];
         });
+        stats.userTags = [...(this._meta?.tags ?? []), ...(acc[key].tags ?? [])].some((tag) => {
+          const name = tag.startsWith('!') ? tag.slice(1) : tag;
+          return !!name.trim() && !builtInTags.has(name);
+        });
         const storyExport = this.getStoryExport(key);
         stats.storyFn = !!(
           storyExport?.type === 'ArrowFunctionExpression' ||
@@ -1382,9 +1390,11 @@ export class CsfFile {
 
     const index: IndexInput[] = [];
 
+    // don't remove any duplicates or negations -- tags will be combined in the index
+    const metaTags = this._meta?.tags ?? [];
+
     Object.entries(this._stories).map(([exportName, story]) => {
-      // don't remove any duplicates or negations -- tags will be combined in the index
-      const tags = [...(this._meta?.tags ?? []), ...(story.tags ?? [])];
+      const tags = [...metaTags, ...(story.tags ?? [])];
       const storyInput = {
         rawComponentPath: this._rawComponentPath,
         exportName,
@@ -1392,6 +1402,7 @@ export class CsfFile {
         metaId: this.meta?.id,
         altNames: this.meta?.altNames,
         tags,
+        metaTags: [...metaTags],
         __id: story.id,
         __stats: story.__stats,
       };
@@ -1497,7 +1508,7 @@ export const printCsf = (csf: CsfFile): PrintResultType => {
 };
 
 export const readCsf = async (fileName: string, options: CsfOptions) => {
-  const code = (await readFile(fileName, 'utf-8')).toString();
+  const code = await effects.readFile(fileName);
   return loadCsf(code, { ...options, fileName });
 };
 
@@ -1507,7 +1518,7 @@ export const writeCsf = async (csf: CsfFile, fileName?: string) => {
   if (!fname) {
     throw new Error('Please specify a fileName for writeCsf');
   }
-  await writeFile(fname, printCsf(csf).code);
+  await effects.writeFile(fname, printCsf(csf).code);
 };
 
 export { isFunction };

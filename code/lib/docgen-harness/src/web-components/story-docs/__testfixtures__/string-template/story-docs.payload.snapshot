@@ -6,8 +6,8 @@
     "webcomponentsstorydocs-string-template--default": {
       "id": "webcomponentsstorydocs-string-template--default",
       "name": "Default",
-      "snippet": "<string-template label="Default"></string-template>",
-      "template": "<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>",
+      "snippet": "html`<string-template label="Default"></string-template>`",
+      "template": "html`<string-template⟦attr label mode="field" ~" "⟫ label="Default"⟧></string-template>`",
     },
     "webcomponentsstorydocs-string-template--plain-string": {
       "id": "webcomponentsstorydocs-string-template--plain-string",

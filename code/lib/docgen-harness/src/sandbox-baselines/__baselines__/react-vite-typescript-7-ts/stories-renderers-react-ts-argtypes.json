@@ -12,9 +12,12 @@
         }
       },
       "type": {
-        "name": "other",
+        "name": "array",
+        "raw": "string[]",
         "required": false,
-        "value": "string[]"
+        "value": {
+          "name": "string"
+        }
       }
     },
     "arrayRequired": {
@@ -26,9 +29,12 @@
         }
       },
       "type": {
-        "name": "other",
+        "name": "array",
+        "raw": "string[]",
         "required": true,
-        "value": "string[]"
+        "value": {
+          "name": "string"
+        }
       }
     },
     "booleanOptional": {
@@ -321,7 +327,7 @@
       "import": "import { component as TsCamelCaseComponent } from './docgen-components/9575-ts-camel-case/input';",
       "jsDocTags": {},
       "name": "TsCamelCase",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9575-ts-camel-case/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9575-ts-camel-case/input.tsx"
     },
     "TsComponentProps": {
       "argTypes": {
@@ -370,7 +376,7 @@
       "import": "import { component as TsComponentPropsComponent } from './docgen-components/9922-ts-component-props/input';",
       "jsDocTags": {},
       "name": "TsComponentProps",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9922-ts-component-props/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9922-ts-component-props/input.tsx"
     },
     "TsDefaultValues": {
       "argTypes": {
@@ -383,9 +389,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": false,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "foo": {
@@ -421,7 +430,7 @@
       "import": "import { component as TsDefaultValuesComponent } from './docgen-components/9827-ts-default-values/input';",
       "jsDocTags": {},
       "name": "TsDefaultValues",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9827-ts-default-values/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9827-ts-default-values/input.tsx"
     },
     "TsDeprecatedJsdoc": {
       "argTypes": {
@@ -443,7 +452,7 @@
       "import": "import { component as TsDeprecatedJsdocComponent } from './docgen-components/9721-ts-deprecated-jsdoc/input';",
       "jsDocTags": {},
       "name": "TsDeprecatedJsdoc",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9721-ts-deprecated-jsdoc/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9721-ts-deprecated-jsdoc/input.tsx"
     },
     "TsDisplayName": {
       "argTypes": {
@@ -468,21 +477,21 @@
               "summary": "'Code Yellow'"
             },
             "type": {
-              "summary": "\"Code Green\" | \"Code Red\" | \"Code Yellow\""
+              "summary": "\"Code Red\" | \"Code Yellow\" | \"Code Green\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"Code Green\" | \"Code Red\" | \"Code Yellow\"",
+            "raw": "\"Code Red\" | \"Code Yellow\" | \"Code Green\"",
             "required": true,
-            "value": ["Code Green", "Code Red", "Code Yellow"]
+            "value": ["Code Red", "Code Yellow", "Code Green"]
           }
         }
       },
       "import": "import { component as TsDisplayNameComponent } from './docgen-components/9493-ts-display-name/input';",
       "jsDocTags": {},
       "name": "TsDisplayName",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9493-ts-display-name/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9493-ts-display-name/input.tsx"
     },
     "TsExtendProps": {
       "argTypes": {
@@ -530,7 +539,7 @@
       "import": "import { component as TsExtendPropsComponent } from './docgen-components/9764-ts-extend-props/input';",
       "jsDocTags": {},
       "name": "TsExtendProps",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9764-ts-extend-props/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9764-ts-extend-props/input.tsx"
     },
     "TsFC": {
       "argTypes": {
@@ -585,9 +594,13 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "ItemInterface[]",
             "required": true,
-            "value": "ItemInterface[]"
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           }
         },
         "arrayOfPrimitive": {
@@ -599,9 +612,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": true,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "bool": {
@@ -751,14 +767,14 @@
           "name": "inlinedStringLiteralUnion",
           "table": {
             "type": {
-              "summary": "\"bottom-center\" | \"bottom-left\" | \"bottom-right\""
+              "summary": "\"bottom-left\" | \"bottom-right\" | \"bottom-center\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"bottom-center\" | \"bottom-left\" | \"bottom-right\"",
+            "raw": "\"bottom-left\" | \"bottom-right\" | \"bottom-center\"",
             "required": true,
-            "value": ["bottom-center", "bottom-left", "bottom-right"]
+            "value": ["bottom-left", "bottom-right", "bottom-center"]
           }
         },
         "interface": {
@@ -823,14 +839,14 @@
           "name": "namedStringLiteralUnion",
           "table": {
             "type": {
-              "summary": "\"top-center\" | \"top-left\" | \"top-right\""
+              "summary": "\"top-left\" | \"top-right\" | \"top-center\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"top-center\" | \"top-left\" | \"top-right\"",
+            "raw": "\"top-left\" | \"top-right\" | \"top-center\"",
             "required": true,
-            "value": ["top-center", "top-left", "top-right"]
+            "value": ["top-left", "top-right", "top-center"]
           }
         },
         "nullableComplexType": {
@@ -1071,7 +1087,7 @@
       "import": "import { component as TsFCComponent } from './docgen-components/ts-react-fc/input';",
       "jsDocTags": {},
       "name": "TsFC",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-react-fc/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-react-fc/input.tsx"
     },
     "TsForwardRef": {
       "argTypes": {
@@ -1113,21 +1129,21 @@
               "summary": "'small'"
             },
             "type": {
-              "summary": "\"large\" | \"small\""
+              "summary": "\"small\" | \"large\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"large\" | \"small\"",
+            "raw": "\"small\" | \"large\"",
             "required": false,
-            "value": ["large", "small"]
+            "value": ["small", "large"]
           }
         }
       },
       "import": "import { component as TsForwardRefComponent } from './docgen-components/8894-9511-ts-forward-ref/input';",
       "jsDocTags": {},
       "name": "TsForwardRef",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/8894-9511-ts-forward-ref/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/8894-9511-ts-forward-ref/input.tsx"
     },
     "TsFunctionComponent": {
       "argTypes": {
@@ -1143,9 +1159,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": false,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "arrayRequired": {
@@ -1157,9 +1176,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": true,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "booleanOptional": {
@@ -1428,7 +1450,7 @@
       "import": "import { component as TsFunctionComponentComponent } from './docgen-components/ts-function-component/input';",
       "jsDocTags": {},
       "name": "TsFunctionComponent",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-function-component/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-function-component/input.tsx"
     },
     "TsFunctionComponentInlineDefaults": {
       "argTypes": {
@@ -1444,9 +1466,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": false,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "arrayRequired": {
@@ -1458,9 +1483,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": true,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "booleanOptional": {
@@ -1734,14 +1762,14 @@
               "summary": "'top'"
             },
             "type": {
-              "summary": "\"left\" | \"top\""
+              "summary": "\"top\" | \"left\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"left\" | \"top\"",
+            "raw": "\"top\" | \"left\"",
             "required": false,
-            "value": ["left", "top"]
+            "value": ["top", "left"]
           }
         },
         "unionGlobalNameMixed": {
@@ -1762,7 +1790,7 @@
       "import": "import { component as TsFunctionComponentInlineDefaultsComponent } from './docgen-components/ts-function-component-inline-defaults/input';",
       "jsDocTags": {},
       "name": "TsFunctionComponentInlineDefaults",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-function-component-inline-defaults/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-function-component-inline-defaults/input.tsx"
     },
     "TsHtml": {
       "argTypes": {
@@ -1783,7 +1811,7 @@
       "import": "import { component as TsHtmlComponent } from './docgen-components/ts-html/input';",
       "jsDocTags": {},
       "name": "TsHtml",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-html/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-html/input.tsx"
     },
     "TsImportedTypes": {
       "argTypes": {
@@ -1804,7 +1832,7 @@
       "import": "import { component as TsImportedTypesComponent } from './docgen-components/8143-ts-imported-types/input';",
       "jsDocTags": {},
       "name": "TsImportedTypes",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/8143-ts-imported-types/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/8143-ts-imported-types/input.tsx"
     },
     "TsImportTypes": {
       "argTypes": {
@@ -1838,7 +1866,7 @@
       "import": "import { component as TsImportTypesComponent } from './docgen-components/9591-ts-import-types/input';",
       "jsDocTags": {},
       "name": "TsImportTypes",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9591-ts-import-types/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9591-ts-import-types/input.tsx"
     },
     "TsJsdoc": {
       "argTypes": {
@@ -1860,7 +1888,7 @@
       "import": "import { component as TsJsdocComponent } from './docgen-components/ts-jsdoc/input';",
       "jsDocTags": {},
       "name": "TsJsdoc",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-jsdoc/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-jsdoc/input.tsx"
     },
     "TsMultiProps": {
       "argTypes": {
@@ -1900,7 +1928,7 @@
       "import": "import { component as TsMultiPropsComponent } from './docgen-components/8740-ts-multi-props/input';",
       "jsDocTags": {},
       "name": "TsMultiProps",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/8740-ts-multi-props/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/8740-ts-multi-props/input.tsx"
     },
     "TsReactDefaultExports": {
       "argTypes": {
@@ -1924,7 +1952,7 @@
       "import": "import { component as TsReactDefaultExportsComponent } from './docgen-components/9556-ts-react-default-exports/input';",
       "jsDocTags": {},
       "name": "TsReactDefaultExports",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9556-ts-react-default-exports/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9556-ts-react-default-exports/input.tsx"
     },
     "TsReactFcGenerics": {
       "argTypes": {
@@ -1961,7 +1989,7 @@
       "import": "import { component as TsReactFcGenericsComponent } from './docgen-components/8143-ts-react-fc-generics/input';",
       "jsDocTags": {},
       "name": "TsReactFcGenerics",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/8143-ts-react-fc-generics/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/8143-ts-react-fc-generics/input.tsx"
     },
     "TsTypeProps": {
       "argTypes": {
@@ -1985,7 +2013,7 @@
       "import": "import { component as TsTypePropsComponent } from './docgen-components/9465-ts-type-props/input';",
       "jsDocTags": {},
       "name": "TsTypeProps",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/9465-ts-type-props/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/9465-ts-type-props/input.tsx"
     },
     "TsTypes": {
       "argTypes": {
@@ -2049,9 +2077,13 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "ItemInterface[]",
             "required": true,
-            "value": "ItemInterface[]"
+            "value": {
+              "name": "other",
+              "value": "ItemInterface"
+            }
           }
         },
         "arrayOfPrimitive": {
@@ -2066,9 +2098,12 @@
             }
           },
           "type": {
-            "name": "other",
+            "name": "array",
+            "raw": "string[]",
             "required": true,
-            "value": "string[]"
+            "value": {
+              "name": "string"
+            }
           }
         },
         "bool": {
@@ -2242,14 +2277,14 @@
               "summary": "'bottom-right'"
             },
             "type": {
-              "summary": "\"bottom-center\" | \"bottom-left\" | \"bottom-right\""
+              "summary": "\"bottom-left\" | \"bottom-right\" | \"bottom-center\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"bottom-center\" | \"bottom-left\" | \"bottom-right\"",
+            "raw": "\"bottom-left\" | \"bottom-right\" | \"bottom-center\"",
             "required": true,
-            "value": ["bottom-center", "bottom-left", "bottom-right"]
+            "value": ["bottom-left", "bottom-right", "bottom-center"]
           }
         },
         "interface": {
@@ -2330,14 +2365,14 @@
               "summary": "'top-right'"
             },
             "type": {
-              "summary": "\"top-center\" | \"top-left\" | \"top-right\""
+              "summary": "\"top-left\" | \"top-right\" | \"top-center\""
             }
           },
           "type": {
             "name": "enum",
-            "raw": "\"top-center\" | \"top-left\" | \"top-right\"",
+            "raw": "\"top-left\" | \"top-right\" | \"top-center\"",
             "required": true,
-            "value": ["top-center", "top-left", "top-right"]
+            "value": ["top-left", "top-right", "top-center"]
           }
         },
         "nullableComplexType": {
@@ -2618,7 +2653,7 @@
       "import": "import { component as TsTypesComponent } from './docgen-components/ts-types/input';",
       "jsDocTags": {},
       "name": "TsTypes",
-      "path": "<sandbox>/src/stories/renderers/react/docgen-components/ts-types/input.tsx"
+      "path": "./src/stories/renderers/react/docgen-components/ts-types/input.tsx"
     }
   }
 }

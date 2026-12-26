@@ -1,7 +1,9 @@
-import { type PrintHole, printValue, unknownHoleKind } from 'storybook/internal/docs-tools';
+import {
+  type PrintHole,
+  printValue,
+  unknownHoleKind,
+} from 'storybook/internal/docs-tools/snippets';
 import type { Args } from 'storybook/internal/types';
-
-import { isVNode } from 'vue';
 
 import {
   type SnippetValue,
@@ -30,11 +32,11 @@ export const printHole: PrintHole<VueHolePlace> = (hole, value) => {
         .filter(([name]) => !hole.except.includes(name))
         .sort(([a], [b]) => attributeOrder(a, b))
         .map(([name, item]) => attribute(name, name, item))
-        .join(' ');
+        .join(hole.separator);
     case 'slots': {
       const set = hole.slots.filter((name) => Object.hasOwn(value as Args, name)).sort(slotOrder);
       if (set.length === 0) {
-        return hole.tag ? ' />' : '';
+        return hole.tag ? hole.closing : '';
       }
       const children = set
         .map((name) => wrapSlotContent(name, slot(name, (value as Args)[name])))
@@ -60,6 +62,13 @@ export const printHole: PrintHole<VueHolePlace> = (hole, value) => {
       return unknownHoleKind(hole);
   }
 };
+
+// Vue's own `isVNode` test, so the manager, which bundles this printer, does not bundle `vue`.
+const isVNode = (value: unknown) =>
+  typeof value === 'object' &&
+  value !== null &&
+  '__v_isVNode' in value &&
+  value.__v_isVNode === true;
 
 const code = (name: string, value: unknown, quote: '"' | "'") =>
   printValue(value, name, { quote, opaque: isVNode });

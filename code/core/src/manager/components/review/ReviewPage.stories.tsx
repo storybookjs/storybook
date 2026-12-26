@@ -253,7 +253,12 @@ const ManagerStateSync = ({
   </Location>
 );
 
-const meta = preview.meta({
+type ReviewParameters = {
+  managerState?: Partial<State>;
+  routerInitialEntries?: string[];
+};
+
+const meta = preview.type<{ parameters: ReviewParameters }>().meta({
   component: ReviewHarness,
   parameters: {
     layout: 'fullscreen',

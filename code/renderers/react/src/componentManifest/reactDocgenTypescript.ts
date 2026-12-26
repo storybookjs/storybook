@@ -11,6 +11,7 @@ import type ts from 'typescript';
 
 import { logger } from 'storybook/internal/node-logger';
 
+import { readExportDeclaration } from './exportDeclaration.ts';
 import { asyncCache, cached, findTsconfigPath } from './utils.ts';
 
 export type ComponentDocWithExportName = ComponentDoc & {
@@ -276,15 +277,10 @@ export function matchComponentDoc(
     importName,
     localImportName,
     componentName,
-  }: { importName?: string; localImportName?: string; componentName?: string }
+  }: { importName?: string; localImportName?: string; componentName?: string },
+  filePath: string
 ): ComponentDocWithExportName | undefined {
-  if (docs.length === 0) {
-    return undefined;
-  }
-  if (docs.length === 1) {
-    return docs[0];
-  }
-  return docs.find(
+  const match = docs.find(
     (doc) =>
       doc.exportName === importName ||
       doc.exportName === localImportName ||
@@ -292,6 +288,18 @@ export function matchComponentDoc(
       doc.displayName === localImportName ||
       doc.displayName === componentName
   );
+  if (match || docs.length !== 1) {
+    return match;
+  }
+
+  // The name of the only doc can be one the file does not export, such as a custom `displayName`,
+  // so it is the component's unless it documents another export that the component does not wrap.
+  const [doc] = docs;
+  const requested = importName ? readExportDeclaration(filePath, importName) : undefined;
+  const documented = requested && readExportDeclaration(filePath, doc.exportName);
+  const isOtherExport =
+    documented && !(documented.localName && requested.builtFrom.has(documented.localName));
+  return isOtherExport ? undefined : doc;
 }
 
 export function getReactDocgenTypescriptError(

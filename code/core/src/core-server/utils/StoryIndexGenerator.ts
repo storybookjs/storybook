@@ -28,6 +28,7 @@ import type {
 } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
+import pLimit from 'p-limit';
 import picocolors from 'picocolors';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
@@ -46,6 +47,10 @@ import { IndexingError, MultipleIndexingError } from './IndexingError.ts';
 import { autoName } from './autoName.ts';
 import { type MdxAnalysisResult, analyzeMdx } from './analyze-mdx.ts';
 import { type IndexStatsSummary, addStats } from './summarizeStats.ts';
+
+// Cap reads and parsing at 16 per pass to bound in-flight work while keeping I/O concurrent.
+// A new pass can start without waiting for the previous queue after invalidation.
+export const MAX_CONCURRENT_EXTRACTIONS = 16;
 
 // Extended type to keep track of the csf meta id so we know the component id when resolving docs
 type StoryIndexEntryWithExtra = StoryIndexEntry & {
@@ -274,10 +279,13 @@ export class StoryIndexGenerator {
     // Read once per pass, and only by a pass that extracts a stories file
     let tsconfigPaths: TsconfigPathsResult | undefined;
     const getTsconfigPaths = () => (tsconfigPaths ??= this.readTsconfigPaths());
+    const limit = pLimit(MAX_CONCURRENT_EXTRACTIONS);
     return Promise.all(
       [...this.specifierToSlots].flatMap(([specifier, slots]) =>
         [...slots].map(async ([absolutePath, slot]) => {
-          slot.extracted ??= this.extract(specifier, absolutePath, projectTags, getTsconfigPaths);
+          slot.extracted ??= limit(() =>
+            this.extract(specifier, absolutePath, projectTags, getTsconfigPaths)
+          );
           return { specifier, absolutePath, extracted: await slot.extracted };
         })
       )

@@ -38,7 +38,7 @@ overrides:
 
 patchedDependencies:
   '@7rulnik/react-element-to-jsx-string@15.0.1':
-    hash: 43bd6074e014da18cbfdecfb22cd18915bb015c6b9c59f94df0cac31604a81ab
+    hash: 432a9acae846f884e4ecb0ff8dd8dbecda5a3332f3198683160d53a7704cb2f2
     path: patches/@7rulnik-react-element-to-jsx-string-npm-15.0.1-e53b67c4b3.patch
   '@testing-library/user-event@14.6.8':
     hash: e69c1e2d93e651f9a463cb338815a47869b6c3effed022e13ab949728c196a56
@@ -2895,7 +2895,7 @@ importers:
         version: 18.3.1(react@18.3.1)
       react-element-to-jsx-string:
         specifier: npm:@7rulnik/react-element-to-jsx-string@15.0.1
-        version: '@7rulnik/react-element-to-jsx-string@15.0.1(patch_hash=43bd6074e014da18cbfdecfb22cd18915bb015c6b9c59f94df0cac31604a81ab)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)'
+        version: '@7rulnik/react-element-to-jsx-string@15.0.1(patch_hash=432a9acae846f884e4ecb0ff8dd8dbecda5a3332f3198683160d53a7704cb2f2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)'
       require-from-string:
         specifier: ^2.0.2
         version: 2.0.2
@@ -17439,7 +17439,7 @@ packages:
 
 snapshots:
 
-  '@7rulnik/react-element-to-jsx-string@15.0.1(patch_hash=43bd6074e014da18cbfdecfb22cd18915bb015c6b9c59f94df0cac31604a81ab)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@7rulnik/react-element-to-jsx-string@15.0.1(patch_hash=432a9acae846f884e4ecb0ff8dd8dbecda5a3332f3198683160d53a7704cb2f2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@base2/pretty-print-object': 1.0.1
       is-plain-object: 5.0.0

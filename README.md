@@ -210,15 +210,24 @@ Storybook is organized as a monorepo. Useful scripts include:
 
 #### `pnpm lint`
 
-> boolean check if code conforms to linting rules - uses oxlint
+> Checks JavaScript and TypeScript files in `code/` with oxlint
 
 - `pnpm --dir code lint:js:cmd <file> --fix` - will lint one file (path relative to `code/`) and automatically fix it
-- `pnpm fmt:check` - will check formatting - uses oxfmt
-- `pnpm fmt:write` - will automatically fix formatting
+- `pnpm --dir scripts lint` - checks the scripts workspace
+
+#### `pnpm docs:check`
+
+> Checks MDX documentation links and conventions
+
+#### `pnpm fmt:check`
+
+> Checks formatting with oxfmt (exclusions include Markdown outside the docs, YAML, and generated files)
+
+- `pnpm fmt:write` - fixes formatting in the same files
 
 #### `pnpm test`
 
-> boolean check if unit tests all pass - uses Vitest
+> Runs unit tests with Vitest
 
 - `pnpm test:watch` - will run unit tests in watch-mode
 - `pnpm storybook:vitest` - will run the stories of Storybook's own UI as tests in watch-mode, through the [Vitest addon](code/addons/vitest/)

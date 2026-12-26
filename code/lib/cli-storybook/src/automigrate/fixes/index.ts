@@ -24,6 +24,7 @@ import { sidebarFilters } from './sidebar-filters.ts';
 import { sveltekitMockingBeforeEach } from './sveltekit-mocking-before-each.ts';
 import { skills } from './skills.ts';
 import { tagFilterApi } from './tag-filter-api.ts';
+import { tsDedentDependency } from './ts-dedent-dependency.ts';
 import {
   typescriptCompilerApi,
   typescriptDependency,
@@ -66,6 +67,7 @@ export const allFixes: Fix[] = [
   removeLegacyFeatureFlags,
   skills,
   docgenServer,
+  tsDedentDependency,
   typescriptDependency,
   typescriptNativeApi,
   typescriptCompilerApi,

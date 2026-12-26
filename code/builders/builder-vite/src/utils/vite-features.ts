@@ -27,13 +27,14 @@ const supportsServerWs = (viteVersion: string) => {
 };
 
 /**
- * Returns the dev server's WebSocket `port` and `server` under the key the installed Vite reads.
- * Vite 8.1 moved them from `server.hmr` to `server.ws`, and warns whenever a `mergeConfig` (as
- * frameworks run in `viteFinal`) assigns them on `server.hmr`.
+ * Returns the dev server's WebSocket `server` under the key the installed Vite reads. It
+ * deliberately takes only the server, so Vite leaves the client port unset and the HMR client
+ * uses the page's own port. Vite 8.1 moved it from `server.hmr` to `server.ws`, and warns
+ * whenever a `mergeConfig` (as frameworks run in `viteFinal`) assigns it on `server.hmr`.
  */
 // TODO: Remove once support for Vite < 8.1 is dropped, and set `server.ws` directly
 export function devServerWsOptions(
-  options: Pick<HmrOptions, 'port' | 'server'>,
+  options: Pick<HmrOptions, 'server'>,
   viteVersion = version
 ): Pick<ServerOptions, 'hmr'> {
   return supportsServerWs(viteVersion)

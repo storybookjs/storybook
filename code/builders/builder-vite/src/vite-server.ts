@@ -20,7 +20,7 @@ export async function createViteServer(options: Options, devServer: Server) {
       allowedHosts,
       middlewareMode: true,
       ...devServerWsOptions({
-        port: options.port,
+        // No port: Vite would bake it into the client, bypassing a reverse proxy's port.
         server: devServer,
       }),
       fs: {

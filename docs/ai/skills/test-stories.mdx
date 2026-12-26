@@ -21,7 +21,7 @@ The [Storybook section in `AGENTS.md`](../agents-md.mdx) names the test command 
 ## What the skill tells your agent
 
 - **The command.** `npx storybook tools test run`: with `--changed` it tests the stories that the uncommitted changes affect, with story files it tests the stories in those files, and without either it tests every story.
-- **The result.** The output lists the passing and failing stories, with the error of each failure.
+- **The result.** The output lists the failing stories, with the error of each failure, but not the passing ones. To list those too, the agent can add `--showPassing` (`showPassing: true` over MCP).
 
 ### Accessibility issues
 

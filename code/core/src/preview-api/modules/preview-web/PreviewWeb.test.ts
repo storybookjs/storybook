@@ -30,13 +30,21 @@ import {
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
 import { ArgTypesRemovedFromStoryContextError } from 'storybook/internal/preview-errors';
-import type { ModuleImportFn, ProjectAnnotations, Renderer } from 'storybook/internal/types';
+import type {
+  DocgenPayload,
+  ModuleImportFn,
+  ProjectAnnotations,
+  Renderer,
+} from 'storybook/internal/types';
 
 import { toMerged } from 'es-toolkit/object';
 
+import { clearRegistry, registerService } from '../../../shared/open-service/service-registry.ts';
+import { docgenServiceDef } from '../../../shared/open-service/services/docgen/definition.ts';
 import { addons } from '../addons/index.ts';
 import type { StoryStore } from '../store/index.ts';
 import { PreviewWeb } from './PreviewWeb.tsx';
+import { DOCGEN_PERSISTED_ARGS_TIMEOUT_MS } from './PreviewWithSelection.tsx';
 import {
   componentOneExports,
   componentTwoExports,
@@ -232,6 +240,235 @@ describe('PreviewWeb', () => {
           args: { foo: 'url', one: 1 },
         })
       );
+    });
+
+    describe('with docgenServer', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+        clearRegistry();
+        vi.unstubAllGlobals();
+      });
+
+      const createSizeDocgenPayload = (id: string): DocgenPayload => ({
+        id,
+        name: 'ComponentOne',
+        path: './src/ComponentOne.stories.js',
+        jsDocTags: {},
+        argTypes: {
+          size: {
+            name: 'size',
+            type: { name: 'enum', value: ['small', 'medium', 'large'] },
+          },
+        },
+      });
+
+      const registerMockDocgenService = (
+        extractDocgen: (input: { id: string }) => Promise<DocgenPayload | undefined>
+      ) =>
+        registerService(docgenServiceDef, {
+          commands: {
+            extractDocgen: {
+              handler: async (input, ctx) => {
+                const payload = await extractDocgen(input);
+                if (payload) {
+                  ctx.self.setState((draft) => {
+                    draft.components[input.id] = payload;
+                  });
+                }
+                return payload;
+              },
+            },
+          },
+        });
+
+      it('applies URL args for props known only to server docgen without mutating story argTypes', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async ({ id }: { id: string }) => createSizeDocgenPayload(id));
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(extractDocgen).toHaveBeenCalledWith({ id: 'component-one' });
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+          size: 'large',
+        });
+        const storyPreparedCall = mockChannel.emit.mock.calls.find(
+          ([event]) => event === STORY_PREPARED
+        );
+        expect(storyPreparedCall?.[1]).toEqual(
+          expect.objectContaining({
+            id: 'component-one--a',
+            args: { foo: 'url', one: 1, size: 'large' },
+          })
+        );
+        expect(storyPreparedCall?.[1].argTypes).not.toHaveProperty('size');
+      });
+
+      it('drops invalid URL arg options against server docgen enum argTypes without explicit options', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        registerMockDocgenService(async ({ id }) => createSizeDocgenPayload(id));
+
+        location.search = '?id=component-one--a&args=size:huge;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+      });
+
+      it('does not query server docgen when the URL has no args parameter', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async () => undefined);
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a';
+
+        await createAndRenderPreview();
+
+        expect(extractDocgen).not.toHaveBeenCalled();
+      });
+
+      it('does not query server docgen when all URL args already have argTypes', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async ({ id }: { id: string }) => createSizeDocgenPayload(id));
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a&args=foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(extractDocgen).not.toHaveBeenCalled();
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+      });
+
+      it('uses cached core/docgen state without invoking extractDocgen', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        const extractDocgen = vi.fn(async ({ id }: { id: string }) => createSizeDocgenPayload(id));
+        const docgenService = registerMockDocgenService(extractDocgen);
+        await docgenService.commands.extractDocgen({ id: 'component-one' });
+        extractDocgen.mockClear();
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(extractDocgen).not.toHaveBeenCalled();
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+          size: 'large',
+        });
+      });
+
+      it('does not block render indefinitely when server docgen extraction hangs', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        let rejectExtraction: ((reason?: unknown) => void) | undefined;
+        const extractDocgen = vi.fn(
+          () =>
+            new Promise<DocgenPayload | undefined>((_resolve, reject) => {
+              rejectExtraction = reject;
+            })
+        );
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = new PreviewWeb(importFn, getProjectAnnotations);
+        const readyPromise = preview.ready();
+
+        await vi.waitFor(() => {
+          expect(extractDocgen).toHaveBeenCalledWith({ id: 'component-one' });
+        });
+
+        await vi.advanceTimersByTimeAsync(DOCGEN_PERSISTED_ARGS_TIMEOUT_MS);
+        await readyPromise;
+
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+        expect(mockChannel.emit).toHaveBeenCalledWith(
+          STORY_PREPARED,
+          expect.objectContaining({ id: 'component-one--a' })
+        );
+
+        // A late rejection after the timeout expires must not surface as an unhandled rejection.
+        rejectExtraction?.(new Error('late docgen failure'));
+        await Promise.resolve();
+      });
+
+      it('discards superseded render when another story is selected while awaiting server docgen', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+        let resolveExtraction: ((payload: DocgenPayload | undefined) => void) | undefined;
+        const extractDocgen = vi.fn(
+          () =>
+            new Promise<DocgenPayload | undefined>((resolve) => {
+              resolveExtraction = resolve;
+            })
+        );
+        registerMockDocgenService(extractDocgen);
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = new PreviewWeb(importFn, getProjectAnnotations);
+        await vi.waitFor(() => {
+          expect(extractDocgen).toHaveBeenCalledWith({ id: 'component-one' });
+        });
+
+        emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c' });
+        await waitForRender();
+
+        resolveExtraction?.(createSizeDocgenPayload('component-one'));
+        await preview.ready();
+        await waitForQuiescence();
+
+        const preparedStoryIds = mockChannel.emit.mock.calls
+          .filter(([event]) => event === STORY_PREPARED)
+          .map(([, payload]) => payload.id);
+        expect(preparedStoryIds).toEqual(['component-two--c']);
+        expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-two--c');
+      });
+
+      it('falls back to initialArgs inference when core/docgen is unavailable', async () => {
+        vi.stubGlobal('FEATURES', { docgenServer: true });
+
+        location.search = '?id=component-one--a&args=size:large;foo:url';
+
+        const preview = await createAndRenderPreview();
+
+        expect(
+          // @ts-expect-error Ignore protected property
+          (preview.storyStoreValue as StoryStore<Renderer>)?.args.get('component-one--a')
+        ).toEqual({
+          foo: 'url',
+          one: 1,
+        });
+      });
     });
 
     it('calls getProjectAnnotations before the constructor returns', () => {

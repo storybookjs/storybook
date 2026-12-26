@@ -30,18 +30,22 @@ const map = (arg: unknown, argType: InputType): any => {
       return Number(arg);
     case 'boolean':
       return String(arg) === 'true';
-    case 'array':
+    case 'array': {
       if (!type.value || !Array.isArray(arg)) {
         return INCOMPATIBLE;
       }
-      return arg.reduce((acc, item, index) => {
+      let hasMappedItem = false;
+      const items = arg.reduce((acc, item, index) => {
         const mapped = map(item, { type: type.value });
 
         if (mapped !== INCOMPATIBLE) {
+          hasMappedItem = true;
           acc[index] = mapped;
         }
         return acc;
       }, new Array(arg.length));
+      return arg.length === 0 || hasMappedItem ? items : INCOMPATIBLE;
+    }
     case 'object':
       if (typeof arg === 'string' || typeof arg === 'number') {
         return arg;

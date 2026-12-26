@@ -82,5 +82,21 @@ describe('mergeServiceArgTypes', () => {
 
     expect(result.size?.type).toEqual({ name: 'enum', value: ['small', 'medium', 'large'] });
     expect(result.size?.control).toEqual({ type: 'radio' });
+    expect(result.size?.options).toEqual(['small', 'medium', 'large']);
+  });
+
+  it('respects explicit story options override over server docgen enum values', () => {
+    const result = mergeServiceArgTypes({
+      payload,
+      storyId: 'example-button--primary',
+      parameters: { __isArgsStory: true },
+      initialArgs: { label: 'Button' },
+      customArgTypes: {
+        size: { options: ['small', 'large'] },
+      },
+    });
+
+    expect(result.size?.options).toEqual(['small', 'large']);
+    expect(result.size?.control).toEqual({ type: 'radio' });
   });
 });

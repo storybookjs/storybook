@@ -30,7 +30,7 @@
     "lint:package": "pnpm --dir ../scripts run lint:package",
     "local-registry": "pnpm --dir ../scripts run local-registry",
     "publish-sandboxes": "pnpm --dir ../scripts run publish",
-    "storybook:ui": "NODE_OPTIONS=\"--max_old_space_size=4096 --trace-deprecation\" core/dist/bin/dispatcher.js dev --port 6006 --config-dir ./.storybook",
+    "storybook:ui": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max_old_space_size=4096 --trace-deprecation\" core/dist/bin/dispatcher.js dev --port 6006 --config-dir ./.storybook",
     "storybook:ui:build": "NODE_OPTIONS=\"--max_old_space_size=5120\" core/dist/bin/dispatcher.js build --config-dir ./.storybook --webpack-stats-json",
     "storybook:ui:chromatic": "chromatic --storybook-build-dir storybook-static --exit-zero-on-changes --exit-once-uploaded",
     "task": "pnpm --dir ../scripts run task"

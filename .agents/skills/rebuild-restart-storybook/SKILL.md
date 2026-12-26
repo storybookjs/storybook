@@ -16,7 +16,7 @@ Unless the user explicitly ran `/rebuild-restart-storybook`, ask the user whethe
 
 ## Step 2: Determine modified packages
 
-Build a space-separated list of the monorepo packages that were modified in the conversation. For each modified package, find its Nx project name in the `project.json` file in that package's directory (the `name` field), not the `package.json` name.
+Build a space-separated list of the monorepo packages that were modified in the conversation. For each modified package, use its `package.json` `name` with the `@storybook/` prefix stripped (for example, `@storybook/addon-vitest` becomes `addon-vitest`, and `storybook` stays `storybook`). Use `sb-cli` for `@storybook/cli`, as implemented in `scripts/build-package.ts`.
 
 For example, if `code/addons/review` and `code/addons/vitest` were modified, the list is `addon-review addon-vitest`.
 

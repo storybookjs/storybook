@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Directive, Injectable, InjectionToken, NgModule } from '@angular/core';
+import { Component, Directive, Injectable, InjectionToken, NgModule, Pipe } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import {
   BrowserAnimationsModule,
@@ -20,6 +20,12 @@ const TestComponent1 = Component({ standalone: false })(class {});
 const TestComponent2 = Component({ standalone: false })(class {});
 const StandaloneTestComponent = Component({})(class {});
 const StandaloneTestDirective = Directive({})(class {});
+const StandaloneTestPipe = Pipe({ name: 'standalonePipe' })(class {});
+const ExplicitStandaloneTestPipe = Pipe({ name: 'explicitPipe', standalone: true })(class {});
+const NonStandaloneTestPipe = Pipe({ name: 'nonStandalonePipe', standalone: false })(class {});
+const RedeclaredTestPipe = Pipe({ name: 'redeclaredPipe', standalone: false })(
+  class extends StandaloneTestPipe {}
+);
 const MixedTestComponent1 = Component({})(class extends StandaloneTestComponent {});
 const MixedTestComponent2 = Component({ standalone: false })(class extends MixedTestComponent1 {});
 const MixedTestComponent3 = Component({})(class extends MixedTestComponent2 {});
@@ -143,6 +149,38 @@ describe('PropertyExtractor', () => {
         StandaloneTestDirective,
       ]);
     });
+  });
+
+  describe('pipe metadata', () => {
+    it.each([
+      ['default', StandaloneTestPipe],
+      ['explicit', ExplicitStandaloneTestPipe],
+    ])('imports a standalone pipe (%s)', async (_kind, pipe) => {
+      const { imports, declarations } = await analyzeMetadata({}, pipe);
+      expect(imports).toEqual([CommonModule, pipe]);
+      expect(declarations).toEqual([]);
+    });
+
+    it.each([
+      ['without a parent pipe', NonStandaloneTestPipe],
+      ['with a standalone parent pipe', RedeclaredTestPipe],
+    ])('declares a non-standalone pipe (%s)', async (_kind, pipe) => {
+      const { imports, declarations } = await analyzeMetadata({}, pipe);
+      expect(imports).toEqual([CommonModule]);
+      expect(declarations).toEqual([pipe]);
+    });
+  });
+
+  it.each([
+    ['pipe', StandaloneTestPipe],
+    ['component', StandaloneTestComponent],
+  ])('keeps the first import of a standalone %s', async (_kind, component) => {
+    const { imports, declarations } = await analyzeMetadata(
+      { imports: [component, TestModuleWithImportsAndProviders, component] },
+      component
+    );
+    expect(imports).toEqual([CommonModule, component, TestModuleWithImportsAndProviders]);
+    expect(declarations).toEqual([]);
   });
 
   describe('extractDeclarations', () => {

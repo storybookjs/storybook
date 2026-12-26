@@ -837,7 +837,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         docsOptions,
         filters,
         allStatuses,
-        statusFilterKey: STATUS_FILTER,
+        statusFilterKeys: [STATUS_FILTER, 'sidebar-bottom-filter'],
       });
       const newHash = transformStoryIndexToStoriesHash(input, {
         provider,

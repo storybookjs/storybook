@@ -109,13 +109,13 @@ type ToStoriesHashOptions = {
   docsOptions: DocsOptions;
   filters: State['filters'];
   allStatuses: StatusesByStoryIdAndTypeId;
-  /** The key of the status filter in `filters`, if any. The status filter takes priority over the "always show error" rule. */
-  statusFilterKey?: string;
+  /** Status filters in `filters` take priority over the "always show errors or warnings" rule. */
+  statusFilterKeys?: string[];
 };
 
 export const transformStoryIndexToStoriesHash = (
   input: API_PreparedStoryIndex | StoryIndexV3,
-  { provider, docsOptions, filters, allStatuses, statusFilterKey }: ToStoriesHashOptions
+  { provider, docsOptions, filters, allStatuses, statusFilterKeys = [] }: ToStoriesHashOptions
 ): API_IndexHash => {
   if (!input.v) {
     throw new Error('Composition: Missing stories.json version');
@@ -133,26 +133,28 @@ export const transformStoryIndexToStoriesHash = (
 
   const indexEntries = Object.values(index.entries);
   const filterFunctions = Object.values(filters);
-  const statusFilterFn = statusFilterKey ? filters[statusFilterKey] : undefined;
+  const statusFilterFunctions = statusFilterKeys.map((key) => filters[key]).filter(Boolean);
+  const matchesStatusFilters = (entry: API_PreparedIndexEntry) =>
+    statusFilterFunctions.every((fn) => fn({ ...entry, statuses: allStatuses[entry.id] ?? {} }));
 
   const entryValues = indexEntries.filter((entry) => {
     const statuses = allStatuses[entry.id] ?? {};
 
     // The status filter runs first and can hide entries even if they have a failing status.
     // This allows users to explicitly filter by status (e.g. exclude error stories).
-    if (statusFilterFn && !statusFilterFn({ ...entry, statuses })) {
+    if (!matchesStatusFilters(entry)) {
       const children = indexEntries.filter((item) => 'parent' in item && item.parent === entry.id);
-      if (
-        !children.some((child) =>
-          statusFilterFn({ ...child, statuses: allStatuses[child.id] ?? {} })
-        )
-      ) {
+      if (!children.some(matchesStatusFilters)) {
         return false;
       }
     }
 
-    if (Object.values(statuses).some(({ value }) => value === 'status-value:error')) {
-      // All stories with a failing status should always show up, regardless of the applied non-status filters
+    if (
+      Object.values(statuses).some(
+        ({ value }) => value === 'status-value:error' || value === 'status-value:warning'
+      )
+    ) {
+      // Stories with errors or warnings should always show up, regardless of the applied non-status filters
       return true;
     }
 

@@ -2136,6 +2136,53 @@ describe('stories API', () => {
     });
   });
   describe('setFilters', () => {
+    it('keeps hidden warnings reachable without leaking into errors-only testing widget results', async () => {
+      fullStatusStore.unset();
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store } = moduleArgs;
+
+      fullStatusStore.set([
+        {
+          typeId: 'addon-id',
+          storyId: 'a--1',
+          value: 'status-value:warning',
+          title: '',
+          description: '',
+        },
+        {
+          typeId: 'addon-id',
+          storyId: 'a--2',
+          value: 'status-value:error',
+          title: '',
+          description: '',
+        },
+      ]);
+      await api.setIndex({ v: 5, entries: navigationEntries });
+      await api.setFilters({ hidden: () => false });
+      expect(store.getState().filteredIndex).toHaveProperty('a--1');
+      expect(store.getState().filteredIndex).toHaveProperty('a--2');
+
+      await api.setFilters({
+        'sidebar-bottom-filter': ({ statuses }) =>
+          Object.values(statuses).some(({ value }) => value === 'status-value:error'),
+      });
+      expect(store.getState().filteredIndex).not.toHaveProperty('a--1');
+      expect(store.getState().filteredIndex).toHaveProperty('a--2');
+
+      await api.setFilters({
+        'sidebar-bottom-filter': ({ statuses }) =>
+          Object.values(statuses).some(({ value }) => value === 'status-value:warning'),
+      });
+      expect(store.getState().filteredIndex).toHaveProperty('a--1');
+      expect(store.getState().filteredIndex).not.toHaveProperty('a--2');
+
+      await api.addStatusFilters(['status-value:error'], false);
+      expect(store.getState().filteredIndex).not.toHaveProperty('a--1');
+      expect(store.getState().filteredIndex).not.toHaveProperty('a--2');
+      fullStatusStore.unset();
+    });
+
     it('applies multiple filters in a single call', async () => {
       const moduleArgs = createMockModuleArgs({});
       const { api } = initStories(moduleArgs as unknown as ModuleArgs);

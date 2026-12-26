@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dedent } from 'ts-dedent';
 
 import { formatConfig, loadConfig, printConfig } from './ConfigFile.ts';
+import { anyKey } from './CsfObjectPath.ts';
 import type { CsfExpression } from './CsfObject.ts';
 import { parseExpression, textOf } from './estree/ast.ts';
 
@@ -781,6 +782,67 @@ describe('ConfigFile', () => {
       expect(config.set(['addons', 0], 'x')).toEqual({ ok: true, changed: true });
       expect(config.remove(['addons', 1])).toEqual({ ok: true, changed: true });
       expect(printConfig(config).code).toBe("export const addons = ['x', 'c'];");
+    });
+
+    it('edits a named export next to a helper export the file itself references', () => {
+      const source = dedent`
+        export const parameters = { actions: {}, options: { storySort: { order: ['Intro'] } } };
+        export function resolvePattern(id: string) {
+          return id;
+        }
+        export const decorators = [() => resolvePattern('a')];
+      `;
+      const config = loadConfig(source).parse();
+
+      expect(config.remove(['parameters', 'options', 'storySort'])).toEqual({
+        ok: true,
+        changed: true,
+      });
+      expect(printConfig(config).code).toBe(
+        [
+          'export const parameters = { actions: {} };',
+          'export function resolvePattern(id: string) {',
+          '  return id;',
+          '}',
+          "export const decorators = [() => resolvePattern('a')];",
+        ].join('\n')
+      );
+    });
+
+    it('still refuses edits that touch a referenced helper export', () => {
+      const source = dedent`
+        export const parameters = { options: {} };
+        export function resolvePattern(id: string) {
+          return id;
+        }
+        export const decorators = [() => resolvePattern('a')];
+      `;
+
+      const renamed = loadConfig(source).parse();
+      expect(renamed.rename(['parameters'], 'resolvePattern')).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(renamed).code).toBe(source);
+
+      const removed = loadConfig(source).parse();
+      expect(removed.remove([anyKey, 'options'])).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(removed).code).toBe(source);
+    });
+
+    it('still refuses to edit a named export that the file itself references', () => {
+      const source =
+        'export const parameters = { options: {} };\nconst copy = parameters;\nexport const decorators = [copy];';
+      const config = loadConfig(source).parse();
+
+      expect(config.remove(['parameters', 'options'])).toMatchObject({
+        ok: false,
+        diagnostic: { code: 'ambiguous-binding' },
+      });
+      expect(printConfig(config).code).toBe(source);
     });
 
     it('edits the elements of a constant that only the config refers to', () => {

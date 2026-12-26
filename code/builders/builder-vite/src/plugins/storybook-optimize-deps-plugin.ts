@@ -7,6 +7,7 @@ import { resolve } from 'pathe';
 import { isDynamicPattern } from 'tinyglobby';
 import { type Plugin, version } from 'vite';
 
+import { escapeLiteralGlobPath } from '../utils/escape-glob-path.ts';
 import { getModuleImporter } from '../utils/module-importer.ts';
 import { processPreviewAnnotation } from '../utils/process-preview-annotation.ts';
 import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
@@ -17,9 +18,7 @@ export function escapeGlobPath(
   filePath: string,
   viteMajor = Number(version.split('.')[0])
 ): string {
-  return viteMajor >= 7 || isDynamicPattern(filePath)
-    ? filePath.replace(/[()[\]{}!*?|+@]/g, '\\$&')
-    : filePath;
+  return viteMajor >= 7 || isDynamicPattern(filePath) ? escapeLiteralGlobPath(filePath) : filePath;
 }
 
 /** Converts extracted sb.mock calls into optimizeDeps include entries for manual **mocks** files. */

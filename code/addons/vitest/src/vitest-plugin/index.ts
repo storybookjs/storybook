@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'vitest/config';
@@ -34,10 +35,10 @@ import {
   telemetry,
   setTelemetryEnabled,
 } from 'storybook/internal/telemetry';
-import type { Presets } from 'storybook/internal/types';
+import type { Presets, StoriesEntry } from 'storybook/internal/types';
 
 import { match } from 'micromatch';
-import { join, normalize, relative, resolve, sep } from 'pathe';
+import { isAbsolute, join, normalize, resolve } from 'pathe';
 import path from 'pathe';
 import picocolors from 'picocolors';
 import sirv from 'sirv';
@@ -46,6 +47,7 @@ import type { PluginOption } from 'vite';
 
 import { version as addonVersion } from '../../package.json';
 // Shared plugins from builder-vite (relative import to prebundle without adding a package dependency)
+import { escapeLiteralGlobPath } from '../../../../builders/builder-vite/src/utils/escape-glob-path.ts';
 import { withoutVitePlugins } from '../../../../builders/builder-vite/src/utils/without-vite-plugins.ts';
 import {
   STORYBOOK_CORE_GHOST_STORIES_PROVIDE_KEY,
@@ -59,6 +61,27 @@ import { isStorybookInternalFrame } from './stack-frames.ts';
 import { getIncompatibleStorybookMessage } from './version-check.ts';
 
 const WORKING_DIR = process.cwd();
+const DRIVE_PREFIX = /^[a-z]:\//i;
+
+function getStoryTestPattern(configDir: string, story: StoriesEntry): string {
+  if (typeof story !== 'string') {
+    const directory = escapeLiteralGlobPath(resolve(configDir, story.directory));
+    return `${directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
+  }
+
+  // POSIX joining preserves escapes in the authored glob.
+  return posix.isAbsolute(story) || DRIVE_PREFIX.test(story)
+    ? story.replace(DRIVE_PREFIX, (drive) => drive.toUpperCase())
+    : posix.join(escapeLiteralGlobPath(configDir), story.replace(/^!(?!\()/, '\\!'));
+}
+
+function relativizeStoryTestPattern(escapedRoot: string, pattern: string): string {
+  const drive = pattern.match(DRIVE_PREFIX)?.[0];
+  if (drive && !escapedRoot.startsWith(drive)) {
+    return pattern;
+  }
+  return posix.relative(escapedRoot, pattern);
+}
 
 const defaultOptions = {
   storybookScript: undefined,
@@ -245,6 +268,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
   });
 
   const stories = await presets.apply('stories', []);
+  const storyTestPatterns = stories.map((story) =>
+    getStoryTestPattern(finalOptions.configDir, story)
+  );
 
   const commonConfig = { root: resolve(finalOptions.configDir, '..') };
 
@@ -345,34 +371,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       // )
 
       const testConfig = nonMutableInputConfig.test;
-      // Vitest resolves the story globs below against the root this plugin returns (via
-      // `viteFinal`), not the root it was invoked with. When those differ — a Vitest config
-      // above `configDir/..`, as in a monorepo — relativizing against the invoking root points
-      // every glob outside the project and silently matches no files.
-      finalOptions.vitestRoot =
-        testConfig?.dir ||
-        testConfig?.root ||
-        viteConfigFromStorybook.root ||
-        nonMutableInputConfig.root ||
-        process.cwd();
-
-      const includeStories = stories
-        .map((story) => {
-          let storyPath;
-
-          if (typeof story === 'string') {
-            storyPath = story;
-          } else {
-            storyPath = `${story.directory}/${story.files ?? DEFAULT_FILES_PATTERN}`;
-          }
-
-          return join(finalOptions.configDir, storyPath);
-        })
-        .map((story) => {
-          return relative(finalOptions.vitestRoot, story);
-        });
-
-      finalOptions.includeStories = includeStories;
 
       // The renderer, not a substring of the framework name: '@storybook/preact-vite' contains
       // 'react', which used to add react-dom/test-utils to Preact projects (#36685/#36686).
@@ -436,11 +434,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
             [STORYBOOK_TEST_INITIAL_GLOBALS_PROVIDE_KEY]: finalOptions.initialGlobals,
           },
 
-          include: [...includeStories, ...getComponentTestPaths()],
-          exclude: [
-            ...(nonMutableInputConfig.test?.exclude ?? []),
-            join(relative(finalOptions.vitestRoot, process.cwd()), '**/*.mdx').replaceAll(sep, '/'),
-          ],
+          include: [...storyTestPatterns, ...getComponentTestPaths()],
+          exclude: [...(nonMutableInputConfig.test?.exclude ?? [])],
 
           browser: {
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
@@ -512,9 +507,39 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       return config;
     },
     async configureVitest(context) {
-      context.vitest.config.coverage.exclude.push('storybook-static');
+      const { config } = context.project;
+      const { config: globalConfig } = context.vitest;
+      // Vitest matches new files against IDs relative to the resolved collection root.
+      const collectionRoot = config.dir || config.root;
+      const root = escapeLiteralGlobPath(
+        isAbsolute(collectionRoot) ? normalize(collectionRoot) : join(process.cwd(), collectionRoot)
+      );
+      const relativePatterns = new Map(
+        storyTestPatterns.map((pattern) => [pattern, relativizeStoryTestPattern(root, pattern)])
+      );
+      config.include = config.include.map((pattern) => relativePatterns.get(pattern) ?? pattern);
 
-      const isBrowserModeEnabled = context.project.config.browser?.enabled === true;
+      // Vitest copies test includes into coverage exclusions before configureVitest.
+      // Coverage uses the global root, or selected project roots when filtered by project.
+      const coverageRoot = escapeLiteralGlobPath(
+        normalize(globalConfig.project?.length ? config.root : globalConfig.root)
+      );
+      globalConfig.coverage.exclude = globalConfig.coverage.exclude.map((pattern) =>
+        relativePatterns.has(pattern) ? relativizeStoryTestPattern(coverageRoot, pattern) : pattern
+      );
+      globalConfig.coverage.exclude.push('storybook-static');
+
+      // A globstar cannot match the leading parent segments in an out-of-root story ID.
+      const mdxExcludes = new Set(['**/*.mdx']);
+      for (const pattern of relativePatterns.values()) {
+        const prefix = pattern.match(/^(?:(?:\.\.\/)+|[A-Z]:\/)/)?.[0];
+        if (prefix) {
+          mdxExcludes.add(`${prefix}**/*.mdx`);
+        }
+      }
+      config.exclude.push(...mdxExcludes);
+
+      const isBrowserModeEnabled = config.browser?.enabled === true;
 
       if (isBrowserModeEnabled) {
         const browserSetupFile = fileURLToPath(
@@ -599,9 +624,9 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       }
     },
     async transform(code, id) {
-      const relativeId = relative(finalOptions.vitestRoot, id);
+      const normalizedId = normalize(id);
 
-      if (match([relativeId], finalOptions.includeStories).length > 0) {
+      if (match([normalizedId], storyTestPatterns).length > 0) {
         return vitestTransform({
           code,
           fileName: id,

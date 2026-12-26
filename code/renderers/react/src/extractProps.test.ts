@@ -1,5 +1,5 @@
 import { Component, forwardRef, lazy, memo } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { extractProps } from './extractProps.ts';
 
@@ -10,6 +10,13 @@ describe('extractProps', () => {
       return null;
     }
   }
+
+  it('does not accept arbitrary values as component inputs', () => {
+    type Input = Parameters<typeof extractProps>[0];
+    expectTypeOf<Input>().not.toBeAny();
+    expectTypeOf<string>().not.toMatchTypeOf<Input>();
+    expectTypeOf<{ unrelated: true }>().not.toMatchTypeOf<Input>();
+  });
 
   it('accepts regular, class, memo, forwardRef and lazy components', () => {
     const fixtures = [
@@ -35,6 +42,13 @@ describe('extractProps', () => {
     const direct = extractProps(inner);
     expect(direct.rows).toHaveLength(1);
     expect(extractProps(memo(inner))).toEqual(direct);
-    expect(extractProps({ __docgenInfo: metadata })).toEqual(direct);
+    const wrapper = Object.assign(memo(inner), {
+      __docgenInfo: {
+        props: {
+          other: { type: { name: 'number' }, required: false, description: 'Other' },
+        },
+      },
+    });
+    expect(extractProps(wrapper).rows.map(({ name }) => name)).toEqual(['other']);
   });
 });

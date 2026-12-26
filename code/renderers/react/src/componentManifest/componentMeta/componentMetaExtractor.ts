@@ -62,6 +62,12 @@ export interface PropItem {
   defaultValue: { value: string } | null;
   parent?: ParentType;
   declarations?: ParentType[];
+  /**
+   * Raw per-prop JSDoc block tags (e.g. `@param`, `@returns`), keyed by tag name.
+   * `getDocumentationComment` strips these from `description`, so they are carried
+   * separately for consumers such as the args table.
+   */
+  jsDocTags?: Record<string, string[]>;
 }
 
 export interface ComponentDoc {
@@ -1458,6 +1464,15 @@ function extractPropItem(
     prop.getDocumentationComment(checker as ts.TypeChecker)
   );
 
+  // A Map avoids collisions with Object.prototype keys such as `@constructor`.
+  const jsDocTagMap = new Map<string, string[]>();
+  for (const tag of prop.getJsDocTags(checker as ts.TypeChecker)) {
+    const values = jsDocTagMap.get(tag.name) ?? [];
+    values.push(typescript.displayPartsToString(tag.text));
+    jsDocTagMap.set(tag.name, values);
+  }
+  const jsDocTags = jsDocTagMap.size > 0 ? Object.fromEntries(jsDocTagMap) : undefined;
+
   const parent = getParentType(typescript, prop);
   const declarations = getAllDeclarationParents(typescript, prop);
 
@@ -1475,6 +1490,7 @@ function extractPropItem(
     defaultValue: defaultStr !== undefined ? { value: defaultStr } : null,
     parent,
     declarations,
+    ...(jsDocTags ? { jsDocTags } : {}),
   };
 }
 

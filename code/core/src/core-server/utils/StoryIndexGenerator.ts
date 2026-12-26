@@ -258,12 +258,13 @@ export class StoryIndexGenerator {
 
     // We do this in a second step to avoid timing issues with the Promise.all above -- to ensure
     // the keys in `specifierToSlots` are consistent with the order of specifiers.
-    specifiersAndFiles.forEach(([specifier, files]) =>
-      this.specifierToSlots.set(
-        specifier,
-        new Map(Object.keys(files).map((absolutePath) => [absolutePath, {}]))
-      )
-    );
+    for (const [specifier, files] of specifiersAndFiles) {
+      const slots = new Map<Path, Slot>();
+      for (const absolutePath of Object.keys(files)) {
+        slots.set(absolutePath, {});
+      }
+      this.specifierToSlots.set(specifier, slots);
+    }
 
     const projectTags = this.getProjectTags(await this.getPreviewFile());
 
@@ -706,7 +707,14 @@ export class StoryIndexGenerator {
 
   async sortStories(entries: StoryIndex['entries'], storySortParameter: any) {
     const sortableStories = Object.values(entries);
-    const fileNameOrder = [...this.specifierToSlots.values()].flatMap((slots) => [...slots.keys()]);
+    const fileNameOrder: Path[] = [];
+    if (!storySortParameter) {
+      for (const slots of this.specifierToSlots.values()) {
+        for (const path of slots.keys()) {
+          fileNameOrder.push(path);
+        }
+      }
+    }
     sortStoriesV7(sortableStories, storySortParameter, fileNameOrder);
 
     return sortableStories.reduce(

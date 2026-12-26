@@ -596,8 +596,9 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
     // Also listen to keydown events sent over the channel
     provider.channel?.on(PREVIEW_KEYDOWN, (data: { event: KeyboardEventLike }) => {
       api.handleKeydownEvent(data.event);
-      // The preview forwards a keydown event only when the focus is outside an input field.
-      // Escape from the story therefore exits fullscreen, the same as Escape in the manager.
+      // The preview forwards a keydown event only when the focus is outside an input field, and
+      // it keeps back an Escape the story used (see escapeUsedByStory in PreviewWithSelection).
+      // Any other Escape from the story exits fullscreen, the same as Escape in the manager.
       if (
         data.event.key === 'Escape' &&
         store.getState().ui.enableShortcuts &&

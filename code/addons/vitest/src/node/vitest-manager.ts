@@ -75,7 +75,9 @@ export class VitestManager {
     const coverageOptions = {
       enabled: coverage,
       clean: true,
-      cleanOnRerun: true,
+      // Disable Vitest's automatic watch-mode coverage cleanup. Clean explicitly in runTests
+      // before each coverage-enabled run, after awaiting cancellation of the previous run.
+      cleanOnRerun: false,
       reportOnFailure: true,
       reporter: [['html', {}], storybookCoverageReporter],
       reportsDirectory: resolvePathInStorybookCache(COVERAGE_DIRECTORY),
@@ -423,6 +425,15 @@ export class VitestManager {
     this.resetGlobalTestNamePattern();
 
     await this.cancelCurrentRun();
+
+    // Always clean the coverage directory after the previous run has drained, before the next
+    // run starts. createCoverageProvider() returns the cached provider when one already exists
+    // (Vitest memoizes it), so this handles fresh, re-enabled, and already-enabled providers
+    // uniformly, including when coverage was disabled between runs.
+    if (coverageShouldBeEnabled) {
+      const provider = await this.vitest!.createCoverageProvider();
+      await provider?.clean();
+    }
 
     const allStories = this.getStories();
     const matchedSpecifications = await this.getStorybookTestSpecifications(runPayload.fileFilters);

@@ -500,16 +500,22 @@ export const extractArgTypesFromData = (
           : extractType(item, defaultValue, compodocJson, componentData.file, modern);
       const action = section === 'outputs' ? { action: item.name } : {};
 
-      const jsDocTags = modern ? extractMemberJsDocTags(item, unwrapHtml) : undefined;
+      const jsDocTags = extractMemberJsDocTags(item, unwrapHtml);
+      const description =
+        item.rawdescription ||
+        item.description ||
+        // Compodoc moves the `@deprecated` comment out of the description. Keep it visible in
+        // the legacy output too, where no `jsDocTags` reach the docs UI.
+        (!modern && jsDocTags?.deprecated ? jsDocTags.deprecated : undefined);
 
       const argType = {
         name: item.name,
-        description: item.rawdescription || item.description,
+        description,
         type,
         ...action,
         table: {
           category: section,
-          ...(jsDocTags !== undefined ? { jsDocTags } : {}),
+          ...(modern && jsDocTags !== undefined ? { jsDocTags } : {}),
           type: {
             summary: isMethod(item) ? displaySignature(item) : item.type,
             required: isMethod(item) ? false : isRequired(item),

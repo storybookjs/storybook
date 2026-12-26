@@ -81,6 +81,7 @@ export interface NativeTypeScriptModules {
   sync: typeof import('typescript-native/sync');
   ast: typeof import('typescript-native/ast');
   factory: typeof import('typescript-native/ast/factory');
+  packageDir: string;
 }
 
 export function createNativeSystem(): DocgenSystem {
@@ -150,6 +151,7 @@ export function createNativeDocgenTypeScript(
   return {
     ...guards,
     ...nativeNodeAccessors(ast),
+    IndexKind: sync.IndexKind as unknown as DocgenTypeScript['IndexKind'],
     JsxEmit: sync.JsxEmit as unknown as DocgenTypeScript['JsxEmit'],
     ModuleKind: sync.ModuleKind as unknown as DocgenTypeScript['ModuleKind'],
     ModuleResolutionKind:
@@ -176,6 +178,10 @@ export function createNativeDocgenTypeScript(
     getJSDocCommentsAndTags: (node) =>
       ast.getJSDocCommentsAndTags(asNode(node)) as unknown as (ts.JSDoc | ts.JSDocTag)[],
     getJSDocTags: (node) => ast.getJSDocTags(asNode(node)) as unknown as readonly ts.JSDocTag[],
+    getJSDocTypeTag: (node) =>
+      ast.getJSDocTags(asNode(node)).find((tag) => ast.isJSDocTypeTag(tag)) as unknown as
+        | ts.JSDocTypeTag
+        | undefined,
     getLineAndCharacterOfPosition: (sourceFile, position) =>
       (
         sourceFile as unknown as Pick<ts.SourceFile, 'getLineAndCharacterOfPosition'>

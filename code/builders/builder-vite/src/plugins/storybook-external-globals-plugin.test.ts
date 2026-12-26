@@ -1,7 +1,10 @@
 import type { Options } from 'storybook/internal/types';
 
+import { SourceMap } from 'node:module';
+
 import { expect, it, vi } from 'vitest';
 
+import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 
 vi.mock('storybook/internal/preview/globals', { spy: true });
@@ -113,16 +116,13 @@ it('calls preview setup in a dev module that reads a global through an inlined a
 });
 
 it('leaves a module that only reads a global unchanged in builds', async () => {
-  const result = await transform('build', optimizedChunk, '/proj/src/chunk.js');
-
-  expect(typeof result === 'string' ? result : result?.code).toBe(optimizedChunk);
+  await expect(transform('build', optimizedChunk, '/proj/src/chunk.js')).resolves.toBeUndefined();
 });
 
 it('calls preview setup before a rewritten global', () => {
-  const code = ensurePreviewRuntimePrecedesGlobals(
-    'const { Channel } = __STORYBOOK_MODULE_CHANNELS__;',
-    '/proj/src/preview.ts'
-  );
+  const src = new MagicString('const { Channel } = __STORYBOOK_MODULE_CHANNELS__;');
+  ensurePreviewRuntimePrecedesGlobals(src, '/proj/src/preview.ts');
+  const code = src.toString();
 
   expect(code).toContain('dist/preview/runtime.js');
   expect(code.indexOf('__sbInitializePreviewGlobals();')).toBeLessThan(
@@ -130,14 +130,28 @@ it('calls preview setup before a rewritten global', () => {
   );
 });
 
-it('does not import the runtime from the bundled preview runtime', () => {
-  const code = 'const { Channel } = __STORYBOOK_MODULE_CHANNELS__;';
+it.each([
+  '/pkg/dist/preview/_chunks/runtime-abc.js',
+  'C:\\pkg\\dist\\preview\\_chunks\\runtime-abc.js?v=1',
+])('does not import the runtime from the bundled preview runtime %s', (id) => {
+  const src = new MagicString('const { Channel } = __STORYBOOK_MODULE_CHANNELS__;');
+  ensurePreviewRuntimePrecedesGlobals(src, id);
+
+  expect(src.hasChanged()).toBe(false);
+});
+
+it('maps rewritten code back to the original source', async () => {
+  const code = "import { fn } from 'storybook/test';\nexport const value = fn;";
+  const result = (await transform('dev', code, '/src/Button.stories.js')) as {
+    code: string;
+    map: string;
+  };
+  const lines = result.code.split('\n');
+  const line = lines.findIndex((text) => text.includes('export const value'));
+
   expect(
-    ensurePreviewRuntimePrecedesGlobals(code, '/pkg/dist/preview/_chunks/runtime-abc.js')
-  ).toBe(code);
-  expect(
-    ensurePreviewRuntimePrecedesGlobals(code, 'C:\\pkg\\dist\\preview\\_chunks\\runtime-abc.js?v=1')
-  ).toBe(code);
+    new SourceMap(JSON.parse(result.map)).findOrigin(line + 1, lines[line].indexOf('value') + 1)
+  ).toEqual({ fileName: '/src/Button.stories.js', lineNumber: 2, columnNumber: 14 });
 });
 
 it('leaves code it cannot parse to the plugins that report syntax errors', async () => {

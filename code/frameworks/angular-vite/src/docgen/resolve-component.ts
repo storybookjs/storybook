@@ -1,4 +1,4 @@
-import type { MetaComponentResolution } from 'storybook/internal/common';
+import type { MetaComponentResolution, ResolveMetaComponent } from 'storybook/internal/common';
 import {
   createMetaComponentResolver,
   createModuleResolver,
@@ -13,6 +13,13 @@ import { readFileSync } from 'node:fs';
 // Angular has no single-file-component format, so the JS/TS extensions the resolver already tries
 // are enough. One instance per process: the resolver caches its module resolutions.
 const resolveMetaComponent = createMetaComponentResolver();
+
+/**
+ * A resolver for the story files that one call resolves together, which reads each module once.
+ * Make one per call, and do not keep it after the call.
+ */
+export const snapshotMetaComponentResolver = (): ResolveMetaComponent =>
+  resolveMetaComponent.snapshot();
 
 const storyImportResolver = createModuleResolver({
   extensions: [...jsTsSourceExtensions],
@@ -52,7 +59,8 @@ export interface ResolvedStorySubcomponent {
  */
 export function resolveStoryComponents(
   storyFilePath: string,
-  title = 'Docgen'
+  title = 'Docgen',
+  resolve: ResolveMetaComponent = resolveMetaComponent
 ): { component: MetaComponentResolution; subcomponents: ResolvedStorySubcomponent[] } {
   const csf = parseStoryFile(storyFilePath, title);
   if (!csf) {
@@ -60,10 +68,10 @@ export function resolveStoryComponents(
   }
 
   return {
-    component: resolveMetaComponent(csf, storyFilePath),
+    component: resolve(csf, storyFilePath),
     subcomponents: extractDeclaredSubcomponents(csf).map(({ name, node }) => ({
       name,
-      resolution: resolveMetaComponent(csf, storyFilePath, node),
+      resolution: resolve(csf, storyFilePath, node),
     })),
   };
 }

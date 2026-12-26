@@ -15,10 +15,14 @@ import {
   registerService,
   writeOpenServiceStaticFiles,
 } from '../../../shared/open-service/server.ts';
-import { registerDocgenService } from '../../../shared/open-service/services/docgen/server.ts';
-import { registerStoryDocsService } from '../../../shared/open-service/services/story-docs/server.ts';
-import type { DocgenProvider } from '../../../shared/open-service/services/docgen/types.ts';
-import type { StoryDocsProvider } from '../../../shared/open-service/services/story-docs/types.ts';
+import {
+  type DocgenProviderForOneInput as DocgenProvider,
+  registerDocgenServiceForEachInput as registerDocgenService,
+} from '../../../shared/open-service/services/docgen/docgen.test-helpers.ts';
+import {
+  type StoryDocsProviderForOneInput as StoryDocsProvider,
+  registerStoryDocsServiceForEachInput as registerStoryDocsService,
+} from '../../../shared/open-service/services/story-docs/story-docs.test-helpers.ts';
 import { Tag } from '../../../shared/constants/tags.ts';
 import { createProviderDocsAccess } from '../../../shared/open-service/toolsets/docs/access-provider.ts';
 import { registerManifests, writeManifests } from './manifests.ts';

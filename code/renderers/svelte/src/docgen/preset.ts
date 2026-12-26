@@ -16,12 +16,9 @@ export const experimental_docgenProvider = async (
   existing: DocgenProviderDescriptor[] = [],
   options?: Options
 ): Promise<DocgenProviderDescriptor[]> => {
-  const { typeScriptSpecifier: _unused, ...programOptions } = options
-    ? await getDocgenTypeScriptOptions(options)
-    : {};
   const descriptor: DocgenProviderDescriptor<SvelteDocgenOptions> = {
     moduleSpecifier: fileURLToPath(import.meta.resolve(DOCGEN_WORKER_SPECIFIER)),
-    options: programOptions,
+    options: options ? await getDocgenTypeScriptOptions(options) : {},
   };
   return [...existing, descriptor];
 };

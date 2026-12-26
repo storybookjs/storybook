@@ -1,7 +1,7 @@
 ---
 title: MDX
 sidebar:
-  order: 2
+  order: 3
 ---
 
 [MDX](https://mdxjs.com/) files mix Markdown and Javascript/JSX to create rich interactive documentation. You can use Markdown’s readable syntax (such as `# heading`) for your documentation, include stories defined in [Component Story Format (CSF)](../writing-stories/csf/index.mdx), and freely embed JSX component blocks at any point in the file. All at once.
@@ -126,6 +126,8 @@ Writing standalone documentation pages is a common use case that applies not onl
 ![MDX guidelines page](../_assets/writing-docs/mdx-standalone-page.png)
 
 When Storybook loads the documentation, it will infer the placement of the page in the sidebar navigation menu using the file's physical location and render it as a `Docs` entry.
+
+You can add a generated table of contents to standalone MDX pages by configuring it globally. See the [table of contents guide](./table-of-contents.mdx) for setup and customization details.
 
 ### Fully control custom documentation
 

@@ -183,10 +183,4 @@ describe('titleToPath', () => {
   it.each(['', 'Components/', 'Components//Button'])('rejects an empty segment in %j', (title) => {
     expect(() => titleToPath(title)).toThrow(`Invalid title ${title} ending in slash.`);
   });
-
-  it('rejects a segment that produces the same ID as its parent', () => {
-    expect(() => titleToPath('Components/---')).toThrow(
-      "Invalid part '---', leading to id === parentId ('components')"
-    );
-  });
 });

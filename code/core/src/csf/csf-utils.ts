@@ -63,31 +63,23 @@ const TITLE_PATH_SEPARATOR = /\s*\/\s*/;
 
 /**
  * Split a title into the name and ID of each level, as the sidebar nests them: `Components/Button`
- * gives `components`, then `components-button`. Throws on an empty level, or on a level whose ID
- * repeats its parent's.
+ * gives `components`, then `components-button`. Throws on an empty level.
  */
 export const titleToPath = (title: string): { name: string; id: string }[] =>
   title
     .trim()
     .split(TITLE_PATH_SEPARATOR)
     .reduce<{ name: string; id: string }[]>((paths, name) => {
-      const parent = paths.at(-1)?.id;
-      const id = sanitize(parent ? `${parent}-${name}` : name);
-
       if (name.trim() === '') {
         throw new Error(dedent`Invalid title ${title} ending in slash.`);
       }
 
-      if (parent === id) {
-        throw new Error(
-          dedent`
-          Invalid part '${name}', leading to id === parentId ('${id}'), inside title '${title}'
-
-          Did you create a path that uses the separator char accidentally, such as 'Vue <docs/>' where '/' is a separator char? See https://github.com/storybookjs/storybook/issues/6128
-          `
-        );
-      }
-      paths.push({ name, id });
+      // Separate code points with underscores so `__` and `_/5f` get different IDs.
+      const segment =
+        sanitize(name) ||
+        `--${Array.from(name, (char) => char.codePointAt(0)!.toString(16)).join('_')}`;
+      const parent = paths.at(-1)?.id;
+      paths.push({ name, id: parent ? `${parent}-${segment}` : segment });
       return paths;
     }, []);
 

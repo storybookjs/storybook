@@ -1,4 +1,4 @@
-import type { ComponentType, MemoExoticComponent } from 'react';
+import type { ComponentType, ExoticComponent } from 'react';
 
 import {
   type PropDef,
@@ -11,12 +11,10 @@ import { isMemo } from './docs/lib/componentTypes.ts';
 import { enhancePropTypesProps } from './docs/propTypes/handleProp.ts';
 import { enhanceTypeScriptProps } from './docs/typeScript/handleProp.ts';
 
-// A React component as accepted by `extractProps`: a regular component or a
-// React.memo-wrapped one. `propTypes` is the legacy PropTypes attribute the
-// `getPropDefs` function checks before falling back to docgen extraction.
-type Component = (ComponentType<any> | MemoExoticComponent<ComponentType<any>>) & {
+// React component types, including memo/forwardRef/lazy, and the metadata-only objects
+// used by the docgen extraction path. Legacy propTypes can be attached to a component.
+type Component = (ComponentType<any> | ExoticComponent<any> | { __docgenInfo: unknown }) & {
   propTypes?: Record<string, unknown>;
-  type?: ComponentType<any>;
 };
 
 export interface PropDefMap {

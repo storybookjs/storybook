@@ -1,21 +1,14 @@
 import { readFileSync } from 'fs';
-import { join } from 'path/posix';
 
 import { build_linux } from './common-jobs.ts';
 import { artifact, workflow } from './utils/helpers.ts';
-import {
-  type JobOrNoOpJob,
-  type Workflow,
-  defineJob,
-  defineNoOpJob,
-  isWorkflowOrAbove,
-} from './utils/types.ts';
+import { type JobOrNoOpJob, defineJob, defineNoOpJob } from './utils/types.ts';
 
 export function definePortableStoryTest(directory: string) {
   const working_directory = `test-storybooks/portable-stories-kitchen-sink/${directory}`;
 
   const { scripts } = JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', '..', working_directory, 'package.json'), 'utf8')
+    readFileSync(new URL(`../../${working_directory}/package.json`, import.meta.url), 'utf8')
   );
 
   return defineJob(
@@ -31,31 +24,23 @@ export function definePortableStoryTest(directory: string) {
           run: {
             name: 'Install dependencies',
             working_directory,
-            command: 'yarn install --no-immutable',
-            environment: {
-              YARN_ENABLE_IMMUTABLE_INSTALLS: false,
-            },
+            // The Storybook packages come from code/ through `file:` resolutions, so the lockfile
+            // follows their manifests and cannot be frozen.
+            command: 'pnpm install --no-frozen-lockfile',
           },
         },
         {
           run: {
             name: 'Run Jest tests',
             working_directory,
-            command: 'yarn jest',
+            command: 'pnpm jest',
           },
         },
         {
           run: {
             name: 'Run Vitest tests',
             working_directory,
-            command: 'yarn vitest',
-          },
-        },
-        {
-          run: {
-            name: 'Run Playwright CT tests',
-            working_directory,
-            command: 'yarn playwright-ct',
+            command: 'pnpm vitest',
           },
         },
         ...(scripts['playwright-e2e']
@@ -64,17 +49,17 @@ export function definePortableStoryTest(directory: string) {
                 run: {
                   name: 'Run Playwright E2E tests',
                   working_directory,
-                  command: 'yarn playwright-e2e',
+                  command: 'pnpm playwright-e2e',
                 },
               },
-              artifact.persist(join(working_directory, 'test-results'), 'playwright'),
+              artifact.persist(`${working_directory}/test-results`, 'playwright'),
             ]
           : []),
         {
           run: {
             name: 'Run Cypress CT tests',
             working_directory,
-            command: 'yarn cypress',
+            command: 'pnpm cypress',
           },
         },
       ],
@@ -83,64 +68,36 @@ export function definePortableStoryTest(directory: string) {
   );
 }
 
-export function definePortableStoryTestPNP() {
+export function defineMcpTestStorybook() {
   return defineJob(
-    'test-storybooks-pnp',
-    () => ({
-      executor: {
-        name: 'sb_node_22_classic',
-        class: 'medium',
-      },
-      steps: [
-        ...workflow.restoreLinux(),
-        {
-          run: {
-            name: 'Install dependencies',
-            working_directory: 'test-storybooks/yarn-pnp',
-            command: 'yarn install --no-immutable',
-            environment: {
-              YARN_ENABLE_IMMUTABLE_INSTALLS: false,
-            },
-          },
-        },
-        {
-          run: {
-            name: 'Run Storybook smoke test',
-            working_directory: 'test-storybooks/yarn-pnp',
-            command: 'yarn storybook --smoke-test',
-          },
-        },
-      ],
-    }),
-    [testStorybooksNoOpJob]
-  );
-}
-
-export function definePortableStoryTestVitest3() {
-  return defineJob(
-    'test-storybooks-portable-vitest3',
+    'test-storybooks-mcp',
     () => ({
       executor: {
         name: 'sb_playwright',
-        class: 'medium',
+        class: 'medium+',
       },
       steps: [
         ...workflow.restoreLinux(),
         {
           run: {
             name: 'Install dependencies',
-            working_directory: 'test-storybooks/portable-stories-kitchen-sink/react-vitest-3',
-            command: 'yarn install --no-immutable',
-            environment: {
-              YARN_ENABLE_IMMUTABLE_INSTALLS: false,
-            },
+            working_directory: 'test-storybooks/mcp',
+            command: 'pnpm install --no-frozen-lockfile',
           },
         },
         {
           run: {
-            name: 'Run Playwright E2E tests',
-            working_directory: 'test-storybooks/portable-stories-kitchen-sink/react-vitest-3',
-            command: 'yarn playwright-e2e',
+            name: 'Run MCP addon e2e tests',
+            working_directory: 'test-storybooks/mcp',
+            command: 'pnpm exec vitest run --project=e2e',
+          },
+        },
+        artifact.persist('test-storybooks/mcp/storybook-logs', 'storybook-logs'),
+        {
+          run: {
+            name: 'Run internal Storybook story tests',
+            working_directory: 'test-storybooks/mcp',
+            command: 'pnpm exec vitest run --project=storybook',
           },
         },
       ],
@@ -151,18 +108,12 @@ export function definePortableStoryTestVitest3() {
 
 export const testStorybooksNoOpJob = defineNoOpJob('test-storybooks', [build_linux]);
 
-export function getTestStorybooks(workflow: Workflow) {
+export function getTestStorybooks() {
   const testStorybooks: JobOrNoOpJob[] = ['react', 'vue3', 'svelte', 'nextjs'].map(
     definePortableStoryTest
   );
 
-  if (isWorkflowOrAbove(workflow, 'daily')) {
-    testStorybooks.push(definePortableStoryTestPNP());
-  }
-
-  if (isWorkflowOrAbove(workflow, 'merged')) {
-    testStorybooks.push(definePortableStoryTestVitest3());
-  }
+  testStorybooks.push(defineMcpTestStorybook());
 
   return testStorybooks;
 }

@@ -7,7 +7,7 @@ sidebar:
 
 The main configuration defines a Storybook project's behavior, including the location of stories, addons to use, feature flags, and other project-specific settings.
 
-## The main configuration file: `main.js` or `main.ts`
+## The main configuration file: `main.js`, `main.mjs` or `main.ts`
 
 <Callout variant="warning">
 
@@ -15,7 +15,9 @@ This file must be valid ESM. In other words, it must use `import` instead of `re
 
 </Callout>
 
-This configuration is defined in `.storybook/main.js|ts`, which is located relative to the root of your project.
+This configuration is defined in `.storybook/main.js|mjs|ts`, which is located relative to the root of your project.
+
+For JavaScript projects, `storybook init` creates `main.mjs`. Node always loads a `.mjs` file as ESM. It loads a `.js` file as CommonJS when the project's `package.json` has `"type": "commonjs"`, which `npm init` writes since npm 11. If your `main.js` fails with `SyntaxError: Cannot use import statement outside a module` or `Unexpected token 'export'`, rename it to `main.mjs`.
 
 A typical Storybook configuration file looks like this:
 
@@ -42,7 +44,9 @@ An object to configure Storybook containing the following properties:
 - [`previewBody`](./main-config-preview-body.mdx)
 - [`previewHead`](./main-config-preview-head.mdx)
 - [`refs`](./main-config-refs.mdx)
+- [`security`](./main-config-security.mdx)
 - [`staticDirs`](./main-config-static-dirs.mdx)
+- [`storySorts`](./main-config-story-sorts.mdx)
 - [`swc`](./main-config-swc.mdx)
 - [`tags`](./main-config-tags.mdx)
 - [`typescript`](./main-config-typescript.mdx)

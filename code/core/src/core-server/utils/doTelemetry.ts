@@ -5,6 +5,7 @@ import type { Polka } from 'polka';
 import invariant from 'tiny-invariant';
 
 import type { StoryIndexGenerator } from './StoryIndexGenerator.ts';
+import { getProjectObservation } from './observe-project.ts';
 import { summarizeIndex } from './summarizeIndex.ts';
 import { versionStatus } from './versionStatus.ts';
 
@@ -36,6 +37,7 @@ export async function doTelemetry(
 
       const payload = {
         precedingUpgrade: await getPrecedingUpgrade(),
+        projectObservation: await getProjectObservation(options.configDir),
       };
       if (indexAndStats) {
         Object.assign(payload, {

@@ -3,7 +3,7 @@ import { getBundledVersion, getProjectRelativePath } from 'storybook/internal/co
 import { CLI_COLORS } from 'storybook/internal/node-logger';
 
 import picocolors from 'picocolors';
-import { lt } from 'semver';
+import { isLessThan } from 'verkit';
 
 import type { AutoblockerResult } from './types.ts';
 
@@ -47,7 +47,7 @@ export async function findOutdatedPackages<M extends Record<string, string>>(
 
   return list.filter(
     (item): item is OutdatedPackage<keyof M & string> =>
-      !!item.installedVersion && lt(item.installedVersion, item.minimumVersion)
+      !!item.installedVersion && isLessThan(item.installedVersion, item.minimumVersion)
   );
 }
 

@@ -43,9 +43,10 @@ The browser only fills in values: `printHole` prints a value for its place, and 
 rearranges the code around it. Anything that depends on that code, such as which attributes a
 spread writes over, the provider decides when it writes the holes.
 
-A hole reads one `arg`, or, as a `spread` hole, the args a control set, as a spread passes them.
-A hole is flat: its `kind` and the renderer's own fields for that place stand next to the fields
-core reads, `arg`, `spread`, `text` and `space`. Each renderer types its places as one union, which
+A hole reads one `arg`; the named `args`, which the renderer prints together; or, as a `spread`
+hole, the args a control set, as a spread passes them. A hole is flat: its `kind` and the
+renderer's own fields for that place stand next to the fields core reads, `arg`, `args`, `spread`,
+`text` and `space`. Each renderer types its places as one union, which
 its provider and its `printHole` share. Core owns only the contract, in `snippetTemplate.ts`, and
 never reads a place's fields but its `kind`:
 
@@ -55,6 +56,8 @@ never reads a place's fields but its `kind`:
 - A changed arg prints what the renderer's `PrintHole`, registered with `registerPrintHole`,
   prints for the hole's place and the value. It never sees the code around the hole. A cleared arg
   prints what it prints for `undefined`, such as nothing for an attribute.
+- An `args` hole gets those of its args a control changed, each with its value, or `undefined` for
+  one a control cleared. It prints its `text` while none of them changed.
 - A `spread` hole gets every arg a control set, and the renderer prints those its place does not
   print already. Project-level args, actions Storybook adds and args the server could not resolve
   show only once a control changes them.
@@ -125,6 +128,11 @@ running for the same id, so a manager and a preview that load a component at onc
 Renderers contribute payloads through the `experimental_storyDocsProvider` preset chain. Its value
 is `{ extract, printHole? }`: each preset receives the next provider and returns it with its own
 `extract`, which may delegate to the next one, as `{ ...next, extract }`.
+`extract` takes the story files that a caller asks for together, as a list, and gives one settled
+result per file in the same order. A static build asks for every story file in one call, so a
+provider reads once what the files share, such as the barrel their components are imported from.
+A provider that shares nothing between files wraps a function for one file in `forEachInput` from
+`storybook/internal/common`. The docgen provider (`experimental_docgenProvider`) has the same shape.
 A renderer whose snippets depend on its own docgen worker builds that preset with `createWorkerGatedStoryDocsProvider` from `storybook/internal/core-server`.
 The helper skips the renderer when its worker is not registered, reads only matching story files, logs a file it cannot read at debug level and hands it to the next provider, and merges its payload over the next provider's.
 Vue, Svelte, Web Components and Angular use it; React has no worker gate and keeps its own preset.

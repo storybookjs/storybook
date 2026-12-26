@@ -45,7 +45,6 @@ export function renderToCanvas(
   canvasElement: WebComponentsRenderer['canvasElement']
 ): () => void {
   const renderId = {};
-  latestRenders.set(canvasElement, renderId);
   // Remove the story DOM when the story is closed, so it can't clash with e.g. ids on a docs page
   const teardown = () => {
     if (latestRenders.get(canvasElement) === renderId) {
@@ -53,6 +52,9 @@ export function renderToCanvas(
     }
   };
   const element = storyFn();
+  // Register ownership only after storyFn succeeds; a throwing storyFn must not evict the previous
+  // render's claim, or its teardown would skip clearing the stale DOM it left behind.
+  latestRenders.set(canvasElement, renderId);
 
   showMain();
   if (isTemplateResult(element)) {

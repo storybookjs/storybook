@@ -74,4 +74,37 @@ describe('renderToCanvas', () => {
     teardown();
     expect(canvas.innerHTML).toBe('');
   });
+
+  it('clears an earlier story when a later storyFn throws', () => {
+    const canvas = document.createElement('div');
+    const teardown = renderToCanvas(createContext('<p id="a">Hello</p>'), canvas);
+    expect(canvas.innerHTML).toBe('<p id="a">Hello</p>');
+
+    const throwingContext = {
+      storyFn: () => {
+        throw new Error('render failed');
+      },
+      title: 'Example',
+      name: 'Throwing',
+      showMain: vi.fn(),
+      showError: vi.fn(),
+      forceRemount: true,
+    } as unknown as RenderContext<HtmlRenderer>;
+    expect(() => renderToCanvas(throwingContext, canvas)).toThrow('render failed');
+
+    teardown();
+    expect(canvas.innerHTML).toBe('');
+  });
+
+  it('clears on teardown after re-rendering the same DOM node', () => {
+    const canvas = document.createElement('div');
+    const element = document.createElement('p');
+    renderToCanvas(createContext(element), canvas);
+
+    const teardown = renderToCanvas(createContext(element, false), canvas);
+
+    expect(canvas.firstChild).toBe(element);
+    teardown();
+    expect(canvas.innerHTML).toBe('');
+  });
 });

@@ -100,6 +100,16 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
     configs.push(loadPreviewFile(previewFile, annotations.length));
   }
 
+  // A definePreview re-exported from another module is only recognizable once it is loaded.
+  // Inline the Preview tag check to avoid including the CSF factory in legacy preview bundles.
+  const returnProjectAnnotations = previewFile
+    ? dedent`
+        const preview = configs[${annotations.length}].default;
+        return preview != null && typeof preview === 'object' && preview._tag === 'Preview'
+          ? preview.composed : composeConfigs(configs);
+      `
+    : 'return composeConfigs(configs);';
+
   return dedent`
     ${importerPrelude}import { composeConfigs } from 'storybook/preview-api';
 
@@ -107,7 +117,7 @@ export function generateProjectAnnotationsCodeFromPreviews(options: {
 
     export ${maybeAsync}function getProjectAnnotations(hmrPreviewAnnotationModules = []) {
       const configs = ${genArrayFromRaw(configs, '  ')};
-      return composeConfigs(configs);
+      ${returnProjectAnnotations}
     }
 
     if (import.meta.hot) {

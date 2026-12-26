@@ -19,6 +19,26 @@ const themingCreatePath = join(currentDirPath, '../core/src/theming/create.ts');
 const themingEmotionPath = join(currentDirPath, '../core/src/theming/emotion.ts');
 const imageContextPath = join(currentDirPath, '../frameworks/nextjs/src/image-context.ts');
 
+type DemoRef = string | { title: string; url: string };
+
+const parseDemoRefs = (text: string | undefined): Record<string, DemoRef> => {
+  try {
+    const value: unknown = JSON.parse(text || '{}');
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, DemoRef>)
+      : {};
+  } catch {
+    return {};
+  }
+};
+
+// STORYBOOK_DEMO_REFS is a JSON object of ref id to URL or to { title, url }.
+const demoRefs = Object.fromEntries(
+  Object.entries(parseDemoRefs(process.env.STORYBOOK_DEMO_REFS))
+    .filter(([, ref]) => typeof ref === 'string' || typeof ref?.url === 'string')
+    .map(([id, ref]) => [id, typeof ref === 'string' ? { title: id, url: ref } : ref])
+);
+
 const config = defineMain({
   stories: [
     './bench/*.stories.@(js|jsx|ts|tsx)',
@@ -154,6 +174,10 @@ const config = defineMain({
       url: 'https://main--64b56e737c0aeefed9d5e675.chromatic.com',
       expanded: false,
     },
+    ...(process.env.STORYBOOK_DEMO_REF_URL && {
+      demo: { title: 'Demo ref', url: process.env.STORYBOOK_DEMO_REF_URL },
+    }),
+    ...demoRefs,
   },
   core: {
     disableTelemetry: true,

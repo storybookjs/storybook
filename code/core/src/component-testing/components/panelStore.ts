@@ -1,8 +1,14 @@
-import { useSyncExternalStore } from 'react';
+import { type Dispatch, type SetStateAction, useSyncExternalStore } from 'react';
 
 import { isEqual } from 'es-toolkit/predicate';
 
-import type { Call, ControlStates } from '../../instrumenter/types.ts';
+import {
+  type Call,
+  CallStates,
+  type ControlStates,
+  type LogItem,
+} from '../../instrumenter/types.ts';
+import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
 import type { SerializedError } from './InteractionsPanel.tsx';
 import type { PlayStatus } from './StatusBadge.tsx';
 
@@ -14,7 +20,6 @@ export interface PanelStore<T> {
   subscribe: (listener: () => void) => () => void;
 }
 
-/** A call of the instrumenter log, as the panel lists it. */
 export type Interaction = Call & {
   childCallIds?: Call['id'][];
   isHidden: boolean;
@@ -25,14 +30,10 @@ export type Interaction = Call & {
 export interface PanelState {
   status: PlayStatus;
   controlStates: ControlStates;
-  interactions: Interaction[];
+  log: LogItem[];
   interactionsCount: number;
   hasException: boolean;
-  /**
-   * Incremented on every sync from the instrumenter. A sync can carry a log equal to the previous
-   * one while a call it references has new arguments (an `expect` retried by `waitFor`), and the
-   * store would otherwise drop it as an equal state.
-   */
+  // An equal log can reference changed calls, e.g. an expect retried by waitFor.
   revision: number;
   pausedAt?: Call['id'];
   caughtException?: Error;
@@ -51,7 +52,7 @@ export const INITIAL_CONTROL_STATES: ControlStates = {
 export const INITIAL_PANEL_STATE: PanelState = {
   status: 'rendering',
   controlStates: INITIAL_CONTROL_STATES,
-  interactions: [],
+  log: [],
   interactionsCount: 0,
   hasException: false,
   revision: 0,
@@ -74,8 +75,6 @@ export const createPanelStore = <T>(initialState: T): PanelStore<T> => {
 
   return {
     getState: () => state,
-    // Handlers rebuild the state from the instrumenter log on most story events, often to the same
-    // value. An equal state is not published, so subscribers keep their memoized output.
     setState: (update) => {
       const next = typeof update === 'function' ? (update as (state: T) => T)(state) : update;
       if (next === state || isEqual(next, state)) {
@@ -93,8 +92,76 @@ export const createPanelStore = <T>(initialState: T): PanelStore<T> => {
   };
 };
 
-/** The state of the interactions panel, shared by the panel and its tab title. */
-export const panelStore = createPanelStore<PanelState>(INITIAL_PANEL_STATE);
+export const usePanelState = (store: PanelStore<PanelState>) =>
+  useSyncExternalStore(store.subscribe, store.getState, store.getState);
 
-export const usePanelState = () =>
-  useSyncExternalStore(panelStore.subscribe, panelStore.getState, panelStore.getState);
+export const getInteractions = ({
+  log,
+  calls,
+  collapsed,
+  setCollapsed,
+}: {
+  log: LogItem[];
+  calls: Map<Call['id'], Call>;
+  collapsed: Set<Call['id']>;
+  setCollapsed: Dispatch<SetStateAction<Set<string>>>;
+}): Interaction[] => {
+  const statuses = new Map<Call['id'], Call['status']>();
+  const childCallMap = new Map<Call['id'], Call['id'][]>();
+  return log
+    .map(({ callId, ancestors, status }) => {
+      let isHidden = false;
+      ancestors.forEach((ancestor) => {
+        if (collapsed.has(ancestor)) {
+          isHidden = true;
+        }
+        childCallMap.set(ancestor, (childCallMap.get(ancestor) || []).concat(callId));
+      });
+      return { ...calls.get(callId)!, status, isHidden };
+    })
+    .map((call) => {
+      const status =
+        call.status === CallStates.ERROR &&
+        call.ancestors &&
+        statuses.get(call.ancestors.slice(-1)[0]) === CallStates.ACTIVE
+          ? CallStates.ACTIVE
+          : call.status;
+      statuses.set(call.id, status);
+      return {
+        ...call,
+        status,
+        childCallIds: childCallMap.get(call.id),
+        isCollapsed: collapsed.has(call.id),
+        toggleCollapsed: () =>
+          setCollapsed((ids) => {
+            const next = new Set(ids);
+            if (!next.delete(call.id)) {
+              next.add(call.id);
+            }
+            return next;
+          }),
+      };
+    });
+};
+
+export const getPanelState = (
+  state: PanelState,
+  log: LogItem[],
+  calls: Map<Call['id'], Call>
+): PanelState => {
+  const visible =
+    state.status === 'rendering'
+      ? log.filter(({ callId }) => callId === INTERNAL_RENDER_CALL_ID)
+      : log;
+  let controlStates = INITIAL_CONTROL_STATES;
+  let interactionsCount = 0;
+  for (const { callId } of visible) {
+    if (callId !== INTERNAL_RENDER_CALL_ID) {
+      controlStates = state.controlStates;
+      if (calls.get(callId)?.method !== 'step') {
+        interactionsCount++;
+      }
+    }
+  }
+  return { ...state, log: visible, controlStates, interactionsCount };
+};

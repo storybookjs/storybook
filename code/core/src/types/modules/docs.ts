@@ -19,6 +19,11 @@ export type RenderContextCallbacks<TRenderer extends Renderer> = Pick<
 export type StoryRenderOptions = {
   autoplay?: boolean;
   forceInitialArgs?: boolean;
+  /**
+   * Waits until the play function may run. Resolves with the function to call once it ended, or
+   * with nothing when the play function takes no turn.
+   */
+  takePlayTurn?: (signal: AbortSignal) => Promise<(() => void) | undefined>;
 };
 
 export type ResolvedModuleExportType = 'component' | 'meta' | 'story';

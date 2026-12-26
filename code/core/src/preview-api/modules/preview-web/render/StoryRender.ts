@@ -68,6 +68,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
   private abortController: AbortController;
 
+  // Renders on the current controller that have not reported their end; each one reports it.
+  private openCycles = 0;
+
   private canvasElement?: TRenderer['canvasElement'];
 
   private notYetRendered = true;
@@ -85,6 +88,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private renderedDomKept = false;
 
   private torndownForGood = false;
+
+  private remountPromise?: Promise<void>;
 
   constructor(
     public channel: Channel,
@@ -127,14 +132,20 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       signal.aborted &&
       // A remount replaces the controller; the superseded cycle must not report into the new one.
       signal === this.abortController.signal &&
-      !['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase)
+      // One render can finish while another one it overlaps is still open.
+      (!['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase) ||
+        (this.phase === 'finished' && this.openCycles > 0))
     ) {
       this.phase = 'aborted';
-      this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
-        newPhase: this.phase,
-        renderId: this.renderId,
-        storyId: this.id,
-      });
+      const cycles = Math.max(1, this.openCycles);
+      this.openCycles = 0;
+      for (let cycle = 0; cycle < cycles; cycle += 1) {
+        this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
+          newPhase: this.phase,
+          renderId: this.renderId,
+          storyId: this.id,
+        });
+      }
     }
     return signal.aborted;
   }
@@ -224,12 +235,21 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       // render could conceivably still be running after this call.
       // We might want to change that in the future.
       this.cancelRender();
+      // A cycle that is past rendering is not waited for, so it would end without reporting it.
+      this.checkIfAborted(this.abortController.signal);
       this.abortController = new AbortController();
+      this.openCycles = 0;
     }
 
     // We need a stable reference to the signal -- if a re-mount happens the
     // abort controller may be torn down (above) before we actually check the signal.
     const abortSignal = this.abortController.signal;
+    this.openCycles += 1;
+    const endCycle = () => {
+      if (abortSignal === this.abortController.signal) {
+        this.openCycles = Math.max(0, this.openCycles - 1);
+      }
+    };
 
     let mounted = false;
 
@@ -336,6 +356,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       // The phase should be 'rendering' but it might be set to 'aborted' by another render cycle
       if (this.renderOptions.autoplay && forceRemount && playFunction && this.phase !== 'errored') {
+        const { takePlayTurn } = this.renderOptions;
+        const endPlayTurn = takePlayTurn && (await takePlayTurn(abortSignal));
+        if (endPlayTurn && this.checkIfAborted(abortSignal)) {
+          endPlayTurn();
+          return;
+        }
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
@@ -369,6 +395,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           });
 
           if (this.story.parameters.throwPlayFunctionExceptions !== false) {
+            endPlayTurn?.();
             throw error;
           }
           console.error(error);
@@ -377,6 +404,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
           window?.removeEventListener?.('error', onError);
         }
+        endPlayTurn?.();
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
             UNHANDLED_ERRORS_WHILE_PLAYING,
@@ -419,6 +447,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
 
       const hasStoryErrored = hasUnhandledErrors || hasSomeReportsFailed;
 
+      endCycle();
       await this.runPhase(abortSignal, 'finished', async () =>
         this.channel.emit(STORY_FINISHED, {
           storyId: id,
@@ -430,6 +459,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       this.phase = 'errored';
       this.callbacks.showException(err as Error);
 
+      endCycle();
       await this.runPhase(abortSignal, 'finished', async () =>
         this.channel.emit(STORY_FINISHED, {
           storyId: id,
@@ -461,17 +491,22 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   async remount() {
-    try {
-      await this.joinTeardown();
-    } finally {
-      if (!this.torndownForGood) {
-        this.teardownPromise = undefined;
+    // Remounts that share one teardown share its render too.
+    this.remountPromise ??= (async () => {
+      try {
+        await this.joinTeardown();
+      } finally {
+        this.remountPromise = undefined;
+        if (!this.torndownForGood) {
+          this.teardownPromise = undefined;
+        }
       }
-    }
-    if (this.torndownForGood) {
-      return;
-    }
-    return this.render({ forceRemount: true });
+      if (this.torndownForGood) {
+        return;
+      }
+      return this.render({ forceRemount: true });
+    })();
+    return this.remountPromise;
   }
 
   // If the story is torn down (either a new story is rendered or the docs page removes it)
@@ -501,17 +536,33 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       this.teardownPromise = this.runTeardown({ keepRenderedDom });
     } else if (this.renderedDomKept && !keepRenderedDom) {
       this.renderedDomKept = false;
-      this.teardownPromise = this.teardownPromise.then(() => this.teardownRender());
+      this.teardownPromise = this.teardownPromise.finally(() => this.unmount());
     }
     return this.teardownPromise;
+  }
+
+  // A renderer's teardown runs once for each mount.
+  private unmount() {
+    const teardownRender = this.teardownRender;
+    this.teardownRender = () => {};
+    return teardownRender();
   }
 
   private async runTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
     this.torndown = true;
     this.cancelRender();
 
+    let cleanupFailure: { error: unknown } | undefined;
     if (this.story && this.canvasElement) {
-      await this.store.cleanupStory(this.story);
+      try {
+        await this.store.cleanupStory(this.story);
+      } catch (error) {
+        // A remount keeps the story on screen; only a story torn down for good unmounts anyway.
+        if (!this.torndownForGood) {
+          throw error;
+        }
+        cleanupFailure = { error };
+      }
     }
 
     // Check if we're done loading/rendering/playing. If not, we may have to reload the page.
@@ -523,7 +574,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         // the current DOM mounted until the new render commits: unmounting it here collapses
         // the document, which makes the browser clamp the scroll position to 0 (#22057).
         if (!keepRenderedDom) {
-          await this.teardownRender();
+          await this.unmount();
+        }
+        if (cleanupFailure) {
+          throw cleanupFailure.error;
         }
         return;
       }

@@ -19,6 +19,7 @@ export interface PreviewHandle {
 interface Task {
   start: () => void;
   state: 'queued' | 'started' | 'released';
+  isVisible?: () => boolean;
   deadline?: ReturnType<typeof setTimeout>;
 }
 
@@ -34,7 +35,9 @@ function startTask(task: Task): void {
 
 function startQueuedPreviews(): void {
   while (activePreviewLoads < MAX_CONCURRENT_PREVIEWS && previewQueue.length > 0) {
-    startTask(previewQueue.shift()!);
+    const visible = previewQueue.findIndex((task) => task.isVisible?.());
+    const [next] = previewQueue.splice(Math.max(0, visible), 1);
+    startTask(next);
   }
 }
 
@@ -56,8 +59,8 @@ function releaseTask(task: Task): void {
  * Queue a preview boot. `start` runs (synchronously or later) once a concurrency slot frees up. The
  * slot is held until `release()` or the settle deadline, whichever comes first.
  */
-export function enqueuePreview(start: () => void): PreviewHandle {
-  const task: Task = { start, state: 'queued' };
+export function enqueuePreview(start: () => void, isVisible?: () => boolean): PreviewHandle {
+  const task: Task = { start, isVisible, state: 'queued' };
   previewQueue.push(task);
   startQueuedPreviews();
   return {

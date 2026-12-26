@@ -251,7 +251,7 @@ export default async function transform(
       return;
     }
     const { init, id } = decl;
-    invariant(init, 'Inital value should be declared');
+    invariant(init, 'Initial value should be declared');
     // only replace arrow function expressions && template
     const template = getTemplateBindVariable(init);
 

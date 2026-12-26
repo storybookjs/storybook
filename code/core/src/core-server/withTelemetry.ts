@@ -176,7 +176,7 @@ async function resolveTelemetryState(options: TelemetryOptions) {
     mainConfig = (await loadMainConfig({ configDir })) as StorybookConfigRaw;
   } catch {}
 
-  // 2. If main config succesfully loaded, set based on that
+  // 2. If main config successfully loaded, set based on that
   // (unset = enabled, true/false = disabled/enabled)
   if (mainConfig) {
     return await setTelemetryEnabled(!mainConfig?.core?.disableTelemetry);

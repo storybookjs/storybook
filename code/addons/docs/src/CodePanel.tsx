@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
+import type { Channel } from 'storybook/internal/channels';
 import {
   AddonPanel,
   type SupportedLanguage,
@@ -29,50 +30,69 @@ type SnippetRenderedEvent = {
   previewOnly?: boolean;
 };
 
+type SnippetData = Omit<SnippetRenderedEvent, 'id'>;
+
 type LiveSnippet = ReturnType<StoryDocsService['queries']['liveSnippet']['get']>;
+
+const snippetKey = (id: StoryId, refId?: string) => JSON.stringify([refId, id]);
+
+// Capture snippets before the panel mounts, preserving origin metadata from the channel event.
+export const captureSnippets = (channel: Channel) => {
+  const snippets = new Map<string, SnippetData>();
+  channel.on(SNIPPET_RENDERED, function (this: { refId?: string }, event: SnippetRenderedEvent) {
+    const { id, source, format, language, warning, previewOnly } = event;
+    if (id !== undefined) {
+      snippets.set(snippetKey(id, this.refId), { source, format, language, warning, previewOnly });
+    }
+  });
+  return snippets;
+};
 
 export const CodePanel = ({
   active,
-  lastEvent,
+  channelCache,
   currentStoryId,
+  currentRefId,
   storyParameters,
   storyPrepared,
   liveSnippet,
 }: {
   active: boolean | undefined;
-  lastEvent: SnippetRenderedEvent | undefined;
+  channelCache?: ReturnType<typeof captureSnippets>;
   currentStoryId: string | undefined;
+  currentRefId?: string;
   storyParameters: StoryDocsCodePanelParameters | undefined;
   storyPrepared: boolean | undefined;
   liveSnippet?: LiveSnippet;
 }) => {
-  const [codeSnippet, setSourceCode] = useState<SnippetRenderedEvent>(
-    lastEvent?.id === currentStoryId ? (lastEvent ?? {}) : {}
-  );
+  const currentKey = snippetKey(currentStoryId ?? '', currentRefId);
+  // Kept per story: a snippet can arrive before the panel switches to its story, and a late one from
+  // the previous story must not replace the current one.
+  const [snippetsByStory, setSnippetsByStory] = useState<Record<string, SnippetData>>({});
+  // The early cache also contains other stories that emitted before this component mounted.
+  const codeSnippet = channelCache?.get(currentKey) ?? snippetsByStory[currentKey] ?? {};
 
   const parameter = useParameter(PARAM_KEY, {
     source: { code: '' } as SourceParameters,
     theme: 'dark',
   });
 
-  useEffect(() => {
-    setSourceCode({});
-  }, [currentStoryId]);
-
   useChannel(
     {
-      [SNIPPET_RENDERED]: ({ id, source, format, language, warning, previewOnly }) => {
-        // Ignore snippets emitted for other stories: a slow extraction for the previously selected
-        // story can resolve after navigation and would otherwise overwrite the current panel.
-        // `useChannel` captures this handler per `deps`, so it must list `currentStoryId` to compare
-        // against the currently selected story rather than the one selected on mount.
-        if (id !== undefined && id !== currentStoryId) {
+      [SNIPPET_RENDERED]: function handler(this: { refId?: string }, event: SnippetRenderedEvent) {
+        const { id, source, format, language, warning, previewOnly } = event;
+        if (id === undefined) {
           return;
         }
-        setSourceCode({ source, format, language, warning, previewOnly });
+        const data: SnippetData = { source, format, language, warning, previewOnly };
+        const key = snippetKey(id, this.refId);
+        setSnippetsByStory((snippets) => ({
+          ...snippets,
+          [key]: data,
+        }));
       },
     },
-    [currentStoryId]
+    []
   );
 
   const theme = useTheme();

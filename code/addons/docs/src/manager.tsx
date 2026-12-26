@@ -5,13 +5,12 @@ import {
   ADDON_ID,
   PANEL_ID,
   PARAM_KEY,
-  SNIPPET_RENDERED,
   shouldSkipStoryDocsEmit,
 } from 'storybook/internal/docs-tools';
 import { argChanges } from 'storybook/internal/docs-tools/snippets';
 import { addons, getService, types, useServiceQuery, useStorybookApi } from 'storybook/manager-api';
 
-import { CodePanel } from './CodePanel.tsx';
+import { CodePanel, captureSnippets } from './CodePanel.tsx';
 
 const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'liveSnippet'>) => {
   const service = getService('core/story-docs', { internal: true });
@@ -50,10 +49,20 @@ const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'live
     }),
   });
 
-  return <CodePanel {...props} liveSnippet={isStory ? data : undefined} />;
+  return (
+    <CodePanel
+      {...props}
+      currentStoryId={story?.id}
+      currentRefId={story?.refId}
+      liveSnippet={isStory ? data : undefined}
+    />
+  );
 };
 
 addons.register(ADDON_ID, (api) => {
+  const channel = api.getChannel();
+  const channelCache = channel ? captureSnippets(channel) : undefined;
+
   addons.add(PANEL_ID, {
     title: 'Code',
     type: types.PANEL,
@@ -61,13 +70,13 @@ addons.register(ADDON_ID, (api) => {
     disabled: (parameters) => parameters?.docs?.codePanel === false,
     match: ({ viewMode }) => viewMode === 'story',
     render: ({ active }) => {
-      const channel = api.getChannel();
       const currentStory = api.getCurrentStoryData();
       const props = {
         currentStoryId: currentStory?.id,
+        currentRefId: currentStory?.refId,
         storyParameters: currentStory?.parameters,
         storyPrepared: currentStory?.prepared,
-        lastEvent: channel?.last(SNIPPET_RENDERED)?.[0],
+        channelCache,
         active,
       };
 

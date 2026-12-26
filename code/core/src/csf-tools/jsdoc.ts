@@ -4,19 +4,6 @@ import { parse } from 'comment-parser';
 /** Compact JSDoc tag map: tag name → list of tag values (e.g. `@example a` → `{ example: ['a'] }`). */
 export type JsDocTagMap = Record<string, string[]>;
 
-function groupByTag(specs: Spec[]): Map<string, Spec[]> {
-  const groups = new Map<string, Spec[]>();
-  for (const spec of specs) {
-    const group = groups.get(spec.tag);
-    if (group) {
-      group.push(spec);
-    } else {
-      groups.set(spec.tag, [spec]);
-    }
-  }
-  return groups;
-}
-
 function hasTags(tags: JsDocTagMap | undefined): tags is JsDocTagMap {
   return !!tags && Object.keys(tags).length > 0;
 }
@@ -53,19 +40,34 @@ export function extractJSDocInfo(jsdocComment: string) {
   // component comments still render as Markdown (matching react-docgen's legacy `__docgenInfo`).
   // `compact` collapses each tag value onto a single line, which is the shape tag consumers and
   // snapshots already expect — using `preserve` for both would change multi-line tag values too.
-  const description = parse(jsDoc, { spacing: 'preserve', markers })[0].description;
-  const parsed = parse(jsDoc, { spacing: 'compact', markers });
+  const preserved = parse(jsDoc, { spacing: 'preserve', markers })[0];
+  const compact = parse(jsDoc, { spacing: 'compact', markers })[0];
+
+  const stringifyTag = ({ type, name, description }: Spec) => {
+    const typePrefix = type ? `{${type}} ` : '';
+    const separator = description.startsWith('\n') ? '' : ' ';
+    return `${typePrefix}${name}${separator}${description}`.trim();
+  };
+
+  // Tag values containing fenced code blocks (e.g. `@example`) must keep their line breaks:
+  // collapsing puts the fences on one line, so the Markdown never renders a code block and a
+  // fence's language tag (```tsx) leaks into the text. Both parses see the same tags in the
+  // same order, so the preserved counterpart is looked up by index.
+  const tags = new Map<string, string[]>();
+  for (const [index, spec] of compact.tags.entries()) {
+    const compactValue = stringifyTag(spec);
+    const value = compactValue.includes('```') ? stringifyTag(preserved.tags[index]) : compactValue;
+    const values = tags.get(spec.tag);
+    if (values) {
+      values.push(value);
+    } else {
+      tags.set(spec.tag, [value]);
+    }
+  }
 
   return {
-    description,
-    tags: Object.fromEntries(
-      Array.from(groupByTag(parsed[0].tags), ([tag, specs]) => [
-        tag,
-        specs.map((spec) =>
-          ((spec.type ? `{${spec.type}} ` : '') + `${spec.name} ${spec.description}`).trim()
-        ),
-      ])
-    ) as JsDocTagMap,
+    description: preserved.description,
+    tags: Object.fromEntries(tags),
   };
 }
 

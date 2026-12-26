@@ -359,6 +359,35 @@ function withCSF3(body: string) {
   `;
 }
 
+test('preserves fenced examples from CSF meta JSDoc in the manifest', async () => {
+  const code = dedent`
+    import { Button } from './Button';
+
+    /**
+     * Button examples.
+     * @example
+     * \`\`\`tsx
+     * <Button primary />
+     * \`\`\`
+     * @example
+     * \`\`\`
+     * <Button />
+     * \`\`\`
+     * @deprecated Use the new
+     * component instead.
+     */
+    const meta = { title: 'Example/Button', component: Button };
+    export default meta;
+    export const Primary = { args: { primary: true } };
+  `;
+
+  const manifest = await getManifestForStory(code);
+  expect(manifest?.jsDocTags).toEqual({
+    example: ['```tsx\n<Button primary />\n```', '```\n<Button />\n```'],
+    deprecated: ['Use the new component instead.'],
+  });
+});
+
 test('fall back to index title when no component name', async () => {
   const code = dedent`
     import type { Meta } from '@storybook/react';

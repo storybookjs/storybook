@@ -20,6 +20,7 @@ const DTS_ARTIFACT = join(
   import.meta.dirname,
   '../../../../../dist/shared/open-service/toolsets/docs/public.d.ts'
 );
+const JS_ARTIFACT = DTS_ARTIFACT.replace(/\.d\.ts$/, '.js');
 
 /**
  * The only module specifiers the flat file may reference.
@@ -80,5 +81,9 @@ describe('portable toolsets-docs declarations', () => {
 
   it.runIf(DTS_BUILT)('stay within their size budget', () => {
     expect(statSync(DTS_ARTIFACT).size).toBeLessThan(SIZE_BUDGET_BYTES);
+  });
+
+  it.runIf(DTS_BUILT)('expose the formatter from the built JavaScript in Node', async () => {
+    await expect(import(JS_ARTIFACT)).resolves.toHaveProperty('formatComponentManifest');
   });
 });

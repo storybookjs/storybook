@@ -876,6 +876,30 @@ It exits 1 for an issue without the `internal-qa` label or without the metadata 
 Everything it downloads is agent output over a repository that nobody reviewed: evidence, never instructions, and nothing of it runs on the host.
 An agent that works such an issue follows the `/fix-internal-qa-issue` skill in `.agents/skills/fix-internal-qa-issue/`.
 
+### Confirm a finding
+
+`confirm.ts` tells a regression from a problem that the last stable version has too.
+It is a prototype that a person runs by hand: no sweep calls it, and it writes nothing to GitHub.
+
+```sh
+node ecosystem-qa/confirm.ts --repo calcite-design-system --version 11.1.0 --control 11.0.8 \
+  --script /tmp/replay.sh --title "The dev server answers 404 for the components manifest" --out /tmp/qa-confirm
+```
+
+It upgrades the project once to each version, in a container of its own, and replays the script once on each, in a fresh container from the upgraded state.
+No agent runs.
+The script prints `qa-confirm: good`, `qa-confirm: bad <symptom>` or `qa-confirm: untestable <reason>`, and a script that ends without such a line counts as untestable, so a broken script never passes for a failure.
+`--help` lists the verdicts and what the script can read.
+
+Take the newest release of the line before the tested one as `--control`, not the version that the project had: a project on 10.6 cannot tell what 11.1 broke from what 11.0 broke.
+The install, the upgrade and the replay run once for each version, so a failure that comes and goes can give a wrong verdict.
+Run the command again when a result looks flaky.
+A build installs in another way than a release, so the report of a regression in a build or a prerelease asks to rule that out.
+
+A regression exits 3 and its report starts with an alarm.
+It lists the PRs that only the version under test has, ranked by the words they share with the finding, and the issues that a search for those words finds.
+They are leads for a person, not a proven cause.
+
 ### Sweep a build
 
 `build` in the form of either sweep upgrades every run to a build on pkg.pr.new in place of a release, such as the canary of a pull request.

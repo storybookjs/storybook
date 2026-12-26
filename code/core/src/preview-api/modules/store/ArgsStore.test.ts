@@ -423,6 +423,8 @@ describe('ArgsStore', () => {
           address: { name: 'address', type: address },
           items: { name: 'items', type: { name: 'array', value: address } },
           settings: { name: 'settings', type: { name: 'object' } as SBType },
+          meta: { name: 'meta', type: { name: 'object', value: {} } },
+          profile: { name: 'profile', type: { name: 'object', value: { address } } },
           width: {
             name: 'width',
             type: { name: 'union', value: [{ name: 'string' }, { name: 'number' }] },
@@ -455,17 +457,21 @@ describe('ArgsStore', () => {
             address: { city: 'Berlin', zip: 10115 },
             items: [{ label: 'One', count: 1 }],
             settings: { theme: 'light' },
+            meta: { count: 1 },
+            profile: { address: { city: 'Berlin', zip: 10115 } },
             width: 'auto',
           };
           expect(
             await applyUrlArgs(
-              'address.city:Bonn;items[0].label:Two;settings.theme:dark;width:full',
+              'address.city:Bonn;items[0].label:Two;settings.theme:dark;meta.count:42;profile.address.city:Bonn;width:full',
               { initialArgs }
             )
           ).toEqual({
             address: { city: 'Bonn', zip: 10115 },
             items: [{ label: 'Two', count: 1 }],
             settings: { theme: 'dark' },
+            meta: { count: 42 },
+            profile: { address: { city: 'Bonn', zip: 10115 } },
             width: 'full',
           });
         });

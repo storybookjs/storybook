@@ -31,7 +31,11 @@ const describesValue = (type?: SBType): boolean => {
     case 'array':
       return describesValue(type.value);
     case 'object':
-      return !!type.value;
+      return (
+        !!type.value &&
+        Object.keys(type.value).length > 0 &&
+        Object.values(type.value).every(describesValue)
+      );
     case 'string':
     case 'number':
     case 'boolean':
@@ -49,17 +53,25 @@ const describesValue = (type?: SBType): boolean => {
 // structured URL values for them.
 const withoutVagueTypes = (
   story: PreparedStory<any>,
-  docgenArgTypes: StrictArgTypes = {}
-): ArgTypes =>
-  mapValues(docgenArgTypes, (argType, name) => {
+  docgenArgTypes?: StrictArgTypes
+): ArgTypes | undefined => {
+  if (!docgenArgTypes) {
+    return undefined;
+  }
+
+  const storyArgTypes = story.argTypes ?? {};
+  const storyInitialArgs = story.initialArgs ?? {};
+
+  return mapValues(docgenArgTypes, (argType, name) => {
     const isKnownToStory =
-      Object.hasOwn(story.argTypes, name) || Object.hasOwn(story.initialArgs, name);
+      Object.hasOwn(storyArgTypes, name) || Object.hasOwn(storyInitialArgs, name);
     // `inferArgTypes` would type a Date as an empty object.
-    const isUntypedDate = story.initialArgs[name] instanceof Date && !story.argTypes[name]?.type;
+    const isUntypedDate = storyInitialArgs[name] instanceof Date && !storyArgTypes[name]?.type;
     return isKnownToStory && !isUntypedDate && !describesValue(argType.type)
       ? omit(argType, ['type'])
       : argType;
   });
+};
 
 /**
  * Both validation passes below drop args they have no `argType` for, so every arg needs one.

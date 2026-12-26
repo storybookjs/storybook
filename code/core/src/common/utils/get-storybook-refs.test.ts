@@ -177,4 +177,13 @@ describe('getUncheckedRefs', () => {
       url: 'http://localhost:6007',
     });
   });
+
+  it('returns no refs when the `refs` function of the config returns undefined', async () => {
+    const refs = await getUncheckedRefs({
+      configDir: 'storybook-get-refs-config-dir',
+      presets: { apply: async () => undefined },
+    } as unknown as Parameters<typeof getUncheckedRefs>[0]);
+
+    expect(refs).toEqual({});
+  });
 });

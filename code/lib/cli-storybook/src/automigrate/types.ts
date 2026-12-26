@@ -61,11 +61,22 @@ type Check<ResultType> = (options: CheckOptions) => Promise<ResultType | null>;
 
 type BaseFix<ResultType = any> = {
   id: string;
-  /** Keep the prompt message short and concise. */
-  prompt: () => string;
+  /**
+   * Keep the prompt message short and concise. `storybook automigrate` passes the check result, for
+   * example to list the files the fix changes; the multi-project selection does not.
+   */
+  prompt: (result?: ResultType) => string;
   /** Whether the automigration is selected by default when the user is prompted. */
   defaultSelected?: boolean;
   link?: string;
+  /**
+   * Warning logged once when the user declines this fix at the prompt or leaves it unselected in
+   * the multi-project prompt. A function receives the project's package manager, so the warning
+   * can carry a package-manager-specific command. A fix that cancels itself from `run` logs its
+   * own guidance instead, so no skip warning is printed and the doctor still reports its
+   * deprecation (see `getWarnedFixIds`).
+   */
+  skipWarning?: string | ((packageManager: JsPackageManager) => string);
 };
 
 type PromptType<ResultType = any, T = Prompt> =
@@ -114,7 +125,6 @@ export type Fix<ResultType = any> =
     } & BaseFix<ResultType>);
 
 export type CommandFixRunOptions = Omit<RunOptions<null>, 'files' | 'addonsToPostinstall'> & {
-  dryRun?: boolean;
   /** Glob pattern for story files (for csf-factories codemod) */
   glob?: string;
 };
@@ -149,7 +159,6 @@ export interface AutofixOptionsFromCLI {
   fixes?: Fix[];
   yes?: boolean;
   packageManager?: PackageManagerName;
-  dryRun?: boolean;
   configDir: string;
   skipInstall?: boolean;
   hideMigrationSummary?: boolean;
@@ -167,6 +176,19 @@ export enum FixStatus {
   SUCCEEDED = 'succeeded',
   FAILED = 'failed',
 }
+
+/**
+ * The fix ids whose `skipWarning` was actually printed this run: fixes the user declined at the
+ * prompt or left unselected in the multi-project prompt. A fix that cancelled itself from `run` is
+ * skipped without a warning, so it is not warned and the doctor still reports its deprecation.
+ */
+export const getWarnedFixIds = (
+  fixResults: Record<FixId, FixStatus>,
+  { cancelledFixIds = [] }: { cancelledFixIds?: FixId[] } = {}
+): FixId[] =>
+  Object.entries(fixResults)
+    .filter(([id, status]) => status === FixStatus.SKIPPED && !cancelledFixIds.includes(id))
+    .map(([id]) => id);
 
 export type FixSummary = {
   skipped: FixId[];

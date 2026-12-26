@@ -10,7 +10,7 @@ import type { DocsContextProps, StoryContext } from 'storybook/internal/types';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { expect, waitFor } from 'storybook/test';
+import { expect, fn, waitFor } from 'storybook/test';
 
 import * as StoryComponentStories from '../components/Story.stories';
 import * as ButtonStories from '../examples/Button.stories';
@@ -140,7 +140,9 @@ const iframeButton = (canvasElement: HTMLElement) =>
   canvasElement.querySelector('iframe')!.contentDocument!.querySelector('#storybook-root button');
 
 const waitForIframeText = (canvasElement: HTMLElement, text: string) =>
-  waitFor(() => expect(iframeButton(canvasElement)).toHaveTextContent(text), { timeout: 10000 });
+  waitFor(() => expect(iframeButton(canvasElement)).toHaveTextContent(text), {
+    timeout: 10000,
+  });
 
 const argsUpdated = () => new Promise<void>((resolve) => channel.once(STORY_ARGS_UPDATED, resolve));
 
@@ -168,7 +170,10 @@ export const IFrameFollowsArgs: Story = {
     const storyId = primaryStoryId(loaded);
     await waitForIframeText(canvasElement, 'Button');
 
-    channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs: { label: 'Updated' } });
+    channel.emit(UPDATE_STORY_ARGS, {
+      storyId,
+      updatedArgs: { label: 'Updated' },
+    });
     await waitForIframeText(canvasElement, 'Updated');
 
     channel.emit(RESET_STORY_ARGS, { storyId });
@@ -191,10 +196,14 @@ export const IFrameUnsetsDroppedArgs: Story = {
       storyId,
       updatedArgs: { backgroundColor: 'rgb(255, 0, 0)' },
     });
-    await waitFor(() => expect(backgroundColor()).toBe('rgb(255, 0, 0)'), { timeout: 10000 });
+    await waitFor(() => expect(backgroundColor()).toBe('rgb(255, 0, 0)'), {
+      timeout: 10000,
+    });
 
     channel.emit(RESET_STORY_ARGS, { storyId });
-    await waitFor(() => expect(backgroundColor()).not.toBe('rgb(255, 0, 0)'), { timeout: 10000 });
+    await waitFor(() => expect(backgroundColor()).not.toBe('rgb(255, 0, 0)'), {
+      timeout: 10000,
+    });
   },
 };
 
@@ -205,7 +214,10 @@ export const IFrameKeepsArgsAcrossReload: Story = {
     const storyId = primaryStoryId(loaded);
     await waitForIframeText(canvasElement, 'Button');
 
-    channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs: { label: 'Updated' } });
+    channel.emit(UPDATE_STORY_ARGS, {
+      storyId,
+      updatedArgs: { label: 'Updated' },
+    });
     await waitForIframeText(canvasElement, 'Updated');
 
     const iframe = canvasElement.querySelector('iframe')!;
@@ -231,11 +243,84 @@ export const IFrameForceInitialArgs: Story = {
     await waitForIframeText(canvasElement, 'Button');
 
     const updated = argsUpdated();
-    channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs: { label: 'Updated' } });
+    channel.emit(UPDATE_STORY_ARGS, {
+      storyId,
+      updatedArgs: { label: 'Updated' },
+    });
     await updated;
     // A wrongly relayed update would have re-rendered the iframe by now.
     await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(iframeButton(canvasElement)).toHaveTextContent('Button');
+  },
+};
+
+export const IFrameObjectArgNoLoop: Story = {
+  ...IFrameFollowsArgs,
+  name: 'IFrame Object Arg - No Echo Loop',
+  play: async ({ canvasElement, loaded }) => {
+    const storyId = primaryStoryId(loaded);
+    await waitForIframeText(canvasElement, 'Button');
+
+    // Count STORY_ARGS_UPDATED events for this story to detect an echo loop.
+    // With a stable args-store reference, the echo fires setArgs(sameRef) and React bails
+    // out without re-running the sync effect, so the total should stay at 2 or fewer
+    // (one from the docs preview's own store update, one echo from the story iframe).
+    let updateCount = 0;
+    const countUpdate = ({ storyId: id }: { storyId: string }) => {
+      if (id === storyId) updateCount += 1;
+    };
+    channel.on(STORY_ARGS_UPDATED, countUpdate);
+
+    try {
+      // Send an object arg — objects with new identity on each round trip would loop.
+      channel.emit(UPDATE_STORY_ARGS, {
+        storyId,
+        updatedArgs: {
+          label: 'Updated',
+          extra: { tag: 'object-test', items: [1, 2] },
+        },
+      });
+      await waitForIframeText(canvasElement, 'Updated');
+      // Allow time for any loop to manifest before asserting count.
+      await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      await expect(updateCount).toBeLessThanOrEqual(3);
+    } finally {
+      channel.off(STORY_ARGS_UPDATED, countUpdate);
+    }
+  },
+};
+
+export const IFrameFnArgPreservedAfterUpdate: Story = {
+  ...IFrameFollowsArgs,
+  name: 'IFrame Fn Arg Preserved After Update',
+  play: async ({ canvasElement, loaded }) => {
+    const storyId = primaryStoryId(loaded);
+    await waitForIframeText(canvasElement, 'Button');
+
+    const clickSpy = fn();
+    // Deliver a fn arg alongside a string arg. The cross-realm clone passes fn by reference
+    // (no serialisation), so the iframe receives the actual spy.
+    let updated = argsUpdated();
+    channel.emit(UPDATE_STORY_ARGS, {
+      storyId,
+      updatedArgs: { label: 'Click Me', onClick: clickSpy },
+    });
+    await updated;
+    await waitForIframeText(canvasElement, 'Click Me');
+
+    // Update only the label; changedArgs omits onClick because its reference is stable.
+    // The iframe should retain the original clickSpy for onClick.
+    updated = argsUpdated();
+    channel.emit(UPDATE_STORY_ARGS, {
+      storyId,
+      updatedArgs: { label: 'Changed' },
+    });
+    await updated;
+    await waitForIframeText(canvasElement, 'Changed');
+
+    // Click the button — if onClick were serialised away, this would be a no-op.
+    iframeButton(canvasElement)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await waitFor(() => expect(clickSpy).toHaveBeenCalled(), { timeout: 2000 });
   },
 };
 

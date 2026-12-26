@@ -30,14 +30,19 @@ export const useArgsIfDefined = (
   // args removed. The store and `STORY_ARGS_UPDATED` carry the unmapped args, so start from those.
   const [args, setArgs] = useState<Args>(storyContext.unmappedArgs);
   useEffect(() => {
-    const onArgsUpdated = (changed: { storyId: string; args: Args }) => {
-      if (changed.storyId === storyId) {
-        setArgs(changed.args);
+    const onArgsUpdated = ({ storyId: changedStoryId }: { storyId: string }) => {
+      // Use STORY_ARGS_UPDATED as a signal only: read from the docs page's own store rather
+      // than from the event payload. This prevents the iframe's echo (the iframe emits
+      // STORY_ARGS_UPDATED after processing UPDATE_STORY_ARGS, which propagates back here via
+      // the postMessage transport) from looping when args contain objects or arrays, whose new
+      // identity on each round trip would otherwise look like a change to `changedArgs`.
+      if (story && changedStoryId === storyId) {
+        setArgs(context.getStoryContext(story).unmappedArgs);
       }
     };
     context.channel.on(STORY_ARGS_UPDATED, onArgsUpdated);
     return () => context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
-  }, [storyId, context.channel]);
+  }, [story, storyId, context]);
   const updateArgs = useCallback(
     (updatedArgs: any) => context.channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs }),
     [storyId, context.channel]

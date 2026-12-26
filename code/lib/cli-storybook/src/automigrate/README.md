@@ -21,7 +21,8 @@ check ──▶ detection pass ──▶ prompt ──▶ run + commit `files` �
   A fix whose `run` throws keeps none of its `files` edits and its hooks skip the apply pass, but dependency changes and `add()` already happened, so do everything that can fail before them.
   `run` can also resolve `false` to decline, for example when the user cancels a prompt; the fix keeps no edits and is reported as skipped.
 - The apply pass then streams the files once more through the hooks of the fixes that ran, and writes each changed file before reading the next one, so it sees what `run` and `add()` wrote.
-  A dry run stops before `run` and writes nothing, not even the summary.
+  A dry run takes the same path: `run`, `files` and the apply pass write through `effects`, which stages each change in memory, and installs are recorded instead of run.
+  The command then lists the files and packages an actual run would have changed.
 
 ## `transform`
 
@@ -47,6 +48,7 @@ transform: () => [
   Edits only see script files: MDX, Svelte, and Vue stories reach `handler` hooks only.
   Consecutive edits share one parse, and the runner prints the file after each edit.
   `handler(code, { id, kind })` receives the output of the fixes before it and returns new code, or `null` to leave the file unchanged; use it for text edits such as renaming an import.
+- A story declared as another story, such as `export const Secondary = Primary`, or exported under a second name, such as `export { Primary as Secondary }`, holds that story's object, which `csf.objects()` returns, so its `aliased-story` diagnostic does not skip the file. An `editCsf` edit therefore has to apply alike to an alias and the story it names. An edit of one story through `csf.storyObject(name)` handles its `ok: false` result itself: for an alias that is an `aliased-story` diagnostic, so the runner does not fail the file for it. A story whose alias is written to, such as `Secondary.args = {}`, is refused as `ambiguous-binding`, which fails the file.
 - A hook that throws, an edit that leaves mutation diagnostics, or a file that cannot be read or parsed skips that file for that fix only: the fix still migrates its other files, and later fixes see the file as the last successful hook left it.
   The runner writes every skipped file and the reason to `automigrations-summary.md` in the project root and points the user to it at the end of the run.
 - A fix fails when its hooks fail on the main config, and then leaves the other files alone; otherwise it succeeds and reports the files it skipped.

@@ -6,11 +6,11 @@ import { SignalIoComponent } from './signal-io.component.ts';
   imports: [SignalIoComponent],
   template: `
     <sb-signal-io
-        [label]="'Quantity'"
-        [count]="2"
-        [increment]="5"
-        [disabled]="true"
-        (toggled)="toggled($event)"
+      [label]="'Quantity'"
+      [count]="2"
+      [increment]="5"
+      [disabled]="true"
+      (toggled)="toggled($event)"
     />`,
 })
 export class DemoComponent {

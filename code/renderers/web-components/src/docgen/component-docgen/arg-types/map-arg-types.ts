@@ -1,20 +1,24 @@
 import type { StrictArgTypes, StrictInputType } from 'storybook/internal/types';
 
-import { deprecationMessage, namedItems, trimmedOrUndefined } from '../utils.ts';
+import { deprecationMessage, firstValue, trimmedOrUndefined } from '../utils.ts';
+import {
+  classifyDeclaration,
+  foldsIntoAttributeRow,
+  type DeclarationApi,
+} from '../manifest/declaration-api.ts';
 import type {
   ManifestAttribute,
   ManifestClassField,
   ManifestClassMethod,
-  ManifestClassMember,
   ManifestCssCustomProperty,
   ManifestCssCustomState,
   ManifestCssPart,
   ManifestDeclaration,
   ManifestEvent,
-  ManifestParameter,
   ManifestSlot,
 } from '../manifest/types.ts';
-import { readCssPropertySyntax, readTypeText } from './alt-type.ts';
+import { formatParameters } from '../manifest/members.ts';
+import { readCssPropertySyntax, readTypeText } from '../manifest/type-text.ts';
 import { DEFAULT_SLOT_NAME, toArgKey } from '../../../arg-keys.ts';
 import { parseTypeText, type ServiceControl } from './parse-type-text.ts';
 
@@ -48,90 +52,61 @@ interface ToArgTypeOptions {
   key: string;
   category: ArgTypeCategory;
   sources: ArgTypeSource[];
-  typeProperty: string;
 }
 
 /**
  * Suffixed keys keep categories clear of attributes (the `@wc-toolkit/storybook-helpers`
  * convention); the attributes/properties spread last wins the clashes left and bare `--x`
- * names. Within attributes and properties, property rows are written first and
- * attribute rows last, so the same precedence holds in every input order.
+ * names. An attribute named like an unrelated property gets the `-attr` key so both rows survive.
  */
-export function mapArgTypes(
-  declaration: ManifestDeclaration,
-  typeProperty: string
-): StrictArgTypes {
-  const events = namedItems(declaration.events);
-  const members = namedItems(declaration.members);
-  const slots = namedItems(declaration.slots);
-  const cssParts = namedItems(declaration.cssParts);
-  const cssStates = namedItems(declaration.cssStates);
-  const cssProperties = namedItems(declaration.cssProperties);
+export function mapArgTypes(declaration: ManifestDeclaration): StrictArgTypes {
+  const api = classifyDeclaration(declaration);
 
   return {
     ...Object.fromEntries([
-      ...events.flatMap((event) => eventEntries(event, typeProperty)),
-      ...members.filter(isMethod).filter(isPublicMember).map(methodEntry),
-      ...slots.map((slot) => namedEntry(slot, 'slots')),
-      ...cssParts.map((part) => namedEntry(part, 'cssParts')),
-      ...cssStates.map((state) => namedEntry(state, 'cssStates')),
-      ...cssProperties.map((property) => cssPropertyEntry(property, typeProperty)),
+      ...api.events.flatMap(eventEntries),
+      ...api.methods.map(methodEntry),
+      ...api.slots.map((slot) => namedEntry(slot, 'slots')),
+      ...api.cssParts.map((part) => namedEntry(part, 'cssParts')),
+      ...api.cssStates.map((state) => namedEntry(state, 'cssStates')),
+      ...api.cssProperties.map(cssPropertyEntry),
     ]),
-    ...mapAttributesAndProperties(declaration, members, typeProperty),
+    ...mapAttributesAndProperties(api),
   };
 }
 
-function mapAttributesAndProperties(
-  declaration: ManifestDeclaration,
-  members: ManifestClassMember[],
-  typeProperty: string
-): StrictArgTypes {
+function mapAttributesAndProperties(api: DeclarationApi): StrictArgTypes {
   const argTypes: StrictArgTypes = {};
-  const fields = members.filter(isField);
-  const publicFields = fields.filter(isPublicField);
-  const attributes = namedItems(declaration.attributes);
+  const properties = api.fields.filter((field) => !foldsIntoAttributeRow(field, api.attributes));
 
-  for (const field of publicFields) {
-    if (attributes.some((attribute) => attribute.name === field.name)) {
-      continue;
-    }
-
+  for (const field of properties) {
+    const attribute = api.attributes.find(({ field: backingField }) => backingField === field);
     argTypes[field.name] = toArgType({
       key: field.name,
       category: 'properties',
-      sources: sourcesForField(field, attributes),
-      typeProperty,
+      sources: attribute ? [field, attribute.attribute] : [field],
     });
   }
 
-  for (const attribute of attributes) {
-    // Attributes backed by non-public fields are dropped with their field.
-    const field =
-      attribute.fieldName === undefined
-        ? undefined
-        : fields.find((item) => item.name === attribute.fieldName);
-    if (field && !isPublicField(field)) {
-      continue;
-    }
-
-    argTypes[attribute.name] = toArgType({
+  for (const { attribute, field } of api.attributes) {
+    const key = Object.hasOwn(argTypes, attribute.name)
+      ? toArgKey('attributes', attribute.name)
+      : attribute.name;
+    argTypes[key] = toArgType({
       key: attribute.name,
       category: 'attributes',
       sources: field ? [field, attribute] : [attribute],
-      typeProperty,
     });
   }
 
   return argTypes;
 }
 
-function toArgType({ key, category, sources, typeProperty }: ToArgTypeOptions): StrictInputType {
+function toArgType({ key, category, sources }: ToArgTypeOptions): StrictInputType {
   const rawTypeText = firstValue(sources, (source) =>
     typeof source.type?.text === 'string' ? source.type.text : undefined
   );
-  const text = firstValue(sources, (source) =>
-    trimmedOrUndefined(readTypeText(source, typeProperty))
-  );
+  const text = firstValue(sources, (source) => trimmedOrUndefined(readTypeText(source)));
   const parsed =
     parseTypeText(text) ??
     (category === 'attributes'
@@ -151,11 +126,8 @@ function toArgType({ key, category, sources, typeProperty }: ToArgTypeOptions): 
   });
 }
 
-function eventEntries(
-  event: ManifestEvent,
-  typeProperty: string
-): Array<[string, StrictInputType]> {
-  const text = readTypeText(event, typeProperty) ?? 'CustomEvent';
+function eventEntries(event: ManifestEvent): Array<[string, StrictInputType]> {
+  const text = readTypeText(event) ?? 'CustomEvent';
 
   return [
     [
@@ -186,15 +158,16 @@ function namedEntry(
   const name = item.name || DEFAULT_SLOT_NAME;
   return [
     toArgKey(category, name),
-    memberArgType(name, [item], NAMED_ENTRY_CATEGORIES[category], { type: { name: 'string' } }),
+    memberArgType(name, [item], NAMED_ENTRY_CATEGORIES[category], {
+      type: { name: 'string' },
+      // The element sets its own states through ElementInternals, so the row documents the `:state()` hook.
+      ...(category === 'cssStates' ? { control: false } : {}),
+    }),
   ];
 }
 
-function cssPropertyEntry(
-  property: ManifestCssCustomProperty,
-  typeProperty: string
-): [string, StrictInputType] {
-  const syntax = readCssPropertySyntax(property, typeProperty);
+function cssPropertyEntry(property: ManifestCssCustomProperty): [string, StrictInputType] {
+  const syntax = readCssPropertySyntax(property);
 
   return [
     toArgKey('cssProperties', property.name),
@@ -238,40 +211,10 @@ function docFields(sources: DocSource[]): { description?: string; deprecated?: s
   };
 }
 
-function sourcesForField(
-  field: ManifestClassField,
-  attributes: ManifestAttribute[]
-): ArgTypeSource[] {
-  const attribute = attributes.find((item) => item.fieldName === field.name);
-  return attribute ? [field, attribute] : [field];
-}
-
-function firstValue<TSource, TValue>(
-  sources: TSource[],
-  read: (source: TSource) => TValue | undefined
-): TValue | undefined {
-  for (const source of sources) {
-    const value = read(source);
-    if (value !== undefined) {
-      return value;
-    }
-  }
-  return undefined;
-}
-
 function methodSignature(method: ManifestClassMethod): string {
-  const params = (method.parameters ?? []).map(formatParameter).join(', ');
+  const params = formatParameters(method);
   const returnType = method.return?.type?.text;
   return returnType ? `(${params}) => ${returnType}` : `(${params})`;
-}
-
-function formatParameter(parameter: ManifestParameter): string {
-  const restPrefix = parameter.rest ? '...' : '';
-  const optionalSuffix = parameter.optional ? '?' : '';
-  const typeText = parameter.type?.text ? `: ${parameter.type.text}` : '';
-  const defaultText = parameter.default !== undefined ? ` = ${parameter.default}` : '';
-
-  return `${restPrefix}${parameter.name}${optionalSuffix}${typeText}${defaultText}`;
 }
 
 function cssCustomPropertyControl(
@@ -286,26 +229,4 @@ function cssCustomPropertyControl(
     return { type: { name: 'number' } };
   }
   return { type: { name: 'string' } };
-}
-
-/** Public, non-static, non-private field. */
-export function isPublicField(member: ManifestClassMember): member is ManifestClassField {
-  return isField(member) && isPublicMember(member);
-}
-
-function isPublicMember(member: ManifestClassMember): boolean {
-  return (
-    member.privacy !== 'private' &&
-    member.privacy !== 'protected' &&
-    member.static !== true &&
-    !member.name.startsWith('#')
-  );
-}
-
-function isField(member: ManifestClassMember): member is ManifestClassField {
-  return member.kind === 'field';
-}
-
-function isMethod(member: ManifestClassMember): member is ManifestClassMethod {
-  return member.kind === 'method';
 }

@@ -2,8 +2,6 @@ import { createRoute } from '@tanstack/react-router';
 export * from '@tanstack/react-router';
 
 import { fn } from 'storybook/test';
-import React from 'react';
-import { useEffect } from 'storybook/internal/preview-api';
 
 import {
   useNavigate as _useNavigate,
@@ -24,8 +22,6 @@ import {
   useCanGoBack as _useCanGoBack,
   useLinkProps as _useLinkProps,
 } from '@tanstack/react-router';
-import type { Navigate as _Navigate } from '@tanstack/react-router';
-import { onNavigate } from './spies.ts';
 import { isPathlessFileRouteId, normalizeFileRoutePath } from '../routing/path-utils.ts';
 
 // Mock navigation hooks — backed by real implementations so they work in stories
@@ -45,41 +41,6 @@ export const useRouteContext = fn(_useRouteContext).mockName(
 );
 export const useCanGoBack = fn(_useCanGoBack).mockName('@tanstack/react-router::useCanGoBack');
 export const useLinkProps = fn(_useLinkProps).mockName('@tanstack/react-router::useLinkProps');
-
-export const Navigate: typeof _Navigate = ({ to, href }) => {
-  useEffect(() => {
-    onNavigate({ to: (to as string) || href });
-  }, [to, href]);
-
-  return null;
-};
-
-export const Link = ({
-  to,
-  children,
-  ...props
-}: {
-  to: string;
-  children?: React.ReactNode;
-  [key: string]: unknown;
-}) => {
-  const location = useLocation();
-  const { onClick: _navigate, ...linkProps } = _useLinkProps({ to, ...props } as any) as Record<
-    string,
-    unknown
-  >;
-  return React.createElement(
-    'a',
-    {
-      ...linkProps,
-      onClick: (e: React.MouseEvent) => {
-        e.preventDefault();
-        onNavigate({ to, from: location.href });
-      },
-    },
-    children
-  );
-};
 
 /**
  * Override createFileRoute from tanstack react router

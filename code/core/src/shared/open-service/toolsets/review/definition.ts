@@ -6,7 +6,7 @@ import {
   OpenServiceUnknownStoryIdsError,
 } from '../../../../server-errors.ts';
 import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../toolset-definition.ts';
-import { getToolName } from '../../toolset-names.ts';
+import { getSkillCommand, getToolName } from '../../toolset-names.ts';
 import type { ReviewService } from '../../services/review/definition.ts';
 
 /** Storybook manager route the review page is registered at. */
@@ -33,7 +33,7 @@ const reviewCollectionSchema = v.object({
   ),
 });
 
-const reviewCreateInputSchema = v.object({
+const reviewCreateInputSchema = v.strictObject({
   title: v.pipe(
     v.string(),
     v.description(
@@ -62,36 +62,29 @@ const reviewCreateInputSchema = v.object({
 
 type ReviewCreateInput = v.InferOutput<typeof reviewCreateInputSchema>;
 
-const reviewCreateOutputSchema = v.object({
-  reviewUrl: v.pipe(
-    v.string(),
-    v.description(
-      'URL of the Storybook review page. Always include this URL in your final user-facing response so the user can open it directly.'
-    )
-  ),
-});
-
+// No MCP output schema: Claude Code would hand the model this as JSON instead of the text, and
+// the review lines, escaped inside a JSON string, then go missing from the answer.
 export type ReviewCreateOutput = {
   reviewUrl: string;
   collectionCount: number;
   storyCount: number;
+  instructions: string;
 };
 
 function describeCreate(ctx: ToolsetCtx): string {
   const ref = getToolName(ctx);
-  return `Publish a curated review to Storybook's review page for spot-checking visual impact. Each call replaces the active review; call again when the user iterates.
-
-## After success
-Before your final response, open reviewUrl in this app's own browser pane or preview tab (not a headless or external browser): find a tool or skill for it, even one you still have to load, and call it. Skip only if none. Then share the link.
+  const skill = getSkillCommand(ctx)('ui-review');
+  return `Create a curated review on Storybook's review page for spot-checking visual impact. Each call replaces the active review; call again when the user iterates.${skill ? `\nFirst run ${skill} once and follow it.` : ''}
 
 ## When to call
-- Visual change (anything that changes how the UI looks: components, CSS, themes, tokens, i18n): the user should spot-check rendering. A shared file (token, style, util) has no stories; review its consumers' stories. Skip non-visual refactors unless side-effects are plausible. Start from ${ref('stories.changed')}; fall back to ${ref('stories.findByComponent')} if that is unavailable. Include changedFiles.
+- The user or the project's agent instructions ask for a review of a visual change (components, CSS, themes, tokens, i18n). A shared file (token, style, util) has no stories; review its consumers'. Skip non-visual refactors unless side-effects are plausible. Start from ${ref('stories.changed')}; use ${ref('stories.findByComponent')} only for a file it leaves out, or when it is unavailable. Include changedFiles.
+- A review shows the stories as they are when it is created: an edit after it needs a new review. End your answer with the three lines it returns.
 - Browse request ("show me the Badge component"): resolve via ${ref('stories.findByComponent')} / ${ref('docs.list')}. Show exactly what was asked. Pass changedFiles: [].
 
 ## Hard rules
 1. Every storyId MUST come from those tools, never from file paths, story names or memory.
-2. Every story you CREATED MUST appear, including play-function stories; modified ones are welcome too. Curate by grouping, never by omission.
-3. Prefer 2-5 collections; avoid one-story collections unless truly isolated.
+2. Every story you CREATED MUST appear, play-function stories too. Curate by grouping, never by omission.
+3. Prefer 2-5 collections when the change reaches that many layers (one for a new, unused component). Avoid one-story collections unless truly isolated; never add stories the change cannot reach.
 4. In follow-up reviews, keep collection and story order stable.
 5. Follow each field's formatting rules; no em-dashes in field values.
 6. Don't tell the user what to do unless they ask for guidance.
@@ -113,23 +106,35 @@ function formatUnknownStoryIdsError(unknownIds: string[], ctx: ToolsetCtx): stri
   return `${describeUnknownStoryIds(unknownIds)}\n${list}\n\nThis usually means the IDs were inferred from file paths or naming conventions rather than returned by a tool. Resolve real IDs by calling \`${ref('stories.findByComponent')}\` (for components you've edited or want covered) or \`${ref('docs.list')}\` (to browse the index), then retry \`${ref('review.create')}\` with the verified IDs. Do not invent IDs to satisfy this check.`;
 }
 
-/** Pure renderer for a published review. */
-function formatReviewApplied(
-  { reviewUrl, collectionCount, storyCount }: ReviewCreateOutput,
-  ctx: ToolsetCtx
-): string {
-  const storyNoun = storyCount === 1 ? 'y' : 'ies';
-  const summary = `Review applied: ${collectionCount} collection${collectionCount === 1 ? '' : 's'}, ${storyCount} stor${storyNoun}.`;
+function storyNoun(storyCount: number): string {
+  return storyCount === 1 ? 'story' : 'stories';
+}
 
-  // Agents were observed ending visual work at the tool result, so the result itself has to
-  // carry both follow-ups: open the page, and surface the link in the final response.
-  // The running instance is named by the same UI root the review link is built from — for a
-  // sub-path-hosted Storybook the bare origin is not an address the agent can reach.
-  return `${summary} Storybook is already running at ${ctx.origin} — reuse it. Do NOT start another Storybook or change its port to view this review; the running instance already serves it.
+function reviewInstructions(reviewUrl: string, storyCount: number, browse: boolean): string {
+  // Agents were observed ending visual work at the tool result, or summarizing the review in
+  // their own words, so the result carries the lines the final response has to end with.
+  // The instruction comes after the lines too, so it is the last thing the agent reads.
+  return `End your final response with these three lines, copied unchanged:
 
-Two things you must do now, both of them:
-1. **Open ${reviewUrl} in your in-app browser now.** Look through your tools and skills, including ones you still have to load, for one that opens a URL in this app's own browser pane or preview tab (a navigate, open-URL or preview tool or skill), not a headless or external browser. Call it with this URL before you write your final response, so the user sees the review without leaving the tool. Skip this only when you have no such tool.
-2. **Show the link to the user too.** End your final response with a dedicated review section as the very last thing: its own heading on a line by itself (e.g. \`## 👀 Review your changes\`), then a one-line explanation of what the review is, then on the next line the review page as a markdown link prefixed with a 👉 so it's easy to spot: \`👉 [Open the Storybook review page](${reviewUrl})\`. For the explanation, use something like: "The review shows the ${storyCount} stor${storyNoun} most relevant for you to review right now. Because this is AI-curated, results may be inaccurate or incomplete." Put nothing after the link — not a trailing sentence the user has to hunt for. The user needs to see this link even after you've opened it yourself.`;
+${
+  // A browse request changes no files, so its heading must not speak of changes.
+  browse
+    ? `## 👀 See the stories
+The review shows the ${storyCount} ${storyNoun(storyCount)} you asked to see.`
+    : `## 👀 Review your changes
+The review shows the ${storyCount} ${storyNoun(storyCount)} most relevant for you to review right now.`
+} Because this is AI-curated, results may be inaccurate or incomplete.
+👉 [Open the Storybook review page](${reviewUrl})
+
+Above these three lines, first answer the user's request, such as what you changed or the stories they asked to see. Your final response ends with the three lines, with nothing after them.`;
+}
+
+function formatReviewApplied({
+  collectionCount,
+  storyCount,
+  instructions,
+}: ReviewCreateOutput): string {
+  return `Review applied: ${collectionCount} collection${collectionCount === 1 ? '' : 's'}, ${storyCount} ${storyNoun(storyCount)}. ${instructions}`;
 }
 
 export const reviewToolset = defineToolset({
@@ -138,7 +143,6 @@ export const reviewToolset = defineToolset({
   methods: {
     create: {
       input: reviewCreateInputSchema,
-      output: reviewCreateOutputSchema,
       title: 'Create Storybook review',
       // Reviews publish into the running Storybook's review service and link into its UI.
       requiresDevServer: true,
@@ -171,16 +175,18 @@ export const reviewToolset = defineToolset({
           0
         );
 
+        const reviewUrl = `${ctx.origin.replace(/\/$/, '')}/?path=${REVIEW_PAGE_PATH}`;
         const data: ReviewCreateOutput = {
-          reviewUrl: `${ctx.origin.replace(/\/$/, '')}/?path=${REVIEW_PAGE_PATH}`,
+          reviewUrl,
           collectionCount,
           storyCount,
+          instructions: reviewInstructions(reviewUrl, storyCount, review.changedFiles.length === 0),
         };
 
         return {
           ok: true,
           data,
-          markdown: formatReviewApplied(data, ctx),
+          markdown: formatReviewApplied(data),
           telemetry: {
             payload: { collectionCount, storyCount, changedFileCount: review.changedFiles.length },
           },

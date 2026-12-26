@@ -1,0 +1,54 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { Channel } from 'storybook/internal/channels';
+import { STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
+import type { DocsContextProps, PreparedStory } from 'storybook/internal/types';
+
+import { useArgs } from './useArgs';
+
+describe('useArgs', () => {
+  it('uses the raw args for controls, including mapped and conditionally hidden values', () => {
+    const channel = new Channel({});
+    const story = { id: 'example--primary' } as PreparedStory;
+    const raw = { icon: 'arrow', showDetails: false, details: 'hidden' };
+    const getStoryContext = vi.fn(() => ({
+      unmappedArgs: raw,
+      args: { icon: { name: 'arrow' }, showDetails: false },
+    }));
+    const context = { channel, getStoryContext } as unknown as DocsContextProps;
+
+    const { result } = renderHook(() => useArgs(story, context));
+    expect(result.current[0]).toBe(raw);
+    expect(result.current[0]).toEqual(raw);
+  });
+
+  it('reads the docs store rather than accepting a serialized echo from an iframe', () => {
+    const channel = new Channel({});
+    const story = { id: 'example--primary' } as PreparedStory;
+    const onClick = vi.fn();
+    let raw = { label: 'initial', extra: { values: [1, 2] }, onClick };
+    const context = {
+      channel,
+      getStoryContext: () => ({ args: raw, unmappedArgs: raw }),
+    } as unknown as DocsContextProps;
+
+    const { result } = renderHook(() => useArgs(story, context));
+    raw = { ...raw, label: 'changed' };
+    act(() => channel.emit(STORY_ARGS_UPDATED, { storyId: story.id, args: raw }));
+    expect(result.current[0]).toBe(raw);
+
+    act(() =>
+      channel.emit(STORY_ARGS_UPDATED, {
+        storyId: story.id,
+        args: JSON.parse(JSON.stringify(raw)),
+      })
+    );
+    expect(result.current[0]).toBe(raw);
+    expect(result.current[0].onClick).toBe(onClick);
+
+    act(() => channel.emit(STORY_ARGS_UPDATED, { storyId: 'other--story', args: {} }));
+    expect(result.current[0]).toBe(raw);
+  });
+});

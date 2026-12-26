@@ -47,6 +47,10 @@ Type: `RegExp`
 
 A regular expression run against file names included in the [`stories`](./main-config-stories.mdx) configuration that should match all files to be handled by this indexer.
 
+Each file is handled by one indexer only: the first indexer in the returned list whose `test` matches the file. Indexers later in the list are not run for that file, even if their `test` also matches.
+
+Storybook's built-in indexers come first in `existingIndexers`, and the default CSF indexer matches any file name ending in `stories` or `story` followed by a JS or TS extension (`/(stories|story)\.(m?js|ts)x?$/`). A custom `test` such as `/\.mystories\.ts$/` overlaps with it, so when your indexer is added after `existingIndexers`, the built-in indexer handles those files and yours is never called. To avoid this, either use a file name the built-in indexers don't match, or place your indexer before `existingIndexers` in the returned list.
+
 ### `createIndex`
 
 (Required)

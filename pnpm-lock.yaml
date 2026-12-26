@@ -2768,9 +2768,6 @@ importers:
       storybook:
         specifier: workspace:^
         version: link:../../core
-      ts-dedent:
-        specifier: ^2.2.0
-        version: 2.2.0
     devDependencies:
       expect-type:
         specifier: ^0.15.0

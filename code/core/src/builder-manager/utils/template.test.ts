@@ -1,6 +1,10 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, it } from 'vitest';
 
 import type { Options } from 'storybook/internal/types';
+
+import { join } from 'pathe';
 
 import { customHeadHasFavicon, renderHTML } from './template.ts';
 
@@ -15,9 +19,9 @@ const template = `
 </head>
 `;
 
-const renderManagerHtml = (customHead = '') =>
+const renderManagerHtml = (customHead = '', managerTemplate = Promise.resolve(template)) =>
   renderHTML(
-    Promise.resolve(template),
+    managerTemplate,
     Promise.resolve('Example'),
     Promise.resolve('favicon.svg'),
     Promise.resolve(customHead),
@@ -52,4 +56,16 @@ it('does not render the default manager favicon when custom head provides an ico
 it('detects shortcut icon links without treating touch icons as favicons', () => {
   expect(customHeadHasFavicon('<link rel="shortcut icon" href="./favicon.ico" />')).toBe(true);
   expect(customHeadHasFavicon('<link rel="apple-touch-icon" href="./touch.png" />')).toBe(false);
+});
+
+it('tells visitors without JavaScript what is wrong and what to do next', async () => {
+  const managerTemplate = readFile(
+    join(import.meta.dirname, '../../../assets/server/template.ejs'),
+    'utf8'
+  );
+  const html = await renderManagerHtml('', managerTemplate);
+  const fallback = html.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1];
+
+  expect(fallback).toContain('<h1>JavaScript is required</h1>');
+  expect(fallback).toContain('Enable JavaScript in your browser, then reload this page.');
 });

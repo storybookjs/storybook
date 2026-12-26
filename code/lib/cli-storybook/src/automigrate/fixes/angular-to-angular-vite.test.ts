@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,7 +229,7 @@ describe('angular-to-angular-vite', () => {
     });
 
     // The Angular 21 prerequisite used to be read off the raw package.json specifier, which is not
-    // a version in any monorepo: `semver.coerce` returns null for `catalog:` and `workspace:`, and
+    // a version in any monorepo: `verkit.coerce` returns null for `catalog:` and `workspace:`, and
     // the specifier is missing entirely when `@angular/core` is declared in a workspace package the
     // CLI does not scan. Every one of these projects was told the migration had succeeded while it
     // had bailed out untouched, so these assert the migration actually happened.
@@ -316,7 +316,7 @@ describe('angular-to-angular-vite', () => {
           [ANGULAR_PACKAGE]: '^10.0.0',
           '@angular/core': declared,
         });
-        // The package manager really does hand `*` back: `semver.validRange('*')` is truthy, so
+        // The package manager really does hand `*` back: `verkit.normalizeRange('*')` is truthy, so
         // `getDeclaredVersionSpecifier` returns the declared range rather than null.
         mockAngularCore({ declared, resolved: declared });
 
@@ -329,21 +329,21 @@ describe('angular-to-angular-vite', () => {
       }
     );
 
-    it('reports hasWebpackFinal: true when main config contains webpackFinal', async () => {
+    it('reports hasWebpackFinal: true when the parsed main config contains webpackFinal', async () => {
       vi.mocked(mockPackageManager.getAllDependencies).mockReturnValue({
         [ANGULAR_PACKAGE]: '^9.0.0',
       });
       mockAngularCore({ declared: '^21.0.0', resolved: '21.0.4' });
 
-      vol.fromJSON({
-        [MAIN]: `export default { framework: '${ANGULAR_PACKAGE}', webpackFinal: async (c) => c };`,
-      });
-
       const result = await checkFix(angularToAngularVite, {
         packageManager: mockPackageManager,
-        mainConfig: { framework: ANGULAR_PACKAGE },
+        mainConfig: {
+          framework: ANGULAR_PACKAGE,
+          stories: [],
+          webpackFinal: async (c: unknown) => c,
+        },
         mainConfigPath: MAIN,
-      } as CheckOptions);
+      } as unknown as CheckOptions);
 
       expect(result?.hasWebpackFinal).toBe(true);
     });
@@ -479,6 +479,10 @@ describe('angular-to-angular-vite', () => {
       await runMigration({ result: { ...baseResult, hasWebpackFinal: true } });
 
       expect(mockPromptConfirm).toHaveBeenCalledOnce();
+      // The cancel message names the exact command to run after porting the hook.
+      expect(logger.log).toHaveBeenCalledWith(
+        expect.stringContaining('npx storybook automigrate angular-to-angular-vite')
+      );
       expect(mockPackageManager.removeDependencies).not.toHaveBeenCalled();
     });
 
@@ -1339,7 +1343,7 @@ export default { framework: { name: '${ANGULAR_VITE_PACKAGE}', options: {} } };`
         ]);
         added.forEach((specifier) => {
           const version = specifier.slice(specifier.lastIndexOf('@') + 1);
-          expect(semver.validRange(version)).not.toBeNull();
+          expect(verkit.normalizeRange(version)).not.toBeNull();
         });
         expect(logger.warn).toHaveBeenCalledWith(
           expect.stringContaining('`@angular/build`, `@angular/animations`')

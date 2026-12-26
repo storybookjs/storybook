@@ -23,7 +23,12 @@ const status = { state: 'available', version: '1.2.3' };
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression isCollapsed :release="release" :status="status" :updateProgressInfo="null" />
+    <TemplateArgsExpression
+      isCollapsed
+      :release="release"
+      :status="status"
+      :updateProgressInfo="null"
+    />
   </div>
 </template>",
       "summary": undefined,
@@ -43,7 +48,12 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression⟦attr isCollapsed ~" "⟫ isCollapsed⟧ :release="release" :status="status"⟦attr updateProgressInfo ~" "⟫ :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] ~" "⟫⟧ />
+    <TemplateArgsExpression⟦attr isCollapsed ~"\n      "⟫
+      isCollapsed⟧
+      :release="release"
+      :status="status"⟦attr updateProgressInfo ~"\n      "⟫
+      :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n      " ~"\n      "⟫⟧
+    />
   </div>
 </template>",
     },
@@ -67,7 +77,12 @@ const status = { state: 'available', version: '1.2.3' };
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression :isCollapsed="false" :release="release" :status="status" :updateProgressInfo="null" />
+    <TemplateArgsExpression
+      :isCollapsed="false"
+      :release="release"
+      :status="status"
+      :updateProgressInfo="null"
+    />
   </div>
 </template>",
       "summary": undefined,
@@ -87,7 +102,12 @@ const status = ⟦value status in="script"⟫{ state: 'available', version: '1.2
       overflow: 'hidden'
     }"
   >
-    <TemplateArgsExpression⟦attr isCollapsed ~" "⟫ :isCollapsed="false"⟧ :release="release" :status="status"⟦attr updateProgressInfo ~" "⟫ :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] ~" "⟫⟧ />
+    <TemplateArgsExpression⟦attr isCollapsed ~"\n      "⟫
+      :isCollapsed="false"⟧
+      :release="release"
+      :status="status"⟦attr updateProgressInfo ~"\n      "⟫
+      :updateProgressInfo="null"⟧⟦props * except=["status","release","updateProgressInfo","isCollapsed"] separator="\n      " ~"\n      "⟫⟧
+    />
   </div>
 </template>",
     },

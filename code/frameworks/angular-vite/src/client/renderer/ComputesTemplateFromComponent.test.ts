@@ -21,11 +21,12 @@ describe('angular template decorator', () => {
     expect(source).toEqual(
       [
         '<doc-button',
-        '    [counter]="counter"',
-        '    [accent]="accent"',
-        '    [isDisabled]="isDisabled"',
-        '    [label]="label"',
-        `    [aria-label]="this['aria-label']">`,
+        '  [counter]="counter"',
+        '  [accent]="accent"',
+        '  [isDisabled]="isDisabled"',
+        '  [label]="label"',
+        `  [aria-label]="this['aria-label']"`,
+        '>',
         '</doc-button>',
       ].join('\n')
     );
@@ -43,10 +44,11 @@ describe('angular template decorator', () => {
     expect(source).toEqual(
       [
         '<doc-button',
-        '    [isDisabled]="isDisabled"',
-        '    [label]="label"',
-        '    (onClick)="onClick($event)"',
-        `    (dash-out)="this['dash-out']($event)">`,
+        '  [isDisabled]="isDisabled"',
+        '  [label]="label"',
+        '  (onClick)="onClick($event)"',
+        `  (dash-out)="this['dash-out']($event)"`,
+        '>',
         '</doc-button>',
       ].join('\n')
     );
@@ -297,10 +299,11 @@ describe('angular template decorator', () => {
     expect(source).toEqual(
       [
         '<doc-button',
-        '    [counter]="counter"',
-        '    [accent]="accent"',
-        '    [isDisabled]="isDisabled"',
-        '    [label]="label">',
+        '  [counter]="counter"',
+        '  [accent]="accent"',
+        '  [isDisabled]="isDisabled"',
+        '  [label]="label"',
+        '>',
         '</doc-button>',
       ].join('\n')
     );
@@ -317,9 +320,10 @@ describe('angular template decorator', () => {
     expect(source).toEqual(
       [
         '<doc-button',
-        '    [isDisabled]="isDisabled"',
-        '    [label]="label"',
-        '    (onClick)="onClick($event)">',
+        '  [isDisabled]="isDisabled"',
+        '  [label]="label"',
+        '  (onClick)="onClick($event)"',
+        '>',
         '</doc-button>',
       ].join('\n')
     );
@@ -591,11 +595,12 @@ describe('angular source decorator', () => {
       expect(source).toEqual(
         [
           '<doc-button',
-          '    [counter]="4"',
-          `    [accent]="'High'"`,
-          '    [isDisabled]="true"',
-          `    [label]="'Hello world'"`,
-          `    [aria-label]="'Hello world'">`,
+          '  [counter]="4"',
+          `  [accent]="'High'"`,
+          '  [isDisabled]="true"',
+          `  [label]="'Hello world'"`,
+          `  [aria-label]="'Hello world'"`,
+          '>',
           '</doc-button>',
         ].join('\n')
       );
@@ -613,10 +618,11 @@ describe('angular source decorator', () => {
       expect(source).toEqual(
         [
           '<doc-button',
-          '    [isDisabled]="true"',
-          `    [label]="'Hello world'"`,
-          '    (onClick)="onClick($event)"',
-          `    (dash-out)="this['dash-out']($event)">`,
+          '  [isDisabled]="true"',
+          `  [label]="'Hello world'"`,
+          '  (onClick)="onClick($event)"',
+          `  (dash-out)="this['dash-out']($event)"`,
+          '>',
           '</doc-button>',
         ].join('\n')
       );
@@ -665,9 +671,10 @@ describe('angular source decorator', () => {
       expect(source).toEqual(
         [
           '<doc-button',
-          '    [isDisabled]="false"',
-          `    [label]="'Hello world'"`,
-          `    [someDataObject]="{one: 'Hello world', two: true, three: ['a string literal with &quot;double quotes&quot;', 'a string literal with \\'single quotes\\'', 'a single quoted string with &quot;double quotes&quot;', 'a double quoted string with \\'single quotes\\'', 'a single quoted string with escaped \\'single quotes\\'', 'a double quoted string with escaped &quot;double quotes&quot;', 'a string literal with \\'escaped single quotes\\'', 'a string literal with &quot;escaped double quotes&quot;']}">`,
+          '  [isDisabled]="false"',
+          `  [label]="'Hello world'"`,
+          `  [someDataObject]="{one: 'Hello world', two: true, three: ['a string literal with &quot;double quotes&quot;', 'a string literal with \\'single quotes\\'', 'a single quoted string with &quot;double quotes&quot;', 'a double quoted string with \\'single quotes\\'', 'a single quoted string with escaped \\'single quotes\\'', 'a double quoted string with escaped &quot;double quotes&quot;', 'a string literal with \\'escaped single quotes\\'', 'a string literal with &quot;escaped double quotes&quot;']}"`,
+          '>',
           '</doc-button>',
         ].join('\n')
       );
@@ -706,9 +713,10 @@ describe('angular source decorator', () => {
       expect(source).toEqual(
         [
           '<doc-button',
-          '    [isDisabled]="false"',
-          `    [label]="'Hello world'"`,
-          `    [someDataObject]="{one: 'Hello world', two: true, three: ['a string literal with &quot;double quotes&quot;', 'a string literal with \\'single quotes\\'', 'a single quoted string with &quot;double quotes&quot;', 'a double quoted string with \\'single quotes\\'', 'a single quoted string with escaped \\'single quotes\\'', 'a double quoted string with escaped &quot;double quotes&quot;', 'a string literal with \\'escaped single quotes\\'', 'a string literal with &quot;escaped double quotes&quot;'], ref: '[Circular]'}">`,
+          '  [isDisabled]="false"',
+          `  [label]="'Hello world'"`,
+          `  [someDataObject]="{one: 'Hello world', two: true, three: ['a string literal with &quot;double quotes&quot;', 'a string literal with \\'single quotes\\'', 'a single quoted string with &quot;double quotes&quot;', 'a double quoted string with \\'single quotes\\'', 'a single quoted string with escaped \\'single quotes\\'', 'a double quoted string with escaped &quot;double quotes&quot;', 'a string literal with \\'escaped single quotes\\'', 'a string literal with &quot;escaped double quotes&quot;'], ref: '[Circular]'}"`,
+          '>',
           '</doc-button>',
         ].join('\n')
       );

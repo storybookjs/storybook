@@ -102,6 +102,11 @@ export class TypeFacade {
     return this.facades.symbol(this.native.getAliasSymbol());
   }
 
+  get aliasTypeArguments(): readonly ts.Type[] | undefined {
+    const natives = this.native.getAliasTypeArguments();
+    return natives.length > 0 ? natives.map((type) => this.facades.type(type)) : undefined;
+  }
+
   get objectFlags(): ts.ObjectFlags {
     return (this.native as ObjectType).objectFlags as number;
   }
@@ -136,6 +141,14 @@ export class TypeFacade {
 
   isNumberLiteral(): boolean {
     return this.native.isNumberLiteralType();
+  }
+
+  isLiteral(): boolean {
+    return (
+      this.native.isStringLiteralType() ||
+      this.native.isNumberLiteralType() ||
+      this.native.isBigIntLiteralType()
+    );
   }
 
   getProperty(name: string): ts.Symbol | undefined {
@@ -186,6 +199,14 @@ export class SignatureFacade {
     return this.native.declaration?.resolve() as ts.SignatureDeclaration | undefined;
   }
 
+  getTypeParameters(): ts.Type[] {
+    return this.native.getTypeParameters().map((type) => this.facades.type(type));
+  }
+
+  getDeclaration(): ts.SignatureDeclaration | undefined {
+    return this.declaration;
+  }
+
   getParameters(): ts.Symbol[] {
     this.resolvedParameters ??= this.native
       .getParameters()
@@ -209,6 +230,7 @@ export class EmptyObjectTypeFacade {
   isIntersection = () => false;
   isStringLiteral = () => false;
   isNumberLiteral = () => false;
+  isLiteral = () => false;
   getProperty = () => undefined;
   getProperties = (): ts.Symbol[] => [];
   getApparentProperties = (): ts.Symbol[] => [];

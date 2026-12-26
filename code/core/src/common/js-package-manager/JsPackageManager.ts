@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
@@ -10,12 +9,19 @@ import { type ResultPromise } from 'execa';
 // eslint-disable-next-line depend/ban-dependencies
 import { globSync } from 'glob';
 import picocolors from 'picocolors';
-import { coerce, gt, satisfies, validRange } from 'semver';
+import {
+  normalize as normalizeVersion,
+  coerce,
+  isGreaterThan,
+  satisfies,
+  isValidRange,
+} from 'verkit';
 import invariant from 'tiny-invariant';
 
 import { HandledError } from '../utils/HandledError.ts';
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { getPkgPrNewPackageSpecifier } from '../utils/get-pkg-pr-new-package-specifier.ts';
+import * as effects from '../utils/effects.ts';
 import { findFilesUp, getProjectRoot } from '../utils/paths.ts';
 import { resolveStorybookVersionSpecifier } from '../utils/resolve-storybook-version-specifier.ts';
 import storybookPackagesVersions from '../versions.ts';
@@ -176,7 +182,7 @@ export abstract class JsPackageManager {
       return null;
     }
 
-    return JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
+    return JSON.parse(effects.readFileSync(packageJsonPath));
   }
 
   isStorybookInMonorepo() {
@@ -194,7 +200,7 @@ export abstract class JsPackageManager {
     }
 
     for (const packageJsonPath of packageJsonPaths) {
-      const packageJsonFile = readFileSync(packageJsonPath, 'utf8');
+      const packageJsonFile = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(packageJsonFile) as PackageJsonWithDepsAndDevDeps;
 
       if (packageJson.workspaces) {
@@ -217,7 +223,7 @@ export abstract class JsPackageManager {
         success: 'Dependencies installed',
       });
     } catch (error) {
-      // Callers like init can continue without printing the thrown error, so surface captured output.
+      // Callers like init rethrow this as a HandledError, which is never printed, so surface captured output.
       const tail = getInstallErrorTail(error);
       if (tail) {
         logger.error(tail);
@@ -276,7 +282,7 @@ export abstract class JsPackageManager {
     }
 
     // Read from disk if not in cache
-    const jsonContent = readFileSync(absolutePath, 'utf8');
+    const jsonContent = effects.readFileSync(absolutePath);
     const packageJSON = JSON.parse(jsonContent);
     // Symbol key keeps this metadata non-enumerable so JSON.stringify omits it
     packageJSON[indentSymbol] = detectIndent(jsonContent).indent ?? 2;
@@ -317,7 +323,7 @@ export abstract class JsPackageManager {
     const indent = this.#getIndent(filePath);
     const packageJsonPath = normalize(resolve(directory, 'package.json'));
     const content = `${JSON.stringify(packageJsonToWrite, null, indent)}\n`;
-    writeFileSync(packageJsonPath, content, 'utf8');
+    effects.writeFileSync(packageJsonPath, content);
 
     // Update cache with the written content
     // Ensure dependencies and devDependencies exist (even if empty) to match PackageJsonWithDepsAndDevDeps type
@@ -358,7 +364,7 @@ export abstract class JsPackageManager {
     }
     const declared = this.getAllDependencies()[packageName];
     const range = declared && this.getDeclaredRange(packageName, declared);
-    return range && validRange(range) ? range : null;
+    return range && isValidRange(range) ? range : null;
   }
 
   /**
@@ -372,6 +378,11 @@ export abstract class JsPackageManager {
     _declared: Partial<Record<string, string>>
   ): string[] {
     return specifiers;
+  }
+
+  /** List the files that `upgrade` can write dependency versions to. */
+  public getDependencyFilePaths(): string[] {
+    return this.packageJsonPaths;
   }
 
   /**
@@ -514,7 +525,7 @@ export abstract class JsPackageManager {
         packageJson.dependencies?.storybook ?? packageJson.devDependencies?.storybook;
       // A `catalog:` or `workspace:` specifier names an entry for `storybook`, not for the replacement.
       const storybookVersion =
-        storybookRange && validRange(storybookRange) ? storybookRange : undefined;
+        storybookRange && isValidRange(storybookRange) ? storybookRange : undefined;
       for (const field of fields) {
         delete packageJson[field]![dependency];
         if (!declaresReplacement) {
@@ -577,7 +588,7 @@ export abstract class JsPackageManager {
    * declaration itself, or the range of an `npm:` alias of the same package. PNPMProxy resolves a
    * catalog reference to the catalog's range.
    */
-  protected getDeclaredRange(packageName: string, declared: string): string | null {
+  public getDeclaredRange(packageName: string, declared: string): string | null {
     const alias = `npm:${packageName}@`;
     return declared.startsWith(alias) ? declared.slice(alias.length) : declared;
   }
@@ -727,7 +738,7 @@ export abstract class JsPackageManager {
     }
 
     const versionToUse =
-      current && (!constraint || satisfies(current, constraint)) && gt(current, latest)
+      current && (!constraint || satisfies(current, constraint)) && isGreaterThan(current, latest)
         ? current
         : latest;
     return `^${versionToUse}`;
@@ -972,7 +983,8 @@ export abstract class JsPackageManager {
         return null;
       }
 
-      const coercedVersion = coerce(version, { includePrerelease: true })?.toString() ?? version;
+      const coerced = coerce(version, { includePrerelease: true });
+      const coercedVersion = coerced ? (normalizeVersion(coerced) ?? version) : version;
 
       logger.debug(`Installed version for ${packageName}: ${coercedVersion}`);
       // Cache the result
@@ -1009,7 +1021,7 @@ export abstract class JsPackageManager {
   // Helper to read and check a package.json for storybook dependency
   static hasStorybookDependency(packageJsonPath: string): boolean {
     try {
-      const content = readFileSync(packageJsonPath, 'utf-8');
+      const content = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(content) as PackageJsonWithDepsAndDevDeps;
       return !!(
         (packageJson.dependencies && packageJson.dependencies.storybook) ||
@@ -1023,7 +1035,7 @@ export abstract class JsPackageManager {
   // Helper to read and check a package.json for storybook dependency
   static hasAnyStorybookDependency(packageJsonPath: string): boolean {
     try {
-      const content = readFileSync(packageJsonPath, 'utf-8');
+      const content = effects.readFileSync(packageJsonPath);
       const packageJson = JSON.parse(content) as PackageJsonWithDepsAndDevDeps;
       const allDeps = {
         ...packageJson.dependencies,

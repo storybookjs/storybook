@@ -1,4 +1,13 @@
 {
-  "compilerOptions": { "moduleResolution": "bundler", "module": "esnext", "target": "esnext" },
-  "include": ["Metadata.svelte"]
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "target": "esnext"
+  },
+  "include": ["*.svelte"],
+  "contentMappers": [
+    {
+      "package": "@sveltejs/ts-content-mapper"
+    }
+  ]
 }

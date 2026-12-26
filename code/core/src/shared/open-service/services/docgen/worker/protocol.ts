@@ -9,9 +9,8 @@
  */
 import type { LogLevel } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
+import type { DocgenPayload, DocgenProviderDescriptor, DocgenProviderInput } from '../types.ts';
 
 /** Sent once, right after spawn, to compose the provider chain inside the worker. */
 export interface DocgenWorkerInitRequest {
@@ -20,11 +19,14 @@ export interface DocgenWorkerInitRequest {
   logLevel: LogLevel;
 }
 
-/** Sent per component to extract its docgen payload. `id` correlates the response. */
+/**
+ * Sent per call of the provider, to extract the docgen payloads of the components that the call
+ * asks for together. The worker answers with one response, which `id` correlates.
+ */
 export interface DocgenWorkerExtractRequest {
   type: 'extract';
   id: number;
-  entry: IndexEntry;
+  inputs: readonly DocgenProviderInput[];
 }
 
 export type DocgenWorkerRequest = DocgenWorkerInitRequest | DocgenWorkerExtractRequest;
@@ -43,21 +45,19 @@ export interface DocgenWorkerInitFailure {
 
 export type DocgenWorkerInitResponse = DocgenWorkerInitSuccess | DocgenWorkerInitFailure;
 
-/** Extraction succeeded; `payload` is the result (absent when no provider produced docgen). */
-export interface DocgenWorkerExtractSuccess {
+/**
+ * What the provider chain has for one input: its payload (absent when no provider produced
+ * docgen), or the `error` that its extraction threw.
+ */
+export type DocgenWorkerExtractResult =
+  | { payload?: DocgenPayload; error?: undefined }
+  | { error: ErrorLike };
+
+/** One result per input of the request, in the same order. */
+export interface DocgenWorkerExtractResponse {
   type: 'extract';
   id: number;
-  payload?: DocgenPayload;
-  error?: undefined;
+  results: DocgenWorkerExtractResult[];
 }
-
-/** Extraction threw; `error` describes the failure. */
-export interface DocgenWorkerExtractFailure {
-  type: 'extract';
-  id: number;
-  error: ErrorLike;
-}
-
-export type DocgenWorkerExtractResponse = DocgenWorkerExtractSuccess | DocgenWorkerExtractFailure;
 
 export type DocgenWorkerResponse = DocgenWorkerInitResponse | DocgenWorkerExtractResponse;

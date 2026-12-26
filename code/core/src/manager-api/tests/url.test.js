@@ -8,6 +8,8 @@ import {
 
 import EventEmitter from 'events';
 
+import getInitialState from '../initial-state';
+import { getDefaultLayoutState } from '../modules/layout';
 import { init as initURL } from '../modules/url';
 import { createCommitLaggingStore } from '../test-utils/store';
 
@@ -77,15 +79,27 @@ describe('initial state', () => {
     it.each([
       ['0', false],
       ['1', true],
+      ['false', false],
+      ['true', true],
+      ['unknown', true],
+      [undefined, true],
     ])('handles toolbar parameter %s', (value, expected) => {
       const navigate = vi.fn();
-      const location = { search: '?' + new URLSearchParams({ toolbar: value }).toString() };
+      const location = {
+        search: value === undefined ? '' : '?' + new URLSearchParams({ toolbar: value }).toString(),
+      };
 
       const {
         state: { layout },
       } = initURL({ navigate, state: { location }, provider: { channel: new EventEmitter() } });
 
-      expect(layout).toMatchObject({ showToolbar: expected });
+      expect(getInitialState(getDefaultLayoutState(), { layout }).layout.showToolbar).toBe(
+        expected
+      );
+      expect(
+        getInitialState(getDefaultLayoutState(), { layout: { showToolbar: false } }, { layout })
+          .layout.showToolbar
+      ).toBe(value === 'true' || value === '1');
     });
 
     it('handles shortcuts parameter', () => {
@@ -528,11 +542,34 @@ describe('getStoryHrefs', () => {
     store.setState(state);
 
     const { managerHref, previewHref } = api.getStoryHrefs('test--story', {
-      queryParams: { toolbar: 'false' },
+      queryParams: {
+        toolbar: 'false',
+        nav: '0',
+        panel: 'right',
+        full: '0',
+        shortcuts: '1',
+        addonPanel: 'controls',
+        tabs: '0',
+        collection: '2',
+      },
     });
 
-    expect(managerHref).toContain('toolbar=false');
-    expect(previewHref).not.toContain('toolbar=');
+    const managerParams = new URL(managerHref, 'http://localhost:6006').searchParams;
+    const previewParams = new URL(previewHref, 'http://localhost:6006').searchParams;
+    for (const [key, value] of Object.entries({
+      toolbar: 'false',
+      nav: '0',
+      panel: 'right',
+      full: '0',
+      shortcuts: '1',
+      addonPanel: 'controls',
+      tabs: '0',
+    })) {
+      expect(managerParams.get(key)).toBe(value);
+      expect(previewParams.has(key)).toBe(false);
+    }
+    expect(managerParams.get('collection')).toBe('2');
+    expect(previewParams.get('collection')).toBe('2');
   });
 
   it('correctly preserves args and globals encoding', () => {

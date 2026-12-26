@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'pathe';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
@@ -10,9 +10,11 @@ import * as find from 'empathic/find';
 import { fs as memfs, vol } from 'memfs';
 
 import { executeCommand, executeCommandSync } from '../utils/command.ts';
+import * as effects from '../utils/effects.ts';
 import { getProjectRoot } from '../utils/paths.ts';
 import { JsPackageManager } from './JsPackageManager.ts';
 import { PNPMProxy } from './PNPMProxy.ts';
+import { STORYBOOK_PACKAGE_PATTERNS } from './util.ts';
 
 vi.mock('storybook/internal/node-logger', () => ({
   prompt: {
@@ -27,6 +29,7 @@ vi.mock('storybook/internal/node-logger', () => ({
     warn: vi.fn(),
     error: vi.fn(),
   },
+  CLI_COLORS: { dryRunChange: (text: string) => text },
 }));
 
 vi.mock(import('../utils/command.ts'), { spy: true });
@@ -47,11 +50,7 @@ const mockPnpmVersion = (version: string) => {
 const expectedMinimumReleaseAgeExcludePackages = [
   'react',
   'webpack',
-  'storybook',
-  '@storybook/*',
-  'eslint-plugin-storybook',
-  '@chromatic-com/storybook',
-  'chromatic',
+  ...STORYBOOK_PACKAGE_PATTERNS,
 ];
 
 describe('PNPM Proxy', () => {
@@ -104,6 +103,24 @@ describe('PNPM Proxy', () => {
 
   it('type should be pnpm', () => {
     expect(pnpmProxy.type).toEqual('pnpm');
+  });
+
+  describe('getDependencyFilePaths', () => {
+    it('lists pnpm-workspace.yaml after the package.json files, because it holds the catalogs', () => {
+      pnpmProxy.packageJsonPaths = [`${PROJECT_DIR}/package.json`];
+      vol.writeFileSync(WORKSPACE_YAML, 'catalog:\n  storybook: ^10.3.0\n');
+
+      expect(pnpmProxy.getDependencyFilePaths()).toEqual([
+        `${PROJECT_DIR}/package.json`,
+        WORKSPACE_YAML,
+      ]);
+    });
+
+    it('lists only the package.json files without pnpm-workspace.yaml', () => {
+      pnpmProxy.packageJsonPaths = [`${PROJECT_DIR}/package.json`];
+
+      expect(pnpmProxy.getDependencyFilePaths()).toEqual([`${PROJECT_DIR}/package.json`]);
+    });
   });
 
   describe('installed packages in a workspace whose root declares storybook', () => {
@@ -304,6 +321,19 @@ describe('PNPM Proxy', () => {
       expect(mockedExecuteCommand).toHaveBeenCalledWith(
         expect.objectContaining({ command: 'pnpm', args: ['install', '--no-frozen-lockfile'] })
       );
+    });
+
+    it('stages the approval in a dry run', async () => {
+      effects.setDryRun(true);
+      onTestFinished(() => effects.setDryRun(false));
+
+      await install();
+
+      expect(workspaceYaml()).toBeUndefined();
+      expect(effects.describeDryRunChanges()).toEqual([
+        expect.stringMatching(/^create .*pnpm-workspace\.yaml$/),
+        '↳ + allowBuilds.esbuild: true',
+      ]);
     });
 
     it('also allows esbuild before `pnpm add`', async () => {
@@ -626,6 +656,7 @@ describe('PNPM Proxy', () => {
 
   describe('addDependencies', () => {
     it('with devDep it should run `pnpm add -D storybook`', async () => {
+      vi.spyOn(pnpmProxy, 'detectWorkspaceRoot').mockReturnValue(false);
       const executeCommandSpy = mockedExecuteCommand.mockResolvedValue({ stdout: '6.0.0' } as any);
 
       await pnpmProxy.addDependencies({ type: 'devDependencies' }, ['storybook']);
@@ -1251,13 +1282,7 @@ describe('PNPM Proxy', () => {
       mockedExecuteCommand
         .mockResolvedValueOnce({ stdout: '1440\n' } as any)
         .mockResolvedValueOnce({
-          stdout: JSON.stringify([
-            'storybook',
-            '@storybook/*',
-            'eslint-plugin-storybook',
-            '@chromatic-com/storybook',
-            'chromatic',
-          ]),
+          stdout: JSON.stringify(STORYBOOK_PACKAGE_PATTERNS),
         } as any);
 
       await expect(

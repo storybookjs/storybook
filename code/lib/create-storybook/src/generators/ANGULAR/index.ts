@@ -9,11 +9,11 @@ import {
   copyTemplate,
   toDevkitVersion,
 } from 'storybook/internal/cli';
-import { MIN_SUPPORTED_NODE_VERSIONS } from 'storybook/internal/common';
+import { MIN_SUPPORTED_TYPES_NODE_RANGE } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedBuilder, SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { createPromptCancelOptions } from '../../prompt-cancel.ts';
@@ -89,7 +89,7 @@ export default defineGeneratorModule({
     const isVite = context.builder === SupportedBuilder.VITE;
     const { root, projectType } = angularProject;
     const { projects } = angularJSON;
-    // `@storybook/angular-vite` turns `experimentalDocgenServer` on by default, and that path
+    // `docgenServer` is on by default, and that path
     // extracts Angular metadata in process. Compodoc has no role there, so init neither asks about
     // it nor installs it. Turning the feature off is what brings the documented Compodoc setup back.
     const useCompodoc = isVite
@@ -109,7 +109,7 @@ export default defineGeneratorModule({
     angularJSON.write();
 
     const asRange = (specifier: string | null | undefined) =>
-      specifier && semver.validRange(specifier) ? specifier : null;
+      specifier && verkit.isValidRange(specifier) ? specifier : null;
     const angularVersion =
       asRange(packageManager.getDependencyVersion('@angular/core')) ??
       asRange(await packageManager.getDeclaredVersionSpecifier('@angular/core'));
@@ -165,19 +165,13 @@ export default defineGeneratorModule({
     ];
 
     // pnpm's strict isolation hides transitively-installed `@types/node`, so a fresh Angular
-    // project fails to resolve the `node` type definitions its tsconfig references. We pin to the
-    // lowest Node major Storybook supports rather than the version that happens to run `init`:
-    // the floor is deterministic across machines and guarantees the types never claim APIs newer
-    // than what Storybook itself relies on. If the project already declares `@types/node`,
-    // baseGenerator skips this entry, so users on newer runtimes keep their own version.
-    const minNodeMajor = Math.min(...MIN_SUPPORTED_NODE_VERSIONS.map((v) => v.major));
-
+    // project fails to resolve the `node` type definitions its tsconfig references. If the project
+    // already declares `@types/node`, baseGenerator skips this entry.
     const extraPackages = [
-      `@types/node@^${minNodeMajor}`,
+      `@types/node@${MIN_SUPPORTED_TYPES_NODE_RANGE}`,
       ...extraAngularDeps,
       ...(isVite
         ? [
-            angularVersion ? `@angular/animations@${angularVersion}` : '@angular/animations',
             angularVersion ? `@angular/build@${angularVersion}` : '@angular/build',
             `@analogjs/vite-plugin-angular@${ANALOG_VITE_PLUGIN_ANGULAR_VERSION}`,
             'vite',

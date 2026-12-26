@@ -1,25 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
 
-import { recast, types as t } from 'storybook/internal/babel';
+import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
 import { loadCsf } from '../CsfFile.ts';
-import { normalizeStoryDeclaration } from './normalize-story.ts';
+import { textOf } from '../estree/ast.ts';
+import { normalizeStoryDeclaration, storyShapeError } from './normalize-story.ts';
 
 const parse = (code: string) => {
   return loadCsf(code, { makeTitle: (title) => title ?? 'title' }).parse();
 };
 
 const normalize = (code: string, exportName = 'A') => {
-  return normalizeStoryDeclaration(parse(code)._storyDeclarationPath[exportName]);
+  const csf = parse(code);
+  csf.editor.parentOf(csf.program);
+  return normalizeStoryDeclaration(csf._storyExports[exportName], csf.editor);
 };
 
 const printedShape = (code: string) => {
   const normalized = normalize(code);
   return {
-    // Recast may emit CRLF on Windows; keep assertions LF-stable across OSes.
-    code: recast.print(normalized.path.node).code.replace(/\r\n/g, '\n'),
+    code: textOf(normalized.node),
     type: normalized.type,
   };
 };
@@ -167,7 +169,44 @@ describe('normalizeStoryDeclaration', () => {
     `);
 
     expect(normalized.type).toBe('fn');
-    expect(t.isArrowFunctionExpression(normalized.path.node)).toBe(true);
+    expect(normalized.node.type).toBe('ArrowFunctionExpression');
+  });
+
+  it('resolves a story export that references a local function', () => {
+    const normalized = normalize(
+      dedent`
+      export default { title: 'Paragraph' };
+      const ParagraphStory = ({ text }) => <p>{text}</p>;
+      export const Example = ParagraphStory;
+    `,
+      'Example'
+    );
+
+    expect(normalized.type).toBe('fn');
+    expect(normalized.node.type).toBe('ArrowFunctionExpression');
+  });
+
+  it('resolves a typed chain of immutable local story aliases', () => {
+    expect(
+      printedShape(dedent`
+        type Story = unknown;
+        export default { title: 'Paragraph' };
+        const Impl = ({ text }) => <p>{text}</p>;
+        const Alias = Impl as Story;
+        export const A = Alias satisfies Story;
+      `)
+    ).toEqual({ code: '({ text }) => <p>{text}</p>', type: 'fn' });
+  });
+
+  it('does not use the initial value of a reassigned story helper', () => {
+    expect(() =>
+      normalize(dedent`
+        export default { title: 'Paragraph' };
+        let Helper = () => null;
+        Helper = { args: {} };
+        export const A = Helper;
+      `)
+    ).toThrow('Expected story to be csf factory, function or an object expression');
   });
 
   it('throws for factory calls with more than one argument', () => {
@@ -187,5 +226,23 @@ describe('normalizeStoryDeclaration', () => {
         export const A = 'not a story shape';
       `)
     ).toThrow('Expected story to be csf factory, function or an object expression');
+  });
+});
+
+describe('storyShapeError', () => {
+  it('names the story file relative to the working directory', () => {
+    const csf = loadCsf(`export default { title: 'Button' };`, {
+      makeTitle: (title) => title ?? 'title',
+      fileName: resolve('src/Button.stories.ts'),
+    }).parse();
+
+    expect(storyShapeError('No component found', csf._metaStatement!, csf.editor).message).toBe(
+      dedent`
+        No component found
+        src/Button.stories.ts: (1:0)
+        > 1 | export default { title: 'Button' };
+            | ^
+      `
+    );
   });
 });

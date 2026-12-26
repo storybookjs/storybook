@@ -1,4 +1,5 @@
-import { access, cp, rm } from 'node:fs/promises';
+import { accessSync } from 'node:fs';
+import { cp, rm } from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -6,67 +7,55 @@ import dirSize from 'fast-folder-size';
 
 import { now, saveBench } from '../bench/utils.ts';
 import type { Task, TaskKey } from '../task.ts';
-import { ROOT_DIRECTORY, SANDBOX_DIRECTORY } from '../utils/constants.ts';
+import { ROOT_DIRECTORY } from '../utils/constants.ts';
 import { exec } from '../utils/exec.ts';
 import { isNxTaskExecution } from '../utils/nx.ts';
 
 const logger = console;
 
-const pathExists = async (path: string) => {
+const pathExists = (path: string) => {
   try {
-    await access(path);
+    accessSync(path);
     return true;
   } catch {
     return false;
   }
 };
 
+// If the selected task requires the sandbox to exist, we check it. Else we always assume it needs to be created
+// This avoids issues where you want to overwrite a sandbox and it will stop because it already exists
+const tasksAfterSandbox: TaskKey[] = [
+  'vitest-integration',
+  'e2e-tests',
+  'e2e-tests-dev',
+  'smoke-test',
+  'dev',
+  'build',
+  'serve',
+  'chromatic',
+  'bench',
+  'check-sandbox',
+];
+
+const isSandboxReady = (sandboxDir: string, selectedTask: TaskKey) =>
+  tasksAfterSandbox.includes(selectedTask) && pathExists(sandboxDir);
+
 export const sandbox: Task = {
   description: 'Create the sandbox from a template',
-  dependsOn: ({ template, key }, { link }) => {
-    if ('inDevelopment' in template && template.inDevelopment) {
-      if (pathExists(join(SANDBOX_DIRECTORY, key))) {
-        return ['run-registry'];
-      }
-
-      return ['run-registry', 'generate'];
-    }
-
-    if (link) {
-      return ['compile'];
-    }
-
-    return ['run-registry'];
+  dependsOn: (details, options) => {
+    const install = options.link ? 'compile' : 'run-registry';
+    // An in-development template has no published repro, so `generate` creates it locally, which
+    // needs the local registry even for a linked sandbox.
+    const needsRepro =
+      'inDevelopment' in details.template &&
+      details.template.inDevelopment &&
+      !isSandboxReady(details.sandboxDir, options.task);
+    return needsRepro ? [install, 'generate'] : [install];
   },
   async ready({ sandboxDir }, { task: selectedTask }) {
-    // If the selected task requires the sandbox to exist, we check it. Else we always assume it needs to be created
-    // This avoids issues where you want to overwrite a sandbox and it will stop because it already exists
-    const tasksAfterSandbox: TaskKey[] = [
-      'vitest-integration',
-      'test-runner',
-      'test-runner-dev',
-      'e2e-tests',
-      'e2e-tests-dev',
-      'smoke-test',
-      'dev',
-      'build',
-      'serve',
-      'chromatic',
-      'bench',
-      'check-sandbox',
-    ];
-    const isSelectedTaskAfterSandboxCreation = tasksAfterSandbox.includes(selectedTask);
-    return isSelectedTaskAfterSandboxCreation && pathExists(sandboxDir);
+    return isSandboxReady(sandboxDir, selectedTask);
   },
   async run(details, options) {
-    if (options.link && details.template.inDevelopment) {
-      logger.log(
-        `The ${options.template} has inDevelopment property enabled, therefore the sandbox for that template cannot be linked. Enabling --no-link mode..`
-      );
-
-      options.link = false;
-    }
-
     if (!(await this.ready(details, options))) {
       logger.info('🗑  Removing old sandbox dir');
       await rm(details.sandboxDir, { force: true, recursive: true });
@@ -77,6 +66,8 @@ export const sandbox: Task = {
       install,
       addGlobalMocks,
       addStories,
+      addStaticDirs,
+      editTsconfigs,
       extendMain,
       extendPreview,
       init,
@@ -95,12 +86,6 @@ export const sandbox: Task = {
       '@types/lodash-es',
       '@types/aria-query',
       'uuid',
-    ];
-
-    const extraDevDeps = [
-      ...(details.template.modifications?.extraDevDependencies ?? []),
-      // Always installed regardless of the template.
-      '@storybook/test-runner@latest',
     ];
 
     const shouldAddVitestIntegration = !details.template.skipTasks?.includes('vitest-integration');
@@ -129,12 +114,12 @@ export const sandbox: Task = {
     startTime = now();
     await install(details, options);
     const generateTime = now() - startTime;
-    const generateSize = await promisify(dirSize)(join(details.sandboxDir, 'node_modules'));
+    const generateSize = (await promisify(dirSize)(join(details.sandboxDir, 'node_modules'))) ?? 0;
 
     startTime = now();
     await init(details, options);
     const initTime = now() - startTime;
-    const initSize = await promisify(dirSize)(join(details.sandboxDir, 'node_modules'));
+    const initSize = (await promisify(dirSize)(join(details.sandboxDir, 'node_modules'))) ?? 0;
 
     await saveBench(
       'sandbox',
@@ -168,13 +153,15 @@ export const sandbox: Task = {
       debug: options.debug,
       dryRun: options.dryRun,
       extraDeps,
-      extraDevDeps,
+      extraDevDeps: details.template.modifications?.extraDevDependencies,
       removeDeps: details.template.modifications?.removeDependencies,
       removeDevDeps: details.template.modifications?.removeDevDependencies,
       resolutions: details.template.modifications?.resolutions,
     });
 
     await extendMain(details, options);
+    await addStaticDirs(details, options);
+    await editTsconfigs(details, options);
 
     await setImportMap(details.sandboxDir);
 
@@ -183,30 +170,31 @@ export const sandbox: Task = {
 
     const packageManager = JsPackageManagerFactory.getPackageManager({}, details.sandboxDir);
 
-    await rm(path.join(details.sandboxDir, 'node_modules'), { force: true, recursive: true });
-    await packageManager.installDependencies();
-
     // After sb init the kept before-storybook lockfile can leave nested copies
     // of shared packages (notably react under @storybook/addon-docs). Collapse
-    // those before we cache/run the sandbox.
+    // those before we cache/run the sandbox. The clean install after the dedupe
+    // drops the stray nested packages it leaves in the hoisted layout.
     await exec(
-      'yarn dedupe',
+      'pnpm dedupe',
       { cwd: details.sandboxDir },
       {
         dryRun: options.dryRun,
         debug: options.debug,
-        startMessage: '🧶 Deduplicating dependencies',
-        errorMessage: '🚨 yarn dedupe failed',
+        startMessage: '📦 Deduplicating dependencies',
+        errorMessage: '🚨 pnpm dedupe failed',
       }
     );
+
+    await rm(path.join(details.sandboxDir, 'node_modules'), { force: true, recursive: true });
+    await packageManager.installDependencies();
 
     await runMigrations(details, options);
 
     await extendPreview(details, options);
 
     // For NX we move the sandbox to a directory that can be cached.
-    // We remove node_modules to keep the remote cache small and fast
-    // node_modules are already cached in the global yarn cache
+    // We remove node_modules to keep the remote cache small and fast.
+    // The consuming task restores them from the pnpm store.
     if (isNxTaskExecution()) {
       logger.info('✅ Moving sandbox to cache directory');
       const sandboxDir = join(details.sandboxDir);
@@ -220,18 +208,11 @@ export const sandbox: Task = {
         await cp(sandboxDir, cacheDir, {
           recursive: true,
           force: true,
-          filter: (src) => {
-            const name = path.basename(src);
-            return (
-              name !== 'node_modules' &&
-              !(name === 'cache' && path.basename(path.dirname(src)) === '.yarn')
-            );
-          },
+          filter: (src) => path.basename(src) !== 'node_modules',
         });
       } else {
         logger.info(`✅ Removing node_modules from cache directory ${cacheDir}`);
         await rm(path.join(cacheDir, 'node_modules'), { force: true, recursive: true });
-        await rm(path.join(cacheDir, '.yarn', 'cache'), { force: true, recursive: true });
       }
     }
 

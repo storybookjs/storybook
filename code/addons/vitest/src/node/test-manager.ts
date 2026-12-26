@@ -1,16 +1,20 @@
+import type { TestError } from 'vitest';
 import type { TestResult, TestState } from 'vitest/node';
 
-import type { experimental_UniversalStore } from 'storybook/internal/core-server';
+import type { internal_UniversalStore } from 'storybook/internal/core-server';
 import type {
   Options,
+  PreviewAnnotation,
   StatusStoreByTypeId,
   StatusValue,
+  StoryIndex,
   TestProviderStoreById,
 } from 'storybook/internal/types';
 
 import type { BuilderOptions } from '@storybook/builder-vite';
 
 import { throttle } from 'es-toolkit/function';
+import { omit } from 'es-toolkit/object';
 import type { Report } from 'storybook/preview-api';
 
 import { STATUS_TYPE_ID_A11Y, STATUS_TYPE_ID_COMPONENT_TEST, storeOptions } from '../constants.ts';
@@ -24,18 +28,53 @@ import type {
   VitestError,
 } from '../types.ts';
 import { errorToErrorLike } from '../utils.ts';
-import { VitestManager } from './vitest-manager.ts';
+import { VitestManager, toModuleId } from './vitest-manager.ts';
+
+// The axe rules that passed or did not apply make up nearly all of a run's a11y results, and the
+// run-end event carries every story's results to each browser on the server channel.
+const trimA11yReport = (report: Report): Report => {
+  if (report.type !== 'a11y' || !report.result) {
+    return report;
+  }
+  return {
+    ...report,
+    result: omit(report.result as Record<string, unknown>, ['passes', 'inapplicable']),
+  };
+};
 
 export type TestManagerOptions = {
   storybookOptions: Options;
   configLoader?: BuilderOptions['configLoader'];
-  store: experimental_UniversalStore<StoreState, StoreEvent>;
+  store: internal_UniversalStore<StoreState, StoreEvent>;
   componentTestStatusStore: StatusStoreByTypeId;
   a11yStatusStore: StatusStoreByTypeId;
   testProviderStore: TestProviderStoreById;
+  previewAnnotations: PreviewAnnotation[];
   onError?: (message: string, error: Error) => void;
   onReady?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 };
+
+/** Matches the banner that vitest-plugin/setup-file.ts prepends to the message of failed stories. */
+const DEBUG_BANNER_RE =
+  /\n?(?:\x1B\[\d+m)?Click to debug the error directly in Storybook: [^\n]*\n+/g;
+
+/**
+ * `error.stack` holds the raw browser stack, pointing at the Vite URLs of Storybook's pre-bundled
+ * internals. Vitest replaces it with `error.stacks`: source-mapped frames with Storybook's
+ * instrumentation filtered out, matching what its own terminal output shows.
+ */
+function formatError(error: TestError): string {
+  if (!error.stacks?.length) {
+    return error.stack || error.message || '';
+  }
+  const message = (error.message ?? '').replace(DEBUG_BANNER_RE, '');
+  const frames = error.stacks.map(
+    ({ method, file, line, column }) =>
+      `    at ${method || '<anonymous>'} (${file}:${line}:${column})`
+  );
+  return [message, ...frames].join('\n');
+}
 
 const testStateToStatusValueMap: Record<TestState | 'warning', StatusValue> = {
   pending: 'status-value:pending',
@@ -56,11 +95,40 @@ export class TestManager {
 
   private testProviderStore: TestManagerOptions['testProviderStore'];
 
+  private runAbortController?: AbortController;
+
   private onReady?: TestManagerOptions['onReady'];
+
+  private onBusyChange?: TestManagerOptions['onBusyChange'];
+
+  private activeOperations = 0;
 
   public storybookOptions: Options;
 
   public readonly configLoader?: TestManagerOptions['configLoader'];
+
+  private _storyIndex: StoryIndex = { v: 5, entries: {} };
+
+  public get storyIndex(): StoryIndex {
+    return this._storyIndex;
+  }
+
+  public set storyIndex(index: StoryIndex) {
+    const previousImportPaths = new Set(
+      Object.values(this._storyIndex.entries).map((entry) => entry.importPath)
+    );
+    this._storyIndex = index;
+    const newImportPaths = new Set(
+      Object.values(index.entries)
+        .map((entry) => entry.importPath)
+        .filter((importPath) => !previousImportPaths.has(importPath))
+    );
+    // Files added to the index may never be reported by Vitest's own watcher (e.g. when they
+    // live outside the Vite root), so make sure Vitest picks them up before the next run
+    this.vitestManager.registerTestFiles([...newImportPaths].map(toModuleId));
+  }
+
+  public readonly previewAnnotations: PreviewAnnotation[];
 
   private batchedTestCaseResults: {
     storyId: string;
@@ -68,14 +136,24 @@ export class TestManager {
     reports?: Report[];
   }[] = [];
 
+  private runComponentTestStatuses: CurrentRun['componentTestStatuses'] = [];
+
+  private runA11yStatuses: CurrentRun['a11yStatuses'] = [];
+
+  private runReports: CurrentRun['reports'] = {};
+
+  private runA11yReports: CurrentRun['a11yReports'] = {};
+
   constructor(options: TestManagerOptions) {
     this.store = options.store;
     this.componentTestStatusStore = options.componentTestStatusStore;
     this.a11yStatusStore = options.a11yStatusStore;
     this.testProviderStore = options.testProviderStore;
     this.onReady = options.onReady;
+    this.onBusyChange = options.onBusyChange;
     this.storybookOptions = options.storybookOptions;
     this.configLoader = options.configLoader;
+    this.previewAnnotations = options.previewAnnotations;
 
     this.vitestManager = new VitestManager(this);
 
@@ -96,7 +174,8 @@ export class TestManager {
 
   async handleTriggerRunEvent(event: TriggerRunEvent) {
     await this.runTestsWithState({
-      storyIds: event.payload.storyIds,
+      // The stories of a run of files are known once Vitest has matched the files
+      storyIds: event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
       triggeredBy: event.payload.triggeredBy,
       configOverride: event.payload.configOverride,
       callback: async () => {
@@ -111,21 +190,37 @@ export class TestManager {
     });
   }
 
-  async handleCancelEvent() {
-    try {
-      this.store.setState((s) => ({
-        ...s,
-        cancelling: true,
-      }));
-      await this.vitestManager.cancelCurrentRun();
-    } catch (err) {
-      this.reportFatalError('Failed to cancel tests', err);
-    } finally {
-      this.store.setState((s) => ({
-        ...s,
-        cancelling: false,
-      }));
+  async withActivity<T>(operation: () => Promise<T>): Promise<T> {
+    if (++this.activeOperations === 1) {
+      this.onBusyChange?.(true);
     }
+    try {
+      return await operation();
+    } finally {
+      if (--this.activeOperations === 0) {
+        this.onBusyChange?.(false);
+      }
+    }
+  }
+
+  async handleCancelEvent() {
+    return this.withActivity(async () => {
+      this.runAbortController?.abort();
+      try {
+        this.store.setState((s) => ({
+          ...s,
+          cancelling: true,
+        }));
+        await this.vitestManager.cancelCurrentRun();
+      } catch (err) {
+        this.reportFatalError('Failed to cancel tests', err);
+      } finally {
+        this.store.setState((s) => ({
+          ...s,
+          cancelling: false,
+        }));
+      }
+    });
   }
 
   async runTestsWithState({
@@ -139,31 +234,67 @@ export class TestManager {
     configOverride?: RunConfig;
     callback: () => Promise<void>;
   }) {
-    this.componentTestStatusStore.unset(storyIds);
-    this.a11yStatusStore.unset(storyIds);
+    return this.withActivity(async () => {
+      this.componentTestStatusStore.unset(storyIds);
+      this.a11yStatusStore.unset(storyIds);
 
-    const runConfig = configOverride ?? this.store.getState().config;
+      this.runComponentTestStatuses = [];
+      this.runA11yStatuses = [];
+      this.runReports = {};
+      this.runA11yReports = {};
 
-    this.store.setState((s) => ({
-      ...s,
-      currentRun: {
-        ...storeOptions.initialState.currentRun,
-        triggeredBy,
-        startedAt: Date.now(),
-        storyIds: storyIds,
-        config: runConfig,
-      },
-    }));
-    await this.testProviderStore.runWithState(async () => {
-      await callback();
-      this.store.send({
-        type: 'TEST_RUN_COMPLETED',
-        payload: this.store.getState().currentRun,
-      });
-      if (this.store.getState().currentRun.unhandledErrors.length > 0) {
-        throw new Error('Tests completed but there are unhandled errors');
+      const runConfig = configOverride ?? this.store.getState().config;
+
+      this.store.setState((s) => ({
+        ...s,
+        currentRun: {
+          ...storeOptions.initialState.currentRun,
+          triggeredBy,
+          startedAt: Date.now(),
+          storyIds: storyIds,
+          config: runConfig,
+        },
+      }));
+      const abortController = new AbortController();
+      this.runAbortController = abortController;
+      this.testProviderStore.setState('test-provider-state:running');
+      try {
+        await callback();
+        this.store.send({
+          type: 'TEST_RUN_COMPLETED',
+          payload: {
+            ...this.store.getState().currentRun,
+            componentTestStatuses: this.runComponentTestStatuses,
+            a11yStatuses: this.runA11yStatuses,
+            a11yReports: this.runA11yReports,
+            reports: this.runReports,
+          },
+        });
+        if (this.store.getState().currentRun.unhandledErrors.length > 0) {
+          throw new Error('Tests completed but there are unhandled errors');
+        }
+        this.testProviderStore.setState(
+          abortController.signal.aborted
+            ? 'test-provider-state:pending'
+            : 'test-provider-state:succeeded'
+        );
+      } catch {
+        this.testProviderStore.setState('test-provider-state:crashed');
+      } finally {
+        if (this.runAbortController === abortController) {
+          this.runAbortController = undefined;
+        }
       }
     });
+  }
+
+  setRunStories(storyIds: string[], matchedFileCount: number | undefined) {
+    this.componentTestStatusStore.unset(storyIds);
+    this.a11yStatusStore.unset(storyIds);
+    this.store.setState((s) => ({
+      ...s,
+      currentRun: { ...s.currentRun, storyIds, matchedFileCount },
+    }));
   }
 
   onTestModuleCollected(collectedTestCount: number) {
@@ -189,7 +320,11 @@ export class TestManager {
       return;
     }
 
-    this.batchedTestCaseResults.push({ storyId, testResult, reports });
+    this.batchedTestCaseResults.push({
+      storyId,
+      testResult,
+      reports: reports?.map(trimA11yReport),
+    });
     this.throttledFlushTestCaseResults();
   }
 
@@ -198,7 +333,7 @@ export class TestManager {
       return true;
     }
 
-    const entry = this.store.getState().index.entries[storyId];
+    const entry = this.storyIndex.entries[storyId];
     return entry?.type === 'story' && !!entry.parent && requestedStoryIds.includes(entry.parent);
   }
 
@@ -208,13 +343,12 @@ export class TestManager {
    * This function:
    *
    * 1. Takes all batched test case results and clears the batch
-   * 2. Updates the store state with new test counts (component tests and a11y tests)
-   * 3. Adjusts the totalTestCount if more tests were run than initially anticipated
-   * 4. Creates status objects for component tests and updates the component test status store
-   * 5. Creates status objects for a11y tests (if any) and updates the a11y status store
+   * 2. Updates the status stores with the just-processed batch
+   * 3. Accumulates full-run statuses and reports locally so the per-flush store payload stays bounded
+   * 4. Updates the synced store with counts only
    *
-   * The throttling (500ms) is necessary as the channel would otherwise get overwhelmed with events,
-   * eventually causing the manager and dev server to lose connection.
+   * The throttling (500ms) still batches channel traffic. Full-run arrays stay off the synced store
+   * until run end, so a late flush cannot re-serialize the whole run.
    */
   throttledFlushTestCaseResults = throttle(() => {
     const testCaseResultsToFlush = this.batchedTestCaseResults;
@@ -225,7 +359,7 @@ export class TestManager {
       typeId: STATUS_TYPE_ID_COMPONENT_TEST,
       value: testStateToStatusValueMap[testResult.state],
       title: 'Component tests',
-      description: testResult.errors?.map((error) => error.stack || error.message).join('\n') ?? '',
+      description: testResult.errors?.map(formatError).join('\n') ?? '',
       sidebarContextMenu: false,
     }));
 
@@ -261,6 +395,15 @@ export class TestManager {
       this.a11yStatusStore.set(a11yStatuses);
     }
 
+    if (componentTestStatuses.length > 0) {
+      this.runComponentTestStatuses.push(...componentTestStatuses);
+    }
+    if (a11yStatuses.length > 0) {
+      this.runA11yStatuses.push(...a11yStatuses);
+    }
+    Object.assign(this.runReports, reportsByStoryId);
+    Object.assign(this.runA11yReports, a11yReportsByStoryId);
+
     this.store.setState((s) => {
       let { success: ctSuccess, error: ctError } = s.currentRun.componentTestCount;
       let { success: a11ySuccess, warning: a11yWarning, error: a11yError } = s.currentRun.a11yCount;
@@ -294,23 +437,6 @@ export class TestManager {
             warning: a11yWarning,
             error: a11yError,
           },
-          componentTestStatuses: s.currentRun.componentTestStatuses.concat(componentTestStatuses),
-          a11yStatuses: s.currentRun.a11yStatuses.concat(a11yStatuses),
-          /*
-            TODO: a11yReports is just here for backwards compatibility with older versions of addon-mcp.
-            They are also part of the more generic reports property, so we can remove this in a future major release when we can break compatibility.
-          */
-          a11yReports: {
-            ...s.currentRun.a11yReports,
-            ...a11yReportsByStoryId,
-          },
-          reports: {
-            ...s.currentRun.reports,
-            ...reportsByStoryId,
-          },
-          // in some cases successes and errors can exceed the anticipated totalTestCount
-          // e.g. when testing more tests than the stories we know about upfront
-          // in those cases, we set the totalTestCount to the sum of successes and errors
           totalTestCount:
             finishedTestCount > (s.currentRun.totalTestCount ?? 0)
               ? finishedTestCount

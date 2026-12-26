@@ -1,8 +1,11 @@
-```js filename=".storybook/main.js" renderer="svelte" language="js"
+```js filename=".storybook/main.mjs" renderer="svelte" language="js"
 export default {
   // ...
   framework: '@storybook/sveltekit', // 👈 Add this
   // svelteOptions: { ... }, 👈 Remove this
+  addons: [
+    // '@storybook/addon-svelte-csf', 👈 Remove this
+  ],
 };
 ```
 
@@ -13,6 +16,9 @@ const config: StorybookConfig = {
   // ...
   framework: '@storybook/sveltekit', // 👈 Add this
   // svelteOptions: { ... }, 👈 Remove this
+  addons: [
+    // '@storybook/addon-svelte-csf', 👈 Remove this
+  ],
 };
 
 export default config;

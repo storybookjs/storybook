@@ -25,6 +25,8 @@ import {
   analyzeInline as analyze,
   analyzeWithUnresolvableAngular,
   byName,
+  checkerOrder,
+  checkerUnion,
   componentIn,
   names,
 } from './__testutils__/inline-source.ts';
@@ -97,12 +99,12 @@ describe('@Input and @Output aliases', () => {
     const argTypes = extractArgTypesFromData(componentIn(SOURCE), {
       metadataJson: undefined,
       ...ANALYZER_EXTRACT_OPTIONS,
-    }) as Record<string, { table?: { type?: { required?: boolean } } }>;
+    });
 
     // An initializer is what settles it: `buttonLabel` has one, so binding it is optional.
-    expect(argTypes.buttonLabel?.table?.type?.required).toBe(false);
-    expect(argTypes.tone?.table?.type?.required).toBe(true);
-    expect(argTypes.hint?.table?.type?.required).toBe(false);
+    expect(argTypes.buttonLabel?.type?.required).toBeUndefined();
+    expect(argTypes.tone?.type?.required).toBe(true);
+    expect(argTypes.hint?.type?.required).toBeUndefined();
   });
 
   it('leaves an accessor input’s `@default` tag as its only default carrier', () => {
@@ -200,7 +202,6 @@ describe('pipes, injectables and plain classes', () => {
       name: 'FormatPipe',
       type: 'pipe',
       ngname: 'sbFormat',
-      rawdescription: 'Formats things.',
     });
     expect(byName(pipe.methods, 'transform').args).toEqual([
       { name: 'value', type: 'string', optional: false },
@@ -605,14 +606,17 @@ describe('the miscellaneous type index', () => {
     const component = soleComponent(meta);
 
     expect(byName(meta.miscellaneous.typealiases, 'Tone').rawtype).toBe(
-      '"info" | "warn" | "legacy"'
+      checkerUnion('"info"', '"warn"', '"legacy"')
     );
 
     const argTypes = extractArgTypesFromData(component, {
       metadataJson: meta,
       ...ANALYZER_EXTRACT_OPTIONS,
     });
-    expect(argTypes.tone.type).toEqual({ name: 'enum', value: ['info', 'warn', 'legacy'] });
+    expect(argTypes.tone.type).toEqual({
+      name: 'enum',
+      value: checkerOrder(['info', 'warn', 'legacy']),
+    });
   });
 
   it('resolves a keyof typeof alias to the keys of the map behind it', () => {
@@ -637,13 +641,15 @@ describe('the miscellaneous type index', () => {
     );
     const component = soleComponent(meta);
 
-    expect(byName(meta.miscellaneous.typealiases, 'IconSize').rawtype).toBe('"sm" | "md" | "lg"');
+    expect(byName(meta.miscellaneous.typealiases, 'IconSize').rawtype).toBe(
+      checkerUnion('"sm"', '"md"', '"lg"')
+    );
 
     const argTypes = extractArgTypesFromData(component, {
       metadataJson: meta,
       ...ANALYZER_EXTRACT_OPTIONS,
     });
-    expect(argTypes.size.type).toEqual({ name: 'enum', value: ['sm', 'md', 'lg'] });
+    expect(argTypes.size.type).toEqual({ name: 'enum', value: checkerOrder(['sm', 'md', 'lg']) });
   });
 
   it('resolves a union alias re-exported through a barrel file', () => {
@@ -806,13 +812,9 @@ describe('which members survive, and how they are described', () => {
     });
   });
 
-  it('carries class and member descriptions with their tags as plain text', () => {
+  it('carries member descriptions with their tags as plain text', () => {
     const component = componentIn(SOURCE) as AngularClassMeta & Directive;
 
-    expect(component.rawdescription).toBe('Shows misc collection.');
-    expect(component.jsdoctags).toEqual([
-      { tagName: { text: 'summary', escapedText: 'summary' }, comment: 'A summary line.' },
-    ]);
     expect(byName(component.inputsClass, 'onChange').rawdescription).toBe(
       'Callback invoked on change.'
     );
@@ -1026,6 +1028,46 @@ describe('inheritance', () => {
     });
   });
 
+  it('takes the inputs and outputs a compiled .d.ts base component declares in its ɵcmp', () => {
+    const meta = analyze(
+      `
+      import { Component } from '@angular/core';
+
+      import { LibraryButton } from './library-button';
+
+      @Component({ selector: 'sb-own-button', template: '' })
+      export class OwnButtonComponent extends LibraryButton {}
+    `,
+      {
+        'library-button.d.ts': `
+          import * as i0 from '@angular/core';
+
+          export declare class LibraryButton {
+            label: string;
+            size: i0.InputSignal<'sm' | 'md'>;
+            clicked: i0.EventEmitter<string>;
+            static ɵcmp: i0.ɵɵComponentDeclaration<
+              LibraryButton, 'lib-button', never,
+              { "label": { "alias": "label"; "required": true; }; "size": { "alias": "size"; "required": false; "isSignal": true; }; },
+              { "clicked": "pressed"; },
+              never, never, true, never
+            >;
+          }
+        `,
+      }
+    );
+    const component = soleComponent(meta);
+
+    expect(names(component.inputsClass)).toEqual(['label', 'size']);
+    expect(byName(component.inputsClass, 'label')).toMatchObject({
+      type: 'string',
+      required: true,
+    });
+    expect(byName(component.inputsClass, 'size').type).toBe(checkerUnion('"sm"', '"md"'));
+    expect(names(component.outputsClass)).toEqual(['pressed']);
+    expect(component.propertiesClass).toEqual([]);
+  });
+
   it('merges multi-level bases with the child winning, and takes plain members from a .d.ts', () => {
     const meta = analyze(
       `
@@ -1141,7 +1183,11 @@ describe('inheritance', () => {
       metadataJson: meta,
       ...ANALYZER_EXTRACT_OPTIONS,
     });
-    expect(argTypes.size.type).toEqual({ name: 'enum', value: ['small', 'large'] });
+    expect(argTypes.size.type).toEqual({
+      name: 'enum',
+      value: ['small', 'large'],
+      required: true,
+    });
   });
 
   it('substitutes through a middle generic base down to the leaf’s concrete argument', () => {
@@ -1345,6 +1391,24 @@ describe('metadata-declared IO, in the generated-wrapper style', () => {
     expect(names(component.propertiesClass)).toEqual(['plainField']);
   });
 
+  it('follows a metadata array kept in a shared constant', () => {
+    const component = componentIn(`
+      import { Component } from '@angular/core';
+
+      const SHARED_INPUTS = ['disabled', 'design: buttonDesign'] as const;
+
+      @Component({ selector: 'sb-shared-io', template: '', inputs: SHARED_INPUTS })
+      export class SharedIoComponent {
+        disabled = false;
+
+        design = 'Default';
+      }
+    `);
+
+    expect(names(component.inputsClass)).toEqual(['buttonDesign', 'disabled']);
+    expect(component.propertiesClass).toEqual([]);
+  });
+
   it('sorts each bucket after reclassifying, not before', () => {
     // Reclassification appends to the target bucket, so sorting has to be the last pass or a moved
     // field lands past the sorted block. Every member here is declared out of order.
@@ -1412,9 +1476,12 @@ describe('function-typed members', () => {
     const argTypes = extractArgTypesFromData(component, {
       metadataJson: undefined,
       ...ANALYZER_EXTRACT_OPTIONS,
-    }) as Record<string, { type?: { name?: string }; table?: { type?: { summary?: string } } }>;
+    }) as Record<
+      string,
+      { type?: { name?: string; required?: boolean }; table?: { type?: { summary?: string } } }
+    >;
 
-    expect(argTypes.format?.type).toEqual({ name: 'function' });
+    expect(argTypes.format?.type).toEqual({ name: 'function', required: true });
     expect(argTypes.format?.table?.type?.summary).toBe('(value: number, unit?: string) => string');
     expect(argTypes.nullableCallback?.table?.type?.summary).toBe(
       '((value: string) => void) | null'

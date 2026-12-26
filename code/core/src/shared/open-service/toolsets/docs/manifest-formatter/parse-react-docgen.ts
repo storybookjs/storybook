@@ -5,6 +5,8 @@
  * actually read rather than those packages' own types.
  */
 
+import { joinEnumMembers } from '../../../../../docs-tools/argTypes/utils.ts';
+
 export type ParsedDocgen = {
   tags?: Record<string, string[]>;
   props: Record<
@@ -16,6 +18,8 @@ export type ParsedDocgen = {
       required?: boolean;
     }
   >;
+  typeParams?: string;
+  hiddenProps?: { fileName: string; types: string[]; count: number }[];
 };
 
 /** Structural subset of react-docgen's `tsType` / `type` prop descriptor field. */
@@ -56,15 +60,32 @@ type ComponentDoc = {
     {
       description?: string;
       required?: boolean;
-      type?: { name?: string; raw?: string };
+      type?: { name?: string; declared?: string; raw?: string; value?: { value: string }[] };
       defaultValue?: { value?: string } | null;
     }
   >;
 };
 
+// RDT's enum payload carries both `raw` and a `value` array of literal members. For a
+// named-alias enum (`type Size = 'small' | 'medium' | 'large'`), `raw` holds only the alias
+// name ('Size'), so prefer the expanded members — for an inline union they join back to the
+// exact string `raw` already holds (issue #35778).
+const docgenTypeString = (propType?: {
+  name?: string;
+  raw?: string;
+  value?: { value: string }[];
+}): string | undefined => {
+  const members = (propType?.value ?? []).map((member) => member.value);
+  if (members.length > 0) {
+    return joinEnumMembers(members);
+  }
+  return propType?.raw ?? propType?.name;
+};
+
 // Storybook's `reactComponentMeta` payload is not the same full schema as
 // `react-docgen-typescript`'s `ComponentDoc`, but `props` has the same type shape.
-type ComponentDocLike = Pick<ComponentDoc, 'props' | 'tags'>;
+type ComponentDocLike = Pick<ComponentDoc, 'props' | 'tags'> &
+  Pick<ParsedDocgen, 'hiddenProps' | 'typeParams'>;
 
 // Serialize a react-docgen tsType into a TypeScript-like string when raw is not available
 function serializeTsType(tsType: PropDescriptor['tsType']): string | undefined {
@@ -168,8 +189,9 @@ const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => 
         {
           description: prop.description || undefined,
           // RDT uses prop.type.name as a flat string (e.g. "() => void", "{ id: string }")
-          // For enums, prefer prop.type.raw which has the full union
-          type: prop.type?.raw ?? prop.type?.name,
+          // For enums, prefer prop.type.raw which has the full union; for a named-alias enum
+          // raw only holds the alias name, so use the expanded members instead (issue #35778)
+          type: (componentDoc.typeParams && prop.type?.declared) || docgenTypeString(prop.type),
           defaultValue: prop.defaultValue?.value,
           required: prop.required,
         },
@@ -179,6 +201,22 @@ const parseComponentDocLike = (componentDoc: ComponentDocLike): ParsedDocgen => 
 
   if (Object.keys(tags).length > 0) {
     parsedDocgen.tags = tags;
+  }
+  const { hiddenProps, typeParams } = componentDoc;
+  if (typeof typeParams === 'string' && typeParams) {
+    parsedDocgen.typeParams = typeParams;
+  }
+  if (
+    Array.isArray(hiddenProps) &&
+    hiddenProps.every(
+      (hidden) =>
+        typeof hidden?.fileName === 'string' &&
+        Array.isArray(hidden.types) &&
+        hidden.types.every((type) => typeof type === 'string') &&
+        typeof hidden.count === 'number'
+    )
+  ) {
+    parsedDocgen.hiddenProps = hiddenProps;
   }
 
   return parsedDocgen;

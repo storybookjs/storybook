@@ -54,8 +54,10 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
     await normalizePostCssConfig(searchPath);
   }
 
-  const { nextConfigPath, image = {} } =
-    await options.presets.apply<FrameworkOptions>('frameworkOptions');
+  const [{ nextConfigPath, image = {} }, features] = await Promise.all([
+    options.presets.apply<FrameworkOptions>('frameworkOptions'),
+    options.presets.apply('features', {}, options),
+  ]);
 
   const nextDir = nextConfigPath ? dirname(nextConfigPath) : undefined;
 
@@ -65,6 +67,14 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, option
   const vitePluginOptions = {
     image,
     dir: nextDir,
+    ...(features?.experimentalRSC && {
+      jsxRuntime: {
+        jsxRuntime: fileURLToPath(import.meta.resolve('@storybook/nextjs-vite/rsc/jsx-runtime')),
+        jsxDevRuntime: fileURLToPath(
+          import.meta.resolve('@storybook/nextjs-vite/rsc/jsx-dev-runtime')
+        ),
+      },
+    }),
   };
 
   return {

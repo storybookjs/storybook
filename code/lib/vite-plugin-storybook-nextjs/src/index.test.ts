@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
+import type { Plugin } from 'vite';
+
+const createRequireMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    resolve: requireResolveMock,
+  }))
+);
 
 const requireResolveMock = vi.hoisted(() => vi.fn((id: string) => `/resolved/${id}`));
 const loadConfigMock = vi.hoisted(() => vi.fn());
@@ -14,9 +21,7 @@ const getNextjsMajorVersionMock = vi.hoisted(() => vi.fn());
 const getViteMajorVersionMock = vi.hoisted(() => vi.fn());
 
 vi.mock('node:module', () => ({
-  createRequire: () => ({
-    resolve: requireResolveMock,
-  }),
+  createRequire: createRequireMock,
 }));
 
 vi.mock('next/dist/build/load-jsconfig.js', () => ({
@@ -173,5 +178,74 @@ describe('VitePlugin', () => {
         'next/dist/compiled/react-dom': '/resolved/next/dist/compiled',
       })
     );
+  });
+
+  it('overrides react JSX runtimes and aliases sb-original to compiled runtimes when jsxRuntime is set', async () => {
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({
+      dir: '/root',
+      jsxRuntime: {
+        jsxRuntime: '/shim/jsx-runtime.js',
+        jsxDevRuntime: '/shim/jsx-dev-runtime.js',
+      },
+    });
+    const configPlugin = plugins.find(
+      (plugin): plugin is Plugin =>
+        typeof plugin === 'object' &&
+        plugin !== null &&
+        'name' in plugin &&
+        plugin.name === 'vite-plugin-storybook-nextjs'
+    );
+    const config = await (configPlugin?.config as ((cfg: unknown) => Promise<any>) | undefined)?.({});
+    const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
+
+    expect(aliases).toEqual(
+      expect.arrayContaining([
+        { find: /^react\/jsx-runtime$/, replacement: '/shim/jsx-runtime.js' },
+        { find: /^react\/jsx-dev-runtime$/, replacement: '/shim/jsx-dev-runtime.js' },
+        {
+          find: /^sb-original\/react\/jsx-runtime$/,
+          replacement: '/resolved/next/dist/compiled/react/jsx-runtime',
+        },
+        {
+          find: /^sb-original\/react\/jsx-dev-runtime$/,
+          replacement: '/resolved/next/dist/compiled/react/jsx-dev-runtime',
+        },
+      ])
+    );
+  });
+
+  it('aliases jsxRuntime and sb-original to project react runtimes in Vitest when jsxRuntime is set', async () => {
+    process.env.VITEST = 'true';
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const plugins = VitePlugin({
+      dir: '/root',
+      jsxRuntime: {
+        jsxRuntime: '/shim/jsx-runtime.js',
+        jsxDevRuntime: '/shim/jsx-dev-runtime.js',
+      },
+    });
+    const configPlugin = plugins.find(
+      (plugin): plugin is Plugin =>
+        typeof plugin === 'object' &&
+        plugin !== null &&
+        'name' in plugin &&
+        plugin.name === 'vite-plugin-storybook-nextjs'
+    );
+    const config = await (configPlugin?.config as ((cfg: unknown) => Promise<any>) | undefined)?.({});
+    const aliases = config?.resolve?.alias as Array<{ find: RegExp; replacement: string }>;
+
+    expect(createRequireMock).toHaveBeenCalledWith('/root/package.json');
+    expect(aliases).toEqual([
+      { find: /^react\/jsx-runtime$/, replacement: '/shim/jsx-runtime.js' },
+      { find: /^react\/jsx-dev-runtime$/, replacement: '/shim/jsx-dev-runtime.js' },
+      { find: /^sb-original\/react\/jsx-runtime$/, replacement: '/resolved/react/jsx-runtime' },
+      {
+        find: /^sb-original\/react\/jsx-dev-runtime$/,
+        replacement: '/resolved/react/jsx-dev-runtime',
+      },
+    ]);
   });
 });

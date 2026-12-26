@@ -46,9 +46,18 @@ export type PluginOptions = {
    * @see https://github.com/storybookjs/storybook/blob/next/code/lib/vite-plugin-storybook-nextjs/README.md#faq-includingexcluding-images
    */
   image?: NextImagePluginOptions;
+  /**
+   * Override the `react/jsx-runtime` and `react/jsx-dev-runtime` aliases (e.g. for RSC async
+   * component shims). When provided, `sb-original/react/jsx-runtime` and
+   * `sb-original/react/jsx-dev-runtime` are aliased to the underlying React JSX runtimes.
+   */
+  jsxRuntime?: {
+    jsxRuntime: string;
+    jsxDevRuntime: string;
+  };
 };
 
-function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginOption[] {
+function VitePlugin({ dir = process.cwd(), image, jsxRuntime }: PluginOptions = {}): PluginOption[] {
   const resolvedDir = resolve(dir);
   const isVite8orNewer = getViteMajorVersion() >= 8;
   const nextConfigResolver = Promise.withResolvers<NextConfigComplete>();
@@ -78,22 +87,34 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
         const nextConfig = await nextConfigResolver.promise;
 
         const executionEnvironment = getExecutionEnvironment(config);
-        const resolveConfig = {
-          ...(isVite8orNewer ? { tsconfigPaths: true } : {}),
-          ...(!isVitestEnv && {
-            alias: [
+        const compiledJsxRuntime = require.resolve('next/dist/compiled/react/jsx-runtime');
+        const compiledJsxDevRuntime = require.resolve('next/dist/compiled/react/jsx-dev-runtime');
+        const alias = !isVitestEnv
+          ? [
               {
                 find: /^react$/,
                 replacement: require.resolve('next/dist/compiled/react'),
               },
               {
                 find: /^react\/jsx-runtime$/,
-                replacement: require.resolve('next/dist/compiled/react/jsx-runtime'),
+                replacement: jsxRuntime?.jsxRuntime ?? compiledJsxRuntime,
               },
               {
                 find: /^react\/jsx-dev-runtime$/,
-                replacement: require.resolve('next/dist/compiled/react/jsx-dev-runtime'),
+                replacement: jsxRuntime?.jsxDevRuntime ?? compiledJsxDevRuntime,
               },
+              ...(jsxRuntime
+                ? [
+                    {
+                      find: /^sb-original\/react\/jsx-runtime$/,
+                      replacement: compiledJsxRuntime,
+                    },
+                    {
+                      find: /^sb-original\/react\/jsx-dev-runtime$/,
+                      replacement: compiledJsxDevRuntime,
+                    },
+                  ]
+                : []),
               {
                 find: /^react-dom$/,
                 replacement: require.resolve('next/dist/compiled/react-dom'),
@@ -116,8 +137,36 @@ function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginO
                 replacement:
                   require.resolve('next/dist/compiled/react-dom/cjs/react-dom.development.js'),
               },
-            ],
-          }),
+            ]
+          : jsxRuntime
+            ? (() => {
+                // Resolve `react` from the user's project directory so strict package managers
+                // (e.g. Yarn PnP / pnpm) don't fail looking up `react` in this plugin's deps.
+                const projectRequire = createRequire(resolve(resolvedDir, 'package.json'));
+                return [
+                  {
+                    find: /^react\/jsx-runtime$/,
+                    replacement: jsxRuntime.jsxRuntime,
+                  },
+                  {
+                    find: /^react\/jsx-dev-runtime$/,
+                    replacement: jsxRuntime.jsxDevRuntime,
+                  },
+                  {
+                    find: /^sb-original\/react\/jsx-runtime$/,
+                    replacement: projectRequire.resolve('react/jsx-runtime'),
+                  },
+                  {
+                    find: /^sb-original\/react\/jsx-dev-runtime$/,
+                    replacement: projectRequire.resolve('react/jsx-dev-runtime'),
+                  },
+                ];
+              })()
+            : undefined;
+
+        const resolveConfig = {
+          ...(isVite8orNewer ? { tsconfigPaths: true } : {}),
+          ...(alias ? { alias } : {}),
         };
 
         return {

@@ -13,8 +13,15 @@ import { createLazyDocgenMiddleware, loadTypeScriptCompilerApi } from 'storybook
 import { logger } from 'storybook/internal/node-logger';
 import type { DocgenMiddleware } from 'storybook/internal/types';
 
-import { buildBasicDocgen, buildDocgenPayload } from './component-docgen/build-docgen.ts';
+import type { ComparedFiles } from '@storybook/component-meta-typescript';
+
+import {
+  buildBasicDocgen,
+  buildDocgenPayload,
+  componentFilesOf,
+} from './component-docgen/build-docgen.ts';
 import { VueComponentMetaManager } from './component-docgen/component-meta/vue-project-manager.ts';
+import { snapshotMetaComponentResolver } from './component-docgen/resolve-component/resolve-component.ts';
 
 export type VueDocgenOptions = DocgenProgramOptions;
 
@@ -44,16 +51,30 @@ export const createDocgenProvider = (options: VueDocgenOptions = {}): DocgenMidd
         return undefined;
       }
     },
-    extractBasic: (input) => buildBasicDocgen(input),
-    extract: async (manager, input) => {
-      const ours = await buildDocgenPayload(input, {
-        getChecker: (componentPath, storyPath) =>
-          manager.getCheckerForFile(componentPath, storyPath),
-        typescript: manager.typeScriptModule,
-      });
-      // Volar programs hold large type caches; check heap pressure after each extraction since Vue
-      // has no batch surface to hang this on.
-      manager.recycleIfHeapPressured();
-      return ours;
+    extractBasic: (inputs) => {
+      const context = { resolveMetaComponent: snapshotMetaComponentResolver() };
+      return Promise.allSettled(inputs.map((input) => buildBasicDocgen(input, context)));
+    },
+    // The components of a call read the barrels they share once, join their programs together,
+    // which builds each program once, and compare a file with the disk once.
+    extract: async (manager, inputs) => {
+      const describe = { resolveMetaComponent: snapshotMetaComponentResolver() };
+      const compared: ComparedFiles = new Map();
+      manager.ensureFiles(
+        (await Promise.all(inputs.map((input) => componentFilesOf(input, describe)))).flat()
+      );
+      return Promise.allSettled(
+        inputs.map(async (input) => {
+          const ours = await buildDocgenPayload(input, {
+            ...describe,
+            getChecker: (componentPath, storyPath) =>
+              manager.getCheckerForFile(componentPath, storyPath, compared),
+            typescript: manager.typeScriptModule,
+          });
+          // Volar programs hold large type caches, so check heap pressure after each extraction.
+          manager.recycleIfHeapPressured();
+          return ours;
+        })
+      );
     },
   });

@@ -89,8 +89,16 @@ export interface DocgenSubcomponent {
 }
 
 /**
- * A docgen provider: given a component's index entry, returns a complete {@link DocgenPayload} or
- * `undefined` when no docgen is available for the file.
+ * What a provider has for one component: a complete {@link DocgenPayload}, `undefined` when no
+ * docgen is available for the file, or the reason its extraction failed.
+ */
+export type DocgenResult = PromiseSettledResult<DocgenPayload | undefined>;
+
+/**
+ * A docgen provider: given the index entries of the components that a caller asks for together,
+ * returns one {@link DocgenResult} per input, in the same order. The list is the unit: a static
+ * build asks for every component in one call and a docs page for one, and a provider does the work
+ * that the components of a call share once, such as reading the barrel they all import from.
  *
  * Providers are composed middleware-style inside the docgen worker — each wraps the previous one in
  * the chain and may delegate to it to merge with downstream output.
@@ -102,12 +110,12 @@ export interface DocgenSubcomponent {
  * values from downstream — including empty strings — so providers that intentionally set a field
  * are not overridden by a later provider's defaults.
  */
-export type DocgenProvider = (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>;
+export type DocgenProvider = (inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
 
 /**
  * Middleware that wraps the next provider in the docgen chain.
  *
- * The worker seeds the chain with an identity provider (returns `undefined`) and folds each
+ * The worker seeds the chain with an identity provider (`undefined` for every input) and folds each
  * descriptor's middleware over it in registration order, so a later registrant wraps (and can
  * delegate to) the earlier ones.
  */

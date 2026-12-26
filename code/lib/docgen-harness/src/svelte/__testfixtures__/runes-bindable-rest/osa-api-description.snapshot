@@ -1,10 +1,12 @@
 ## Props
 
 ```
-export type BindableRestProps = {
+export interface BindableRestProps extends
+  DOMAttributes, HTMLAttributes, AriaAttributes, HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (479 props)
+{
   /** Current value. */
   value?: string = ""; // bind:value={...}
   /** Checked state. */
   checked?: boolean = false; // bind:checked={...}
-} & HTMLInputAttributes
+}
 ```

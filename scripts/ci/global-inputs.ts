@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const GLOBAL_INPUTS = [
-  /(^|\/)(package\.json|yarn\.lock|\.yarnrc[^/]*|nx\.json|\.nvmrc|tsconfig[^/]*\.json|vite(st)?((\.[\w-]+)*\.(config|workspace|shared|setup)|-setup)\.[^/]*)$/,
-  /^(\.yarn\/patches|code\/__mocks__)\//,
+  /(^|\/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|nx\.json|\.nvmrc|tsconfig[^/]*\.json|vite(st)?((\.[\w-]+)*\.(config|workspace|shared|setup)|-setup)\.[^/]*)$/,
+  /^(patches|code\/__mocks__)\//,
 ];
 
 /** A change to a global input can affect any test, so it needs the full suite. */
@@ -29,13 +29,58 @@ export const getWorkspaceManifestDir = (file: string) => {
     : undefined;
 };
 
-const externalLockfileEntries = (lockfile: string) =>
-  new Set(
-    lockfile.split('\n\n').filter((entry) => !/^ {2}resolution: ".+@workspace:/m.test(entry))
+const sectionOf = (lockfile: string, name: string) =>
+  lockfile.split(/^(?=\S)/m).find((section) => section.startsWith(`${name}:`)) ?? '';
+
+// Maps `importer > group > dependency` to its `specifier` and `version`.
+const importerEntries = (lockfile: string) => {
+  const entries = new Map<string, Record<string, string | undefined>>();
+  const path: string[] = [];
+  for (const [, indent, key, value] of sectionOf(lockfile, 'importers').matchAll(
+    /^( *)(.+?):(?: (.*))?$/gm
+  )) {
+    const depth = indent.length / 2;
+    path.length = depth;
+    path[depth] = key;
+    if (depth === 4) {
+      const name = path.slice(1, 4).join(' > ');
+      entries.set(name, { ...entries.get(name), [key]: value });
+    }
+  }
+  return entries;
+};
+
+// Maps each `snapshots` key to its whole entry.
+const snapshotEntries = (lockfile: string) =>
+  new Map(
+    sectionOf(lockfile, 'snapshots')
+      .split(/^(?= {2}\S)/m)
+      .slice(1)
+      .map((entry) => [/^ {2}(.+?):(?: \{\})?$/m.exec(entry)?.[1], entry])
   );
 
-/** Whether two `yarn.lock` versions differ only in the entries Yarn writes for workspaces. */
+/**
+ * Whether two `pnpm-lock.yaml` versions differ only in what workspace manifests restate: importer
+ * dependencies that are new or have a new specifier, and snapshots that only one version holds.
+ * Every other section, and every snapshot both versions hold, is the same.
+ */
 export const changesOnlyWorkspaceEntries = (before: string, after: string) => {
-  const [base, head] = [externalLockfileEntries(before), externalLockfileEntries(after)];
-  return base.size === head.size && [...base].every((entry) => head.has(entry));
+  const rest = (lockfile: string) =>
+    lockfile
+      .split(/^(?=\S)/m)
+      .filter((section) => !/^(importers|snapshots):/.test(section))
+      .join('');
+  if (rest(before) !== rest(after)) {
+    return false;
+  }
+  const [importers, snapshots] = [importerEntries(before), snapshotEntries(before)];
+  return (
+    [...importerEntries(after)].every(([name, { specifier, version }]) => {
+      const was = importers.get(name);
+      return !was || was.specifier !== specifier || was.version === version;
+    }) &&
+    [...snapshotEntries(after)].every(
+      ([key, entry]) => !snapshots.has(key) || snapshots.get(key) === entry
+    )
+  );
 };

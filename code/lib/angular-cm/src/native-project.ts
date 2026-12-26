@@ -1,6 +1,6 @@
 import { slash } from 'storybook/internal/common';
 
-import { NativeProject } from '@storybook/component-meta-typescript';
+import { type ComparedFiles, NativeProject } from '@storybook/component-meta-typescript';
 
 import { type ComponentNames, debugExtraction, extractComponent } from './extract-component.ts';
 import type { AngularComponentMetaResult } from './types.ts';
@@ -10,7 +10,8 @@ export class NativeAngularComponentMetaProject extends NativeProject {
   extract(
     componentPath: string,
     names: ComponentNames,
-    requestFiles: string[] = []
+    requestFiles: string[] = [],
+    compared?: ComparedFiles
   ): AngularComponentMetaResult | undefined {
     if (this.disposed) {
       return undefined;
@@ -18,7 +19,7 @@ export class NativeAngularComponentMetaProject extends NativeProject {
     const fileName = slash(componentPath);
     this.ensureFiles([fileName]);
     this.ensureFresh([fileName]);
-    this.refreshImports([fileName, ...requestFiles]);
+    this.refreshImports([fileName, ...requestFiles], compared);
 
     const sourceFile = this.getSourceFile(fileName);
     if (!sourceFile) {

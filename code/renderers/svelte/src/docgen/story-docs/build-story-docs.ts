@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { getComponentIdFromEntry, getStoryImportPathFromEntry } from 'storybook/internal/common';
+import {
+  type ResolveComponentNode,
+  getComponentIdFromEntry,
+  getStoryImportPathFromEntry,
+} from 'storybook/internal/common';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import {
   type CsfFile,
@@ -36,8 +40,10 @@ const openStoryReferences = createStoryReferenceResolver({ extensions: ['.svelte
 
 const RENDER_WARNING = 'The render function is not reflected in this snippet.';
 
+// `resolveNode` is the resolver of the call that reads this story file with others.
 export async function buildStoryDocsPayload(
-  input: StoryDocsProviderInput
+  input: StoryDocsProviderInput,
+  resolveNode?: ResolveComponentNode
 ): Promise<StoryDocsPayload | undefined> {
   const path = getStoryImportPathFromEntry(input.entry);
   if (!path) return undefined;
@@ -66,7 +72,7 @@ export async function buildStoryDocsPayload(
   const importStatement =
     componentName &&
     ((meta && jsDocTagsForNode(meta, csf.editor).import?.[0]) ??
-      (await componentImportTag(filename, csf)));
+      (await componentImportTag(filename, csf, resolveNode)));
   const context: StoryContext = {
     file,
     bindings: collectImportBindings(csf.program),
@@ -106,9 +112,13 @@ export async function buildStoryDocsPayload(
   };
 }
 
-async function componentImportTag(storyPath: string, csf: CsfFile): Promise<string | undefined> {
+async function componentImportTag(
+  storyPath: string,
+  csf: CsfFile,
+  resolveNode?: ResolveComponentNode
+): Promise<string | undefined> {
   try {
-    const component = resolveCsfComponent(storyPath, csf);
+    const component = resolveCsfComponent(storyPath, csf, resolveNode);
     if (!component) return undefined;
     const { ast } = parseSvelteSource(await readFile(component.componentPath, 'utf8'));
     return extractComponentComment(ast)?.tags.import?.[0];

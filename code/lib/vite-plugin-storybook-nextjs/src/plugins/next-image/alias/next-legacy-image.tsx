@@ -2,7 +2,7 @@ import * as _NextLegacyImageNamespace from 'next/legacy/image';
 import { defaultLoader } from 'sb-original/default-loader';
 import { ImageContext } from 'sb-original/image-context';
 
-import React from 'next/dist/compiled/react';
+import React from 'react';
 import type * as _NextLegacyImage from 'next/legacy/image';
 
 // Handle ambiguous default import from CJS module.

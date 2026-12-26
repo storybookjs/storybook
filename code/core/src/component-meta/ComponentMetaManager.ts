@@ -24,7 +24,15 @@ import { relative } from 'pathe';
 
 import { normalizeStoryPath } from '../common/utils/paths.ts';
 import { posix } from '../common/utils/posix.ts';
+import { getTsconfigExtendsChain } from '../common/utils/tsconfig.ts';
 import { isInNodeModules, slash } from '../shared/utils/paths.ts';
+import {
+  ROOT_TSCONFIG_NAMES,
+  computeOwnedFileNames,
+  getReferenceOrder,
+  isFileInDir,
+  sortTSConfigs,
+} from './tsconfig-ownership.ts';
 import type {
   ComponentMetaFileSystem,
   ComponentMetaProjectBase,
@@ -35,9 +43,7 @@ import type {
   StoryFilePatterns,
 } from './types.ts';
 
-// Adapted from:
-// https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L18
-const rootTsConfigNames = ['tsconfig.json', 'jsconfig.json'];
+export { isFileInDir, sortTSConfigs };
 
 /**
  * Recycle (dispose + lazily rebuild) the shared TS program(s) once heap usage crosses this fraction
@@ -52,11 +58,13 @@ export class ComponentMetaManager<
   // Adapted from:
   // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L34-L37
   private configProjects = new Map<string, P>();
-  private configMtimes = new Map<string, number | undefined>();
+  private configMtimes = new Map<string, Array<{ path: string; mtime: number | undefined }>>();
   private inferredProject: P | undefined;
   private rootTsConfigs = new Set<string>();
   private searchedDirs = new Set<string>();
   private referencedTsConfigs = new Map<string, string[]>();
+  /** Bumped on every tsconfig create/edit/delete so cached `getOwnedFileNames` results recompute. */
+  private configGeneration = 0;
 
   // Our own file watching layer
   private watching = false;
@@ -302,7 +310,7 @@ export class ComponentMetaManager<
         break;
       }
       this.searchedDirs.add(dir);
-      for (const tsConfigName of rootTsConfigNames) {
+      for (const tsConfigName of ROOT_TSCONFIG_NAMES) {
         const tsconfigPath = slash(path.join(dir, tsConfigName));
         if (this.typescript.sys.fileExists(tsconfigPath)) {
           this.rootTsConfigs.add(tsconfigPath);
@@ -368,13 +376,9 @@ export class ComponentMetaManager<
         if (project) {
           let referenced = this.referencedTsConfigs.get(rootTsConfig);
           if (!referenced) {
-            // This is to be consistent with tsserver behavior
-            const chains = getReferencesChains(
-              project.getCommandLine(),
-              rootTsConfig,
-              []
-            ).reverse();
-            referenced = [...new Set(chains.flatMap((chain) => chain.toReversed()))];
+            referenced = getReferenceOrder(this.typescript.sys, rootTsConfig, (cfg) =>
+              cfg === rootTsConfig ? project.getCommandLine() : getCommandLine(cfg)
+            );
             this.referencedTsConfigs.set(rootTsConfig, referenced);
           }
 
@@ -392,52 +396,6 @@ export class ComponentMetaManager<
       }
 
       return null;
-    };
-
-    // Adapted from:
-    // https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L189-L229
-    const getReferencesChains = (
-      commandLine: ProjectCommandLine,
-      tsConfig: string,
-      before: string[]
-    ): string[][] => {
-      if (commandLine.projectReferences?.length) {
-        const newChains: string[][] = [];
-
-        for (const projectReference of commandLine.projectReferences) {
-          let tsConfigPath = slash(projectReference.path);
-
-          // fix https://github.com/johnsoncodehk/volar/issues/712
-          if (this.typescript.sys.directoryExists(tsConfigPath)) {
-            const newTsConfigPath = path.join(tsConfigPath, 'tsconfig.json');
-            const newJsConfigPath = path.join(tsConfigPath, 'jsconfig.json');
-            if (this.typescript.sys.fileExists(newTsConfigPath)) {
-              tsConfigPath = newTsConfigPath;
-            } else if (this.typescript.sys.fileExists(newJsConfigPath)) {
-              tsConfigPath = newJsConfigPath;
-            }
-          }
-
-          const beforeIndex = before.indexOf(tsConfigPath); // cycle
-          if (beforeIndex >= 0) {
-            newChains.push(before.slice(0, Math.max(beforeIndex, 1)));
-          } else {
-            const referenceCommandLine = getCommandLine(tsConfigPath);
-            if (referenceCommandLine) {
-              for (const chain of getReferencesChains(referenceCommandLine, tsConfigPath, [
-                ...before,
-                tsConfig,
-              ])) {
-                newChains.push(chain);
-              }
-            }
-          }
-        }
-
-        return newChains;
-      } else {
-        return [[...before, tsConfig]];
-      }
     };
 
     // Adapted from:
@@ -486,14 +444,38 @@ export class ComponentMetaManager<
     let project = this.configProjects.get(tsconfig);
     if (!project) {
       try {
-        const mtime = mtimeOf(tsconfig);
+        const configChain = [
+          ...new Set([tsconfig, ...getTsconfigExtendsChain(tsconfig).map(slash)]),
+        ].map((file) => ({ path: file, mtime: mtimeOf(file) }));
         const getCommandLine = () => {
           const commandLine = this.factory.parseCommandLine(tsconfig);
-          return { ...commandLine, rootFileNames: this.rootsOf(commandLine.fileNames) };
+          let ownedFileNames: string[] | undefined;
+          let ownedGeneration = -1;
+          return {
+            ...commandLine,
+            rootFileNames: this.rootsOf(commandLine.fileNames),
+            getOwnedFileNames: () => {
+              if (!ownedFileNames || ownedGeneration !== this.configGeneration) {
+                ownedGeneration = this.configGeneration;
+                ownedFileNames = computeOwnedFileNames(
+                  {
+                    sys: this.typescript.sys,
+                    docgenTsconfig: this.docgenTsconfig,
+                    rootTsConfigs: this.rootTsConfigs,
+                    getExistingCommandLine: (cfg) => this.configProjects.get(cfg)?.getCommandLine(),
+                    parseCommandLine: (cfg) => this.factory.parseCommandLine(cfg),
+                  },
+                  tsconfig,
+                  commandLine
+                );
+              }
+              return ownedFileNames;
+            },
+          };
         };
         project = this.factory.createConfiguredProject(getCommandLine(), tsconfig, getCommandLine);
         this.configProjects.set(tsconfig, project);
-        this.configMtimes.set(tsconfig, mtime);
+        this.configMtimes.set(tsconfig, configChain);
 
         // Auto-watch the project's directories if watching is active.
         // This covers projects discovered after initial startWatching().
@@ -509,13 +491,14 @@ export class ComponentMetaManager<
     return project;
   }
 
-  // A request compares each tsconfig with the disk, like the files it reads, so an edited or
-  // deleted tsconfig needs no watcher. The files it extends are not compared.
+  // A request compares each tsconfig and its `extends` chain with the disk, like the files it
+  // reads, so an edited or deleted config (or inherited base config) reloads the project without a
+  // watcher.
   private dropChangedConfigs(): void {
     for (const tsconfig of this.configProjects.keys()) {
-      const mtime = mtimeOf(tsconfig);
-      if (mtime !== this.configMtimes.get(tsconfig)) {
-        this.onConfigChanged(tsconfig, mtime === undefined ? 'deleted' : 'changed');
+      const chain = this.configMtimes.get(tsconfig) ?? [];
+      if (chain.some(({ path: file, mtime }) => mtimeOf(file) !== mtime)) {
+        this.onConfigChanged(tsconfig, mtimeOf(tsconfig) === undefined ? 'deleted' : 'changed');
       }
     }
   }
@@ -568,10 +551,12 @@ export class ComponentMetaManager<
       }
       const project = this.configProjects.get(configPath);
       this.configProjects.delete(configPath);
+      this.configMtimes.delete(configPath);
       project?.dispose();
     }
     // Clear searchedDirs so findMatchTSConfig re-scans directories.
     // Without this, new tsconfigs in previously-scanned dirs would be invisible.
+    this.configGeneration += 1;
     this.searchedDirs.clear();
     this.referencedTsConfigs.clear();
   }
@@ -777,7 +762,7 @@ export class ComponentMetaManager<
       );
       return;
     }
-    if (rootTsConfigNames.includes(basename)) {
+    if ((ROOT_TSCONFIG_NAMES as readonly string[]).includes(basename)) {
       this.onConfigChanged(filePath, type);
       return;
     }
@@ -792,6 +777,7 @@ export class ComponentMetaManager<
     }
     this.inferredProject?.dispose();
     this.configProjects.clear();
+    this.configMtimes.clear();
     this.inferredProject = undefined;
     this.factory.dispose?.();
     this.searchedDirs.clear();
@@ -836,7 +822,7 @@ export function createStoryRootFilter(storyFiles?: StoryFilePatterns) {
     ? matchStories(storyFiles)
     : (fileName: string) => /[./](stories|story)\.([cm]?[jt]sx?|svelte)$/.test(fileName);
   return (fileName: string): boolean =>
-    isStory(fileName) || (/\.d\.[cm]?ts$/.test(fileName) && !isInNodeModules(fileName));
+    isStory(fileName) || (/\.d\.[cm]?ts$/i.test(fileName) && !isInNodeModules(fileName));
 }
 
 function matchStories({ workingDir, patterns }: StoryFilePatterns) {
@@ -845,35 +831,4 @@ function matchStories({ workingDir, patterns }: StoryFilePatterns) {
     const importPath = posix(normalizeStoryPath(relative(workingDir, fileName)));
     return matchers.some((matcher) => matcher.test(importPath));
   };
-}
-
-// Adapted from:
-// https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L365-L385
-export function sortTSConfigs(file: string, a: string, b: string) {
-  const inA = isFileInDir(file, path.dirname(a));
-  const inB = isFileInDir(file, path.dirname(b));
-
-  if (inA !== inB) {
-    const aWeight = inA ? 1 : 0;
-    const bWeight = inB ? 1 : 0;
-    return bWeight - aWeight;
-  }
-
-  const aLength = a.split('/').length;
-  const bLength = b.split('/').length;
-
-  if (aLength === bLength) {
-    const aWeight = path.basename(a) === 'tsconfig.json' ? 1 : 0;
-    const bWeight = path.basename(b) === 'tsconfig.json' ? 1 : 0;
-    return bWeight - aWeight;
-  }
-
-  return bLength - aLength;
-}
-
-// Adapted from:
-// https://github.com/volarjs/volar.js/blob/882cd56d46a13d272f34e451f495d3d62251969a/packages/language-server/lib/project/typescriptProject.ts#L387-L390
-export function isFileInDir(fileName: string, dir: string) {
-  const relative = path.relative(dir, fileName);
-  return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }

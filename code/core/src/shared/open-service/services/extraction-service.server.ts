@@ -153,6 +153,8 @@ export function subscribeExtractionServiceToModuleGraphChanges<
     /** Input of the all-components query that returns the components stored at any detail. */
     allQueryInput?: unknown;
     extractManyCommand: keyof TCommands & string;
+    /** Optional hook to evict server-side cached entries when the module graph reports changes. */
+    onInvalidate?: (componentIds?: Iterable<string>) => void;
   }
 ) {
   const runtime = getService<ServiceInstance<TState, TQueries, TCommands>>(definition.id, {
@@ -244,7 +246,12 @@ export function subscribeExtractionServiceToModuleGraphChanges<
             );
           });
 
-    await refreshExtracted(new Set(affectedEntries.map(getComponentIdFromEntry)));
+    const affectedIds = new Set(affectedEntries.map(getComponentIdFromEntry));
+    // Proactive eviction for the server-side docgen store (which also validates disk stamps on
+    // read to catch type-only imports and tsconfig edits the module graph cannot see, while the
+    // worker's `refreshImports` keeps warm TypeScript programs current).
+    options.onInvalidate?.(changedStoryFiles.size === 0 ? undefined : affectedIds);
+    await refreshExtracted(affectedIds);
   });
 
   // The story signatures of each component at the last sweep, so a component whose stories changed (a
@@ -265,15 +272,27 @@ export function subscribeExtractionServiceToModuleGraphChanges<
 
     const signatures = getStorySignatureByComponent(index, storySignature);
     const storedDetails = readStoredDetails();
+    const invalidatedIds = new Set<string>();
+    if (previousSignatures !== undefined) {
+      for (const [id, previous] of previousSignatures) {
+        if (signatures.get(id) !== previous) {
+          invalidatedIds.add(id);
+        }
+      }
+    }
     for (const [id, detail] of storedDetails) {
       if (
         !signatures.has(id) ||
         (previousSignatures !== undefined && previousSignatures.get(id) !== signatures.get(id))
       ) {
         idsToExtractAgain.set(id, detail);
+        invalidatedIds.add(id);
       }
     }
     previousSignatures = signatures;
+    if (invalidatedIds.size > 0) {
+      options.onInvalidate?.(invalidatedIds);
+    }
 
     await refreshComponents(
       [...idsToExtractAgain.keys()].filter((id) => signatures.has(id) || storedDetails.has(id)),

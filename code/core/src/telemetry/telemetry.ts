@@ -11,6 +11,7 @@ import { nanoid } from 'nanoid';
 
 import { version } from '../../package.json';
 import { importMetaResolve, resolvePackageDir } from '../shared/utils/module.ts';
+import { withoutPausingOptions } from '../shared/utils/process-options.ts';
 import { getAnonymousProjectId, getConfigId } from './anonymous-id.ts';
 import { detectAgent } from './detect-agent.ts';
 import { set as saveToCache } from './event-cache.ts';
@@ -170,14 +171,4 @@ function startSender() {
   child.unref();
   child.channel?.unref?.();
   return child;
-}
-
-// Removes the options that make a process wait for a debugger or never exit, which the child
-// would inherit. An option can be quoted, in whole ("--inspect-brk") or in part
-// (--require "/a path/preload.js"). Options that only take effect with those, such as
-// --inspect-port, stay: their value can be a separate word.
-function withoutPausingOptions(options: string | undefined) {
-  return options?.replace(/(?:"(?:\\.|[^"])*"|'[^']*'|[^\s"'])+/g, (option) =>
-    /^--(inspect([-_](brk|wait))?|watch|hot)(=|$)/.test(option.replace(/["']/g, '')) ? '' : option
-  );
 }

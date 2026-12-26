@@ -24,6 +24,12 @@ export interface ProjectCommandLine {
    * `fileNames` on every command line it hands to a configured project. An inferred project has none.
    */
   rootFileNames?: string[];
+  /**
+   * Lazily filters `fileNames` to the files this manager assigns to this tsconfig (excluding files
+   * owned by a closer nested tsconfig or higher-priority project reference) without creating
+   * programs for other tsconfigs. Attached by {@link ComponentMetaManager}.
+   */
+  getOwnedFileNames?: () => string[];
   projectReferences?: readonly { path: string }[];
 }
 

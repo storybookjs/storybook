@@ -1,6 +1,7 @@
 import { slash } from 'storybook/internal/common';
 import {
   type FileSnapshotCache,
+  type ProjectCommandLine,
   ProgramBackedProject,
   ProjectFileTracker,
 } from 'storybook/internal/component-meta';
@@ -40,7 +41,7 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
 
   constructor(
     private typescript: typeof ts,
-    private commandLine: ts.ParsedCommandLine,
+    private commandLine: ts.ParsedCommandLine & Pick<ProjectCommandLine, 'getOwnedFileNames'>,
     public readonly configFileName: string | undefined,
     fsFileSnapshots: FsFileSnapshots = new Map(),
     getCommandLineFn?: () => ts.ParsedCommandLine,
@@ -85,7 +86,13 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       typescript,
       this.service,
       this.files,
-      () => this.commandLine.options
+      () => this.commandLine.options,
+      {
+        configFileName: this.configFileName,
+        getFileNames: () => this.commandLine.fileNames,
+        getOwnedFileNames: () =>
+          this.commandLine.getOwnedFileNames?.() ?? this.commandLine.fileNames,
+      }
     );
   }
 
@@ -111,7 +118,13 @@ export class AngularComponentMetaProject extends ProgramBackedProject<
       // Not in the root set: an inferred project, or a component outside the tsconfig's include.
       this.ensureFiles([fileName]);
     }
-    refreshImports(this.docgenTypeScript, this.refreshHost, [fileName, ...requestFiles], compared);
+    refreshImports(
+      this.docgenTypeScript,
+      this.refreshHost,
+      [fileName, ...requestFiles],
+      compared,
+      this
+    );
 
     const program = this.service.getProgram();
     const sourceFile = program?.getSourceFile(fileName);

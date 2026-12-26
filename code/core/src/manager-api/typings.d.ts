@@ -11,7 +11,7 @@ declare var STORYBOOK_FRAMEWORK: import('storybook/internal/types').SupportedFra
 declare var STORYBOOK_RENDERER: import('storybook/internal/types').SupportedRenderer | undefined;
 declare var STORYBOOK_BUILDER: import('storybook/internal/types').SupportedBuilder | undefined;
 declare var STORYBOOK_LAST_EVENTS: Record<
-  import('storybook/telemetry').EventType,
-  import('storybook/telemetry').CacheEntry
+  import('storybook/internal/telemetry').EventType,
+  import('storybook/internal/telemetry').CacheEntry
 >;
 declare var STORYBOOK_SESSION_ID: string | undefined;

@@ -218,6 +218,16 @@ export const NativeLeafLinks: Story = {
   },
 };
 
+export const MissingRefDoesNotLink: Story = {
+  args: { refId: 'unavailable', selectedStoryId: storyLeafItem.id },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const leaf = await canvas.findByText('Secondary variant');
+    await expect(leaf.closest('a')).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Docs' })).not.toBeInTheDocument();
+  },
+};
+
 /** Collapsed root: only the top-level group is visible until expanded. */
 export const Collapsed: Story = {
   play: async ({ canvasElement }) => {

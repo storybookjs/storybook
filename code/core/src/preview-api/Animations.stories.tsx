@@ -5,6 +5,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { keyframes, styled } from 'storybook/theming/emotion';
 
+import { isTestEnvironment } from './modules/preview-web/render/animation-utils.ts';
+
 const fadeIn = keyframes`
   from {
     opacity: 0;
@@ -134,9 +136,6 @@ export const Transition: Story = {
   },
 };
 
-// Animations are only paused in Vitest browser mode; elsewhere afterEach runs while they play.
-const isVitestBrowser = () => '__vitest_browser__' in globalThis;
-
 const FadeInBox = styled.div({
   animation: `${fadeIn} 3s linear`,
 });
@@ -150,7 +149,8 @@ export const AnimationAfterPlay: Story = {
     chromatic: { disableSnapshot: true },
   },
   afterEach: async ({ canvasElement }) => {
-    if (!isVitestBrowser()) {
+    // Animations are only paused in Vitest browser mode; elsewhere an animation started here would still be running.
+    if (!isTestEnvironment()) {
       return;
     }
     const box = canvasElement.querySelector<HTMLElement>('[hidden]')!;
@@ -158,5 +158,35 @@ export const AnimationAfterPlay: Story = {
     // Let the observer run without allowing a frame to render.
     await Promise.resolve();
     expect(getComputedStyle(box).opacity).toBe('1');
+  },
+};
+
+const FadingButton = styled.button({
+  background: 'mediumblue',
+  color: 'white',
+  padding: '10px 20px',
+  border: 'none',
+  transition: 'opacity 150ms linear',
+  '&:disabled': {
+    opacity: 0.5,
+  },
+});
+
+/** A transition started in `afterEach` (after the play phase) must not be observed mid-transition. */
+export const TransitionAfterPlay: Story = {
+  args: {
+    children: <FadingButton disabled>Save</FadingButton>,
+  },
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  afterEach: async ({ canvasElement }) => {
+    // Transitions are only made instant in Vitest browser mode; elsewhere a transition started here would still be running.
+    if (!isTestEnvironment()) {
+      return;
+    }
+    const button = within(canvasElement).getByRole<HTMLButtonElement>('button');
+    button.disabled = false;
+    expect(getComputedStyle(button).opacity).toBe('1');
   },
 };

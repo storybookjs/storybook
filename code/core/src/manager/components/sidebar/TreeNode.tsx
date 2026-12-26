@@ -211,28 +211,17 @@ function StoryLink({
   viewMode: 'story' | 'docs';
   children: React.ReactNode;
 }) {
-  const {
-    storyId: activeStoryId,
-    refId: activeRefId,
-    customQueryParams,
-    location,
-    refs,
-  } = useStorybookState();
-  const refAvailable = !refId || Boolean(refs?.[refId]);
-  const pathname = location?.pathname;
-  const sameStory = activeStoryId === storyId && activeRefId === refId;
-  const href = useMemo(() => {
-    // A ref being removed or refreshed must not take down the sidebar's render.
-    if (!refAvailable) {
-      return `?path=/${viewMode}/${refId}_${storyId}`;
-    }
+  const { customQueryParams, refs } = useStorybookState();
 
-    // The manager builder inherits globals and only the current story's args. Forward the other
-    // custom preview params too, as normal manager navigation does.
-    const { args: _args, globals: _globals, ...queryParams } = customQueryParams ?? {};
-    return api.getStoryHrefs(storyId, { refId, viewMode, queryParams, inheritArgs: sameStory })
-      .managerHref;
-  }, [api, refAvailable, storyId, refId, viewMode, customQueryParams, pathname, sameStory]);
+  // An unloaded ref cannot produce a valid link.
+  if (refId && !refs?.[refId]) {
+    return children;
+  }
+
+  // The manager builder inherits globals and only the current story's args. Forward the other
+  // custom preview params too, as normal manager navigation does.
+  const { args: _args, globals: _globals, ...queryParams } = customQueryParams ?? {};
+  const { managerHref: href } = api.getStoryHrefs(storyId, { refId, viewMode, queryParams });
 
   return (
     <LeafLink
@@ -250,6 +239,7 @@ function StoryLink({
 }
 
 const MenuTriggerContainer = styled.span({
+  // Interactive siblings sit above the leaf link's row-sized overlay.
   position: 'relative',
   margin: -2,
 });

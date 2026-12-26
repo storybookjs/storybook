@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NextConfigComplete } from 'next/dist/server/config-shared.js';
+import type { Plugin, PluginOption } from 'vite';
 
 const requireResolveMock = vi.hoisted(() => vi.fn((id: string) => `/resolved/${id}`));
 const loadConfigMock = vi.hoisted(() => vi.fn());
@@ -73,6 +74,7 @@ vi.mock('./utils', async (importOriginal) => {
 
 const nextConfig = {
   compiler: undefined,
+  configFileName: 'next.config.mjs',
 } as NextConfigComplete;
 
 describe('VitePlugin', () => {
@@ -99,13 +101,12 @@ describe('VitePlugin', () => {
   it('injects vite-tsconfig-paths on Vite 7 when load-jsconfig is a nested default export', async () => {
     const { default: VitePlugin } = await import('./index.ts');
 
-    const plugins = VitePlugin({ dir: '/root' });
-    const tsconfigPlugin = plugins[0];
-    const configPlugin = plugins[1];
+    const plugins = VitePlugin({ dir: '/root' }) as [Promise<Plugin>, Plugin, ...PluginOption[]];
+    const [tsconfigPluginPromise, configPlugin] = plugins;
 
     expect(loadConfigMock).not.toHaveBeenCalled();
 
-    await tsconfigPlugin?.configResolved?.({});
+    const tsconfigPlugin = await tsconfigPluginPromise;
 
     expect(loadConfigMock).toHaveBeenCalledTimes(1);
     expect(loadJsConfigMock).toHaveBeenCalledWith('/root', nextConfig);
@@ -114,13 +115,63 @@ describe('VitePlugin', () => {
       root: '/root',
     });
     expect(tsconfigPlugin).toMatchObject({ name: 'vite-tsconfig-paths' });
-    expect(await configPlugin?.config?.({})).toMatchObject({
+    const resolvedConfig = await (
+      configPlugin.config as (config: Record<string, unknown>) => Promise<{
+        resolve?: Record<string, unknown>;
+      }>
+    )({});
+    expect(resolvedConfig).toMatchObject({
       resolve: {
         alias: expect.any(Array),
       },
     });
-    expect((await configPlugin?.config?.({}))?.resolve).not.toHaveProperty('tsconfigPaths');
+    expect(resolvedConfig.resolve).not.toHaveProperty('tsconfigPaths');
     expect(loadConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves all vite-tsconfig-paths hooks on Vite 7 when awaited', async () => {
+    const configResolved = vi.fn();
+    const configureServer = vi.fn();
+    const buildStart = vi.fn();
+    const resolveId = vi.fn();
+
+    tsconfigPathsMock.mockReturnValue({
+      enforce: 'pre',
+      name: 'vite-tsconfig-paths',
+      configResolved,
+      configureServer,
+      buildStart,
+      resolveId,
+    });
+
+    const { default: VitePlugin } = await import('./index.ts');
+
+    const [tsconfigPluginPromise] = VitePlugin({ dir: '/root' }) as [
+      Promise<Plugin>,
+      Plugin,
+      ...PluginOption[],
+    ];
+
+    expect(loadConfigMock).not.toHaveBeenCalled();
+
+    const tsconfigPlugin = await tsconfigPluginPromise;
+
+    (tsconfigPlugin.configResolved as (config: unknown) => void)({});
+    (tsconfigPlugin.configureServer as (server: unknown) => void)({});
+    (tsconfigPlugin.buildStart as (options: unknown) => void)({});
+    (
+      tsconfigPlugin.resolveId as (
+        this: unknown,
+        id: string,
+        importer: string | undefined,
+        options: Record<string, unknown>
+      ) => unknown
+    ).call({}, '@/Button', '/root/src/story.ts', {});
+
+    expect(configResolved).toHaveBeenCalledTimes(1);
+    expect(configureServer).toHaveBeenCalledTimes(1);
+    expect(buildStart).toHaveBeenCalledTimes(1);
+    expect(resolveId).toHaveBeenCalledTimes(1);
   });
 
   it('injects vite-tsconfig-paths when load-jsconfig is a function export', async () => {
@@ -128,8 +179,12 @@ describe('VitePlugin', () => {
 
     const { default: VitePlugin } = await import('./index.ts');
 
-    const plugins = VitePlugin({ dir: '/root' });
-    await plugins[0]?.configResolved?.({});
+    const [tsconfigPluginPromise] = VitePlugin({ dir: '/root' }) as [
+      Promise<Plugin>,
+      Plugin,
+      ...PluginOption[],
+    ];
+    await tsconfigPluginPromise;
 
     expect(loadJsConfigMock).toHaveBeenCalledWith('/root', nextConfig);
     expect(tsconfigPathsMock).toHaveBeenCalledWith({
@@ -143,14 +198,18 @@ describe('VitePlugin', () => {
 
     const { default: VitePlugin } = await import('./index.ts');
 
-    const plugins = VitePlugin({ dir: '/root' });
+    const [, configPlugin] = VitePlugin({ dir: '/root' }) as [
+      Promise<Plugin>,
+      Plugin,
+      ...PluginOption[],
+    ];
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(loadConfigMock).not.toHaveBeenCalled();
 
-    await expect(plugins[1]?.config?.({})).rejects.toThrow(
-      'Missing REQUIRED_CMS_TOKEN for production build'
-    );
+    await expect(
+      (configPlugin.config as (config: Record<string, unknown>) => Promise<unknown>)({})
+    ).rejects.toThrow('Missing REQUIRED_CMS_TOKEN for production build');
     expect(loadConfigMock).toHaveBeenCalledTimes(1);
   });
 
@@ -160,15 +219,19 @@ describe('VitePlugin', () => {
 
     const { default: VitePlugin } = await import('./index.ts');
 
-    const plugins = VitePlugin({ dir: '/root' });
+    const [tsconfigPlugin, configPlugin] = VitePlugin({ dir: '/root' }) as [
+      null,
+      Plugin,
+      ...PluginOption[],
+    ];
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(plugins[0]).toBeNull();
+    expect(tsconfigPlugin).toBeNull();
     expect(loadConfigMock).not.toHaveBeenCalled();
 
-    await expect(plugins[1]?.config?.({})).rejects.toThrow(
-      'Missing REQUIRED_CMS_TOKEN for production build'
-    );
+    await expect(
+      (configPlugin.config as (config: Record<string, unknown>) => Promise<unknown>)({})
+    ).rejects.toThrow('Missing REQUIRED_CMS_TOKEN for production build');
     expect(loadConfigMock).toHaveBeenCalledTimes(1);
   });
 

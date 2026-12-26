@@ -51,36 +51,22 @@ export type PluginOptions = {
 function createLazyTsconfigPathsPlugin(
   resolvedDir: string,
   ensureNextConfigLoaded: () => Promise<NextConfigComplete>
-): Plugin {
-  let inner: Plugin | undefined;
-
-  return {
-    name: 'vite-tsconfig-paths',
-    async configResolved(config) {
-      const nextConfig = await ensureNextConfigLoaded();
+): Promise<Plugin> {
+  let pluginPromise: Promise<Plugin> | undefined;
+  const loadPlugin = () =>
+    (pluginPromise ??= ensureNextConfigLoaded().then(async (nextConfig) => {
       const loadedJSConfig = await loadJsConfig(resolvedDir, nextConfig);
-      inner = vitePluginTsconfigPaths(resolvedDir, loadedJSConfig.jsConfigPath);
+      return vitePluginTsconfigPaths(resolvedDir, loadedJSConfig.jsConfigPath);
+    }));
 
-      const hook = inner.configResolved;
-      if (typeof hook === 'function') {
-        await hook.call(this, config);
-      } else if (hook && typeof hook.handler === 'function') {
-        await hook.handler.call(this, config);
-      }
+  // Return a lazy thenable so static importers (e.g. knip) never start
+  // loadNextConfig(), while Vite's plugin flattening awaits it and receives
+  // the full vite-tsconfig-paths plugin with all of its hooks intact.
+  return {
+    then(onfulfilled, onrejected) {
+      return loadPlugin().then(onfulfilled, onrejected);
     },
-    resolveId(id, importer, options) {
-      const hook = inner?.resolveId;
-      if (!hook) {
-        return;
-      }
-
-      if (typeof hook === 'function') {
-        return hook.call(this, id, importer, options);
-      }
-
-      return hook.handler.call(this, id, importer, options);
-    },
-  };
+  } as Promise<Plugin>;
 }
 
 function VitePlugin({ dir = process.cwd(), image }: PluginOptions = {}): PluginOption[] {

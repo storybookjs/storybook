@@ -11,4 +11,5 @@ export type PresetOptions = CoreOptions & {
   /* Angular context from builder */
   angularBuilderContext?: BuilderContext | null;
   tsConfig?: string;
+  enableProdMode?: boolean;
 };

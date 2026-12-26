@@ -46,6 +46,9 @@ export async function webpackFinal(baseConfig: webpack.Configuration, options: P
     miniCssPlugin.options.chunkFilename = '[name].iframe.[contenthash].css';
   }
 
+  const defineNgDevMode =
+    options.configType === 'PRODUCTION' && !options.test && options.enableProdMode;
+
   webpackConfig.plugins.push(
     new WebpackDefinePlugin({
       // The Angular CLI defines this global for browser builds; @angular/core reads it unguarded.
@@ -53,6 +56,10 @@ export async function webpackFinal(baseConfig: webpack.Configuration, options: P
       STORYBOOK_ANGULAR_OPTIONS: JSON.stringify({
         experimentalZoneless: builderOptions.experimentalZoneless,
       }),
+      // Define it only when enableProdMode is on: that call already sets
+      // ngDevMode to false at runtime, so the bundler can drop the branches.
+      // https://github.com/angular/angular/blob/main/packages/compiler-cli/private/tooling.ts
+      ...(defineNgDevMode ? { ngDevMode: 'false' } : {}),
     })
   );
 

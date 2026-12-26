@@ -477,6 +477,34 @@ describe('Preview hooks', () => {
       run(storyFn);
       expect(state).toBe('bar');
     });
+    it('re-renders on asynchronous state updates once a story that threw renders again', () => {
+      let setState: any;
+      const storyFn = ({ fail }: any) => {
+        [, setState] = useState('foo');
+        if (fail) {
+          throw new Error('story error');
+        }
+      };
+      expect(() => run(storyFn, [], { fail: true })).toThrow('story error');
+      run(storyFn, [], { fail: false });
+      setState('bar');
+      expect(mockChannel.emit).toHaveBeenCalledWith(FORCE_RE_RENDER);
+    });
+    it('re-renders on asynchronous state updates while another story has thrown', () => {
+      const failingStory = () => {
+        throw new Error('story error');
+      };
+      expect(() =>
+        decorateStory(failingStory, [])({ hooks: new HooksContext() } as StoryContext)
+      ).toThrow('story error');
+
+      let setState: any;
+      run(() => {
+        [, setState] = useState('foo');
+      });
+      setState('bar');
+      expect(mockChannel.emit).toHaveBeenCalledWith(FORCE_RE_RENDER);
+    });
   });
   describe('useReducer', () => {
     it('sets initial state', () => {

@@ -175,5 +175,6 @@
         "Dependency Upgrades"
       ]
     ]
-  }
+  },
+  "deferredNextVersion": "11.2.0-alpha.2"
 }

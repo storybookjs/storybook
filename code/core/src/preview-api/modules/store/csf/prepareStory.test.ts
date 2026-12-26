@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  Args,
   ArgsEnhancer,
   NormalizedComponentAnnotations,
   NormalizedStoryAnnotations,
@@ -18,6 +19,7 @@ import type { UserEventObject } from 'storybook/test';
 import { Tag } from '../../../../shared/constants/tags.ts';
 import { HooksContext, addons } from '../../addons/index.ts';
 import { UNTARGETED } from '../args.ts';
+import { inferControls } from '../inferControls.ts';
 import { composeConfigs } from './composeConfigs.ts';
 import { normalizeProjectAnnotations } from './normalizeProjectAnnotations.ts';
 import { prepareContext, prepareMeta, prepareStory as realPrepareStory } from './prepareStory.ts';
@@ -162,6 +164,53 @@ describe('prepareStory', () => {
       );
 
       expect(parameters).toEqual(expect.objectContaining({ __isArgsStory: false }));
+    });
+
+    it('filters manual controls for stories whose render does not take args', () => {
+      const prepared = prepareStory(
+        {
+          id,
+          name,
+          moduleExport,
+          parameters: { controls: { include: ['visible', 'excluded'], exclude: ['excluded'] } },
+        },
+        {
+          id,
+          title,
+          argTypes: {
+            visible: { name: 'visible', control: 'text' },
+            excluded: { name: 'excluded', control: 'boolean' },
+            hidden: { name: 'hidden', control: 'text' },
+          },
+        },
+        { render, argTypesEnhancers: [inferControls] }
+      );
+      expect(prepared.parameters.__isArgsStory).toBe(false);
+      expect(Object.keys(prepared.argTypes)).toEqual(['visible']);
+    });
+
+    it('filters manual controls for a story that mounts from play without a render function', () => {
+      const prepared = prepareStory(
+        {
+          id,
+          name,
+          moduleExport,
+          play: async ({ mount }) => {
+            await mount();
+          },
+          parameters: { controls: { include: ['visible'] } },
+          argTypes: {
+            visible: { name: 'visible', control: 'text' },
+            hidden: { name: 'hidden', control: 'boolean' },
+          },
+        },
+        { id, title },
+        { argTypesEnhancers: [inferControls] }
+      );
+
+      expect(prepared.usesMount).toBe(true);
+      expect(prepared.parameters.__isArgsStory).toBe(false);
+      expect(prepared.argTypes).toEqual({ visible: { name: 'visible', control: 'text' } });
     });
 
     it('sets `__hasSourceTransform` only for a story with a `docs.source.transform`', () => {
@@ -946,6 +995,23 @@ describe('moduleExport', () => {
 });
 
 describe('prepareMeta', () => {
+  it('preserves component argTypes with meta-level controls filters', () => {
+    const argTypes = {
+      label: { name: 'label', type: stringType },
+      disabled: { name: 'disabled', type: booleanType },
+    };
+    const prepared = prepareMeta(
+      { id, title, argTypes, parameters: { controls: { exclude: ['disabled'] } } },
+      normalizeProjectAnnotations(
+        composeConfigs([{ render: (args: Args) => args, argTypesEnhancers: [inferControls] }])
+      ),
+      moduleExport
+    );
+
+    expect(prepared.parameters.__isArgsStory).toBeUndefined();
+    expect(prepared.argTypes).toEqual(argTypes);
+  });
+
   it('returns a similar object as prepareStory', () => {
     const meta = {
       id,

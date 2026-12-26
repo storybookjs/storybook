@@ -1,14 +1,14 @@
 ---
 name: pr
-description: Creates a pull request following Storybook conventions. Use when creating PRs, opening pull requests, or submitting changes for review.
+description: Storybook's conventions for a pull request's title, labels, commit history and body. Use when writing or revising any of those, or when shaping commits for review. To open the pull request itself, use the open-pr skill.
 allowed-tools: Bash, Read
 metadata:
   internal: true
 ---
 
-# Create Pull Request
+# Pull Request Conventions
 
-Creates a PR following Storybook conventions.
+What a Storybook PR's title, labels, commit history and body look like. The [`open-pr` skill](../open-pr/SKILL.md) is the workflow that opens the PR.
 
 ## Title format
 
@@ -26,6 +26,8 @@ Add these labels to the PR:
 
 **Category (required, pick one):**
 
+The valid change types are the `pr-log` configuration in `code/package.json` plus its `skipLabels`; [Pull requests](../../guidelines/pull-requests.md) explains how Danger enforces them.
+
 - `bug` - fixes incorrect behavior
 - `maintenance` - user-facing maintenance
 - `dependencies` - upgrading/downgrading deps
@@ -33,8 +35,9 @@ Add these labels to the PR:
 - `cleanup` - minor cleanup (no changelog)
 - `documentation` - docs only (no changelog)
 - `feature request` - new feature
-- `BREAKING CHANGE` - breaks compatibility
-- `other` - doesn't fit above
+- `BREAKING CHANGE` - breaks compatibility; Danger rejects it on a minor or patch branch, so it is only valid once `code/package.json` is on the next major
+
+There is no `other` type: `scripts/dangerfile.ts` rejects it.
 
 **CI:** do not add a `ci:*` label. The review bot or a maintainer adds it once automated review has finished.
 
@@ -111,3 +114,5 @@ Always create PRs in draft mode:
 ```bash
 gh pr create --draft --title "<Area>: <Description>" --body "<FILLED_TEMPLATE>" --label "<category>,<qa>"
 ```
+
+Without `--base`, `gh` targets the repository's default branch, `next`. For a stacked PR, or when you are not sure of the base, follow the [`open-pr` skill](../open-pr/SKILL.md), which detects it.

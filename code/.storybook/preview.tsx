@@ -6,7 +6,7 @@ import type { Decorator, Loader, ReactRenderer } from '@storybook/react-vite';
 import { definePreview } from '@storybook/react-vite';
 
 import addonA11y from '@storybook/addon-a11y';
-// TODO add empty preview 
+// TODO add empty preview
 // import * as designs from '@storybook/addon-designs/preview';
 import addonDocs from '@storybook/addon-docs';
 import { DocsContext } from '@storybook/addon-docs/blocks';
@@ -242,7 +242,7 @@ const decorators = [
     let theme = globals.sb_theme;
     let showPlayFnNotice = false;
 
-    // this makes the decorator be out of 'phase' with the actually selected theme in the toolbar
+    // This makes the decorator be out of 'phase' with the actually selected theme in the toolbar
     // but this is acceptable, I guess
     // we need to ensure only a single rendering in chromatic
     // a more 'correct' approach would be to set a specific theme global on every story that has a playFunction

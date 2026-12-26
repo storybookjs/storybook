@@ -104,9 +104,9 @@ the fields to change and provide migration-specific error guidance.
 
 ### Docgen server
 
-- `features.docgenServer` defaults to `true` when any loaded preset exports `experimental_docgenProvider`, and the main config overrides it.
+- `features.docgenServer` defaults to the value resolved from the `isDocgenProviderEnabled` preset hook (`false` when no preset enables it), and the main config overrides it. Both are required: a preset must export `experimental_docgenProvider` and `isDocgenProviderEnabled` resolving `true`; exporting the provider alone leaves `features.docgenServer` `false` by default.
   Today that is the React, Vue 3, Web Components and Svelte renderer presets and `@storybook/angular-vite`.
-- Ship a provider by exporting `experimental_docgenProvider` from a preset; do not add framework defaults or allowlists.
+- Ship a provider by exporting both `experimental_docgenProvider` and `isDocgenProviderEnabled` from a preset; the hook may return `false` when prerequisites are missing (e.g. React without usable TypeScript). Do not add framework defaults or allowlists.
   A provider must not read `features.docgenServer`: only consumers gate on it.
 - The `docgen-server` automigration only renames `experimentalDocgenServer`; legacy React and Vue extractor settings are not preserved.
   Angular `compodoc: false` controls only the legacy Compodoc run and is not a server opt-out.

@@ -197,7 +197,7 @@ async function renderComponentsHtmlFromService(
   const startTime = performance.now();
 
   const [allDocgenPayloads, , mdxPayloads] = await Promise.all([
-    docgenService.queries.docgenForAllComponents.loaded(),
+    docgenService.queries.docgenForAllComponents.loaded({ scope: 'manifest' }),
     storyDocsService.queries.storyDocsForAllComponents.loaded(),
     loadMdxPayloadsFromServiceIfNeeded(manifests, docsManifest),
   ]);

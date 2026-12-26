@@ -247,7 +247,7 @@ describe('createServiceDocsAccess list', () => {
   it('asks for docgen at the detail that needs no type checker', async () => {
     await createAccess().list({ withStoryIds: false });
 
-    expect(docgenForAllComponents).toHaveBeenCalledWith({ detail: 'basic' });
+    expect(docgenForAllComponents).toHaveBeenCalledWith({ detail: 'basic', scope: 'manifest' });
   });
 
   it('skips story-docs entirely when story ids are not requested', async () => {
@@ -334,7 +334,7 @@ describe('createServiceDocsAccess resolve', () => {
         docs: { 'alpha--docs': { id: 'alpha--docs', content: '# Alpha' } },
       },
     });
-    expect(docgen).toHaveBeenCalledWith({ id: 'alpha' });
+    expect(docgen).toHaveBeenCalledWith({ id: 'alpha', scope: 'manifest' });
     expect(storyDocs).toHaveBeenCalledWith({ id: 'alpha', scope: 'manifest' });
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });

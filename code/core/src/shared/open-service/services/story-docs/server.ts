@@ -121,7 +121,8 @@ function storiesFromEveryFile(
       fileEntries.map((fileEntry, index) => [fileEntry.importPath, results[index]])
     );
 
-    const selected = resultByFile[entry.importPath];
+    const selectedEntry = storyEntries.findLast(isManifestEntry) ?? entry;
+    const selected = resultByFile[selectedEntry.importPath];
     if (selected.status === 'rejected') {
       throw selected.reason;
     }

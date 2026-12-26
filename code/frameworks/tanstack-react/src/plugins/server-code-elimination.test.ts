@@ -1,3 +1,4 @@
+import { SourceEditor } from 'storybook/internal/csf-tools';
 import { describe, expect, it } from 'vitest';
 
 import { serverCodeEliminationPlugin } from './server-code-elimination.ts';
@@ -233,6 +234,63 @@ describe('serverCodeEliminationPlugin', () => {
       const result = await transform(code);
       expect(result).not.toBeNull();
       expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+    });
+
+    it('strips server when it is the only property with a trailing comma', async () => {
+      const code = [
+        `import { createFileRoute } from '@tanstack/react-router';`,
+        `export const Route = createFileRoute('/api/ping')({`,
+        `  server: {`,
+        `    handlers: {`,
+        `      GET: async () => new Response('pong'),`,
+        `    },`,
+        `  },`,
+        `});`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result).not.toBeNull();
+      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+    });
+
+    it('strips server when it is the only property with a comment before the trailing comma', async () => {
+      const code = [
+        `import { createFileRoute } from '@tanstack/react-router';`,
+        `export const Route = createFileRoute('/api/ping')({`,
+        `  server: { handlers: { GET: async () => new Response('pong') } } /* keep valid */ ,`,
+        `});`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result).not.toBeNull();
+      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+    });
+
+    it('strips server when it is the only property with a line comment before the trailing comma', async () => {
+      const code = [
+        `import { createFileRoute } from '@tanstack/react-router';`,
+        `export const Route = createFileRoute('/api/ping')({`,
+        `  server: { handlers: { GET: async () => new Response('pong') } } // trailing`,
+        `  ,`,
+        `});`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result).not.toBeNull();
+      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+    });
+
+    it('strips server when it is the only property without a trailing comma', async () => {
+      const code = [
+        `import { createFileRoute } from '@tanstack/react-router';`,
+        `export const Route = createFileRoute('/api/ping')({`,
+        `  server: { handlers: { GET: async () => new Response('pong') } }`,
+        `});`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result).not.toBeNull();
+      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
     });
 
     it('does not strip computed `server` property', async () => {

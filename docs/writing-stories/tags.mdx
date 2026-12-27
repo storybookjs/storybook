@@ -70,6 +70,8 @@ For example, if a story removes `manifest`, the docs pages keep it. If the meta 
 
 The autodocs page always has the `autodocs` tag.
 
+An unattached MDX page is not a story. Removing `dev` in `.storybook/preview.*` hides stories and attached docs, and it does not remove `dev` from that page. To hide the page itself, set `<Meta tags={['!dev']} />` in the MDX file.
+
 ## Filtering the sidebar by tags
 
 Both built-in and custom tags are available as filters in Storybook's sidebar. Selecting a tag in the filter causes the sidebar to only show stories with that tag. Selecting multiple tags shows stories that contain any of those tags.

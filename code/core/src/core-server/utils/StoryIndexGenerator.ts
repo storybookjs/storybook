@@ -607,8 +607,15 @@ export class StoryIndexGenerator {
 
     const id = toId(csfEntry?.extra.metaId || analysis.id || title, name);
 
+    // Project `!dev` hides stories. An unattached MDX page is not a story, so it keeps
+    // `dev` unless its own Meta tags remove it. Attached MDX still inherits project and
+    // CSF meta tags, including `!dev`.
+    const inheritedProjectTags = csfEntry
+      ? projectTags
+      : projectTags.filter((tag) => tag !== `!${Tag.DEV}`);
+
     const tags = combineTags(
-      ...projectTags,
+      ...inheritedProjectTags,
       // Without `metaTags`, keep the fallback this entry had before: the first story's resolved tags
       ...(csfEntry?.extra.metaTags ?? csfEntry?.tags ?? []),
       ...(analysis.metaTags ?? []),

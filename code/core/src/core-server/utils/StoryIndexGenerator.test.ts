@@ -70,6 +70,7 @@ describe('StoryIndexGenerator', () => {
     StoryIndexGenerator.clearFindMatchingFilesCache();
   });
   it.each([
+    'export { default } from "./shared-preview"; export const tags = ["autodocs"];',
     'export default { tags: ["autodocs"] };',
     'const tags = ["autodocs"]; export default { tags };',
     'const preview = { tags: ["autodocs"] }; export const argTypesEnhancers = []; export default preview;',

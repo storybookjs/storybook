@@ -906,7 +906,7 @@ describe('configureEslintPlugin', () => {
 
       await configureEslintPlugin({
         eslintConfigFile: '/repo/eslint.config.mjs',
-        packageManager: { instanceDir: '/repo/storybook' } as JsPackageManager,
+        packageManager: {} as any,
         isFlatConfig: true,
       });
 

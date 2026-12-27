@@ -149,5 +149,5 @@ Fix any errors reported by `pnpm docs:check`, then run it again to confirm.
 
 ## Handoffs
 
-- **PR creation:** Do not create a PR automatically. If the user asks for end-to-end execution including a PR, hand off to the `pr` skill.
+- **PR creation:** Do not create a PR automatically. If the user asks for end-to-end execution including a PR, hand off to the [`open-pr` skill](../open-pr/SKILL.md).
 - **Snippet files:** This skill may edit files in `docs/_snippets/` when example quality requires it, but does not own snippet creation for non-docs purposes.

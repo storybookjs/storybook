@@ -105,6 +105,7 @@ When the command says a sighting is gone, work from what stays and say in your v
    Until then, say in the PR that the fix is not proven on the project and why; when step 4 did not run, say that the failure was not run again on the project, and give the evidence of the sweep's own run instead.
    A unit test alone is not that proof, so never write that it is.
 
-8. Open a draft PR with the `pr` skill in `.agents/skills/pr/SKILL.md`, with `Fixes #<N>` in its body.
+8. Open a draft PR with the [`open-pr` skill](../open-pr/SKILL.md), without its questions: choose the type and QA labels with the heuristics of the [`pr` skill](../pr/SKILL.md), and leave the canary to step 7.
+   Put `Fixes #<N>` in its body.
    Put in it the verdict, the reproduction of step 3, and the before and the after from the real project as captured with the commit of the build, or what step 7 could not prove yet.
    Never paste output you did not capture.

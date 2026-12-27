@@ -42,6 +42,15 @@ describe('removeAddon', () => {
     vi.mocked(packageManager.removeDependencies).mockResolvedValue(undefined);
   });
 
+  it('refuses to uninstall an addon when the addons list is conditional', async () => {
+    const main = `export default { addons: process.env.ENABLED ? ['${ADDON}'] : [] };`;
+    vol.fromJSON({ [MAIN]: main });
+
+    await expect.soft(remove()).rejects.toThrow();
+    expect(packageManager.removeDependencies).not.toHaveBeenCalled();
+    expect(fs.readFileSync(MAIN, 'utf8')).toBe(main);
+  });
+
   it('removes the addon from the dependencies and from addons', async () => {
     vol.fromJSON({ [MAIN]: mainConfigFile(`'@storybook/addon-docs', '${ADDON}'`) });
 

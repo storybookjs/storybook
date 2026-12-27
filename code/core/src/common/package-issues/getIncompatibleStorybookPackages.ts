@@ -7,6 +7,18 @@ import type { JsPackageManager } from '../js-package-manager/JsPackageManager.ts
 import storybookCorePackages from '../versions.ts';
 import { consolidatedPackages } from './consolidated-packages.ts';
 
+// Packages whose Storybook support was explicitly removed, even if their own
+// peerDependencies still list newer Storybook versions.
+const UNSUPPORTED_PACKAGES: Record<
+  string,
+  { minStorybookVersion: string; supportedRange: string }
+> = {
+  '@storybook/test-runner': {
+    minStorybookVersion: '11.0.0',
+    supportedRange: '<11.0.0',
+  },
+};
+
 export type AnalysedPackage = {
   packageName: string;
   packageVersion?: string;
@@ -40,6 +52,27 @@ export const checkPackageCompatibility = async (
       peerDependencies,
       homepage,
     } = dependencyPackageJson;
+
+    const unsupportedKey = Object.hasOwn(UNSUPPORTED_PACKAGES, name)
+      ? name
+      : Object.hasOwn(UNSUPPORTED_PACKAGES, dependency)
+        ? dependency
+        : undefined;
+    const unsupported = unsupportedKey ? UNSUPPORTED_PACKAGES[unsupportedKey] : undefined;
+    const coercedStorybookVersion = verkit.coerce(currentStorybookVersion);
+    if (
+      unsupported &&
+      coercedStorybookVersion &&
+      verkit.isGreaterThanOrEqual(coercedStorybookVersion, unsupported.minStorybookVersion)
+    ) {
+      return {
+        packageName: name,
+        packageVersion,
+        homepage,
+        hasIncompatibleDependencies: true,
+        packageStorybookVersion: unsupported.supportedRange,
+      };
+    }
 
     const packageStorybookVersion = Object.entries({
       ...dependencies,

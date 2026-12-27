@@ -41,8 +41,8 @@ const MarkdownImpl = (props: MarkdownProps) => {
       options={{
         forceBlock: true,
         renderRule: (next, node) => {
-          // In Markdown, a line ending in inline code is a space. Without this, inline code over
-          // several lines would become a code block inside a paragraph, which is invalid HTML.
+          // CommonMark turns line endings in a code span into spaces, as MDX does. Without this,
+          // inline code over several lines becomes a code block inside a paragraph, invalid HTML.
           if (node.type === RuleType.codeInline) {
             node.text = node.text.replaceAll('\n', ' ');
           }

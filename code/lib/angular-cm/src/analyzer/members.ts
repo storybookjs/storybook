@@ -481,12 +481,18 @@ const visitAccessorPair = (
   }
   const typeNode = getter?.type ?? setter?.parameters[0]?.type;
   const type = typeNode ? ctx.types.render(typeNode) : ctx.types.infer((getter ?? setter)!);
-  // The doc comment (and its tags, e.g. `@default`) may sit on either accessor; the getter wins
-  // when both carry one.
+  // Resolve prose and tags separately: a getter may only carry a tag like @deprecated.
   const getterDescription = getter ? getJsDocDescription(ts, getter) : {};
-  const docSource = getterDescription.rawdescription !== undefined || !setter ? getter : setter;
-  const description = docSource === getter ? getterDescription : getJsDocDescription(ts, setter!);
-  const tags = docSource ? getJsDocTagsField(ts, docSource) : {};
+  const description =
+    getterDescription.rawdescription !== undefined || !setter
+      ? getterDescription
+      : getJsDocDescription(ts, setter);
+  // ArgTypes uses the last occurrence of a tag, so the getter wins on conflicts.
+  const jsdoctags = [
+    ...(setter ? (getJsDocTagsField(ts, setter).jsdoctags ?? []) : []),
+    ...(getter ? (getJsDocTagsField(ts, getter).jsdoctags ?? []) : []),
+  ];
+  const tags = jsdoctags.length ? { jsdoctags } : {};
   const decorators = [
     ...(getter ? getDecorators(ctx, getter) : []),
     ...(setter ? getDecorators(ctx, setter) : []),

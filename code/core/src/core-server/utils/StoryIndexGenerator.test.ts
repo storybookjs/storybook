@@ -88,19 +88,25 @@ describe('StoryIndexGenerator', () => {
     expect(once.warn).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'export default { tags: getTags() };',
-    'export default { tags: [1] };',
-    'export default { tags: "autodocs" };',
-  ])('warns and retains default tags for %s', (source) => {
+  it('fails indexing when preview tags cannot be resolved statically', () => {
     const generator = new StoryIndexGenerator([], options);
-    expect(generator.getProjectTags({ path: 'preview.ts', code: source })).toEqual([
-      Tag.DEV,
-      Tag.TEST,
-      Tag.MANIFEST,
-    ]);
-    expect(once.warn).toHaveBeenCalledWith(expect.stringContaining('Unable to parse tags'));
+    const code = 'const getTags = () => ["critical"]; export default { tags: getTags() };';
+
+    expect(() => generator.getProjectTags({ path: 'preview.ts', code })).toThrow(/tags/i);
   });
+
+  it.each(['export default { tags: [1] };', 'export default { tags: "autodocs" };'])(
+    'warns and retains default tags for %s',
+    (source) => {
+      const generator = new StoryIndexGenerator([], options);
+      expect(generator.getProjectTags({ path: 'preview.ts', code: source })).toEqual([
+        Tag.DEV,
+        Tag.TEST,
+        Tag.MANIFEST,
+      ]);
+      expect(once.warn).toHaveBeenCalledWith(expect.stringContaining('Unable to parse tags'));
+    }
+  );
 
   it.each([
     'export default { ...basePreview, parameters: {} };',

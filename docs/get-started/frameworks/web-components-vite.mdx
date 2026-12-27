@@ -129,6 +129,27 @@ If you generate the manifest with `@custom-elements-manifest/analyzer`, enable t
 
 ## FAQ
 
+### How do I load an external stylesheet in a Lit component's shadow DOM?
+
+If importing a CSS file gives you a `does not provide an export named 'default'` error, use [Vite's `?inline` query](https://vite.dev/guide/features.html#disabling-css-injection-into-the-page). It returns the processed CSS as a string without injecting it into the page. Pass that string to Lit's `unsafeCSS` to apply the styles inside the component's shadow root.
+
+```ts title="Button.ts"
+import { LitElement, html, unsafeCSS } from 'lit';
+import styles from './button.css?inline';
+
+export class Button extends LitElement {
+  static styles = unsafeCSS(styles);
+
+  render() {
+    return html`<button>Label</button>`;
+  }
+}
+
+customElements.define('storybook-button', Button);
+```
+
+Only use [`unsafeCSS`](https://lit.dev/docs/components/styles/#expressions) with trusted CSS, such as a stylesheet you maintain in your project.
+
 ### How do I use Stencil with static Storybook builds?
 
 If you register Stencil components with `defineCustomElements()` from the generated loader, enable Stencil's import injection so Vite can include the lazy-loaded component entry files in the static Storybook build.

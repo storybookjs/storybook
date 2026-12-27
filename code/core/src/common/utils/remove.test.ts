@@ -69,6 +69,7 @@ describe('removeAddon', () => {
 
   it.each([
     ['does not list the addon', mainConfigFile(`'@storybook/addon-docs'`)],
+    ['lists a relative preset', mainConfigFile(`'@storybook/addon-docs', './local-preset.js'`)],
     ['has an empty addons list', mainConfigFile('')],
     ['has no addons', `export default { framework: '@storybook/svelte-vite' };`],
   ])('only uninstalls the addon when the main config %s', async (_, main) => {
@@ -104,11 +105,6 @@ describe('removeAddon', () => {
       `const addons = [];\naddons.push('${ADDON}');\nexport default { addons };`,
     ],
     ['a list with a spread', `export default { addons: [...shared, '${ADDON}'] };`],
-    ['a list with a conditional entry', `export default { addons: [docs && '${ADDON}'] };`],
-    [
-      'a list with a computed name',
-      `export default { addons: ['${ADDON}', { name: getName() }] };`,
-    ],
     [
       'possibly part of a spread config',
       `import { shared } from './shared';\nexport default { ...shared };`,
@@ -123,13 +119,34 @@ describe('removeAddon', () => {
     expect(fs.readFileSync(MAIN, 'utf8')).toBe(main);
   });
 
+  it.each([
+    ['a conditional entry', `docs && '${ADDON}'`, `addons[0] (docs && '${ADDON}')`],
+    ['a computed name', `'${ADDON}', { name: getName() }`, 'addons[1] ({ name: getName() })'],
+    [
+      'a path built at run time',
+      `'${ADDON}', path.resolve(__dirname, './local-preset')`,
+      "addons[1] (path.resolve(__dirname, './local-preset'))",
+    ],
+    ['an empty slot', `, '${ADDON}'`, 'addons[0] (an empty slot)'],
+  ])('changes nothing and names the entry when addons has %s', async (_, addons, entry) => {
+    vol.fromJSON({ [MAIN]: mainConfigFile(addons) });
+
+    const error = await remove({ skipInstall: false }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(HandledError);
+    expect(error.message).toContain(`: Cannot tell whether ${entry} is '${ADDON}'\n`);
+    expect(packageManager.removeDependencies).not.toHaveBeenCalled();
+    expect(packageManager.installDependencies).not.toHaveBeenCalled();
+    expect(fs.readFileSync(MAIN, 'utf8')).toBe(mainConfigFile(addons));
+  });
+
   it('says once how to remove the addon by hand when it cannot edit addons', async () => {
-    vol.fromJSON({ [MAIN]: `export default { addons: getAddons() };` });
+    vol.fromJSON({ [MAIN]: mainConfigFile('getAddon()') });
 
     const error = await remove().catch((e) => e);
 
     expect(error.message).toBe(dedent`
-      Could not remove '${ADDON}' from the addons field of ${MAIN}: Expected an array literal at 'addons', got 'CallExpression'
+      Could not remove '${ADDON}' from the addons field of ${MAIN}: Cannot tell whether addons[0] (getAddon()) is '${ADDON}'
 
       Remove the addon from this file by hand, then uninstall the package with your package manager.
     `);

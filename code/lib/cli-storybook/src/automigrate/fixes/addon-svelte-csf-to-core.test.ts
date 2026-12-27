@@ -302,10 +302,24 @@ describe('addon-svelte-csf-to-core', () => {
       const main = `export default { addons: process.env.CSF ? ['@storybook/addon-svelte-csf'] : [] };`;
       write(MAIN, main);
 
-      await expect(migrate()).rejects.toThrow("Could not remove '@storybook/addon-svelte-csf'");
+      await expect(migrate()).rejects.toThrow(`Could not update these files:\n- ${MAIN}: `);
 
       expect(packageManager.replaceDependency).not.toHaveBeenCalled();
       expect(fs.readFileSync(MAIN, 'utf8')).toBe(main);
+    });
+
+    it('replaces the addon when it is only a dependency and addons cannot be edited', async () => {
+      const main = `export default { framework: '@storybook/sveltekit', addons: getAddons() };`;
+      write(MAIN, main);
+
+      const files = await migrate({ framework: '@storybook/sveltekit', addons: [] });
+
+      expect(packageManager.replaceDependency).toHaveBeenCalledWith(
+        '@storybook/addon-svelte-csf',
+        '@storybook/sveltekit',
+        '^11.0.0'
+      );
+      expect(files[MAIN]).toBe(main);
     });
 
     it('rewrites the imports in files of the config directory', async () => {

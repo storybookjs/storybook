@@ -1,4 +1,10 @@
-import { type ConfigFile, readConfig, writeConfig } from 'storybook/internal/csf-tools';
+import {
+  type ConfigFile,
+  type ESTreeNode as Node,
+  readConfig,
+  textOf,
+  writeConfig,
+} from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 
 import { dedent } from 'ts-dedent';
@@ -14,7 +20,22 @@ export type RemoveAddonOptions = {
   skipInstall?: boolean;
 };
 
-const removeAddonEntries = (main: ConfigFile, addon: string) => {
+// The name an `addons` entry is written with, or `undefined` when it cannot be read statically.
+const entryName = (main: ConfigFile, entry: Node | null): string | undefined => {
+  try {
+    return entry ? main._getPresetValue(entry, 'name') : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Remove every entry of an addon from the `addons` field of a main config, without writing the
+ * file. The config stays as it is when `addons` does not list the addon.
+ *
+ * @throws HandledError when it cannot tell which entries name the addon, or cannot remove one.
+ */
+export const removeAddonEntries = (main: ConfigFile, addon: string) => {
   const addons = main.inspect(['addons']);
   if (addons.kind === 'missing') {
     return;
@@ -30,9 +51,14 @@ const removeAddonEntries = (main: ConfigFile, addon: string) => {
   // path to it.
   const entries =
     list.kind === 'list' && list.node.type === 'ArrayExpression' ? list.node.elements : [];
-  const indexes = entries.flatMap((entry, index) =>
-    normalizeAddonName(main._getPresetValue(entry!, 'name')) === addon ? [index] : []
-  );
+  const indexes = entries.flatMap((entry, index) => {
+    const name = entryName(main, entry);
+    if (name === undefined) {
+      const text = entry ? textOf(entry) : 'an empty slot';
+      throw new HandledError(`Cannot tell whether addons[${index}] (${text}) is '${addon}'`);
+    }
+    return normalizeAddonName(name) === addon ? [index] : [];
+  });
   // From the last, so the indexes before it still address the same entries.
   for (const index of indexes.reverse()) {
     const result = main.remove(['addons', index]);
@@ -41,34 +67,6 @@ const removeAddonEntries = (main: ConfigFile, addon: string) => {
     }
   }
 };
-
-/**
- * Remove every entry of an addon from the `addons` field of a main config. Returns whether the file
- * changed: it stays as it is when `addons` does not list the addon.
- *
- * @throws HandledError when the entries cannot be read or removed, which leaves the file unchanged.
- */
-export async function removeAddonFromMainConfig(
-  addon: string,
-  mainConfigPath: string
-): Promise<boolean> {
-  try {
-    const main = await readConfig(mainConfigPath);
-    removeAddonEntries(main, addon);
-    if (main.changed) {
-      logger.debug(`Removing '${addon}' from main.js addons field.`);
-      await writeConfig(main);
-    }
-    return main.changed;
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new HandledError(dedent`
-      Could not remove '${addon}' from the addons field of ${mainConfigPath}: ${reason}
-
-      Remove the addon from this file by hand, then uninstall the package with your package manager.
-    `);
-  }
-}
 
 /**
  * Remove the given addon package and remove it from main.js
@@ -100,10 +98,22 @@ export async function removeAddon(addon: string, options: RemoveAddonOptions) {
 
   let configChanged: boolean;
   try {
-    configChanged = await removeAddonFromMainConfig(addon, mainConfigPath);
+    const main = await readConfig(mainConfigPath);
+    removeAddonEntries(main, addon);
+    configChanged = main.changed;
+    if (configChanged) {
+      logger.debug(`Removing '${addon}' from main.js addons field.`);
+      await writeConfig(main);
+    }
   } catch (error) {
-    logger.error((error as HandledError).message);
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = dedent`
+      Could not remove '${addon}' from the addons field of ${mainConfigPath}: ${reason}
+
+      Remove the addon from this file by hand, then uninstall the package with your package manager.
+    `;
+    logger.error(message);
+    throw new HandledError(message);
   }
 
   try {

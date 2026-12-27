@@ -45,15 +45,20 @@ describe('project-level !dev and MDX docs', () => {
     const index = await indexProject();
     const sidebar = sidebarIds(index);
 
+    expect(index.entries['intro--docs']).toBeDefined();
     expect(tagsOf(index.entries['intro--docs'])).toContain('dev');
+    expect(tagsOf(index.entries['intro--docs'])).not.toContain('test');
     expect(sidebar).toContain('intro--docs');
 
+    expect(index.entries['button--primary']).toBeDefined();
     expect(tagsOf(index.entries['button--primary'])).not.toContain('dev');
     expect(sidebar).not.toContain('button--primary');
 
+    expect(index.entries['button--docs']).toBeDefined();
     expect(tagsOf(index.entries['button--docs'])).not.toContain('dev');
     expect(sidebar).not.toContain('button--docs');
 
+    expect(index.entries['hidden--docs']).toBeDefined();
     expect(tagsOf(index.entries['hidden--docs'])).not.toContain('dev');
     expect(sidebar).not.toContain('hidden--docs');
   });

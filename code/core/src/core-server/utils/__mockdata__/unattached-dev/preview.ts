@@ -1,1 +1,1 @@
-export default { tags: ['!dev'] };
+export default { tags: ['!dev', '!test'] };

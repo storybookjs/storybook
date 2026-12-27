@@ -2482,6 +2482,19 @@ describe('CsfFile', () => {
   });
 
   describe('index inputs', () => {
+    it('indexes story tags from a local object spread', () => {
+      const { indexInputs } = loadCsf(
+        dedent`
+          const shared = { tags: ['critical'] };
+          export default { title: 'Example/Button' };
+          export const Primary = { ...shared };
+        `,
+        { makeTitle, fileName: 'Button.stories.ts' }
+      ).parse();
+
+      expect(indexInputs).toMatchObject([{ exportName: 'Primary', tags: ['critical'] }]);
+    });
+
     it('generates index inputs', () => {
       const { indexInputs } = loadCsf(
         dedent`

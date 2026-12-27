@@ -15,6 +15,7 @@ import {
   getPackageDetails,
   isCI,
   optionalEnvToBoolean,
+  supportsCsfFactories,
   versions,
 } from 'storybook/internal/common';
 import { prompt } from 'storybook/internal/node-logger';
@@ -27,7 +28,7 @@ import { dedent } from 'ts-dedent';
 import { createCommunityFrameworkResolver } from '../community-frameworks.ts';
 import { AddonService } from '../services/index.ts';
 import { configureMain, configurePreview, getMainConfigFileName } from './configure.ts';
-import { rewriteCopiedStoryPreviewImports, supportsCsfFactories } from './csf-factories.ts';
+import { rewriteCopiedStoryPreviewImports } from './csf-factories.ts';
 import type { FrameworkOptions, GeneratorOptions } from './types.ts';
 
 const defaultOptions = {

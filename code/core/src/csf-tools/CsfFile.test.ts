@@ -3172,6 +3172,21 @@ describe('CsfFile', () => {
         `);
       });
 
+      it('reports unresolved tags inherited from an unexported parent', () => {
+        const csf = loadCsf(
+          dedent`
+            import preview from '#.storybook/preview';
+            import { sharedTags } from './tags';
+            const meta = preview.meta({ component: 'foo' });
+            const Base = meta.story({ tags: sharedTags });
+            export const Primary = Base.extend({});
+          `,
+          { makeTitle, fileName: 'Button.stories.ts' }
+        );
+
+        expect(() => csf.parse().indexInputs).toThrow(/tags/i);
+      });
+
       it('combines the tags of the parent stories of an extend call', () => {
         const { stories } = loadCsf(
           dedent`

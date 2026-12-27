@@ -876,62 +876,46 @@ describe('configureEslintPlugin', () => {
       `);
     });
 
-    it('should just add an import if config uses defineConfig from non-eslint/config source', async () => {
-      const mockPackageManager = {
-        getAllDependencies: vi.fn(),
-      } satisfies Partial<JsPackageManager>;
-
-      const mockConfigFile = dedent`import { defineConfig } from "some-other-config-lib";
-        
-        const eslintConfig = defineConfig([
-          { rules: { "no-console": "error" } },
-        ]);
-
-        export default eslintConfig;`;
-
-      vi.mocked(readFile).mockResolvedValue(mockConfigFile);
-
-      await configureEslintPlugin({
-        eslintConfigFile: 'eslint.config.js',
-        packageManager: mockPackageManager as any,
-        isFlatConfig: true,
-      });
-      const [, content] = vi.mocked(writeFile).mock.calls[0];
-      expect(content).toMatchInlineSnapshot(`
-        "// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
-        import storybook from "eslint-plugin-storybook";
+    it('leaves defineConfig from a source other than eslint/config unchanged', async () => {
+      const input = dedent`
         import { defineConfig } from "some-other-config-lib";
 
         const eslintConfig = defineConfig([
           { rules: { "no-console": "error" } },
         ]);
 
-        export default eslintConfig;"
-      `);
+        export default eslintConfig;
+      `;
+
+      await expect(configureFlatConfig(input, 'eslint.config.js')).resolves.toBe(input);
+      expect(logger.warn).toHaveBeenCalledOnce();
     });
 
-    it('should just add an import if config is of custom unknown format', async () => {
-      const mockPackageManager = {
-        getAllDependencies: vi.fn(),
-      } satisfies Partial<JsPackageManager>;
+    it('leaves a custom config factory unchanged', async () => {
+      const input = dedent`
+        import someCustomConfig from 'my-eslint-config';
+        export default someCustomConfig({}, [{}]);
+      `;
 
-      const mockConfigFile = dedent`import someCustomConfig from 'my-eslint-config';
-      export default someCustomConfig({}, [{}]);`;
+      await expect(configureFlatConfig(input, 'eslint.config.js')).resolves.toBe(input);
+      expect(logger.warn).toHaveBeenCalledOnce();
+    });
 
-      vi.mocked(readFile).mockResolvedValue(mockConfigFile);
+    it('leaves a re-exported ESLint config unchanged and asks to configure it manually', async () => {
+      vi.mocked(readFile).mockResolvedValue(`export { default } from './tools/eslint/config.mjs';`);
 
       await configureEslintPlugin({
-        eslintConfigFile: 'eslint.config.js',
-        packageManager: mockPackageManager as any,
+        eslintConfigFile: '/repo/eslint.config.mjs',
+        packageManager: { instanceDir: '/repo/storybook' } as JsPackageManager,
         isFlatConfig: true,
       });
-      const [, content] = vi.mocked(writeFile).mock.calls[0];
-      expect(content).toMatchInlineSnapshot(`
-        "// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
-        import storybook from 'eslint-plugin-storybook';
-        import someCustomConfig from 'my-eslint-config';
-        export default someCustomConfig({}, [{}]);"
-      `);
+
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Could not automatically add eslint-plugin-storybook to /repo/eslint.config.mjs. Please add it manually'
+        )
+      );
     });
 
     it('should not modify config if eslint-plugin-storybook is already imported', async () => {

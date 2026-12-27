@@ -12,6 +12,14 @@ import { type Positioned, getArbitraryModuleIdentifier } from './esmWalker.ts';
 
 export const __STORYBOOK_GLOBAL_THIS_ACCESSOR__ = '__vitest_mocker__';
 
+/** The parts of a TypeScript enum used here, which estree has no type for. */
+interface TSEnumDeclaration {
+  type: 'TSEnumDeclaration';
+  id: { name: string };
+}
+
+const isTypeExport = (node: object) => 'exportKind' in node && node.exportKind === 'type';
+
 /** Mock the exports of a module. The file name picks the grammar it is parsed with. */
 export function getAutomockCode(originalCode: string, isSpy: boolean, fileName?: string) {
   const mocked = automockModule(originalCode, isSpy ? 'autospy' : 'automock', fileName, {
@@ -60,6 +68,11 @@ function automockModule(
   const allSpecifiers: { name: string; alias?: string }[] = [];
   let importIndex = 0;
   for (const _node of ast.body) {
+    // Vite passes the TypeScript source, where types and `declare` have no value to mock.
+    if (isTypeExport(_node)) {
+      continue;
+    }
+
     if (_node.type === 'ExportAllDeclaration') {
       throw new Error(
         `automocking files with \`export *\` is not supported in browser mode because it cannot be statically analysed`
@@ -68,7 +81,7 @@ function automockModule(
 
     if (_node.type === 'ExportNamedDeclaration') {
       const node = _node as Positioned<ExportNamedDeclaration>;
-      const declaration = node.declaration; // export const name
+      const declaration = node.declaration as Declaration | TSEnumDeclaration | null; // export const name
 
       function traversePattern(expression: Pattern) {
         // export const test = '1'
@@ -121,13 +134,19 @@ function automockModule(
           });
         } else if (declaration.type === 'ClassDeclaration') {
           allSpecifiers.push({ name: declaration.id.name });
+        } else if (declaration.type === 'TSEnumDeclaration') {
+          const { name } = declaration.id;
+          // Enums with the same name merge into one export.
+          if (!allSpecifiers.some((specifier) => specifier.name === name)) {
+            allSpecifiers.push({ name });
+          }
         } else {
           declaration satisfies never;
         }
         m.remove(node.start, (declaration as Positioned<Declaration>).start);
       }
 
-      const specifiers = node.specifiers || [];
+      const specifiers = (node.specifiers || []).filter((specifier) => !isTypeExport(specifier));
       const source = node.source;
 
       if (!source && specifiers.length) {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { transformSync } from 'esbuild';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getAutomockCode } from './automock.ts';
 import { parseModule } from '../csf-tools/estree/ast.ts';
@@ -46,5 +47,44 @@ describe('getAutomockCode', () => {
     const mocked = getAutomockCode(code, false, '/src/api.ts?v=abc').toString();
 
     expect(mocked).toContain('["identity"]: identity,');
+  });
+});
+
+describe('getAutomockCode with TypeScript-only exports', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Runs the mocked module, because a wrong export list only fails when the module is loaded.
+  const loadMocked = async (code: string) => {
+    vi.stubGlobal('__vitest_mocker__', { mockObject: (module: object) => module });
+    const mocked = getAutomockCode(code, true, '/mod.ts').toString();
+    const { code: js } = transformSync(mocked, { loader: 'ts', format: 'esm' });
+    return { ...(await import(`data:text/javascript,${encodeURIComponent(js)}`)) };
+  };
+
+  it.each([
+    ['an enum', `export enum Size { Small = 'small' }`, { Small: 'small' }],
+    ['a const enum', `export const enum Size { Small = 'small' }`, { Small: 'small' }],
+    [
+      'a merged enum',
+      `export enum Size { Small = 'small' }\nexport enum Size { Large = 'large' }`,
+      { Small: 'small', Large: 'large' },
+    ],
+  ])('keeps %s', async (_, code, Size) => {
+    expect(await loadMocked(`${code}\nexport const value = 1;`)).toEqual({ Size, value: 1 });
+  });
+
+  it.each([
+    ['a type list', 'type Props = {};\nexport type { Props };'],
+    ['an inline type', 'type Props = {};\nexport { type Props };'],
+    ['a type from another file', `export type { Props } from './types';`],
+    ['an inline type from another file', `export { type Props } from './types';`],
+    ['all types of another file', `export type * from './types';`],
+    ['an interface', 'export interface Props {}'],
+    ['an ambient constant', 'export declare const version: string;'],
+    ['an ambient enum', `export declare enum Size { Small = 'small' }`],
+  ])('leaves out %s', async (_, code) => {
+    expect(await loadMocked(`${code}\nexport const value = 1;`)).toEqual({ value: 1 });
   });
 });

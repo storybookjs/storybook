@@ -13,5 +13,3 @@
   font="mono"
   disabled
 />
-
-warning: Identifier not resolved: `HTMLInputElement`.

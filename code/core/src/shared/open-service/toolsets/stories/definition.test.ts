@@ -891,6 +891,94 @@ Next: when the user (or the agent instructions of the project) asked for a revie
       );
     });
 
+    describe('when the changed stories do not fit in one tool result', () => {
+      const storiesPerFile = 10;
+
+      function markRelated(fileCount: number) {
+        const entries: StoryIndex['entries'] = {};
+        for (let file = 0; file < fileCount; file++) {
+          const component = `component-${String(file).padStart(4, '0')}`;
+          for (let story = 0; story < storiesPerFile; story++) {
+            const id = `${component}--story-${story}`;
+            entries[id] = {
+              ...index.entries['button--primary'],
+              id,
+              title: component,
+              name: `Story ${story}`,
+              importPath: `./src/${component}.stories.tsx`,
+            };
+            markChanged(id, 'status-value:affected');
+          }
+        }
+        getIndex.mockResolvedValue({ ...index, entries: { ...index.entries, ...entries } });
+      }
+
+      const listedIds = (markdown: string) => markdown.match(/^- `[^`]+--[^`]+`/gm) ?? [];
+
+      it('sums up the stories it leaves out per story file and names the tool that lists them', async () => {
+        markRelated(50);
+
+        const outcome = await runChanged(mcpCtx);
+        const markdown = String(outcome.markdown);
+        const listed = listedIds(markdown).length;
+
+        expect(listed).toBeGreaterThan(0);
+        expect(listed).toBeLessThan(500);
+        expect(markdown).toMatch(
+          new RegExp(
+            `^Detected 500 changed stories \\(0 new, 0 modified, 500 related\\)\\. Only the first ${listed} are listed by ID`
+          )
+        );
+        expect(markdown).toContain(
+          `${500 - listed} more stories, by story file. Pass a story file to \`stories-find-by-component\` for its story IDs:`
+        );
+        expect(markdown).toContain(
+          '- `./src/component-0049.stories.tsx`: component-0049 (10 stories)'
+        );
+      });
+
+      it('lists new and modified stories by ID before related ones', async () => {
+        markRelated(50);
+        markChanged('component-0049--story-8', 'status-value:modified');
+        markChanged('component-0049--story-9', 'status-value:new');
+
+        const outcome = await runChanged(mcpCtx);
+
+        expect(listedIds(String(outcome.markdown)).slice(0, 3)).toEqual([
+          '- `component-0049--story-9`',
+          '- `component-0049--story-8`',
+          '- `component-0000--story-0`',
+        ]);
+      });
+
+      it('stays within the limit when even the story files do not fit', async () => {
+        markRelated(1000);
+
+        const outcome = await runChanged(mcpCtx);
+        const markdown = String(outcome.markdown);
+
+        const inListedFiles = [...markdown.matchAll(/^- `[^`]+`: \S+ \((\d+) stor(?:y|ies)\)$/gm)];
+        const [, restStories, restFiles] =
+          markdown.match(/\n\+(\d+) more stories in (\d+) story files\./) ?? [];
+
+        expect(markdown.length).toBeLessThan(45_000);
+        expect(
+          listedIds(markdown).length +
+            inListedFiles.reduce((total, [, count]) => total + Number(count), 0) +
+            Number(restStories)
+        ).toBe(10_000);
+        expect(Number(restFiles)).toBe(Number(restStories) / storiesPerFile);
+      });
+
+      it('returns every story as data', async () => {
+        markRelated(1000);
+
+        const outcome = await runChanged(mcpCtx);
+
+        expect(outcome.data.stories).toHaveLength(10_000);
+      });
+    });
+
     it('tells MCP which changed files no story covers when nothing changed', async () => {
       getChangedFiles.mockResolvedValue({
         changed: new Set([changedPreviewFile]),

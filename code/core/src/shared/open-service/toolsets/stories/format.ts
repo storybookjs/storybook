@@ -79,6 +79,45 @@ function formatChangedFilesOutsideStories(
   return notes.map((note) => `\n\n${note}`).join('');
 }
 
+type ChangedStory = ChangedStoriesOutput['stories'][number];
+
+// Claude Code rejects a tool result over 25,000 tokens, and story IDs and paths take about one
+// token per 2.5 characters.
+const MAX_STORY_LIST_CHARS = 30_000;
+const MAX_STORY_FILE_LIST_CHARS = 10_000;
+
+function takeLines(lines: string[], maxChars: number): string[] {
+  let chars = 0;
+  const end = lines.findIndex((line) => {
+    chars += line.length + 1;
+    return chars > maxChars;
+  });
+  return end === -1 ? lines : lines.slice(0, end);
+}
+
+function formatChangedStory({ storyId, title, name, importPath }: ChangedStory): string {
+  return `- \`${storyId}\`: ${title} / ${name} (\`${importPath}\`)`;
+}
+
+function formatUnlistedStories(stories: ChangedStory[], ctx: ToolsetCtx): string {
+  const files = [...Map.groupBy(stories, ({ importPath }) => importPath)];
+  const lines = takeLines(
+    files.map(
+      ([importPath, inFile]) =>
+        `- \`${importPath}\`: ${inFile[0].title} (${inFile.length} ${pluralize(inFile.length, 'story', 'stories')})`
+    ),
+    MAX_STORY_FILE_LIST_CHARS
+  );
+  const restFiles = files.slice(lines.length);
+  const restCount = restFiles.reduce((total, [, inFile]) => total + inFile.length, 0);
+  const rest =
+    restCount > 0
+      ? `\n+${restCount} more ${pluralize(restCount, 'story', 'stories')} in ${restFiles.length} story ${pluralize(restFiles.length, 'file')}.`
+      : '';
+
+  return `\n\n${stories.length} more ${pluralize(stories.length, 'story', 'stories')}, by story file. Pass a story file to \`${getToolName(ctx)('stories.findByComponent')}\` for its story IDs:\n${lines.join('\n')}${rest}`;
+}
+
 export function formatChangedStories(data: ChangedStoriesOutput, ctx: ToolsetCtx): string {
   const { stories, counts } = data;
   const since = data.since === undefined ? '' : ` since \`${data.since}\``;
@@ -86,30 +125,33 @@ export function formatChangedStories(data: ChangedStoriesOutput, ctx: ToolsetCtx
     return `No new, modified, or related stories detected${since}.${formatChangedFilesOutsideStories(data, ctx)}`;
   }
 
+  const lines = takeLines(stories.map(formatChangedStory), MAX_STORY_LIST_CHARS);
+  const linesWithStatus = (statusValue: ChangedStory['statusValue']) =>
+    lines.filter((_, position) => stories[position].statusValue === statusValue);
   const buckets = {
-    new: stories.filter((story) => story.statusValue === 'status-value:new'),
-    modified: stories.filter((story) => story.statusValue === 'status-value:modified'),
-    affected: stories.filter((story) => story.statusValue === 'status-value:affected'),
+    new: linesWithStatus('status-value:new'),
+    modified: linesWithStatus('status-value:modified'),
+    affected: linesWithStatus('status-value:affected'),
   };
+  const unlisted = stories.slice(lines.length);
 
   let text = `Detected ${stories.length} changed stor${pluralize(stories.length, 'y', 'ies')}${since} (${counts.new} new, ${counts.modified} modified, ${counts.affected} related).`;
-
-  const serializeStory = ({
-    storyId,
-    title,
-    name,
-    importPath,
-  }: ChangedStoriesOutput['stories'][number]) =>
-    `- \`${storyId}\`: ${title} / ${name} (\`${importPath}\`)`;
+  if (unlisted.length > 0) {
+    text += ` Only the first ${lines.length} are listed by ID, to keep this result short enough to read.`;
+  }
 
   if (buckets.new.length > 0) {
-    text += `\n\nNew stories:\n${buckets.new.map(serializeStory).join('\n')}`;
+    text += `\n\nNew stories:\n${buckets.new.join('\n')}`;
   }
   if (buckets.modified.length > 0) {
-    text += `\n\nModified stories:\n${buckets.modified.map(serializeStory).join('\n')}`;
+    text += `\n\nModified stories:\n${buckets.modified.join('\n')}`;
   }
   if (buckets.affected.length > 0) {
-    text += `\n\nRelated stories:\n${buckets.affected.map(serializeStory).join('\n')}`;
+    text += `\n\nRelated stories:\n${buckets.affected.join('\n')}`;
+  }
+
+  if (unlisted.length > 0) {
+    text += formatUnlistedStories(unlisted, ctx);
   }
 
   text += formatChangedFilesOutsideStories(data, ctx);

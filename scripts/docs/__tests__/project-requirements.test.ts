@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises';
 
 import { join } from 'pathe';
-import { findMinimumForRange, normalize } from 'verkit';
-import { describe, expect, it } from 'vitest';
+import { findMinimumForRange } from 'verkit';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { MIN_SUPPORTED_NODE_VERSIONS } from '../../../code/core/src/common/node-version.ts';
+import {
+  MIN_SUPPORTED_NODE_VERSIONS,
+  formatMinVersion,
+} from '../../../code/core/src/common/node-version.ts';
 import { CODE_DIRECTORY, ROOT_DIRECTORY } from '../../utils/constants.ts';
 
 const PACKAGE_REQUIREMENTS = [
@@ -25,11 +28,15 @@ const PACKAGE_REQUIREMENTS = [
 
 const readRequirements = async () => {
   const page = await readFile(join(ROOT_DIRECTORY, 'docs/get-started/install.mdx'), 'utf8');
-  const section = page.split('## Project requirements')[1].split('</div>')[0];
+  const section = /^## Project requirements$(.+?)<\/div>/ms.exec(page)?.[1];
+  if (!section) {
+    throw new Error('docs/get-started/install.mdx has no "Project requirements" list');
+  }
   return new Map(
-    [...section.matchAll(/^- (.+?) (\d+(?:\.\d+)*)(?:\+| or newer)?$/gm)].map(
-      ([, name, version]) => [name, version]
-    )
+    [...section.matchAll(/^- (.+) (\d+(?:\.\d+)*\+)$/gm)].map(([, name, version]) => [
+      name,
+      version,
+    ])
   );
 };
 
@@ -38,23 +45,28 @@ const readMinimum = async (packageDir: string, dependency: string) => {
     await readFile(join(CODE_DIRECTORY, packageDir, 'package.json'), 'utf8')
   );
   const range = manifest.peerDependencies?.[dependency] ?? manifest.dependencies?.[dependency];
-  return normalize(findMinimumForRange(range)!)!.replace(/(\.0)+$/, '');
+  const minimum = range && findMinimumForRange(range);
+  if (!minimum) {
+    throw new Error(`${packageDir}/package.json has no version range for ${dependency}`);
+  }
+  return formatMinVersion(minimum);
 };
 
 describe('project requirements in docs/get-started/install.mdx', () => {
+  let requirements: Map<string, string>;
+
+  beforeAll(async () => {
+    requirements = await readRequirements();
+  });
+
   it.each(PACKAGE_REQUIREMENTS)(
     'lists the minimum %s version that %s accepts',
     async (name, packageDir, dependency) => {
-      const requirements = await readRequirements();
-
       expect(requirements.get(name)).toBe(await readMinimum(packageDir, dependency));
     }
   );
 
-  it('lists the minimum Node.js version that the CLI accepts', async () => {
-    const requirements = await readRequirements();
-    const [{ major, minor }] = MIN_SUPPORTED_NODE_VERSIONS;
-
-    expect(requirements.get('Node.js')).toBe(`${major}.${minor}`);
+  it('lists the minimum Node.js version that the CLI accepts', () => {
+    expect(requirements.get('Node.js')).toBe(formatMinVersion(MIN_SUPPORTED_NODE_VERSIONS[0]));
   });
 });

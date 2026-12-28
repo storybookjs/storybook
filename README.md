@@ -200,13 +200,13 @@ Storybook is organized as a monorepo. Useful scripts include:
 
 > Lets you compile the codebase, run tests, create a sandbox, etc
 
-#### `pnpm --dir code storybook:ui`
+#### `pnpm storybook:ui`
 
 > Runs Storybook's own Storybook with our UI components
 
 - `pnpm task compile` - builds the whole monorepo, needed once before you build --watch
 - `pnpm --dir code build --watch storybook` - lets you rebuild Storybook's core package in the background as you make change
-- `pnpm --dir code storybook:ui` - opens our Storybook and detects file changes made by the build script
+- `pnpm storybook:ui` - opens our Storybook and detects file changes made by the build script
 
 #### `pnpm lint`
 

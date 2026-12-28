@@ -442,29 +442,6 @@ ${hidden.markdown}`);
       expect(shown.ok).toBe(hidden.ok);
     });
 
-    it('says what changed, since which ref, what it selected and how many passed, without the list', async () => {
-      vi.mocked(runStoryTests).mockResolvedValue({
-        ...completed({
-          storyIds: ['button--primary', 'button--secondary'],
-          componentTestCount: { success: 2, error: 0 },
-          componentTestStatuses: [
-            componentTest('button--primary', 'status-value:success'),
-            componentTest('button--secondary', 'status-value:success'),
-          ],
-        }),
-        selection: {
-          changed: { storyCount: 3, changedConfigFiles: [], pendingFiles: [], since: 'next' },
-          storyCount: 2,
-        },
-      } as TestRunOutput);
-
-      expect((await runTests({ changed: 'next' })).markdown).toBe(`## Result
-
-3 changed stories since \`next\`: selected 2 stories.
-Passed: 2 component tests passed.
-Accessibility: not checked.`);
-    });
-
     it('summarizes what the file filters and the changes selected in one line', async () => {
       vi.mocked(runStoryTests).mockResolvedValue({
         ...completed({
@@ -477,15 +454,16 @@ Accessibility: not checked.`);
         }),
         selection: {
           files: { filters: ['src/Button.stories.tsx', 'Header'], storyFileCount: 2 },
-          changed: { storyCount: 5, changedConfigFiles: [], pendingFiles: [] },
+          changed: { storyCount: 5, changedConfigFiles: [], pendingFiles: [], since: 'next' },
           storyCount: 2,
         },
       } as TestRunOutput);
 
-      expect((await runTests()).markdown).toContain(`## Result
+      expect((await runTests({ changed: 'next' })).markdown).toBe(`## Result
 
-2 story files match \`src/Button.stories.tsx\`, \`Header\`; 5 changed stories: selected 2 stories.
-Passed: 2 component tests passed.`);
+2 story files match \`src/Button.stories.tsx\`, \`Header\`; 5 changed stories since \`next\`: selected 2 stories.
+Passed: 2 component tests passed.
+Accessibility: not checked.`);
     });
 
     it('names the ref the changes are counted since', async () => {

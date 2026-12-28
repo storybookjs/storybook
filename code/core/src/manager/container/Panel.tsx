@@ -9,11 +9,12 @@ import { STORY_PREPARED } from '../../core-events/index.ts';
 import { ensurePanel } from '../../manager-api/modules/addons.ts';
 import { focusableUIElements } from '../../manager-api/modules/layout.ts';
 import { AddonPanel } from '../components/panel/Panel.tsx';
+import { isAddonDisabled } from '../utils/isAddonDisabled.ts';
 
 const Panel: FC<any> = (props) => {
   const api = useStorybookApi();
   const state = useStorybookState();
-  const [story, setStory] = useState(api.getCurrentStoryData());
+  const [preparedStory, setStory] = useState(api.getCurrentStoryData());
 
   useChannel(
     {
@@ -24,6 +25,8 @@ const Panel: FC<any> = (props) => {
     []
   );
 
+  // A warm preview can be selected without another STORY_PREPARED event.
+  const story = globalThis.STORYBOOK_SHARED_GLOBALS ? api.getCurrentStoryData() : preparedStory;
   const { parameters, type } = story ?? {};
 
   const panelActions = useMemo(
@@ -55,19 +58,13 @@ const Panel: FC<any> = (props) => {
     // With no story entry yet (index not loaded), the filter still runs with
     // undefined parameters — the same input disabled callbacks already get
     // when an entry exists but is not prepared (e.g. switching docs to story).
-    if (story && type !== 'story') {
+    if (!globalThis.STORYBOOK_SHARED_GLOBALS && story && type !== 'story') {
       return allPanels;
     }
 
     const filteredPanels: typeof allPanels = {};
     Object.entries(allPanels).forEach(([id, p]) => {
-      const { paramKey }: any = p;
-      if (paramKey && parameters && parameters[paramKey] && parameters[paramKey].disable) {
-        return;
-      }
-      if (p.disabled === true || (typeof p.disabled === 'function' && p.disabled(parameters))) {
-        return;
-      }
+      if (isAddonDisabled(p, parameters)) return;
       filteredPanels[id] = p;
     });
 

@@ -18,6 +18,7 @@ import {
 import { styled } from 'storybook/theming/emotion';
 
 import { useLandmark } from '../../hooks/useLandmark.ts';
+import { isAddonDisabled } from '../../utils/isAddonDisabled.ts';
 import { useLayout } from '../layout/LayoutProvider.tsx';
 import type { PreviewProps } from './utils/types.tsx';
 
@@ -155,6 +156,7 @@ export function filterToolsSide(
         location,
         path,
       })) &&
+    (!globalThis.STORYBOOK_SHARED_GLOBALS || !isAddonDisabled(item, entry?.parameters)) &&
     !toolbarItemHasBeenExcluded(item, entry);
 
   return tools.filter(filter);

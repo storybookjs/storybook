@@ -154,6 +154,9 @@ export type TestRunFailureData = Extract<
   a11y: boolean;
 };
 
+export const TEST_REPORTERS = ['default', 'minimal', 'verbose'] as const;
+export type TestReporter = (typeof TEST_REPORTERS)[number];
+
 const runInputSchema = v.strictObject({
   stories: v.optional(
     v.pipe(
@@ -206,15 +209,13 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
   ),
   reporter: v.optional(
     v.pipe(
-      v.picklist(['default', 'minimal', 'verbose']),
+      v.picklist(TEST_REPORTERS),
       v.description(
         'How much to report about what does not fail the run; failures are always reported in full. minimal: counts, and the rules of the accessibility warnings. default: also counts per story file, and one line per accessibility warning. verbose: every passing story, and every element of the accessibility warnings. Defaults to minimal for agents and to default for people.'
       )
     )
   ),
 });
-
-export type TestReporter = 'default' | 'minimal' | 'verbose';
 
 // Inferring this from the schema would make the exported toolset type unnameable in declaration
 // output, because core's valibot types live in a private declaration chunk.

@@ -2,7 +2,12 @@ import type { ToolsetCtx } from 'storybook/open-service';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TestReporter, TestRunData, TestRunResult } from './definition.ts';
+import {
+  TEST_REPORTERS,
+  type TestReporter,
+  type TestRunData,
+  type TestRunResult,
+} from './definition.ts';
 import { formatTestRun } from './format.ts';
 
 const ctx = {
@@ -256,7 +261,7 @@ ${verdict}`);
   });
 });
 
-describe.each(['minimal', 'default', 'verbose'] as const)('%s reporter', (reporter) => {
+describe.each(TEST_REPORTERS)('%s reporter', (reporter) => {
   it('gives the message of an accessibility check that could not run', () => {
     const result = {
       ...passingRun,

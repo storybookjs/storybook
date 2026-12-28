@@ -188,11 +188,15 @@ ${entries.join('\n\n')}`;
 
 type A11yFinding = { storyId: string; violation: A11yViolation };
 
-// The findings of the stories whose check fails the run, and those that are only warnings.
-function groupA11yFindings(result: TestRunResult, failingStoryIds: Set<string>) {
-  const errors: { storyId: string; message: string }[] = [];
-  const failures: A11yFinding[] = [];
-  const warnings: A11yFinding[] = [];
+type A11yFindings = {
+  // Checks that could not run, which fail the run.
+  errors: { storyId: string; message: string }[];
+  failures: A11yFinding[];
+  warnings: A11yFinding[];
+};
+
+function groupA11yFindings(result: TestRunResult, failingStoryIds: Set<string>): A11yFindings {
+  const { errors, failures, warnings }: A11yFindings = { errors: [], failures: [], warnings: [] };
 
   for (const [storyId, reports] of Object.entries(getA11yReports(result) ?? {})) {
     for (const report of reports) {
@@ -227,7 +231,7 @@ ${nodes.join('\n')}`;
 }
 
 function formatA11yFailuresSection(
-  { errors, failures }: Pick<ReturnType<typeof groupA11yFindings>, 'errors' | 'failures'>,
+  { errors, failures }: Pick<A11yFindings, 'errors' | 'failures'>,
   origin?: string
 ): string {
   const entries = [
@@ -237,6 +241,15 @@ function formatA11yFailuresSection(
   return `## Accessibility Violations
 
 ${entries.join('\n\n')}`;
+}
+
+function formatStoryIdsByRule(findings: A11yFinding[]): string[] {
+  const storyIdsByRule = new Map<string, Set<string>>();
+  for (const { storyId, violation } of findings) {
+    const storyIds = storyIdsByRule.get(violation.id) ?? new Set();
+    storyIdsByRule.set(violation.id, storyIds.add(storyId));
+  }
+  return [...storyIdsByRule].map(([rule, storyIds]) => `- ${rule}: ${[...storyIds].join(', ')}`);
 }
 
 function formatA11yWarningsSection(
@@ -256,12 +269,7 @@ ${warnings.map((finding) => formatA11yFinding(finding, ctx.origin)).join('\n\n')
           ({ storyId, violation: { id, description, nodes } }) =>
             `- ${storyId} - ${id}: ${description} (${pluralize(nodes.length, 'element')})`
         )
-      : [...new Set(warnings.map(({ violation }) => violation.id))].map((rule) => {
-          const storyIds = warnings
-            .filter(({ violation }) => violation.id === rule)
-            .map(({ storyId }) => storyId);
-          return `- ${rule}: ${[...new Set(storyIds)].join(', ')}`;
-        });
+      : formatStoryIdsByRule(warnings);
   return `## Accessibility Warnings
 
 ${lines.join('\n')}

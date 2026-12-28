@@ -26,6 +26,8 @@ export const DocsContainer: FC<PropsWithChildren<DocsContainerProps>> = ({
   children,
 }) => {
   const slugger = useMemo(() => createDocsSlugger(), []);
+  // Heading and Subheading slug during render. Reset first so a docs re-render keeps the same anchors.
+  slugger.reset();
   let toc;
   // Language of docs prose (descriptions, ArgTypes description cells, free MDX prose).
   let lang;

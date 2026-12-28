@@ -23,13 +23,25 @@ export const defaultComponents: Record<string, any> = {
 
 class ErrorBoundary extends Component<
   PropsWithChildren<{
+    resetKey: number;
     showException: (err: Error) => void;
   }>
 > {
-  state = { hasError: false };
+  state = { hasError: false, seenResetKey: 0 };
 
   static getDerivedStateFromError() {
     return { hasError: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey: number },
+    state: { hasError: boolean; seenResetKey: number }
+  ) {
+    // Recover after an error without remounting the boundary, which would remount inline stories.
+    if (props.resetKey !== state.seenResetKey) {
+      return { hasError: false, seenResetKey: props.resetKey };
+    }
+    return null;
   }
 
   componentDidCatch(err: Error) {
@@ -50,12 +62,26 @@ export class DocsRenderer<TRenderer extends Renderer> {
 
   public unmount: (element: HTMLElement) => void;
 
+  // Bumped after a docs render error so the next render can clear `hasError` (#37105).
+  private resetKey = 0;
+
+  // Remounts the docs page when another DocsContext takes over. Globals re-renders reuse the
+  // same context instance, so the page stays mounted and inline stories keep their state.
+  private pageKey = 0;
+
+  private renderedContext?: DocsContextProps<TRenderer>;
+
   constructor() {
     this.render = async (
       context: DocsContextProps<TRenderer>,
       docsParameter: Parameters,
       element: HTMLElement
     ): Promise<void> => {
+      if (this.renderedContext !== context) {
+        this.renderedContext = context;
+        this.pageKey += 1;
+      }
+
       const components = {
         ...defaultComponents,
         ...docsParameter?.components,
@@ -66,11 +92,16 @@ export class DocsRenderer<TRenderer extends Renderer> {
       return new Promise((resolve, reject) => {
         import('@mdx-js/react')
           .then(({ MDXProvider }) =>
-            // We use a `key={}` here to reset the `hasError` state each time we render ErrorBoundary
             renderElement(
-              <ErrorBoundary showException={reject} key={Math.random()}>
+              <ErrorBoundary
+                resetKey={this.resetKey}
+                showException={(err) => {
+                  this.resetKey += 1;
+                  reject(err);
+                }}
+              >
                 <MDXProvider components={components}>
-                  <TDocs context={context} docsParameter={docsParameter} />
+                  <TDocs key={this.pageKey} context={context} docsParameter={docsParameter} />
                 </MDXProvider>
               </ErrorBoundary>,
               element
@@ -82,6 +113,7 @@ export class DocsRenderer<TRenderer extends Renderer> {
 
     this.unmount = (element: HTMLElement) => {
       unmountElement(element);
+      this.renderedContext = undefined;
     };
   }
 }

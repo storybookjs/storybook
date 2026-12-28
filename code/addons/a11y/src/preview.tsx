@@ -1,10 +1,11 @@
 import type { AfterEach } from 'storybook/internal/types';
 
+import { waitForAnimations } from 'storybook/preview-api';
 import { expect } from 'storybook/test';
 
 import { run } from './a11yRunner.ts';
 import type { A11yParameters } from './params.ts';
-import { getIsVitestStandaloneRun } from './utils.ts';
+import { getIsVitestRunning, getIsVitestStandaloneRun } from './utils.ts';
 import { withVisionSimulator } from './withVisionSimulator.ts';
 
 let vitestMatchersExtended = false;
@@ -42,6 +43,12 @@ export const afterEach: AfterEach<any> = async ({
   if (shouldRunEnvironmentIndependent && viewMode === 'story') {
     const isStandalone = getIsVitestStandaloneRun();
     try {
+      // Decorator effects, such as the one applying `globals.backgrounds`, run once the story has
+      // rendered and can start CSS transitions, so axe would read colors mid-transition. Vitest
+      // makes transitions instant instead, so waiting there would only slow every test down.
+      if (!getIsVitestRunning()) {
+        await waitForAnimations();
+      }
       const result = await run(
         isStandalone
           ? {

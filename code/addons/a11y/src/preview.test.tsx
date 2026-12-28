@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoryContext } from 'storybook/internal/csf';
 
+import { waitForAnimations } from 'storybook/preview-api';
+
 import { run } from './a11yRunner.ts';
 import { afterEach } from './preview.tsx';
 import { getIsVitestRunning, getIsVitestStandaloneRun } from './utils.ts';
 
+vi.mock(import('storybook/preview-api'), { spy: true });
 vi.mock(import('./a11yRunner.ts'));
 vi.mock(import('./utils.ts'), { spy: true });
 
@@ -63,6 +66,7 @@ const violations = [
 describe('afterEach', () => {
   beforeEach(() => {
     vi.mocked(getIsVitestRunning).mockReturnValue(false);
+    vi.mocked(waitForAnimations).mockResolvedValue(undefined);
     vi.mocked(getIsVitestStandaloneRun).mockReturnValue(true);
   });
 
@@ -287,6 +291,38 @@ describe('afterEach', () => {
       },
       status: 'failed',
     });
+  });
+
+  it('should wait for animations to finish before running accessibility checks', async () => {
+    const context = createContext();
+    let finishAnimations = () => {};
+    vi.mocked(waitForAnimations).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishAnimations = resolve;
+      })
+    );
+    mockedRun.mockResolvedValue({ violations: [] } as any);
+
+    const finished = afterEach(context);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockedRun).not.toHaveBeenCalled();
+
+    finishAnimations();
+    await finished;
+
+    expect(mockedRun).toHaveBeenCalledOnce();
+  });
+
+  it('should run accessibility checks without waiting for animations when Vitest is running', async () => {
+    vi.mocked(getIsVitestRunning).mockReturnValue(true);
+    const context = createContext();
+    mockedRun.mockResolvedValue({ violations: [] } as any);
+
+    await afterEach(context);
+
+    expect(waitForAnimations).not.toHaveBeenCalled();
+    expect(mockedRun).toHaveBeenCalledOnce();
   });
 
   it('should not run in docs mode', async () => {

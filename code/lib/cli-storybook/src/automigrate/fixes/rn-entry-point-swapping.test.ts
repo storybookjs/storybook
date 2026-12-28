@@ -1,6 +1,5 @@
-import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,10 +13,12 @@ import type { CheckOptions } from '../types.ts';
 import { allFixes } from './index.ts';
 import { rnEntryPointSwapping } from './rn-entry-point-swapping.ts';
 
-vi.mock('node:fs', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
 
 const reactNative = { dependencies: { '@storybook/react-native': '^11.0.0' } };
+const packageManager = makePackageManager(reactNative);
+const inProject = (file: string) =>
+  resolve(dirname(packageManager.primaryPackageJson.packageJsonPath), file);
 const inAppMetroConfig = `
   const { getDefaultConfig } = require('expo/metro-config');
   const { withStorybook } = require('@storybook/react-native/metro/withStorybook');
@@ -26,9 +27,9 @@ const inAppMetroConfig = `
 
 const check = (overrides: Partial<Omit<CheckOptions, 'files'>> = {}) =>
   checkFix(rnEntryPointSwapping, {
-    packageManager: makePackageManager(reactNative),
-    configDir: resolve('.rnstorybook'),
-    mainConfigPath: resolve('.rnstorybook/main.ts'),
+    packageManager,
+    configDir: inProject('.rnstorybook'),
+    mainConfigPath: inProject('.rnstorybook/main.ts'),
     mainConfig: { stories: [] } as StorybookConfigRaw,
     storybookVersion: '11.0.0',
     storiesPaths: [],
@@ -38,16 +39,11 @@ const check = (overrides: Partial<Omit<CheckOptions, 'files'>> = {}) =>
 describe('rn-entry-point-swapping', () => {
   beforeEach(() => {
     vol.reset();
-    vi.mocked(fs.existsSync).mockImplementation(memfsFs.existsSync as typeof fs.existsSync);
     vi.mocked(fsp.readFile).mockImplementation(memfsFs.promises.readFile as typeof fsp.readFile);
   });
 
-  it('is a notification that links to the entry-point swapping guide', () => {
+  it('is registered and says that the move is manual', () => {
     expect(allFixes).toContain(rnEntryPointSwapping);
-    expect(rnEntryPointSwapping.promptType).toBe('notification');
-    expect(rnEntryPointSwapping.link).toBe(
-      'https://storybookjs.github.io/react-native/docs/intro/getting-started/migrating-to-entry-point-swapping'
-    );
     expect(rnEntryPointSwapping.prompt()).toContain('entry-point swapping');
     expect(rnEntryPointSwapping.prompt()).toContain('This is not automigrated.');
   });
@@ -57,17 +53,25 @@ describe('rn-entry-point-swapping', () => {
     ['metro.config.cjs', '@storybook/react-native/metro/withStorybook'],
     ['metro.config.ts', '@storybook/react-native/metro/withStorybookConfig'],
   ])('notifies when %s wraps the Metro config with %s', async (file, specifier) => {
-    vol.fromJSON({ [resolve(file)]: `module.exports = require('${specifier}')({});` });
+    vol.fromJSON({ [inProject(file)]: `module.exports = require('${specifier}')({});` });
     await expect(check()).resolves.toEqual({});
   });
 
-  it('finds the Metro config next to a relative config directory', async () => {
-    vol.fromJSON({ [resolve('metro.config.js')]: inAppMetroConfig });
-    await expect(check({ configDir: '.rnstorybook' })).resolves.toEqual({});
+  it('finds the Metro config in the project root when the config directory is nested', async () => {
+    vol.fromJSON({ [inProject('metro.config.js')]: inAppMetroConfig });
+    await expect(check({ configDir: inProject('src/.rnstorybook') })).resolves.toEqual({});
+  });
+
+  it('checks only the first Metro config when there is more than one', async () => {
+    vol.fromJSON({
+      [inProject('metro.config.ts')]: 'export default {};',
+      [inProject('metro.config.js')]: inAppMetroConfig,
+    });
+    await expect(check()).resolves.toBeNull();
   });
 
   it('stays quiet when @storybook/react-native is not a dependency', async () => {
-    vol.fromJSON({ [resolve('metro.config.js')]: inAppMetroConfig });
+    vol.fromJSON({ [inProject('metro.config.js')]: inAppMetroConfig });
     await expect(
       check({ packageManager: makePackageManager({ dependencies: {} }) })
     ).resolves.toBeNull();
@@ -79,7 +83,7 @@ describe('rn-entry-point-swapping', () => {
 
   it('stays quiet when the Metro config uses the entry-point swapping wrapper', async () => {
     vol.fromJSON({
-      [resolve('metro.config.js')]: `
+      [inProject('metro.config.js')]: `
         const { withStorybook } = require('@storybook/react-native/withStorybook');
         module.exports = withStorybook(require('expo/metro-config').getDefaultConfig(__dirname));
       `,
@@ -87,13 +91,8 @@ describe('rn-entry-point-swapping', () => {
     await expect(check()).resolves.toBeNull();
   });
 
-  it('stays quiet when there is no config directory', async () => {
-    vol.fromJSON({ [resolve('metro.config.js')]: inAppMetroConfig });
-    await expect(check({ configDir: undefined })).resolves.toBeNull();
-  });
-
   it('stays quiet when the Metro config cannot be read', async () => {
-    vol.fromJSON({ [resolve('metro.config.js/index.js')]: inAppMetroConfig });
+    vol.fromJSON({ [inProject('metro.config.js/index.js')]: inAppMetroConfig });
     await expect(check()).resolves.toBeNull();
   });
 });

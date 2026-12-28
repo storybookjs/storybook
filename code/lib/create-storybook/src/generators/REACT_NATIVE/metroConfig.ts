@@ -17,7 +17,8 @@ import { logger, prompt } from 'storybook/internal/node-logger';
 
 import { relative } from 'pathe';
 
-export const METRO_CONFIG_CANDIDATES = ['metro.config.ts', 'metro.config.js', 'metro.config.cjs'];
+import { RN_METRO_CONFIG_FILES } from '../../../../../core/src/shared/constants/config-folder.ts';
+
 export const METRO_SETUP_DOCS_LINK =
   'https://storybookjs.github.io/react-native/docs/intro/configuration/metro-configuration';
 
@@ -295,7 +296,7 @@ const pathExists = async (value: string) => {
 
 const detectMetroCandidates = async () => {
   const candidates: string[] = [];
-  for (const fileName of METRO_CONFIG_CANDIDATES) {
+  for (const fileName of RN_METRO_CONFIG_FILES) {
     const absolutePath = path.resolve(process.cwd(), fileName);
     if (await pathExists(absolutePath)) {
       candidates.push(absolutePath);

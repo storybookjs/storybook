@@ -7,6 +7,8 @@ export const RN_STORYBOOK_DIR = '.rnstorybook';
 
 export const RN_FRAMEWORK_PACKAGE = '@storybook/react-native';
 
+export const RN_METRO_CONFIG_FILES = ['metro.config.ts', 'metro.config.js', 'metro.config.cjs'];
+
 export const DOCUMENTED_PREVIEW_IMPORT = '#.storybook/preview';
 
 export function isReactNativeStorybookPath(fileOrDir?: string): boolean {

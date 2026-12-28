@@ -1,6 +1,5 @@
 import { logConfig, normalizeStories } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import { MissingBuilderError } from 'storybook/internal/server-errors';
 import { CHANGE_DETECTION_STATUS_TYPE_ID } from 'storybook/internal/types';
 import type { Options, SecurityConfig } from 'storybook/internal/types';
 
@@ -14,7 +13,11 @@ import { ChangeDetectionService } from './change-detection/change-detection-serv
 import { getStatusStoreByTypeId } from './stores/status.ts';
 import type { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
 import { doTelemetry } from './utils/doTelemetry.ts';
-import { getManagerBuilder, getPreviewBuilder } from './utils/get-builders.ts';
+import {
+  getDevPreviewBuilderName,
+  getManagerBuilder,
+  getPreviewBuilder,
+} from './utils/get-builders.ts';
 import { getCachingMiddleware } from './utils/get-caching-middleware.ts';
 import { getAccessControlMiddleware } from './utils/getAccessControlMiddleware.ts';
 import { getHostValidationMiddleware } from './utils/getHostValidationMiddleware.ts';
@@ -44,10 +47,12 @@ export async function storybookDevServer(
   const stories = await options.presets.apply('stories');
   // StoryIndexGenerator depends on these normalized stories to be referentially equal
   // So it's important that we only normalize them once here and pass the same reference around
-  const normalizedStories = normalizeStories(stories, {
-    configDir,
-    workingDir,
-  });
+  const normalizedStories = options.workspaceOnly
+    ? []
+    : normalizeStories(stories, {
+        configDir,
+        workingDir,
+      });
 
   const storyIndexGeneratorPromise =
     options.presets.apply<StoryIndexGenerator>('storyIndexGenerator');
@@ -100,20 +105,14 @@ export async function storybookDevServer(
     registerManifests({ app, presets: options.presets });
   }
 
-  if (!core?.builder) {
-    throw new MissingBuilderError();
-  }
-
-  const resolvedPreviewBuilder =
-    typeof core?.builder === 'string' ? core.builder : core?.builder?.name;
-
+  const resolvedPreviewBuilder = getDevPreviewBuilderName(core?.builder, options.workspaceOnly);
   const [previewBuilder, managerBuilder] = await Promise.all([
-    getPreviewBuilder(resolvedPreviewBuilder),
+    resolvedPreviewBuilder ? getPreviewBuilder(resolvedPreviewBuilder) : undefined,
     getManagerBuilder(),
     useStatics(app, options),
   ]);
 
-  if (options.debugWebpack) {
+  if (options.debugWebpack && previewBuilder) {
     logConfig('Preview webpack config', await previewBuilder.getConfig(options));
   }
 
@@ -133,12 +132,9 @@ export async function storybookDevServer(
         channel: options.channel,
       });
 
-  let previewResult: Awaited<ReturnType<(typeof previewBuilder)['start']>> =
-    await Promise.resolve();
-
-  logger.debug('Starting preview..');
-  previewResult = await previewBuilder
-    .start({
+  if (previewBuilder) logger.debug('Starting preview..');
+  const previewResult = await previewBuilder
+    ?.start({
       startTime: process.hrtime(),
       options,
       router: app,
@@ -163,7 +159,7 @@ export async function storybookDevServer(
 
   let adapter: ChangeDetectionAdapter | undefined;
   try {
-    adapter = previewBuilder.changeDetectionAdapter?.();
+    adapter = previewBuilder?.changeDetectionAdapter?.();
   } catch (err) {
     logger.warn('Change detection: adapter initialisation failed');
     logger.debug(err instanceof Error ? (err.stack ?? err.message) : String(err));
@@ -171,7 +167,7 @@ export async function storybookDevServer(
 
   resolveChangeDetectionAdapter(adapter);
 
-  changeDetectionService.start();
+  if (!options.workspaceOnly) changeDetectionService.start();
 
   const listening = new Promise<void>((resolve, reject) => {
     server.once('error', reject);

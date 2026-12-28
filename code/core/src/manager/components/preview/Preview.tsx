@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import React, { Fragment, useEffect, useRef, useState } from 'react';
 
-import { Loader } from 'storybook/internal/components';
+import { EmptyTabContent, Loader } from 'storybook/internal/components';
 import { PREVIEW_BUILDER_PROGRESS, SET_CURRENT_STORY } from 'storybook/internal/core-events';
 import type { Addon_WrapperType } from 'storybook/internal/types';
 
@@ -150,6 +150,19 @@ const Canvas: FC<{
             }
           }
         }, []);
+        if (globalThis.STORYBOOK_WORKSPACE_ONLY && !refId) {
+          return Object.keys(refs).length ? (
+            <EmptyTabContent
+              title="Choose a story"
+              description="Select a story in the sidebar to open its project preview."
+            />
+          ) : (
+            <EmptyTabContent
+              title="No projects found"
+              description="Check the project paths in your Storybook configuration."
+            />
+          );
+        }
         // A ref simply depends on its readiness
         // @ts-expect-error (non strict)
         const refLoading = !!refs[refId] && !refs[refId].previewInitialized;

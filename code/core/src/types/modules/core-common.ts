@@ -285,6 +285,8 @@ export interface CLIOptions extends CLIBaseOptions {
 }
 
 export interface BuilderOptions {
+  /** Run the development manager without a root preview. */
+  workspaceOnly?: boolean;
   configType?: 'DEVELOPMENT' | 'PRODUCTION';
   cache?: FileSystemCache;
   configDir: string;
@@ -765,6 +767,15 @@ export interface SecurityConfig {
    */
   insecureIframeMessaging?: boolean;
 }
+
+/** A development workspace whose stories all belong to child projects. */
+export type StorybookWorkspaceConfig = Omit<
+  StorybookConfig,
+  'framework' | 'stories' | 'features' | 'projects'
+> & {
+  features: StorybookFeatures & { experimental_federation: true };
+  projects: NonNullable<StorybookConfigRaw['projects']>;
+};
 
 export interface StorybookConfigRaw {
   /**

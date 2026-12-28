@@ -91,7 +91,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     return ref.type === 'auto-inject' || (ref.id === refId && !local);
   }, {});
 
-  if (!frames['storybook-preview-iframe']) {
+  if (!globalThis.STORYBOOK_WORKSPACE_ONLY && !frames['storybook-preview-iframe']) {
     // The local preview iframe must always use the host's own URL, so pass `refId: undefined`
     // explicitly. Passing the current story's `refId` makes getStoryHrefs return the composed
     // ref's iframe URL, and since this is only set once, the local frame would stay stuck on

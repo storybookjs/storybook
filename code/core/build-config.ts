@@ -65,6 +65,10 @@ const config: BuildEntries = {
   entries: {
     node: [
       {
+        exportEntries: ['./node'],
+        entryPoint: './src/node/index.ts',
+      },
+      {
         exportEntries: ['./internal/node-logger'],
         entryPoint: './src/node-logger/index.ts',
       },

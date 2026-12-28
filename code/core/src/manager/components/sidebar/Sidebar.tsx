@@ -76,19 +76,22 @@ const useCombination = (
   refs: SidebarProps['refs']
 ): CombinedDataset => {
   const hash = useMemo(
-    () => ({
-      [DEFAULT_REF_ID]: {
-        index,
-        filteredIndex: index,
-        indexError,
-        previewInitialized,
-        allStatuses,
-        title: null,
-        id: DEFAULT_REF_ID,
-        url: 'iframe.html',
-      },
-      ...refs,
-    }),
+    () =>
+      globalThis.STORYBOOK_WORKSPACE_ONLY
+        ? refs
+        : {
+            [DEFAULT_REF_ID]: {
+              index,
+              filteredIndex: index,
+              indexError,
+              previewInitialized,
+              allStatuses,
+              title: null,
+              id: DEFAULT_REF_ID,
+              url: 'iframe.html',
+            },
+            ...refs,
+          },
     [refs, index, indexError, previewInitialized, allStatuses]
   );
   // @ts-expect-error (non strict)
@@ -149,6 +152,7 @@ export const Sidebar = React.memo(function Sidebar({
   const showReviewWidget = activeReviewStoryCount > 0;
   const showOnboardingChecklist =
     !isLoading &&
+    !globalThis.STORYBOOK_WORKSPACE_ONLY &&
     globalThis.CONFIG_TYPE === 'DEVELOPMENT' &&
     globalThis.FEATURES?.sidebarOnboardingChecklist !== false &&
     !showReviewWidget;

@@ -235,6 +235,11 @@
       "code": "./src/manager-api/index.ts",
       "default": "./dist/manager-api/index.js"
     },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "code": "./src/node/index.ts",
+      "default": "./dist/node/index.js"
+    },
     "./open-service": {
       "types": "./dist/shared/open-service/index.d.ts",
       "code": "./src/shared/open-service/index.ts",

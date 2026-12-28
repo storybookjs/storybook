@@ -569,10 +569,12 @@ export const storyIndexGenerator: PresetPropertyFn<
     const workingDir = process.cwd();
     const configDir = options.configDir;
     const stories = await options.presets.apply('stories');
-    const normalizedStories = normalizeStories(stories, {
-      configDir,
-      workingDir,
-    });
+    const normalizedStories = options.workspaceOnly
+      ? []
+      : normalizeStories(stories, {
+          configDir,
+          workingDir,
+        });
 
     const [indexers, docs, features] = await Promise.all([
       options.presets.apply('experimental_indexers', []),

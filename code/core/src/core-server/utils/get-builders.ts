@@ -3,11 +3,17 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { MissingBuilderError } from 'storybook/internal/server-errors';
-import type { Builder, Options } from 'storybook/internal/types';
+import type { Builder, CoreConfig, Options } from 'storybook/internal/types';
 
 import { resolveModulePath } from 'exsolve';
 
 import { importModule } from '../../shared/utils/module.ts';
+
+export function getDevPreviewBuilderName(builder: CoreConfig['builder'], workspaceOnly?: boolean) {
+  if (workspaceOnly) return undefined;
+  if (!builder) throw new MissingBuilderError();
+  return typeof builder === 'string' ? builder : builder.name;
+}
 
 export async function getManagerBuilder(): Promise<Builder<unknown>> {
   return await import('../../builder-manager/index.ts');

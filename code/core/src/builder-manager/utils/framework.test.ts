@@ -10,6 +10,22 @@ vi.mock('storybook/internal/common', async (importOriginal) => ({
 }));
 
 describe('buildFrameworkGlobalsFromOptions', () => {
+  it('keeps the manager channel without renderer globals in a workspace', async () => {
+    const options = {
+      workspaceOnly: true,
+      configType: 'DEVELOPMENT',
+      presets: {
+        apply: async (key: string) =>
+          key === 'core' ? { channelOptions: { wsToken: 'token' } } : undefined,
+      },
+    } as unknown as Options;
+    const globals = await buildFrameworkGlobalsFromOptions(options);
+    expect(globals.STORYBOOK_WORKSPACE_ONLY).toBe(true);
+    expect(globals.CHANNEL_OPTIONS.wsToken).toBe('token');
+    expect(globals).not.toHaveProperty('STORYBOOK_FRAMEWORK');
+    expect(globals).not.toHaveProperty('STORYBOOK_RENDERER');
+    expect(globals).not.toHaveProperty('STORYBOOK_BUILDER');
+  });
   it.each([
     {
       name: 'includes a configured channel path',

@@ -15,7 +15,7 @@ import {
   versions,
 } from 'storybook/internal/common';
 import { CLI_COLORS, deprecate, logger, prompt } from 'storybook/internal/node-logger';
-import { MissingBuilderError, NoStatsForViteDevError } from 'storybook/internal/server-errors';
+import { NoStatsForViteDevError } from 'storybook/internal/server-errors';
 import { detectAgent, oneWayHash, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
 
@@ -28,7 +28,11 @@ import { resolvePackageDir } from '../shared/utils/module.ts';
 import { storybookDevServer } from './dev-server.ts';
 import { getWsToken } from './presets/wsToken.ts';
 import { buildOrThrow } from './utils/build-or-throw.ts';
-import { getManagerBuilder, getPreviewBuilder } from './utils/get-builders.ts';
+import {
+  getDevPreviewBuilderName,
+  getManagerBuilder,
+  getPreviewBuilder,
+} from './utils/get-builders.ts';
 import { getServerChannel } from './utils/get-server-channel.ts';
 import { warnOnDisabledHostValidation } from './utils/host-validation-warning.ts';
 import { observeProject } from './utils/observe-project.ts';
@@ -41,6 +45,7 @@ import {
 } from './utils/runtime-instance-registry.ts';
 import { getServerAddresses, getServerChannelUrl, getServerPort } from './utils/server-address.ts';
 import { getServer } from './utils/server-init.ts';
+import { isWorkspaceOnly } from './federation/workspace-only.ts';
 import { stripCommentsAndStrings } from './utils/strip-comments-and-strings.ts';
 import { startUpdateCheck } from './utils/update-check.ts';
 import { warnOnIncompatibleAddons } from './utils/warnOnIncompatibleAddons.ts';
@@ -159,12 +164,13 @@ export async function buildDevStandalone(
   const corePresets = [];
 
   let frameworkName = typeof framework === 'string' ? framework : framework?.name;
-  validateFrameworkName(frameworkName);
+  options.workspaceOnly = !options.previewOnly && isWorkspaceOnly(config);
+  if (!options.workspaceOnly) validateFrameworkName(frameworkName);
   if (frameworkName) {
     corePresets.push(join(frameworkName, 'preset'));
   }
 
-  frameworkName = frameworkName || 'custom';
+  frameworkName = frameworkName || 'workspace';
 
   const packageManager = JsPackageManagerFactory.getPackageManager({
     configDir: options.configDir,
@@ -219,17 +225,13 @@ export async function buildDevStandalone(
     cacheKey,
   });
 
-  if (!builder) {
-    throw new MissingBuilderError();
-  }
-
-  const resolvedPreviewBuilder = typeof builder === 'string' ? builder : builder.name;
+  const resolvedPreviewBuilder = getDevPreviewBuilderName(builder, options.workspaceOnly);
   const [previewBuilder, managerBuilder] = await Promise.all([
-    getPreviewBuilder(resolvedPreviewBuilder),
+    resolvedPreviewBuilder ? getPreviewBuilder(resolvedPreviewBuilder) : undefined,
     getManagerBuilder(),
   ]);
 
-  if (resolvedPreviewBuilder.includes('builder-vite')) {
+  if (resolvedPreviewBuilder?.includes('builder-vite')) {
     const deprecationMessage =
       dedent(`Using CommonJS in your main configuration file is deprecated with Vite.
               - Refer to the migration guide at https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#commonjs-with-vite-is-deprecated`);
@@ -250,7 +252,8 @@ export async function buildDevStandalone(
     }
   }
 
-  const resolvedRenderer = renderer && resolveAddonName(options.configDir, renderer, options);
+  const resolvedRenderer =
+    !options.workspaceOnly && renderer && resolveAddonName(options.configDir, renderer, options);
 
   const channel = getServerChannel(server, {
     token: getWsToken(),
@@ -266,12 +269,12 @@ export async function buildDevStandalone(
     corePresets: [
       join(resolvePackageDir('storybook'), 'dist/core-server/presets/common-preset.js'),
       ...(managerBuilder.corePresets || []),
-      ...(previewBuilder.corePresets || []),
+      ...(previewBuilder?.corePresets || []),
       ...(resolvedRenderer ? [resolvedRenderer] : []),
       ...corePresets,
     ],
     overridePresets: [
-      ...(previewBuilder.overridePresets || []),
+      ...(previewBuilder?.overridePresets || []),
       import.meta.resolve('storybook/internal/core-server/presets/common-override-preset'),
     ],
     ...options,

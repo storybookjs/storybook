@@ -107,7 +107,7 @@
     "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0",
     "esbuild-loader": "^4.3.0",
     "eslint-plugin-storybook": "workspace:*",
-    "happy-dom": "^17.6.3",
+    "happy-dom": "^21.0.4",
     "http-server": "^14.1.1",
     "jscodeshift": "^17.4.0",
     "knip": "^6.38.0",
@@ -131,7 +131,7 @@
     "vite": "^7.3.8",
     "vite-plugin-inspect": "^11.0.0",
     "vite-plugin-storybook-nextjs": "workspace:*",
-    "vitest": "5.0.5",
+    "vitest": "5.1.2",
     "wait-on": "^8.0.3"
   },
   "collective": {

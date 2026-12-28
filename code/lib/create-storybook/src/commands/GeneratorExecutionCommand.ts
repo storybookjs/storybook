@@ -134,6 +134,7 @@ export class GeneratorExecutionCommand {
         storybookCommand: frameworkOptions.storybookCommand,
         extraAddons: [],
         skippedBaseGenerator: true,
+        copyTemplatesAfterInstall: undefined,
         postInstall,
       };
     }
@@ -141,7 +142,7 @@ export class GeneratorExecutionCommand {
     const extraAddons = this.addonService.getAddonsForFeatures(selectedFeatures);
 
     // Call baseGenerator with complete configuration
-    const { postInstall: copyTemplates, ...generatorResult } = await baseGenerator(
+    const generatorResult = await baseGenerator(
       this.jsPackageManager,
       npmOptions,
       generatorOptions,
@@ -159,15 +160,7 @@ export class GeneratorExecutionCommand {
       ...generatorResult,
       extraAddons,
       skippedBaseGenerator: false,
-      postInstall: copyTemplates
-        ? async () => {
-            try {
-              await copyTemplates();
-            } finally {
-              await postInstall?.();
-            }
-          }
-        : postInstall,
+      postInstall,
     };
   };
 }

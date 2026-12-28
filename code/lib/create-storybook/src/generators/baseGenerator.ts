@@ -17,7 +17,7 @@ import {
   optionalEnvToBoolean,
   versions,
 } from 'storybook/internal/common';
-import { prompt } from 'storybook/internal/node-logger';
+import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedFramework, SupportedLanguage } from 'storybook/internal/types';
 
 import { dirname, join } from 'pathe';
@@ -167,6 +167,7 @@ export async function baseGenerator(
     componentsDestinationPath,
     webpackCompiler,
     installFrameworkPackages,
+    afterCopyTemplates,
   } = {
     ...defaultOptions,
     ...options,
@@ -311,7 +312,7 @@ export async function baseGenerator(
     });
   }
 
-  let postInstall: (() => Promise<void>) | undefined;
+  let copyTemplatesAfterInstall: (() => Promise<void>) | undefined;
 
   if (addComponents) {
     const templateLocation = hasFrameworkTemplates(framework) ? framework : renderer;
@@ -348,6 +349,8 @@ export async function baseGenerator(
           previewConfigPath,
         });
       }
+
+      await afterCopyTemplates?.();
     };
 
     try {
@@ -358,7 +361,10 @@ export async function baseGenerator(
         throw error;
       }
       taskLog.message(`- Framework templates will be copied after dependencies are installed`);
-      postInstall = copyTemplates;
+      logger.debug(
+        `Could not copy the framework templates before the install: ${error instanceof Error ? error.message : String(error)}`
+      );
+      copyTemplatesAfterInstall = copyTemplates;
     }
   }
 
@@ -368,6 +374,6 @@ export async function baseGenerator(
     configDir: storybookConfigFolder,
     storybookCommand: _options.storybookCommand,
     shouldRunDev: _options.shouldRunDev,
-    postInstall,
+    copyTemplatesAfterInstall,
   };
 }

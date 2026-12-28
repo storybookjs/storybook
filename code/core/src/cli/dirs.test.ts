@@ -1,7 +1,8 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type JsPackageManager, temporaryDirectory } from 'storybook/internal/common';
 import { SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
@@ -31,9 +32,26 @@ describe('getRendererDir', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
   it('returns the copy installed in the project without a download', async () => {
-    const installed = join(process.cwd(), 'node_modules', '@storybook', 'angular');
-    vi.mocked(resolvePackageDir).mockReturnValue(installed);
+    const projectDir = await realpath(await mkdtemp(join(tmpdir(), 'get-renderer-dir-')));
+    onTestFinished(() => rm(projectDir, { recursive: true, force: true }));
+    const installed = join(projectDir, 'node_modules', '@storybook', 'angular');
+    await mkdir(installed, { recursive: true });
+    await writeFile(join(installed, 'package.json'), '{}');
+    vi.spyOn(process, 'cwd').mockReturnValue(projectDir);
+
+    // Vitest has no `import.meta.resolve`. Without the stand-in that `importMetaResolve` returns
+    // when it sees `VITEST`, the lookup goes on to its `createRequire` fallback, which is real.
+    vi.stubEnv('VITEST', '');
+    const actual = await vi.importActual<typeof import('../shared/utils/module.ts')>(
+      '../shared/utils/module.ts'
+    );
+    vi.mocked(resolvePackageDir).mockImplementation(actual.resolvePackageDir);
 
     await expect(
       getRendererDir(
@@ -43,10 +61,6 @@ describe('getRendererDir', () => {
       )
     ).resolves.toBe(installed);
 
-    expect(resolvePackageDir).toHaveBeenCalledWith(
-      '@storybook/angular',
-      pathToFileURL(join(process.cwd(), 'package.json')).href
-    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

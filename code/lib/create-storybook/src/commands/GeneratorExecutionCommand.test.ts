@@ -77,7 +77,7 @@ describe('GeneratorExecutionCommand', () => {
       configDir: '.storybook',
       storybookCommand: undefined,
       shouldRunDev: undefined,
-      postInstall: undefined,
+      copyTemplatesAfterInstall: undefined,
     });
 
     vi.clearAllMocks();
@@ -131,25 +131,18 @@ describe('GeneratorExecutionCommand', () => {
       expect(result).toMatchObject({ configDir: '.rnstorybook', shouldRunDev: false });
     });
 
-    it('copies deferred framework templates after the install, then runs the generator hook', async () => {
-      const order: string[] = [];
+    it('returns the deferred template copy apart from the hook of the generator', async () => {
+      const copyTemplatesAfterInstall = vi.fn();
+      const postInstall = vi.fn();
       vi.mocked(baseGenerator).mockResolvedValue({
         configDir: '.storybook',
         storybookCommand: undefined,
         shouldRunDev: undefined,
-        postInstall: async () => {
-          order.push('templates');
-          throw new Error('Cannot find @storybook/react-vite/package.json');
-        },
+        copyTemplatesAfterInstall,
       });
-      vi.mocked(generatorRegistry.get).mockReturnValue({
-        ...mockGenerator,
-        postInstall: () => {
-          order.push('generator');
-        },
-      } as any);
+      vi.mocked(generatorRegistry.get).mockReturnValue({ ...mockGenerator, postInstall } as any);
 
-      const { postInstall } = await command.execute({
+      const result = await command.execute({
         projectType: ProjectType.REACT,
         frameworkInfo: mockFrameworkInfo,
         language: SupportedLanguage.TYPESCRIPT,
@@ -157,8 +150,10 @@ describe('GeneratorExecutionCommand', () => {
         selectedFeatures: new Set(),
       });
 
-      await expect(postInstall?.()).rejects.toThrow('Cannot find @storybook/react-vite');
-      expect(order).toEqual(['templates', 'generator']);
+      expect(result.copyTemplatesAfterInstall).toBe(copyTemplatesAfterInstall);
+      await result.postInstall?.();
+      expect(postInstall).toHaveBeenCalledOnce();
+      expect(copyTemplatesAfterInstall).not.toHaveBeenCalled();
     });
 
     it('should throw error if generator not found', async () => {

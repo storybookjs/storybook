@@ -44,6 +44,8 @@ export interface FrameworkOptions {
   extensions?: string[];
   storybookConfigFolder?: string;
   componentsDestinationPath?: string;
+  /** Runs after the example stories are copied, which can be before or after the install */
+  afterCopyTemplates?: () => Promise<void>;
   installFrameworkPackages?: boolean;
   skipGenerator?: boolean;
   storybookCommand?: string | null;

@@ -432,6 +432,7 @@ Configures a set of initial global values that will be applied to every story th
 
 ```ts title="vitest.config.js|ts"
 import { defineConfig, mergeConfig } from 'vitest/config';
+import { playwright } from '@vitest/browser-playwright';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -453,7 +454,7 @@ const storybookProject = (theme: string) => ({
     name: `storybook-${theme}`,
     browser: {
       enabled: true,
-      provider: 'playwright',
+      provider: playwright({}),
       headless: true,
       instances: [{ browser: 'chromium' }],
     },

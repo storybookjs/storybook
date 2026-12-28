@@ -3,6 +3,10 @@
 import {
   type E,
   type Node,
+  csfFactoryReceiver,
+  isCanonicalCsf2BindCall,
+  isCsfFactoryCall,
+  isFunction,
   parseExpression,
   isStringLiteral,
   placeableTextOf,
@@ -12,10 +16,9 @@ import {
 } from '../estree/ast.ts';
 import type { SourceEditor } from '../estree/editor.ts';
 import { type Binding, constantInit } from '../estree/scope.ts';
+import { resolveExpression } from '../estree/values.ts';
 import { type DestructuredAccess, destructuredAccess } from './destructured-access.ts';
 import { importedName, isTypeSpecifier } from './imports.ts';
-import { csfFactoryReceiver, isCanonicalCsf2BindCall, isCsfFactoryCall } from './utils.ts';
-import { isFunction } from '../estree/ast.ts';
 
 /** Members of an object, and what reading it statically could not account for. */
 export interface ResolvedMembers {
@@ -53,6 +56,11 @@ export interface ReferenceContext extends ReferenceModule {
    * leaving the reference that reached it unresolved.
    */
   externalize?: (node: Node) => Node | undefined;
+  /**
+   * Keeps what can be read of a spread that also holds something that can't. An unreadable write
+   * whose name is known is then listed as that name in `shadowed`, and not in `unresolved`.
+   */
+  keepPartialSpreads?: boolean;
 }
 
 /** The half of a {@link ReferenceContext} that is not specific to one story file. */
@@ -222,7 +230,9 @@ const membersOf = (
       const spread = spreadMembers(ctx, property, visited);
       if (spread === undefined || spread.unresolved.length > 0) {
         shadowKnownMembers(oneLineTextOf(property));
-        continue;
+        if (spread === undefined || !ctx.keepPartialSpreads) {
+          continue;
+        }
       }
       for (const [key, value] of Object.entries(spread.properties)) {
         properties[key] = value;
@@ -230,6 +240,7 @@ const membersOf = (
         // boundary to get it; otherwise it is whatever the spread itself reads as.
         shadowed.delete(key);
       }
+      spread.shadowed.forEach((key) => shadowed.add(key));
       continue;
     }
 
@@ -243,8 +254,12 @@ const membersOf = (
       // An accessor or generator replaces exactly the member it names, with a value only running
       // the story produces.
       delete properties[key];
-      shadowed.delete(key);
-      unresolved.push(oneLineTextOf(property));
+      if (ctx.keepPartialSpreads) {
+        shadowed.add(key);
+      } else {
+        shadowed.delete(key);
+        unresolved.push(oneLineTextOf(property));
+      }
       continue;
     }
     properties[key] = property.method ? property : property.value;
@@ -337,6 +352,10 @@ const unguardedResolveReference = (
   return members && located.external ? externalized(members, located.ctx) : members;
 };
 
+// Whether a member may hold something else at runtime, given members read with `keepPartialSpreads`.
+const isUncertain = ({ properties, shadowed, unresolved }: ResolvedMembers, key: string) =>
+  shadowed.includes(key) || (unresolved.length > 0 && !Object.hasOwn(properties, key));
+
 // The members of the object `path` reaches from `start`, read in the scope its nodes belong to.
 const membersAtPath = (
   start: ResolvedMembers,
@@ -346,10 +365,13 @@ const membersAtPath = (
 ): ResolvedMembers | undefined => {
   let members = start;
   for (const [index, key] of path.entries()) {
-    if (members.unresolved.length > 0) {
+    const value = Object.hasOwn(members.properties, key) ? members.properties[key] : undefined;
+    const uncertain = scope.keepPartialSpreads
+      ? isUncertain(members, key)
+      : members.unresolved.length > 0;
+    if (uncertain) {
       return undefined;
     }
-    const value = Object.hasOwn(members.properties, key) ? members.properties[key] : undefined;
     if (value === undefined) {
       // Spreading a member the object does not have copies nothing; reading through one throws.
       return index === path.length - 1 ? complete() : undefined;
@@ -504,8 +526,14 @@ const unguardedBindingMembers = (
     ...(declared.accessor ? { accessor: declared.accessor } : {}),
     members: {
       properties: { ...declared.members.properties, ...assigned.properties },
-      shadowed: declared.members.shadowed.filter((key) => !(key in assigned.properties)),
-      unresolved: [...declared.members.unresolved, ...assigned.unresolved],
+      shadowed: [
+        ...declared.members.shadowed.filter((key) => !(key in assigned.properties)),
+        ...(ctx.keepPartialSpreads ? assigned.shadowedIn(declared.members.properties) : []),
+      ],
+      unresolved: [
+        ...declared.members.unresolved,
+        ...(ctx.keepPartialSpreads ? assigned.unnamed : assigned.unresolved),
+      ],
     },
   };
 };
@@ -703,16 +731,35 @@ const declaredMembers = (
     return undefined;
   }
   const merged = mergedAnnotations(parent.members, config);
+  const members = {
+    properties: merged.properties,
+    shadowed: [
+      ...parent.members.shadowed.filter((key) => !(key in config.properties)),
+      ...config.shadowed,
+    ],
+    unresolved: [...parent.members.unresolved, ...config.unresolved],
+  };
   return {
-    members: {
-      properties: merged.properties,
-      shadowed: [
-        ...parent.members.shadowed.filter((key) => !(key in config.properties)),
-        ...config.shadowed,
-      ],
-      unresolved: [...parent.members.unresolved, ...config.unresolved],
-    },
+    members: ctx.keepPartialSpreads
+      ? withExtendedTags(ctx, members, parent.members, config)
+      : members,
     accessor: 'input',
+  };
+};
+
+// `extend` adds the tags of the child to those of the parent.
+const withExtendedTags = (
+  ctx: ReferenceContext,
+  merged: ResolvedMembers,
+  parent: ResolvedMembers,
+  child: ResolvedMembers
+): ResolvedMembers => {
+  const tags = concatenatedArray(ctx, [parent.properties.tags, child.properties.tags]);
+  const uncertain = !tags || isUncertain(parent, 'tags') || isUncertain(child, 'tags');
+  return {
+    ...merged,
+    properties: tags ? { ...merged.properties, tags } : merged.properties,
+    shadowed: [...merged.shadowed.filter((key) => key !== 'tags'), ...(uncertain ? ['tags'] : [])],
   };
 };
 
@@ -789,6 +836,25 @@ const spreadPair = (from: Node, over: Node): E.ObjectExpression => {
   return object;
 };
 
+// An array of the elements of the given arrays, or `undefined` when one of them can't be read.
+const concatenatedArray = (
+  ctx: ReferenceContext,
+  nodes: (Node | undefined)[]
+): Node | undefined => {
+  const elements: string[] = [];
+  for (const node of nodes) {
+    if (!node) {
+      continue;
+    }
+    const array = resolveExpression(ctx.editor.scopes, node, 'read');
+    if (array?.type !== 'ArrayExpression' || array.elements.includes(null)) {
+      return undefined;
+    }
+    elements.push(...array.elements.map((element) => placeableTextOf(element!)));
+  }
+  return parseExpression(`[${elements.join(', ')}]`);
+};
+
 /** A CSF factory call, which holds its config behind `input` rather than as its own members. */
 const factoryCall = (
   node: Node
@@ -826,9 +892,16 @@ const assignedMembers = (
 ): {
   properties: Record<string, Node>;
   unresolved: string[];
+  // The unresolved assignments that may write any member.
+  unnamed: string[];
+  // The members that an unresolved assignment may have changed since their last readable write.
+  shadowedIn: (declared: Record<string, Node>) => string[];
 } => {
   const properties: Record<string, Node> = {};
   const unresolved: string[] = [];
+  const unnamed: string[] = [];
+  const changed = new Set<string>();
+  const settled = new Set<string>();
 
   for (const statement of ctx.editor.program.body) {
     if (
@@ -862,12 +935,26 @@ const assignedMembers = (
     }
     if (depth > 1 || outermost === undefined || assignment.operator !== '=') {
       unresolved.push(oneLineTextOf(assignment));
+      if (outermost === undefined) {
+        unnamed.push(oneLineTextOf(assignment));
+        settled.clear();
+      } else {
+        changed.add(outermost);
+      }
       continue;
     }
     properties[outermost] = assignment.right;
+    changed.delete(outermost);
+    settled.add(outermost);
   }
 
-  return { properties, unresolved };
+  const shadowedIn = (declared: Record<string, Node>) => [
+    ...changed,
+    ...(unnamed.length > 0
+      ? Object.keys({ ...declared, ...properties }).filter((key) => !settled.has(key))
+      : []),
+  ];
+  return { properties, unresolved, unnamed, shadowedIn };
 };
 
 const importedBinding = (

@@ -137,6 +137,8 @@ export async function vitestTransform({
     },
   }).parse();
 
+  parsed._warnUnreadFields();
+
   const editor = parsed.editor;
   const metaExportName = parsed._metaVariableName!;
   const metaNode = parsed._metaNode;

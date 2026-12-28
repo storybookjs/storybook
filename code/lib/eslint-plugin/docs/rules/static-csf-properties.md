@@ -12,10 +12,10 @@ Storybook builds its index (the sidebar, story URLs, and tag filtering) by analy
 - `title`, `id`, `tags`, `includeStories`, and `excludeStories` on the meta (the default export, or the `preview.meta()` call in CSF factories)
 - `tags` on individual stories, whether written as a property or assigned afterwards (`Primary.tags = [...]`)
 
-A dynamic value — a function call, a template literal, an imported constant — makes the whole file fail to index, or silently diverge from what renders at runtime. This rule reports exactly the forms the indexer cannot read:
+A dynamic value — a function call, a template literal, an imported constant — makes the whole file fail to index, or silently diverge from what renders at runtime. This rule reports the forms the indexer cannot read or be sure of:
 
 - dynamic values for the properties above (a local top-level `const` holding a literal is fine for `title` and `tags`, matching the indexer)
-- statically-read properties placed _before_ an object spread, where the spread can override them at runtime while the indexer still reads the literal
+- statically-read properties placed _before_ an object spread, where the spread can override them at runtime (the rule doesn't look at what is spread, even where the indexer does)
 - a `preview.meta(...)` argument that is not an inline object literal (or a local `const` holding one), which the indexer treats as an empty meta
 - a `preview.meta()` factory whose `preview` import does not point at a `.storybook/preview` file
 

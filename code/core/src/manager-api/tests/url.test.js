@@ -278,6 +278,36 @@ describe('initModule', () => {
     expect(store.getState().customQueryParams).toEqual({ args: 'b:2' });
   });
 
+  it.each([{}, { args: 'children:Edited' }])(
+    'clears old workspace iframe args on story selection with manager params %j',
+    (params) => {
+      vi.stubGlobal('STORYBOOK_SHARED_GLOBALS', []);
+      try {
+        const location = {};
+        store.setState({
+          ...storyState('next'),
+          location,
+          customQueryParams: { theme: 'dark', ...params },
+        });
+        const channel = new EventEmitter();
+        const update = vi.fn();
+        channel.on(UPDATE_QUERY_PARAMS, update);
+        initURL({
+          store,
+          provider: { channel },
+          state: { location },
+          navigate: vi.fn(),
+          fullAPI: { getCurrentStoryData: () => ({ type: 'story', args: {}, initialArgs: {} }) },
+        });
+        channel.emit(SET_CURRENT_STORY);
+        expect(update).toHaveBeenCalledWith({ theme: 'dark', args: '' });
+        expect(store.getState().customQueryParams).toEqual({ theme: 'dark' });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
   it('updates globals param on GLOBALS_UPDATED', async () => {
     const location = {};
     store.setState({ ...storyState('test--story'), location });

@@ -334,8 +334,14 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
           update[key] = value;
         }
       }
-      if (!deepEqual(customQueryParams, update)) {
-        store.setState({ customQueryParams: update });
+      const changed = !deepEqual(customQueryParams, update);
+      if (changed) store.setState({ customQueryParams: update });
+
+      // Reused workspace frames merge query params. Omission leaves the previous story's
+      // args in the iframe URL, where a provider reload would apply them to the new story.
+      if (globalThis.STORYBOOK_SHARED_GLOBALS && input.args === null) {
+        provider.channel?.emit(UPDATE_QUERY_PARAMS, { ...update, args: '' });
+      } else if (changed) {
         provider.channel?.emit(UPDATE_QUERY_PARAMS, update);
       }
     },

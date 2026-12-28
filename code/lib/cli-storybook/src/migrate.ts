@@ -65,7 +65,7 @@ export async function migrate(migration: string | undefined, { glob, list, renam
 }
 
 // A rename that a dry run stages as a new file and the removal of the old one.
-const renameFile = async (from: string, to: string) => {
+export const renameFile = async (from: string, to: string) => {
   await effects.writeFile(to, await effects.readFile(from));
   await effects.removeFile(from);
 };

@@ -89,3 +89,5 @@ export const build: ViteBuilder['build'] = async ({ options }) => {
 };
 
 export const corePresets = [import.meta.resolve('./preset.js')];
+
+export { buildFederationProvider, watchFederationProvider } from './federation/provider.ts';

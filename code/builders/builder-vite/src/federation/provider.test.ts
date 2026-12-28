@@ -1,0 +1,125 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+
+import { buildFederationProvider, watchFederationProvider } from './provider.ts';
+import { validateFederationProvider } from 'storybook/internal/core-server';
+
+describe('Vite federation provider', () => {
+  let root: string;
+  const options = () => ({ root, features: { experimental_federation: true } });
+  const consumer = {
+    version: 1,
+    dependencies: { ui: { version: '1.0.0', range: '^1' } },
+    shared: { react: '19.0.0', 'react-dom': '19.0.0', 'react/jsx-runtime': '19.0.0' },
+  };
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'provider-test-'));
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        version: '2.0.0',
+        exports: { '.': { import: './index.jsx' }, './styles.css': './base.css' },
+        peerDependencies: { react: '^19', optional: '^2' },
+        peerDependenciesMeta: { optional: { optional: true } },
+      })
+    );
+    await writeFile(join(root, 'base.css'), 'button { color: blue }');
+    await writeFile(join(root, 'index.jsx'), 'export const Button=()=> <button>Original</button>');
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('requires the experimental flag', async () => {
+    await expect(buildFederationProvider({ root })).rejects.toThrow('experimental_federation');
+  });
+
+  it('infers the entry and checks each consumer independently, including JSX subpaths', async () => {
+    const provider = await buildFederationProvider(options());
+    expect(provider.files.get('overlay.css')).toMatch(/blue|#00f/);
+    expect(provider.files.get('index.js')).toContain('react/jsx-runtime');
+    expect(validateFederationProvider(provider, consumer)).toContain('previewing 2.0.0');
+    expect(() =>
+      validateFederationProvider(provider, {
+        ...consumer,
+        shared: { ...consumer.shared, react: '18.0.0' },
+      })
+    ).toThrow('react@^19');
+    expect(() =>
+      validateFederationProvider(provider, {
+        ...consumer,
+        shared: { react: '19.0.0', 'react-dom': '19.0.0' },
+      })
+    ).toThrow('react/jsx-runtime');
+    expect(() => validateFederationProvider(provider, { ...consumer, dependencies: {} })).toThrow(
+      'opt into'
+    );
+  });
+
+  it('uses provider JSX settings without inheriting release outputs or the manager development runtime', async () => {
+    await writeFile(
+      join(root, 'vite.config.mjs'),
+      "export default {esbuild:{jsx:'automatic',jsxImportSource:'preact'},build:{outDir:'release'}}"
+    );
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        version: '2.0.0',
+        main: 'index.jsx',
+        peerDependencies: { preact: '^10' },
+      })
+    );
+    const provider = await buildFederationProvider(options());
+    expect(provider.requirements).toEqual({ preact: '^10', 'preact/jsx-runtime': '^10' });
+    expect(provider.files.get('index.js')).toContain('preact/jsx-runtime');
+  });
+
+  it('uses explicit entry and styles and requires imported optional peers', async () => {
+    await writeFile(join(root, 'source.js'), "export {value} from 'optional/subpath'");
+    await writeFile(join(root, 'style.css'), 'button { color: red }');
+    const provider = await buildFederationProvider({
+      ...options(),
+      federation: { provides: { ui: { entry: 'source.js', styles: 'style.css' } } },
+    });
+    expect(provider.files.get('overlay.css')).toContain('red');
+    expect(() => validateFederationProvider(provider, consumer)).toThrow('optional/subpath');
+  });
+
+  it('publishes successful JS and CSS revisions and recovers from a broken edit', async () => {
+    const css = join(root, 'style.css');
+    const entry = join(root, 'index.jsx');
+    await writeFile(css, 'button { color: red }');
+    const ready = vi.fn();
+    const failed = vi.fn();
+    const close = await watchFederationProvider(
+      { ...options(), federation: { provides: { ui: { styles: 'style.css' } } } },
+      ready,
+      failed
+    );
+    try {
+      const latest = () => ready.mock.calls.at(-1)?.[0].files;
+      await vi.waitFor(() => expect(latest()?.get('overlay.css')).toContain('red'), {
+        timeout: 5000,
+      });
+      await writeFile(css, 'button { color: green }');
+      await vi.waitFor(() => expect(latest()?.get('overlay.css')).toContain('green'), {
+        timeout: 5000,
+      });
+      const previous = latest();
+      await writeFile(entry, 'export const Button = (');
+      await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 5000 });
+      expect(latest()).toBe(previous);
+      await writeFile(entry, "export const Button = 'Recovered'");
+      await vi.waitFor(() => expect(latest()?.get('index.js')).toContain('Recovered'), {
+        timeout: 5000,
+      });
+    } finally {
+      await close();
+    }
+  }, 25000);
+});

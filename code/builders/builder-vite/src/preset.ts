@@ -31,3 +31,7 @@ export const staticDirs: PresetPropertyFn<'staticDirs'> = async (values = [], op
   const publicDir = await resolveVitePublicDir(options, 'build');
   return publicDir ? [...values, { from: publicDir, to: '/' }] : values;
 };
+
+export async function experimental_federationProvider() {
+  return (await import('./federation/provider.ts')).watchFederationProvider;
+}

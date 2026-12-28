@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import type {
+  FederationProvider as Provider,
+  FederationProviderOptions,
+} from 'storybook/internal/core-server';
+import type { InlineConfig, Plugin } from 'vite';
+
+type Options = FederationProviderOptions & {
+  vite?: Pick<InlineConfig, 'root' | 'plugins' | 'resolve' | 'css' | 'define'>;
+};
+
+function browserEntry(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') {
+    for (const [key, target] of Object.entries(value)) {
+      if (['browser', 'import', 'module', 'production', 'default'].includes(key)) {
+        const path = browserEntry(target);
+        if (path) return path;
+      }
+    }
+  }
+}
+
+async function providerConfig(
+  { root, features, federation, vite }: Options,
+  capture: (provider: Provider) => void
+): Promise<InlineConfig> {
+  assert(
+    features?.experimental_federation,
+    'Enable features.experimental_federation to build a provider'
+  );
+  const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+  const { name, version, peerDependencies: peers = {}, peerDependenciesMeta: meta = {} } = pkg;
+  assert(name && version, 'Federation providers require a package name and version');
+  const config = federation?.provides?.[name];
+  const entry =
+    config?.entry ??
+    (pkg.exports ? browserEntry(pkg.exports['.'] ?? pkg.exports) : (pkg.module ?? pkg.main));
+  assert(entry, `Set federation.provides["${name}"].entry to a browser entry point`);
+  const shared = new Set(config?.shared ?? Object.keys(peers));
+  // Read the provider's transforms, leaving its release output settings alone.
+  const { loadConfigFromFile } = await import('vite');
+  const loaded =
+    config?.viteConfig === false || vite
+      ? undefined
+      : await loadConfigFromFile(
+          { command: 'build', mode: 'production' },
+          config?.viteConfig ? resolve(root, config.viteConfig) : undefined,
+          root,
+          'silent'
+        );
+  const { plugins, resolve: resolution, css, define, esbuild } = loaded?.config ?? {};
+  const transforms = { plugins, resolve: resolution, css, define, esbuild, ...vite };
+  const packageName = (id: string) =>
+    id
+      .split('/')
+      .slice(0, id.startsWith('@') ? 2 : 1)
+      .join('/');
+  const external = (id: string) => shared.has(id) || shared.has(packageName(id));
+  // A source entry may already import styles. Only infer release CSS for inferred release entries.
+  const styles =
+    config?.styles ??
+    (config?.entry ? undefined : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
+  const stylesEntry = resolve(root, '.storybook-federation-styles.js');
+  const plugin: Plugin = {
+    name: 'storybook:federation-provider',
+    enforce: 'post',
+    resolveId(id) {
+      if (id === stylesEntry) return id;
+    },
+    load(id) {
+      if (id === stylesEntry && styles) {
+        return 'import ' + JSON.stringify(resolve(root, styles)) + ';';
+      }
+    },
+    generateBundle(_, bundle) {
+      const files: Provider['files'] = new Map();
+      const requirements: Provider['requirements'] = Object.create(null);
+      for (const id of shared) {
+        if (!meta[id]?.optional) requirements[id] = peers[id] ?? '*';
+      }
+      for (const file of Object.values(bundle)) {
+        files.set(file.fileName, file.type === 'chunk' ? file.code : file.source);
+        if (file.type !== 'chunk') continue;
+        for (const id of [...file.imports, ...file.dynamicImports]) {
+          if (Object.hasOwn(bundle, id)) continue;
+          if (!external(id)) this.error(`Unresolved provider import "${id}"`);
+          const peer = packageName(id);
+          requirements[id] = peers[peer] ?? '*';
+        }
+      }
+      capture({ name, version, requirements, files });
+    },
+  };
+  return {
+    ...transforms,
+    root: vite?.root ?? root,
+    configFile: false,
+    publicDir: false,
+    logLevel: 'silent',
+    // A dev manager serves production consumers. Keep JSX imports aligned with their runtime.
+    esbuild:
+      transforms.esbuild === false
+        ? false
+        : { jsx: 'automatic', ...transforms.esbuild, jsxDev: false },
+    define: { 'process.env.NODE_ENV': '"production"', ...transforms.define },
+    plugins: [...(transforms.plugins ?? []), plugin],
+    build: {
+      write: false,
+      cssCodeSplit: false,
+      lib: {
+        entry: { index: resolve(root, entry), ...(styles ? { styles: stylesEntry } : {}) },
+        formats: ['es'],
+        cssFileName: 'overlay',
+      },
+      rollupOptions: {
+        external,
+        output: { entryFileNames: '[name].js', assetFileNames: '[name][extname]' },
+      },
+    },
+  };
+}
+
+/** Build an in-memory browser module and optional CSS without touching the release build. */
+export async function buildFederationProvider(options: Options) {
+  let provider: Provider | undefined;
+  const config = await providerConfig(options, (result) => {
+    provider = result;
+  });
+  const { build } = await import('vite');
+  await build(config);
+  assert(provider, 'No federation provider output');
+  return provider;
+}
+
+/** Publish complete revisions only. The caller owns the returned disposal function. */
+export async function watchFederationProvider(
+  options: Options,
+  onReady: (result: Provider) => void,
+  onError: (error: unknown) => void
+) {
+  let pending: Provider | undefined;
+  const config = await providerConfig(options, (result) => {
+    pending = result;
+  });
+  const { build } = await import('vite');
+  // Rollup watch writes to disk. Keep partial output away from the provider's release directory.
+  const outDir = await mkdtemp(join(tmpdir(), 'storybook-provider-'));
+  const cleanup = () => rm(outDir, { recursive: true, force: true });
+  try {
+    const watcher = await build({ ...config, build: { ...config.build, outDir, watch: {} } });
+    assert('on' in watcher, 'Expected a Vite build watcher');
+    watcher.on('event', (event) => {
+      if (event.code === 'ERROR') {
+        pending = undefined;
+        void event.result?.close();
+        onError(event.error);
+      } else if (event.code === 'BUNDLE_END' && pending) {
+        onReady(pending);
+        pending = undefined;
+      }
+    });
+    return async () => {
+      try {
+        await watcher.close();
+      } finally {
+        await cleanup();
+      }
+    };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}

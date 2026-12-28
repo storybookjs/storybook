@@ -229,3 +229,12 @@ export const optimizeViteDeps: string[] = [
   'react-dom/test-utils',
   'react/jsx-runtime',
 ];
+
+// CommonJS runtime entries must expose the renderer’s own instances to browser modules.
+export const experimental_federationFacades = [
+  'react',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  'react-dom',
+  'react-dom/client',
+];

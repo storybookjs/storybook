@@ -1154,6 +1154,9 @@ importers:
       modern-tar:
         specifier: ^0.5.5
         version: 0.5.5
+      mrmime:
+        specifier: ^2.0.1
+        version: 2.0.1
       nanoid:
         specifier: ^4.0.2
         version: 4.0.2

@@ -16,7 +16,11 @@ import {
   optionalEnvToBoolean,
   removeAddon as removeAddonBase,
 } from 'storybook/internal/common';
-import { StoryIndexGenerator } from 'storybook/internal/core-server';
+import {
+  StoryIndexGenerator,
+  federationRefs,
+  startFederationWorkspace,
+} from 'storybook/internal/core-server';
 import { loadCsf } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
@@ -540,6 +544,7 @@ export const experimental_devServer: PresetPropertyFn<'experimental_devServer'> 
   app,
   options
 ) => {
+  await startFederationWorkspace(app, options);
   await applyServicesPresetOnce(options.presets);
   for (const subscribe of devServerSubscriptions.splice(0)) {
     subscribe();
@@ -590,3 +595,5 @@ export const storyIndexGenerator: PresetPropertyFn<
 
   return storyIndexGeneratorPromise;
 };
+
+export const refs = federationRefs;

@@ -1,0 +1,114 @@
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { startStaticPreview } from 'storybook/internal/core-server';
+import { watchFederationProvider } from './provider.ts';
+
+describe('static federation preview', () => {
+  let root: string;
+  let staticDir: string;
+  let preview: Awaited<ReturnType<typeof startStaticPreview>> | undefined;
+  const original =
+    '<html><head><script type="importmap" id="storybook-importmap">{"imports":{"ui":"./installed.js","react":"./react.js","react-dom":"./dom.js"}}</script><link rel="stylesheet" href="app.css"></head><body></body></html>';
+  const options = () => ({
+    watchProvider: watchFederationProvider,
+    staticDir,
+    features: { experimental_federation: true },
+    overrides: { ui: { root } },
+  });
+  const manifest = (react: string) =>
+    writeFile(
+      join(staticDir, 'manifests/federation.json'),
+      JSON.stringify({
+        version: 1,
+        dependencies: { ui: { version: '1.0.0', range: '^1' } },
+        shared: { react, 'react-dom': '19.0.0' },
+      })
+    );
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'static-preview-'));
+    staticDir = join(root, 'static');
+    await mkdir(join(staticDir, 'manifests'), { recursive: true });
+    await writeFile(join(staticDir, 'iframe.html'), original);
+    await writeFile(join(staticDir, 'installed.js'), 'export default "installed"');
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        version: '2.0.0',
+        main: 'index.js',
+        peerDependencies: { react: '^19' },
+      })
+    );
+    await writeFile(join(root, 'index.js'), "import './button.css';export const label='local'");
+    await writeFile(join(root, 'button.css'), 'button{color:red}');
+    await manifest('19.0.0');
+  });
+  afterEach(async () => {
+    await preview?.close();
+    preview = undefined;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('requires explicit opt-in and serves plain builds without overrides', async () => {
+    await expect(startStaticPreview({ ...options(), features: {} })).rejects.toThrow(
+      'experimental_federation'
+    );
+    await rm(join(staticDir, 'manifests/federation.json'));
+    preview = await startStaticPreview({ ...options(), overrides: {} });
+    expect(await (await fetch(preview.origin + '/iframe.html')).text()).toBe(original);
+    expect(preview.status().blocked).toBeUndefined();
+  });
+
+  it('rewrites just the designated dependency, keeps an original and serves only allowed files', async () => {
+    preview = await startStaticPreview(options());
+    const { origin, status } = preview;
+    await vi.waitFor(() => expect(status().pending).toBe(false), { timeout: 5000 });
+    expect(status().warnings[0]).toContain('previewing 2.0.0');
+    const html = await (await fetch(origin + '/iframe.html?id=button')).text();
+    expect(html).toContain('"ui":"/__federation/0/index.js"');
+    expect(html).toContain('"react":"./react.js"');
+    expect(html).toContain('EventSource');
+    expect(html).toContain('/__federation/0/overlay.css');
+    expect(html.indexOf('overlay.css')).toBeLessThan(html.indexOf('app.css'));
+    expect(await (await fetch(origin + '/__federation/0/index.js')).text()).toContain('local');
+    expect(await (await fetch(origin + '/__federation/0/overlay.css')).text()).toContain('red');
+    expect(await (await fetch(origin + '/iframe.html?original=1')).text()).toBe(original);
+    expect(await readFile(join(staticDir, 'iframe.html'), 'utf8')).toBe(original);
+    expect(await (await fetch(origin + '/installed.js')).text()).toContain('installed');
+    await symlink(join(root, 'package.json'), join(staticDir, 'leak.json'));
+    for (const path of [
+      '/leak.json',
+      '/..%2fpackage.json',
+      '/__federation/0/package.json',
+      '/%zz',
+    ]) {
+      expect((await fetch(origin + path)).status).toBe(404);
+    }
+    expect((await fetch(origin + '/iframe.html', { method: 'POST' })).status).toBe(405);
+    expect(
+      (await fetch(origin + '/installed.js', { headers: { Origin: 'https://example.org' } })).status
+    ).toBe(403);
+  });
+
+  it('blocks incompatible peers while preserving the original story URL', async () => {
+    await manifest('18.0.0');
+    preview = await startStaticPreview(options());
+    const { origin, status } = preview;
+    await vi.waitFor(() => expect(status().blocked).toContain('react@^19'), { timeout: 5000 });
+    const html = await (await fetch(origin + '/iframe.html?id=button')).text();
+    expect(html).toContain('id=button&amp;original=1');
+    expect(html).toContain('View original');
+    expect((await fetch(origin + '/__federation/0/index.js')).status).toBe(404);
+  });
+
+  it('blocks an override when the consumer did not publish the required metadata', async () => {
+    await rm(join(staticDir, 'manifests/federation.json'));
+    preview = await startStaticPreview(options());
+    expect(preview.status().blocked).toContain('manifest');
+    expect(await (await fetch(preview.origin + '/iframe.html?original=1')).text()).toBe(original);
+  });
+});

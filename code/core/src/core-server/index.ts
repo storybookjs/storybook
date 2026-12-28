@@ -161,3 +161,16 @@ export type {
   StoryTestResultHistoryEntry,
 } from '../shared/utils/test-result-types.ts';
 export { toStoryTestResult } from '../shared/utils/to-story-test-result.ts';
+
+export {
+  validateFederationProvider,
+  type Provider as FederationProvider,
+  type ProviderOptions as FederationProviderOptions,
+  type WatchProvider as FederationProviderWatcher,
+  type Consumer as FederationManifest,
+} from './federation/provider.ts';
+export { startStaticPreview } from './federation/static-preview.ts';
+export {
+  refs as federationRefs,
+  experimental_devServer as startFederationWorkspace,
+} from './federation/workspace.ts';

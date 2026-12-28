@@ -563,6 +563,9 @@ export type CsfEnricher = (csf: CsfFile, csfSource: CsfFile) => Promise<void>;
  * ```
  */
 export interface StorybookFeatures {
+  /** Enable experimental dependency substitution for static Vite previews. */
+  experimental_federation?: boolean;
+
   /**
    * Enable the integrated viewport addon
    *
@@ -784,6 +787,21 @@ export interface StorybookConfigRaw {
   staticDirs?: (DirectoryMapping | string)[];
   logLevel?: string;
   features?: StorybookFeatures;
+  /** Static Storybooks included by the development workspace. */
+  projects?: { id: string; staticDir: string; title?: string }[];
+  /** Local package roots selected for dependency substitution. */
+  overrides?: Record<string, string>;
+  /** Packages that can be replaced in a federated preview. */
+  federation?: {
+    dependencies?: string[];
+    /** Additional runtime specifiers the consumer must expose, including peer subpaths. */
+    shared?: string[];
+    /** Provider paths are relative to the package root. Shared packages default to its peers. */
+    provides?: Record<
+      string,
+      { entry?: string; styles?: string; shared?: string[]; viteConfig?: string | false }
+    >;
+  };
 
   storySorts?: Addon_StorySortParameterV7[];
 
@@ -882,6 +900,9 @@ export interface StorybookConfig {
   staticDirs?: PresetValue<StorybookConfigRaw['staticDirs']>;
   logLevel?: PresetValue<StorybookConfigRaw['logLevel']>;
   features?: PresetValue<StorybookConfigRaw['features']>;
+  projects?: PresetValue<StorybookConfigRaw['projects']>;
+  overrides?: PresetValue<StorybookConfigRaw['overrides']>;
+  federation?: PresetValue<StorybookConfigRaw['federation']>;
 
   /**
    * Sort the stories in the sidebar. Each sorter is a comparator function, a sort object such as `{

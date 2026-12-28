@@ -390,6 +390,7 @@
     "memoizerific": "^1.11.3",
     "micromark-extension-mdxjs": "^3.0.0",
     "modern-tar": "^0.5.5",
+    "mrmime": "^2.0.1",
     "nanoid": "^4.0.2",
     "open": "^10.2.0",
     "p-limit": "^7.2.0",

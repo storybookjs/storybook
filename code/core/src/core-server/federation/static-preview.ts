@@ -1,0 +1,263 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile, realpath } from 'node:fs/promises';
+import { createServer, type ServerResponse } from 'node:http';
+import { resolve, sep } from 'node:path';
+
+import { lookup } from 'mrmime';
+
+import {
+  validateFederationProvider,
+  type ProviderOptions as Options,
+  type Provider,
+  type Consumer,
+  type WatchProvider,
+} from './provider.ts';
+
+type Slot = { provider?: Provider; error?: unknown; warning?: string; blocked?: string };
+const prefix = '/__federation/';
+const mapTag = /<script type="importmap" id="storybook-importmap">([^<]+)<\/script>/g;
+
+function reloadScript(revision: number) {
+  return `<script>
+  (() => {
+    const stream = new EventSource('${prefix}events');
+    stream.onmessage = ({data}) => {
+      const state = JSON.parse(data);
+      if (state.revision !== ${revision}) {
+        stream.close();
+        location.reload();
+      } else if (state.stale && !document.querySelector('[data-federation-stale]')) {
+        const notice = document.createElement('div');
+        notice.dataset.federationStale = '';
+        notice.setAttribute('role','alert');
+        notice.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647;background:#ffe4af;color:#201000;padding:8px';
+        notice.textContent = 'Provider build failed. Showing the last successful build.';
+        document.body.append(notice);
+      }
+    };
+  })();
+  </script>`;
+}
+
+/** Serve a materialized consumer on a dedicated loopback origin. Each override is explicit. */
+export async function startStaticPreview({
+  watchProvider,
+  staticDir,
+  managerOrigins = [],
+  lazy = false,
+  features,
+  overrides,
+}: Pick<Options, 'features'> & {
+  watchProvider?: WatchProvider;
+  staticDir: string;
+  managerOrigins?: string[];
+  lazy?: boolean;
+  overrides: Record<string, Omit<Options, 'features'>>;
+}) {
+  assert(
+    features?.experimental_federation,
+    'Enable features.experimental_federation to serve a static preview'
+  );
+  const root = await realpath(staticDir);
+  async function asset(path: string) {
+    const file = resolve(root, path);
+    assert(file.startsWith(root + sep) && (await realpath(file)) === file, 'Invalid static asset');
+    return readFile(file);
+  }
+  const original = (await asset('iframe.html')).toString();
+  const names = Object.keys(overrides);
+  const slots: Slot[] = names.map(() => ({}));
+  let manifest: Consumer;
+  let imports: Record<string, string>;
+  let invalid: string | undefined;
+  try {
+    manifest = JSON.parse((await asset('manifests/federation.json')).toString());
+    const maps = [...original.matchAll(mapTag)];
+    assert(maps.length === 1, 'Expected one Storybook import map');
+    imports = JSON.parse(maps[0][1]).imports;
+    for (const name of names)
+      assert(Object.hasOwn(imports, name), `Missing import map entry for ${name}`);
+  } catch {
+    if (names.length)
+      invalid =
+        'This build lacks a valid federation manifest or import map for the requested packages.';
+  }
+  let revision = 0;
+  const clients = new Set<ServerResponse>();
+  function status() {
+    const blocked = invalid ?? slots.find((s) => s.blocked)?.blocked;
+    const stale = slots.some((s) => s.error && s.provider);
+    const pending = !blocked && slots.some((s) => !s.provider);
+    return {
+      revision,
+      stale,
+      blocked,
+      pending,
+      warnings: slots.flatMap((s) => (s.warning ? [s.warning] : [])),
+    };
+  }
+  const message = () => `data: ${JSON.stringify(status())}\n\n`;
+  function notify() {
+    for (const client of clients) client.write(message());
+  }
+  function preview(url: URL) {
+    const { blocked, pending } = status();
+    const script = reloadScript(revision);
+    if (blocked || pending) {
+      url.searchParams.set('original', '1');
+      const escape = (s: string) =>
+        s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+      return `<!doctype html><body><p>${escape(blocked ?? 'Building provider…')}</p><a href="${escape(url.search)}">View original</a>${script}</body>`;
+    }
+    const mapped = { ...imports };
+    let styles = '';
+    slots.forEach(({ provider }, i) => {
+      const base = prefix + i + '/';
+      mapped[names[i]] = base + 'index.js';
+      if (provider?.files.has('overlay.css'))
+        styles += `<link rel="stylesheet" href="${base}overlay.css">`;
+    });
+    return original
+      .replace(
+        mapTag,
+        (tag, json) =>
+          tag.replace(json, () =>
+            JSON.stringify({ ...JSON.parse(json), imports: mapped }).replaceAll('<', '\\u003c')
+          ) + styles
+      )
+      .replace('</body>', () => script + '</body>');
+  }
+  let origin: string;
+  const server = createServer(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const reject = (code: number) => {
+      res.writeHead(code).end();
+    };
+    if ('http://' + req.headers.host !== origin) return reject(403);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return reject(405);
+    const managerRead =
+      req.headers.origin &&
+      managerOrigins.includes(req.headers.origin) &&
+      ['/index.json', '/stories.json', '/metadata.json'].includes(req.url?.split('?')[0] ?? '');
+    if (managerRead) {
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin!);
+      res.setHeader('Vary', 'Origin');
+    } else if (req.headers.origin && req.headers.origin !== origin) return reject(403);
+    const site = req.headers['sec-fetch-site'];
+    if (
+      !managerRead &&
+      site &&
+      site !== 'same-origin' &&
+      site !== 'none' &&
+      req.headers['sec-fetch-mode'] !== 'navigate'
+    )
+      return reject(403);
+    try {
+      const url = new URL(req.url!, origin);
+      if (url.origin !== origin) return reject(403);
+      const path = decodeURIComponent(url.pathname);
+      if (path === prefix + 'events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (req.method === 'HEAD') return res.end();
+        clients.add(res);
+        res.on('close', () => clients.delete(res));
+        res.write(message());
+        return;
+      }
+      let data: string | Uint8Array | undefined;
+      if (path === '/iframe.html') {
+        if (
+          req.method === 'GET' &&
+          url.searchParams.get('original') !== '1' &&
+          (url.searchParams.has('id') || req.headers['sec-fetch-mode'] === 'navigate')
+        ) {
+          await activate();
+        }
+        data = url.searchParams.get('original') === '1' || !names.length ? original : preview(url);
+      } else if (path.startsWith(prefix)) {
+        const [index, ...parts] = path.slice(prefix.length).split('/');
+        data = slots[Number(index)]?.provider?.files.get(parts.join('/'));
+      } else {
+        // Composition also probes for a legacy index and optional metadata.
+        if (managerRead && (path === '/stories.json' || path === '/metadata.json')) {
+          return res.writeHead(204).end();
+        }
+        data = await asset(path.slice(1));
+      }
+      if (data === undefined) return reject(404);
+      res.setHeader('Content-Type', lookup(path) ?? 'application/octet-stream');
+      res.end(data);
+    } catch {
+      reject(404);
+    }
+  });
+  const stops: Array<() => Promise<void>> = [];
+  let startup: Promise<void> | undefined;
+  function activate() {
+    return (startup ??= startProviders());
+  }
+  async function close() {
+    if (server.listening) {
+      const closed = once(server, 'close');
+      server.close();
+      server.closeAllConnections();
+      await closed;
+    }
+    await startup;
+    await Promise.all(stops.map((stop) => stop()));
+  }
+  async function startProviders() {
+    if (!invalid) {
+      for (const [i, name] of names.entries()) {
+        const slot = slots[i];
+        const fail = (error: unknown) => {
+          slot.error = error;
+          if (!slot.provider) {
+            slot.blocked = `Build failed for ${name}.`;
+            revision++;
+          }
+          notify();
+        };
+        try {
+          assert(watchProvider, 'No provider builder is registered');
+          stops.push(
+            await watchProvider(
+              { ...overrides[name], features },
+              (provider) => {
+                try {
+                  assert(provider.name === name, `Expected ${name}, received ${provider.name}`);
+                  const warning = validateFederationProvider(provider, manifest);
+                  for (const id of Object.keys(provider.requirements))
+                    assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
+                  Object.assign(slot, { provider, warning, blocked: undefined, error: undefined });
+                } catch (error) {
+                  slot.blocked = error instanceof Error ? error.message : 'Incompatible provider';
+                  slot.provider = undefined;
+                }
+                revision++;
+                notify();
+              },
+              fail
+            )
+          );
+        } catch (error) {
+          fail(error);
+        }
+      }
+    }
+  }
+  try {
+    if (!lazy) await activate();
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+    origin = 'http://127.0.0.1:' + address.port;
+    return { origin, close, status: () => ({ ...status(), errors: slots.map((s) => s.error) }) };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

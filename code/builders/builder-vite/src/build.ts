@@ -45,6 +45,12 @@ export async function build(options: Options) {
 
   const finalConfig = (await presets.apply('viteFinal', config, options)) as InlineConfig;
 
+  if (options.features?.experimental_federation) {
+    const { consumerFederationPlugin } = await import('./plugins/federation.ts');
+    const plugin = await consumerFederationPlugin(options);
+    if (plugin) finalConfig.plugins = [plugin, ...(finalConfig.plugins ?? [])];
+  }
+
   // Add a plugin to enforce key build properties that may be overwritten
   // by framework plugins like Nitro or Adonis. We run in `enforce: 'post'`
   // both for `config` and `configEnvironment` to ensure we run last.

@@ -954,6 +954,26 @@ No story found for story ID "gone--story"`);
       expect(outcome.markdown).toBe('Error: Vitest failed to start');
     });
 
+    it('names every cause of a failed run', async () => {
+      vi.mocked(runStoryTests).mockResolvedValue({
+        status: 'error',
+        error: {
+          message: 'Failed to start Vitest',
+          error: {
+            message: 'Project name "storybook" is not unique.',
+            stack: 'Project name "storybook" is not unique. Error: at resolveProjects',
+            cause: { name: 'TypeError', message: 'Invalid config' },
+          },
+        },
+      });
+
+      const outcome = await runForMcp();
+
+      expect(outcome.markdown).toBe(`Error: Failed to start Vitest
+Caused by: Error: Project name "storybook" is not unique.
+Caused by: TypeError: Invalid config`);
+    });
+
     it('flags a cancelled run as a failure while still rendering the error line', async () => {
       vi.mocked(runStoryTests).mockResolvedValue({ status: 'cancelled' });
 

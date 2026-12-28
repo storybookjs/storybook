@@ -3,7 +3,7 @@ import { JsPackageManager, PackageManagerName, versions } from 'storybook/intern
 // eslint-disable-next-line depend/ban-dependencies
 import { globbySync } from 'globby';
 import { dirname, join, normalize, relative } from 'pathe';
-import { gtr, validRange } from 'semver';
+import { isGreaterThanRange, isValidRange } from 'verkit';
 
 export interface OutdatedWorkspacePackage {
   packageJsonPath: string;
@@ -54,11 +54,11 @@ const isOutdatedRange = (
 ) =>
   Object.hasOwn(versions, packageName) &&
   !!range &&
-  !!validRange(range) &&
+  !!isValidRange(range) &&
   // A range entirely on 0.x targets the separate early line of packages such as @storybook/mcp
   // and @storybook/addon-mcp, which is not versioned with a Storybook major.
-  !gtr('1.0.0', range, { includePrerelease: true }) &&
-  gtr(storybookVersion, range, { includePrerelease: true });
+  !isGreaterThanRange('1.0.0', range, { includePrerelease: true }) &&
+  isGreaterThanRange(storybookVersion, range, { includePrerelease: true });
 
 export const getOutdatedWorkspacePackages = ({
   packageJsonPaths,

@@ -31,6 +31,7 @@ import { buildOrThrow } from './utils/build-or-throw.ts';
 import { getManagerBuilder, getPreviewBuilder } from './utils/get-builders.ts';
 import { getServerChannel } from './utils/get-server-channel.ts';
 import { warnOnDisabledHostValidation } from './utils/host-validation-warning.ts';
+import { observeProject } from './utils/observe-project.ts';
 import { outputStartupInformation } from './utils/output-startup-information.ts';
 import { outputStats } from './utils/output-stats.ts';
 import {
@@ -85,6 +86,8 @@ export async function buildDevStandalone(
   const { packageJson, versionUpdates } = options;
   let { storybookVersion, previewConfigPath } = options;
   const configDir = resolve(options.configDir);
+  // Awaited only by the telemetry events and the smoke test exit, so it never delays the start.
+  const observation = observeProject(configDir);
   if (packageJson) {
     invariant(
       packageJson.version !== undefined,
@@ -351,6 +354,7 @@ export async function buildDevStandalone(
       logger.step(CLI_COLORS.success('Smoke tests passed, exiting.'));
     }
     logger.outro('');
+    await observation;
     process.exit(problems.length > 0 ? 1 : 0);
   } else {
     const name =

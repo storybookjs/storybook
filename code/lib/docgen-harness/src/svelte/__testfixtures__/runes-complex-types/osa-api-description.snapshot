@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type ComplexTypesProps = {
+export interface ComplexTypesProps {
   /** Required panel config. */
   config: PanelConfig;
   /** Item labels. */

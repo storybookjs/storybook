@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type GradioButtonProps = {
+export interface GradioButtonProps {
   /** Element id. */
   elem_id?: string | null;
   /** Element class names. */

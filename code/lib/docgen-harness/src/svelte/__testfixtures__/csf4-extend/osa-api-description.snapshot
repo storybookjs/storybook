@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type AlertProps = {
+export interface AlertProps {
   /** Alert heading. */
   title: string;
   /** Severity level. */

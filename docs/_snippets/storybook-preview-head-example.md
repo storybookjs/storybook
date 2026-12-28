@@ -2,7 +2,7 @@
 <!--
 Pull in static files served from your Static directory or the internet
 Example:
-`main.js|ts` is configured with staticDirs: ['../public'] and your font is located in the `fonts`
+`main.js|mjs|ts` is configured with staticDirs: ['../public'] and your font is located in the `fonts`
 directory inside your `public` directory
 -->
 <link rel="preload" href="/fonts/my-font.woff2" />

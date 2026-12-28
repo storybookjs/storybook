@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2022",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "allowJs": true,
+    "checkJs": true,
+    "skipLibCheck": false,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "eslint/config": ["../../../../../node_modules/eslint-v9/lib/types/config-api.d.ts"]
+    }
+  },
+  "include": ["*.ts", "*.js"]
+}

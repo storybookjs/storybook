@@ -8,8 +8,9 @@ import {
 } from '../../../../server-errors.ts';
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
-import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
-import { registerStoryDocsService } from '../../services/story-docs/server.ts';
+import { registerDocgenServiceForEachInput as registerDocgenService } from '../../services/docgen/docgen.test-helpers.ts';
+import { toManifestIndex } from '../../services/docgen/server.ts';
+import { registerStoryDocsServiceForEachInput as registerStoryDocsService } from '../../services/story-docs/story-docs.test-helpers.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createServiceDocsAccess } from './access-service.ts';
 import { createDocsToolset } from './definition.ts';

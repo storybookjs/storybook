@@ -40,6 +40,7 @@ vi.mock(import('storybook/internal/common'), async (importOriginal) => ({
   ...(await importOriginal()),
   cache: { set: vi.fn().mockResolvedValue(undefined) } as never,
   loadMainConfig: vi.fn(),
+  updateProjectRecord: vi.fn(),
 }));
 
 const packageManager = {
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.mocked(executeUserPreferences).mockResolvedValue({
     newUser: false,
     selectedFeatures: new Set([Feature.DOCS]),
+    userDecidedFeatures: new Set(),
   });
   vi.mocked(executeProjectDetection).mockResolvedValue({
     projectType: ProjectType.REACT,

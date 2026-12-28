@@ -1,7 +1,7 @@
 import type { JsPackageManager, getProcessAncestry } from 'storybook/internal/common';
 import { versions } from 'storybook/internal/common';
 
-import { lt, prerelease } from 'semver';
+import { isLessThan, isPrerelease } from 'verkit';
 
 /** Service for handling version-related operations during Storybook initialization */
 export class VersionService {
@@ -17,12 +17,12 @@ export class VersionService {
 
   /** Check if the current version is a prerelease version */
   isPrerelease(version: string): boolean {
-    return !!prerelease(version);
+    return !!isPrerelease(version);
   }
 
   /** Check if the current version is outdated compared to the latest version */
   isOutdated(currentVersion: string, latestVersion: string): boolean {
-    return lt(currentVersion, latestVersion);
+    return isLessThan(currentVersion, latestVersion);
   }
 
   /**

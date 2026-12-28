@@ -64,10 +64,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vol.reset();
   vi.mocked(fs.readFileSync).mockImplementation(memfs.readFileSync as typeof fs.readFileSync);
-  // No lockfile and no package manager user agent: install hints use npm.
   vi.mocked(find.up).mockReturnValue(undefined);
   vi.stubEnv('npm_config_user_agent', '');
-  vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'true');
 });
 
 afterEach(() => {
@@ -92,21 +90,19 @@ describe('getTypeScriptDocgenApi', () => {
 });
 
 describe('recommendedTypeScriptDocgenApis', () => {
-  it('lets React docgen run on both APIs', () => {
-    expect(recommendedTypeScriptDocgenApis(SupportedRenderer.REACT)).toEqual([
-      'compiler',
-      'native',
-    ]);
-  });
+  it.each([SupportedRenderer.REACT, SupportedRenderer.SVELTE])(
+    'lets %s docgen run on both APIs',
+    (renderer) => {
+      expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler', 'native']);
+    }
+  );
 
-  it.each([
-    SupportedRenderer.VUE3,
-    SupportedRenderer.SVELTE,
-    SupportedRenderer.WEB_COMPONENTS,
-    SupportedRenderer.ANGULAR,
-  ])('keeps %s docgen on the compiler API', (renderer) => {
-    expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler']);
-  });
+  it.each([SupportedRenderer.VUE3, SupportedRenderer.WEB_COMPONENTS, SupportedRenderer.ANGULAR])(
+    'keeps %s docgen on the compiler API',
+    (renderer) => {
+      expect(recommendedTypeScriptDocgenApis(renderer)).toEqual(['compiler']);
+    }
+  );
 });
 
 describe('getTypeScriptUpgradeForDocgen', () => {
@@ -444,19 +440,5 @@ describe('checkBuilderDocgenPackages', () => {
   it('stays silent when the packages are installed', async () => {
     await expect(check(['react-docgen'])).resolves.toEqual([]);
     expect(once.warn).not.toHaveBeenCalled();
-  });
-});
-
-describe('before TypeScript 7.1 is stable', () => {
-  beforeEach(() => {
-    vi.stubEnv('STORYBOOK_TYPESCRIPT_7_1_STABLE', 'false');
-  });
-
-  it('adds TypeScript 6, because typescript@^7.1 installs nothing yet', () => {
-    expect(typeScriptPackageForDocgen(BOTH_APIS)).toBe('typescript@^6');
-  });
-
-  it('offers no upgrade to TypeScript 7.1 yet', () => {
-    expect(getTypeScriptUpgradeForDocgen(BOTH_APIS)).toBeUndefined();
   });
 });

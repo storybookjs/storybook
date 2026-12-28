@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="preact" language="js"
+```js filename=".storybook/main.mjs" renderer="preact" language="js"
 export default {
   framework: {
     name: '@storybook/preact-vite',

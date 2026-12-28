@@ -68,7 +68,9 @@ describe('buildDocgenPayload', () => {
            * A clickable button.
            * @summary The primary action button.
            */
-          export const Button = (_props: { label: string; disabled?: boolean }) => <button />;
+          export const Button = (
+            _props: { label: string; disabled?: boolean } & React.ComponentProps<'button'>
+          ) => <button />;
         `,
         'Button.stories.tsx': dedent`
           import { Button } from './Button';
@@ -101,6 +103,8 @@ describe('buildDocgenPayload', () => {
       expect(path.isAbsolute(meta?.filePath ?? '')).toBe(false);
       expect(path.isAbsolute(meta?.props.label.parent?.fileName ?? '')).toBe(false);
       expect(meta?.props.label.declarations?.every((d) => !path.isAbsolute(d.fileName))).toBe(true);
+      expect(meta?.hiddenProps).not.toHaveLength(0);
+      expect(meta?.hiddenProps?.some((hidden) => path.isAbsolute(hidden.fileName))).toBe(false);
       expect(payload!.argTypes?.label).toMatchObject({
         name: 'label',
         type: { name: 'string', required: true },
@@ -661,6 +665,51 @@ describe('buildDocgenPayloads', () => {
     }
   );
 
+  it(
+    'reads a story that no tsconfig includes with the tsconfig of the component its title names',
+    { timeout: 30_000 },
+    async () => {
+      tempDir = createTempDir('docgen-outside');
+      const dir = tempDir;
+      // The tsconfig includes `src` only, and the component imports its props through a `paths`
+      // alias that only it defines. The story has no `meta.component`, so the title picks it.
+      writeFiles(dir, {
+        'tsconfig.json': tsconfigJSON({
+          compilerOptions: {
+            target: 'ES2020',
+            jsx: 'react-jsx',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            strict: true,
+            paths: { '@/*': ['./src/*'] },
+          },
+          include: ['src'],
+        }),
+        'src/types.ts': 'export interface ChartProps { width: number; max?: number }',
+        'src/Chart.tsx': dedent`
+          import React from 'react';
+          import type { ChartProps } from '@/types';
+          export const Chart = (_props: ChartProps) => <div />;
+        `,
+        'stories/Chart.stories.tsx': dedent`
+          import { Chart } from '../src/Chart';
+          export default { title: 'Charts/Chart' };
+          export const Primary = () => <Chart width={1} />;
+        `,
+      });
+      componentMetaManager = new ComponentMetaManager(typescript);
+
+      const [result] = await buildDocgenPayloads(
+        [{ entry: makeStoryIndexEntry('./stories/Chart.stories.tsx', 'Charts/Chart') }],
+        { componentMetaManager, resolvePath: (p) => path.join(dir, p) }
+      );
+
+      expect(
+        result.status === 'fulfilled' ? Object.keys(result.value?.argTypes ?? {}).sort() : result
+      ).toEqual(['max', 'width']);
+    }
+  );
+
   it('extracts every input when grouping the batch files fails', { timeout: 30_000 }, async () => {
     const { manager, inputs, context } = setup(['Button', 'Card']);
     vi.spyOn(manager, 'groupFilesByProject').mockImplementation(() => {
@@ -674,6 +723,41 @@ describe('buildDocgenPayloads', () => {
       { status: 'fulfilled', value: { name: 'Card' } },
     ]);
   });
+
+  it(
+    'documents the components that the stories of a batch import through one barrel as it documents each alone',
+    { timeout: 30_000 },
+    async () => {
+      const names = ['Button', 'Card', 'Icon'];
+      const { inputs, context, file } = setup(names);
+      writeFiles(path.dirname(file('ui.ts')), {
+        'ui.ts': names.map((name) => `export * from './${name}';`).join('\n'),
+        ...Object.fromEntries(
+          names.map((name) => [
+            `${name}.stories.tsx`,
+            `import { ${name} } from './ui';\nexport default { component: ${name}, title: '${name}' };\nexport const Primary = {};`,
+          ])
+        ),
+      });
+
+      // As the docgen worker extracts the components that are asked for together.
+      const together = await buildDocgenPayloads(inputs, context);
+      // They read through the same readers, which read the barrel once.
+      const readers = vi
+        .mocked(resolveStoryFileComponents)
+        .mock.calls.map(([file]) => file.readers);
+      expect(new Set(readers)).toEqual(new Set([expect.any(Function)]));
+      const alone = [];
+      for (const input of inputs) {
+        alone.push(...(await buildDocgenPayloads([input], context)));
+      }
+
+      expect(together).toMatchObject(
+        names.map((name) => ({ value: { name, argTypes: { label: { name: 'label' } } } }))
+      );
+      expect(together).toEqual(alone);
+    }
+  );
 
   it('parses the story file of a single input once', { timeout: 30_000 }, async () => {
     const { inputs, context } = setup(['Button', 'Card']);

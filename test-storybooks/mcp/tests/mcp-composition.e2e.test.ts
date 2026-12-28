@@ -92,7 +92,7 @@ describe('MCP Composition E2E Tests', () => {
 				## Props
 
 				\`\`\`
-				export type Props = {
+				export interface Props {
 				  /** Is this the principal call to action on the page? */
 				  primary?: boolean = false;
 				  /** What background color to use */

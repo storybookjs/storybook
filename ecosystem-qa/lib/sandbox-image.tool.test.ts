@@ -10,12 +10,12 @@ import { z } from 'zod';
 
 const SCRIPT = fileURLToPath(new URL('../tools/sandbox-image.sh', import.meta.url));
 const DOCKERFILE = fileURLToPath(new URL('../Dockerfile', import.meta.url));
-const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url);
+const WORKFLOW = new URL('../../.github/workflows/ecosystem-qa-sweep.yml', import.meta.url);
 const STAND_IN = fileURLToPath(new URL('./registry.stand-in.mjs', import.meta.url));
 const REPOSITORY = 'ghcr.io/storybookjs/ecosystem-qa-sandbox';
 const THIS_WORKFLOW = {
   repository: 'storybookjs/storybook',
-  workflow: '.github/workflows/ecosystem-qa.yml',
+  workflow: '.github/workflows/ecosystem-qa-sweep.yml',
 };
 
 const imageJobRefs = () => {
@@ -218,7 +218,7 @@ describe.skipIf(process.platform === 'win32')('sandbox-image.sh', () => {
 
     expect(status).toBe(1);
     expect(stderr).toContain(
-      `No attestation says that .github/workflows/ecosystem-qa.yml of storybookjs/storybook built ${REPOSITORY}@${planted} on refs/heads/next or refs/heads/qa/plans.`
+      `No attestation says that .github/workflows/ecosystem-qa-sweep.yml of storybookjs/storybook built ${REPOSITORY}@${planted} on refs/heads/next or refs/heads/qa/plans.`
     );
   });
 

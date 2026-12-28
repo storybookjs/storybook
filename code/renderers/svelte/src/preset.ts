@@ -9,7 +9,9 @@ export { experimental_storyDocsProvider } from './docgen/story-docs-provider.ts'
 
 // Default for `features.docgenServer`; a project without a usable `typescript` keeps builder docgen.
 export const isDocgenProviderEnabled = (_existing: unknown, options: Options) =>
-  isTypeScriptReadyForDocgen((specifier) => import.meta.resolve(specifier), options);
+  isTypeScriptReadyForDocgen((specifier) => import.meta.resolve(specifier), options, {
+    apis: ['compiler', 'native'],
+  });
 
 export const features: PresetProperty<'features'> = async (existing) => ({
   ...existing,

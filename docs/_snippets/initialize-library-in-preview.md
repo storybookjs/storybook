@@ -1,5 +1,5 @@
-```ts filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using, e.g. nextjs, nextjs-vite, react-vite, etc.
+```ts filename=".storybook/preview.ts|tsx" renderer="common" language="ts" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
 
 import { initialize } from '../lib/your-library';
@@ -14,39 +14,9 @@ const preview = definePreview({
 export default preview;
 ```
 
-```js filename=".storybook/preview.jsx" renderer="react" language="js" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using, e.g. nextjs, nextjs-vite, react-vite, etc.
+```js filename=".storybook/preview.js|jsx" renderer="common" language="js" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
-
-import { initialize } from '../lib/your-library';
-
-initialize();
-
-const preview = definePreview({
-  addons: [/* ... */],
-  // ...
-});
-
-export default preview;
-```
-
-```ts filename=".storybook/preview.ts" renderer="web-components" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
-
-import { initialize } from '../lib/your-library';
-
-initialize();
-
-const preview = definePreview({
-  addons: [/* ... */],
-  // ...
-});
-
-export default preview;
-```
-
-```js filename=".storybook/preview.js" renderer="web-components" language="js" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
 
 import { initialize } from '../lib/your-library';
 

@@ -1,6 +1,6 @@
 import type { SBType, StrictArgTypes } from 'storybook/internal/types';
 
-import type { Docgen, Type } from '../svelte2tsx/generate-docgen.ts';
+import type { Docgen, Type } from '../svelte2tsx/extract-docgen.ts';
 
 /** Prints a type with `null` last, as it is usually declared, or without it for an `other` value. */
 function summary(type: Type | undefined, withNull = true): string | undefined {

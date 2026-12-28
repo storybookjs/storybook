@@ -481,6 +481,17 @@ ${notFoundMessages.join('\n')}`;
   return 'No stories were given, so no tests ran.';
 }
 
+function formatError({
+  message,
+  error,
+}: Extract<TestRunData, { status: 'error' }>['error']): string {
+  const lines = [`Error: ${message}`];
+  for (let cause = error; cause; cause = cause.cause) {
+    lines.push(`Caused by: ${cause.name || 'Error'}: ${cause.message}`);
+  }
+  return lines.join('\n');
+}
+
 /**
  * Per-story rendering shared by every transport — the `test-run` MCP tool and the tools CLI.
  *
@@ -505,7 +516,7 @@ export function formatTestRun(
         ctx,
       });
     case 'error':
-      return `Error: ${data.error.message}`;
+      return formatError(data.error);
     case 'cancelled':
       return 'Error: Test run was cancelled';
     default: {

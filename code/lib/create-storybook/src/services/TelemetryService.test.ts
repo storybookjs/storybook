@@ -64,6 +64,7 @@ describe('TelemetryService', () => {
         features: {
           dev: true,
           docs: true,
+          a11y: false,
           test: false,
           onboarding: true,
           ai: false,
@@ -125,7 +126,7 @@ describe('TelemetryService', () => {
   describe('trackInitWithContext', () => {
     it('should track init with version and CLI integration from ancestry', async () => {
       const telemetryService = new TelemetryService();
-      const selectedFeatures = new Set([Feature.DOCS, Feature.TEST]);
+      const selectedFeatures = new Set([Feature.DOCS, Feature.A11Y, Feature.TEST]);
 
       vi.mocked(getProcessAncestry).mockReturnValue([
         { pid: 2, ppid: 1, command: 'npx storybook@8.0.5 init' },
@@ -148,6 +149,7 @@ describe('TelemetryService', () => {
           features: {
             dev: true,
             docs: true,
+            a11y: true,
             test: true,
             onboarding: false,
             ai: false,

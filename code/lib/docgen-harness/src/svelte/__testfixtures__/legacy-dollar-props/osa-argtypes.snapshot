@@ -162,9 +162,9 @@
     "description": undefined,
     "name": "type",
     "options": [
-      "button",
       "submit",
       "reset",
+      "button",
       null,
     ],
     "table": {
@@ -173,16 +173,16 @@
         "summary": undefined,
       },
       "type": {
-        "summary": ""button" | "submit" | "reset" | null",
+        "summary": ""submit" | "reset" | "button" | null",
       },
     },
     "type": {
       "name": "enum",
       "required": false,
       "value": [
-        "button",
         "submit",
         "reset",
+        "button",
         null,
       ],
     },

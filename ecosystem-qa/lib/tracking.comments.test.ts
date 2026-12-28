@@ -29,14 +29,27 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
     hash: HASH,
     line: '11.0',
     version: '11.0.0-beta.3',
+    planVersion: '11.0.0-beta.3',
   });
   const discussion = (number: number, body: string, author = HARNESS) => ({
     ...comment(body, author),
     number,
   });
 
-  it('titles the discussion by the major and the plan', () => {
-    expect(thread.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md');
+  it('titles the discussion by the major, the plan and the version in its header', () => {
+    expect(thread.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3');
+  });
+
+  it('keeps the version of the header in the title when the first batch runs on another', () => {
+    const later = renderTrackingThread({
+      file: '11.0.md',
+      hash: HASH,
+      line: '11.0',
+      version: '11.0.0-rc.3',
+      planVersion: '11.0.0-beta.3',
+    });
+    expect(later.title).toBe('[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3');
+    expect(later.body).toContain('first run on Storybook 11.0.0-rc.3');
   });
 
   it('lists the discussions the workflow wrote for the hash, oldest first', () => {
@@ -67,6 +80,7 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
       hash: HASH,
       line: '11.0',
       version: '11.0.0-beta.3',
+      planVersion: '11.0.0-beta.3',
       manualDiscussion: 37627,
     });
 
@@ -83,6 +97,14 @@ describe('renderTrackingThread and trackingThreadsOf', () => {
 });
 
 describe('batchReport and renderBatchComment', () => {
+  it('names the build that a batch of a build ran', () => {
+    const report = batchReport(input({ build: '3435e27065c0fd8e123c0251783882de4db00c1f' }));
+
+    expect(posted(report).body).toContain(
+      '### Batch 1 of 2 on Storybook 11.0.0-beta.3, the build of commit 3435e27065c0fd8e123c0251783882de4db00c1f\n'
+    );
+  });
+
   it('renders the runs planned and lost, the dollars of each, the checks, and the findings', () => {
     const report = batchReport(input());
 
@@ -463,9 +485,20 @@ describe('the filing line of a dry run', () => {
     ...overrides,
   });
 
-  it('files a sweep with its branch, version and run, and with dry set to false', () => {
+  it('files a sweep with the static sweep workflow, its branch, version and run, and with dry set to false', () => {
     expect(dryFiling(collectOf(sweep()), '2027-02-14')).toBe(
-      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
+      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
+    );
+  });
+
+  it('files a sweep of a build with that build in place of the version', () => {
+    expect(
+      dryFiling(
+        collectOf(sweep({ build: '3435e27065c0fd8e123c0251783882de4db00c1f' })),
+        '2027-02-14'
+      )
+    ).toBe(
+      'Dry run, so nothing was filed. To file this sweep, run `gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f build=3435e27065c0fd8e123c0251783882de4db00c1f -f from_runs=43846197088 -f dry=false` before its artifacts expire on 2027-02-14.'
     );
   });
 
@@ -473,13 +506,13 @@ describe('the filing line of a dry run', () => {
     const groups = '{"groups":[{"fingerprints":["a"],"skip":"it\'s `next` only"}]}';
 
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
-      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f \'groups={"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
+      'Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f \'groups={"groups":[{"fingerprints":["a"],"skip":"it\'\\\'\'s `next` only"}]}\' -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14.'
     );
   });
 
   it('quotes a branch name that a shell reads as more than one word, in a code span that its backtick cannot end', () => {
     expect(dryFiling(collectOf(sweep({ ref: "qa/x;echo${IFS}hi;#`@o'<img>" })), '2027-02-14')).toBe(
-      "Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa.yml --ref 'qa/x;echo${IFS}hi;#`@o'\\''<img>' -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14."
+      "Dry run, so nothing was filed. To file this sweep, run `` gh workflow run ecosystem-qa-static.yml --ref 'qa/x;echo${IFS}hi;#`@o'\\''<img>' -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false `` before its artifacts expire on 2027-02-14."
     );
   });
 
@@ -503,7 +536,7 @@ describe('the filing line of a dry run', () => {
 
     expect(groups.length).toBeGreaterThan(MAX_GROUPS_CHARACTERS);
     expect(dryFiling(collectOf(sweep({ groups })), '2027-02-14')).toBe(
-      `Dry run, so nothing was filed. To file this sweep, run \`gh workflow run ecosystem-qa.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false\` before its artifacts expire on 2027-02-14. The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.`
+      `Dry run, so nothing was filed. To file this sweep, run \`gh workflow run ecosystem-qa-static.yml --ref valentin/tier1-catalog -f version=11.0.0-beta.3 -f from_runs=43846197088 -f dry=false\` before its artifacts expire on 2027-02-14. The grouping of this run has ${groups.length} characters, more than the ${MAX_GROUPS_CHARACTERS} a dispatch can pass, so the filing groups the findings again and silences nothing as like-known.`
     );
   });
 

@@ -78,7 +78,14 @@ if (values.help) {
 }
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'));
-const readWindow = (file: string) => Window.parse(readJson(file));
+const readWindow = (file: string) => {
+  const parsed = Window.safeParse(readJson(file));
+  if (!parsed.success) {
+    console.error(`${file} is no window:\n${z.prettifyError(parsed.error)}`);
+    process.exit(1);
+  }
+  return parsed.data;
+};
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -122,6 +129,7 @@ if (files.length > fileCount) {
   const { plan, problems } = checkPlanText(bytes.toString('utf8'), {
     catalog: loadEntries(),
     window: values.window ? readWindow(values.window) : undefined,
+    file: basename(file),
   });
   if (!plan || problems.length) {
     for (const problem of problems) {
@@ -210,6 +218,7 @@ if (files.length > fileCount) {
   const { plan, problems } = checkPlanText(readFileSync(file, 'utf8'), {
     catalog: loadEntries(),
     window,
+    file: basename(file),
   });
   if (!plan || problems.length) {
     for (const problem of problems) {

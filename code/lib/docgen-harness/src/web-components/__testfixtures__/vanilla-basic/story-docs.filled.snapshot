@@ -1,5 +1,5 @@
 {
-  "ArgsDefaultRender": "<vanilla-basic label="Default vanilla &amp; &lt;changed>" count="2" disabled></vanilla-basic>",
+  "ArgsDefaultRender": "html`<vanilla-basic label="Default vanilla &amp; &lt;changed>" count="2" disabled></vanilla-basic>`",
   "DomNode": "const DomNode = () => {
   const el = document.createElement('vanilla-basic');
   el.setAttribute('label', String('Vanilla & <changed>'));

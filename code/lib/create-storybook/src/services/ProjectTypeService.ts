@@ -13,17 +13,17 @@ import { NxProjectDetectedError } from 'storybook/internal/server-errors';
 import type { SupportedLanguage } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
-import semver from 'semver';
 import { dedent } from 'ts-dedent';
+import { findMinimumForRange, isValidRange } from 'verkit';
 
 import type { CommandOptions } from '../generators/types.ts';
 
 // `remix` >=3 is Remix 3. `@remix-run/dev` is Remix 2 and stays on the React path.
 function isRemix3VersionRange(versionRange: string | null | undefined): boolean {
-  if (!versionRange || !semver.validRange(versionRange)) {
+  if (!versionRange || !isValidRange(versionRange)) {
     return false;
   }
-  return (semver.minVersion(versionRange)?.major ?? 0) >= 3;
+  return (findMinimumForRange(versionRange)?.major ?? 0) >= 3;
 }
 
 type TemplateMatcher = {
@@ -226,8 +226,8 @@ export class ProjectTypeService {
 
   private eqMajor(versionRange: string, major: number) {
     // Uses validRange to avoid a throw from minVersion if an invalid range gets passed
-    if (semver.validRange(versionRange)) {
-      return semver.minVersion(versionRange)?.major === major;
+    if (isValidRange(versionRange)) {
+      return findMinimumForRange(versionRange)?.major === major;
     }
     return false;
   }
@@ -321,7 +321,7 @@ export class ProjectTypeService {
     const version = packageJson.dependencies?.[name] || packageJson.devDependencies?.[name];
     if (version && typeof matcher === 'function') {
       // Tags (`latest`, `next`) and `catalog:` are not ranges. Matchers need the installed version.
-      const resolvedVersion = semver.validRange(version)
+      const resolvedVersion = isValidRange(version)
         ? version
         : await this.jsPackageManager.getDeclaredVersionSpecifier(name);
       return matcher(resolvedVersion ?? version);

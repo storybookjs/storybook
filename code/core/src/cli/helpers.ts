@@ -18,7 +18,7 @@ import {
 import { Feature } from 'storybook/internal/types';
 
 import picocolors from 'picocolors';
-import { coerce } from 'semver';
+import { normalize, coerce } from 'verkit';
 import stripJsonComments from 'strip-json-comments';
 
 import { getRendererDir } from './dirs.ts';
@@ -99,7 +99,7 @@ export async function getVersionSafe(packageManager: JsPackageManager, packageNa
       version = versionSpecifier ?? '';
     }
     const coerced = coerce(version, { includePrerelease: true });
-    return coerced?.toString();
+    return coerced ? (normalize(coerced) ?? undefined) : undefined;
   } catch (err) {
     // fall back to no version
   }

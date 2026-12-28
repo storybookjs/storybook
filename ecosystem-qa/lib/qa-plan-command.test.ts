@@ -48,6 +48,42 @@ describe('qa-plan.ts check', () => {
     );
   });
 
+  it.each([
+    ['from', 'v10.6.0\n# Release blocked'],
+    ['to', 'v11.0.0-beta.3 ```'],
+  ])('refuses a window whose %s tag holds whitespace, before it prints that tag', (key, tag) => {
+    const window = JSON.parse(
+      readFileSync(new URL('./plan.fixture.window.json', import.meta.url), 'utf8')
+    );
+    const { status, stdout, stderr } = qaPlan(
+      ['check', fileURLToPath(new URL('./plan.fixture.md', import.meta.url)), '--window', INPUT],
+      Buffer.from(JSON.stringify({ ...window, [key]: tag }))
+    );
+
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      `${INPUT} is no window:\n✖ expected a tag of printable ASCII without spaces\n  → at ${key}`
+    );
+    expect(`${stdout}${stderr}`).not.toContain(tag);
+  });
+
+  it('refuses a plan whose name is of a version that its header does not have', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qa-plan-check-'));
+    try {
+      const file = join(dir, '11.0.2.md');
+      writeFileSync(file, FIXTURE);
+
+      const { status, stderr } = qaPlan(['check', file]);
+
+      expect(status).toBe(1);
+      expect(stderr).toContain(
+        `${file}:6: the name 11.0.2.md is of the version 11.0.2, not of the version 11.0.0-beta.3 of the plan`
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a second file instead of checking only the first', () => {
     const { status, stderr } = qaPlan(['check', 'a.md', 'b.md']);
 

@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/react-vite/node';
 
 export default defineMain({
@@ -37,7 +37,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="react" language="js" tabTitle="CSF 3"
+```js filename=".storybook/main.mjs" renderer="react" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/react-vite',
@@ -75,7 +75,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/vue3-vite/node';
 
 export default defineMain({
@@ -114,7 +114,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="vue" language="js" tabTitle="CSF 3"
+```js filename=".storybook/main.mjs" renderer="vue" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/vue3-vite',
@@ -125,7 +125,7 @@ export default {
 };
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 export default defineMain({
@@ -164,7 +164,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 3"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/web-components-vite',
@@ -175,7 +175,7 @@ export default {
 };
 ```
 
-```js filename=".storybook/main.js" renderer="svelte" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="svelte" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/svelte-vite/node';
 
 export default defineMain({
@@ -214,7 +214,7 @@ const config: StorybookConfig = {
 export default config;
 ```
 
-```js filename=".storybook/main.js" renderer="svelte" language="js" tabTitle="CSF 3"
+```js filename=".storybook/main.mjs" renderer="svelte" language="js" tabTitle="CSF 3"
 // ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 export default {
   framework: '@storybook/svelte-vite', // or '@storybook/sveltekit'

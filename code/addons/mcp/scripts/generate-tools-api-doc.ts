@@ -195,9 +195,6 @@ async function renderTool(tool: ToolMetadata): Promise<string> {
   if (tool.title) {
     lines.push(`**Title:** ${tool.title}`, '');
   }
-  if (tool._meta) {
-    lines.push(`**\`_meta\`:** \`${JSON.stringify(tool._meta)}\``, '');
-  }
   lines.push('**Description**', '', fence(tool.description ?? '(none)', 'md'), '');
   const inputSchema = tool.schema ? await toJsonSchema(tool.schema) : undefined;
   lines.push('**Input**', '');

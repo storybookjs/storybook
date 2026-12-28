@@ -25,7 +25,10 @@ describe('pushTokenEnv', () => {
       })
       .parse(
         parse(
-          readFileSync(new URL('../../.github/workflows/ecosystem-qa.yml', import.meta.url), 'utf8')
+          readFileSync(
+            new URL('../../.github/workflows/ecosystem-qa-sweep.yml', import.meta.url),
+            'utf8'
+          )
         )
       );
     const filer = workflow.jobs.file.steps.find((step) => step.id === 'file');

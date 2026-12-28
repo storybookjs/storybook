@@ -13,7 +13,7 @@ export async function getFrameworkName(options: Options) {
 
   if (!framework) {
     throw new Error(dedent`
-      You must specify a framework in '.storybook/main.js' config.
+      You must specify a framework in your main config ('.storybook/main.js|mjs|ts').
 
       https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#framework-field-mandatory
     `);
@@ -44,7 +44,7 @@ export const extractFrameworkPackageName = (framework: string) =>
  * `@storybook/react-native`. Omit `configDir` to skip that folder fallback.
  */
 export const getFrameworkPackageName = (
-  mainConfig: StorybookConfigRaw | undefined,
+  mainConfig: Pick<StorybookConfigRaw, 'framework'> | undefined,
   configDir?: string
 ) => {
   const framework =

@@ -36,6 +36,7 @@ import { type MetaSource, collectComponentMetaSources } from './component-meta/c
 import { readComponentDocs } from './component-docs.ts';
 import { followReExport } from './resolve-component/follow-re-export.ts';
 import {
+  type ResolveVueMetaComponent,
   type ResolvedVueComponent,
   type UnresolvedComponentReason,
   resolveMetaComponent,
@@ -56,12 +57,15 @@ const NON_COMPONENT_NAMES = new Set([
 ]);
 
 export interface BuildDocgenContext {
-  getChecker: (componentFilePath: string) => ComponentMetaChecker;
+  /** `storyPath`, the absolute path of the story that asks, is checked against the disk with its imports. */
+  getChecker: (componentFilePath: string, storyPath?: string) => ComponentMetaChecker;
   resolvePath?: (importPath: string) => string;
+  /** The resolver of the call that extracts this component with others. */
+  resolveMetaComponent?: ResolveVueMetaComponent;
   typescript: typeof ts;
 }
 
-export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath'>;
+export type DescribeContext = Pick<BuildDocgenContext, 'resolvePath' | 'resolveMetaComponent'>;
 
 /**
  * One message factory per resolver reason, parameterized by the declaration the story file names —
@@ -193,7 +197,11 @@ async function buildSubcomponentDocgen(
   });
 
   try {
-    const resolved = resolveMetaComponent(csf, storyPath, declared.node);
+    const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(
+      csf,
+      storyPath,
+      declared.node
+    );
     if ('reason' in resolved) {
       return failure(
         unresolvedComponentError(resolved.reason, `meta.subcomponents.${declared.name}`)
@@ -295,7 +303,7 @@ export async function describeStoryComponent(
   const authoredComponentName = getUsableComponentName(csf._meta?.component);
   const metaJsDoc = extractDescription(csf._metaStatement, csf.editor) || undefined;
 
-  const resolved = resolveMetaComponent(csf, storyPath);
+  const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(csf, storyPath);
   if ('reason' in resolved) {
     // Without meta.component there is no declaration to name — the story file itself is what is
     // missing; every other reason points at the meta.component reference it could not follow.
@@ -339,6 +347,28 @@ export async function describeStoryComponent(
   };
 }
 
+/**
+ * The files of the components that the story file of `input` documents: its component and the
+ * subcomponents its meta declares. Empty when the story file documents none it can follow.
+ */
+export async function componentFilesOf(
+  input: DocgenProviderInput,
+  context: DescribeContext = {}
+): Promise<string[]> {
+  const described = await describeStoryComponent(input, context).catch(() => undefined);
+  if (!described || 'error' in described) {
+    return [];
+  }
+  const { csf, storyPath, component } = described;
+  return [
+    component.path,
+    ...extractDeclaredSubcomponents(csf).flatMap(({ node }) => {
+      const resolved = (context.resolveMetaComponent ?? resolveMetaComponent)(csf, storyPath, node);
+      return 'reason' in resolved ? [] : [resolved.component.path];
+    }),
+  ];
+}
+
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
   context: DescribeContext = {}
@@ -366,13 +396,17 @@ export async function buildDocgenPayload(
     return { ...docs, error: described.error };
   }
   const { csf, storyPath, storyFilePath, component } = described;
+  const storyContext: BuildDocgenContext = {
+    ...context,
+    getChecker: (componentFilePath) => context.getChecker(componentFilePath, storyPath),
+  };
 
   // The primary and its declared subcomponents share one extraction chain and run concurrently:
   // the children are independent and every failure stays isolated to its own entry, while
   // Promise.all keeps the CSF declaration order in the record. The key is omitted entirely when
   // nothing is declared, so payloads for story files without subcomponents stay byte-identical.
   const [primaryDocgen, subcomponentEntries] = await Promise.all([
-    extractVueComponentDocgen(context, component),
+    extractVueComponentDocgen(storyContext, component),
     Promise.all(
       extractDeclaredSubcomponents(csf).map(
         async (declaredSubcomponent) =>
@@ -383,7 +417,7 @@ export async function buildDocgenPayload(
               storyPath,
               storyFilePath,
               declaredSubcomponent,
-              context
+              storyContext
             ),
           ] as const
       )

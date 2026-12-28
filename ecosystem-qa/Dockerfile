@@ -8,7 +8,8 @@ ARG PLAYWRIGHT_VERSION
 LABEL org.opencontainers.image.source="https://github.com/storybookjs/storybook"
 LABEL org.js.storybook.ecosystem-qa.playwright="$PLAYWRIGHT_VERSION"
 
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl git jq \
+# The plan agent reads GitHub with gh and a token that can only read; no sweep agent gets a token.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl gh git jq \
   && rm -rf /var/lib/apt/lists/*
 
 # A reference with a digest ignores its tag, so the label is only true when the base says so too.

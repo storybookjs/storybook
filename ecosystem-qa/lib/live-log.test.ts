@@ -36,6 +36,15 @@ describe('workflow commands in agent output', () => {
     ).toBe('done\n  : :error file=a.ts::spoofed\n## [add-mask]dev.log');
   });
 
+  it.each([
+    ['next line', '\u0085'],
+    ['ideographic space', '\u3000'],
+  ])('breaks a command after a %s, which the runner trims', (_, space) => {
+    expect(forJobLog(`${space}::add-mask::11.1\nok\n${space}${space}::error::spoofed`)).toBe(
+      `${space}: :add-mask::11.1\nok\n${space}${space}: :error::spoofed`
+    );
+  });
+
   it('breaks the bracket form of a command inside a tool argument', () => {
     expect(
       liveLine({ type: 'toolCall', name: 'Bash', formattedArgs: 'echo "##[error]spoofed"' })

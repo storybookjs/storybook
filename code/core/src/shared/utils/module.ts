@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveModulePath } from 'exsolve';
 import { dirname, join } from 'pathe';
 
+import { isPreservingSymlinks } from './symlinks.ts';
 import { jsModuleExtensions } from '../constants/extensions.ts';
 
 /**
@@ -196,6 +197,8 @@ export const safeResolveModule = ({
     const resolvedPath = resolveModulePath(specifier, {
       from: parent,
       extensions: [''].concat(extensions),
+      // Node imports a symlinked file (e.g. main.ts) from the link's path under --preserve-symlinks
+      preserveSymlinks: isPreservingSymlinks(),
     });
     if (statSync(resolvedPath).isFile()) {
       return resolvedPath;

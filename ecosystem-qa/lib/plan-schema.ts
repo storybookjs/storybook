@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SEMVER } from './cycle.ts';
 import { issueLink, prCell } from './plan-cells.ts';
 import { CatalogEntry, CheckId } from './schema.ts';
+import { Tag } from './window.ts';
 
 // GitHub renders a plan's text as Markdown, where a tag can fold every row after it into a closed
 // block, and a character reference, a blank or filler character, or an empty tag shows a cell as
@@ -133,7 +134,7 @@ const Group = GroupOfDraft.extend({ prs: PrList });
 export const GroupRow = z.union([Group, z.strictObject({ slug: z.null(), prs: SomePrs })]);
 export type GroupRow = z.infer<typeof GroupRow>;
 
-export const WindowBound = z.strictObject({ tag: z.string().regex(/^\S+$/), sha: Sha });
+export const WindowBound = z.strictObject({ tag: Tag, sha: Sha });
 
 export const Meta = z.strictObject({
   line: z.string().regex(/^\d+\.\d+$/, 'expected a line like 11.0'),

@@ -73,7 +73,7 @@ Until a human other than the author has reviewed the PR, fold each fix into the 
 
 Read `.github/PULL_REQUEST_TEMPLATE.md` from the repository root.
 
-Copy that template **EXACTLY**, including all HTML comments (`<!-- ... -->`). Fill in the relevant sections based on the changes, but keep all comments intact.
+Copy that template verbatim, including its HTML comments (`<!-- ... -->`), and fill in the sections the change needs.
 
 Describe the change against the base branch only. Do not compare it with earlier or replaced PRs. When the PR is an alternative to another open PR, say so in one line at the top.
 

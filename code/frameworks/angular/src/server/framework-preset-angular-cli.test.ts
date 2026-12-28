@@ -6,6 +6,7 @@ import type { BuilderContext } from '@angular-devkit/architect';
 import { logging } from '@angular-devkit/core';
 
 import { getBuilderOptions, webpackFinal } from './framework-preset-angular-cli.ts';
+import { getWebpackConfig } from './angular-cli-webpack.js';
 import type { PresetOptions } from './preset-options.ts';
 import { Channel } from 'storybook/internal/channels';
 
@@ -27,7 +28,7 @@ vi.mock('storybook/internal/server-errors', () => ({
 
 vi.mock('storybook/internal/common', () => ({
   getProjectRoot: vi.fn(),
-  resolvePackageDir: vi.fn(() => '/test/node_modules/pkg'),
+  resolvePackageDir: vi.fn(() => '/test/package'),
 }));
 
 vi.mock('@storybook/builder-webpack5', () => ({
@@ -71,6 +72,35 @@ const mockedGetProjectRoot = vi.mocked(await import('storybook/internal/common')
 describe('framework-preset-angular-cli', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('webpackFinal', () => {
+    it.each([
+      ['DEVELOPMENT', '[name].css', '[name].iframe.css'],
+      ['PRODUCTION', '[name].[contenthash].css', '[name].iframe.[contenthash].css'],
+    ] as const)('configures CSS filenames for %s', async (configType, filename, chunkFilename) => {
+      class MiniCssExtractPlugin {
+        options = { filename: '[name].css', chunkFilename: '[id].css' };
+        apply() {}
+      }
+
+      const plugin = new MiniCssExtractPlugin();
+      mockedGetProjectRoot.mockReturnValue('/test/project');
+      vi.mocked(getWebpackConfig).mockResolvedValue({ plugins: [plugin] });
+
+      const options: PresetOptions = {
+        configType,
+        configDir: '/test/config',
+        presets: { apply: vi.fn() } as any,
+        angularBrowserTarget: null,
+        tsConfig: '/test/tsconfig.json',
+        channel: new Channel({}),
+      };
+
+      await webpackFinal({}, options);
+
+      expect(plugin.options).toEqual({ filename, chunkFilename });
+    });
   });
 
   describe('getBuilderOptions', () => {

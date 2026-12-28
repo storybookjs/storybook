@@ -4,7 +4,7 @@ import type * as _NextImage from 'next/image';
 import { defaultLoader } from 'sb-original/default-loader';
 import { ImageContext } from 'sb-original/image-context';
 
-import React from 'next/dist/compiled/react';
+import React from 'react';
 
 // Handle ambiguous default import from CJS module.
 // See: https://rolldown.rs/in-depth/bundling-cjs#recommendations-for-library-authors

@@ -6,31 +6,39 @@ import { basename, resolve } from 'node:path';
 
 import { getInterpretedFile } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { StorybookConfigRaw, StoryIndex } from 'storybook/internal/types';
+import type {
+  NormalizedStoriesSpecifier,
+  StorybookConfigRaw,
+  StoryIndex,
+} from 'storybook/internal/types';
 
 import { glob, isDynamicPattern } from 'tinyglobby';
 
 type Projects = NonNullable<StorybookConfigRaw['projects']>;
-export type LocalIndex = { projects: Projects; index?: StoryIndex };
+export type LocalIndex = {
+  projects: Projects;
+  index?: StoryIndex;
+  specifiers?: NormalizedStoriesSpecifier[];
+};
 type Project = { id: string; title: string; paths: string[][] } & (
-  | { root: string; index: StoryIndex }
+  | { root: string; index: StoryIndex; specifiers?: NormalizedStoriesSpecifier[] }
   | { staticDir: string }
 );
 
-export async function indexLocalProject(root: string): Promise<LocalIndex> {
+export async function indexLocalProject(root: string, signal?: AbortSignal): Promise<LocalIndex> {
   const worker = fork(
     new URL(import.meta.resolve('storybook/internal/federation-index-worker')),
     [],
-    { cwd: root, execArgv: [], timeout: 60000 }
+    { cwd: root, execArgv: [], timeout: 60000, serialization: 'advanced', signal }
   );
   let reply: (LocalIndex & { failure?: string }) | undefined;
   worker.on('message', (message) => {
     reply = message as typeof reply;
   });
-  const [code, signal] = await once(worker, 'exit');
+  const [code, exitSignal] = await once(worker, 'exit');
   assert(
     code === 0 && reply?.projects,
-    `Failed to index ${root}: ${reply?.failure ?? signal ?? code}`
+    `Failed to index ${root}: ${reply?.failure ?? exitSignal ?? code}`
   );
   return reply;
 }
@@ -105,7 +113,9 @@ export async function discoverProjects(
             id,
             title,
             paths: [next],
-            ...(local?.index ? { root: canonical, index: local.index } : { staticDir: canonical }),
+            ...(local?.index
+              ? { root: canonical, index: local.index, specifiers: local.specifiers }
+              : { staticDir: canonical }),
           };
           registry.set(id, project);
           byRoot.set(canonical, project);

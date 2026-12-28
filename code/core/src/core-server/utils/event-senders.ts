@@ -10,6 +10,7 @@ export const CORE_EVENT_SENDERS: Record<events, EventSender> = {
   [events.CHANNEL_CREATED]: 'manager',
   [events.CONFIG_ERROR]: 'preview',
   [events.STORY_INDEX_INVALIDATED]: 'server',
+  [events.FEDERATION_INDEX_INVALIDATED]: 'server',
   [events.STORY_SPECIFIED]: 'preview',
   [events.SET_CONFIG]: 'manager',
   [events.SET_STORIES]: 'preview',

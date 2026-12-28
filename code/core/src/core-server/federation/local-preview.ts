@@ -6,9 +6,16 @@ import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { logger } from 'storybook/internal/node-logger';
-import type { ServerApp, StoryIndex, StorybookConfigRaw } from 'storybook/internal/types';
+import type {
+  NormalizedStoriesSpecifier,
+  ServerApp,
+  StoryIndex,
+  StorybookConfigRaw,
+} from 'storybook/internal/types';
 
 import detectPort from 'detect-port';
+
+import { watchLocalIndex } from './watch-local-index.ts';
 
 export function registerLocalProject(
   app: ServerApp,
@@ -16,13 +23,19 @@ export function registerLocalProject(
   root: string,
   index: StoryIndex,
   overrides: Record<string, string>,
-  federation: StorybookConfigRaw['federation']
+  federation: StorybookConfigRaw['federation'],
+  specifiers: NormalizedStoriesSpecifier[],
+  onIndexChanged: () => void
 ) {
   const path = '/__federation/local/' + id;
   let child: ChildProcess | undefined;
   let ready: Promise<string> | undefined;
   let closed = false;
   const stop = () => child?.kill();
+  const stopWatching = watchLocalIndex(root, specifiers, (next) => {
+    index = next;
+    onIndexChanged();
+  });
   async function start() {
     const require = createRequire(resolve(root, 'package.json'));
     const pkg = require('storybook/package.json');
@@ -107,6 +120,7 @@ export function registerLocalProject(
     url: '.' + path,
     async close() {
       closed = true;
+      await stopWatching();
       if (child) {
         const exited = once(child, 'exit');
         const force = setTimeout(() => child?.kill('SIGKILL'), 3000);

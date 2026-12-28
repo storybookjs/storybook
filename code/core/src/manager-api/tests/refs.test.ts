@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type { API_Refs, StoryIndex } from 'storybook/internal/types';
 
 import { transformStoryIndexToStoriesHash } from '../lib/stories.ts';
@@ -1429,6 +1430,45 @@ describe('Refs API', () => {
       })
     ).rejects.toThrow('Composition: Missing stories.json version');
   });
+  it('refreshes only the local index and preserves an already started preview', async () => {
+    const url = './__federation/local/shop';
+    const refs: API_Refs = { shop: { id: 'shop', url, title: 'Shop', previewInitialized: false } };
+    vi.stubGlobal('REFS', refs);
+    const store = createMockStore({ refs, filters: {} });
+    const on = vi.fn();
+    const initial = { v: 5, entries: {} };
+    const next = {
+      v: 5,
+      entries: {
+        'shop--new': {
+          id: 'shop--new',
+          type: 'story',
+          subtype: 'story',
+          title: 'Shop',
+          name: 'New',
+          importPath: './shop.stories.ts',
+        },
+      },
+    };
+    fetchMock
+      .mockReset()
+      .mockReturnValueOnce(respond({ response: () => initial }))
+      .mockReturnValueOnce(respond({ response: () => next }));
+    const { api } = initRefs({
+      provider: { ...provider, channel: { on } },
+      store,
+    } as unknown as Parameters<typeof initRefs>[0]);
+    await vi.waitFor(() => expect(api.getRefs().shop.internal_index).toEqual(initial));
+    const origin = 'http://127.0.0.1:6009';
+    await api.updateRef('shop', { url: origin });
+    const refresh = on.mock.calls.find(([event]) => event === FEDERATION_INDEX_INVALIDATED)![1];
+    refresh('other');
+    refresh('shop');
+    await vi.waitFor(() => expect(api.getRefs().shop.index?.['shop--new']).toBeDefined());
+    expect(api.getRefs().shop.url).toBe(origin);
+    expect(fetchMock.mock.calls).toEqual([[url + '/index.json'], [url + '/index.json']]);
+  });
+
   describe('updateRef', () => {
     it('keeps an update to another ref that is not committed yet', async () => {
       const refs: API_Refs = {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/types';
 
 import { discoverProjects } from './registry.ts';
@@ -51,7 +52,9 @@ export const experimental_devServer: PresetPropertyFn<
           project.root,
           project.index,
           overrides,
-          federation
+          federation,
+          project.specifiers ?? [],
+          () => options.channel.emit(FEDERATION_INDEX_INVALIDATED, id)
         );
         previews.push(local);
         entries[id] = { title, url: local.url };

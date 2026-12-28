@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { Options } from 'storybook/internal/types';
-import { createServer, normalizePath } from 'vite';
+import { createServer, normalizePath, type HmrContext, type ModuleNode } from 'vite';
 
 import { localFederationPlugin } from './local.ts';
 
@@ -79,6 +80,9 @@ it('redirects only the exact package and uses the consumer runtime in a child pr
   try {
     expect(server.config.resolve.dedupe).toContain('react');
     expect(server.config.optimizeDeps.exclude).toContain('ui');
+    expect(server.config.optimizeDeps.entries).toContain(
+      normalizePath(join(provider, 'source.js'))
+    );
     const env = server.environments.client;
     expect((await env.pluginContainer.resolveId('ui'))?.id).toBe(
       normalizePath(join(provider, 'source.js'))
@@ -97,4 +101,29 @@ it('rejects a mismatched package before serving the workspace', async () => {
   await expect(
     localFederationPlugin(options({ projects: ['app'], overrides: { ui: provider } }), root)
   ).rejects.toThrow('found "wrong"');
+});
+
+it('preserves provider CSS when a framework hot update only forwards importers', async () => {
+  const plugin = await localFederationPlugin(
+    options({ projects: ['app'], overrides: { ui: provider } }),
+    root
+  );
+  const hook = plugin?.handleHotUpdate;
+  assert(typeof hook === 'function');
+  const update = hook.bind({} as ThisParameterType<typeof hook>);
+  const file = normalizePath(join(provider, 'style.css'));
+  const css = { id: file, isSelfAccepting: true };
+  const importer = { id: normalizePath(join(provider, 'source.js')) };
+  const context = {
+    file,
+    modules: [importer],
+    server: { moduleGraph: { getModuleById: vi.fn(() => css) } },
+  } as unknown as HmrContext;
+  expect(await update(context)).toEqual([importer, css]);
+  expect(
+    await update({ ...context, modules: [...context.modules, css as ModuleNode] })
+  ).toBeUndefined();
+  expect(await update({ ...context, file: normalizePath(join(root, 'app.css')) })).toBeUndefined();
+  css.isSelfAccepting = false;
+  expect(await update(context)).toBeUndefined();
 });

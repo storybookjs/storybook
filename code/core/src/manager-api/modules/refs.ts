@@ -1,3 +1,4 @@
+import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type {
   API_ComposedRef,
   API_ComposedRefUpdate,
@@ -192,6 +193,21 @@ export const init: ModuleFn<SubAPI, SubState> = (
   { store, provider, singleStory, docsOptions = {} },
   { runCheck = true } = {}
 ) => {
+  const requests = new Map<string, number>();
+  async function loadLocalIndex(id: string, url: string) {
+    const request = (requests.get(id) ?? 0) + 1;
+    requests.set(id, request);
+    const result = await handleRequest(fetch(url + '/index.json'));
+    if (requests.get(id) !== request) return;
+    const current = api.getRefs()[id];
+    if (!result.storyIndex && current?.internal_index) return;
+    await api.setRef(id, {
+      indexError: undefined,
+      ...result,
+      ...(current?.url === url ? { type: 'lazy' as const } : {}),
+    });
+  }
+
   const api: SubAPI = {
     findRef: (source): any => {
       const refs = api.getRefs();
@@ -224,10 +240,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
     },
     checkRef: async (ref) => {
       const { id, url, version, type } = ref;
-      if (url === './__federation/local/' + id) {
-        const result = await handleRequest(fetch(url + '/index.json'));
-        await api.setRef(id!, { ...result, type: 'lazy' });
-        return;
+      if (id && url === './__federation/local/' + id) {
+        return loadLocalIndex(id, url);
       }
       const isPublic = type === 'server-checked';
 
@@ -382,6 +396,18 @@ export const init: ModuleFn<SubAPI, SubState> = (
   const initialState: SubState['refs'] = refs;
 
   if (runCheck) {
+    // The active ref switches to the child preview origin, but its index stays on the root.
+    const localRefs = new Map(
+      Object.values(refs)
+        .filter((ref) => ref.url === './__federation/local/' + ref.id)
+        .map((ref) => [ref.id, ref.url])
+    );
+    if (localRefs.size) {
+      provider.channel?.on(FEDERATION_INDEX_INVALIDATED, (id: string) => {
+        const url = localRefs.get(id);
+        if (url) void loadLocalIndex(id, url);
+      });
+    }
     new Promise(async (resolve) => {
       for (const ref of Object.values(refs)) {
         await api.checkRef({ ...ref!, stories: {} } as API_SetRefData);

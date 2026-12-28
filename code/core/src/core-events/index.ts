@@ -5,6 +5,7 @@ enum events {
   CONFIG_ERROR = 'configError',
   // The (v7 store) story index has changed, needs to refetch
   STORY_INDEX_INVALIDATED = 'storyIndexInvalidated',
+  FEDERATION_INDEX_INVALIDATED = 'federationIndexInvalidated',
   // When the preview boots, the first story is chosen via a selection specifier
   STORY_SPECIFIED = 'storySpecified',
   // Emitted by Provider.setOptions is called from an manager-addon or manager.js file
@@ -144,6 +145,7 @@ export const {
   STORY_CHANGED,
   STORY_ERRORED,
   STORY_INDEX_INVALIDATED,
+  FEDERATION_INDEX_INVALIDATED,
   STORY_MISSING,
   STORY_PREPARED,
   STORY_RENDER_PHASE_CHANGED,

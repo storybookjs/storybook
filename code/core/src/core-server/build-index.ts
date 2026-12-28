@@ -9,7 +9,10 @@ import { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
 
 export type BuildIndexOptions = CLIOptions & LoadOptions & BuilderOptions;
 
-export const buildIndex = async (options: BuildIndexOptions) => {
+export const buildIndex = async (options: BuildIndexOptions) =>
+  (await buildIndexWithSpecifiers(options)).index;
+
+export const buildIndexWithSpecifiers = async (options: BuildIndexOptions) => {
   const { presets } = await loadStorybook(options);
   const [indexers, stories, docsOptions, features] = await Promise.all([
     presets.apply('experimental_indexers', []),
@@ -36,7 +39,7 @@ export const buildIndex = async (options: BuildIndexOptions) => {
   });
 
   await generator.initialize();
-  return generator.getIndex();
+  return { index: await generator.getIndex(), specifiers: normalizedStories };
 };
 
 export const buildIndexStandalone = async (options: BuildIndexOptions & { outputFile: string }) => {

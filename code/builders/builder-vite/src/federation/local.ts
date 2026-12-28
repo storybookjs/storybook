@@ -7,6 +7,7 @@ import type { Options, StorybookConfigRaw } from 'storybook/internal/types';
 import { MagicString } from 'magic-string';
 import { normalizePath, type Plugin } from 'vite';
 
+import { escapeGlobPath } from '../plugins/storybook-optimize-deps-plugin.ts';
 import { resolveProvider } from './provider.ts';
 
 type Workspace = {
@@ -47,6 +48,7 @@ export async function localFederationPlugin(
   ]);
   const entries = new Map<string, string>();
   const styles = new Map<string, string>();
+  const providerRoots: string[] = [];
   const dedupe = new Set<string>();
   for (const [name, path] of Object.entries(workspace.overrides)) {
     if (!dependencies.has(name) || name === pkg.name) continue;
@@ -58,6 +60,7 @@ export async function localFederationPlugin(
     );
     const entry = normalizePath(resolve(root, provider.entry));
     entries.set(name, entry);
+    providerRoots.push(normalizePath(root) + '/');
     if (provider.styles) styles.set(entry, normalizePath(resolve(root, provider.styles)));
     for (const peer of provider.shared) dedupe.add(peer);
   }
@@ -68,13 +71,28 @@ export async function localFederationPlugin(
     // Inject CSS after framework plugins have compiled single-file components to JS.
     enforce: 'post',
     config() {
-      return { optimizeDeps: { exclude: [...entries.keys()] }, resolve: { dedupe: [...dedupe] } };
+      // Scan the replacement's imports up front. Discovering them after the first story
+      // loads can invalidate the consumer's optimized modules mid-request.
+      return {
+        optimizeDeps: {
+          entries: Array.from(entries.values(), (entry) => escapeGlobPath(entry)),
+          exclude: [...entries.keys()],
+        },
+        resolve: { dedupe: [...dedupe] },
+      };
     },
     resolveId: {
       order: 'pre',
       handler(id) {
         return entries.get(id);
       },
+    },
+    handleHotUpdate({ file, modules, server }) {
+      if (!file.endsWith('.css') || !providerRoots.some((root) => file.startsWith(root))) return;
+      // Angular replaces CSS modules with their importers. Keep Vite's self-accepting
+      // stylesheet in the update so the browser also fetches the new CSS.
+      const css = server.moduleGraph.getModuleById(file);
+      if (css?.isSelfAccepting && !modules.includes(css)) return [...modules, css];
     },
     transform(code, id) {
       const css = styles.get(id);

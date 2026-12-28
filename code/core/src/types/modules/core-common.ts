@@ -787,8 +787,12 @@ export interface StorybookConfigRaw {
   staticDirs?: (DirectoryMapping | string)[];
   logLevel?: string;
   features?: StorybookFeatures;
-  /** Static Storybooks included by the development workspace. */
-  projects?: { id: string; staticDir: string; title?: string }[];
+  /** Project directories, local globs and static builds relative to this project root. */
+  projects?: (
+    | string
+    | { id: string; root: string; title?: string }
+    | { id: string; staticDir: string; title?: string }
+  )[];
   /** Local package roots selected for dependency substitution. */
   overrides?: Record<string, string>;
   /** Packages that can be replaced in a federated preview. */

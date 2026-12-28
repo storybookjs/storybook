@@ -44,6 +44,15 @@ export async function createViteServer(options: Options, devServer: Server) {
 
   const finalConfig = await presets.apply('viteFinal', config, options);
 
+  if (
+    options.features?.experimental_federation ||
+    (options.previewOnly && process.env.SB_INTERNAL_FEDERATION_OVERRIDES)
+  ) {
+    const { localFederationPlugin } = await import('./federation/local.ts');
+    const plugin = await localFederationPlugin(options);
+    if (plugin) finalConfig.plugins = [plugin, ...(finalConfig.plugins ?? [])];
+  }
+
   const { createServer } = await import('vite');
 
   finalConfig.customLogger ??= await createViteLogger();

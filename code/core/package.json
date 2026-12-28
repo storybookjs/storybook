@@ -135,6 +135,7 @@
       "code": "./src/docs-tools/snippets.ts",
       "default": "./dist/docs-tools/snippets.js"
     },
+    "./internal/federation-index-worker": "./dist/core-server/federation/index-worker.js",
     "./internal/instrumenter": {
       "types": "./dist/instrumenter/index.d.ts",
       "code": "./src/instrumenter/index.ts",

@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 
 import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/types';
 
+import { discoverProjects } from './registry.ts';
+import { registerLocalProject } from './local-preview.ts';
 import type { WatchProvider } from './provider.ts';
 import { startStaticPreview } from './static-preview.ts';
 
@@ -34,17 +36,28 @@ export const experimental_devServer: PresetPropertyFn<
     'experimental_federationProvider'
   );
   const entries: Refs = Object.create(null);
-  const previews: Awaited<ReturnType<typeof startStaticPreview>>[] = [];
+  const previews: { close: () => Promise<void> }[] = [];
   async function dispose() {
     workspaces.delete(presetsList!);
     await Promise.all(previews.map((p) => p.close()));
   }
   try {
-    for (const project of projects) {
-      const id = project.id.toLowerCase();
-      assert(/^[a-z0-9][a-z0-9_-]*$/.test(id) && id !== 'local', `Invalid project ID "${id}"`);
-      assert(!Object.hasOwn(entries, id), `Duplicate project ID "${id}"`);
-      const staticDir = resolve(project.staticDir);
+    for (const project of await discoverProjects(process.cwd(), projects)) {
+      const { id, title } = project;
+      if ('root' in project) {
+        const local = registerLocalProject(
+          app,
+          id,
+          project.root,
+          project.index,
+          overrides,
+          federation
+        );
+        previews.push(local);
+        entries[id] = { title, url: local.url };
+        continue;
+      }
+      const { staticDir } = project;
       const index = JSON.parse(await readFile(resolve(staticDir, 'index.json'), 'utf8'));
       assert(index?.entries, `Missing story index for "${id}"`);
       const metadata = await readFile(

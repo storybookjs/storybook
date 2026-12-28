@@ -1,0 +1,31 @@
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import type { LocalIndex } from './registry.ts';
+
+// Resolve the child's installation, including its framework and custom indexers, in its own cwd.
+async function inspect(): Promise<LocalIndex> {
+  const local = createRequire(resolve('package.json'));
+  const configDir = resolve('.storybook');
+  const { loadMainConfig } = await import(
+    pathToFileURL(local.resolve('storybook/internal/common')).href
+  );
+  const config = await loadMainConfig({ configDir });
+  const projects = config.features?.experimental_federation ? (config.projects ?? []) : [];
+  if (
+    projects.length &&
+    (!config.stories || (Array.isArray(config.stories) && !config.stories.length))
+  )
+    return { projects };
+  const { buildIndex } = await import(
+    pathToFileURL(local.resolve('storybook/internal/core-server')).href
+  );
+  return { projects, index: await buildIndex({ configDir }) };
+}
+
+inspect()
+  .then((result) => process.send!(result, () => process.exit(0)))
+  .catch((error) => {
+    process.send!({ failure: String(error) }, () => process.exit(1));
+  });

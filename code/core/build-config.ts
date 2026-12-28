@@ -85,6 +85,11 @@ const config: BuildEntries = {
         entryPoint: './src/oxc-parser/index.ts',
       },
       {
+        entryPoint: './src/core-server/federation/index-worker.ts',
+        exportEntries: ['./internal/federation-index-worker'],
+        dts: false,
+      },
+      {
         entryPoint: './src/oxc-parser/worker.ts',
         dts: false,
       },

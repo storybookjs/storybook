@@ -879,6 +879,23 @@ describe('stories API', () => {
   });
 
   describe('STORY_SPECIFIED event', () => {
+    it('ignores late host selection after navigating to a ref', () => {
+      const args = createMockModuleArgs({
+        initialState: {
+          path: '/story/shop_orders--default',
+          refId: 'shop',
+          storyId: 'orders--default',
+          viewMode: 'story',
+          index: {},
+        },
+      });
+      initStories(args as unknown as ModuleArgs);
+      args.provider.channel.emit(STORY_SPECIFIED, {
+        storyId: 'workspace--home',
+        viewMode: 'story',
+      });
+      expect(args.navigate).not.toHaveBeenCalled();
+    });
     it('navigates to the story', async () => {
       const moduleArgs = createMockModuleArgs({ initialState: { path: '/', index: {} } });
       initStories(moduleArgs as unknown as ModuleArgs);

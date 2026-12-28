@@ -224,6 +224,11 @@ export const init: ModuleFn<SubAPI, SubState> = (
     },
     checkRef: async (ref) => {
       const { id, url, version, type } = ref;
+      if (url === './__federation/local/' + id) {
+        const result = await handleRequest(fetch(url + '/index.json'));
+        await api.setRef(id!, { ...result, type: 'lazy' });
+        return;
+      }
       const isPublic = type === 'server-checked';
 
       // ref's type starts as either 'unknown' or 'server-checked'

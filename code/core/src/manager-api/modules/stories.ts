@@ -1084,9 +1084,12 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
     await api.setIndex(index);
 
-    const refs = await fullAPI.getRefs();
-    for (const [refId, { internal_index, ...ref }] of Object.entries(refs)) {
-      await fullAPI.setRef(refId, { ...ref, storyIndex: internal_index }, true);
+    // Other refs may finish loading while a previous ref is being filtered.
+    for (const refId of Object.keys(fullAPI.getRefs())) {
+      const index = fullAPI.getRefs()[refId]?.internal_index;
+      if (index) {
+        await fullAPI.setRef(refId, { storyIndex: index }, true);
+      }
     }
 
     return true;
@@ -1159,6 +1162,10 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
       if (sourceType === 'local') {
         const state = store.getState();
+        // The host iframe can finish booting after the user has selected a composed story.
+        if (state.refId) {
+          return;
+        }
         const isCanvasRoute =
           !isReviewManagerRoute(state.path, state.customQueryParams) &&
           (state.path === '/' || state.viewMode === 'story' || state.viewMode === 'docs');

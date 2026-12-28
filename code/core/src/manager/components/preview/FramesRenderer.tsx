@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import React, { Fragment, useRef } from 'react';
+import React, { Fragment, useRef, useEffect, useState } from 'react';
 
 import { Button } from 'storybook/internal/components';
 
@@ -63,8 +63,32 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
   const active = getActive(refId, refs);
   const { current: frames } = useRef<Record<string, string>>({});
 
+  const localPath = './__federation/local/' + refId;
+  const local = refs[refId]?.url === localPath;
+  const [failed, setFailed] = useState<string>();
+  useEffect(() => {
+    if (!local) return;
+    let cancelled = false;
+    setFailed(undefined);
+    fetch(localPath + '/start', { method: 'POST', headers: { 'X-Storybook-Project': refId } })
+      .then(async (response) => {
+        if (!response.ok) {
+          if (!cancelled) setFailed(refId);
+          return;
+        }
+        const { url } = await response.json();
+        if (!cancelled) await api.updateRef(refId, { url });
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(refId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [local, localPath, refId, api]);
+
   const refsToLoad = Object.values(refs).filter((ref) => {
-    return ref.type === 'auto-inject' || ref.id === refId;
+    return ref.type === 'auto-inject' || (ref.id === refId && !local);
   }, {});
 
   if (!frames['storybook-preview-iframe']) {
@@ -72,7 +96,8 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     // explicitly. Passing the current story's `refId` makes getStoryHrefs return the composed
     // ref's iframe URL, and since this is only set once, the local frame would stay stuck on
     // the ref's Storybook when a ref story is loaded first (#34553).
-    frames['storybook-preview-iframe'] = api.getStoryHrefs(storyId, {
+    // On a direct ref link the selected ID belongs to the child, not the host index.
+    frames['storybook-preview-iframe'] = api.getStoryHrefs(refId ? '*' : storyId, {
       queryParams: { ...queryParams, ...(version && { version }) },
       refId: undefined,
       viewMode,
@@ -93,6 +118,14 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
   return (
     <Fragment>
       <Global styles={styles} />
+      {local &&
+        (failed === refId ? (
+          <div role="alert">
+            Could not start the preview for {refId}. Check the Storybook terminal.
+          </div>
+        ) : (
+          <div role="status">Starting {refId}…</div>
+        ))}
       <Consumer filter={whenSidebarIsVisible}>
         {({ isFullscreen, isNavShown, selectedStoryId }) => {
           if (isFullscreen || !isNavShown || !selectedStoryId) {

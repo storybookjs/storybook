@@ -194,6 +194,7 @@ export type API_ComposedRefUpdate = Partial<
   Pick<
     API_ComposedRef,
     | 'title'
+    | 'url'
     | 'type'
     | 'expanded'
     | 'index'

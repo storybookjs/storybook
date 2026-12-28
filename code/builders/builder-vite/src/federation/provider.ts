@@ -25,14 +25,7 @@ function browserEntry(value: unknown): string | undefined {
   }
 }
 
-async function providerConfig(
-  { root, features, federation, vite }: Options,
-  capture: (provider: Provider) => void
-): Promise<InlineConfig> {
-  assert(
-    features?.experimental_federation,
-    'Enable features.experimental_federation to build a provider'
-  );
+export async function resolveProvider(root: string, federation: Options['federation']) {
   const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
   const { name, version, peerDependencies: peers = {}, peerDependenciesMeta: meta = {} } = pkg;
   assert(name && version, 'Federation providers require a package name and version');
@@ -42,6 +35,25 @@ async function providerConfig(
     (pkg.exports ? browserEntry(pkg.exports['.'] ?? pkg.exports) : (pkg.module ?? pkg.main));
   assert(entry, `Set federation.provides["${name}"].entry to a browser entry point`);
   const shared = new Set(config?.shared ?? Object.keys(peers));
+  // A source entry may already import styles. Only infer release CSS for inferred release entries.
+  const styles =
+    config?.styles ??
+    (config?.entry ? undefined : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
+  return { name, version, peers, meta, config, entry, shared, styles };
+}
+
+async function providerConfig(
+  { root, features, federation, vite }: Options,
+  capture: (provider: Provider) => void
+): Promise<InlineConfig> {
+  assert(
+    features?.experimental_federation,
+    'Enable features.experimental_federation to build a provider'
+  );
+  const { name, version, peers, meta, config, entry, shared, styles } = await resolveProvider(
+    root,
+    federation
+  );
   // Read the provider's transforms, leaving its release output settings alone.
   const { loadConfigFromFile } = await import('vite');
   const loaded =
@@ -61,10 +73,6 @@ async function providerConfig(
       .slice(0, id.startsWith('@') ? 2 : 1)
       .join('/');
   const external = (id: string) => shared.has(id) || shared.has(packageName(id));
-  // A source entry may already import styles. Only infer release CSS for inferred release entries.
-  const styles =
-    config?.styles ??
-    (config?.entry ? undefined : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
   const stylesEntry = resolve(root, '.storybook-federation-styles.js');
   const plugin: Plugin = {
     name: 'storybook:federation-provider',

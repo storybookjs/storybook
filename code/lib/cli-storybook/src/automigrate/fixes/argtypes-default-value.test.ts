@@ -730,11 +730,6 @@ describe('argtypes-default-value', () => {
         markup: '<Story name="A" {...story} />',
         line: 10,
       },
-      {
-        name: 'a component other than the story',
-        markup: "<Meta argTypes={{ label: { defaultValue: 'Hi' } }} />",
-        line: 13,
-      },
     ])('fails and names the line for $name', async ({ meta = '{}', markup = '', line }) => {
       const story = [
         '<script module>',
@@ -759,10 +754,75 @@ describe('argtypes-default-value', () => {
         {
           file: sveltePath,
           kind: 'story',
-          message: expect.stringContaining(`from line ${line}: https://`),
+          message: expect.stringContaining(`from line ${line}. See https://`),
         },
       ]);
       expect(result.story).toBe(story);
+    });
+
+    it.each([
+      ['a deprecated defaultValue', "<Meta argTypes={{ label: { defaultValue: 'Hi' } }} />"],
+      [
+        'a table.defaultValue next to table.type',
+        "<Meta argTypes={{ a: { table: { type: { summary: 'string' }, defaultValue: { summary: 'Hi' } } } }} />",
+      ],
+    ])('asks to check argTypes markup with %s', async (_name, markup) => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { label: { defaultValue: 'Hi' } } });
+        </script>
+
+        ${markup}
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([
+        {
+          file: sveltePath,
+          kind: 'story',
+          message: expect.stringContaining(
+            "Check line 6: the `defaultValue` there is outside the `<script module>` and the `<Story>` attributes, so the fix can't tell whether it is the deprecated field."
+          ),
+        },
+      ]);
+      expect(result.failures[0].message).not.toContain('Remove it by hand');
+      expect(result.story).toBe(story);
+    });
+
+    it('ignores property keys and member names that match a script binding', async () => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { a: { control: 'text' } } });
+        </script>
+
+        <script>
+          const label = { defaultValue: 'prop' };
+        </script>
+
+        <Story name="A" argTypes={{ a: make({ label: 1 }), b: other.label }} />
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([]);
+    });
+
+    it('does not resolve a name in the module script to the instance script', async () => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { a: { defaultValue: 1 }, b: local } });
+        </script>
+
+        <script>
+          const local = { defaultValue: 'prop' };
+        </script>
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([]);
+      expect(result.story).toBe(story.replace('{ defaultValue: 1 }', '{}'));
     });
   });
 });

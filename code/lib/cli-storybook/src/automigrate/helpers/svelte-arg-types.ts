@@ -12,19 +12,24 @@ import {
 import { type ParsedRegion, loadSvelteCsf } from './svelte-csf-file.ts';
 
 const KEY = 'defaultValue';
-// `defaultValue:` in markup, apart from the supported `table.defaultValue`
-const MARKUP_DEFAULT_VALUE = /(?<!\btable\s*:\s*\{[^{}]*)\bdefaultValue\s*:/g;
 
 // What a node holds: the whole `argTypes`, one arg of it, or code that builds either
 type Shape = 'argTypes' | 'argType' | 'unknown';
 
-const isArgTypes = (node: Node) => node.type === 'Property' && staticKey(node) === 'argTypes';
+const isArgTypes = <T extends Node>(node: T): node is Extract<T, { type: 'Property' }> =>
+  node.type === 'Property' && staticKey(node) === 'argTypes';
+
+// A property key or a member name, such as `label` in `{ label: … }` or `argTypes.label`
+const isName = (node: Node, parent: Node | null) =>
+  (parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand) ||
+  (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed);
 
 // Remove `argTypes.<name>.defaultValue` from a Svelte CSF file, or `null` when it has none. A
 // `defaultValue` that is not in the object literals of the meta or a `<Story>` fails the file.
 export const removeSvelteDefaultValues = async (code: string, id: string, link: string) => {
   const file = await loadSvelteCsf(code, id);
-  const scripts = [file.instance, file.module].filter((script) => script !== undefined);
+  const { instance, module } = file;
+  const scripts = [instance, module].filter((script) => script !== undefined);
   const attributes = file.stories.flatMap((story) => [...story.attributes.entries()]);
   const metaArgTypes = file.meta?.object?.properties.find(isArgTypes);
   const unremoved = new Set<number>();
@@ -40,16 +45,17 @@ export const removeSvelteDefaultValues = async (code: string, id: string, link: 
     if (binding) {
       return { region, binding };
     }
+    if (region === module || !scopes.unbound.has(identifier.name)) {
+      return undefined;
+    }
     // An attribute reads the names of both scripts, and the instance script those of the module
-    const script = scopes.unbound.has(identifier.name)
-      ? scripts.find(({ editor }) => editor.scopes.program.bindings.has(identifier.name))
-      : undefined;
-    return (
-      script && {
-        region: script,
-        binding: script.editor.scopes.program.bindings.get(identifier.name)!,
+    for (const script of region === instance ? [module] : scripts) {
+      const found = script?.editor.scopes.program.bindings.get(identifier.name);
+      if (script && found) {
+        return { region: script, binding: found };
       }
-    );
+    }
+    return undefined;
   };
 
   const follow = (region: ParsedRegion, identifier: Node & { name: string }, shape: Shape) => {
@@ -88,7 +94,7 @@ export const removeSvelteDefaultValues = async (code: string, id: string, link: 
           }
           return staticKey(child) !== 'table';
         }
-        if (child.type === 'Identifier') {
+        if (child.type === 'Identifier' && !isName(child, parent)) {
           follow(region, child, 'unknown');
         }
       });
@@ -112,6 +118,8 @@ export const removeSvelteDefaultValues = async (code: string, id: string, link: 
         continue;
       }
       const { properties } = argType;
+      // Unlike the JS/TS path, a spread doesn't stop this removal: the spread object is checked on
+      // its own below, and its `defaultValue` is ignored at runtime too
       const defaultValues = properties.filter((property) => staticKey(property) === KEY);
       if (defaultValues.length > 0) {
         removeFromList(region.editor, objectList(region.editor, argType), defaultValues);
@@ -124,8 +132,8 @@ export const removeSvelteDefaultValues = async (code: string, id: string, link: 
     }
   };
 
-  if (file.module && metaArgTypes?.type === 'Property') {
-    remove(file.module, metaArgTypes.value);
+  if (module && metaArgTypes) {
+    remove(module, metaArgTypes.value);
   }
   for (const [name, attribute] of attributes) {
     if (name === 'argTypes') {
@@ -140,15 +148,26 @@ export const removeSvelteDefaultValues = async (code: string, id: string, link: 
       }
     });
   }
-  if (file.unparsed(/\bargTypes\b/g).length > 0) {
-    file.unparsed(MARKUP_DEFAULT_VALUE).forEach((index) => unremoved.add(index));
-  }
+  // A `defaultValue:` key in markup such as `<Meta argTypes={…} />`, which isn't parsed, so it may be
+  // the supported `table.defaultValue` as well
+  const unchecked =
+    file.unparsed(/\bargTypes\b/g).length > 0 ? file.unparsed(/\bdefaultValue\b['"]?\s*:/g) : [];
 
-  if (unremoved.size > 0) {
-    const lines = [...unremoved].map((index) => locationOf(code, index, index).start.line);
-    const places = [...new Set(lines)].sort((a, b) => a - b).map((line) => `line ${line}`);
+  if (unremoved.size > 0 || unchecked.length > 0) {
+    const places = (indexes: Iterable<number>) => {
+      const lines = [...indexes].map((index) => locationOf(code, index, index).start.line);
+      return [...new Set(lines)]
+        .sort((a, b) => a - b)
+        .map((line) => `line ${line}`)
+        .join(', ');
+    };
+    const reasons = [
+      unremoved.size > 0 && `Remove it by hand from ${places(unremoved)}.`,
+      unchecked.length > 0 &&
+        `Check ${places(unchecked)}: the \`${KEY}\` there is outside the \`<script module>\` and the \`<Story>\` attributes, so the fix can't tell whether it is the deprecated field.`,
+    ].filter(Boolean);
     throw new HandledError(
-      `Could not remove every \`argTypes.<name>.${KEY}\`, so this file is unchanged. Remove it by hand from ${places.join(', ')}: ${link}`
+      `Could not remove every \`argTypes.<name>.${KEY}\`, so this file is unchanged. ${reasons.join(' ')} See ${link}`
     );
   }
   const migrated = file.toString();

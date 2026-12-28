@@ -67,15 +67,14 @@ function focusInInput(event: Event) {
   );
 }
 
-function escapeUsedByStory(event: KeyboardEvent) {
+function shouldIgnoreEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape') {
     return false;
   }
-  // Overlays of libraries such as Radix UI prevent the default action when Escape closes them.
   if (event.defaultPrevented) {
     return true;
   }
-  // The browser closes a modal dialog on Escape.
+  // Native dialogs can close on Escape without preventing the keydown's default action.
   const path = event.composedPath ? event.composedPath() : [event.target];
   return path.some(
     (node) => (node as Element).tagName === 'DIALOG' && (node as Element).matches(':modal')
@@ -294,9 +293,7 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
       return;
     }
 
-    // The manager exits fullscreen on a forwarded Escape (see PREVIEW_KEYDOWN in
-    // manager-api/modules/shortcuts.ts), so a press the story used is not forwarded.
-    if (escapeUsedByStory(event)) {
+    if (shouldIgnoreEscape(event)) {
       return;
     }
 

@@ -88,7 +88,8 @@ the fields to change and provide migration-specific error guidance.
 - Definitions live under `code/core/src/shared/open-service/`; addons may own and register their own
   toolsets, as addon-vitest does for `test`.
 - Register services and toolsets from the same `services` preset hook and behind the same feature
-  gate. Missing or duplicate registrations fail loudly.
+  gate. Missing lookups and duplicate toolset registrations fail loudly, while `registerService`
+  is idempotent by `id` (returning the existing runtime).
 - The tools CLI applies `services` too, so subscriptions that execute commands start from
   `experimental_devServer`, not at registration. `experimental_devServer` applies and awaits
   `services` first. See "Server Registration Flow" in the open-service README.

@@ -8,6 +8,7 @@ import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/ty
 import { discoverProjects } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
 import type { WatchProvider } from './provider.ts';
+import { readStaticIndex } from './static-index.ts';
 import { startStaticPreview } from './static-preview.ts';
 
 type Refs = NonNullable<StorybookConfigRaw['refs']>;
@@ -61,8 +62,19 @@ export const experimental_devServer: PresetPropertyFn<
         continue;
       }
       const { staticDir } = project;
-      const index = JSON.parse(await readFile(resolve(staticDir, 'index.json'), 'utf8'));
-      assert(index?.entries, `Missing story index for "${id}"`);
+      const index = await readStaticIndex(staticDir);
+      if ('error' in index) {
+        // Use the local index route to report a failure without starting a preview.
+        const path = '/__federation/local/' + id;
+        const message = 'Project "' + id + '": ' + index.error;
+        app.get(path + '/index.json', (_req, res) => {
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify({ indexError: { message } }));
+        });
+        entries[id] = { title, url: '.' + path };
+        continue;
+      }
       const metadata = await readFile(
         resolve(staticDir, 'manifests/federation.json'),
         'utf8'
@@ -72,6 +84,7 @@ export const experimental_devServer: PresetPropertyFn<
       const dependencies = metadata ? JSON.parse(metadata).dependencies : {};
       const preview = await startStaticPreview({
         staticDir,
+        indexFile: index.file,
         features,
         lazy: true,
         watchProvider,

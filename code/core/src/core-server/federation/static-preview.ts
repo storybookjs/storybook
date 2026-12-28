@@ -44,6 +44,7 @@ function reloadScript(revision: number) {
 export async function startStaticPreview({
   watchProvider,
   staticDir,
+  indexFile = 'index.json',
   managerOrigins = [],
   lazy = false,
   features,
@@ -51,6 +52,7 @@ export async function startStaticPreview({
 }: Pick<Options, 'features'> & {
   watchProvider?: WatchProvider;
   staticDir: string;
+  indexFile?: 'index.json' | 'stories.json';
   managerOrigins?: string[];
   lazy?: boolean;
   overrides: Record<string, Omit<Options, 'features'>>;
@@ -184,7 +186,7 @@ export async function startStaticPreview({
         if (managerRead && (path === '/stories.json' || path === '/metadata.json')) {
           return res.writeHead(204).end();
         }
-        data = await asset(path.slice(1));
+        data = await asset(path === '/index.json' ? indexFile : path.slice(1));
       }
       if (data === undefined) return reject(404);
       res.setHeader('Content-Type', lookup(path) ?? 'application/octet-stream');

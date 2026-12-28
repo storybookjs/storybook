@@ -14,6 +14,7 @@ Only these exceptions get to crawl away.
 
 - Legal or license headers.
 - Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot reshape. Surprises in our own code are meat. Kill them and mark the exact symbol `MUST KILL` for rename, extract, type, or rearchitecture that makes the behavior obvious without prose.
+- Test-file comments explaining a fixture or environment fact the test cannot state itself (such as why a timestamp is pinned or why a global must be stubbed in `vi.hoisted` before import, as required by `.agents/guidelines/testing.md`).
 - `// prettier-ignore`. Lint suppressions survive only when their rule is faulty, pedantic, or style-only.
 - Doc comments that define a public API contract.
 - Issue or RFC links that explain a constraint code cannot express.

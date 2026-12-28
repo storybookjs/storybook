@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  type FederationProviderWatcher,
   startFederationWorkspace as experimental_devServer,
   federationRefs as refs,
 } from 'storybook/internal/core-server';
@@ -45,6 +46,7 @@ describe('static workspace projects', () => {
       presets: { apply: (key: keyof typeof config) => config[key] },
     } as unknown as Parameters<typeof experimental_devServer>[1];
     return {
+      config,
       start: () =>
         experimental_devServer(
           { server } as unknown as Parameters<typeof experimental_devServer>[0],
@@ -72,6 +74,40 @@ describe('static workspace projects', () => {
     server.emit('close');
     expect(await workspace.read()).toEqual({});
     await vi.waitFor(async () => expect(fetch(url + '/index.json')).rejects.toThrow());
+  });
+  it('starts one lazy provider for two static projects and stops it once', async () => {
+    const workspace = setup(['shop', 'cart']);
+    const dir = join(root, 'cart');
+    await mkdir(join(dir, 'manifests'), { recursive: true });
+    for (const file of ['index.json', 'iframe.html', 'manifests/federation.json']) {
+      await copyFile(join(root, file), join(dir, file));
+    }
+    workspace.config.projects[1].staticDir = dir;
+    const stop = vi.fn(async () => {});
+    const watch = vi.fn<FederationProviderWatcher>(async (_, ready) => {
+      ready({
+        name: 'ui',
+        version: '1',
+        requirements: {},
+        files: new Map([['index.js', 'shared']]),
+      });
+      return stop;
+    });
+    workspace.config.experimental_federationProvider = watch;
+    await workspace.start();
+    const projects = Object.values((await workspace.read()) ?? {});
+    expect(projects).toHaveLength(2);
+    expect(watch).not.toHaveBeenCalled();
+    await Promise.all(
+      projects.map(async (ref) => {
+        if (!('url' in ref)) throw new TypeError('Missing preview URL');
+        await fetch(ref.url + '/iframe.html?id=selected');
+        expect(await (await fetch(ref.url + '/__federation/0/index.js')).text()).toBe('shared');
+      })
+    );
+    expect(watch).toHaveBeenCalledTimes(1);
+    server.emit('close');
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
   it('rejects case-insensitive collisions and reserved project IDs', async () => {
     await expect(setup(['Shop', 'shop']).start()).rejects.toThrow('Duplicate project');

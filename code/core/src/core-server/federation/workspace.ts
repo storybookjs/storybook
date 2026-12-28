@@ -8,6 +8,7 @@ import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/ty
 import { discoverProjects } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
 import type { WatchProvider } from './provider.ts';
+import { shareWorkspaceProviders } from './shared-provider.ts';
 import { readStaticIndex } from './static-index.ts';
 import { startStaticPreview } from './static-preview.ts';
 
@@ -34,9 +35,8 @@ export const experimental_devServer: PresetPropertyFn<
   if (!projects?.length) return app;
   const overrides = (await presets.apply('overrides')) ?? {};
   const federation = await presets.apply('federation');
-  const watchProvider = await presets.apply<WatchProvider | undefined>(
-    'experimental_federationProvider'
-  );
+  const builder = await presets.apply<WatchProvider | undefined>('experimental_federationProvider');
+  const watchProvider = builder && shareWorkspaceProviders(builder);
   const entries: Refs = Object.create(null);
   const previews: { close: () => Promise<void> }[] = [];
   async function dispose() {

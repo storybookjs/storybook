@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,7 +40,8 @@ describe('static federation preview', () => {
         name: 'ui',
         version: '2.0.0',
         main: 'index.js',
-        peerDependencies: { react: '^19' },
+        peerDependencies: { react: '^19', 'react-dom': '^19' },
+        peerDependenciesMeta: { 'react-dom': { optional: true } },
       })
     );
     await writeFile(join(root, 'index.js'), "import './button.css';export const label='local'");
@@ -101,6 +102,54 @@ describe('static federation preview', () => {
       (await fetch(origin + '/installed.js', { headers: { Origin: 'https://example.org' } })).status
     ).toBe(403);
   });
+
+  it('keeps the last good edit across consumers but isolates incompatible revisions', async () => {
+    const secondDir = join(root, 'second');
+    await cp(staticDir, secondDir, { recursive: true });
+    await writeFile(
+      join(secondDir, 'iframe.html'),
+      original.replace(',"react-dom":"./dom.js"', '')
+    );
+    preview = await startStaticPreview(options());
+    const second = await startStaticPreview({ ...options(), staticDir: secondDir });
+    const first = preview;
+    const moduleUrl = '/__federation/0/index.js';
+    const expectBoth = async (label: string, stale = false) => {
+      await vi.waitFor(
+        async () => {
+          for (const server of [first, second]) {
+            expect(server.status().stale).toBe(stale);
+            expect(await (await fetch(server.origin + moduleUrl)).text()).toContain(label);
+          }
+        },
+        { timeout: 5000 }
+      );
+    };
+    const edit = (source: string) => writeFile(join(root, 'index.js'), source);
+    try {
+      await expectBoth('local');
+      await edit("export const label='updated'");
+      await expectBoth('updated');
+      await edit('export const label = ;');
+      await expectBoth('updated', true);
+      await edit("export { createPortal } from 'react-dom'");
+      await vi.waitFor(() => expect(second.status().blocked).toContain('react-dom'), {
+        timeout: 5000,
+      });
+      expect((await fetch(second.origin + moduleUrl)).status).toBe(404);
+      await vi.waitFor(
+        async () => {
+          expect(await (await fetch(first.origin + moduleUrl)).text()).toContain('createPortal');
+        },
+        { timeout: 5000 }
+      );
+      await edit("export const label='recovered'");
+      await expectBoth('recovered');
+      expect(second.status().blocked).toBeUndefined();
+    } finally {
+      await second.close();
+    }
+  }, 30000);
 
   it('blocks incompatible peers while preserving the original story URL', async () => {
     await manifest('18.0.0');

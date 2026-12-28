@@ -72,11 +72,19 @@ describe('static federation preview', () => {
     expect(html).toContain('"ui":"/__federation/0/index.js"');
     expect(html).toContain('"react":"./react.js"');
     expect(html).toContain('EventSource');
+    expect(html).toContain('Consumer requests ui@^1, previewing 2.0.0');
     expect(html).toContain('/__federation/0/overlay.css');
     expect(html.indexOf('overlay.css')).toBeLessThan(html.indexOf('app.css'));
     expect(await (await fetch(origin + '/__federation/0/index.js')).text()).toContain('local');
     expect(await (await fetch(origin + '/__federation/0/overlay.css')).text()).toContain('red');
-    expect(await (await fetch(origin + '/iframe.html?original=1')).text()).toBe(original);
+    const fallback = await (
+      await fetch(origin + '/iframe.html?id=button&viewMode=story&original=1')
+    ).text();
+    expect(fallback).toContain('Original build');
+    expect(fallback).toContain('href="?id=button&amp;viewMode=story"');
+    expect(fallback).toContain('"ui":"./installed.js"');
+    expect(fallback).not.toContain('__federation/');
+    expect(fallback).not.toContain('previewing 2.0.0');
     expect(await readFile(join(staticDir, 'iframe.html'), 'utf8')).toBe(original);
     expect(await (await fetch(origin + '/installed.js')).text()).toContain('installed');
     await symlink(join(root, 'package.json'), join(staticDir, 'leak.json'));
@@ -109,6 +117,8 @@ describe('static federation preview', () => {
     await rm(join(staticDir, 'manifests/federation.json'));
     preview = await startStaticPreview(options());
     expect(preview.status().blocked).toContain('manifest');
-    expect(await (await fetch(preview.origin + '/iframe.html?original=1')).text()).toBe(original);
+    expect(await (await fetch(preview.origin + '/iframe.html?original=1')).text()).toContain(
+      'No overrides applied'
+    );
   });
 });

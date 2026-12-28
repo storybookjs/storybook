@@ -18,6 +18,15 @@ type Slot = { provider?: Provider; error?: unknown; warning?: string; blocked?: 
 const prefix = '/__federation/';
 const mapTag = /<script type="importmap" id="storybook-importmap">([^<]+)<\/script>/g;
 
+function escapeHtml(value: string) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+}
+
+function withNotice(html: string, message: string, action = '') {
+  const notice = `<div data-federation-notice role="status" style="position:fixed;bottom:0;left:0;z-index:2147483647;background:#ffe4af;color:#201000;padding:8px;font:14px/1.4 system-ui;overflow-wrap:anywhere">${escapeHtml(message)}${action}</div>`;
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, (end) => notice + end) : html + notice;
+}
+
 function reloadScript(revision: number) {
   return `<script>
   (() => {
@@ -104,13 +113,20 @@ export async function startStaticPreview({
     for (const client of clients) client.write(message());
   }
   function preview(url: URL) {
-    const { blocked, pending } = status();
+    if (!names.length) return original;
+    if (url.searchParams.get('original') === '1') {
+      url.searchParams.delete('original');
+      return withNotice(
+        original,
+        'Original build · No overrides applied.',
+        ` <a href="${escapeHtml(url.search || '?')}">Retry overrides</a>`
+      );
+    }
+    const { blocked, pending, warnings } = status();
     const script = reloadScript(revision);
     if (blocked || pending) {
       url.searchParams.set('original', '1');
-      const escape = (s: string) =>
-        s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
-      return `<!doctype html><body><p>${escape(blocked ?? 'Building provider…')}</p><a href="${escape(url.search)}">View original</a>${script}</body>`;
+      return `<!doctype html><body><p>${escapeHtml(blocked ?? 'Building provider…')}</p><a href="${escapeHtml(url.search)}">View original</a>${script}</body>`;
     }
     const mapped = { ...imports };
     let styles = '';
@@ -120,7 +136,7 @@ export async function startStaticPreview({
       if (provider?.files.has('overlay.css'))
         styles += `<link rel="stylesheet" href="${base}overlay.css">`;
     });
-    return original
+    const html = original
       .replace(
         mapTag,
         (tag, json) =>
@@ -129,6 +145,7 @@ export async function startStaticPreview({
           ) + styles
       )
       .replace('</body>', () => script + '</body>');
+    return warnings.length ? withNotice(html, warnings.join(' · ')) : html;
   }
   let origin: string;
   const server = createServer(async (req, res) => {
@@ -177,7 +194,7 @@ export async function startStaticPreview({
         ) {
           await activate();
         }
-        data = url.searchParams.get('original') === '1' || !names.length ? original : preview(url);
+        data = preview(url);
       } else if (path.startsWith(prefix)) {
         const [index, ...parts] = path.slice(prefix.length).split('/');
         data = slots[Number(index)]?.provider?.files.get(parts.join('/'));

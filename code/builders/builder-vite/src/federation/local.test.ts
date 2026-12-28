@@ -78,6 +78,13 @@ it('redirects only the exact package and uses the consumer runtime in a child pr
     optimizeDeps: { noDiscovery: true },
   });
   try {
+    const html = await server.transformIndexHtml(
+      '/iframe.html',
+      '<html><head></head><body></body></html>'
+    );
+    expect(html).toContain('storybook:federation:connect');
+    expect(html).toContain('"name":"ui"');
+    expect(html).not.toContain(provider);
     expect(server.config.resolve.dedupe).toContain('react');
     expect(server.config.optimizeDeps.exclude).toContain('ui');
     expect(server.config.optimizeDeps.entries).toContain(

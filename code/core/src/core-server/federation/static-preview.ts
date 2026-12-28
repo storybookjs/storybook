@@ -4,6 +4,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { resolve, sep } from 'node:path';
 
+import { federationToolbarScript } from './toolbar.ts';
 import { lookup } from 'mrmime';
 
 import {
@@ -36,7 +37,9 @@ function reloadScript(revision: number) {
       if (state.revision !== ${revision}) {
         stream.close();
         location.reload();
-      } else if (state.stale && !document.querySelector('[data-federation-stale]')) {
+      } else if (state.stale) {
+        window.dispatchEvent(new CustomEvent('storybook:federation:stale',{detail:state.stalePackages}));
+        if (document.querySelector('[data-federation-stale]')) return;
         const notice = document.createElement('div');
         notice.dataset.federationStale = '';
         notice.setAttribute('role','alert');
@@ -103,6 +106,7 @@ export async function startStaticPreview({
     return {
       revision,
       stale,
+      stalePackages: slots.map((s) => !!(s.error && s.provider)),
       blocked,
       pending,
       warnings: slots.flatMap((s) => (s.warning ? [s.warning] : [])),
@@ -113,17 +117,39 @@ export async function startStaticPreview({
     for (const client of clients) client.write(message());
   }
   function preview(url: URL) {
-    if (!names.length) return original;
+    const { blocked, pending, warnings } = status();
+    const toolbar = (originalMode: boolean) => {
+      if (!managerOrigins.length) return '';
+      const script = federationToolbarScript(
+        {
+          mode: originalMode ? 'original' : 'static',
+          blocked: originalMode ? undefined : blocked,
+          pending: !originalMode && pending,
+          packages: names.map((name, i) => ({
+            name,
+            installed: manifest?.dependencies?.[name]?.version,
+            version: originalMode ? undefined : slots[i].provider?.version,
+            warning: originalMode ? undefined : slots[i].warning,
+            stale: !originalMode && !!(slots[i].error && slots[i].provider),
+          })),
+        },
+        managerOrigins
+      );
+      return `<style>html[data-federation-toolbar] :is([data-federation-notice],[data-federation-stale]){display:none!important}</style><script>${script}</script>`;
+    };
+    if (!names.length)
+      return managerOrigins.length
+        ? original.replace('</body>', () => toolbar(true) + '</body>')
+        : original;
     if (url.searchParams.get('original') === '1') {
       url.searchParams.delete('original');
       return withNotice(
-        original,
+        original.replace('</body>', () => toolbar(true) + '</body>'),
         'Original build · No overrides applied.',
         ` <a href="${escapeHtml(url.search || '?')}">Retry overrides</a>`
       );
     }
-    const { blocked, pending, warnings } = status();
-    const script = reloadScript(revision);
+    const script = toolbar(false) + reloadScript(revision);
     if (blocked || pending) {
       url.searchParams.set('original', '1');
       return `<!doctype html><body><p>${escapeHtml(blocked ?? 'Building provider…')}</p><a href="${escapeHtml(url.search)}">View original</a>${script}</body>`;

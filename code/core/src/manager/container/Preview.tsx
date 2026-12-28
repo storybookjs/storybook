@@ -12,6 +12,7 @@ import { Preview } from '../components/preview/Preview.tsx';
 import { filterToolsSide, fullScreenTool } from '../components/preview/Toolbar.tsx';
 import { defaultWrappers } from '../components/preview/Wrappers.tsx';
 import { addonsTool } from '../components/preview/tools/addons.tsx';
+import { federationTool } from '../components/preview/tools/federation.tsx';
 import { menuTool } from '../components/preview/tools/menu.tsx';
 import { openInEditorTool } from '../components/preview/tools/open-in-editor.tsx';
 import { remountTool } from '../components/preview/tools/remount.tsx';
@@ -21,6 +22,7 @@ import type { PreviewProps } from '../components/preview/utils/types.tsx';
 
 const defaultTools = [menuTool, remountTool];
 const defaultToolsExtra = [
+  ...(globalThis.STORYBOOK_SHARED_GLOBALS ? [federationTool] : []),
   isolationModeTool,
   zoomTool,
   addonsTool,

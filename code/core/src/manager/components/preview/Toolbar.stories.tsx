@@ -6,6 +6,7 @@ import { expect, userEvent, within } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
 import { useLandmark } from '../../hooks/useLandmark.ts';
+import { FederationButton } from './tools/federation.tsx';
 import { ToolbarComp } from './Toolbar.tsx';
 
 const TOOLS: Addon_BaseType[] = [
@@ -71,3 +72,31 @@ function ExtraRegion(): React.ReactElement {
     </section>
   );
 }
+
+export const FederationWarning = meta.story({
+  render: () => (
+    <FederationButton
+      title="Shop"
+      status={{
+        mode: 'static',
+        packages: [
+          { name: '@shop/ui', installed: '2.0.0', version: '2.1.0' },
+          {
+            name: '@shop/icons',
+            installed: '1.0.0',
+            version: '2.0.0',
+            warning: 'Consumer requests @shop/icons@^1, previewing 2.0.0',
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Federation: Warning' }));
+    const popover = within(canvasElement.ownerDocument.body);
+    await expect(await popover.findByText('@shop/ui')).toBeVisible();
+    await expect(popover.getByText('Local 2.1.0')).toBeVisible();
+    await expect(popover.getByText(/Consumer requests @shop/)).toBeVisible();
+  },
+});

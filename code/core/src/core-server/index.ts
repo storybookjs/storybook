@@ -174,3 +174,4 @@ export {
   refs as federationRefs,
   experimental_devServer as startFederationWorkspace,
 } from './federation/workspace.ts';
+export { federationToolbarScript, type FederationStatus } from './federation/toolbar.ts';

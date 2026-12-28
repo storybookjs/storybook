@@ -17,7 +17,7 @@ type PackageMetadata = {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 };
 
-function packageMetadata(entry: string, name: string) {
+export function packageMetadata(entry: string, name: string) {
   let directory = dirname(entry);
   while (directory !== dirname(directory)) {
     const path = join(directory, 'package.json');

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 import type { Options, StorybookConfigRaw } from 'storybook/internal/types';
@@ -6,6 +7,7 @@ import type { Options, StorybookConfigRaw } from 'storybook/internal/types';
 import { MagicString } from 'magic-string';
 import { normalizePath, type Plugin } from 'vite';
 
+import { packageMetadata } from '../plugins/federation.ts';
 import { escapeGlobPath } from '../plugins/storybook-optimize-deps-plugin.ts';
 import { resolveProvider } from './provider.ts';
 import { federationPackageName } from './specifier.ts';
@@ -46,6 +48,8 @@ export async function localFederationPlugin(
     ...Object.keys(pkg.optionalDependencies ?? {}),
     ...((await presets.apply('federation'))?.dependencies ?? []),
   ]);
+  const packages = [];
+  const require = createRequire(resolve(consumerRoot, 'package.json'));
   const entries = new Map<string, string>();
   const styles = new Map<string, string>();
   const providerRoots: string[] = [];
@@ -55,6 +59,13 @@ export async function localFederationPlugin(
     if ((!dependencies.has(owner) && !dependencies.has(name)) || owner === pkg.name) continue;
     const root = resolve(consumerRoot, path);
     const provider = await resolveProvider(root, { provides: workspace.provides }, name);
+    let installed;
+    try {
+      installed = packageMetadata(require.resolve(name), owner)?.version;
+    } catch {
+      // A workspace can supply the only copy of a package.
+    }
+    packages.push({ name, installed, version: provider.version });
     const entry = normalizePath(resolve(root, provider.entry));
     entries.set(name, entry);
     providerRoots.push(normalizePath(root) + '/');
@@ -62,11 +73,16 @@ export async function localFederationPlugin(
     for (const peer of provider.shared) dedupe.add(peer);
   }
   if (!entries.size) return;
+  const { federationToolbarScript } = await import('storybook/internal/core-server');
+  const script = federationToolbarScript({ mode: 'local', packages });
   return {
     name: 'storybook:local-federation',
     apply: 'serve',
     // Inject CSS after framework plugins have compiled single-file components to JS.
     enforce: 'post',
+    transformIndexHtml() {
+      return [{ tag: 'script', children: script, injectTo: 'body' }];
+    },
     config() {
       // Scan the replacement's imports up front. Discovering them after the first story
       // loads can invalidate the consumer's optimized modules mid-request.

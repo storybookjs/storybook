@@ -15,6 +15,7 @@ import { ReviewToolbarHeader } from '../review/components/ReviewToolbarHeader.ts
 import { FramesRenderer } from './FramesRenderer.tsx';
 import { ToolbarComp } from './Toolbar.tsx';
 import { ApplyWrappers } from './Wrappers.tsx';
+import { FederationProvider, federationTool, useFederationStatus } from './tools/federation.tsx';
 import { ZoomConsumer, ZoomProvider } from './tools/zoom.tsx';
 import * as S from './utils/components.ts';
 import type { PreviewProps } from './utils/types.tsx';
@@ -83,6 +84,9 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
     mainRef
   );
 
+  const workspace = globalThis.STORYBOOK_SHARED_GLOBALS;
+  const showFederation = customisedShowToolbar && toolsExtra.includes(federationTool);
+  const Workspace = workspace ? FederationProvider : Fragment;
   return (
     <Fragment>
       {previewId === 'main' && (
@@ -91,23 +95,25 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
         </Helmet>
       )}
       <ZoomProvider shouldScale={shouldScale}>
-        <S.PreviewContainer>
-          {customisedShowToolbar && isReviewCollectionStory ? <ReviewToolbarHeader /> : null}
-          <ToolbarComp
-            key="tools"
-            isShown={customisedShowToolbar}
-            tools={tools}
-            toolsExtra={toolsExtra}
-          />
-          <S.FrameWrap ref={mainRef} id={focusableUIElements.previewRegion} {...landmarkProps}>
-            <h2 id="main-preview-heading" className="sb-sr-only">
-              Main preview area
-            </h2>
-            <S.CanvasWrap>
-              <Canvas {...{ withLoader, baseUrl }} wrappers={wrappers} />
-            </S.CanvasWrap>
-          </S.FrameWrap>
-        </S.PreviewContainer>
+        <Workspace {...(workspace ? { enabled: !!showFederation } : {})}>
+          <S.PreviewContainer>
+            {customisedShowToolbar && isReviewCollectionStory ? <ReviewToolbarHeader /> : null}
+            <ToolbarComp
+              key="tools"
+              isShown={customisedShowToolbar}
+              tools={tools}
+              toolsExtra={toolsExtra}
+            />
+            <S.FrameWrap ref={mainRef} id={focusableUIElements.previewRegion} {...landmarkProps}>
+              <h2 id="main-preview-heading" className="sb-sr-only">
+                Main preview area
+              </h2>
+              <S.CanvasWrap>
+                <Canvas {...{ withLoader, baseUrl }} wrappers={wrappers} />
+              </S.CanvasWrap>
+            </S.FrameWrap>
+          </S.PreviewContainer>
+        </Workspace>
       </ZoomProvider>
     </Fragment>
   );
@@ -121,6 +127,7 @@ const Canvas: FC<{
   children?: never;
   wrappers: Addon_WrapperType[];
 }> = ({ baseUrl, withLoader, wrappers }) => {
+  const federation = useFederationStatus();
   return (
     <Consumer filter={canvasMapper}>
       {({
@@ -177,7 +184,7 @@ const Canvas: FC<{
             {({ value: scale }) => {
               return (
                 <>
-                  {withLoader && isLoading && (
+                  {withLoader && isLoading && !federation?.blocked && (
                     <S.LoaderWrapper>
                       <Loader id="preview-loader" role="progressbar" progress={progress} />
                     </S.LoaderWrapper>

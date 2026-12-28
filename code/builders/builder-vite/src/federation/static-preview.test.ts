@@ -103,6 +103,19 @@ describe('static federation preview', () => {
     ).toBe(403);
   });
 
+  it('reports only the displayed build to the workspace toolbar', async () => {
+    preview = await startStaticPreview({ ...options(), managerOrigins: ['http://localhost:6006'] });
+    const { origin, status } = preview;
+    await vi.waitFor(() => expect(status().pending).toBe(false), { timeout: 5000 });
+    const live = await (await fetch(origin + '/iframe.html?id=button')).text();
+    expect(live).toContain('storybook:federation:connect');
+    expect(live).toContain('"installed":"1.0.0","version":"2.0.0"');
+    expect(live).not.toContain(root);
+    const fallback = await (await fetch(origin + '/iframe.html?id=button&original=1')).text();
+    expect(fallback).toContain('"mode":"original"');
+    expect(fallback).not.toContain('2.0.0');
+    expect(fallback).not.toContain('EventSource');
+  });
   it('keeps the last good edit across consumers but isolates incompatible revisions', async () => {
     const secondDir = join(root, 'second');
     await cp(staticDir, secondDir, { recursive: true });

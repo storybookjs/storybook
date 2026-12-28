@@ -40,7 +40,6 @@ export const storeOptions = {
       a11yStatuses: [],
       a11yReports: {},
       reports: {},
-      importPaths: {},
       componentTestCount: {
         success: 0,
         error: 0,

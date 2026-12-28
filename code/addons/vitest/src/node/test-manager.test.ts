@@ -611,7 +611,7 @@ describe('TestManager', () => {
         importPaths: { 'story--one': 'path/to/file', 'another--one': 'path/to/another/file' },
       }),
     });
-    expect(mockStore.getState().currentRun.importPaths).toEqual({});
+    expect(mockStore.getState().currentRun).not.toHaveProperty('importPaths');
   });
 
   it('should persist all reports on TEST_RUN_COMPLETED without writing them into currentRun', async () => {

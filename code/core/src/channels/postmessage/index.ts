@@ -14,7 +14,18 @@ import type {
   ChannelTransport,
   Config,
 } from '../types.ts';
-import { getEventSourceUrl } from './getEventSourceUrl.ts';
+import {
+  type PreviewFrameRecord,
+  deliverToPreviewFrame,
+  getPreviewFrame,
+  getPreviewFrameByWindow,
+  isPlayTurnEvent,
+  isPreviewFrameId,
+  isRetiredPreviewFrameWindow,
+  isScopedPreviewFrame,
+  setPreviewFrameSender,
+} from './frames.ts';
+import { getEventSourceUrl, getFrameSourceUrl } from './getEventSourceUrl.ts';
 
 const { document, location } = globalThis;
 
@@ -104,6 +115,10 @@ export class PostMessageTransport implements ChannelTransport {
     if (config.page !== 'manager' && config.page !== 'preview') {
       throw new InvalidChannelPageError({ page: config.page });
     }
+
+    setPreviewFrameSender((record, event, options) => {
+      this.send(event, { ...(options as object | undefined), target: record.id });
+    });
   }
 
   setHandler(handler: ChannelHandler): void {
@@ -155,8 +170,6 @@ export class PostMessageTransport implements ChannelTransport {
       ...eventOptions,
     };
 
-    const frames = this.getFrames(target);
-
     const query = new URLSearchParams(location?.search || '');
 
     const data = stringify(
@@ -167,6 +180,17 @@ export class PostMessageTransport implements ChannelTransport {
       },
       stringifyOptions
     );
+
+    const record = typeof target === 'string' ? getPreviewFrame(target) : undefined;
+    if (record && isScopedPreviewFrame(record)) {
+      this.postToRegisteredFrame(record, data);
+      return Promise.resolve(null);
+    }
+    if (isPreviewFrameId(target)) {
+      return Promise.resolve(null);
+    }
+
+    const frames = this.getFrames(target);
 
     if (!frames.length) {
       return new Promise((resolve, reject) => {
@@ -189,6 +213,21 @@ export class PostMessageTransport implements ChannelTransport {
     });
 
     return Promise.resolve(null);
+  }
+
+  private postToRegisteredFrame({ element }: PreviewFrameRecord, data: string): void {
+    const { contentWindow } = element;
+    if (!contentWindow || isOnInitialBlankDocument(contentWindow)) {
+      return;
+    }
+    try {
+      contentWindow.postMessage(
+        data,
+        this.pinsTargetOrigin ? this.getIframeTargetOrigin(element) : '*'
+      );
+    } catch {
+      logger.error('sending over postmessage fail');
+    }
   }
 
   private flush(): void {
@@ -340,33 +379,34 @@ export class PostMessageTransport implements ChannelTransport {
         )
       : undefined;
     if (senderFrame?.hasAttribute('data-is-storybook')) {
-      if (!this.pinsTargetOrigin) {
-        return true;
-      }
-      const expectedOrigin = this.getIframeTargetOrigin(senderFrame);
-      if (expectedOrigin === '*' || expectedOrigin === rawEvent.origin) {
-        return true;
-      }
-      this.warnOnceAboutRejectedSender(
-        rawEvent,
-        `Ignored Storybook channel message from a registered preview iframe that is on origin ` +
-          `"${rawEvent.origin}" instead of "${expectedOrigin}". While it runs in dev mode, the manager ` +
-          `only accepts channel messages from the origin each preview iframe was given, so a page the ` +
-          `iframe navigated to cannot send them. To accept messages from any origin, set ` +
-          `"security.insecureIframeMessaging" to true.`
-      );
-      return false;
+      return this.isOnAssignedOrigin(senderFrame, rawEvent);
     }
-    // Review thumbnails are previews the manager renders without listening to them.
-    if (!senderFrame?.hasAttribute('data-is-storybook-thumbnail')) {
-      this.warnOnceAboutRejectedSender(
-        rawEvent,
-        `Ignored Storybook channel message from a window that is not a registered preview iframe ` +
-          `(origin "${rawEvent.origin}"). The manager only accepts channel messages from its own ` +
-          `preview and composed Storybook iframes, never from a page that embeds it. ` +
-          `To accept messages from any window, set "security.insecureIframeMessaging" to true.`
-      );
+    this.warnOnceAboutRejectedSender(
+      rawEvent,
+      `Ignored Storybook channel message from a window that is not a registered preview iframe ` +
+        `(origin "${rawEvent.origin}"). The manager only accepts channel messages from its own ` +
+        `preview and composed Storybook iframes, never from a page that embeds it. ` +
+        `To accept messages from any window, set "security.insecureIframeMessaging" to true.`
+    );
+    return false;
+  }
+
+  private isOnAssignedOrigin(frame: HTMLIFrameElement, rawEvent: MessageEvent): boolean {
+    if (!this.pinsTargetOrigin) {
+      return true;
     }
+    const expectedOrigin = this.getIframeTargetOrigin(frame);
+    if (expectedOrigin === '*' || expectedOrigin === rawEvent.origin) {
+      return true;
+    }
+    this.warnOnceAboutRejectedSender(
+      rawEvent,
+      `Ignored Storybook channel message from a registered preview iframe that is on origin ` +
+        `"${rawEvent.origin}" instead of "${expectedOrigin}". While it runs in dev mode, the manager ` +
+        `only accepts channel messages from the origin each preview iframe was given, so a page the ` +
+        `iframe navigated to cannot send them. To accept messages from any origin, set ` +
+        `"security.insecureIframeMessaging" to true.`
+    );
     return false;
   }
 
@@ -379,15 +419,61 @@ export class PostMessageTransport implements ChannelTransport {
     }
   }
 
+  private isCanvasRecord(record: PreviewFrameRecord | undefined): record is PreviewFrameRecord {
+    return (
+      this.config.page === 'manager' && !!record && record.element.hasAttribute('data-is-storybook')
+    );
+  }
+
+  private handleRegisteredFrameEvent(record: PreviewFrameRecord, rawEvent: MessageEvent): void {
+    if (record.mode === 'muted' || !this.isOnAssignedOrigin(record.element, rawEvent)) {
+      return;
+    }
+
+    const { data } = rawEvent;
+    const envelope =
+      typeof data === 'string' && isJSON(data)
+        ? parse(data, { ...CHANNEL_OPTIONS, allowSymbol: false })
+        : data;
+    if (envelope?.key !== KEY || !envelope.event) {
+      return;
+    }
+
+    const { event } = envelope;
+    event.instanceId = record.id;
+    event.source = getFrameSourceUrl(record.element) ?? rawEvent.origin;
+
+    deliverToPreviewFrame(record.id, event, rawEvent);
+  }
+
   private handleEvent(rawEvent: MessageEvent): void {
     try {
-      if (!this.isAllowedSender(rawEvent)) {
+      const record = getPreviewFrameByWindow(rawEvent.source);
+      if (record && isScopedPreviewFrame(record)) {
+        this.handleRegisteredFrameEvent(record, rawEvent);
+        return;
+      }
+      if (!record && isRetiredPreviewFrameWindow(rawEvent.source)) {
+        return;
+      }
+
+      // A registered canvas or ref frame is known by its window, any other sender by the DOM.
+      const canvasRecord = this.isCanvasRecord(record) ? record : undefined;
+      const allowed = canvasRecord
+        ? this.insecureIframeMessaging || this.isOnAssignedOrigin(canvasRecord.element, rawEvent)
+        : this.isAllowedSender(rawEvent);
+      if (!allowed) {
         return;
       }
 
       const { data } = rawEvent;
-      const { key, event, refId } =
-        typeof data === 'string' && isJSON(data) ? parse(data, CHANNEL_OPTIONS) : data;
+      const {
+        key,
+        event,
+        refId: statedRefId,
+      } = typeof data === 'string' && isJSON(data) ? parse(data, CHANNEL_OPTIONS) : data;
+      // The frame of a composed Storybook is known by its window, whatever its message states.
+      const refId = canvasRecord?.kind === 'ref' ? canvasRecord.refId : statedRefId;
 
       if (key === KEY) {
         const pageString =
@@ -402,9 +488,13 @@ export class PostMessageTransport implements ChannelTransport {
         if (refId) {
           event.refId = refId;
         }
+        delete event.instanceId;
 
         event.source =
-          this.config.page === 'preview' ? rawEvent.origin : getEventSourceUrl(rawEvent, refId);
+          this.config.page === 'preview'
+            ? rawEvent.origin
+            : ((canvasRecord && getFrameSourceUrl(canvasRecord.element)) ??
+              getEventSourceUrl(rawEvent, refId));
 
         if (!event.source) {
           pretty.error(
@@ -428,6 +518,13 @@ export class PostMessageTransport implements ChannelTransport {
         // were buffered while the iframe was not yet a postMessage target.
         if (this.config.page === 'manager' && this.buffer.length) {
           this.flush();
+        }
+
+        if (canvasRecord?.kind === 'main') {
+          deliverToPreviewFrame(canvasRecord.id, event, rawEvent);
+          if (isPlayTurnEvent(event.type)) {
+            return;
+          }
         }
 
         this.handler(event);

@@ -20,6 +20,15 @@ const pickFrameByRefId = (
   );
 };
 
+export const getFrameSourceUrl = (frame: HTMLIFrameElement): string | null => {
+  const src = frame.getAttribute('src');
+  if (!src) {
+    return null;
+  }
+  const { protocol, host, pathname } = new URL(src, document.location.toString());
+  return `${protocol}//${host}${pathname}`;
+};
+
 export const getEventSourceUrl = (event: MessageEvent, refId?: string): string | null => {
   const frames: HTMLIFrameElement[] = Array.from(
     document.querySelectorAll('iframe[data-is-storybook]')
@@ -56,11 +65,11 @@ export const getEventSourceUrl = (event: MessageEvent, refId?: string): string |
     return origin === event.origin;
   });
 
-  const src = pickFrameByRefId(candidates, refId)?.getAttribute('src');
+  const frame = pickFrameByRefId(candidates, refId);
+  const sourceUrl = frame ? getFrameSourceUrl(frame) : null;
 
-  if (src) {
-    const { protocol, host, pathname } = new URL(src, document.location.toString());
-    return `${protocol}//${host}${pathname}`;
+  if (sourceUrl) {
+    return sourceUrl;
   }
 
   if (candidates.length > 1) {

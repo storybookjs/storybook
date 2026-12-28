@@ -12,14 +12,24 @@ import type { Args } from 'storybook/internal/csf';
 import { FailedIcon, PassedIcon } from '@storybook/icons';
 
 import { dequal as deepEqual } from 'dequal';
-import { addons, experimental_requestResponse, getService, types } from 'storybook/manager-api';
+import {
+  addons,
+  experimental_requestResponse,
+  getService,
+  types,
+  useStorybookApi,
+} from 'storybook/manager-api';
 import { color } from 'storybook/theming/emotion';
 
-import { ControlsPanel } from './components/ControlsPanel.tsx';
+import { ControlsPanel, trackDocgenGate } from './components/ControlsPanel.tsx';
 import { Title } from './components/Title.tsx';
 import { ADDON_ID, PARAM_KEY } from './constants.ts';
 import { trySelectStory } from '../manager/utils/trySelectStory.ts';
 import { stringifyArgs } from './stringifyArgs.tsx';
+
+// Reads the story through the context, so the panel follows the frame it is bound to.
+const HasStory = ({ children }: { children: React.ReactNode }) =>
+  useStorybookApi().getCurrentStoryData() ? <>{children}</> : null;
 
 export default addons.register(ADDON_ID, (api) => {
   if (globalThis?.FEATURES?.controls) {
@@ -27,12 +37,16 @@ export default addons.register(ADDON_ID, (api) => {
     const docgenService = globalThis.FEATURES?.docgenServer
       ? getService('core/docgen', { internal: true })
       : undefined;
+    const docgenGate = docgenService ? trackDocgenGate(channel) : undefined;
 
     const saveStory = async () => {
       const data = api.getCurrentStoryData();
 
       if (data.type !== 'story') {
         throw new Error('Not a story');
+      }
+      if (data.refId) {
+        throw new Error('Cannot save a story of a composed Storybook');
       }
 
       try {
@@ -87,6 +101,9 @@ export default addons.register(ADDON_ID, (api) => {
       if (data.type !== 'story') {
         throw new Error('Not a story');
       }
+      if (data.refId) {
+        throw new Error('Cannot save a story of a composed Storybook');
+      }
 
       const response = await experimental_requestResponse<
         SaveStoryRequestPayload,
@@ -122,17 +139,20 @@ export default addons.register(ADDON_ID, (api) => {
       type: types.PANEL,
       paramKey: PARAM_KEY,
       render: ({ active }) => {
-        if (!active || !api.getCurrentStoryData()) {
+        if (!active) {
           return null;
         }
         return (
-          <AddonPanel active={active} hasHorizontalScrollbar hasScrollbar>
-            <ControlsPanel
-              saveStory={saveStory}
-              createStory={createStory}
-              docgenService={docgenService}
-            />
-          </AddonPanel>
+          <HasStory>
+            <AddonPanel active={active} hasHorizontalScrollbar hasScrollbar>
+              <ControlsPanel
+                saveStory={saveStory}
+                createStory={createStory}
+                docgenService={docgenService}
+                docgenGate={docgenGate}
+              />
+            </AddonPanel>
+          </HasStory>
         );
       },
     });

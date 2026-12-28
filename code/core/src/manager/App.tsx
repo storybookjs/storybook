@@ -7,6 +7,7 @@ import type { Addon_PageType } from 'storybook/internal/types';
 import { addons } from 'storybook/manager-api';
 import { Global, createGlobal } from 'storybook/theming/emotion';
 
+import { broadcastToPreviewFrames } from '../channels/postmessage/frames.ts';
 import { ManagerErrorBoundary } from './components/error-boundary/ManagerErrorBoundary.tsx';
 import { Layout } from './components/layout/Layout.tsx';
 import { useLayout } from './components/layout/LayoutProvider.tsx';
@@ -62,6 +63,7 @@ export const App = ({ managerLayoutState, setManagerLayoutState, pages }: Props)
     const observer = new MutationObserver(() => {
       const hasInert = rootElement.hasAttribute('inert');
       addons.getChannel().emit(Events.MANAGER_INERT_ATTRIBUTE_CHANGED, hasInert);
+      broadcastToPreviewFrames(Events.MANAGER_INERT_ATTRIBUTE_CHANGED, hasInert);
     });
 
     observer.observe(rootElement, {

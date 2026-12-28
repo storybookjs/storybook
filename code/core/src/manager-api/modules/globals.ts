@@ -1,5 +1,10 @@
 import { logger } from 'storybook/internal/client-logger';
-import { GLOBALS_UPDATED, SET_GLOBALS, UPDATE_GLOBALS } from 'storybook/internal/core-events';
+import {
+  GLOBALS_UPDATED,
+  SET_CURRENT_STORY,
+  SET_GLOBALS,
+  UPDATE_GLOBALS,
+} from 'storybook/internal/core-events';
 import type {
   GlobalTypes,
   Globals,
@@ -50,6 +55,32 @@ export interface SubAPI {
    */
   updateGlobals: (newGlobals: Globals) => void;
 }
+
+interface RefFrameGlobals {
+  declared: Set<string>;
+  // What the document goes back to when the host has no choice.
+  initial: Globals;
+  known: Globals;
+  storyGlobals: Globals;
+  // Sent values not reported back yet, oldest first.
+  pending: Map<string, unknown[]>;
+  pushed: Set<string>;
+  warnedAboutOwnGlobals: boolean;
+}
+
+interface GlobalsReport {
+  globals: Globals;
+  storyGlobals: Globals;
+  userGlobals: Globals;
+}
+
+const getParamKeys = (param: unknown) =>
+  typeof param === 'string'
+    ? param
+        .split(';')
+        .map((part) => part.split(/[:.[]/)[0])
+        .filter(Boolean)
+    : [];
 
 export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) => {
   const api: SubAPI = {
@@ -107,20 +138,148 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
     }
   };
 
+  const refFrames = new Map<string, RefFrameGlobals>();
+  let hostInitialGlobals: Globals | undefined;
+  let hostReport: GlobalsReport | undefined;
+  let showsRefGlobals = false;
+
+  const warnAboutOwnGlobals = (frame: RefFrameGlobals) => {
+    const { userGlobals, globalTypes } = store.getState();
+    const hostKeys = new Set([
+      ...Object.keys(userGlobals ?? {}),
+      ...Object.keys(globalTypes ?? {}),
+    ]);
+    if (frame.warnedAboutOwnGlobals || hostKeys.size === 0) {
+      return;
+    }
+    frame.warnedAboutOwnGlobals = true;
+    if (Array.from(frame.declared).some((key) => !hostKeys.has(key))) {
+      logger.warn('received globals from a non-local ref. This is not currently supported.');
+    }
+  };
+
+  // The ones that differ from what the host started with.
+  const getChosenGlobals = (): Globals => {
+    const { userGlobals = {}, customQueryParams } = store.getState() as SubState & {
+      customQueryParams?: Record<string, unknown>;
+    };
+    const initial = hostInitialGlobals;
+    const keys = initial
+      ? Object.keys(userGlobals).filter((key) => !deepEqual(userGlobals[key], initial[key]))
+      : getParamKeys(customQueryParams?.globals).filter((key) => key in userGlobals);
+    return Object.fromEntries(keys.map((key) => [key, userGlobals[key]]));
+  };
+
+  // While a composed Storybook is shown, the story globals are the ones of its story.
+  const showGlobalsOfShownFrame = () => {
+    const { refId, userGlobals = {} } = store.getState();
+    const frame = refId ? refFrames.get(refId) : undefined;
+    if (frame) {
+      showsRefGlobals = true;
+      updateGlobals({
+        userGlobals,
+        storyGlobals: frame.storyGlobals,
+        globals: { ...userGlobals, ...frame.storyGlobals },
+      });
+    } else if (showsRefGlobals && !refId) {
+      showsRefGlobals = false;
+      updateGlobals({
+        userGlobals,
+        storyGlobals: hostReport?.storyGlobals ?? {},
+        globals: hostReport?.globals ?? userGlobals,
+      });
+    }
+  };
+
+  // The shown ref frame takes the host user's choices and keeps its own values for the rest.
+  const syncShownRefFrame = () => {
+    showGlobalsOfShownFrame();
+    const { refId } = store.getState();
+    const frame = refId ? refFrames.get(refId) : undefined;
+    if (!frame) {
+      return;
+    }
+    warnAboutOwnGlobals(frame);
+    const chosen = getChosenGlobals();
+    const wanted = Object.fromEntries(
+      Array.from(frame.declared)
+        .filter((key) => key in chosen || frame.pushed.has(key))
+        .map((key) => [key, key in chosen ? chosen[key] : frame.initial[key]])
+    );
+    const changes = Object.fromEntries(
+      Object.entries(wanted).filter(([key, value]) => !deepEqual(value, frame.known[key]))
+    );
+    Object.keys(wanted).forEach((key) =>
+      key in chosen ? frame.pushed.add(key) : frame.pushed.delete(key)
+    );
+    if (Object.keys(changes).length === 0) {
+      return;
+    }
+    frame.known = { ...frame.known, ...changes };
+    Object.entries(changes).forEach(([key, value]) =>
+      frame.pending.set(key, [...(frame.pending.get(key) ?? []), value])
+    );
+    provider.channel?.emit(UPDATE_GLOBALS, {
+      globals: changes,
+      options: { target: `storybook-ref-${refId}` },
+    });
+  };
+
+  const handleRefGlobalsReport = (
+    refId: string,
+    { globals, userGlobals, storyGlobals, initialGlobals }: Partial<GlobalsUpdatedPayload>
+  ) => {
+    const frame = refFrames.get(refId);
+    const reported = userGlobals ?? globals ?? {};
+    const expected: Globals = {};
+    frame?.pending.forEach((sent, key) => {
+      // A report answers one send: the sends before it were answered, or overtaken.
+      const answered = sent.findIndex((value) => deepEqual(value, reported[key]));
+      const left = sent.slice(answered + 1);
+      if (left.length) {
+        frame.pending.set(key, left);
+        expected[key] = left[left.length - 1];
+      } else {
+        frame.pending.delete(key);
+      }
+    });
+    const known = { ...reported, ...expected };
+    if (!frame || !deepEqual(known, frame.known)) {
+      logger.warn(
+        'received a GLOBALS_UPDATED from a non-local ref. This is not currently supported.'
+      );
+    }
+    if (frame) {
+      frame.known = known;
+      frame.storyGlobals = storyGlobals ?? {};
+      frame.initial = initialGlobals ?? frame.initial;
+      showGlobalsOfShownFrame();
+    }
+  };
+
   provider.channel?.on(
     GLOBALS_UPDATED,
-    function handleGlobalsUpdated(
-      this: any,
-      { globals, storyGlobals, userGlobals }: GlobalsUpdatedPayload
-    ) {
+    function handleGlobalsUpdated(this: any, payload: GlobalsUpdatedPayload) {
       const { ref } = getEventMetadata(this, fullAPI)!;
 
       if (!ref) {
-        updateGlobals({ globals, storyGlobals, userGlobals });
-      } else {
-        logger.warn(
-          'received a GLOBALS_UPDATED from a non-local ref. This is not currently supported.'
+        const { globals, storyGlobals, userGlobals, initialGlobals } = payload;
+        hostInitialGlobals = initialGlobals ?? hostInitialGlobals;
+        hostReport = { globals, storyGlobals, userGlobals };
+        const { refId } = store.getState();
+        const shown = refId ? refFrames.get(refId) : undefined;
+        updateGlobals(
+          shown
+            ? {
+                userGlobals,
+                storyGlobals: shown.storyGlobals,
+                globals: { ...userGlobals, ...shown.storyGlobals },
+              }
+            : hostReport
         );
+        syncShownRefFrame();
+      } else {
+        handleRefGlobalsReport(ref.id, payload);
       }
     }
   );
@@ -130,13 +289,24 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
     SET_GLOBALS,
     function handleSetGlobals(this: any, { globals, globalTypes }: SetGlobalsPayload) {
       const { ref } = getEventMetadata(this, fullAPI)!;
-      const currentUserGlobals = store.getState()?.userGlobals;
 
-      if (!ref) {
-        store.setState({ globals, userGlobals: globals, globalTypes });
-      } else if (Object.keys(globals).length > 0) {
-        logger.warn('received globals from a non-local ref. This is not currently supported.');
+      if (ref) {
+        refFrames.set(ref.id, {
+          declared: new Set([...Object.keys(globals ?? {}), ...Object.keys(globalTypes ?? {})]),
+          initial: globals ?? {},
+          known: globals ?? {},
+          storyGlobals: {},
+          pending: new Map(),
+          pushed: new Set(),
+          warnedAboutOwnGlobals: false,
+        });
+        syncShownRefFrame();
+        return;
       }
+
+      const currentUserGlobals = store.getState()?.userGlobals;
+      store.setState({ globals, userGlobals: globals, globalTypes });
+      hostReport = { globals, userGlobals: globals, storyGlobals: hostReport?.storyGlobals ?? {} };
 
       if (
         currentUserGlobals &&
@@ -144,9 +314,13 @@ export const init: ModuleFn<SubAPI, SubState> = ({ store, fullAPI, provider }) =
         !deepEqual(globals, currentUserGlobals)
       ) {
         api.updateGlobals(currentUserGlobals);
+      } else {
+        syncShownRefFrame();
       }
     }
   );
+
+  provider.channel?.on(SET_CURRENT_STORY, () => syncShownRefFrame());
 
   return {
     api,

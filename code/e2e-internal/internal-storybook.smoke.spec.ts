@@ -32,6 +32,20 @@ test.describe('internal Storybook UI', () => {
     });
   });
 
+  test('Controls offers to save edits only on the dev server', async ({ page }) => {
+    await page.goto(`${storybookUrl}/?path=/story/example-button--primary`);
+    await waitForPreviewReady(page);
+    const panel = page.locator('#storybook-panel-root');
+    await panel.getByRole('tab', { name: /^Controls/ }).click();
+    await panel.locator('#control-label').fill('Edited label');
+    await expect(
+      page.frameLocator('#storybook-preview-iframe').getByRole('button', { name: 'Edited label' })
+    ).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+    await expect(panel.getByRole('button', { name: 'Save changes to story' })).toBeVisible({
+      visible: runsAgainstDevServer,
+    });
+  });
+
   test('restricts which pages can embed the manager and the preview', async ({ request }) => {
     test.skip(!runsAgainstDevServer, 'Only the dev server sets frame-ancestors');
 

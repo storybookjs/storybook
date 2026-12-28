@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Call, CallStates, type LogItem } from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
-import { getInteractions, getPanelState, pruneToggles } from './Panel.tsx';
-import type { PanelState } from './panelStore.ts';
+import { type PanelState, getInteractions, getPanelState } from './panelStore.ts';
 
 describe('Panel', () => {
   const log: LogItem[] = [
@@ -172,7 +171,7 @@ describe('Panel', () => {
       next: true,
       end: true,
     },
-    interactions: [],
+    log: [],
     interactionsCount: 0,
     hasException: false,
     revision: 0,
@@ -224,26 +223,23 @@ describe('Panel', () => {
       ]);
     });
 
-    it('reuses the collapse toggle of each call from the cache it is given', () => {
-      const toggles = new Map<Call['id'], () => void>();
+    it('toggles a call while preserving the previous selection and other collapsed calls', () => {
+      const initial = new Set([log[1].callId]);
+      let selection = initial;
+      const rows = getInteractions({
+        log,
+        calls,
+        collapsed: initial,
+        setCollapsed: (update) => {
+          selection = typeof update === 'function' ? update(selection) : update;
+        },
+      });
 
-      const first = getInteractions({ log, calls, collapsed, setCollapsed, toggles });
-      const second = getInteractions({ log, calls, collapsed, setCollapsed, toggles });
-
-      expect(second).toEqual(first);
-      expect(second[1].toggleCollapsed).toBe(first[1].toggleCollapsed);
-      expect(toggles.size).toBe(log.length);
-    });
-
-    it('drops the cached toggles of calls that left the log', () => {
-      const toggles = new Map<Call['id'], () => void>();
-      getInteractions({ log, calls, collapsed, setCollapsed, toggles });
-      const kept = toggles.get(log[1].callId);
-
-      pruneToggles(toggles, log.slice(0, 2));
-
-      expect([...toggles.keys()]).toEqual(log.slice(0, 2).map((item) => item.callId));
-      expect(toggles.get(log[1].callId)).toBe(kept);
+      rows[3].toggleCollapsed();
+      expect(selection).toEqual(new Set([log[1].callId, log[3].callId]));
+      expect(initial).toEqual(new Set([log[1].callId]));
+      rows[3].toggleCollapsed();
+      expect(selection).toEqual(initial);
     });
 
     it('hides calls for which the parent is collapsed', () => {
@@ -471,40 +467,30 @@ describe('Panel', () => {
       const renderingState = { ...baseState, status: 'rendering' as const };
       const completedState = { ...baseState, status: 'completed' as const };
 
-      const renderingResult = getPanelState(renderingState, {
-        log,
-        calls,
-        collapsed,
-        setCollapsed,
-      });
-      const completedResult = getPanelState(completedState, {
-        log,
-        calls,
-        collapsed,
-        setCollapsed,
-      });
+      const renderingResult = getPanelState(renderingState, log, calls);
+      const completedResult = getPanelState(completedState, log, calls);
 
-      expect(renderingResult.interactions.some((i) => i.id === INTERNAL_RENDER_CALL_ID)).toBe(true);
-      expect(completedResult.interactions.some((i) => i.id === INTERNAL_RENDER_CALL_ID)).toBe(true);
+      expect(renderingResult.log.some((i) => i.callId === INTERNAL_RENDER_CALL_ID)).toBe(true);
+      expect(completedResult.log.some((i) => i.callId === INTERNAL_RENDER_CALL_ID)).toBe(true);
     });
 
     it('excludes user interactions during rendering phase', () => {
       const renderingState = { ...baseState, status: 'rendering' as const };
 
-      const result = getPanelState(renderingState, { log, calls, collapsed, setCollapsed });
+      const result = getPanelState(renderingState, log, calls);
 
-      expect(result.interactions).toHaveLength(1);
-      expect(result.interactions[0].id).toBe(INTERNAL_RENDER_CALL_ID);
+      expect(result.log).toHaveLength(1);
+      expect(result.log[0].callId).toBe(INTERNAL_RENDER_CALL_ID);
     });
 
     it('includes user interactions after rendering phase', () => {
       const completedState = { ...baseState, status: 'completed' as const };
 
-      const result = getPanelState(completedState, { log, calls, collapsed, setCollapsed });
+      const result = getPanelState(completedState, log, calls);
 
-      expect(result.interactions).toHaveLength(5);
-      expect(result.interactions[0].id).toBe(INTERNAL_RENDER_CALL_ID);
-      expect(result.interactions.slice(1).map((i) => i.id)).toEqual([
+      expect(result.log).toHaveLength(5);
+      expect(result.log[0].callId).toBe(INTERNAL_RENDER_CALL_ID);
+      expect(result.log.slice(1).map((i) => i.callId)).toEqual([
         'story--id [4] findByText',
         'story--id [5] click',
         'story--id [6] waitFor',
@@ -584,12 +570,7 @@ describe('Panel', () => {
 
       const completedState = { ...baseState, status: 'completed' as const };
 
-      const result = getPanelState(completedState, {
-        log: logWithSteps,
-        calls: callsWithSteps,
-        collapsed,
-        setCollapsed,
-      });
+      const result = getPanelState(completedState, logWithSteps, callsWithSteps);
 
       expect(result.interactionsCount).toBe(2); // click and type (not render call or step method)
     });
@@ -610,12 +591,7 @@ describe('Panel', () => {
         controlStates: customControlStates,
       };
 
-      const result = getPanelState(stateWithCustomControls, {
-        log,
-        calls,
-        collapsed,
-        setCollapsed,
-      });
+      const result = getPanelState(stateWithCustomControls, log, calls);
 
       expect(result.controlStates).toEqual(customControlStates);
     });
@@ -631,7 +607,7 @@ describe('Panel', () => {
         unhandledErrors: [{ name: 'Error', message: 'test error', stack: 'stack trace' }],
       };
 
-      const result = getPanelState(stateWithAllProps, { log, calls, collapsed, setCollapsed });
+      const result = getPanelState(stateWithAllProps, log, calls);
 
       expect(result.status).toBe('completed');
       expect(result.hasException).toBe(true);

@@ -1,6 +1,13 @@
 import type { CSSProperties } from 'react';
-import React from 'react';
+import React, { useState } from 'react';
 
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+
+import {
+  getPreviewFrame,
+  getPreviewFrameByWindow,
+  listPreviewFrames,
+} from '../../../channels/postmessage/frames.ts';
 import { IFrame } from './Iframe.tsx';
 
 export default {
@@ -112,5 +119,83 @@ export const PreparingDocs = {
   ),
   parameters: {
     chromatic: { disableSnapshot: true },
+  },
+};
+
+const CANVAS_ID = 'storybook-preview-iframe';
+const FIRST_SRC = '/iframe.html?id=components-loader--infinite-state';
+const SECOND_SRC = '/iframe.html?id=components-loader--size-adjusted';
+
+const CanvasHarness = () => {
+  const [active, setActive] = useState(true);
+  const [src, setSrc] = useState(FIRST_SRC);
+
+  return (
+    <>
+      <button type="button" onClick={() => setActive((current) => !current)}>
+        Toggle active
+      </button>
+      <button type="button" onClick={() => setSrc(SECOND_SRC)}>
+        Change src
+      </button>
+      <IFrame
+        active={active}
+        id={CANVAS_ID}
+        title={CANVAS_ID}
+        src={src}
+        allowFullScreen
+        style={style}
+        scale={1.0}
+      />
+    </>
+  );
+};
+
+export const RegistersCanvasFrame = {
+  render: () => <CanvasHarness />,
+  parameters: {
+    chromatic: { disableSnapshot: true },
+  },
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+    const frame = canvasElement.querySelector<HTMLIFrameElement>(`#${CANVAS_ID}`)!;
+    await expect(frame).not.toBeNull();
+
+    const record = getPreviewFrame(CANVAS_ID);
+    await expect(record?.element).toBe(frame);
+    await expect(record).toMatchObject({ id: CANVAS_ID, kind: 'main', mode: 'live' });
+    await expect(getPreviewFrameByWindow(frame.contentWindow)).toBe(record);
+
+    await expect(frame.tagName).toBe('IFRAME');
+    await expect(frame).toHaveAttribute('data-is-storybook', 'true');
+    await expect(frame).toHaveAttribute('title', CANVAS_ID);
+    await expect(frame).toHaveAttribute('allow', 'clipboard-write;');
+    await expect(frame).toHaveAttribute('allowfullscreen');
+    await expect(frame).toHaveAttribute('src', FIRST_SRC);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Toggle active' }));
+    await waitFor(() => expect(frame).toHaveAttribute('data-is-storybook', 'false'));
+    await expect(getPreviewFrame(CANVAS_ID)).toBe(record);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Toggle active' }));
+    await waitFor(() => expect(frame).toHaveAttribute('data-is-storybook', 'true'));
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Change src' }));
+    await waitFor(() => expect(frame).toHaveAttribute('src', SECOND_SRC));
+    await expect(canvasElement.querySelector(`#${CANVAS_ID}`)).toBe(frame);
+    await expect(getPreviewFrame(CANVAS_ID)).toBe(record);
+    await expect(getPreviewFrameByWindow(frame.contentWindow)).toBe(record);
+  },
+};
+
+export const LeavesOtherIdsUnregistered = {
+  ...WorkingStory,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const frame = canvasElement.querySelector<HTMLIFrameElement>('#iframe')!;
+    await expect(frame).not.toBeNull();
+
+    await expect(getPreviewFrame('iframe')).toBeUndefined();
+    await expect(listPreviewFrames().some(({ element }) => element === frame)).toBe(false);
+    await expect(getPreviewFrameByWindow(frame.contentWindow)).toBeUndefined();
   },
 };

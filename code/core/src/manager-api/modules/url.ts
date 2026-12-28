@@ -13,6 +13,7 @@ import { dequal as deepEqual } from 'dequal';
 import { omit } from 'es-toolkit/object';
 import { stringify } from 'picoquery';
 
+import { getEventMetadata } from '../lib/events.ts';
 import merge from '../lib/merge.ts';
 import type { ModuleArgs, ModuleFn } from '../lib/types.tsx';
 import { buildNavigationUrl } from '../lib/url.ts';
@@ -390,16 +391,23 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
     }
   });
 
-  provider.channel?.on(GLOBALS_UPDATED, ({ userGlobals, initialGlobals }: any) => {
-    const { path, hash = '', queryParams } = api.getUrlState();
-    const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals));
-    navigateTo(
-      `${path}${hash}`,
-      { ...queryParams, globals: globalsString || null },
-      { replace: true }
-    );
-    api.setQueryParams({ globals: globalsString || null });
-  });
+  provider.channel?.on(
+    GLOBALS_UPDATED,
+    function handleGlobalsUpdated(this: any, { userGlobals, initialGlobals }: any) {
+      // The globals of a composed Storybook follow the host's and are not the user's choice.
+      if (getEventMetadata(this, fullAPI)?.ref) {
+        return;
+      }
+      const { path, hash = '', queryParams } = api.getUrlState();
+      const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals));
+      navigateTo(
+        `${path}${hash}`,
+        { ...queryParams, globals: globalsString || null },
+        { replace: true }
+      );
+      api.setQueryParams({ globals: globalsString || null });
+    }
+  );
 
   provider.channel?.on(NAVIGATE_URL, (url: string, options: NavigateOptions) => {
     api.navigateUrl(url, options);

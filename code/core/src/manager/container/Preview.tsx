@@ -97,6 +97,7 @@ const mapper = ({
     viewMode,
     refs,
     storyId,
+    refId,
     baseUrl: 'iframe.html',
     path,
     queryParams: customQueryParams,

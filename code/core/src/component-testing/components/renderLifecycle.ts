@@ -1,17 +1,33 @@
+import type { Listener } from 'storybook/internal/channels';
 import {
   FORCE_REMOUNT,
   PLAY_FUNCTION_THREW_EXCEPTION,
   STORY_RENDER_PHASE_CHANGED,
+  STORY_THREW_EXCEPTION,
   UNHANDLED_ERRORS_WHILE_PLAYING,
 } from 'storybook/internal/core-events';
 import { parsePath } from 'storybook/internal/router';
 
-import type { API } from 'storybook/manager-api';
+import { type API, addons } from 'storybook/manager-api';
 
-import { type Call, CallStates, type LogItem, type RenderPhase } from '../../instrumenter/types.ts';
+import { EVENTS } from '../../instrumenter/EVENTS.ts';
+import {
+  type Call,
+  CallStates,
+  type LogItem,
+  type RenderPhase,
+  type SyncPayload,
+} from '../../instrumenter/types.ts';
 import { INTERNAL_RENDER_CALL_ID } from '../constants.ts';
 import type { PlayStatus } from './StatusBadge.tsx';
-import { INITIAL_PANEL_STATE, type PanelState, panelStore } from './panelStore.ts';
+import {
+  INITIAL_CONTROL_STATES,
+  INITIAL_PANEL_STATE,
+  type PanelState,
+  type PanelStore,
+  createPanelStore,
+  getPanelState,
+} from './panelStore.ts';
 
 const playStatusMap: Record<
   Extract<RenderPhase, 'rendering' | 'playing' | 'completed' | 'errored' | 'aborted'>,
@@ -124,103 +140,167 @@ export const getInternalRenderLogItem = (status: CallStates): LogItem => ({
   ancestors: [],
 });
 
-// Module scope, so the listener keeps them current while the panel is closed.
-let renderTracker: RenderTracker;
-let log: LogItem[];
-const calls = new Map<Call['id'], Omit<Call, 'status'>>();
+type FrameChannel = Record<'on' | 'off', (type: string, listener: Listener) => void>;
 
-export const resetRenderLifecycle = () => {
-  renderTracker = {};
-  log = [getInternalRenderLogItem(CallStates.ACTIVE)];
-  calls.clear();
-  calls.set(INTERNAL_RENDER_CALL_ID, getInternalRenderCall(''));
-};
-resetRenderLifecycle();
-
-export const getLog = () => log;
-
-export const setLog = (items: LogItem[]) => {
-  log = items;
+type SessionApi = Pick<API, 'on'> & {
+  getUrlState: () => { storyId?: string; path: string };
+  getChannel?: () => FrameChannel | undefined;
 };
 
-export const getCalls = () => calls;
+export interface InteractionsSession {
+  id: number;
+  store: PanelStore<PanelState>;
+  calls: Map<Call['id'], Omit<Call, 'status'>>;
+  // Keeps the session current with the story `api` shows, also while no panel is mounted.
+  listen: (api: SessionApi) => void;
+}
 
-export const recordCall = ({ status, ...call }: Call) => {
-  calls.set(call.id, call);
-};
+let nextSessionId = 0;
 
-// Registered once with the addon, so render phases and play results reach panelStore while the
-// panel is closed.
-export const listenForRenderLifecycle = (
-  api: Pick<API, 'on'> & { getUrlState: () => { storyId?: string; path: string } }
-) => {
-  // The router reads the selected ref from the path, as it does for the manager state.
-  const getSelection = () => {
-    const { storyId, path } = api.getUrlState();
-    return { storyId, refId: parsePath(path).refId };
+export const createInteractionsSession = (): InteractionsSession => {
+  const store = createPanelStore<PanelState>(INITIAL_PANEL_STATE);
+  let renderTracker: RenderTracker = {};
+  let log: LogItem[] = [getInternalRenderLogItem(CallStates.ACTIVE)];
+  const calls = new Map<Call['id'], Omit<Call, 'status'>>([
+    [INTERNAL_RENDER_CALL_ID, getInternalRenderCall('')],
+  ]);
+  const list = (state: PanelState) => getPanelState(state, log, calls);
+  const recordCall = ({ status: _status, ...call }: Call) => {
+    calls.set(call.id, call);
   };
-  // Play errors carry no story or render ID, and StoryRender sends them right after `errored`.
-  const isCurrentPlayError = (senderRefId?: string) => {
-    const { storyId, refId } = getSelection();
-    return (
-      senderRefId === refId &&
-      renderTracker.refId === refId &&
-      renderTracker.event?.newPhase === 'errored' &&
-      renderTracker.event.storyId === storyId
-    );
-  };
-  api.on(STORY_RENDER_PHASE_CHANGED, function (this: { refId?: string }, event: RenderPhaseEvent) {
-    const { storyId, refId } = getSelection();
-    if (this.refId !== refId) {
-      return;
-    }
-    const { tracker, isCurrentRender, isRerender } = trackRenderPhase(
-      renderTracker,
-      event,
-      storyId,
-      refId
-    );
-    renderTracker = tracker;
-    if (isCurrentRender) {
-      if (event.newPhase === 'rendering') {
-        log = [getInternalRenderLogItem(CallStates.ACTIVE)];
-        // The new log can only reference this story's calls and retained calls, which the
-        // instrumenter brings back without resending them.
-        calls.forEach((call, id) => {
-          if (call.storyId !== event.storyId && !call.retain) {
-            calls.delete(id);
+
+  const listen = (api: SessionApi) => {
+    // The router reads the selected ref from the path, as it does for the manager state.
+    const getSelection = () => {
+      const { storyId, path } = api.getUrlState();
+      return { storyId, refId: parsePath(path).refId };
+    };
+    // Play errors carry no story or render ID, and StoryRender sends them right after `errored`.
+    const isCurrentPlayError = (senderRefId?: string) => {
+      const { storyId, refId } = getSelection();
+      return (
+        senderRefId === refId &&
+        renderTracker.refId === refId &&
+        renderTracker.event?.newPhase === 'errored' &&
+        renderTracker.event.storyId === storyId
+      );
+    };
+    api.on(
+      STORY_RENDER_PHASE_CHANGED,
+      function (this: { refId?: string }, event: RenderPhaseEvent) {
+        const { storyId, refId } = getSelection();
+        if (this.refId !== refId) {
+          return;
+        }
+        const { tracker, isCurrentRender, isRerender } = trackRenderPhase(
+          renderTracker,
+          event,
+          storyId,
+          refId
+        );
+        renderTracker = tracker;
+        if (isCurrentRender) {
+          if (event.newPhase === 'rendering') {
+            log = [getInternalRenderLogItem(CallStates.ACTIVE)];
+            // The new log can only reference this story's calls and retained calls, which the
+            // instrumenter brings back without resending them.
+            calls.forEach((call, id) => {
+              if (call.storyId !== event.storyId && !call.retain) {
+                calls.delete(id);
+              }
+            });
+            calls.set(INTERNAL_RENDER_CALL_ID, getInternalRenderCall(event.storyId));
           }
-        });
-        calls.set(INTERNAL_RENDER_CALL_ID, getInternalRenderCall(event.storyId));
+          store.setState((state) => list(getRenderPhaseState(state, event.newPhase, isRerender)));
+        }
       }
-      panelStore.setState((state) => getRenderPhaseState(state, event.newPhase, isRerender));
-    }
-  });
-  api.on(
-    PLAY_FUNCTION_THREW_EXCEPTION,
-    function (this: { refId?: string }, caughtException: PanelState['caughtException']) {
-      if (isCurrentPlayError(this.refId)) {
-        panelStore.setState((state) => ({ ...state, caughtException, hasException: true }));
+    );
+    api.on(
+      PLAY_FUNCTION_THREW_EXCEPTION,
+      function (this: { refId?: string }, caughtException: PanelState['caughtException']) {
+        if (isCurrentPlayError(this.refId)) {
+          store.setState((state) => ({ ...state, caughtException, hasException: true }));
+        }
       }
-    }
-  );
-  api.on(
-    UNHANDLED_ERRORS_WHILE_PLAYING,
-    function (this: { refId?: string }, unhandledErrors: PanelState['unhandledErrors']) {
-      if (isCurrentPlayError(this.refId)) {
-        panelStore.setState((state) => ({ ...state, unhandledErrors, hasException: true }));
+    );
+    api.on(
+      UNHANDLED_ERRORS_WHILE_PLAYING,
+      function (this: { refId?: string }, unhandledErrors: PanelState['unhandledErrors']) {
+        if (isCurrentPlayError(this.refId)) {
+          store.setState((state) => ({ ...state, unhandledErrors, hasException: true }));
+        }
       }
-    }
-  );
-  api.on(FORCE_REMOUNT, ({ storyId }: { storyId: string }) => {
-    // A remount keeps the last play's errors until it plays, which a failed render skips.
-    if (storyId === api.getUrlState().storyId) {
-      panelStore.setState((state) => ({
-        ...state,
-        caughtException: undefined,
-        unhandledErrors: undefined,
-        hasException: false,
-      }));
-    }
-  });
+    );
+    api.on(EVENTS.CALL, recordCall);
+    api.on(EVENTS.SYNC, (payload: SyncPayload) => {
+      if (payload.storyId && payload.storyId !== api.getUrlState().storyId) {
+        return;
+      }
+      log = [getInternalRenderLogItem(CallStates.DONE), ...payload.logItems];
+      store.setState((state) =>
+        list({
+          ...state,
+          controlStates: payload.controlStates,
+          pausedAt: payload.pausedAt,
+          revision: state.revision + 1,
+        })
+      );
+    });
+    api.on(STORY_THREW_EXCEPTION, (e: { name: string; message: string; stack: string }) => {
+      log = [getInternalRenderLogItem(CallStates.ERROR)];
+      const { storyId = '' } = api.getUrlState();
+      recordCall(getInternalRenderCall(storyId, { ...e, callId: INTERNAL_RENDER_CALL_ID }));
+      store.setState((state) =>
+        list({
+          ...state,
+          hasException: true,
+          revision: state.revision + 1,
+          caughtException: undefined,
+          unhandledErrors: undefined,
+          controlStates: INITIAL_CONTROL_STATES,
+          pausedAt: undefined,
+        })
+      );
+    });
+    api.on(FORCE_REMOUNT, ({ storyId }: { storyId: string }) => {
+      // A remount keeps the last play's errors until it plays, which a failed render skips.
+      if (storyId === api.getUrlState().storyId) {
+        store.setState((state) => ({
+          ...state,
+          caughtException: undefined,
+          unhandledErrors: undefined,
+          hasException: false,
+        }));
+      }
+    });
+  };
+
+  return { id: nextSessionId++, store, calls, listen };
+};
+
+const sessions = new WeakMap<object, InteractionsSession>();
+
+// The channel of one preview frame, if `api` is bound to one instead of to the page.
+const getFrameChannel = (api: SessionApi) => {
+  const channel = api.getChannel?.();
+  return channel && channel !== addons.getChannel() ? channel : undefined;
+};
+
+// One session for the page and one per scoped frame; a story given another frame starts empty.
+export const getInteractionsSession = (api: SessionApi): InteractionsSession => {
+  const frame = getFrameChannel(api);
+  const key = frame ?? api;
+  let session = sessions.get(key);
+  if (!session) {
+    session = createInteractionsSession();
+    const on: SessionApi['on'] = (type, listener) => {
+      frame?.on(type, listener);
+      return () => frame?.off(type, listener);
+    };
+    // The events of one frame name no ref: whichever Storybook it shows, they are its own.
+    const getUrlState = () => ({ storyId: api.getUrlState().storyId, path: '' });
+    session.listen(frame ? { on, getUrlState } : api);
+    sessions.set(key, session);
+  }
+  return session;
 };

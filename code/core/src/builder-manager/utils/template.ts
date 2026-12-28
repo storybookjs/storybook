@@ -65,8 +65,7 @@ export const renderHTML = async (
       LOGLEVEL: JSON.stringify(await logLevel, null, 2),
       DOCS_OPTIONS: JSON.stringify(await docsOptions, null, 2),
       CONFIG_TYPE: JSON.stringify(await configType, null, 2),
-      // Opt-in via STORYBOOK_DOCGEN_STORY_PREPARED: request server docgen for the Controls panel at
-      // STORY_PREPARED instead of the default STORY_RENDERED. See useStoryDocgenGateReady.
+      // Controls normally requests docgen at STORY_FINISHED. Opt in to the earlier STORY_PREPARED.
       DOCGEN_STORY_PREPARED: JSON.stringify(process.env.STORYBOOK_DOCGEN_STORY_PREPARED === 'true'),
       // These two need to be double stringified because the UI expects a string
       VERSIONCHECK: JSON.stringify(JSON.stringify(versionCheck), null, 2),

@@ -6,12 +6,13 @@ import { STORY_CHANGED } from 'storybook/internal/core-events';
 import { useChannel, useStorybookApi } from 'storybook/manager-api';
 
 import { CLEAR_ID, EVENT_ID, PANEL_ID } from '../constants.ts';
-import { countStore, useActionCount } from './countStore.ts';
+import { getCountStore, useActionCount } from './countStore.ts';
 
 export function Title() {
   const api = useStorybookApi();
   const selectedPanel = api.getSelectedPanel();
-  const count = useActionCount();
+  const countStore = getCountStore(api);
+  const count = useActionCount(countStore);
 
   useChannel({
     [EVENT_ID]: () => {

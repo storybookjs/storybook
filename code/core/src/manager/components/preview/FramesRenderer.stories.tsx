@@ -2,6 +2,7 @@ import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
+import { getPreviewFrame } from '../../../channels/postmessage/frames.ts';
 import { FramesRenderer } from './FramesRenderer.tsx';
 
 // Use the `Icons` composed ref that this Storybook already references, so the active ref frame
@@ -79,5 +80,27 @@ export const RefStoryKeepsLocalPreviewOnHost = meta.story({
     const src = localFrame?.getAttribute('src') ?? '';
     await expect(src).not.toContain(refUrl);
     await expect(src).toContain(`iframe.html?id=${storyId}`);
+  },
+});
+
+export const RegistersCanvasAndRefFrames = meta.story({
+  play: async ({ canvasElement }) => {
+    const localFrame = canvasElement.querySelector<HTMLIFrameElement>('#storybook-preview-iframe');
+    const refFrame = canvasElement.querySelector<HTMLIFrameElement>(`#storybook-ref-${refId}`);
+    await expect(localFrame).not.toBeNull();
+    await expect(refFrame).not.toBeNull();
+
+    const main = getPreviewFrame('storybook-preview-iframe');
+    await expect(main).toMatchObject({ kind: 'main', mode: 'live' });
+    await expect(main?.element).toBe(localFrame);
+    await expect(main).not.toHaveProperty('refId');
+
+    const ref = getPreviewFrame(`storybook-ref-${refId}`);
+    await expect(ref).toMatchObject({ kind: 'ref', mode: 'live', refId });
+    await expect(ref?.element).toBe(refFrame);
+
+    await expect(localFrame).toHaveAttribute('data-is-storybook', 'false');
+    await expect(refFrame).toHaveAttribute('data-is-storybook', 'true');
+    await expect(refFrame).toHaveAttribute('title', `storybook-ref-${refId}`);
   },
 });

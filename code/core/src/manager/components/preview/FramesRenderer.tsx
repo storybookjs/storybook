@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import React, { Fragment, useRef } from 'react';
+import React, { Fragment, useRef, useState } from 'react';
 
 import { Button } from 'storybook/internal/components';
 
@@ -8,6 +8,7 @@ import { Consumer } from 'storybook/manager-api';
 import { type CSSObject, Global, styled } from 'storybook/theming/emotion';
 
 import { Viewport } from './Viewport.tsx';
+import { type CanvasSeatMount, CanvasSeatContext } from './utils/canvasSeat.ts';
 import type { FramesRendererProps } from './utils/types.tsx';
 
 const getActive = (refId: FramesRendererProps['refId'], refs: FramesRendererProps['refs']) => {
@@ -61,6 +62,15 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
 }) => {
   const version = refs[refId]?.version;
   const active = getActive(refId, refs);
+  // What the main preview mounts with: it may take a frame that already shows it.
+  const [canvasSeat] = useState<CanvasSeatMount>(() => ({
+    api,
+    selection: {
+      storyId: storyId === '*' ? undefined : storyId,
+      viewMode,
+      ...(refId && refs[refId] && { refId }),
+    },
+  }));
   const { current: frames } = useRef<Record<string, string>>({});
 
   const refsToLoad = Object.values(refs).filter((ref) => {
@@ -107,9 +117,11 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
           );
         }}
       </Consumer>
-      {Object.entries(frames).map(([id, src]) => (
-        <Viewport key={id} id={id} src={src} active={id === active} scale={scale} />
-      ))}
+      <CanvasSeatContext.Provider value={canvasSeat}>
+        {Object.entries(frames).map(([id, src]) => (
+          <Viewport key={id} id={id} src={src} active={id === active} scale={scale} />
+        ))}
+      </CanvasSeatContext.Provider>
     </Fragment>
   );
 };

@@ -16,6 +16,7 @@ import { FramesRenderer } from './FramesRenderer.tsx';
 import { ToolbarComp } from './Toolbar.tsx';
 import { ApplyWrappers } from './Wrappers.tsx';
 import { ZoomConsumer, ZoomProvider } from './tools/zoom.tsx';
+import { reseatCanvas } from './utils/canvasSeat.ts';
 import * as S from './utils/components.ts';
 import type { PreviewProps } from './utils/types.tsx';
 
@@ -39,6 +40,7 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
     options,
     viewMode,
     storyId,
+    refId,
     entry = undefined,
     description,
     baseUrl,
@@ -55,27 +57,31 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
   const customisedShowToolbar = api.getShowToolbarWithCustomisations(showToolbar);
   const isReviewCollectionStory = isReviewCollectionStoryRoute(path, queryParams);
 
-  const previousStoryId = useRef(storyId);
+  const previousSelection = useRef({ storyId, refId });
 
   useEffect(() => {
     if (entry && viewMode) {
       // Don't emit the event on first ("real") render, only when entry changes
-      if (storyId === previousStoryId.current) {
+      const previous = previousSelection.current;
+      if (storyId === previous.storyId && refId === previous.refId) {
         return;
       }
 
-      previousStoryId.current = storyId;
+      previousSelection.current = { storyId, refId };
 
       if (viewMode.match(/docs|story/)) {
-        const { refId, id } = entry;
-        api.emit(SET_CURRENT_STORY, {
-          storyId: id,
-          viewMode,
-          options: { target: refId },
-        });
+        const selection = { storyId: entry.id, viewMode, options: { target: entry.refId } };
+        // A frame that already shows the story became the main preview: it is not told again.
+        if (reseatCanvas({ storyId: entry.id, viewMode, refId: entry.refId })) {
+          api
+            .getChannel()
+            ?.receive?.({ type: SET_CURRENT_STORY, args: [selection], from: 'manager' });
+        } else {
+          api.emit(SET_CURRENT_STORY, selection);
+        }
       }
     }
-  }, [entry, viewMode, storyId, api]);
+  }, [entry, viewMode, storyId, refId, api]);
 
   const mainRef = useRef<HTMLElement>(null);
   const { landmarkProps } = useLandmark(

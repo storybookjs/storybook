@@ -7,8 +7,8 @@ import {
  * Lifecycle of one review thumbnail cell:
  *
  * - `idle`: not near the viewport; nothing rendered
- * - `queued`: waiting for a scheduler concurrency slot; spinner shown
- * - `booting`: slot granted, iframe src assigned; waiting for iframe.resize
+ * - `queued`: waiting for a frame of the pool; spinner shown
+ * - `booting`: frame leased, new or warm; waiting for iframe.resize
  * - `measured`: content dimensions arrived; waiting for the new scale to paint
  * - `settled`: scale painted (or the fallback deadline passed); spinner hidden
  *
@@ -20,7 +20,7 @@ export type ThumbnailState = {
   phase: ThumbnailPhase;
   src: string | undefined;
   dimensions: IframeResizeDimensions | null;
-  /** Increments per boot (src assignment); keys the spinner fallback deadline. */
+  /** Increments per lease of a frame; keys the spinner fallback deadline. */
   bootId: number;
 };
 
@@ -45,8 +45,7 @@ export const isThumbnailLoading = ({ phase }: ThumbnailState): boolean =>
 export const thumbnailReducer = (state: ThumbnailState, event: ThumbnailEvent): ThumbnailState => {
   switch (event.type) {
     case 'enqueued':
-      // Keep the old src: the previous iframe stays mounted (hidden behind the
-      // spinner) until the scheduler grants a slot and swaps it out.
+      // The spinner covers the cell until the pool leases it a frame.
       return { ...state, phase: 'queued', dimensions: null };
 
     case 'started':

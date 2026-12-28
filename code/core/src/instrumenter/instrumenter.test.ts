@@ -788,6 +788,119 @@ describe('Instrumenter', () => {
     });
   });
 
+  describe('in a frame of the manager', () => {
+    const STATE_KEY = '__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER_STATE__';
+    const debugState = { isDebugging: true, playUntil: 'kind--story [0] fn' };
+
+    const createIn = (frameElement: unknown) => {
+      const sharedState = { [storyId]: { ...instrumenter.getState('other'), ...debugState } };
+      const parent = { [STATE_KEY]: sharedState };
+      vi.stubGlobal('parent', parent);
+      vi.stubGlobal('frameElement', frameElement);
+      return { parent, sharedState, created: new Instrumenter() };
+    };
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('does not read the shared state in a preview instance frame', () => {
+      const { created } = createIn({ id: 'storybook-instance-1' });
+
+      expect(created.state).toEqual({});
+      expect(created.getState(storyId)).toMatchObject({ isDebugging: false, playUntil: undefined });
+      expect(created.detached).toBe(false);
+    });
+
+    it('keeps its state on the frame element in a preview instance frame', () => {
+      const frameElement: Record<string, unknown> = { id: 'storybook-instance-1' };
+      const { created, parent, sharedState } = createIn(frameElement);
+
+      created.setState(storyId, { isDebugging: false, cursor: 3 });
+
+      expect(frameElement[STATE_KEY]).toBe(created.state);
+      expect(parent[STATE_KEY]).toBe(sharedState);
+      expect(sharedState[storyId]).toMatchObject({ ...debugState, cursor: 0 });
+      expect(Object.keys(parent)).toEqual([STATE_KEY]);
+      expect(created.detached).toBe(false);
+    });
+
+    it('restores the state of its own frame when the document of an instance loads again', () => {
+      const frameElement = { id: 'storybook-instance-1' };
+      const { created } = createIn(frameElement);
+      created.setState(storyId, debugState);
+      vi.stubGlobal('frameElement', { id: 'storybook-instance-2' });
+      const other = new Instrumenter();
+      vi.stubGlobal('frameElement', frameElement);
+
+      const reloaded = new Instrumenter();
+
+      expect(reloaded.getState(storyId)).toMatchObject(debugState);
+      expect(other.getState(storyId)).toMatchObject({ isDebugging: false, playUntil: undefined });
+    });
+
+    it('shares its state once its frame becomes the main preview', () => {
+      const frameElement = { id: 'storybook-instance-1' };
+      const { created, parent, sharedState } = createIn(frameElement);
+      created.setState(storyId, { cursor: 3 });
+      expect(parent[STATE_KEY]).toBe(sharedState);
+
+      frameElement.id = 'storybook-preview-iframe';
+      created.setState(storyId, { cursor: 4 });
+
+      expect(parent[STATE_KEY]).toBe(created.state);
+      expect(parent[STATE_KEY][storyId]).toMatchObject({ isDebugging: false, cursor: 4 });
+      expect(frameElement).toEqual({ id: 'storybook-preview-iframe' });
+    });
+
+    it('keeps its state to itself once its frame becomes a preview instance', () => {
+      const frameElement = { id: 'storybook-preview-iframe' };
+      const { created, parent } = createIn(frameElement);
+      created.setState(storyId, { cursor: 3 });
+      const shared = { ...parent[STATE_KEY] };
+      parent[STATE_KEY] = shared;
+
+      frameElement.id = 'storybook-instance-1';
+      created.setState(storyId, { cursor: 4 });
+
+      expect(parent[STATE_KEY]).toBe(shared);
+      expect(created.getState(storyId)).toMatchObject({ cursor: 4 });
+    });
+
+    it.each([
+      ['the main preview frame', { id: 'storybook-preview-iframe' }],
+      ['a composed Storybook frame', { id: 'storybook-ref-docs' }],
+      ['a frame without an id', {}],
+      ['no frame element', null],
+    ])('shares its state with the parent in %s', (_, frameElement) => {
+      const { created, parent, sharedState } = createIn(frameElement);
+
+      expect(created.state).toBe(sharedState);
+      expect(created.getState(storyId)).toMatchObject(debugState);
+
+      created.setState(storyId, { cursor: 3 });
+
+      expect(parent[STATE_KEY]).toBe(created.state);
+      expect(parent[STATE_KEY]).not.toBe(sharedState);
+      expect(parent[STATE_KEY][storyId]).toMatchObject({ ...debugState, cursor: 3 });
+    });
+
+    it('shares its state with the parent when the frame element cannot be read', () => {
+      const { created, parent, sharedState } = createIn({
+        get id(): string {
+          throw new Error('Blocked');
+        },
+      });
+
+      expect(created.state).toBe(sharedState);
+
+      created.setState(storyId, { cursor: 3 });
+
+      expect(parent[STATE_KEY]).toBe(created.state);
+      expect(created.detached).toBe(false);
+    });
+  });
+
   describe('while detached from parent window', () => {
     beforeEach(() => {
       globalThis.window.parent = {

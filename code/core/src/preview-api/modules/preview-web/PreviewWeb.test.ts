@@ -25,6 +25,7 @@ import {
   STORY_RENDERED,
   STORY_SPECIFIED,
   STORY_THREW_EXCEPTION,
+  STORY_RENDER_PHASE_CHANGED,
   STORY_UNCHANGED,
   UPDATE_GLOBALS,
   UPDATE_STORY_ARGS,
@@ -34,6 +35,12 @@ import type { ModuleImportFn, ProjectAnnotations, Renderer } from 'storybook/int
 
 import { toMerged } from 'es-toolkit/object';
 
+import {
+  PLAY_TURN_ENDED,
+  PLAY_TURN_GRANTED,
+  PLAY_TURN_REQUESTED,
+  UNSELECT_STORY,
+} from '../../../shared/constants/preview-instance.ts';
 import { addons } from '../addons/index.ts';
 import type { StoryStore } from '../store/index.ts';
 import { PreviewWeb } from './PreviewWeb.tsx';
@@ -88,6 +95,8 @@ const createGate = (): [Promise<any | undefined>, (_?: any) => void] => {
   });
   return [gate, openGate];
 };
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function waitForSetCurrentStory() {
   await vi.waitFor(() => {
@@ -1796,6 +1805,108 @@ describe('PreviewWeb', () => {
       expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-one--a');
 
       await waitForQuiescence();
+    });
+  });
+
+  describe('while a remount tears down', () => {
+    const log: string[] = [];
+    let hasOverlapped = false;
+    let openCleanup = () => {};
+
+    // The cleanup holds both teardowns back, so they go on in the same tick.
+    const holdTeardownOfStoryA = () => {
+      const [cleanupGate, openCleanupGate] = createGate();
+      openCleanup = openCleanupGate;
+      (componentOneExports.a as any).beforeEach = () => () => cleanupGate;
+    };
+
+    beforeEach(() => {
+      log.length = 0;
+      hasOverlapped = false;
+      let teardownsRunning = 0;
+      teardownrenderToCanvas.mockImplementation(async () => {
+        log.push('teardown');
+        teardownsRunning += 1;
+        hasOverlapped ||= teardownsRunning > 1;
+        await null;
+        teardownsRunning -= 1;
+      });
+      projectAnnotations.renderToCanvas.mockImplementation(async (context: any) => {
+        log.push(`render ${context.id}`);
+        return teardownrenderToCanvas;
+      });
+      componentOneExports.a.play.mockImplementation(async () => {
+        log.push('play a');
+      });
+    });
+    afterEach(() => {
+      delete (componentOneExports.a as any).beforeEach;
+    });
+
+    it('renders only the next story when the story changes', async () => {
+      holdTeardownOfStoryA();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      log.length = 0;
+
+      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
+      await tick();
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-two--c', viewMode: 'story' });
+      await tick();
+      await tick();
+      openCleanup();
+      await waitForQuiescence();
+
+      expect(log).toEqual(['teardown', 'render component-two--c']);
+      expect(hasOverlapped).toBe(false);
+      expect(preview.storyRenders.map((render) => render.id)).toEqual(['component-two--c']);
+    });
+
+    it('renders the story once when it is hot updated', async () => {
+      holdTeardownOfStoryA();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      log.length = 0;
+      const newComponentOneExports = toMerged(componentOneExports, {
+        a: { args: { foo: 'edited' } },
+      });
+      const newImportFn = vi.fn(async (path: string) =>
+        path === './src/ComponentOne.stories.js' ? newComponentOneExports : componentTwoExports
+      );
+
+      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
+      await tick();
+      preview.onStoriesChanged({ importFn: newImportFn as any });
+      await tick();
+      await tick();
+      openCleanup();
+      await waitForQuiescence();
+
+      expect(log).toEqual(['teardown', 'render component-one--a', 'play a']);
+      expect(preview.storyRenders).toHaveLength(1);
+    });
+
+    it('runs no story in a preview instance that is told to unselect', async () => {
+      vi.stubGlobal('parent', {});
+      vi.stubGlobal('name', 'storybook-instance-1');
+      emitter.on(PLAY_TURN_REQUESTED, ({ token }) => emitter.emit(PLAY_TURN_GRANTED, { token }));
+      holdTeardownOfStoryA();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      log.length = 0;
+      mockChannel.emit.mockClear();
+
+      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
+      await tick();
+      emitter.emit(UNSELECT_STORY, {});
+      await tick();
+      openCleanup();
+      await waitForQuiescence();
+
+      expect(log).toEqual(['teardown']);
+      expect(hasOverlapped).toBe(false);
+      expect(preview.currentRender).toBeUndefined();
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything());
     });
   });
 
@@ -4702,6 +4813,287 @@ describe('PreviewWeb', () => {
       preview.view.scrollToAnchor = undefined;
 
       expect(() => preview.onNavigateUrl('#a-heading')).not.toThrow();
+    });
+  });
+
+  describe('as a preview instance', () => {
+    const grantEveryTurn = () =>
+      emitter.on(PLAY_TURN_REQUESTED, ({ token }) => emitter.emit(PLAY_TURN_GRANTED, { token }));
+    const requestedTokens = (): string[] =>
+      mockChannel.emit.mock.calls
+        .filter(([type]) => type === PLAY_TURN_REQUESTED)
+        .map(([, payload]) => payload.token);
+    // Renders of earlier tests can still emit: these are the phases of one render.
+    const phasesOf = (renderId: number | undefined) =>
+      mockChannel.emit.mock.calls
+        .filter(
+          ([type, payload]) => type === STORY_RENDER_PHASE_CHANGED && payload.renderId === renderId
+        )
+        .map(([, payload]) => payload.newPhase);
+
+    beforeEach(() => {
+      vi.stubGlobal('parent', {});
+      vi.stubGlobal('name', 'storybook-instance-1');
+    });
+
+    it('mounts its story and waits for its turn before it plays', async () => {
+      location.search = '?id=component-one--a';
+      const preview = new PreviewWeb(importFn, getProjectAnnotations);
+      await preview.ready();
+      await vi.waitFor(() =>
+        expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_REQUESTED, {
+          storyId: 'component-one--a',
+          token: expect.any(String),
+        })
+      );
+      await waitForQuiescence();
+      const renderId = preview.storyRenders[0]?.renderId;
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalled();
+      expect(phasesOf(renderId)).toEqual(['preparing', 'loading', 'rendering']);
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_ENDED, expect.anything());
+
+      emitter.emit(PLAY_TURN_GRANTED, { token: 'of-another-request' });
+      await waitForQuiescence();
+      expect(phasesOf(renderId)).not.toContain('playing');
+
+      // A render of an earlier test can ask as well, so every request is granted.
+      requestedTokens().forEach((token) => emitter.emit(PLAY_TURN_GRANTED, { token }));
+      await vi.waitFor(() => expect(phasesOf(renderId)).toContain('finished'));
+
+      expect(phasesOf(renderId)).toEqual([
+        'preparing',
+        'loading',
+        'rendering',
+        'playing',
+        'played',
+        'completing',
+        'completed',
+        'afterEach',
+        'finished',
+      ]);
+      expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_ENDED, {
+        storyId: 'component-one--a',
+        token: expect.any(String),
+      });
+    });
+
+    it('gives its turn up when the story it waits to play is left', async () => {
+      location.search = '?id=component-one--a';
+      const preview = new PreviewWeb(importFn, getProjectAnnotations);
+      await preview.ready();
+      await vi.waitFor(() =>
+        expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything())
+      );
+      const tokens = requestedTokens();
+      mockChannel.emit.mockClear();
+      grantEveryTurn();
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await waitForSetCurrentStory();
+      await waitForRender();
+
+      expect(componentOneExports.a.play).not.toHaveBeenCalled();
+      expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_ENDED, {
+        storyId: 'component-one--a',
+        token: tokens.at(-1),
+      });
+    });
+
+    it('ends its turn when the play function throws', async () => {
+      grantEveryTurn();
+      componentOneExports.a.play.mockImplementationOnce(() => {
+        throw new Error('error in play');
+      });
+      location.search = '?id=component-one--a';
+      const preview = new PreviewWeb(importFn, getProjectAnnotations);
+      await preview.ready();
+
+      await vi.waitFor(() =>
+        expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_ENDED, {
+          storyId: 'component-one--a',
+          token: expect.any(String),
+        })
+      );
+    });
+
+    it('plays without asking once its window is the main preview', async () => {
+      grantEveryTurn();
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview();
+      mockChannel.emit.mockClear();
+      vi.stubGlobal('name', '');
+
+      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
+      await waitForRender();
+
+      expect(componentOneExports.a.play).toHaveBeenCalledTimes(2);
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything());
+    });
+
+    it('gives back a turn that was granted to the document before it, before it asks', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = new PreviewWeb(importFn, getProjectAnnotations);
+      await preview.ready();
+      mockChannel.emit.mockClear();
+
+      emitter.emit(PLAY_TURN_GRANTED, { token: 'of-the-document-before' });
+
+      expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_ENDED, {
+        token: 'of-the-document-before',
+      });
+    });
+
+    it('unmounts a parked story when a beforeEach cleanup rejects', async () => {
+      grantEveryTurn();
+      const exportsWithCleanup = toMerged(componentOneExports, {
+        default: {
+          beforeEach: () => async () => {
+            throw new Error('cleanup failed');
+          },
+        },
+      });
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js' ? exportsWithCleanup : importFn(path),
+      });
+
+      await expect(preview.onUnselectStory()).resolves.toBeUndefined();
+      expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1);
+    });
+
+    it('unmounts its story and selects none when it is told to unselect', async () => {
+      grantEveryTurn();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+
+      emitter.emit(UNSELECT_STORY, {});
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1));
+
+      expect(preview.currentRender).toBeUndefined();
+      expect(preview.currentSelection).toBeUndefined();
+      expect(preview.selectionStore.selection).toBeUndefined();
+    });
+
+    it('unmounts the story on screen when it is told to unselect while the next one loads', async () => {
+      grantEveryTurn();
+      const [importGate, openImportGate] = createGate();
+      let componentOneImports = 0;
+      const slowImportFn = vi.fn(async (path: string) => {
+        if (path === './src/ComponentOne.stories.js' && ++componentOneImports === 2) {
+          await importGate;
+        }
+        return importFn(path);
+      });
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview({ importFn: slowImportFn });
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--b', viewMode: 'story' });
+      await vi.waitFor(() => expect(componentOneImports).toBe(2));
+      emitter.emit(UNSELECT_STORY, {});
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1));
+      openImportGate();
+      await waitForQuiescence();
+
+      expect(preview.storyRenders).toHaveLength(0);
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders the story it unselected from the start when it is selected again', async () => {
+      grantEveryTurn();
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview();
+      emitter.emit(UNSELECT_STORY, {});
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1));
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+
+      emitter.emit(SET_CURRENT_STORY, { storyId: 'component-one--a', viewMode: 'story' });
+      await waitForSetCurrentStory();
+      await waitForRender();
+
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledTimes(1);
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(STORY_UNCHANGED, 'component-one--a');
+      expect(componentOneExports.a.play).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays without a story when its stories change', async () => {
+      grantEveryTurn();
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+      emitter.emit(UNSELECT_STORY, {});
+      await vi.waitFor(() => expect(teardownrenderToCanvas).toHaveBeenCalledTimes(1));
+      projectAnnotations.renderToCanvas.mockClear();
+
+      await preview.onStoriesChanged({ importFn });
+      await waitForQuiescence();
+
+      expect(projectAnnotations.renderToCanvas).not.toHaveBeenCalled();
+      expect(preview.selectionStore.selection).toBeUndefined();
+    });
+  });
+
+  describe('outside a preview instance', () => {
+    it('plays without asking for a turn', async () => {
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview();
+
+      expect(componentOneExports.a.play).toHaveBeenCalledTimes(1);
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything());
+    });
+
+    it('plays without asking in an embedded window that has another name', async () => {
+      vi.stubGlobal('parent', {});
+      vi.stubGlobal('name', 'storybook-preview-iframe');
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview();
+
+      expect(componentOneExports.a.play).toHaveBeenCalledTimes(1);
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_REQUESTED, expect.anything());
+    });
+
+    it('does not answer a turn that is granted', async () => {
+      location.search = '?id=component-one--docs&viewMode=docs';
+      const preview = new PreviewWeb(importFn, getProjectAnnotations);
+      await preview.ready();
+      mockChannel.emit.mockClear();
+
+      emitter.emit(PLAY_TURN_GRANTED, { token: 'of-another-frame' });
+
+      expect(mockChannel.emit).not.toHaveBeenCalledWith(PLAY_TURN_ENDED, expect.anything());
+    });
+
+    it('asks for its turn once its window is a preview instance', async () => {
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview();
+      emitter.on(PLAY_TURN_REQUESTED, ({ token }) => emitter.emit(PLAY_TURN_GRANTED, { token }));
+      mockChannel.emit.mockClear();
+      vi.stubGlobal('parent', {});
+      vi.stubGlobal('name', 'storybook-instance-1');
+
+      emitter.emit(FORCE_REMOUNT, { storyId: 'component-one--a' });
+      await waitForRender();
+
+      expect(componentOneExports.a.play).toHaveBeenCalledTimes(2);
+      expect(mockChannel.emit).toHaveBeenCalledWith(PLAY_TURN_REQUESTED, {
+        storyId: 'component-one--a',
+        token: expect.any(String),
+      });
+    });
+
+    it('keeps its story when it is told to unselect', async () => {
+      location.search = '?id=component-one--a';
+      const preview = await createAndRenderPreview();
+
+      emitter.emit(UNSELECT_STORY, {});
+      await waitForQuiescence();
+
+      expect(teardownrenderToCanvas).not.toHaveBeenCalled();
+      expect(preview.selectionStore.selection).toEqual({
+        storyId: 'component-one--a',
+        viewMode: 'story',
+      });
     });
   });
 

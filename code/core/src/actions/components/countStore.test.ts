@@ -1,13 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { countStore } from './countStore.ts';
+import { createCountStore, getCountStore } from './countStore.ts';
 
 describe('countStore', () => {
-  afterEach(() => {
-    countStore.setState(0);
-  });
-
   it('publishes a new count to its subscribers', () => {
+    const countStore = createCountStore();
     const listener = vi.fn();
     const unsubscribe = countStore.subscribe(listener);
 
@@ -20,6 +17,7 @@ describe('countStore', () => {
   });
 
   it('keeps the count for a subscriber that arrives later', () => {
+    const countStore = createCountStore();
     countStore.setState(3);
 
     const listener = vi.fn();
@@ -30,6 +28,7 @@ describe('countStore', () => {
   });
 
   it('stays quiet for an equal count and for an unsubscribed listener', () => {
+    const countStore = createCountStore();
     const listener = vi.fn();
     const unsubscribe = countStore.subscribe(listener);
 
@@ -39,5 +38,15 @@ describe('countStore', () => {
     unsubscribe();
     countStore.setState(1);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('keeps one count per manager API', () => {
+    const page = {};
+    const frame = {};
+
+    getCountStore(frame).setState(2);
+
+    expect(getCountStore(frame).getState()).toBe(2);
+    expect(getCountStore(page).getState()).toBe(0);
   });
 });

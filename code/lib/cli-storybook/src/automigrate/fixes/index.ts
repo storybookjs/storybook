@@ -15,6 +15,7 @@ import { reactViteToTanstackReact } from './react-vite-to-tanstack-react.ts';
 import { removeChangeDetectionFlag } from './remove-change-detection-flag.ts';
 import { removeLegacyFeatureFlags } from './remove-legacy-feature-flags.ts';
 import { removeExperimentalReview } from './remove-experimental-review.ts';
+import { rnEntryPointSwapping } from './rn-entry-point-swapping.ts';
 import { rnOndeviceAddonsToDeviceAddons } from './rn-ondevice-addons-to-device-addons.ts';
 import { rnRemoveBuiltInOndeviceAddons } from './rn-remove-built-in-ondevice-addons.ts';
 import { storybookPackageNameConflict } from './storybook-package-name-conflict.ts';
@@ -47,6 +48,7 @@ export const allFixes: Fix[] = [
   viewportDefaultViewport,
   rnOndeviceAddonsToDeviceAddons,
   rnRemoveBuiltInOndeviceAddons,
+  rnEntryPointSwapping,
   nextjsToNextjsVite,
   angularToAngularVite,
   angularViteRemoveCompodoc,

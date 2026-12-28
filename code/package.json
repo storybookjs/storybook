@@ -175,5 +175,6 @@
         "Dependency Upgrades"
       ]
     ]
-  }
+  },
+  "deferredNextVersion": "11.1.1"
 }

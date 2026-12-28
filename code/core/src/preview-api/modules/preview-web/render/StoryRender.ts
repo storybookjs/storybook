@@ -372,6 +372,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             throw error;
           }
           console.error(error);
+        } finally {
+          this.disableKeyListeners = false;
+          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
+          window?.removeEventListener?.('error', onError);
         }
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
@@ -379,9 +383,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             Array.from(unhandledErrors).map(serializeError)
           );
         }
-        this.disableKeyListeners = false;
-        window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
-        window?.removeEventListener?.('error', onError);
 
         if (abortSignal.aborted) {
           return;

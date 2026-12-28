@@ -122,55 +122,68 @@ const isCalledRightAway = (editor: SourceEditor, fn: Node) => {
   );
 };
 
-// `A.args = { x }` can follow `const x`, and `const x` can follow `export const A`. Moving those
-// args into the story would read `x` before it is initialized.
-const readsLaterBinding = (editor: SourceEditor, story: Node, annotations: Node[]) => {
-  const later = new Set<string>();
-  for (const statement of editor.program.body) {
-    const declaration =
-      statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-    if (statement.start < story.end) {
-      continue;
-    }
-    if (declaration?.type === 'VariableDeclaration') {
-      for (const { id } of declaration.declarations) {
-        walk(id, (node) => {
-          if (node.type === 'Identifier') {
-            later.add(node.name);
-          }
-        });
-      }
-    } else if (declaration?.type === 'ClassDeclaration' && declaration.id) {
-      later.add(declaration.id.name);
-    }
-  }
-
+const readsUninitializedBinding = (
+  editor: SourceEditor,
+  story: E.VariableDeclarator,
+  annotations: Node[]
+) => {
+  const { scopes } = editor;
+  const checkedFunctions = new Set<Node>();
   let reads = false;
-  for (const annotation of annotations) {
-    walk(annotation, (node, parent) => {
+  const scan = (root: Node) => {
+    walk(root, (node) => {
+      if (reads) {
+        return false;
+      }
       // A function, such as a `play`, only reads its bindings when the story runs, unless it is
       // called right away.
       if (
         (node.type === 'ArrowFunctionExpression' ||
           node.type === 'FunctionExpression' ||
           node.type === 'FunctionDeclaration') &&
+        !checkedFunctions.has(node) &&
         !isCalledRightAway(editor, node)
       ) {
         return false;
       }
-      if (node.type !== 'Identifier' || !later.has(node.name)) {
+      if (
+        (node.type === 'CallExpression' || node.type === 'NewExpression') &&
+        node.callee.type === 'Identifier'
+      ) {
+        const binding = scopes.bindingOf(node.callee);
+        const target = binding?.node;
+        const fn =
+          target?.type === 'VariableDeclarator' && target.id.type === 'Identifier'
+            ? target.init
+            : target;
+        if (
+          binding &&
+          (fn?.type === 'ArrowFunctionExpression' ||
+            fn?.type === 'FunctionExpression' ||
+            fn?.type === 'FunctionDeclaration') &&
+          !checkedFunctions.has(fn)
+        ) {
+          if (!binding.constant) {
+            reads = true;
+            return false;
+          }
+          checkedFunctions.add(fn);
+          scan(fn);
+        }
+      }
+      if (node.type !== 'Identifier') {
         return;
       }
-      // `{ label: 'a' }` and `args.label` name no binding of the file.
-      const isName =
-        (parent?.type === 'Property' &&
-          parent.key === node &&
-          !parent.computed &&
-          !parent.shorthand) ||
-        (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed);
-      reads ||= !isName;
+      const binding = scopes.bindingOf(node);
+      reads ||=
+        binding?.node === story ||
+        (binding?.scope === scopes.program &&
+          (binding.node.type === 'VariableDeclarator' ||
+            binding.node.type === 'ClassDeclaration') &&
+          binding.node.start >= story.end);
     });
-  }
+  };
+  annotations.forEach(scan);
   return reads;
 };
 
@@ -247,7 +260,7 @@ export default async function transform(
     }
     const replaceExport =
       isSingleConstExport(csf._storyStatements[key]) &&
-      !readsLaterBinding(editor, decl, Object.values(csf._storyAnnotations[key]));
+      !readsUninitializedBinding(editor, decl, Object.values(csf._storyAnnotations[key]));
     const updateType = replaceExport && !keepStoryTypes;
 
     // Do change the type of no-arg stories without annotations to StoryFn when applicable

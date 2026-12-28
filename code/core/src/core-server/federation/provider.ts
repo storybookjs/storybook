@@ -3,6 +3,7 @@ import type { StorybookConfigRaw } from 'storybook/internal/types';
 import { satisfies } from 'verkit';
 
 export type ProviderOptions = Pick<StorybookConfigRaw, 'features' | 'federation'> & {
+  specifier?: string;
   root: string;
 };
 export type WatchProvider = (

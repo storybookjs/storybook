@@ -806,10 +806,11 @@ export interface StorybookConfigRaw {
   )[];
   /** Global names whose user selections are shared across compatible workspace projects. */
   sharedGlobals?: string[];
-  /** Local package roots selected for dependency substitution. */
+  /** Local package roots keyed by exact package or subpath imports. */
   overrides?: Record<string, string>;
   /** Packages that can be replaced in a federated preview. */
   federation?: {
+    /** Exact imports to expose, such as "ui" or "@org/ui/buttons". */
     dependencies?: string[];
     /** Additional runtime specifiers the consumer must expose, including peer subpaths. */
     shared?: string[];

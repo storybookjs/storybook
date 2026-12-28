@@ -6,6 +6,8 @@ import { dirname, isAbsolute, join } from 'node:path';
 import type { Options } from 'storybook/internal/types';
 import type { Plugin } from 'vite';
 
+import { federationPackageName } from '../federation/specifier.ts';
+
 const prefix = '\0storybook-federation:';
 
 type PackageMetadata = {
@@ -63,20 +65,31 @@ export function federationPlugin(
       };
       const peerEntries = new Map<string, string>();
       for (const name of packages) {
-        if (!/^(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(name) || runtime.includes(name)) {
+        const owner = federationPackageName(name);
+        if (runtime.includes(name)) {
           this.error(`Expected a replaceable package name, received "${name}"`);
         }
         const entry = await this.resolve(name, importer, { skipSelf: true });
         if (!entry || entry.external) {
           this.error(`Cannot resolve federation dependency "${name}" from ${root}`);
         }
-        const pkg = packageMetadata(entry.id, name);
+        const pkg = packageMetadata(entry.id, owner);
         if (!pkg?.version) {
           this.error(`Cannot determine installed version for federation dependency "${name}"`);
         }
+        let range = consumer.dependencies?.[owner] ?? consumer.devDependencies?.[owner];
+        if (range?.startsWith('catalog:')) {
+          const { getPnpmCatalogRange } = await import('storybook/internal/common');
+          const resolved = getPnpmCatalogRange(root, owner, range.slice('catalog:'.length).trim());
+          if (!resolved)
+            this.warn(
+              `Cannot resolve ${owner}@${range} in pnpm-workspace.yaml. Skipping the package range check.`
+            );
+          range = resolved ?? undefined;
+        }
         versions.set(name, {
           version: pkg.version,
-          range: consumer.dependencies?.[name] ?? consumer.devDependencies?.[name],
+          range,
         });
         emit(name, entry.id);
         for (const peer of new Set([...Object.keys(pkg.peerDependencies ?? {}), ...extraShared])) {

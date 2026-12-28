@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -9,6 +8,7 @@ import { normalizePath, type Plugin } from 'vite';
 
 import { escapeGlobPath } from '../plugins/storybook-optimize-deps-plugin.ts';
 import { resolveProvider } from './provider.ts';
+import { federationPackageName } from './specifier.ts';
 
 type Workspace = {
   overrides: Record<string, string>;
@@ -51,13 +51,10 @@ export async function localFederationPlugin(
   const providerRoots: string[] = [];
   const dedupe = new Set<string>();
   for (const [name, path] of Object.entries(workspace.overrides)) {
-    if (!dependencies.has(name) || name === pkg.name) continue;
+    const owner = federationPackageName(name);
+    if ((!dependencies.has(owner) && !dependencies.has(name)) || owner === pkg.name) continue;
     const root = resolve(consumerRoot, path);
-    const provider = await resolveProvider(root, { provides: workspace.provides });
-    assert(
-      provider.name === name,
-      `Expected federation provider "${name}" at ${root}, found "${provider.name}"`
-    );
+    const provider = await resolveProvider(root, { provides: workspace.provides }, name);
     const entry = normalizePath(resolve(root, provider.entry));
     entries.set(name, entry);
     providerRoots.push(normalizePath(root) + '/');

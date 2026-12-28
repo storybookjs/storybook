@@ -226,7 +226,7 @@ export async function startStaticPreview({
           assert(watchProvider, 'No provider builder is registered');
           stops.push(
             await watchProvider(
-              { ...overrides[name], features },
+              { ...overrides[name], features, specifier: name },
               (provider) => {
                 try {
                   assert(provider.name === name, `Expected ${name}, received ${provider.name}`);

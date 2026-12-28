@@ -9,6 +9,8 @@ import type {
 } from 'storybook/internal/core-server';
 import type { InlineConfig, Plugin } from 'vite';
 
+import { federationPackageName } from './specifier.ts';
+
 type Options = FederationProviderOptions & {
   vite?: Pick<InlineConfig, 'root' | 'plugins' | 'resolve' | 'css' | 'define'>;
 };
@@ -25,25 +27,46 @@ function browserEntry(value: unknown): string | undefined {
   }
 }
 
-export async function resolveProvider(root: string, federation: Options['federation']) {
+export async function resolveProvider(
+  root: string,
+  federation: Options['federation'],
+  specifier?: string
+) {
   const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
-  const { name, version, peerDependencies: peers = {}, peerDependenciesMeta: meta = {} } = pkg;
-  assert(name && version, 'Federation providers require a package name and version');
+  const {
+    name: owner,
+    version,
+    peerDependencies: peers = {},
+    peerDependenciesMeta: meta = {},
+  } = pkg;
+  assert(owner && version, 'Federation providers require a package name and version');
+  const name = specifier ?? owner;
+  assert(
+    federationPackageName(name) === owner,
+    `Expected federation provider "${name}" at ${root}, found "${owner}"`
+  );
+  const subpath = name.slice(owner.length);
   const config = federation?.provides?.[name];
   const entry =
     config?.entry ??
-    (pkg.exports ? browserEntry(pkg.exports['.'] ?? pkg.exports) : (pkg.module ?? pkg.main));
+    (subpath
+      ? browserEntry(pkg.exports?.['.' + subpath])
+      : pkg.exports
+        ? browserEntry(pkg.exports['.'] ?? pkg.exports)
+        : (pkg.module ?? pkg.main));
   assert(entry, `Set federation.provides["${name}"].entry to a browser entry point`);
   const shared = new Set(config?.shared ?? Object.keys(peers));
   // A source entry may already import styles. Only infer release CSS for inferred release entries.
   const styles =
     config?.styles ??
-    (config?.entry ? undefined : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
+    (config?.entry || subpath
+      ? undefined
+      : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
   return { name, version, peers, meta, config, entry, shared, styles };
 }
 
 async function providerConfig(
-  { root, features, federation, vite }: Options,
+  { root, features, federation, vite, specifier }: Options,
   capture: (provider: Provider) => void
 ): Promise<InlineConfig> {
   assert(
@@ -52,7 +75,8 @@ async function providerConfig(
   );
   const { name, version, peers, meta, config, entry, shared, styles } = await resolveProvider(
     root,
-    federation
+    federation,
+    specifier
   );
   // Read the provider's transforms, leaving its release output settings alone.
   const { loadConfigFromFile } = await import('vite');

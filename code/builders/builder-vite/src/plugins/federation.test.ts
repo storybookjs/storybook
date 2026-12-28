@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { validateFederationProvider } from 'storybook/internal/core-server';
 import type { Options } from 'storybook/internal/types';
 
 import { build } from 'vite';
@@ -60,13 +61,13 @@ describe('Vite static federation', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function compile(enabled: boolean, react = true) {
+  async function compile(enabled: boolean, react = true, dependencies = ['@example/ui']) {
     const presets = {
       experimental_federationFacades: react
         ? ['react', 'react/jsx-runtime', 'react-dom/client']
         : [],
       features: { experimental_federation: enabled, docgenServer: true },
-      federation: { dependencies: ['@example/ui'], shared: react ? [] : ['@example/hooks/client'] },
+      federation: { dependencies, shared: react ? [] : ['@example/hooks/client'] },
     };
     const plugin = await consumerFederationPlugin({
       features: presets.features,
@@ -139,6 +140,75 @@ describe('Vite static federation', () => {
       '@example/hooks/client': '2.1.0',
     });
   });
+
+  it('exposes only configured subpaths and reads the owning package range', async () => {
+    const dir = join(root, 'node_modules/@example/ui');
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: '@example/ui',
+        version: '1.0.0',
+        type: 'module',
+        exports: {
+          './buttons': './buttons.js',
+          './tokens': './tokens.js',
+          './other': './other.js',
+        },
+      })
+    );
+    for (const name of ['buttons', 'tokens', 'other']) {
+      await writeFile(join(dir, name + '.js'), 'export const ' + name + ' = "ok";');
+    }
+    await writeFile(
+      join(root, 'app.js'),
+      `
+      import {buttons} from '@example/ui/buttons';
+      import {tokens} from '@example/ui/tokens';
+      import {other} from '@example/ui/other';
+      document.title=buttons+tokens+other;
+    `
+    );
+    const dependencies = ['@example/ui/buttons', '@example/ui/tokens'];
+    const html = await compile(true, true, dependencies);
+    for (const name of dependencies) expect(html).toContain('"' + name + '"');
+    expect(html).not.toContain('"@example/ui/other"');
+    const manifest = JSON.parse(
+      await readFile(join(root, 'dist/manifests/federation.json'), 'utf8')
+    );
+    expect(manifest.dependencies).toEqual(
+      Object.fromEntries(dependencies.map((name) => [name, { version: '1.0.0', range: '^1.0.0' }]))
+    );
+  });
+
+  it.each([
+    ['catalog:', 'catalog:\n  "@example/ui": ^1.2.3', '^1.2.3'],
+    ['catalog:ui', 'catalogs:\n  ui:\n    "@example/ui": 2', '2'],
+    ['catalog:missing', 'catalog: {}', undefined],
+  ])('looks up %s relative to the consumer', async (range, yaml, expected) => {
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({ dependencies: { '@example/ui': range } })
+    );
+    await writeFile(join(root, 'pnpm-workspace.yaml'), yaml);
+    await compile(true);
+    const manifest = JSON.parse(
+      await readFile(join(root, 'dist/manifests/federation.json'), 'utf8')
+    );
+    expect(manifest.dependencies['@example/ui'].range).toBe(expected);
+    const warning = validateFederationProvider(
+      { name: '@example/ui', version: '1.5.0', files: new Map(), requirements: {} },
+      manifest
+    );
+    if (expected === '2') expect(warning).toContain('previewing 1.5.0');
+    else expect(warning).toBeUndefined();
+  });
+
+  it.each(['@example/ui/../other', 'ui//button', 'ui/', './ui', '@example/ui/*'])(
+    'rejects %s as an exact import',
+    async (name) => {
+      await expect(compile(true, true, [name])).rejects.toThrow(/Expected a replaceable package/);
+    }
+  );
 
   it('identifies missing required peers', async () => {
     await rm(join(root, 'node_modules', '@example', 'hooks'), { recursive: true });

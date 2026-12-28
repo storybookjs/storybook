@@ -234,12 +234,21 @@ export class PNPMProxy extends JsPackageManager {
     if (catalogName === null) {
       return super.getDeclaredRange(packageName, declared);
     }
-    const workspace = this.#readWorkspaceYaml();
+    return PNPMProxy.getCatalogRange(
+      this.primaryPackageJson.operationDir,
+      packageName,
+      catalogName
+    );
+  }
+
+  /** Resolve from the consuming package, which may have a nearer workspace than Storybook. */
+  static getCatalogRange(cwd: string, packageName: string, catalogName: string): string | null {
+    const workspace = PNPMProxy.#readYaml(find.up('pnpm-workspace.yaml', { cwd }));
     if (!workspace) {
       return null;
     }
     const version = workspace.doc.getIn([
-      ...this.#catalogKeyPath(workspace.doc, catalogName),
+      ...PNPMProxy.#catalogKeyPath(workspace.doc, catalogName),
       packageName,
     ]);
     // Catalog pins are strings, but YAML parses a bare numeric range like `vitest: 4` as a number.
@@ -267,7 +276,7 @@ export class PNPMProxy extends JsPackageManager {
       return specifiers;
     }
     for (const { name, version, catalog } of catalogued) {
-      const keyPath = [...this.#catalogKeyPath(workspace.doc, catalog!), name];
+      const keyPath = [...PNPMProxy.#catalogKeyPath(workspace.doc, catalog!), name];
       const current = String(workspace.doc.getIn(keyPath) ?? '');
       const modifier =
         !isValid(version) || isPrerelease(version) ? '' : (current.match(/^[~^]/)?.[0] ?? '');
@@ -391,7 +400,10 @@ export class PNPMProxy extends JsPackageManager {
 
   // Null when the file is missing or malformed.
   #readWorkspaceYaml(): { path: string; doc: Document } | null {
-    const path = this.#findWorkspaceYamlPath();
+    return PNPMProxy.#readYaml(this.#findWorkspaceYamlPath());
+  }
+
+  static #readYaml(path: string | undefined): { path: string; doc: Document } | null {
     if (!path) {
       return null;
     }
@@ -419,7 +431,7 @@ export class PNPMProxy extends JsPackageManager {
    * defined either as top-level `catalog` or as `catalogs.default` — defining both is a pnpm config
    * error, so follow whichever form the workspace already uses.
    */
-  #catalogKeyPath(doc: Document, catalogName: string): string[] {
+  static #catalogKeyPath(doc: Document, catalogName: string): string[] {
     if (catalogName && catalogName !== 'default') {
       return ['catalogs', catalogName];
     }
@@ -448,7 +460,7 @@ export class PNPMProxy extends JsPackageManager {
       return false;
     }
     try {
-      const keyPath = this.#catalogKeyPath(workspace.doc, catalogName);
+      const keyPath = PNPMProxy.#catalogKeyPath(workspace.doc, catalogName);
       // Reuse the anchor's own catalog entry when present (e.g. `^3.2.0`) so the new entries match
       // the format the user chose, rather than an exact installed version.
       const anchorVersion = workspace.doc.getIn([...keyPath, anchorPackage]);
@@ -836,3 +848,5 @@ export class PNPMProxy extends JsPackageManager {
       : [];
   }
 }
+
+export const getPnpmCatalogRange = PNPMProxy.getCatalogRange;

@@ -127,3 +127,31 @@ it('preserves provider CSS when a framework hot update only forwards importers',
   css.isSelfAccepting = false;
   expect(await update(context)).toBeUndefined();
 });
+
+it('redirects a single subpath of a declared dependency', async () => {
+  const plugin = await localFederationPlugin(
+    options({
+      projects: ['app'],
+      overrides: { 'ui/button': provider },
+      federation: { provides: { 'ui/button': { entry: 'source.js' } } },
+    }),
+    root
+  );
+  const server = await createServer({
+    root,
+    configFile: false,
+    plugins: [plugin],
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const container = server.environments.client.pluginContainer;
+    expect((await container.resolveId('ui/button'))?.id).toBe(
+      normalizePath(join(provider, 'source.js'))
+    );
+    expect(await container.resolveId('ui')).toBeNull();
+    expect(await container.resolveId('ui/other')).toBeNull();
+  } finally {
+    await server.close();
+  }
+});

@@ -34,6 +34,25 @@ describe('Vite federation provider', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it('resolves an exact export without inheriting the root stylesheet', async () => {
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        version: '2.0.0',
+        exports: { './buttons': { import: './index.jsx' }, './styles.css': './base.css' },
+        peerDependencies: { react: '^19' },
+      })
+    );
+    const result = await buildFederationProvider({ ...options(), specifier: 'ui/buttons' });
+    expect(result.name).toBe('ui/buttons');
+    expect(result.files.has('overlay.css')).toBe(false);
+    expect(result.files.get('index.js')).toContain('Original');
+    await expect(
+      buildFederationProvider({ ...options(), specifier: 'ui/missing' })
+    ).rejects.toThrow('ui/missing');
+  });
+
   it('requires the experimental flag', async () => {
     await expect(buildFederationProvider({ root })).rejects.toThrow('experimental_federation');
   });

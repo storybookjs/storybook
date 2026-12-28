@@ -1,6 +1,6 @@
 import { JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 
-import { dirname, isAbsolute, join, relative } from 'pathe';
+import { dirname, isAbsolute, join, relative, resolve } from 'pathe';
 
 import type { CheckOptions, Fix } from '../types.ts';
 import { crossesVersionBoundary } from '../helpers/versionBoundary.ts';
@@ -23,7 +23,8 @@ const findSourceFiles = async (cwd: string) => {
   // eslint-disable-next-line depend/ban-dependencies
   const { globby } = await import('globby');
   return globby(`**/${SCRIPTS}`, {
-    cwd,
+    // `configDir` can be relative, and globby throws on a relative `cwd` with these options
+    cwd: resolve(cwd),
     absolute: true,
     gitignore: true,
     ignore: ['**/node_modules/**', '**/dist/**', '**/storybook-static/**'],

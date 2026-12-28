@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type JsPackageManager, getProjectRelativePath } from 'storybook/internal/common';
 
@@ -99,6 +99,18 @@ describe('ts-dedent-dependency', () => {
       found(preview)
     );
   });
+
+  it.each(['.storybook', '.config/storybook'])(
+    'scans the relative config directory %s',
+    async (configDir) => {
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/project');
+      onTestFinished(() => cwd.mockRestore());
+      const preview = `/project/${configDir}/preview.ts`;
+      vol.fromJSON({ [preview]: IMPORT });
+
+      await expect(check({ configDir })).resolves.toEqual(found(preview));
+    }
+  );
 
   it('targets the package.json of the workspace package that imports ts-dedent', async () => {
     const path = '/project/packages/ui/src/a.ts';

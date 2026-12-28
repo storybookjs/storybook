@@ -17,6 +17,13 @@ export const buildFrameworkGlobalsFromOptions = async (options: Options) => {
       ...(channelOptions?.wsPath ? { wsPath: channelOptions.wsPath } : {}),
     };
   }
+  if (
+    options.configType === 'DEVELOPMENT' &&
+    options.features?.experimental_federation &&
+    (await options.presets.apply('projects'))?.length
+  ) {
+    globals.STORYBOOK_SHARED_GLOBALS = (await options.presets.apply('sharedGlobals')) ?? [];
+  }
   if (options.workspaceOnly) {
     globals.STORYBOOK_WORKSPACE_ONLY = true;
   } else {

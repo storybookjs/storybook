@@ -804,6 +804,8 @@ export interface StorybookConfigRaw {
     | { id: string; root: string; title?: string }
     | { id: string; staticDir: string; title?: string }
   )[];
+  /** Global names whose user selections are shared across compatible workspace projects. */
+  sharedGlobals?: string[];
   /** Local package roots selected for dependency substitution. */
   overrides?: Record<string, string>;
   /** Packages that can be replaced in a federated preview. */
@@ -916,6 +918,7 @@ export interface StorybookConfig {
   logLevel?: PresetValue<StorybookConfigRaw['logLevel']>;
   features?: PresetValue<StorybookConfigRaw['features']>;
   projects?: PresetValue<StorybookConfigRaw['projects']>;
+  sharedGlobals?: PresetValue<StorybookConfigRaw['sharedGlobals']>;
   overrides?: PresetValue<StorybookConfigRaw['overrides']>;
   federation?: PresetValue<StorybookConfigRaw['federation']>;
 

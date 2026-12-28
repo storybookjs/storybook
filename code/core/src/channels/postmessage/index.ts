@@ -269,7 +269,14 @@ export class PostMessageTransport implements ChannelTransport {
   // In composition the manager lives on a different origin than this preview; the referrer
   // identifies which host embedded it.
   private getManagerTargetOrigin(): string {
-    const referrerOrigin = getReferrerOrigin();
+    // After a preview reload the referrer can be the iframe itself. Use the browser's
+    // immediate parent origin in that case, subject to the same dev-server checks.
+    const referrer = getReferrerOrigin();
+    const parentOrigin = location?.ancestorOrigins?.[0];
+    const referrerOrigin =
+      referrer === location?.origin && parentOrigin && parentOrigin !== 'null'
+        ? parentOrigin
+        : referrer;
 
     if (this.originValidator) {
       const isAllowedReferrer = referrerOrigin !== null && this.originValidator(referrerOrigin);

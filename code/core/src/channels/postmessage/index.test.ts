@@ -164,6 +164,24 @@ describe('PostMessageTransport origin validation', () => {
       expect(parent.postMessage).toHaveBeenCalledWith(expect.any(String), 'http://127.0.0.1:6006');
     });
 
+    it.each([
+      ['http://127.0.0.1:6006', 'http://127.0.0.1:6006'],
+      [EVIL_ORIGIN, OWN_ORIGIN],
+    ])('validates the parent origin %s after a preview reload', (origin, expected) => {
+      vi.spyOn(document, 'referrer', 'get').mockReturnValue(OWN_ORIGIN + '/iframe.html');
+      const parent = { postMessage: vi.fn() };
+      vi.stubGlobal('parent', parent);
+      const previous = Object.getOwnPropertyDescriptor(location, 'ancestorOrigins');
+      Object.defineProperty(location, 'ancestorOrigins', { configurable: true, value: [origin] });
+      try {
+        createTransport('preview').send({ type: 'someEvent', args: [], from: 'preview' });
+        expect(parent.postMessage).toHaveBeenCalledWith(expect.any(String), expected);
+      } finally {
+        if (previous) Object.defineProperty(location, 'ancestorOrigins', previous);
+        else Reflect.deleteProperty(location, 'ancestorOrigins');
+      }
+    });
+
     it('sends to the parent window with its own origin when the referrer is not an allowed host', () => {
       vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${EVIL_ORIGIN}/page`);
       const parent = { postMessage: vi.fn() };

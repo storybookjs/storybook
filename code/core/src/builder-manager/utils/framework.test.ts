@@ -10,6 +10,27 @@ vi.mock('storybook/internal/common', async (importOriginal) => ({
 }));
 
 describe('buildFrameworkGlobalsFromOptions', () => {
+  it.each([
+    { enabled: true, projects: ['app'], sharedGlobals: ['theme'], expected: ['theme'] },
+    { enabled: true, projects: ['app'], sharedGlobals: undefined, expected: [] },
+    { enabled: false, projects: ['app'], sharedGlobals: ['theme'], expected: undefined },
+    { enabled: true, projects: [], sharedGlobals: ['theme'], expected: undefined },
+  ])(
+    'configures sharing only in an enabled workspace ($enabled, $projects, $sharedGlobals)',
+    async ({ enabled, projects, sharedGlobals, expected }) => {
+      const presets: Record<string, unknown> = { core: {}, projects, sharedGlobals };
+      const options = {
+        workspaceOnly: true,
+        configType: 'DEVELOPMENT',
+        features: { experimental_federation: enabled },
+        presets: { apply: async (key: string) => presets[key] },
+      } as unknown as Options;
+      expect((await buildFrameworkGlobalsFromOptions(options)).STORYBOOK_SHARED_GLOBALS).toEqual(
+        expected
+      );
+    }
+  );
+
   it('keeps the manager channel without renderer globals in a workspace', async () => {
     const options = {
       workspaceOnly: true,

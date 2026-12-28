@@ -1,3 +1,4 @@
+declare var STORYBOOK_SHARED_GLOBALS: string[] | undefined;
 declare var __STORYBOOK_ADDONS_MANAGER: any;
 
 declare var CONFIG_TYPE: string;

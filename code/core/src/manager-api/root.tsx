@@ -53,6 +53,7 @@ import type { ModuleFn } from './lib/types.tsx';
 import * as addons from './modules/addons.ts';
 import * as channel from './modules/channel.ts';
 import * as globals from './modules/globals.ts';
+import { createWorkspaceGlobals } from './modules/workspace-globals.ts';
 import * as layout from './modules/layout.ts';
 import * as notifications from './modules/notifications.ts';
 import * as openInEditor from './modules/open-in-editor.tsx';
@@ -131,6 +132,7 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
   api: API = {} as API;
 
   modules: ReturnType<ModuleFn>[];
+  private activateGlobals?: () => void;
 
   // Addon register callbacks run in the constructor (before mount) so manager-side listeners exist
   // before the preview iframe emits its first events. React's this.setState is a no-op before mount,
@@ -179,6 +181,13 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
       provider: props.provider,
     };
 
+    const workspaceGlobals = globalThis.STORYBOOK_SHARED_GLOBALS
+      ? createWorkspaceGlobals(
+          { store, provider: props.provider, fullAPI: this.api },
+          globalThis.STORYBOOK_SHARED_GLOBALS
+        )
+      : undefined;
+    this.activateGlobals = workspaceGlobals?.activate;
     this.modules = [
       provider,
       channel,
@@ -189,7 +198,7 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
       shortcuts,
       stories,
       refs,
-      globals,
+      workspaceGlobals ? { init: () => workspaceGlobals } : globals,
       url,
       version,
       whatsnew,
@@ -210,6 +219,10 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
     // Run addon register callbacks before the first render mounts the preview iframe, so manager-side
     // listeners (e.g. open-service) exist before preview JS can emit sync-request.
     props.provider.handleAPI(this.api);
+  }
+
+  componentDidUpdate(_: ManagerProviderProps, previous: State) {
+    if (previous.refId !== this.state.refId) this.activateGlobals?.();
   }
 
   componentDidMount() {

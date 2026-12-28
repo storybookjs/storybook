@@ -141,7 +141,7 @@ export class GeneratorExecutionCommand {
     const extraAddons = this.addonService.getAddonsForFeatures(selectedFeatures);
 
     // Call baseGenerator with complete configuration
-    const generatorResult = await baseGenerator(
+    const { postInstall: copyTemplates, ...generatorResult } = await baseGenerator(
       this.jsPackageManager,
       npmOptions,
       generatorOptions,
@@ -159,7 +159,15 @@ export class GeneratorExecutionCommand {
       ...generatorResult,
       extraAddons,
       skippedBaseGenerator: false,
-      postInstall,
+      postInstall: copyTemplates
+        ? async () => {
+            try {
+              await copyTemplates();
+            } finally {
+              await postInstall?.();
+            }
+          }
+        : postInstall,
     };
   };
 }

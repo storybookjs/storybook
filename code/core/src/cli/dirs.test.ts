@@ -1,3 +1,6 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type JsPackageManager, temporaryDirectory } from 'storybook/internal/common';
@@ -26,6 +29,25 @@ describe('getRendererDir', () => {
     packageManager.getRegistryURL.mockResolvedValue('https://registry.npmjs.org/');
     fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
     vi.stubGlobal('fetch', fetchMock);
+  });
+
+  it('returns the copy installed in the project without a download', async () => {
+    const installed = join(process.cwd(), 'node_modules', '@storybook', 'angular');
+    vi.mocked(resolvePackageDir).mockReturnValue(installed);
+
+    await expect(
+      getRendererDir(
+        packageManager as unknown as JsPackageManager,
+        SupportedFramework.ANGULAR,
+        undefined
+      )
+    ).resolves.toBe(installed);
+
+    expect(resolvePackageDir).toHaveBeenCalledWith(
+      '@storybook/angular',
+      pathToFileURL(join(process.cwd(), 'package.json')).href
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('downloads the requested version instead of the latest release', async () => {

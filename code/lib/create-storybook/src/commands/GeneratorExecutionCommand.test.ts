@@ -77,6 +77,7 @@ describe('GeneratorExecutionCommand', () => {
       configDir: '.storybook',
       storybookCommand: undefined,
       shouldRunDev: undefined,
+      postInstall: undefined,
     });
 
     vi.clearAllMocks();
@@ -128,6 +129,36 @@ describe('GeneratorExecutionCommand', () => {
 
       expect(baseGenerator).not.toHaveBeenCalled();
       expect(result).toMatchObject({ configDir: '.rnstorybook', shouldRunDev: false });
+    });
+
+    it('copies deferred framework templates after the install, then runs the generator hook', async () => {
+      const order: string[] = [];
+      vi.mocked(baseGenerator).mockResolvedValue({
+        configDir: '.storybook',
+        storybookCommand: undefined,
+        shouldRunDev: undefined,
+        postInstall: async () => {
+          order.push('templates');
+          throw new Error('Cannot find @storybook/react-vite/package.json');
+        },
+      });
+      vi.mocked(generatorRegistry.get).mockReturnValue({
+        ...mockGenerator,
+        postInstall: () => {
+          order.push('generator');
+        },
+      } as any);
+
+      const { postInstall } = await command.execute({
+        projectType: ProjectType.REACT,
+        frameworkInfo: mockFrameworkInfo,
+        language: SupportedLanguage.TYPESCRIPT,
+        options: { packageManager: PackageManagerName.NPM },
+        selectedFeatures: new Set(),
+      });
+
+      await expect(postInstall?.()).rejects.toThrow('Cannot find @storybook/react-vite');
+      expect(order).toEqual(['templates', 'generator']);
     });
 
     it('should throw error if generator not found', async () => {

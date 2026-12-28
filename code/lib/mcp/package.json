@@ -1,6 +1,6 @@
 {
   "name": "@storybook/mcp",
-  "version": "11.0.0-beta.3",
+  "version": "11.2.0-alpha.1",
   "description": "MCP server that serves knowledge about your components based on your Storybook stories and documentation",
   "keywords": [
     "mcp",
@@ -33,6 +33,7 @@
   "files": [
     "dist/**/*",
     "README.md",
+    "CHANGELOG.md",
     "*.js",
     "*.d.ts",
     "!src/**/*"

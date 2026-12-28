@@ -6,9 +6,9 @@ import { vol } from 'memfs';
 
 import { buildStaticFiles, clearRegistry } from '../../../shared/open-service/server.ts';
 import { docgenManifestRef } from '../../../shared/open-service/services/docgen/paths.ts';
-import { registerDocgenService } from '../../../shared/open-service/services/docgen/server.ts';
+import { registerDocgenServiceForEachInput as registerDocgenService } from '../../../shared/open-service/services/docgen/docgen.test-helpers.ts';
 import { storyDocsManifestRef } from '../../../shared/open-service/services/story-docs/paths.ts';
-import { registerStoryDocsService } from '../../../shared/open-service/services/story-docs/server.ts';
+import { registerStoryDocsServiceForEachInput as registerStoryDocsService } from '../../../shared/open-service/services/story-docs/story-docs.test-helpers.ts';
 import type { DocgenPayload } from '../../../shared/open-service/services/docgen/types.ts';
 import type { StoryDocsPayload } from '../../../shared/open-service/services/story-docs/types.ts';
 import type { StoryIndex } from '../../../types/modules/indexer.ts';
@@ -205,11 +205,12 @@ describe('components-ref-manifest', () => {
     };
     vol.fromNestedJSON({
       '/output/services/core/story-docs/button.json': JSON.stringify({
+        nonManifestStories: {},
         components: { button: payload },
       }),
     });
 
-    await expect(loadStoryDocsPayloadsFromDisk('/output', ['button'])).resolves.toEqual({
+    await expect(loadStoryDocsPayloadsFromDisk('/output', ['button'], 'all')).resolves.toEqual({
       button: payload,
     });
   });
@@ -255,9 +256,11 @@ describe('components-ref-manifest', () => {
     await expect(loadDocgenPayloadsFromDisk('/output', ['constructor'])).resolves.toEqual({
       constructor: docgen,
     });
-    await expect(loadStoryDocsPayloadsFromDisk('/output', ['constructor'])).resolves.toEqual({
-      constructor: storyDocs,
-    });
+    await expect(loadStoryDocsPayloadsFromDisk('/output', ['constructor'], 'all')).resolves.toEqual(
+      {
+        constructor: storyDocs,
+      }
+    );
   });
 
   it('builds index entries with a nested docgen ref when a payload exists', () => {

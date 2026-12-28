@@ -13,6 +13,7 @@ import type { BuilderOptions } from '@storybook/builder-vite';
 
 import {
   ADDON_ID,
+  CHILD_SHUTDOWN_TIMEOUT_MS,
   STATUS_TYPE_ID_A11Y,
   STATUS_TYPE_ID_COMPONENT_TEST,
   STORY_INDEX_CHANNEL_EVENT_NAME,
@@ -26,12 +27,18 @@ const UniversalStore = internal_UniversalStore;
 const getStatusStore = experimental_getStatusStore;
 const getTestProviderStore = experimental_getTestProviderStore;
 
+let shuttingDown = false;
+
+const sendToParent = (event: unknown) => {
+  if (!shuttingDown) {
+    process.send?.(event);
+  }
+};
+
 const channel: Channel = new Channel({
   async: true,
   transport: {
-    send: (event) => {
-      process.send?.(event);
-    },
+    send: sendToParent,
     setHandler: (handler) => {
       process.on('message', handler);
     },
@@ -48,7 +55,10 @@ const testManager = new TestManager({
   a11yStatusStore: getStatusStore(STATUS_TYPE_ID_A11Y),
   testProviderStore: getTestProviderStore(ADDON_ID),
   onReady: () => {
-    process.send?.({ type: 'ready' });
+    sendToParent({ type: 'ready' });
+  },
+  onBusyChange: (busy) => {
+    sendToParent({ type: 'runner-busy', busy });
   },
   storybookOptions: {
     configDir: process.env.STORYBOOK_CONFIG_DIR || '',
@@ -64,11 +74,35 @@ channel.on(STORY_INDEX_CHANNEL_EVENT_NAME, (index: StoryIndex) => {
 });
 
 const exit = (code = 0) => {
-  channel?.removeAllListeners();
+  channel.removeAllListeners();
   process.exit(code);
 };
 
+const shutdown = async () => {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  setTimeout(exit, CHILD_SHUTDOWN_TIMEOUT_MS).unref();
+
+  try {
+    await testManager.vitestManager.close();
+  } catch {
+    // Ignore teardown errors; the process exits next regardless.
+  }
+  exit();
+};
+
+process.on('message', (event: { type?: string } | null) => {
+  if (event?.type === 'shutdown') {
+    void shutdown();
+  }
+});
+
 const createUnhandledErrorHandler = (message: string) => async (error: ErrorLike) => {
+  if (shuttingDown) {
+    return;
+  }
   try {
     const payload: FatalErrorEvent['payload'] = {
       message,
@@ -100,6 +134,5 @@ process.on(
   createUnhandledErrorHandler('Unhandled rejection in the test runner process')
 );
 
-process.on('exit', exit);
 process.on('SIGINT', () => exit(0));
 process.on('SIGTERM', () => exit(0));

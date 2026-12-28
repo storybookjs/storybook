@@ -263,6 +263,61 @@ describe('remote command requester (no local handler)', () => {
     await expect(promise).resolves.toBe('done');
   });
 
+  it.each([
+    { name: 'from the start of the window', blocks: [[0, 400]], ackSentAtMs: 100 },
+    { name: 'over the end of the window', blocks: [[260, 700]], ackSentAtMs: 270 },
+    { name: 'until just after the end of the window', blocks: [[260, 340]], ackSentAtMs: 270 },
+    {
+      name: 'several times in a row',
+      blocks: [
+        [0, 200],
+        [280, 400],
+        [420, 520],
+      ],
+      ackSentAtMs: 430,
+    },
+  ])('resolves when the requester is blocked $name', async ({ blocks, ackSentAtMs }) => {
+    vi.useFakeTimers();
+    // `jump` blocks the thread: timers due meanwhile fire once, late, when the block ends.
+    const { clock } = setTimeout as unknown as { clock: { jump: (ms: number) => void } };
+
+    const channel = createTestChannel();
+    installTestChannel(channel);
+
+    const service = registerService(remoteOnlyServiceDef);
+    const promise = service.commands.doThing({ value: 'hi' });
+    promise.catch(() => {});
+
+    const { callId } = emittedCalls(channel, SERVICE_COMMAND_INVOKE)[0][1] as CommandInvokePayload;
+    const startedAt = Date.now();
+
+    for (const [blockStartMs, blockEndMs] of blocks) {
+      await vi.advanceTimersByTimeAsync(blockStartMs - (Date.now() - startedAt));
+      clock.jump(blockEndMs - blockStartMs);
+      if (ackSentAtMs >= blockStartMs && ackSentAtMs < blockEndMs) {
+        // The ack sent during the block is forwarded (manager -> preview) by a task that only starts
+        // once the block is over, after the window's overdue tick has run.
+        setTimeout(() => {
+          channel.emitExternal(SERVICE_COMMAND_ACK, {
+            serviceId: remoteOnlyServiceDef.id,
+            callId,
+            runtimeId: 'peer',
+          });
+        }, 0);
+      }
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    channel.emitExternal(SERVICE_COMMAND_RESULT, {
+      serviceId: remoteOnlyServiceDef.id,
+      callId,
+      result: 'done',
+      runtimeId: 'peer',
+    });
+
+    await expect(promise).resolves.toBe('done');
+  });
+
   it('rejects in-flight remote calls when the service is unregistered', async () => {
     const channel = createTestChannel();
     installTestChannel(channel);

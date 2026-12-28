@@ -1,7 +1,8 @@
 <sb-signal-io
-    [label]="'Quantity'"
-    [count]="2"
-    [increment]="5"
-    [disabled]="true"
-    (toggled)="toggled($event)">
+  [label]="'Quantity'"
+  [count]="2"
+  [increment]="5"
+  [disabled]="true"
+  (toggled)="toggled($event)"
+>
 </sb-signal-io>

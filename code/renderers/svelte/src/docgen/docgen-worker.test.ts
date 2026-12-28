@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +36,7 @@ describe('createDocgenProvider', () => {
     { importPath: './Button.stories.ts', extracts: true },
     { importPath: './Button.stories.js', extracts: true },
   ])('$importPath is extracted: $extracts', async ({ importPath, extracts }) => {
-    const provider = createDocgenProvider()(async () => DOWNSTREAM);
+    const provider = forOneInput(createDocgenProvider()(forEachInput(async () => DOWNSTREAM)));
 
     await expect(provider({ entry: entryFor(importPath) })).resolves.toBe(DOWNSTREAM);
     expect(buildDocgenPayload).toHaveBeenCalledTimes(extracts ? 1 : 0);
@@ -51,7 +52,7 @@ describe('createDocgenProvider', () => {
         argTypes: { label: { name: 'label', type: { name: 'string' } } },
       };
       vi.mocked(buildDocgenPayload).mockResolvedValueOnce(extracted);
-      const provider = createDocgenProvider()(async () => DOWNSTREAM);
+      const provider = forOneInput(createDocgenProvider()(forEachInput(async () => DOWNSTREAM)));
 
       await expect(provider({ entry: entryFor(importPath) })).resolves.toEqual({
         ...DOWNSTREAM,

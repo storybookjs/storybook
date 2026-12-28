@@ -1,11 +1,15 @@
 import os from 'node:os';
 import path from 'node:path';
 
+import { oneWayHash } from './one-way-hash.ts';
+
 export interface IErrorWithStdErrAndStdOut {
   stderr?: Buffer | string;
   stdout?: Buffer | string;
   [key: string]: unknown;
 }
+
+const REMOVED_PATH = '$SNIP';
 
 // Removes all user paths
 function regexpEscape(str: string): string {
@@ -41,17 +45,17 @@ export function cleanPaths(str: string, separator: string = path.sep): string {
   targets.forEach(({ separator: sep, normalizedPath }) => {
     // Split normalized path into its segments and iterate up the hierarchy.
     const stack = normalizedPath.split(sep);
-    while (stack.length > 1) {
+    while (stack.length > 1 && stack.some(Boolean)) {
       const currentPath = stack.join(sep);
 
       // Replace all case-insensitive occurrences of this path with "$SNIP".
       const currentRegex = new RegExp(regexpEscape(currentPath), `gi`);
-      str = str.replace(currentRegex, `$SNIP`);
+      str = str.replace(currentRegex, REMOVED_PATH);
 
       // Also handle the Windows case of doubled separators (e.g., "//", "\\"),
       const doubledSeparatorPath = stack.join(sep + sep);
       const doubledSeparatorRegex = new RegExp(regexpEscape(doubledSeparatorPath), `gi`);
-      str = str.replace(doubledSeparatorRegex, `$SNIP`);
+      str = str.replace(doubledSeparatorRegex, REMOVED_PATH);
 
       stack.pop();
     }
@@ -79,4 +83,57 @@ export function sanitizeError(error: Error, pathSeparator: string = path.sep) {
     const message = err instanceof Error ? err.message : String(err);
     return `Sanitization error: ${message}`;
   }
+}
+
+// The normalized message is only hashed, never sent. sanitize.test.ts lists what each step replaces.
+
+// An indented stack frame line that ends in a location, such as `    at foo (/app/x.js:1:2)` or
+// `    at node:internal/main:3:4`.
+const STACK_FRAME_LINE = /^\s+at\s.*(?:\)|:\d+:\d+)$/gm;
+// A path that starts after a space, quote, bracket, `=` or `,`: absolute, `./`, `../`, `~/`, a drive
+// letter, a network path (`\\server\share`), a `file://` URL or a path that `cleanPaths` already
+// shortened. A lone `/` is not a path. It ends at the next space, quote, bracket or comma. A package
+// subpath in Node's `Package subpath './node' is not defined by "exports"` stays: it names the cause.
+const PATH = new RegExp(
+  String.raw`(?<=^|[\s'"\`(=,[])(?<!subpath ')(?:file:\/\/\/?)?(?:${regexpEscape(REMOVED_PATH)}|[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|[\\/]{1,2}(?=[^\s'"\`()[\],\\/]))[^\s'"\`()[\],]*`,
+  'g'
+);
+// Everything up to and including the last `node_modules/` in a path, so the package part stays.
+const UP_TO_PACKAGE = /^.*node_modules[\\/]/;
+// A Windows separator between two path characters, as in `@storybook\react-vite`.
+const PATH_BACKSLASH = /(?<=[\w.@-])\\(?=[\w.@-])/g;
+// A parser position in parentheses, `(3:10)`.
+const POSITION_IN_PARENS = /\(\d+:\d+\)/g;
+// A position after a name, `main.ts:12:5` or `<stdin>:2:39:`, or a port such as `localhost:6006`.
+const POSITION_AFTER_NAME = /:\d+(:\d+)?(?=$|[\s'"`)\],:])/gm;
+
+export function normalizeErrorMessage(message: string): string {
+  return cleanPaths(removeAnsiEscapeCodes(message))
+    .replace(STACK_FRAME_LINE, '')
+    .replace(PATH, (match) =>
+      UP_TO_PACKAGE.test(match) ? match.replace(UP_TO_PACKAGE, 'node_modules/') : '<path>'
+    )
+    .replace(PATH_BACKSLASH, '/')
+    .replace(POSITION_IN_PARENS, '(<line>:<col>)')
+    .replace(POSITION_AFTER_NAME, (_, column) => (column ? ':<line>:<col>' : ':<line>'))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getErrorHash(error: unknown): string {
+  if (!error || typeof error !== 'object' || !('message' in error)) {
+    return 'NO_MESSAGE';
+  }
+  if (!error.message) {
+    return 'EMPTY_MESSAGE';
+  }
+  // `MainFileEvaluationError` and `MainFileMissingError` put their config file path, such as
+  // `.storybook/main.ts`, in the message. `PATH` does not match a relative path without `./`.
+  const location = (error as { data?: { location?: unknown } }).data?.location;
+  const message =
+    typeof location === 'string' && location
+      ? String(error.message).replaceAll(location, '<path>')
+      : String(error.message);
+  const normalized = normalizeErrorMessage(message);
+  return normalized ? oneWayHash(normalized) : 'EMPTY_MESSAGE';
 }

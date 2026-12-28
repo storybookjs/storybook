@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="web-components" language="js"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js"
 export default {
   framework: {
     name: '@storybook/web-components-vite',
@@ -37,7 +37,7 @@ export default defineMain({
 });
 ```
 
-```js filename=".storybook/main.js" renderer="web-components" language="js" tabTitle="CSF 4"
+```js filename=".storybook/main.mjs" renderer="web-components" language="js" tabTitle="CSF 4"
 import { defineMain } from '@storybook/web-components-vite/node';
 
 export default defineMain({

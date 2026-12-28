@@ -1,10 +1,12 @@
-// A generic component's props are not resolvable from its own file: the first parameter stays
-// `Props<T>` until a call site instantiates it. The story's JSX gives a resolved call signature, so
-// it is tried first, and a story with no JSX falls back to the component's own export. Nothing else
-// needs the use site - forwardRef, memo, styled() and HOC wrappers all resolve the same either way.
+// A polymorphic component's props are not resolvable from its own file: which props exist depends
+// on its type argument until a call site instantiates it. The story's JSX gives a resolved call
+// signature, so it is tried first, and a story with no JSX falls back to the component's own
+// export. Nothing else needs the use site - forwardRef, memo, styled() and HOC wrappers all resolve
+// the same either way, and a type parameter that only shapes prop types keeps the component's own
+// signature (`value: T`), whatever the story infers for it.
 //
-// The first matching JSX element wins, so for a component rendered with different type arguments
-// across stories, the documented type is the one the earliest story pins.
+// The first matching JSX element wins, so for a polymorphic component rendered as different
+// elements across stories, the documented props are the ones the earliest story pins.
 import { logger } from 'storybook/internal/node-logger';
 
 import type ts from 'typescript';
@@ -114,8 +116,6 @@ export function extractEntries(
 
       if (doc) {
         entryComponent.reactComponentMeta = doc;
-        entryComponent.componentJsDocTags = doc.jsDocTags;
-        entryComponent.importOverride = entryComponent.componentJsDocTags?.import?.[0]?.trim();
       }
     } catch (error) {
       // One bad component should not kill the entire batch.
@@ -182,14 +182,14 @@ function resolveFromMetaComponent(
     }
   }
 
-  const propsType = resolvePropsFromComponentType(typescript, checker, componentType);
-  if (!propsType || !selectedSymbol) {
+  const props = resolvePropsFromComponentType(typescript, checker, componentType);
+  if (!props || !selectedSymbol) {
     return undefined;
   }
 
   return {
     componentRef,
-    propsType,
+    ...props,
     symbol: selectedSymbol,
   };
 }

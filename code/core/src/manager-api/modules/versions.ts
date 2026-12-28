@@ -1,20 +1,10 @@
 import type { API_UnknownEntries, API_Version, API_Versions } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
 import memoize from 'memoizerific';
-// Per-function imports keep the rest of semver out of the browser bundle.
-import diff from 'semver/functions/diff.js';
-import gt from 'semver/functions/gt.js';
-import major from 'semver/functions/major.js';
-import minor from 'semver/functions/minor.js';
-import patch from 'semver/functions/patch.js';
-import prerelease from 'semver/functions/prerelease.js';
+import { difference, isGreaterThan, getMajor, getMinor, getPatch, isPrerelease } from 'verkit';
 
 import type { ModuleFn } from '../lib/types.tsx';
 import { version as currentVersion } from '../version.ts';
-
-const { VERSIONCHECK } = global;
 
 export interface SubState {
   versions: API_Versions & API_UnknownEntries;
@@ -24,7 +14,7 @@ export interface SubState {
 
 const getVersionCheckData = memoize(1)((): API_Versions => {
   try {
-    return { ...(JSON.parse(VERSIONCHECK).data || {}) };
+    return { ...(JSON.parse(globalThis.VERSIONCHECK).data || {}) };
   } catch (e) {
     return {};
   }
@@ -101,8 +91,10 @@ export const init: ModuleFn = ({ store }) => {
       const {
         versions: { latest, next, current },
       } = store.getState();
-      if (current && prerelease(current.version) && next) {
-        return (latest && gt(latest.version, next.version) ? latest : next) as API_Version;
+      if (current && isPrerelease(current.version) && next) {
+        return (
+          latest && isGreaterThan(latest.version, next.version) ? latest : next
+        ) as API_Version;
       }
       return latest as API_Version;
     },
@@ -117,13 +109,13 @@ export const init: ModuleFn = ({ store }) => {
       let url = `https://storybook.js.org/${asset ? 'docs-assets' : 'docs'}/`;
 
       if (asset && activeVersion) {
-        url += `${major(activeVersion)}.${minor(activeVersion)}/`;
+        url += `${getMajor(activeVersion)}.${getMinor(activeVersion)}/`;
       } else if (versioned && activeVersion && latestVersion) {
-        const versionDiff = diff(latestVersion, activeVersion);
+        const versionDiff = difference(latestVersion, activeVersion);
         const isLatestDocs = versionDiff === 'patch' || versionDiff === null;
 
         if (!isLatestDocs) {
-          url += `${major(activeVersion)}.${minor(activeVersion)}/`;
+          url += `${getMajor(activeVersion)}.${getMinor(activeVersion)}/`;
         }
       }
 
@@ -133,8 +125,8 @@ export const init: ModuleFn = ({ store }) => {
         url += asset ? cleanedSubpath : `${cleanedSubpath}/`;
       }
 
-      if (renderer && typeof global.STORYBOOK_RENDERER !== 'undefined') {
-        const rendererName = global.STORYBOOK_RENDERER as string;
+      if (renderer && typeof globalThis.STORYBOOK_RENDERER !== 'undefined') {
+        const rendererName = globalThis.STORYBOOK_RENDERER as string;
 
         if (rendererName) {
           url += `?renderer=${normalizeRendererName(rendererName)}`;
@@ -163,16 +155,16 @@ export const init: ModuleFn = ({ store }) => {
           return true;
         }
 
-        const onPrerelease = !!prerelease(current.version);
+        const onPrerelease = !!isPrerelease(current.version);
 
         const actualCurrent = onPrerelease
-          ? `${major(current.version)}.${minor(current.version)}.${patch(current.version)}`
+          ? `${getMajor(current.version)}.${getMinor(current.version)}.${getPatch(current.version)}`
           : current.version;
 
-        const releaseDiff = diff(actualCurrent, latest.version);
+        const releaseDiff = difference(actualCurrent, latest.version);
 
         return (
-          gt(latest.version, actualCurrent) &&
+          isGreaterThan(latest.version, actualCurrent) &&
           releaseDiff !== 'patch' &&
           !releaseDiff!.includes('pre')
         );

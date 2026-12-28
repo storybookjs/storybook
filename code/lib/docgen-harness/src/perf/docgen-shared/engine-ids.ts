@@ -11,6 +11,7 @@ export type EngineId =
   | 'vue-component-meta-next'
   | 'svelte-legacy'
   | 'svelte-component-meta'
+  | 'svelte-component-meta-native'
   | 'compodoc'
   | 'angular-cm'
   | 'angular-cm-native'

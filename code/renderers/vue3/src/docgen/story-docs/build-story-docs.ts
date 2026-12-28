@@ -360,8 +360,8 @@ function enrichStoryDoc(
   }
 
   // The snippet, and its template: the same print with each place an arg prints marked as a hole.
-  const print = (mark?: HoleMarks<VueHolePlace>['mark']) =>
-    renderStaticStorySnippet(renderer, classified, componentName, docgenArgInfo, options, mark);
+  const print = (marks?: HoleMarks<VueHolePlace>) =>
+    renderStaticStorySnippet(renderer, classified, componentName, docgenArgInfo, options, marks);
   const rendered = print();
   if (!rendered) {
     return withWarning(UNRENDERED_WARNINGS[renderer.kind]);
@@ -369,7 +369,7 @@ function enrichStoryDoc(
   // The snippet holds every character the marked print does but the marks, so no code it prints
   // is read as a mark.
   const marks = createHoleMarks<VueHolePlace>([rendered.snippet]);
-  const printed = print(marks.mark)?.snippet;
+  const printed = print(marks)?.snippet;
   const holes = printed === undefined ? undefined : marks.toTemplate(printed);
 
   return {
@@ -396,6 +396,10 @@ function laidOut(template: SnippetTemplate<VueHolePlace>): SnippetTemplate<VueHo
     } else if (segment.kind === 'slots') {
       const line = /[^\n]*$/.exec(stripHoles(result))![0];
       result.push({ ...segment, indent: /^\s*/.exec(line)![0] + (segment.tag ? '  ' : '') });
+    } else if (segment.kind === 'props' && segment.separator.startsWith('\n')) {
+      const line = /[^\n]*$/.exec(stripHoles(result))![0];
+      const separator = `\n${/^\s*/.exec(line)![0]}`;
+      result.push({ ...segment, separator, space: separator });
     } else if (
       typeof previous === 'string' &&
       /\n[ \t]+$/.test(previous) &&
@@ -474,11 +478,11 @@ function renderStaticStorySnippet(
   componentName: string,
   docgenArgInfo: VueDocgenArgInfo,
   options: StoryDocsContext,
-  mark: HoleMarks<VueHolePlace>['mark'] | undefined
+  marks: HoleMarks<VueHolePlace> | undefined
 ): StorySnippetResult | undefined {
   const componentImportStatement = options.snippet?.componentImportStatement;
   const { args } = classified;
-  const ctx = createRenderContext(mark);
+  const ctx = createRenderContext(marks);
   const slots = docgenArgInfo.slots;
 
   // A story without a render function shows the component receiving the args directly.

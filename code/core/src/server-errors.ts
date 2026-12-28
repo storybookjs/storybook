@@ -1,5 +1,5 @@
 import picocolors from 'picocolors';
-import { isTypeScript71Stable } from './common/utils/typescript-7-1-stable.ts';
+import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -308,7 +308,7 @@ export class OpenServiceRemoteCommandConfigDriftError extends StorybookError {
       name: 'OpenServiceRemoteCommandConfigDriftError',
       category: Category.CORE_COMMON,
       code: 30,
-      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other). Restart the attached Storybook with a configuration matching this process.`,
+      message: `The Storybook this runtime is attached to reported it has no handler for remote command "${data.serviceId}.${data.commandName}". The two processes are running different configurations (for example a feature flag enabled in one but not the other) or different Storybook versions. Restart the attached Storybook so that it matches this process.`,
     });
   }
 }
@@ -373,12 +373,7 @@ const typeScriptRemedy = ({
 }: {
   apis?: TypeScriptDocgenApis;
   specifier?: string;
-}): TypeScriptRemedy =>
-  specifier
-    ? 'specifier'
-    : apis.includes('native') && isTypeScript71Stable()
-      ? 'native'
-      : 'compiler';
+}): TypeScriptRemedy => (specifier ? 'specifier' : apis.includes('native') ? 'native' : 'compiler');
 
 const missingTypeScriptMessage = (remedy: TypeScriptRemedy, specifier?: string) => {
   switch (remedy) {
@@ -492,6 +487,46 @@ export class TypeScriptWithoutCompilerApiError extends StorybookError {
   }
 }
 
+export class SvelteContentMapperMissingError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      tsconfig?: string;
+    }
+  ) {
+    const tsconfig =
+      data.tsconfig ?? 'the tsconfig.json that includes the component, or create one that does';
+    super({
+      name: 'SvelteContentMapperMissingError',
+      category: Category.CORE_COMMON,
+      code: 37,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        TypeScript 7.1 reads ${data.componentPath} only through the Svelte content mapper.
+        Install \`@sveltejs/ts-content-mapper\` and add \`"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]\` to ${tsconfig}.`,
+    });
+  }
+}
+
+export class SvelteContentMapperFailedError extends StorybookError {
+  constructor(
+    public data: {
+      componentPath: string;
+      diagnostics: string[];
+    }
+  ) {
+    super({
+      name: 'SvelteContentMapperFailedError',
+      category: Category.CORE_COMMON,
+      code: 38,
+      documentation: 'https://storybook.js.org/docs/configure/integration/typescript#typescript-7',
+      message: dedent`
+        The Svelte content mapper could not read ${data.componentPath}. Check the component for syntax errors.
+        ${data.diagnostics.join('\n')}`,
+    });
+  }
+}
+
 export class BuilderDocgenPackagesMissingError extends StorybookError {
   constructor(
     public data: {
@@ -581,7 +616,7 @@ export class OpenServiceMissingOriginError extends StorybookError {
  */
 export function describeUnknownStoryIds(unknownIds: string[]): string {
   const plural = unknownIds.length === 1 ? 'ID is' : 'IDs are';
-  return `Refusing to publish review: ${unknownIds.length} story ${plural} not backed by a story entry in the live Storybook index (docs entries cannot be review slots):`;
+  return `Refusing to create review: ${unknownIds.length} story ${plural} not backed by a story entry in the live Storybook index (docs entries cannot be review slots):`;
 }
 
 export class OpenServiceUnknownStoryIdsError extends StorybookError {
@@ -657,6 +692,27 @@ export class OpenServiceModuleGraphUnavailableError extends StorybookError {
       category: Category.CORE_COMMON,
       code: 25,
       message: data.reason,
+      agentFacing: true,
+    });
+  }
+}
+
+/**
+ * A tool was asked for the changes since a git ref that git cannot compare with HEAD.
+ *
+ * Agent-facing: the message names the ref and, where there is one, the recovery.
+ */
+export class OpenServiceGitRefError extends StorybookError {
+  constructor(public data: { ref: string; reason: 'unknown' | 'no-merge-base' | 'no-git' }) {
+    super({
+      name: 'OpenServiceGitRefError',
+      category: Category.CORE_COMMON,
+      code: 36,
+      message: {
+        unknown: `\`${data.ref}\` is not a known git ref.`,
+        'no-merge-base': `\`${data.ref}\` and HEAD have no common commit in this clone. In a shallow clone, fetch more history first: \`git fetch --unshallow\`.`,
+        'no-git': `Cannot list the changes since \`${data.ref}\`: this project is not in a git repository, or git is not available.`,
+      }[data.reason],
       agentFacing: true,
     });
   }
@@ -991,23 +1047,18 @@ export class SvelteViteWithSvelteKitError extends StorybookError {
 }
 
 export class NoMatchingExportError extends StorybookError {
-  constructor(public data: { error: unknown | Error }) {
+  constructor(public data: { error: unknown | Error; detail: string }) {
     super({
       name: 'NoMatchingExportError',
       category: Category.CORE_SERVER,
       code: 4,
       documentation: '',
       message: dedent`
-        There was an exports mismatch error when trying to build Storybook.
-        Please check whether the versions of your Storybook packages match whenever possible, as this might be the cause.
-        
-        Problematic example:
-        { "@storybook/react": "7.5.3", "@storybook/react-vite": "7.4.5", "storybook": "7.3.0" }
-        
-        Correct example:
-        { "@storybook/react": "7.5.3", "@storybook/react-vite": "7.5.3", "storybook": "7.5.3" }
-        
-        Please run \`npx storybook doctor\` for guidance on how to fix this issue.`,
+          An import in your Storybook setup could not be resolved while building Storybook's UI.
+
+          ${data.detail}
+
+          This usually happens because the installed Storybook core package versions don't match, or an addon you're using is built for an older Storybook version. Run \`npx storybook doctor\` to identify version discrepancies.`,
     });
   }
 }
@@ -1017,12 +1068,12 @@ export class MainFileMissingError extends StorybookError {
     const map = {
       storybook: {
         helperMessage:
-          'You can pass a --config-dir flag to tell Storybook, where your main.js|ts file is located at.',
+          'You can pass a --config-dir flag to tell Storybook, where your main.js|mjs|ts file is located at.',
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
       vitest: {
         helperMessage:
-          'You can pass a configDir plugin option to tell where your main.js|ts file is located at.',
+          'You can pass a configDir plugin option to tell where your main.js|mjs|ts file is located at.',
         // TODO: add proper docs once available
         documentation: 'https://storybook.js.org/docs/configure?ref=error',
       },
@@ -1035,7 +1086,7 @@ export class MainFileMissingError extends StorybookError {
       documentation,
       message: dedent`
         No configuration files have been found in your configDir: ${picocolors.yellow(data.location)}.
-        Storybook needs a "main.js|ts" file, please add it.
+        Storybook needs a "main.js|mjs|ts" file, please add it.
         
         ${helperMessage}`,
     });
@@ -1091,17 +1142,18 @@ export class NoFreePortError extends StorybookError {
       message: dedent`
         Unable to find a free port for Storybook's dev server${data.requestedPort ? ` (requested port: ${data.requestedPort})` : ''}.
         Your environment appears to block Storybook from listening on network ports.
-        If you are running Storybook in a sandboxed or restricted shell, allow binding to localhost ports and try again.`,
+        ${RERUN_OUTSIDE_SANDBOX}`,
     });
   }
 }
 
 export class StorybookDevServerDisconnectedError extends StorybookError {
-  constructor(public data: { code?: number; reason?: string } = {}) {
+  constructor(public data: { code?: number; reason?: string; cause?: unknown } = {}) {
     super({
       name: 'StorybookDevServerDisconnectedError',
       category: Category.CORE_SERVER,
       code: 19,
+      cause: data.cause,
       message: dedent`
         Storybook dev server disconnected${data.code ? ` (close code ${data.code}${data.reason ? `: ${data.reason}` : ''})` : ''}.
         Any request that was still in flight has been abandoned.
@@ -1280,6 +1332,22 @@ export class UpgradeStorybookConfigDirNotFoundError extends StorybookError {
   }
 }
 
+export class YarnPnpNotSupportedError extends StorybookError {
+  constructor() {
+    super({
+      name: 'YarnPnpNotSupportedError',
+      category: Category.CLI,
+      code: 8,
+      documentation:
+        'https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed',
+      message: dedent`
+        Storybook 11 removed support for Yarn Plug'n'Play.
+
+        For Yarn 2 and later, set \`nodeLinker: node-modules\` in \`.yarnrc.yml\`, run \`yarn install\`, then run the command again.`,
+    });
+  }
+}
+
 export class NoStatsForViteDevError extends StorybookError {
   constructor() {
     super({
@@ -1301,6 +1369,20 @@ export class ViteModuleGraphSubscriptionError extends StorybookError {
       category: Category.BUILDER_VITE,
       code: 2,
       message: 'Vite module graph listeners must be registered before the builder starts.',
+    });
+  }
+}
+
+export class ViteModuleImporterPathError extends StorybookError {
+  constructor(public data: { moduleImporter: string }) {
+    super({
+      name: 'ViteModuleImporterPathError',
+      category: Category.BUILDER_VITE,
+      code: 3,
+      message: dedent`
+        \`internal_moduleImporter\` must be an absolute path, received: ${data.moduleImporter}
+
+        The generated preview modules import it, so a relative path would not resolve against your config. Use, for example, \`fileURLToPath(import.meta.resolve('./importer.ts'))\`.`,
     });
   }
 }

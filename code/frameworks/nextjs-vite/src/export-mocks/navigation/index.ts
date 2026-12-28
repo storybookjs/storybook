@@ -60,14 +60,12 @@ export const getRouter = () => {
 export * from 'next/dist/client/components/navigation.js';
 
 // mock utilities/overrides (as of Next v14.2.0)
-export const redirect = fn(
-  (url: string, type: actual.RedirectType = actual.RedirectType.push): never => {
-    throw getRedirectError(url, type, RedirectStatusCode.SeeOther);
-  }
-).mockName('next/navigation::redirect');
+export const redirect = fn<typeof actual.redirect>((url, type = actual.RedirectType.push) => {
+  throw getRedirectError(url, type, RedirectStatusCode.SeeOther);
+}).mockName('next/navigation::redirect');
 
-export const permanentRedirect = fn(
-  (url: string, type: actual.RedirectType = actual.RedirectType.push): never => {
+export const permanentRedirect = fn<typeof actual.permanentRedirect>(
+  (url, type = actual.RedirectType.push) => {
     throw getRedirectError(url, type, RedirectStatusCode.SeeOther);
   }
 ).mockName('next/navigation::permanentRedirect');

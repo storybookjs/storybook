@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isTypeScriptReadyForDocgen } from 'storybook/internal/common';
 import type { Options } from 'storybook/internal/types';
 
-import { isDocgenProviderEnabled } from './preset.ts';
+import { features, isDocgenProviderEnabled } from './preset.ts';
 
 vi.mock('storybook/internal/common', { spy: true });
 
@@ -31,5 +31,20 @@ describe('isDocgenProviderEnabled', () => {
     await expect(
       isDocgenProviderEnabled(undefined, optionsWith({ customElementsManifest: [] }))
     ).resolves.toBe(false);
+  });
+});
+
+describe('features', () => {
+  const applyFeatures = features as (existing: unknown) => Promise<Record<string, unknown>>;
+
+  it('turns component manifests on by default', async () => {
+    expect(await applyFeatures({})).toMatchObject({ componentsManifest: true });
+  });
+
+  it('keeps other feature defaults from earlier presets', async () => {
+    expect(await applyFeatures({ controls: true })).toMatchObject({
+      controls: true,
+      componentsManifest: true,
+    });
   });
 });

@@ -33,6 +33,8 @@ export const vitestCommonConfig = defineConfig({
   test: {
     passWithNoTests: true,
     clearMocks: true,
+    // Undo every `vi.stubGlobal` before each test, so tests don't clean up globals by hand.
+    unstubGlobals: true,
     server: {
       deps: {
         // storybook/test registers its own copy of `@vitest/expect` on `chai`. Vitest loads the same
@@ -45,12 +47,13 @@ export const vitestCommonConfig = defineConfig({
     setupFiles: [resolve(__dirname, './vitest-setup.ts')],
     // Disable globals due to https://github.com/testing-library/user-event/pull/1176 not being released yet
     globals: false,
-    testTimeout: 10000,
+    // The Windows CI runner is 2 to 3 times slower than Linux under the parallel unit test load.
+    testTimeout: process.platform === 'win32' ? 30_000 : 10_000,
     environment: 'node',
     // `enabled` is set per project with `*.test-d.ts` files: Vitest warns once per enabling project.
     typecheck: {
       checker: join(dirname(require.resolve('typescript-native/package.json')), 'bin', 'tsc'),
-      // Diagnostics outside the type test files are `yarn task check`'s job.
+      // Diagnostics outside the type test files are `pnpm task check`'s job.
       ignoreSourceErrors: true,
     },
   },

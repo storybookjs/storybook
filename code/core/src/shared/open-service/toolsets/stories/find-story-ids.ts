@@ -8,18 +8,20 @@ import leven from 'leven';
 
 import type { StoryInput } from './story-input.ts';
 
-export interface FoundStory {
+export interface FoundStory<TInput extends StoryInput = StoryInput> {
   /** The matched index entry — carrying it proves the id exists in the index. */
   entry: IndexEntry;
-  input: StoryInput;
+  input: TInput;
 }
 
-export interface NotFoundStory {
-  input: StoryInput;
+export interface NotFoundStory<TInput extends StoryInput = StoryInput> {
+  input: TInput;
   errorMessage: string;
 }
 
-export type FindStoryIdsResult = FoundStory | NotFoundStory;
+export type FindStoryIdsResult<TInput extends StoryInput = StoryInput> =
+  | FoundStory<TInput>
+  | NotFoundStory<TInput>;
 
 function isStoryIdInput(input: StoryInput): input is StoryInput & { storyId: string } {
   return 'storyId' in input;
@@ -134,9 +136,12 @@ function describeClosestFileStories(
  *
  * Returns per-input lookup results in the same order as `stories`.
  */
-export function findStoryIds(index: StoryIndex, stories: StoryInput[]): FindStoryIdsResult[] {
+export function findStoryIds<TInput extends StoryInput>(
+  index: StoryIndex,
+  stories: TInput[]
+): FindStoryIdsResult<TInput>[] {
   const entriesList = Object.values(index.entries);
-  const result: FindStoryIdsResult[] = [];
+  const result: FindStoryIdsResult<TInput>[] = [];
 
   for (const storyInput of stories) {
     if (isStoryIdInput(storyInput)) {

@@ -1,5 +1,7 @@
+import './lib/installed.ts';
+
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 
@@ -8,28 +10,59 @@ import { z } from 'zod';
 
 import {
   ASSETS_BRANCH,
+  createdIssue,
   describeStep,
+  filedIssues,
   missingPrerequisites,
   planFiling,
   renderDry,
   renderFilingReport,
+  renderLikeKnown,
+  skipsReport,
   type FilingOutcome,
   type FilingStep,
+  type KnownIssue,
 } from './lib/filing.ts';
 import { cycleRef } from './lib/cycle.ts';
-import { ghParse, ghText, searchFingerprint } from './lib/github.ts';
+import { fail } from './lib/fail.ts';
+import { listQaIssues, listRunArtifacts, ghText, pages } from './lib/github.ts';
+import { readPlanScope } from './lib/plan-scope.ts';
 import { copyRedacted } from './lib/redact.ts';
+import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
+import { pushTokenEnv } from './lib/push-targets.ts';
 import { Proposal } from './lib/schema.ts';
+import { collectedTarget } from './lib/target.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
+import {
+  collectOf,
+  dryFiling,
+  PlannedMatrix,
+  resultsExpireOn,
+  type Collect,
+} from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--dry]
+const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version> [--build <full SHA>]] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
 
---dry writes each proposal to $GITHUB_STEP_SUMMARY (stdout when unset) and changes nothing.
+--dry writes each proposal to $GITHUB_STEP_SUMMARY (stdout when unset) and changes nothing. It
+reads the internal-qa issues with gh, so it shows what filing now would do, skips included.
+It also prints the dispatch that files these proposals from the same results on the branch
+$GITHUB_REF_NAME, and the day their result artifacts expire: the runs are --from-runs, else
+--run-id, and without either the results are local and no dispatch can file them. The dispatch
+repeats --version, or --build in its place, and the grouping of --groups, the groups.json that the collect used, unless it is
+too large to pass, and for a batch of a QA plan also the plan, batch, hash and engines of
+--planned, the same dispatch that the comment of the batch prints.
 Without --dry it checks that the milestones and labels exist, then for each proposal pushes the
-cycle branch to the catalog repo with ECOSYSTEM_QA_PUSH_TOKEN, pushes evidence to the qa-assets
-branch of --repo and creates the issue or comment with GH_TOKEN. A failed proposal does not stop
-the others; the filed and failed table goes to the Step Summary and the exit code is 1 if any failed.
-Rerunning is safe: a filed fingerprint, an identical comment and pushed evidence are skipped.`;
+cycle branch to the catalog repo with the push token of that repo's org, pushes evidence to the
+qa-assets branch of --repo and creates the issue or comment with GH_TOKEN. A failed proposal does
+not stop the others; the filed and failed table goes to the Step Summary and the exit code is 1 if
+any failed. --filed writes the issue that each issue proposal created or was found filed as, for
+track.ts --filed.
+An issue counts as already filed only while it is open and carries the internal-qa label.
+Rerunning is safe: an issue it already created, an identical comment and pushed evidence are
+skipped. When an open issue with one of a proposal's fingerprints appeared after the collect, what
+that issue lacks goes on it as a comment and no second issue is created. A comment is skipped as a
+repeat when the issue already has a sighting on every Storybook version, repo, system and engine
+that the comment reports.`;
 
 const EVIDENCE_PUSH_ATTEMPTS = 3;
 
@@ -38,6 +71,15 @@ const { values } = parseArgs({
     proposals: { type: 'string' },
     repo: { type: 'string' },
     dry: { type: 'boolean', default: false },
+    version: { type: 'string' },
+    build: { type: 'string' },
+    'from-runs': { type: 'string' },
+    'run-id': { type: 'string' },
+    groups: { type: 'string' },
+    plan: { type: 'string' },
+    batch: { type: 'string' },
+    planned: { type: 'string' },
+    filed: { type: 'string' },
     help: { type: 'boolean', default: false },
   },
 });
@@ -91,7 +133,7 @@ const writeBody = (body: string) => {
 };
 
 const pushCycle = (step: Extract<FilingStep, { kind: 'push-cycle' }>) => {
-  const token = requireToken('ECOSYSTEM_QA_PUSH_TOKEN');
+  const token = requireToken(pushTokenEnv(step.repo));
   const dir = mkdtempSync(join(tmpdir(), 'qa-cycle-'));
   const remote = `https://github.com/${step.repo}`;
   git(dir, ['init', '--quiet']);
@@ -185,31 +227,36 @@ const runStep = (step: FilingStep): string | undefined => {
   }
 };
 
-const pages = <T extends z.ZodType>(item: T, path: string): z.infer<T>[] =>
-  ghParse(z.array(z.array(item)), ['api', '--paginate', '--slurp', path]).flat();
-
-const commentsOn = (issue: number): string[] =>
-  pages(z.object({ body: z.string() }), `repos/${repo}/issues/${issue}/comments`).map(
-    (comment) => comment.body
-  );
-
 const firstLine = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 160);
 
-const fileProposal = (proposal: Proposal): FilingOutcome => {
-  const steps = planFiling(proposal, {
-    repo,
-    evidenceLinks: 'assets',
-    ...(proposal.kind === 'issue'
-      ? {
-          // A closed hit is why collect proposed a new issue, so only an open one counts as filed.
-          filedAs: searchFingerprint(repo, proposal.fingerprint).find((hit) => hit.state === 'open')
-            ?.number,
-        }
-      : {}),
-    ...(proposal.kind === 'comment' ? { comments: commentsOn(proposal.existingIssue) } : {}),
-  });
+const reportedOn = (proposal: Proposal, issues: QaIssue[]): QaIssue | undefined => {
+  if (proposal.kind === 'issue') {
+    return openHit(
+      hitsFor(issues, [
+        proposal.fingerprint,
+        ...proposal.related.map((related) => related.fingerprint),
+      ]).map((hit) => hit.issue)
+    );
+  }
+  return proposal.kind === 'comment'
+    ? issues.find((issue) => issue.number === proposal.existingIssue)
+    : undefined;
+};
+
+const knownIssue = (proposal: Proposal, issues: QaIssue[]): KnownIssue => {
+  const target = reportedOn(proposal, issues);
+  return {
+    ...(proposal.kind === 'issue' && target ? { filedAs: target.number } : {}),
+    existing: target ? writtenOn(target) : [],
+  };
+};
+
+const fileProposal = (proposal: Proposal, issues: QaIssue[]): FilingOutcome => {
+  const known = knownIssue(proposal, issues);
+  const steps = planFiling(proposal, { repo, evidenceLinks: 'assets', ...known });
   let detail = '';
+  let issue = known.filedAs;
   for (const step of steps) {
     console.log(`${proposal.fingerprint}: ${describeStep(step, repo)}`);
     try {
@@ -217,8 +264,11 @@ const fileProposal = (proposal: Proposal): FilingOutcome => {
     } catch (error) {
       throw new Error(`${step.kind}: ${firstLine(error)}`, { cause: error });
     }
+    if (step.kind === 'create-issue') {
+      issue = createdIssue(detail);
+    }
   }
-  return { proposal, state: steps[0]?.kind === 'skip' ? 'skipped' : 'done', detail };
+  return { proposal, state: steps[0]?.kind === 'skip' ? 'skipped' : 'done', detail, issue };
 };
 
 const checkPrerequisites = () => {
@@ -240,29 +290,70 @@ const checkPrerequisites = () => {
   }
 };
 
+const dryCollect = (): Collect => {
+  const scope = readPlanScope(values);
+  if (scope && !values.planned) {
+    fail(`--plan needs --planned.\n\n${HELP}`, { annotate: false });
+  }
+  const collect = collectOf({
+    ref: process.env.GITHUB_REF_NAME ?? '',
+    ...(values.version ? collectedTarget(values.version, values.build) : { version: '' }),
+    fromRuns: values['from-runs'],
+    runId: values['run-id'],
+    groups:
+      values.groups && existsSync(values.groups) ? readFileSync(values.groups, 'utf8') : undefined,
+    plan: scope && {
+      scope,
+      planned: PlannedMatrix.parse(JSON.parse(values.planned!)).include,
+    },
+  });
+  if (collect.runs.length > 0 && (!collect.ref || !collect.version)) {
+    fail('A dispatch that files workflow runs needs --version and the branch in GITHUB_REF_NAME.', {
+      annotate: false,
+    });
+  }
+  return collect;
+};
+
 if (values.dry) {
-  const counts = ['issue', 'comment', 'suppressed']
+  const collect = dryCollect();
+  const expiresOn = resultsExpireOn(collect.runs.flatMap((id) => listRunArtifacts(repo, id)));
+  const counts = ['issue', 'comment', 'suppressed', 'skipped']
     .map((kind) => `${proposals.filter((proposal) => proposal.kind === kind).length} ${kind}`)
     .join(', ');
+  const issues = listQaIssues(repo, QA_LABEL);
+  const known = proposals.map((proposal) => knownIssue(proposal, issues));
+  const reports = proposals.filter(({ kind }) => kind === 'issue' || kind === 'comment').length;
+  const skipped = proposals.filter((proposal, index) =>
+    skipsReport(proposal, planFiling(proposal, { repo, evidenceLinks: 'local', ...known[index] }))
+  ).length;
   writeStepSummary(
     [
       '## Ecosystem QA proposals (dry run, nothing was filed)',
       '',
       `${proposals.length} proposals: ${counts}.`,
+      `Filing now would skip ${skipped} of the ${reports} issues and comments, each with its reason below.`,
       '',
-      ...proposals.map((proposal) => renderDry(proposal, repo)),
+      dryFiling(collect, expiresOn),
+      '',
+      renderLikeKnown(proposals),
+      ...proposals.map((proposal, index) => renderDry(proposal, repo, known[index])),
     ].join('\n')
   );
 } else {
   checkPrerequisites();
+  const issues = listQaIssues(repo, QA_LABEL);
   const outcomes = proposals.map((proposal): FilingOutcome => {
     try {
-      return fileProposal(proposal);
+      return fileProposal(proposal, issues);
     } catch (error) {
       console.error(`${proposal.fingerprint} failed:`, error);
       return { proposal, state: 'failed', detail: firstLine(error) };
     }
   });
+  if (values.filed) {
+    writeFileSync(values.filed, JSON.stringify(filedIssues(outcomes)));
+  }
   writeStepSummary(renderFilingReport(outcomes));
   process.exitCode = outcomes.some((outcome) => outcome.state === 'failed') ? 1 : 0;
 }

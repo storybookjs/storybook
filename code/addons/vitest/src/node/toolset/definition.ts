@@ -5,6 +5,7 @@ import {
   type StoryIndexAccess,
   type StoryInput,
 } from 'storybook/internal/core-server';
+import { detectAgent } from 'storybook/internal/telemetry';
 import {
   defineToolset,
   getToolset,
@@ -54,6 +55,7 @@ const testRunResultSchema = v.object({
   }),
   a11yReports: v.record(v.string(), v.array(v.any())),
   reports: v.record(v.string(), v.array(v.any())),
+  importPaths: v.optional(v.record(v.string(), v.string())),
   totalTestCount: v.optional(v.number()),
   matchedFileCount: v.optional(v.number()),
   storyIds: v.optional(v.array(v.string())),
@@ -152,6 +154,9 @@ export type TestRunFailureData = Extract<
   a11y: boolean;
 };
 
+export const TEST_REPORTERS = ['default', 'minimal', 'verbose'] as const;
+export type TestReporter = (typeof TEST_REPORTERS)[number];
+
 const runInputSchema = v.strictObject({
   stories: v.optional(
     v.pipe(
@@ -202,6 +207,14 @@ Use { absoluteStoryPath + exportName } only when you're currently working in a s
     ),
     true
   ),
+  reporter: v.optional(
+    v.pipe(
+      v.picklist(TEST_REPORTERS),
+      v.description(
+        'How much to report about what does not fail the run; failures are always reported in full. minimal: counts, and the rules of the accessibility warnings. default: also counts per story file, and one line per accessibility warning. verbose: every passing story, and every element of the accessibility warnings. Defaults to minimal for agents and to default for people.'
+      )
+    )
+  ),
 });
 
 // Inferring this from the schema would make the exported toolset type unnameable in declaration
@@ -211,6 +224,7 @@ type RunInput = {
   files?: string[];
   changed?: boolean | string;
   a11y: boolean;
+  reporter?: TestReporter;
 };
 
 export type TestToolset = ToolsetDefinition<
@@ -223,6 +237,7 @@ export type TestToolset = ToolsetDefinition<
           files?: string[];
           changed?: boolean | string;
           a11y?: boolean;
+          reporter?: TestReporter;
         },
         RunInput
       >,
@@ -236,22 +251,38 @@ export type TestToolset = ToolsetDefinition<
  * promise is dropped from the description rather than made and then broken.
  */
 function describeRun(a11yEnabled: boolean): string {
-  return (
-    `Run story tests.
-Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-Results will include passing/failing status` +
-    (a11yEnabled
-      ? `, and accessibility violation reports.
-For visual/design accessibility violations (for example color contrast), ask the user before changing styles.`
-      : '.')
-  );
+  const [reports, details] = a11yEnabled
+    ? [
+        'the failing stories and accessibility violation reports',
+        'passing stories and accessibility warnings',
+      ]
+    : ['the failing stories', 'passing stories'];
+  return [
+    'Run story tests.',
+    'Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.',
+    `Results will include ${reports}. The reporter argument sets how much they say about ${details}.`,
+    ...(a11yEnabled
+      ? [
+          'For visual/design accessibility violations (for example color contrast), ask the user before changing styles.',
+        ]
+      : []),
+  ].join('\n');
+}
+
+// An MCP client is an agent, even when a person started the server that answers it.
+function getDefaultReporter(ctx: ToolsetCtx): TestReporter {
+  return ctx.transport === 'mcp' || detectAgent() ? 'minimal' : 'default';
 }
 
 /**
  * The report for a run that reached a verdict. A run that never got one — a channel error, a
  * cancellation — reports nothing, so the event counts runs whose numbers mean something.
  */
-function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryReport | undefined {
+function runTelemetry(
+  data: TestRunData,
+  input: RunInput,
+  reporter: TestReporter
+): ToolsetTelemetryReport | undefined {
   const inputStoryCount = input.stories?.length ?? 0;
   const inputFileCount = input.files?.length ?? 0;
   const changed = input.changed ? { changed: true } : {};
@@ -259,6 +290,7 @@ function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryRepor
   if (data.status === 'no-stories') {
     return {
       payload: {
+        reporter,
         runA11y: data.a11y,
         inputStoryCount,
         inputFileCount,
@@ -278,6 +310,7 @@ function runTelemetry(data: TestRunData, input: RunInput): ToolsetTelemetryRepor
 
   return {
     payload: {
+      reporter,
       runA11y: data.a11y,
       inputStoryCount,
       inputFileCount,
@@ -355,6 +388,7 @@ export function createTestToolset({
           input,
           ctx
         ): Promise<ToolsetOutcome<TestRunSuccessData, TestRunFailureData>> => {
+          const reporter = input.reporter ?? getDefaultReporter(ctx);
           const done = await queue.wait();
           try {
             const output = await runStoryTests({
@@ -367,8 +401,8 @@ export function createTestToolset({
               a11y: input.a11y,
             });
             const data: TestRunData = { ...output, a11y: input.a11y };
-            const markdown = formatTestRun(data, ctx, { a11yEnabled });
-            const telemetry = runTelemetry(data, input);
+            const markdown = formatTestRun(data, ctx, { a11yEnabled, reporter });
+            const telemetry = runTelemetry(data, input, reporter);
             return isFailedRun(data)
               ? { ok: false, data, markdown, telemetry }
               : { ok: true, data, markdown, telemetry };

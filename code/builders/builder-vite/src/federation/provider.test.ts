@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -108,6 +108,41 @@ describe('Vite federation provider', () => {
     expect(provider.files.get('overlay.css')).toContain('red');
     expect(() => validateFederationProvider(provider, consumer)).toThrow('optional/subpath');
   });
+
+  it('revalidates live package versions, peers and entry points after manifest edits', async () => {
+    const path = join(root, 'package.json');
+    const pkg = JSON.parse(await readFile(path, 'utf8'));
+    const ready = vi.fn();
+    const failed = vi.fn();
+    const close = await watchFederationProvider(options(), ready, failed);
+    const latest = () => ready.mock.calls.at(-1)?.[0];
+    const save = () => writeFile(path, JSON.stringify(pkg));
+    try {
+      await vi.waitFor(() => expect(latest()?.version).toBe('2.0.0'), { timeout: 5000 });
+      pkg.version = '1.1.0';
+      await save();
+      await vi.waitFor(() => expect(latest()?.version).toBe('1.1.0'), { timeout: 5000 });
+      expect(validateFederationProvider(latest(), consumer)).toBeUndefined();
+      pkg.peerDependencies.icons = '^3';
+      await save();
+      await vi.waitFor(
+        () => expect(() => validateFederationProvider(latest(), consumer)).toThrow('icons@^3'),
+        { timeout: 5000 }
+      );
+      await writeFile(path, '{');
+      await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 5000 });
+      pkg.peerDependenciesMeta.icons = { optional: true };
+      pkg.exports['.'] = './next.js';
+      await writeFile(join(root, 'next.js'), "export const Button='NewEntry'");
+      await save();
+      await vi.waitFor(() => expect(latest()?.files.get('index.js')).toContain('NewEntry'), {
+        timeout: 5000,
+      });
+      expect(validateFederationProvider(latest(), consumer)).toBeUndefined();
+    } finally {
+      await close();
+    }
+  }, 30000);
 
   it('publishes successful JS and CSS revisions and recovers from a broken edit', async () => {
     const css = join(root, 'style.css');

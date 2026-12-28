@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { watch } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -171,6 +172,55 @@ export async function buildFederationProvider(options: Options) {
 
 /** Publish complete revisions only. The caller owns the returned disposal function. */
 export async function watchFederationProvider(
+  options: Options,
+  onReady: (result: Provider) => void,
+  onError: (error: unknown) => void
+) {
+  assert(
+    options.features?.experimental_federation,
+    'Enable features.experimental_federation to build a provider'
+  );
+  let stop: (() => Promise<void>) | undefined;
+  let revision = 0;
+  let pending = Promise.resolve();
+  function restart() {
+    const current = ++revision;
+    const fail = (error: unknown) => {
+      if (current === revision) onError(error);
+    };
+    pending = pending
+      .then(async () => {
+        if (current !== revision) return;
+        await stop?.();
+        stop = undefined;
+        if (current !== revision) return;
+        stop = await watchBuild(
+          options,
+          (provider) => {
+            if (current === revision) onReady(provider);
+          },
+          fail
+        );
+      })
+      .catch(fail);
+    return pending;
+  }
+
+  // Vite fixes entries and external peers at startup. Watch the directory to catch atomic saves.
+  const manifest = watch(options.root, (_, file) => {
+    if (file === 'package.json') void restart();
+  });
+  manifest.on('error', onError);
+  await restart();
+  return async () => {
+    manifest.close();
+    revision++;
+    await pending;
+    await stop?.();
+  };
+}
+
+async function watchBuild(
   options: Options,
   onReady: (result: Provider) => void,
   onError: (error: unknown) => void

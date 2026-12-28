@@ -122,7 +122,7 @@ Images must have alternative text
 
 const verdict = `## Result
 
-Failed: 1 component test failed, 1 accessibility check failed; 4 component tests passed.
+Failed: 1 component test failed, 1 accessibility check failed; 3 stories passed.
 Accessibility: 4 stories checked; 1 without violations; 2 with violations reported as warnings, which do not fail the run; 1 failing the run. Stories with a failing component test get no accessibility result.
 Accessibility violations: fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design.`;
 

@@ -522,7 +522,7 @@ Passed: 1 component test passed.`);
       expect(outcome.markdown).toContain(`## Result
 
 No story found for story ID "missing--story"
-Failed: 1 argument not used; 1 component test passed.
+Failed: 1 argument not used; 1 story passed.
 Accessibility: not checked.`);
     });
 
@@ -727,7 +727,7 @@ Color contrast ratio is insufficient
 
 ## Result
 
-Failed: 1 accessibility check failed; 2 component tests passed.
+Failed: 1 accessibility check failed; 1 story passed.
 Accessibility: 2 stories checked; 1 without violations; 1 failing the run.
 Accessibility violations: fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design.`);
     });
@@ -759,7 +759,7 @@ Expected button text to be "Secondary"
 
 ## Result
 
-Failed: 1 component test failed; 1 component test passed.
+Failed: 1 component test failed; 1 story passed.
 Accessibility: 1 story checked, no violations. Stories with a failing component test get no accessibility result.`);
     });
 

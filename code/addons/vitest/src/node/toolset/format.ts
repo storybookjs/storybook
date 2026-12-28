@@ -394,11 +394,13 @@ function formatResultSection(
   {
     a11y,
     a11yEnabled,
+    passingStoryCount,
     selection,
     notFound = [],
   }: {
     a11y: boolean;
     a11yEnabled: boolean;
+    passingStoryCount: number;
     selection?: TestRunSelection;
     notFound?: string[];
   }
@@ -413,7 +415,7 @@ function formatResultSection(
   const passed = result.componentTestCount.success;
   const verdict =
     failureParts.length > 0
-      ? `Failed: ${failureParts.join(', ')}${passed > 0 ? `; ${pluralize(passed, 'component test')} passed` : ''}.`
+      ? `Failed: ${failureParts.join(', ')}${passingStoryCount > 0 ? `; ${pluralize(passingStoryCount, 'story', 'stories')} passed` : ''}.`
       : passed === 0
         ? 'No component tests ran.'
         : `Passed: ${pluralize(passed, 'component test')} passed.`;
@@ -503,7 +505,15 @@ function formatCompletedRun(
   }
 
   // Last, because agents mostly read this report through `tail`.
-  sections.push(formatResultSection(result, { a11y, a11yEnabled, selection, notFound }));
+  sections.push(
+    formatResultSection(result, {
+      a11y,
+      a11yEnabled,
+      passingStoryCount: passingStories.length,
+      selection,
+      notFound,
+    })
+  );
 
   return sections.join('\n\n');
 }

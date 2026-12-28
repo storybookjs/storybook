@@ -41,12 +41,7 @@ function getBarrelRule(rules: RuleSetRule[]) {
   return rules.find((rule) => rule.test?.toString() === barrelOptimizeRuleTest.toString());
 }
 
-/**
- * `swc` implements `optimizePackageImports` by rewriting named imports of the configured packages
- * into requests such as `__barrel_optimize__?names=a!=!@/shared`. webpack matches the rules of
- * those requests against the part before `!=!`, so this is the `resourceQuery` that the rule of
- * the barrel loader sees.
- */
+// Webpack matches the part of an optimized request before `!=!`.
 function getUse(rule: RuleSetRule, resourceQuery: string): ReturnType<RuleSetUseFunction> {
   const { use } = rule;
 
@@ -54,8 +49,6 @@ function getUse(rule: RuleSetRule, resourceQuery: string): ReturnType<RuleSetUse
     throw new Error('expected the barrel loader rule to resolve its loaders from the request');
   }
 
-  // webpack calls a `use` callback with the data of the effect it is matching. Only
-  // `resourceQuery` is read, the other properties are the ones webpack requires.
   const effectData: Parameters<RuleSetUseFunction>[0] = {
     dependency: '',
     issuer: '',
@@ -72,8 +65,6 @@ describe('configureSWCLoader', () => {
     const barrelRule = getBarrelRule(rules);
 
     expect(barrelRule).toBeDefined();
-    // The barrel loader emits code that might need further transformation, so Next.js
-    // registers its rule before all other rules as well.
     expect(rules[0]).toBe(barrelRule);
 
     const use = getUse(barrelRule!, '?names=a');
@@ -86,8 +77,6 @@ describe('configureSWCLoader', () => {
           names: ['a'],
           swcCacheDir: join('/project-root', '.next', 'cache', 'swc'),
         },
-        // The names have to be part of the ident, otherwise importers of different
-        // exports of the same barrel file would share a module.
         ident: 'next-barrel-loader:?names=a',
       },
     ]);

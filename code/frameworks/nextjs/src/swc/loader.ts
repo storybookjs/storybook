@@ -37,31 +37,23 @@ export const configureSWCLoader = async (
   const swcCacheDir = join(projectRoot, nextConfig?.distDir ?? '.next', 'cache', 'swc');
 
   if (optimizePackageImports.length > 0) {
-    // swc implements `optimizePackageImports` by rewriting named imports of the
-    // configured packages into `__barrel_optimize__?names=…!=!<import>` requests
-    // (see `autoModularizeImports` in `next/dist/build/swc/options.js`). Next.js
-    // serves those requests with the `next-barrel-loader` it registers in its own
-    // webpack config. Without a loader the request falls through to the
-    // unoptimized barrel file, so every export of that barrel - including
-    // server-only code - ends up in the bundle and fails to resolve.
+    // SWC rewrites optimized imports into `__barrel_optimize__?names=…!=!<import>` requests.
+    // Without Next.js's barrel loader, Webpack includes unused server-only exports.
     // https://github.com/storybookjs/storybook/issues/30126
     const barrelLoader = fileURLToPath(
       import.meta.resolve('next/dist/build/webpack/loaders/next-barrel-loader.js')
     );
 
+    // The barrel loader emits code that may still need other transformations.
     baseConfig.module?.rules?.unshift({
-      // Next.js registers this rule before its other rules, because the barrel
-      // loader emits code that might still need to be transformed.
       test: /__barrel_optimize__/,
-      // webpack hands the request being matched to a `use` callback, so the parameter
-      // is webpack's own effect data rather than a shape invented here.
       use: ({ resourceQuery = '' }: Parameters<RuleSetUseFunction>[0]) => {
         const names = (resourceQuery.match(/\?names=([^&]+)/)?.[1] ?? '').split(',');
         return [
           {
             loader: barrelLoader,
             options: { names, swcCacheDir },
-            // This is part of the request value to serve as the module key.
+            // Different requested exports must not share a cached module.
             ident: `next-barrel-loader:${resourceQuery}`,
           },
         ];

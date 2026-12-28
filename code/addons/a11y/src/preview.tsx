@@ -5,10 +5,19 @@ import { expect } from 'storybook/test';
 
 import { run } from './a11yRunner.ts';
 import type { A11yParameters } from './params.ts';
-import { getIsVitestRunning, getIsVitestStandaloneRun } from './utils.ts';
+import { getIsVitestStandaloneRun } from './utils.ts';
 import { withVisionSimulator } from './withVisionSimulator.ts';
 
 let vitestMatchersExtended = false;
+
+/**
+ * Same check as core's `isTestEnvironment()`, which is not exported from `storybook/preview-api`.
+ * It is the condition under which core pauses animations instead of waiting for them.
+ */
+const isVitestBrowserMode = () => {
+  // @ts-expect-error This property exists in Vitest browser mode
+  return !!globalThis.__vitest_browser__;
+};
 
 export const decorators = [withVisionSimulator];
 
@@ -18,6 +27,7 @@ export const afterEach: AfterEach<any> = async ({
   parameters,
   globals,
   viewMode,
+  abortSignal,
 }) => {
   const a11yParameter: A11yParameters | undefined = parameters.a11y;
   const a11yGlobals = globals.a11y;
@@ -44,10 +54,15 @@ export const afterEach: AfterEach<any> = async ({
     const isStandalone = getIsVitestStandaloneRun();
     try {
       // Decorator effects, such as the one applying `globals.backgrounds`, run once the story has
-      // rendered and can start CSS transitions, so axe would read colors mid-transition. Vitest
-      // makes transitions instant instead, so waiting there would only slow every test down.
-      if (!getIsVitestRunning()) {
-        await waitForAnimations();
+      // rendered and can start CSS transitions, so axe would read colors mid-transition. In Vitest
+      // browser mode core makes transitions instant instead, so waiting there would only slow
+      // every test down.
+      if (!isVitestBrowserMode()) {
+        await waitForAnimations(abortSignal);
+        // The story was torn down while waiting, so its result would be discarded anyway.
+        if (abortSignal.aborted) {
+          return;
+        }
       }
       const result = await run(
         isStandalone

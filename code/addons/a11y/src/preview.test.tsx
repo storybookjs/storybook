@@ -85,6 +85,7 @@ describe('afterEach', () => {
       globals: {
         a11y: {},
       },
+      abortSignal: new AbortController().signal,
       ...overrides,
     }) as any;
 
@@ -311,11 +312,23 @@ describe('afterEach', () => {
     finishAnimations();
     await finished;
 
+    expect(waitForAnimations).toHaveBeenCalledWith(context.abortSignal);
     expect(mockedRun).toHaveBeenCalledOnce();
   });
 
-  it('should run accessibility checks without waiting for animations when Vitest is running', async () => {
-    vi.mocked(getIsVitestRunning).mockReturnValue(true);
+  it('should not run accessibility checks when the story is aborted while waiting for animations', async () => {
+    const abortController = new AbortController();
+    const context = createContext({ abortSignal: abortController.signal });
+    vi.mocked(waitForAnimations).mockImplementation(async () => abortController.abort());
+
+    await afterEach(context);
+
+    expect(mockedRun).not.toHaveBeenCalled();
+    expect(context.reporting.addReport).not.toHaveBeenCalled();
+  });
+
+  it('should run accessibility checks without waiting for animations in Vitest browser mode', async () => {
+    vi.stubGlobal('__vitest_browser__', true);
     const context = createContext();
     mockedRun.mockResolvedValue({ violations: [] } as any);
 

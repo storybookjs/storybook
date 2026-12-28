@@ -6,11 +6,12 @@ import { ShapeButtonComponent } from './shape-button.component.ts';
   imports: [ShapeButtonComponent],
   template: `
     <div class="wrap">
-        <sb-shape-button
-            [label]="'Save'"
-            [count]="7"
-            (clicked)="clicked($event)">
-        </sb-shape-button>
+      <sb-shape-button
+        [label]="'Save'"
+        [count]="7"
+        (clicked)="clicked($event)"
+      >
+      </sb-shape-button>
     </div>`,
 })
 export class DemoComponent {

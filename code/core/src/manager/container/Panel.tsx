@@ -6,6 +6,7 @@ import { Addon_TypesEnum } from 'storybook/internal/types';
 import { useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 
 import { STORY_PREPARED } from '../../core-events/index.ts';
+import { ensurePanel } from '../../manager-api/modules/addons.ts';
 import { focusableUIElements } from '../../manager-api/modules/layout.ts';
 import { AddonPanel } from '../components/panel/Panel.tsx';
 
@@ -76,7 +77,7 @@ const Panel: FC<any> = (props) => {
   return (
     <AddonPanel
       panels={panels}
-      selectedPanel={api.getSelectedPanel()}
+      selectedPanel={ensurePanel(panels, api.getSelectedPanel())}
       panelPosition={state.layout.panelPosition}
       actions={panelActions}
       shortcuts={api.getShortcutKeys()}

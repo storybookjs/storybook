@@ -23,7 +23,7 @@ import { globalSettings } from '../cli/globalSettings.ts';
 import { detectAgent } from './detect-agent.ts';
 import { getApplicationFileCount } from './get-application-file-count.ts';
 import { getChromaticVersionSpecifier } from './get-chromatic-version.ts';
-import { getFrameworkInfo } from './get-framework-info.ts';
+import { getFrameworkInfo, getFrameworkInfoFromSource } from './get-framework-info.ts';
 import { getHasModuleFederation } from './get-has-module-federation.ts';
 import { getHasRouterPackage } from './get-has-router-package.ts';
 import { getHasNextCustomWebpack } from './get-has-next-custom-webpack.ts';
@@ -45,6 +45,7 @@ export const metaFrameworks = {
   '@nrwl/storybook': 'nx',
   '@vue/cli-service': 'vue-cli',
   '@sveltejs/kit': 'sveltekit',
+  astro: 'astro',
   '@tanstack/react-router': 'tanstack-react',
   '@react-router/dev': 'react-router',
   '@remix-run/dev': 'remix',
@@ -165,6 +166,7 @@ export const computeStorybookMetadata = async ({
   if (!mainConfig) {
     return {
       ...metadata,
+      ...(await getFrameworkInfoFromSource(configDir)),
       storybookVersionSpecifier: versions.storybook,
       language,
     };

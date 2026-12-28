@@ -27,7 +27,7 @@ module.exports = {
         },
         {
           name: 'Controls',
-          supported: ['react', 'vue', 'angular', 'web-components', 'ember'],
+          supported: ['react', 'vue', 'angular', 'web-components', 'ember', 'solid'],
           path: 'essentials/controls',
         },
         {
@@ -60,6 +60,7 @@ module.exports = {
             'html',
             'svelte',
             'preact',
+            'solid',
           ],
           unsupported: ['ember', 'qwik'],
         },
@@ -74,6 +75,7 @@ module.exports = {
             'html',
             'svelte',
             'preact',
+            'solid',
           ],
           unsupported: ['ember'],
           path: 'writing-tests/test-coverage',
@@ -126,7 +128,7 @@ module.exports = {
         {
           name: 'CSF Stories',
           unsupported: [],
-          path: 'api/csf',
+          path: 'writing-stories/csf',
         },
         {
           name: 'Autodocs',
@@ -139,6 +141,7 @@ module.exports = {
             'html',
             'svelte',
             'preact',
+            'solid',
           ],
         },
         {
@@ -248,7 +251,7 @@ module.exports = {
         },
         {
           name: 'Inline stories',
-          supported: ['react', 'vue', 'web-components', 'html', 'svelte', 'angular'],
+          supported: ['react', 'vue', 'web-components', 'html', 'svelte', 'angular', 'solid'],
         },
       ],
     },

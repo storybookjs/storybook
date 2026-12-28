@@ -15,10 +15,10 @@ You start by [installing](../../get-started/install.mdx) Storybook into an exist
 
 Storybook provides support for the leading industry builders and frameworks. However, that doesn't mean you can't use Storybook with other frameworks. Below is a list of currently supported frameworks divided by their builders.
 
-| Builder | Framework                                                                  |
-| ------- | -------------------------------------------------------------------------- |
-| Webpack | React, Angular, Vue 3, Web Components, NextJS, HTML, Ember, Svelte         |
-| Vite    | React, Preact, Vue 3, Web Components, HTML, Svelte, SvelteKit, Qwik, Solid |
+| Builder | Framework                                                                         |
+| ------- | --------------------------------------------------------------------------------- |
+| Webpack | React, Angular, Vue 3, Web Components, NextJS, HTML, Ember, Svelte                |
+| Vite    | React, Preact, Vue 3, Web Components, HTML, Svelte, SvelteKit, Qwik, Solid, Astro |
 
 ### What about feature support?
 
@@ -34,16 +34,19 @@ storybook init --type html --builder vite
 
 A story renders a Remix component by creating a DOM node, mounting into it with `createRoot` from `remix/component`, and returning that node:
 
-```tsx
+```tsx title="Counter.stories.ts"
 import { createRoot } from 'remix/component';
+import type { Meta, StoryObj } from 'storybook/html-vite';
 
 import { Counter } from './Counter';
 
-export default {
+const meta = {
   component: Counter,
-};
+} satisfies Meta<typeof Counter>;
 
-export const Default = {
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
   render: (args) => {
     const div = document.createElement('div');
     createRoot(div).render(<Counter {...args} />);
@@ -58,7 +61,7 @@ This was tried with Storybook 11.0.0-alpha.6, `@storybook/html-vite`, Vite 7, an
 
 ## Configure
 
-Every modern web application has unique requirements and relies on various tools and frameworks. By default, with Storybook, you get an out-of-the-box configuration generated to work with most frameworks. However, you can extend your existing configuration file (i.e., `./storybook/main.js|ts|cjs`) and provide additional options. Below is an abridged table with available options and examples of configuring Storybook for your framework.
+Every modern web application has unique requirements and relies on various tools and frameworks. By default, with Storybook, you get an out-of-the-box configuration generated to work with most frameworks. However, you can extend your existing configuration file (i.e., `./storybook/main.js|mjs|ts|cjs`) and provide additional options. Below is an abridged table with available options and examples of configuring Storybook for your framework.
 
 <CodeSnippets path="main-config-framework.md" />
 

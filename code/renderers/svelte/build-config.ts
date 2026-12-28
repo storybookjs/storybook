@@ -4,6 +4,11 @@ const config: BuildEntries = {
   entries: {
     browser: [
       {
+        exportEntries: ['./internal/register-print-hole'],
+        entryPoint: './src/docs/register-print-hole.ts',
+        dts: false,
+      },
+      {
         exportEntries: ['.'],
         entryPoint: './src/index.ts',
       },
@@ -31,6 +36,10 @@ const config: BuildEntries = {
         exportEntries: ['./preset'],
         entryPoint: './src/preset.ts',
         dts: false,
+      },
+      {
+        exportEntries: ['./internal/docgen-engine'],
+        entryPoint: './src/docgen/component-docgen/svelte2tsx/generate-docgen.ts',
       },
       {
         exportEntries: ['./internal/docgen-worker'],

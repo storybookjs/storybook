@@ -1,103 +1,56 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 
-import { AddonPanel, type SyntaxHighlighterFormatTypes } from 'storybook/internal/components';
-
-import { addons, types, useChannel, useParameter } from 'storybook/manager-api';
-import { ignoreSsrWarning, styled, useTheme } from 'storybook/theming';
-
+import { logger } from 'storybook/internal/client-logger';
 import {
   ADDON_ID,
   PANEL_ID,
   PARAM_KEY,
-  type StoryDocsCodePanelParameters,
-  shouldWaitForServiceSnippet,
   SNIPPET_RENDERED,
+  shouldSkipStoryDocsEmit,
 } from 'storybook/internal/docs-tools';
-import type { StoryId } from 'storybook/internal/types';
-import type { SourceParameters } from './blocks/blocks';
-import { SnippetWarning } from './blocks/components/SnippetWarning';
-import { Source } from './blocks/components/Source';
+import { argChanges } from 'storybook/internal/docs-tools/snippets';
+import { addons, getService, types, useServiceQuery, useStorybookApi } from 'storybook/manager-api';
 
-/** Payload emitted on the `SNIPPET_RENDERED` channel event (see `emitTransformCode`). */
-type SnippetRenderedEvent = {
-  id?: StoryId;
-  source?: string;
-  format?: SyntaxHighlighterFormatTypes;
-  warning?: string;
-};
+import { CodePanel } from './CodePanel.tsx';
 
-const CodePanel = ({
-  active,
-  lastEvent,
-  currentStoryId,
-  storyParameters,
-  storyPrepared,
-}: {
-  active: boolean | undefined;
-  lastEvent: SnippetRenderedEvent | undefined;
-  currentStoryId: string | undefined;
-  storyParameters: StoryDocsCodePanelParameters | undefined;
-  storyPrepared: boolean | undefined;
-}) => {
-  const lastEventMatchesCurrentStory = lastEvent?.id === currentStoryId;
-  const [codeSnippet, setSourceCode] = useState<{
-    source: string | undefined;
-    format: SyntaxHighlighterFormatTypes | undefined;
-    warning: string | undefined;
-  }>({
-    source: lastEventMatchesCurrentStory ? lastEvent?.source : undefined,
-    format: lastEventMatchesCurrentStory ? (lastEvent?.format ?? undefined) : undefined,
-    warning: lastEventMatchesCurrentStory ? lastEvent?.warning : undefined,
-  });
+const LiveSnippetCodePanel = (props: Omit<Parameters<typeof CodePanel>[0], 'liveSnippet'>) => {
+  const service = getService('core/story-docs', { internal: true });
+  // Read through the hook, so an args change renders this again: the panel's `render` does not run
+  // again for it.
+  const story = useStorybookApi().getCurrentStoryData();
+  // A story of a composed Storybook has its story docs in that Storybook. A story with a
+  // `parameters.docs.source.transform` shows the snippet the preview emits: only the preview can
+  // run that function.
+  const isStory =
+    story?.type === 'story' &&
+    !story.refId &&
+    !shouldSkipStoryDocsEmit(story.parameters) &&
+    !story.parameters?.__hasSourceTransform;
+  const componentId = isStory ? story.id.split('--')[0] : undefined;
 
-  const parameter = useParameter(PARAM_KEY, {
-    source: { code: '' } as SourceParameters,
-    theme: 'dark',
-  });
-
+  // Loads only missing story docs: in dev the server's story docs sync to the manager, and a load
+  // would extract them again. Static story docs do not sync, so there the manager fetches its own.
   useEffect(() => {
-    setSourceCode({
-      source: undefined,
-      format: undefined,
-      warning: undefined,
+    if (
+      componentId === undefined ||
+      service.queries.storyDocs.get({ id: componentId, scope: 'all' })
+    ) {
+      return;
+    }
+    service.queries.storyDocs.loaded({ id: componentId, scope: 'all' }).catch((error: unknown) => {
+      logger.debug(`Story docs of ${componentId} unavailable: ${String(error)}`);
     });
-  }, [currentStoryId]);
+  }, [service, componentId]);
 
-  useChannel(
-    {
-      [SNIPPET_RENDERED]: ({ id, source, format, warning }) => {
-        // Ignore snippets emitted for other stories: a slow extraction for the previously selected
-        // story can resolve after navigation and would otherwise overwrite the current panel.
-        // `useChannel` captures this handler per `deps`, so it must list `currentStoryId` to compare
-        // against the currently selected story rather than the one selected on mount.
-        if (id !== undefined && id !== currentStoryId) {
-          return;
-        }
-        setSourceCode({ source, format, warning });
-      },
-    },
-    [currentStoryId]
-  );
+  const { data } = useServiceQuery(service.queries.liveSnippet, {
+    storyId: story?.id ?? '',
+    ...argChanges({
+      unmappedArgs: (story?.type === 'story' && story.args) || {},
+      initialArgs: (story?.type === 'story' && story.initialArgs) || {},
+    }),
+  });
 
-  const theme = useTheme();
-  const isDark = theme.base !== 'light';
-
-  const awaitingServiceSnippet = shouldWaitForServiceSnippet(storyParameters, storyPrepared);
-  const code =
-    parameter.source?.code ||
-    codeSnippet.source ||
-    (awaitingServiceSnippet ? '' : parameter.source?.originalSource);
-  // The warning describes the emitted snippet, so a `docs.source.code` override retires it.
-  const warning = parameter.source?.code ? undefined : codeSnippet.warning;
-
-  return (
-    <AddonPanel active={!!active}>
-      <SourceStyles>
-        <Source {...parameter.source} code={code} format={codeSnippet.format} dark={isDark} />
-        <PositionedSnippetWarning warning={warning} />
-      </SourceStyles>
-    </AddonPanel>
-  );
+  return <CodePanel {...props} liveSnippet={isStory ? data : undefined} />;
 };
 
 addons.register(ADDON_ID, (api) => {
@@ -110,34 +63,20 @@ addons.register(ADDON_ID, (api) => {
     render: ({ active }) => {
       const channel = api.getChannel();
       const currentStory = api.getCurrentStoryData();
+      const props = {
+        currentStoryId: currentStory?.id,
+        storyParameters: currentStory?.parameters,
+        storyPrepared: currentStory?.prepared,
+        lastEvent: channel?.last(SNIPPET_RENDERED)?.[0],
+        active,
+      };
 
-      const lastEvent = channel?.last(SNIPPET_RENDERED)?.[0];
-
-      return (
-        <CodePanel
-          currentStoryId={currentStory?.id}
-          storyParameters={currentStory?.parameters}
-          storyPrepared={currentStory?.prepared}
-          lastEvent={lastEvent}
-          active={active}
-        />
+      return globalThis.FEATURES?.docgenServer &&
+        globalThis.FEATURES.experimentalLiveServerSnippets ? (
+        <LiveSnippetCodePanel {...props} />
+      ) : (
+        <CodePanel {...props} />
       );
     },
   });
-});
-
-const SourceStyles = styled.div({
-  height: '100%',
-  position: 'relative',
-  [`> :first-child${ignoreSsrWarning}`]: {
-    margin: 0,
-    height: '100%',
-    boxShadow: 'none',
-  },
-});
-
-const PositionedSnippetWarning = styled(SnippetWarning)({
-  position: 'absolute',
-  top: 8,
-  right: 10,
 });

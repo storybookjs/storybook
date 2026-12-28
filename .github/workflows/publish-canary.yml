@@ -129,7 +129,7 @@ jobs:
 
       - name: Build
         working-directory: code
-        run: yarn task --task compile --start-from=auto --no-link
+        run: pnpm task --task compile --start-from=auto --no-link
 
       - name: Publish
         working-directory: scripts
@@ -143,11 +143,14 @@ jobs:
             extra+=(--no-compact)
           fi
 
-          # --yarn uses `yarn pack`, which rewrites leftover workspace: ranges
-          # (npm pack leaves them; npm install then fails with EUNSUPPORTEDPROTOCOL).
-          yarn workspaces list --json --no-private \
-            | jq -j '"../" + .location + "\u0000"' \
-            | xargs -0 -r yarn pkg-pr-new publish --yarn --no-template --comment=off \
+          # --pnpm packs with pnpm, which rewrites leftover workspace: ranges (npm pack leaves them;
+          # npm install then fails with EUNSUPPORTEDPROTOCOL). The workspace root is the project with
+          # the shortest path.
+          pnpm ls --recursive --depth -1 --json \
+            | jq -j '(map(.path) | min_by(length)) as $root
+                | .[] | select(.private != true)
+                | "../" + (.path | ltrimstr($root + "/")) + "\u0000"' \
+            | xargs -0 -r pnpm exec pkg-pr-new publish --pnpm --no-template --comment=off \
               "${extra[@]}" --json=./pkg-pr-new-output.json
 
           test -s ./pkg-pr-new-output.json

@@ -8,11 +8,12 @@ import {
 } from 'storybook/internal/server-errors';
 
 import { existsSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { SourceMap, createRequire } from 'node:module';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { fs as memfs, vol } from 'memfs';
+import { normalize } from 'pathe';
 import { mergeConfig, normalizePath } from 'vite';
 
 import { ensureCompodocDocumentation } from './compodoc/ensure-documentation.ts';
@@ -26,6 +27,7 @@ import {
   stylePreprocessorCheckPlugin,
   viteFinal,
 } from './preset.ts';
+import { BUILDER_OPTIONS_ENV } from './builder-options-env.ts';
 import type { StandaloneOptions } from './builders/utils/standalone-options.ts';
 
 // The plugin's `config` hook looks up the preview file on disk before reading
@@ -42,7 +44,12 @@ vi.mock('vite', { spy: true });
 vi.mock('node:fs', { spy: true });
 // Spy-only as well: the preprocessor check is the one place that asks node for a package, and the
 // tests below need to say which packages a user's project has without installing any of them.
-vi.mock('node:module', { spy: true });
+// Only `createRequire` is spied: spying on the whole module walks Node's module cache, whose cyclic
+// `children` arrays overflow the stack of Vitest's automocker.
+vi.mock(import('node:module'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, createRequire: vi.fn(actual.createRequire) };
+});
 // The only mock that has to replace the module rather than spy on it: loading the real Angular
 // plugin drags a full Angular toolchain into the run, and none of these tests are about it.
 vi.mock('@analogjs/vite-plugin-angular', () => ({ default: (): unknown[] => [] }));
@@ -392,6 +399,23 @@ describe('stylePreprocessorCheckPlugin', () => {
   });
 });
 
+describe('viteFinal builder options', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // The addon-vitest child has no builder context; the Storybook process bridges its options.
+  it('takes the builder options from the environment when none were passed', async () => {
+    const bridged = { styles: ['src/styles.css'], workspaceRoot: WORKSPACE_ROOT };
+    vi.stubEnv(BUILDER_OPTIONS_ENV, JSON.stringify(bridged));
+    const options = optionsWith({});
+
+    await viteFinal({ root: WORKSPACE_ROOT }, options);
+
+    expect(options.angularBuilderOptions).toEqual(bridged);
+  });
+});
+
 describe('angularOptionsPlugin global styles', () => {
   const previewPath = resolve(WORKSPACE_ROOT, '.storybook', 'preview.ts');
 
@@ -426,8 +450,35 @@ describe('angularOptionsPlugin global styles', () => {
     (plugin.config as (userConfig: unknown) => unknown)({ root: WORKSPACE_ROOT });
     return (plugin.transform as any).call({}, '// preview', previewPath) as Promise<{
       code: string;
+      map: string;
     }>;
   };
+
+  // The addon-vitest child has no builder context, and its Vite root is the project folder. The
+  // parent builder bridges the workspace root through the options so `styles` still resolve.
+  it('resolves styles against the bridged workspace root when there is no builder context', async () => {
+    const options = {
+      configDir: resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook'),
+      angularBuilderOptions: {
+        styles: ['apps/ui-storybook/.storybook/tailwind.css'],
+        workspaceRoot: WORKSPACE_ROOT,
+      },
+    } as unknown as StandaloneOptions;
+    const projectPreview = resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook/preview.ts');
+    vi.mocked(findConfigFile).mockReturnValue(projectPreview);
+
+    const plugin = angularOptionsPlugin(options, { normalizePath, zoneless: true });
+    (plugin.config as (userConfig: unknown) => unknown)({
+      root: resolve(WORKSPACE_ROOT, 'apps/ui-storybook'),
+    });
+    const { code } = (await (plugin.transform as any).call({}, '// preview', projectPreview)) as {
+      code: string;
+    };
+
+    expect(code).toContain(
+      `import '${normalizePath(resolve(WORKSPACE_ROOT, 'apps/ui-storybook/.storybook/tailwind.css'))}';`
+    );
+  });
 
   it('imports both `styles` spellings the builder schema accepts', async () => {
     const { code } = await runTransform([
@@ -482,6 +533,27 @@ describe('angularOptionsPlugin global styles', () => {
     };
 
     expect(code).toContain("import 'zone.js';");
+  });
+
+  it.each([
+    { styles: ['src/styles.css'], previewLine: 2 },
+    { styles: ['src/styles.css', 'src/theme.scss'], previewLine: 3 },
+  ])(
+    'maps the preview source past $styles.length injected imports',
+    async ({ styles, previewLine }) => {
+      const { code, map } = await runTransform(styles);
+
+      expect(code.split('\n')[previewLine - 1]).toBe('// preview');
+      expect(new SourceMap(JSON.parse(map)).findOrigin(previewLine, 1)).toEqual({
+        fileName: normalize(previewPath),
+        lineNumber: 1,
+        columnNumber: 1,
+      });
+    }
+  );
+
+  it('leaves the preview untouched when there is nothing to inject', async () => {
+    await expect(runTransform([])).resolves.toBeUndefined();
   });
 
   // A package specifier is a legitimate Angular `styles` entry: the builder hands it to a resolver

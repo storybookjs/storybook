@@ -3,6 +3,8 @@ import { cache, getPrettyPackageManagerName } from 'storybook/internal/common';
 import type { SupportedRenderer } from 'storybook/internal/types';
 import { SupportedLanguage } from 'storybook/internal/types';
 
+import { basename } from 'pathe';
+
 import { detectLanguage } from '../detectLanguage.ts';
 import { getStorybookData } from '../getStorybookData.ts';
 import { getMonorepoType, type MonorepoType } from '../../shared/utils/get-monorepo-type.ts';
@@ -18,6 +20,8 @@ export interface ProjectInfo {
   builderPackage: string | null;
   addons: string[];
   configDir: string;
+  /** File name of the main config, e.g. `main.ts` or `main.mjs`. */
+  mainConfigFile: string;
   storiesPaths: string[];
   /** Whether the project uses TypeScript ('ts') or JavaScript ('js'), inferred from the main config file extension. */
   language: 'ts' | 'js';
@@ -74,6 +78,7 @@ export async function getProjectInfo(opts: { configDir?: string }): Promise<Proj
       builderPackage: data.builderPackage,
       addons: data.addons ?? [],
       configDir: data.configDir,
+      mainConfigFile: data.mainConfigPath ? basename(data.mainConfigPath) : `main.${language}`,
       storiesPaths: data.storiesPaths,
       packageManager: data.packageManager,
       packageManagerName: getPrettyPackageManagerName(data.packageManager.type),

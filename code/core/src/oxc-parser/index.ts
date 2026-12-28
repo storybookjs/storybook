@@ -6,29 +6,18 @@ import {
   type VariableDeclaration,
 } from 'oxc-parser';
 
-import { oxcParse } from './parse.ts';
-import type { ImportEdge, ReExportEntry } from './types.ts';
+import { collectBarrelInfo, oxcParse } from './parse.ts';
+import type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 import { disposeOxcParsePool, getOxcParsePool } from './worker-pool.ts';
 
-export type { ImportEdge, ReExportEntry } from './types.ts';
-
-/**
- * Re-export map plus wildcard specifiers for a barrel file.
- * Named re-exports are keyed by their exported name.
- * Wildcard specifiers come from `export * from '...'` statements.
- */
-export interface BarrelInfo {
-  named: Map<string, ReExportEntry>;
-  wildcards: string[];
-}
+export type { BarrelInfo, ImportEdge, ParsedModule, ReExportEntry } from './types.ts';
 
 /**
  * Parses a file with oxc-parser, using the worker pool when available and falling back to
- * inline {@link oxcParse} otherwise. Plugin parsers (Vue/Svelte/MDX) that use
- * `ctx.parseScriptWithOxc` also route through here, so SFC script blocks get the same
- * off-thread treatment as plain JS/TS files.
+ * inline {@link oxcParse} otherwise. Returns the import edges and, from the same parse, the
+ * re-exports.
  */
-export async function parseWithOxc(filePath: string, source: string): Promise<ImportEdge[]> {
+export async function parseModuleWithOxc(filePath: string, source: string): Promise<ParsedModule> {
   const pool = getOxcParsePool();
   if (!pool) {
     return oxcParse(filePath, source);
@@ -41,6 +30,15 @@ export async function parseWithOxc(filePath: string, source: string): Promise<Im
     // parse is genuinely malformed.
     return oxcParse(filePath, source);
   }
+}
+
+/**
+ * Import edges of a file. Plugin parsers (Vue/Svelte) that use `ctx.parseScriptWithOxc`
+ * route through here, so SFC script blocks get the same off-thread treatment as plain JS/TS
+ * files.
+ */
+export async function parseWithOxc(filePath: string, source: string): Promise<ImportEdge[]> {
+  return (await parseModuleWithOxc(filePath, source)).edges;
 }
 
 export { disposeOxcParsePool };
@@ -68,32 +66,7 @@ export async function parseBarrelInfo(filePath: string, source: string): Promise
   if (!moduleInfo) {
     return { named: new Map(), wildcards: [] };
   }
-
-  const named = new Map<string, ReExportEntry>();
-  const wildcards: string[] = [];
-
-  for (const staticExport of moduleInfo.staticExports) {
-    for (const entry of staticExport.entries) {
-      if (!entry.moduleRequest) {
-        continue;
-      }
-      const specifier = entry.moduleRequest.value;
-      if (entry.exportName.kind === 'None') {
-        wildcards.push(specifier);
-        continue;
-      }
-      const exportedName = entry.exportName.name;
-      if (!exportedName) {
-        continue;
-      }
-      if (entry.importName.kind !== 'Name' || !entry.importName.name) {
-        continue;
-      }
-      named.set(exportedName, { specifier, importedName: entry.importName.name });
-    }
-  }
-
-  return { named, wildcards };
+  return collectBarrelInfo(moduleInfo.staticExports);
 }
 
 /** Adds the binding name(s) introduced by a top-level declaration node to `names`. */

@@ -1,10 +1,12 @@
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
 import { loadCsf } from '../CsfFile.ts';
 import { textOf } from '../estree/ast.ts';
-import { normalizeStoryDeclaration } from './normalize-story.ts';
+import { normalizeStoryDeclaration, storyShapeError } from './normalize-story.ts';
 
 const parse = (code: string) => {
   return loadCsf(code, { makeTitle: (title) => title ?? 'title' }).parse();
@@ -224,5 +226,23 @@ describe('normalizeStoryDeclaration', () => {
         export const A = 'not a story shape';
       `)
     ).toThrow('Expected story to be csf factory, function or an object expression');
+  });
+});
+
+describe('storyShapeError', () => {
+  it('names the story file relative to the working directory', () => {
+    const csf = loadCsf(`export default { title: 'Button' };`, {
+      makeTitle: (title) => title ?? 'title',
+      fileName: resolve('src/Button.stories.ts'),
+    }).parse();
+
+    expect(storyShapeError('No component found', csf._metaStatement!, csf.editor).message).toBe(
+      dedent`
+        No component found
+        src/Button.stories.ts: (1:0)
+        > 1 | export default { title: 'Button' };
+            | ^
+      `
+    );
   });
 });

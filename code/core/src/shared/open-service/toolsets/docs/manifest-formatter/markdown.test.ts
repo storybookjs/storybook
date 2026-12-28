@@ -370,7 +370,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       expect(result).toContain('## Subcomponents');
       expect(result).toContain('### ComboBoxItem');
       expect(result).toContain('#### Props');
-      expect(result).toContain('export type ComboBoxItemProps = {');
+      expect(result).toContain('export interface ComboBoxItemProps {');
       expect(result.indexOf('## Subcomponents')).toBeLessThan(result.indexOf('## Stories'));
     });
 
@@ -609,7 +609,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           variant: string;
         }
         \`\`\`
@@ -641,6 +641,8 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         \`\`\`
 
         ### Other Stories
+
+        Get the code of one of these stories with the docs show-story tool and its story ID.
 
         - Disabled (button--disabled): Button in disabled state
         - WithIcon (button--with-icon): Button with an icon"
@@ -742,15 +744,17 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       const result = formatComponentManifest(manifest);
 
       expect(result).toMatchInlineSnapshot(`
-				"# abstractions-billboard
+        "# abstractions-billboard
 
-				ID: abstractions-billboard
+        ID: abstractions-billboard
 
-				## Stories
+        ## Stories
 
-				- Default (abstractions-billboard--default)
-				- Text (abstractions-billboard--text)"
-			`);
+        Get the code of one of these stories with the docs show-story tool and its story ID.
+
+        - Default (abstractions-billboard--default)
+        - Text (abstractions-billboard--text)"
+      `);
     });
 
     it('should list snippet-less stories under the ones it shows in full', () => {
@@ -768,27 +772,29 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       const result = formatComponentManifest(manifest);
 
       expect(result).toMatchInlineSnapshot(`
-				"# Button
+        "# Button
 
-				ID: button
+        ID: button
 
-				## Stories
+        ## Stories
 
-				### Default
+        ### Default
 
-				Story ID: button--default
+        Story ID: button--default
 
-				\`\`\`
-				import { Button } from "@/components";
+        \`\`\`
+        import { Button } from "@/components";
 
-				<Button>Default</Button>
-				\`\`\`
+        <Button>Default</Button>
+        \`\`\`
 
-				### Other Stories
+        ### Other Stories
 
-				- Primary (button--primary)
-				- Secondary (button--secondary): The quiet one"
-			`);
+        Get the code of one of these stories with the docs show-story tool and its story ID.
+
+        - Primary (button--primary)
+        - Secondary (button--secondary): The quiet one"
+      `);
     });
   });
 
@@ -832,7 +838,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           size: string;
         }
         \`\`\`
@@ -914,7 +920,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: union = primary;
           /** Whether the button is disabled */
@@ -973,7 +979,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: "primary" | "secondary" = primary;
           /** Whether the button is disabled */
@@ -1024,7 +1030,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant?: "primary" | "secondary" = "primary";
           /** Click handler */
@@ -1032,6 +1038,67 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         }
         \`\`\`"
       `);
+    });
+
+    it.each([
+      ['with own props', { label: { name: 'label', type: { name: 'string' }, required: true } }],
+      ['when it lists no props', {}],
+    ])('should say where hidden props are declared, %s', (_, props) => {
+      const result = formatComponentManifest({
+        id: 'modal',
+        name: 'Modal',
+        reactComponentMeta: {
+          props,
+          hiddenProps: [
+            {
+              fileName: 'node_modules/antd/es/modal/interface.d.ts',
+              types: ['ModalProps', 'ModalCommonProps'],
+              count: 45,
+            },
+            { fileName: 'node_modules/@types/react/index.d.ts', types: ['Attributes'], count: 1 },
+          ],
+        },
+      });
+
+      expect(result).toContain(
+        [
+          'export interface Props extends',
+          '  ModalProps, ModalCommonProps, // node_modules/antd/es/modal/interface.d.ts (45 props)',
+          '  Attributes // node_modules/@types/react/index.d.ts (1 prop)',
+          '{',
+          ...Object.keys(props).map((name) => `  ${name}: string;`),
+          '}',
+        ].join('\n')
+      );
+    });
+
+    it('prints the type parameter while Controls use its constraint', () => {
+      const result = formatComponentManifest({
+        id: 'select',
+        name: 'Select',
+        reactComponentMeta: {
+          typeParams: 'T extends string = string',
+          props: {
+            value: { type: { name: 'string', declared: 'T' }, required: true },
+            nullable: { type: { name: 'string | null', declared: 'T | null' }, required: true },
+            key: {
+              type: { name: 'string | number | symbol', declared: 'keyof T' },
+              required: true,
+            },
+            options: { type: { name: 'T[]' }, required: true },
+          },
+        },
+      });
+      expect(result).toContain(
+        [
+          'export interface Props<T extends string = string> {',
+          '  value: T;',
+          '  nullable: T | null;',
+          '  key: keyof T;',
+          '  options: T[];',
+          '}',
+        ].join('\n')
+      );
     });
 
     it('should prefer reactDocgen over reactDocgenTypescript when both are present', () => {
@@ -1240,7 +1307,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
 				## Props
 
 				\`\`\`
-				export type Props = {
+				export interface Props {
 				  variant: union;
 				  size: union;
 				}
@@ -1277,7 +1344,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
         ## Props
 
         \`\`\`
-        export type Props = {
+        export interface Props {
           /** The visual style variant */
           variant: union;
           /** The size of the button */
@@ -1351,7 +1418,7 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
       ## Props
 
       \`\`\`
-      export type Props = {
+      export interface Props {
         /** The button variant */
         variant?: string = primary;
         disabled: bool;
@@ -1900,6 +1967,27 @@ describe('MarkdownFormatter - formatManifestsToLists', () => {
       expect(result).toContain('# Docs');
       expect(result).toContain('- Getting Started Guide (getting-started)');
       expect(result).toContain('- Theming Guide (theming)');
+    });
+
+    it('should list a shallow docs row by its title', () => {
+      const manifests: AllManifests = {
+        componentManifest: { v: 1, components: {} },
+        docsManifest: {
+          v: 1,
+          docs: {
+            'guides-spacing--docs': {
+              id: 'guides-spacing--docs',
+              name: 'Docs',
+              title: 'Guides/Spacing',
+              summary: 'How much space goes between parts of a page.',
+            },
+          },
+        },
+      };
+
+      expect(formatManifestsToLists(manifests)).toContain(
+        '- Guides/Spacing (guides-spacing--docs): How much space goes between parts of a page.'
+      );
     });
 
     it('should omit docs section when docsManifest is not provided', () => {

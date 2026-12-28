@@ -158,8 +158,8 @@ async function buildComponentMetaDocgen(
     displayName: parsePath(sfcPath).name,
     ...meta,
     exposed,
-    // production records the absolute module id; argTypes/snippets never read it, and an
-    // absolute path must not leak into snapshots
+    // production records the module id relative to the working directory; argTypes/snippets never
+    // read it, and a snapshot must not depend on where the fixtures live
     sourceFiles: '<sfc>',
   };
 }
@@ -235,14 +235,26 @@ const runComponentMetaFixture = async (
   expect(snippetFilesOnDisk).toEqual(expectedSnippetFiles);
 };
 
+// The first extraction per fixture can outrun the 10s default on a loaded CI runner,
+// mirroring the explicit limits the angular baselines already carry.
+const fixtureTimeoutMs = 30_000;
+
 describe('vue3 vue-component-meta baselines', () => {
-  it.each(fixtureCases)('%s', async (fixtureCase) => {
-    await runComponentMetaFixture(fixtureCase, '__testfixtures__', checker);
-  });
+  it.each(fixtureCases)(
+    '%s',
+    async (fixtureCase) => {
+      await runComponentMetaFixture(fixtureCase, '__testfixtures__', checker);
+    },
+    fixtureTimeoutMs
+  );
 });
 
 describe('vue3 vue-component-meta baselines — tsx components', () => {
-  it.each(tsxFixtureCases)('%s', async (fixtureCase) => {
-    await runComponentMetaFixture(fixtureCase, '__tsx-testfixtures__', tsxChecker);
-  });
+  it.each(tsxFixtureCases)(
+    '%s',
+    async (fixtureCase) => {
+      await runComponentMetaFixture(fixtureCase, '__tsx-testfixtures__', tsxChecker);
+    },
+    fixtureTimeoutMs
+  );
 });

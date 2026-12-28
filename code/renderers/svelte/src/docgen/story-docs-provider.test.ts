@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type {
   DocgenProviderDescriptor,
   IndexEntry,
@@ -40,7 +41,7 @@ const entryFor = (importPath: string): IndexEntry => ({
 
 describe('experimental_storyDocsProvider', () => {
   it('passes through when the Svelte docgen worker is not registered', async () => {
-    const next = vi.fn(async () => DOWNSTREAM);
+    const next = { extract: vi.fn(forEachInput(async () => DOWNSTREAM)) };
     const others: DocgenProviderDescriptor[] = [{ moduleSpecifier: '/addon/docgen-worker.js' }];
 
     await expect(
@@ -54,39 +55,47 @@ describe('experimental_storyDocsProvider', () => {
   it.each([
     { importPath: './Button.stories.svelte', builds: true },
     { importPath: './Button.svelte', builds: false },
-    { importPath: './Button.stories.ts', builds: false },
+    { importPath: './Button.stories.ts', builds: true },
+    { importPath: './Button.stories.js', builds: true },
   ])('$importPath is built: $builds', async ({ importPath, builds }) => {
     const provider = await experimental_storyDocsProvider(
-      async () => DOWNSTREAM,
+      { extract: forEachInput(async () => DOWNSTREAM) },
       svelteWorkerOptions
     );
 
-    await expect(provider({ entry: entryFor(importPath) })).resolves.toBe(DOWNSTREAM);
+    await expect(forOneInput(provider.extract)({ entry: entryFor(importPath) })).resolves.toBe(
+      DOWNSTREAM
+    );
     expect(buildStoryDocsPayload).toHaveBeenCalledTimes(builds ? 1 : 0);
   });
 
-  it('merges its payload over downstream', async () => {
-    vi.mocked(buildStoryDocsPayload).mockResolvedValueOnce({
-      id: 'button',
-      name: 'Button',
-      path: './Button.stories.svelte',
-      stories: {
-        'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
-      },
-    });
-    const provider = await experimental_storyDocsProvider(
-      async () => DOWNSTREAM,
-      svelteWorkerOptions
-    );
+  it.each(['./Button.stories.svelte', './Button.stories.ts', './Button.stories.js'])(
+    'merges its payload over downstream for %s',
+    async (importPath) => {
+      vi.mocked(buildStoryDocsPayload).mockResolvedValueOnce({
+        id: 'button',
+        name: 'Button',
+        path: importPath,
+        stories: {
+          'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+        },
+      });
+      const provider = await experimental_storyDocsProvider(
+        { extract: forEachInput(async () => DOWNSTREAM) },
+        svelteWorkerOptions
+      );
 
-    await expect(provider({ entry: entryFor('./Button.stories.svelte') })).resolves.toEqual({
-      id: 'button',
-      name: 'Button',
-      path: './Button.stories.svelte',
-      import: "import Button from './Button.svelte';",
-      stories: {
-        'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
-      },
-    });
-  });
+      await expect(forOneInput(provider.extract)({ entry: entryFor(importPath) })).resolves.toEqual(
+        {
+          id: 'button',
+          name: 'Button',
+          path: importPath,
+          import: "import Button from './Button.svelte';",
+          stories: {
+            'button--primary': { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+          },
+        }
+      );
+    }
+  );
 });

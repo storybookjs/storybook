@@ -1,17 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import process from 'node:process';
 
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { FindPackageVersionsError } from 'storybook/internal/server-errors';
 
-import * as find from 'empathic/find';
 // eslint-disable-next-line depend/ban-dependencies
 import type { ResultPromise } from 'execa';
 
 import type { ExecuteCommandOptions } from '../utils/command.ts';
 import { executeCommand } from '../utils/command.ts';
-import { getProjectRoot } from '../utils/paths.ts';
 import { JsPackageManager, PackageManagerName } from './JsPackageManager.ts';
 import type { PackageJson } from './PackageJson.ts';
 import type { InstallationMetadata, PackageMetadata } from './types.ts';
@@ -96,20 +92,6 @@ export class Yarn1Proxy extends JsPackageManager {
       cwd: cwd ?? this.cwd,
       stdio,
     });
-  }
-
-  public async getModulePackageJSON(packageName: string): Promise<PackageJson | null> {
-    const wantedPath = join('node_modules', packageName, 'package.json');
-    const packageJsonPath = find.up(wantedPath, {
-      cwd: this.primaryPackageJson.operationDir,
-      last: getProjectRoot(),
-    });
-
-    if (!packageJsonPath) {
-      return null;
-    }
-
-    return JSON.parse(readFileSync(packageJsonPath, 'utf-8')) as Record<string, any>;
   }
 
   public async getRegistryURL() {
@@ -219,6 +201,25 @@ export class Yarn1Proxy extends JsPackageManager {
         packageName,
       });
     }
+  }
+
+  protected async runGetPeerDependencies(
+    packageSpec: string
+  ): Promise<Record<string, string> | undefined> {
+    const result = await executeCommand({
+      command: 'yarn',
+      args: ['info', packageSpec, 'peerDependencies', '--json'],
+      cwd: this.cwd,
+      stdio: 'pipe',
+    });
+    const output = typeof result.stdout === 'string' ? result.stdout : '';
+    const parsedOutput = JSON.parse(output);
+    if (parsedOutput.type !== 'inspect') {
+      // eslint-disable-next-line local-rules/no-uncategorized-errors
+      throw new Error(`Yarn did not provide an output with type 'inspect'.`);
+    }
+    // `data` is missing when the version has no peer dependencies.
+    return parsedOutput.data;
   }
 
   protected mapDependencies(input: Yarn1ListOutput, pattern: string[]): InstallationMetadata {

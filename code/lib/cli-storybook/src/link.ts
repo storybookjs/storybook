@@ -1,3 +1,4 @@
+// eslint-disable-next-line local-rules/project-writes-through-effects -- writes into the reproduction it creates, not the project
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
@@ -5,6 +6,12 @@ import { executeCommand } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
 import { sync as spawnSync } from 'cross-spawn';
+import { dedent } from 'ts-dedent';
+
+export function isYarnBerryVersion(version: string) {
+  const major = Number.parseInt(version, 10);
+  return Number.isInteger(major) && major >= 2;
+}
 
 interface LinkOptions {
   target: string;
@@ -50,11 +57,12 @@ export const link = async ({ target, local, start }: LinkOptions) => {
     shell: true,
   }).stdout.toString();
 
-  if (!/^[2-4]\./.test(version)) {
-    logger.warn(`🚨 Expected yarn 2 or higher in ${reproDir}!`);
-    logger.warn('');
-    logger.warn('Please set it up with `yarn set version berry`,');
-    logger.warn(`then link '${reproDir}' with the '--local' flag.`);
+  if (!isYarnBerryVersion(version)) {
+    logger.warn(dedent`
+      🚨 Expected yarn 2 or higher in ${reproDir}!
+      \`storybook link\` only links Yarn 2+ projects, so it cannot link a pnpm or npm project, such as a reproduction created with \`storybook sandbox\`.
+      To link a Yarn 1 project, run \`yarn set version berry\` in '${reproDir}', then link it with the '--local' flag.
+    `);
     return;
   }
 
@@ -88,7 +96,8 @@ export const link = async ({ target, local, start }: LinkOptions) => {
 
   await executeCommand({
     command: 'yarn',
-    args: ['install'],
+    // We just edited package.json; Yarn Berry refuses lockfile changes when CI is set.
+    args: ['install', '--no-immutable'],
     cwd: reproDir,
   });
 

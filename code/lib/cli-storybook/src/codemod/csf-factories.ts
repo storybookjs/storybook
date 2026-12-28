@@ -7,7 +7,7 @@ import {
   optionalEnvToBoolean,
   syncStorybookAddons,
 } from 'storybook/internal/common';
-import { SourceEditor, walk } from 'storybook/internal/csf-tools';
+import { SourceEditor, parseModule, walk } from 'storybook/internal/csf-tools';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
 import { dirname, join, normalize, relative, resolve } from 'pathe';
@@ -195,9 +195,10 @@ async function renameJsxFreePreview(previewConfigPath: string) {
   try {
     let hasJsx = false;
     const source = await effects.readFile(previewConfigPath);
-    walk(new SourceEditor(source, previewConfigPath).program, (node) => {
-      hasJsx ||= node.type === 'JSXElement' || node.type === 'JSXFragment';
-      return !hasJsx;
+    walk(parseModule(source, previewConfigPath).program, (node) => {
+      if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+        hasJsx = true;
+      }
     });
     if (hasJsx) {
       return previewConfigPath;
@@ -207,7 +208,7 @@ async function renameJsxFreePreview(previewConfigPath: string) {
     return previewConfigPath;
   }
   logger.step(
-    `Renaming ${picocolors.cyan(getProjectRelativePath(previewConfigPath))} to ${picocolors.cyan(getProjectRelativePath(renamedPath))}, because it has no JSX`
+    `Renaming ${picocolors.cyan(getProjectRelativePath(previewConfigPath))} to ${picocolors.cyan(getProjectRelativePath(renamedPath))}, because it has no JSX. Update any file that names it with its extension, such as a tsconfig \`include\` or a test setup file.`
   );
   await renameFile(previewConfigPath, renamedPath);
   return renamedPath;

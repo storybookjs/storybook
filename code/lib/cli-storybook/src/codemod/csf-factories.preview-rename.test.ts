@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
 import { type JsPackageManager, effects } from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
 
 import { dirname, join } from 'pathe';
 import { dedent } from 'ts-dedent';
@@ -21,6 +22,7 @@ const mainConfig = {
 };
 
 async function migrateProject(previewFiles: Record<string, string>, configFolder = '.storybook') {
+  vi.stubEnv('IN_STORYBOOK_SANDBOX', 'false');
   const root = mkdtempSync(join(tmpdir(), 'storybook-csf-factories-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const files = {
@@ -77,6 +79,9 @@ it('renames a preview.tsx without JSX to preview.ts and syncs the addons into it
   expect(readFileSync(join(root, 'src/Button.stories.ts'), 'utf-8')).toContain(
     "import preview from '../.storybook/preview';"
   );
+  expect(logger.step).toHaveBeenCalledWith(
+    expect.stringContaining('Update any file that names it with its extension')
+  );
 });
 
 it.each([
@@ -99,7 +104,7 @@ it('keeps the name of a preview.tsx next to a preview.ts', async () => {
   expect(readFileSync(join(configDir, 'preview.tsx'), 'utf-8')).toContain('definePreview({');
 });
 
-it.each(['preview.jsx', 'preview.mtsx'])('keeps the name of a %s without JSX', async (file) => {
+it.each(['preview.jsx', 'preview.mts'])('keeps the name of a %s without JSX', async (file) => {
   const { configDir } = await migrateProject({ [file]: jsxFreePreview });
 
   expect(readFileSync(join(configDir, file), 'utf-8')).toContain('definePreview({');

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Options } from 'storybook/internal/types';
 
-import { optimizeViteDeps } from './preset.ts';
+import { docs, optimizeViteDeps } from './preset.ts';
 
 const optionsWithResolvedReact = (resolvedReact: Record<string, string>) =>
   ({
@@ -49,5 +49,15 @@ describe('optimizeViteDeps', () => {
       '@storybook/addon-docs/blocks',
       '@storybook/addon-docs > @mdx-js/react',
     ]);
+  });
+});
+
+describe('docs', () => {
+  it('returns an empty object when autodocs is disabled for a test build', () => {
+    const result = docs({ defaultName: 'Docs' }, {
+      build: { test: { disableAutoDocs: true } },
+    } as Parameters<typeof docs>[1]);
+
+    expect(result).toEqual({});
   });
 });

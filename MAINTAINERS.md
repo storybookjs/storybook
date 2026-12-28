@@ -17,7 +17,7 @@ This document outlines some of the processes that the maintainers should adhere 
 | babel/webpack                  | Issue, bug, or pull request related to Storybook's build system (e.g., Webpack or Babel), for Webpack 5 issues see below                             |
 | block:(name)                   | Issue or bug within a certain surface are of Storybook (e.g., [argTypes](/docs/api/doc-blocks/doc-block-argtypes.mdx))                               |
 | BREAKING CHANGE                | Issue or pull request that introduces a breaking change within Storybook's ecosystem.                                                                |
-| BREAKING PRERELASE             | Breaking, but only for prerelease users (not relative to the stable release)                                                                         |
+| BREAKING PRERELEASE             | Breaking, but only for prerelease users (not relative to the stable release)                                                                         |
 | build-storybook                | Issue, bug, or pull request related to Storybook's production build                                                                                  |
 | cleanup                        | Minor cleanup style change that won't show up in release changelog                                                                                   |
 | bug                            | A bug within Storybook                                                                                                                               |

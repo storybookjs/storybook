@@ -91,8 +91,8 @@ When the command says a sighting is gone, work from what stays and say in your v
 
 6. Fix in the monorepo by `AGENTS.md` and the guides it points at.
    Write the test first, at the boundary that owns the behaviour, and see it fail before the fix.
-   A test of `code/core` runs before the packages are compiled with `yarn vitest run --config code/core/vitest.config.ts <file>`.
-   The pre-commit hook lints with the plugin of `code/lib/eslint-plugin`, so run `yarn nx compile eslint-plugin` before the first commit.
+   A test of `code/core` runs before the packages are compiled with `pnpm exec vitest run --config code/core/vitest.config.ts <file>`.
+   The pre-commit hook lints with the plugin of `code/lib/eslint-plugin`, so run `pnpm exec nx compile eslint-plugin` before the first commit.
    Done when the test fails without the fix and passes with it.
 
 7. Prove the fix on the same project: the released prerelease fails, a build of the fix passes, with the same steps.

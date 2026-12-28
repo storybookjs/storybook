@@ -114,6 +114,16 @@ const ownerAndName = (repo: string) => {
 };
 
 // Asked through GraphQL, which answers a missing release with null where REST answers 404.
+const StorybookCommit = z.object({
+  sha: z.string().regex(/^[0-9a-f]{40}$/),
+  commit: z.object({ committer: z.object({ date: z.string() }) }),
+});
+export type StorybookCommit = z.infer<typeof StorybookCommit>;
+
+// The commit of storybookjs/storybook that a short or full SHA names. gh says why when there is none.
+export const storybookCommit = (ref: string): StorybookCommit =>
+  ghParse(StorybookCommit, ['api', `repos/storybookjs/storybook/commits/${ref}`]);
+
 export const releasePublishedAt = (repo: string, version: string): string | undefined =>
   publishedAtFrom(
     ghJson(graphqlArgs({ query: RELEASE_QUERY, ...ownerAndName(repo), tag: `v${version}` }), QUIET)

@@ -26,13 +26,14 @@ import type {
   Function as FunctionNode,
   Identifier,
   ImportExpression,
-  Literal,
   Pattern,
   Property,
   VariableDeclaration,
   Node as _Node,
 } from 'estree';
 import { walk as eswalk } from 'estree-walker';
+
+import type { E } from '../csf-tools/estree/ast.ts';
 
 export type * from 'estree';
 
@@ -338,6 +339,6 @@ export function isInDestructuringAssignment(parent: _Node, parentStack: _Node[])
   return false;
 }
 
-export function getArbitraryModuleIdentifier(node: Identifier | Literal): string {
+export function getArbitraryModuleIdentifier(node: E.ModuleExportName): string {
   return node.type === 'Identifier' ? node.name : node.raw!;
 }

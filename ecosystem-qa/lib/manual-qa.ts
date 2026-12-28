@@ -102,7 +102,7 @@ export const manualDiscussionOf = ({
     `These checks come from the QA plan [\`${file}\`](https://github.com/${repo}/blob/${commit}/ecosystem-qa/plans/${file}).`,
     plan.entries.length === 0
       ? 'Every PR of that plan is manual QA or no QA, so no sweep runs for it.'
-      : `The sweep tests the rest of that plan and reports in the discussion \`${trackingTitle(plan.line, file)}\`.`,
+      : `The sweep tests the rest of that plan and reports in the discussion \`${trackingTitle(plan.line, file, plan.version)}\`.`,
     '',
   ].join('\n');
   if (body.length > DISCUSSION_BODY_LIMIT) {
@@ -112,7 +112,7 @@ export const manualDiscussionOf = ({
   }
   return {
     create: {
-      title: `${qaPrefix(plan.line)} Manual QA for Storybook ${plan.line} at ${plan.version}`,
+      title: `${qaPrefix(plan.line)} Manual QA ${file} at ${plan.version}`,
       body,
     },
   };

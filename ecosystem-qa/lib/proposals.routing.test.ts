@@ -231,6 +231,24 @@ describe('toProposal', () => {
   });
 });
 
+describe('toProposal of a build', () => {
+  const commit = '3435e27065c0fd8e123c0251783882de4db00c1f';
+  const run = loaded('linux', 'claude', [finding()]);
+  const [group] = groupFindings([
+    { ...run, result: { ...run.result, request: { ...run.result.request, build: commit } } },
+  ]);
+
+  it('names the build where the issue names its version, and files it on the line of the build', () => {
+    const proposal = issueFor(group);
+    const cycle = `${VERSION}-build-${commit.slice(0, 10)}`;
+
+    expect(proposal.sources.map(({ version }) => version)).toEqual([cycle]);
+    expect(proposal.assetDir).toBe(`assets/${cycle}/${group!.fingerprint}`);
+    expect(proposal.labels).toContain('upgrade:11.0');
+    expect(proposal.title).toBe('[SB 11 QA]: New story export never reaches the sidebar');
+  });
+});
+
 describe('toProposal for a cluster', () => {
   const [hmr, build] = groupFindings([
     loaded('linux', 'claude', [finding()]),

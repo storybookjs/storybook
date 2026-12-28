@@ -140,7 +140,7 @@ describe('minimal reporter', () => {
 - color-contrast: button--primary, button--secondary
 - button-name: button--primary
 
-Use \`--reporter verbose\` for the affected elements.
+For the affected elements, run \`npx storybook tools test run <story file> --reporter verbose\`.
 
 ${failingChecks}
 
@@ -154,9 +154,9 @@ Passed: 4 component tests passed.
 Accessibility: not checked.`);
   });
 
-  it('spells the verbose reporter as an MCP argument over MCP', () => {
+  it('spells the run of one story file as an MCP call over MCP', () => {
     expect(report('minimal', { transport: 'mcp' })).toContain(
-      'Use `reporter: "verbose"` for the affected elements.'
+      'For the affected elements, call `test-run` with `files: ["<story file>"], reporter: "verbose"`.'
     );
   });
 
@@ -185,7 +185,7 @@ ${failures}
 - button--primary - button-name: Buttons must have discernible text (1 element)
 - button--secondary - color-contrast: ${contrast} (1 element)
 
-Use \`--reporter verbose\` for the affected elements.
+For the affected elements, run \`npx storybook tools test run <story file> --reporter verbose\`.
 
 ${failingChecks}
 

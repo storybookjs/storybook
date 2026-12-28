@@ -985,7 +985,9 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toMatch(
 				/^## Accessibility Warnings\n\n- color-contrast: .*example-button--with-a-11-y-violation/,
 			);
-			expect(text).toContain('Use `reporter: "verbose"` for the affected elements.');
+			expect(text).toContain(
+				'For the affected elements, call `test-run` with `files: ["<story file>"], reporter: "verbose"`.',
+			);
 			expect(text).not.toContain('#### Affected Elements');
 			expect(text).toContain(`## Result
 

@@ -1,4 +1,4 @@
-import type { ToolsetCtx } from 'storybook/open-service';
+import { getToolName, type ToolsetCtx } from 'storybook/open-service';
 
 import { isAbsolute, normalize, relative } from 'pathe';
 
@@ -252,6 +252,14 @@ function formatStoryIdsByRule(findings: A11yFinding[]): string[] {
   return [...storyIdsByRule].map(([rule, storyIds]) => `- ${rule}: ${[...storyIds].join(', ')}`);
 }
 
+// Names one story file, so that nobody runs every story again for the details of a few.
+function formatVerboseRun(ctx: ToolsetCtx): string {
+  const tool = getToolName(ctx)('test.run');
+  return ctx.transport === 'cli'
+    ? `run ${code(`${tool} <story file> --reporter verbose`)}`
+    : `call ${code(tool)} with ${code('files: ["<story file>"], reporter: "verbose"')}`;
+}
+
 function formatA11yWarningsSection(
   warnings: A11yFinding[],
   reporter: TestReporter,
@@ -274,7 +282,7 @@ ${warnings.map((finding) => formatA11yFinding(finding, ctx.origin)).join('\n\n')
 
 ${lines.join('\n')}
 
-Use ${argument(ctx, '--reporter verbose', 'reporter: "verbose"')} for the affected elements.`;
+For the affected elements, ${formatVerboseRun(ctx)}.`;
 }
 
 function formatUnhandledErrorsSection(errors: UnhandledError[]): string {

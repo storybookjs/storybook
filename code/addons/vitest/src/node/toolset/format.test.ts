@@ -1,4 +1,3 @@
-import type { StoryIndex } from 'storybook/internal/types';
 import type { ToolsetCtx } from 'storybook/open-service';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -12,18 +11,11 @@ const ctx = {
   getService: vi.fn() as ToolsetCtx['getService'],
 } satisfies ToolsetCtx;
 
-const index = {
-  v: 5,
-  entries: {
-    'button--primary': { importPath: './src/Button.stories.tsx' },
-    'button--secondary': { importPath: './src/Button.stories.tsx' },
-    'button--broken': { importPath: './src/Button.stories.tsx' },
-    'header--logged-in': { importPath: './src/Header.stories.tsx' },
-    'header--logged-out': { importPath: './src/Header.stories.tsx' },
-  },
-} as unknown as StoryIndex;
-
-function status(storyId: string, value: 'success' | 'warning' | 'error', description = '') {
+function status(
+  storyId: string,
+  value: 'success' | 'warning' | 'error' | 'unknown',
+  description = ''
+) {
   return { storyId, typeId: 'test', value: `status-value:${value}`, title: 'Test', description };
 }
 
@@ -73,6 +65,13 @@ const mixedRun: TestRunResult = {
     ],
   },
   reports: {},
+  importPaths: {
+    'button--primary': './src/Button.stories.tsx',
+    'button--secondary': './src/Button.stories.tsx',
+    'button--broken': './src/Button.stories.tsx',
+    'header--logged-in': './src/Header.stories.tsx',
+    'header--logged-out': './src/Header.stories.tsx',
+  },
   unhandledErrors: [],
 };
 
@@ -82,16 +81,14 @@ function report(
     result = {},
     a11y = true,
     transport = 'cli',
-    storyIndex = index,
   }: {
     result?: Partial<TestRunResult>;
     a11y?: boolean;
     transport?: ToolsetCtx['transport'];
-    storyIndex?: StoryIndex;
   } = {}
 ) {
   const data: TestRunData = { status: 'completed', result: { ...mixedRun, ...result }, a11y };
-  return formatTestRun(data, { ...ctx, transport }, { a11yEnabled: true, reporter, storyIndex });
+  return formatTestRun(data, { ...ctx, transport }, { a11yEnabled: true, reporter });
 }
 
 const passingRun = {
@@ -190,12 +187,20 @@ ${failingChecks}
 ${verdict}`);
   });
 
-  it('names a story that has left the index by its id', () => {
-    expect(report('default', { result: passingRun, storyIndex: { v: 5, entries: {} } }))
-      .toContain(`## Story Files
+  it('leaves out the story files when every story was skipped', () => {
+    const result = {
+      ...passingRun,
+      componentTestStatuses: [status('button--primary', 'unknown')],
+      componentTestCount: { success: 0, error: 0 },
+    };
 
-- button--primary: 1 passed
-- button--secondary: 1 passed`);
+    expect(report('default', { result })).toMatch(/^## Result/);
+  });
+
+  it('leaves out the story files when the run does not name them', () => {
+    expect(report('default', { result: { ...passingRun, importPaths: undefined } })).toMatch(
+      /^## Result/
+    );
   });
 });
 

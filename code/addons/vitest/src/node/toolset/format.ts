@@ -1,4 +1,3 @@
-import type { StoryIndex } from 'storybook/internal/types';
 import type { ToolsetCtx } from 'storybook/open-service';
 
 import { isAbsolute, normalize, relative } from 'pathe';
@@ -134,13 +133,15 @@ function formatStoryListSection(heading: string, statuses: ComponentTestStatus[]
 function formatStoryFilesSection(
   passingStories: ComponentTestStatus[],
   failingStories: ComponentTestStatus[],
-  storyIndex: StoryIndex | undefined
-): string {
+  importPaths: Record<string, string>
+): string | undefined {
   const files = new Map<string, { passed: number; failed: number }>();
   const count = (statuses: ComponentTestStatus[], outcome: 'passed' | 'failed') => {
     for (const { storyId } of statuses) {
-      const importPath = storyIndex?.entries[storyId]?.importPath;
-      const file = importPath ? normalize(importPath) : storyId;
+      if (!importPaths[storyId]) {
+        continue;
+      }
+      const file = normalize(importPaths[storyId]);
       const counts = files.get(file) ?? { passed: 0, failed: 0 };
       counts[outcome]++;
       files.set(file, counts);
@@ -148,6 +149,10 @@ function formatStoryFilesSection(
   };
   count(passingStories, 'passed');
   count(failingStories, 'failed');
+
+  if (files.size === 0) {
+    return undefined;
+  }
 
   const lines = [...files]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -433,7 +438,6 @@ function formatCompletedRun(
     a11y,
     a11yEnabled,
     reporter,
-    storyIndex,
     selection,
     notFound,
     ctx,
@@ -441,7 +445,6 @@ function formatCompletedRun(
     a11y: boolean;
     a11yEnabled: boolean;
     reporter: TestReporter;
-    storyIndex?: StoryIndex;
     selection?: TestRunSelection;
     notFound?: string[];
     ctx: ToolsetCtx;
@@ -464,8 +467,13 @@ function formatCompletedRun(
     ? groupA11yFindings(result, a11yFailingStoryIds)
     : { errors: [], failures: [], warnings: [] };
 
-  if (reporter === 'default' && result.componentTestStatuses.length > 0) {
-    sections.push(formatStoryFilesSection(passingStories, failingStories, storyIndex));
+  const storyFiles = formatStoryFilesSection(
+    passingStories,
+    failingStories,
+    result.importPaths ?? {}
+  );
+  if (reporter === 'default' && storyFiles) {
+    sections.push(storyFiles);
   }
 
   if (reporter === 'verbose') {
@@ -565,11 +573,7 @@ function formatError({
 export function formatTestRun(
   data: TestRunData,
   ctx: ToolsetCtx,
-  {
-    a11yEnabled,
-    reporter,
-    storyIndex,
-  }: { a11yEnabled: boolean; reporter: TestReporter; storyIndex?: StoryIndex }
+  { a11yEnabled, reporter }: { a11yEnabled: boolean; reporter: TestReporter }
 ): string {
   switch (data.status) {
     case 'no-stories':
@@ -579,7 +583,6 @@ export function formatTestRun(
         a11y: data.a11y,
         a11yEnabled,
         reporter,
-        storyIndex,
         selection: data.selection,
         notFound: data.notFoundMessages,
         ctx,

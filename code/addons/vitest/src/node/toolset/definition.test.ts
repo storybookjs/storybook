@@ -369,14 +369,11 @@ describe('test API', () => {
     const passingRun = completed({
       componentTestCount: { success: 1, error: 0 },
       componentTestStatuses: [componentTest('button--primary', 'status-value:success')],
+      importPaths: { 'button--primary': './src/Button.stories.tsx' },
     });
 
     beforeEach(() => {
       vi.mocked(runStoryTests).mockResolvedValue(passingRun);
-      getIndex.mockResolvedValue({
-        v: 5,
-        entries: { 'button--primary': { importPath: './src/Button.stories.tsx' } },
-      });
     });
 
     it('defaults to minimal for an agent on the CLI', async () => {
@@ -424,15 +421,6 @@ describe('test API', () => {
 
       expect(verbose.data).toEqual(minimal.data);
       expect(verbose.ok).toBe(minimal.ok);
-    });
-
-    it('still reports a finished run when the story index has become invalid', async () => {
-      getIndex.mockRejectedValue(new Error('Unable to index ./src/Header.stories.tsx'));
-
-      const outcome = await runTests({ reporter: 'default' });
-
-      expect(outcome.ok).toBe(true);
-      expect(outcome.markdown).toContain('- button--primary: 1 passed');
     });
   });
 

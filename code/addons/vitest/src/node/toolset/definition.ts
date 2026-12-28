@@ -55,6 +55,7 @@ const testRunResultSchema = v.object({
   }),
   a11yReports: v.record(v.string(), v.array(v.any())),
   reports: v.record(v.string(), v.array(v.any())),
+  importPaths: v.optional(v.record(v.string(), v.string())),
   totalTestCount: v.optional(v.number()),
   matchedFileCount: v.optional(v.number()),
   storyIds: v.optional(v.array(v.string())),
@@ -399,15 +400,7 @@ export function createTestToolset({
               a11y: input.a11y,
             });
             const data: TestRunData = { ...output, a11y: input.a11y };
-            const markdown = formatTestRun(data, ctx, {
-              a11yEnabled,
-              reporter,
-              // A story file saved halfway makes the index throw, which must not lose the results.
-              storyIndex:
-                reporter === 'default'
-                  ? await storyIndex.getIndex().catch(() => undefined)
-                  : undefined,
-            });
+            const markdown = formatTestRun(data, ctx, { a11yEnabled, reporter });
             const telemetry = runTelemetry(data, input, reporter);
             return isFailedRun(data)
               ? { ok: false, data, markdown, telemetry }

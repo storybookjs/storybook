@@ -1,4 +1,5 @@
 import { OpenServiceGitRefError } from 'storybook/internal/server-errors';
+import { detectAgent } from 'storybook/internal/telemetry';
 import type { StoryIndex } from 'storybook/internal/types';
 import {
   getToolset,
@@ -15,6 +16,7 @@ import { createTestToolset } from './definition.ts';
 import { runStoryTests } from './run.ts';
 
 vi.mock('./run.ts', { spy: true });
+vi.mock('storybook/internal/telemetry', { spy: true });
 vi.mock('storybook/open-service', { spy: true });
 
 const index = { v: 5, entries: {} } as StoryIndex;
@@ -82,6 +84,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   pendingRun = undefined;
   getIndex.mockResolvedValue(index);
+  vi.mocked(detectAgent).mockReturnValue({ name: 'claude' });
   vi.mocked(runStoryTests).mockImplementation(() => pendingRun ?? Promise.resolve(completedRun));
   toolset = createTestToolset({ channel, storyIndex, a11yEnabled: true });
 });
@@ -201,7 +204,7 @@ describe('test API', () => {
     expect(toolset.methods.run.positional).toBe('files');
   });
 
-  it('renders the same per-story report for the CLI consumer as for MCP', async () => {
+  it('renders the same per-story report for an agent on the CLI as over MCP', async () => {
     vi.mocked(runStoryTests).mockResolvedValue(
       completed({
         componentTestCount: { success: 1, error: 1 },
@@ -333,6 +336,9 @@ describe('test API', () => {
       expect(resolveToolsetDescription(toolset.methods.run.description, mcpCtx)).toContain(
         'For visual/design accessibility violations (for example color contrast), ask the user before changing styles.'
       );
+      expect(resolveToolsetDescription(toolset.methods.run.description, mcpCtx)).toContain(
+        'The reporter argument sets how much they say about passing stories and accessibility warnings.'
+      );
     });
 
     it('makes no accessibility promise when a11y is disabled', () => {
@@ -341,7 +347,7 @@ describe('test API', () => {
 
       expect(description).not.toContain('accessibility');
       expect(description).toContain(
-        'Results will include the failing stories. Passing stories are listed only with showPassing.'
+        'Results will include the failing stories. The reporter argument sets how much they say about passing stories.'
       );
     });
 
@@ -359,89 +365,78 @@ describe('test API', () => {
     });
   });
 
+  describe('reporter', () => {
+    const passingRun = completed({
+      componentTestCount: { success: 1, error: 0 },
+      componentTestStatuses: [componentTest('button--primary', 'status-value:success')],
+    });
+
+    beforeEach(() => {
+      vi.mocked(runStoryTests).mockResolvedValue(passingRun);
+      getIndex.mockResolvedValue({
+        v: 5,
+        entries: { 'button--primary': { importPath: './src/Button.stories.tsx' } },
+      });
+    });
+
+    it('defaults to minimal for an agent on the CLI', async () => {
+      const outcome = await runTests();
+
+      expect(outcome.markdown).toMatch(/^## Result/);
+      expect(outcome.telemetry?.payload).toMatchObject({ reporter: 'minimal' });
+    });
+
+    // The server that answers an MCP call can have been started by a person.
+    it('defaults to minimal over MCP, whoever started the server', async () => {
+      vi.mocked(detectAgent).mockReturnValue(undefined);
+
+      const outcome = await runForMcp();
+
+      expect(outcome.markdown).toMatch(/^## Result/);
+      expect(outcome.telemetry?.payload).toMatchObject({ reporter: 'minimal' });
+    });
+
+    it('defaults to default for a person on the CLI', async () => {
+      vi.mocked(detectAgent).mockReturnValue(undefined);
+
+      const outcome = await runTests();
+
+      expect(outcome.markdown).toContain('- src/Button.stories.tsx: 1 passed');
+      expect(outcome.telemetry?.payload).toMatchObject({ reporter: 'default' });
+    });
+
+    it('takes the reporter that was asked for over the default', async () => {
+      const outcome = await runTests({ reporter: 'verbose' });
+
+      expect(outcome.markdown).toContain('## Passing Stories\n\n- button--primary');
+      expect(outcome.telemetry?.payload).toMatchObject({ reporter: 'verbose' });
+    });
+
+    it('rejects a reporter it does not have, naming the ones it has', () => {
+      const { issues } = v.safeParse(toolset.methods.run.input, { reporter: 'dot' });
+
+      expect(issues?.[0].message).toContain('("default" | "minimal" | "verbose")');
+    });
+
+    it('changes only the report', async () => {
+      const minimal = await runTests({ reporter: 'minimal' });
+      const verbose = await runTests({ reporter: 'verbose' });
+
+      expect(verbose.data).toEqual(minimal.data);
+      expect(verbose.ok).toBe(minimal.ok);
+    });
+
+    it('still reports a finished run when the story index has become invalid', async () => {
+      getIndex.mockRejectedValue(new Error('Unable to index ./src/Header.stories.tsx'));
+
+      const outcome = await runTests({ reporter: 'default' });
+
+      expect(outcome.ok).toBe(true);
+      expect(outcome.markdown).toContain('- button--primary: 1 passed');
+    });
+  });
+
   describe('MCP rendering', () => {
-    it('counts the passing stories without listing them', async () => {
-      vi.mocked(runStoryTests).mockResolvedValue(
-        completed({
-          storyIds: ['button--primary'],
-          totalTestCount: 1,
-          componentTestCount: { success: 1, error: 0 },
-          componentTestStatuses: [componentTest('button--primary', 'status-value:success')],
-        })
-      );
-
-      expect((await runForMcp()).markdown).toBe(`## Result
-
-Passed: 1 component test passed.
-Accessibility: not checked.`);
-    });
-
-    it('lists the passing stories with showPassing', async () => {
-      vi.mocked(runStoryTests).mockResolvedValue(
-        completed({
-          storyIds: ['button--primary', 'button--secondary'],
-          totalTestCount: 2,
-          componentTestCount: { success: 2, error: 0 },
-          componentTestStatuses: [
-            componentTest('button--primary', 'status-value:success'),
-            componentTest('button--secondary', 'status-value:success'),
-          ],
-        })
-      );
-
-      expect((await runForMcp({ showPassing: true })).markdown).toBe(`## Passing Stories
-
-- button--primary
-- button--secondary
-
-## Result
-
-Passed: 2 component tests passed.
-Accessibility: not checked.`);
-    });
-
-    it('adds only the passing list with showPassing, and leaves the structured result alone', async () => {
-      vi.mocked(runStoryTests).mockResolvedValue(
-        completed({
-          storyIds: ['button--primary', 'button--secondary', 'button--large'],
-          componentTestCount: { success: 2, error: 1 },
-          a11yCount: { success: 1, warning: 1, error: 0 },
-          componentTestStatuses: [
-            componentTest('button--primary', 'status-value:success'),
-            componentTest('button--secondary', 'status-value:success'),
-            componentTest('button--large', 'status-value:error', 'Expected a large button'),
-          ],
-          a11yReports: {
-            'button--primary': [
-              {
-                violations: [
-                  {
-                    id: 'color-contrast',
-                    description: 'Color contrast ratio is insufficient',
-                    nodes: [{ html: '<button>Click me</button>', impact: 'serious' }],
-                  },
-                ],
-              },
-            ],
-          },
-          unhandledErrors: [{ name: 'ReferenceError', message: 'foo is not defined' }],
-        })
-      );
-
-      const hidden = await runForMcp();
-      const shown = await runForMcp({ showPassing: true });
-
-      expect(shown.markdown).toBe(`## Passing Stories
-
-- button--primary
-- button--secondary
-
-${hidden.markdown}`);
-      expect(shown.data).toEqual(hidden.data);
-      expect(shown.telemetry).toEqual(hidden.telemetry);
-      expect(shown.ok).toBe(hidden.ok);
-    });
-
     it('summarizes what the file filters and the changes selected in one line', async () => {
       vi.mocked(runStoryTests).mockResolvedValue({
         ...completed({
@@ -715,10 +710,14 @@ Accessibility: 2 stories checked, no violations.`);
         })
       );
 
-      const outcome = await runForMcp({ showPassing: true });
+      const outcome = await runForMcp({ reporter: 'verbose' });
 
       expect(outcome.ok).toBe(false);
       expect(outcome.markdown).toBe(`## Passing Stories
+
+- button--secondary
+
+## Passing Accessibility Checks
 
 - button--secondary
 
@@ -740,7 +739,7 @@ Color contrast ratio is insufficient
 
 ## Result
 
-Failed: 1 accessibility check failed.
+Failed: 1 accessibility check failed; 2 component tests passed.
 Accessibility: 2 stories checked; 1 without violations; 1 failing the run.
 Accessibility violations: fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design.`);
     });
@@ -772,7 +771,7 @@ Expected button text to be "Secondary"
 
 ## Result
 
-Failed: 1 component test failed.
+Failed: 1 component test failed; 1 component test passed.
 Accessibility: 1 story checked, no violations. Stories with a failing component test get no accessibility result.`);
     });
 
@@ -805,7 +804,11 @@ Accessibility: 1 story checked, no violations. Stories with a failing component 
         })
       );
 
-      expect((await runForMcp()).markdown).toBe(`## Accessibility Violations
+      expect((await runForMcp({ reporter: 'verbose' })).markdown).toBe(`## Passing Stories
+
+- button--primary
+
+## Accessibility Warnings
 
 ### button--primary - color-contrast
 
@@ -1015,6 +1018,7 @@ Caused by: TypeError: Invalid config`);
         tool: 'run',
         event: 'tool:test_run',
         payload: {
+          reporter: 'minimal',
           runA11y: true,
           inputStoryCount: 1,
           inputFileCount: 0,
@@ -1033,13 +1037,18 @@ Caused by: TypeError: Invalid config`);
         notFoundMessages: ['No story found for story ID "missing--story"'],
       });
 
-      const outcome = await runTests({ stories: [{ storyId: 'missing--story' }], a11y: false });
+      const outcome = await runTests({
+        stories: [{ storyId: 'missing--story' }],
+        a11y: false,
+        reporter: 'verbose',
+      });
 
       expect(outcome.telemetry).toEqual({
         toolset: 'test',
         tool: 'run',
         event: 'tool:test_run',
         payload: {
+          reporter: 'verbose',
           runA11y: false,
           inputStoryCount: 1,
           inputFileCount: 0,

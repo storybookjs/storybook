@@ -576,7 +576,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				  {
 				    "description": "Run story tests.
 				Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-				Results will include the failing stories and accessibility violation reports. Passing stories are listed only with showPassing.
+				Results will include the failing stories and accessibility violation reports. The reporter argument sets how much they say about passing stories and accessibility warnings.
 				For visual/design accessibility violations (for example color contrast), ask the user before changing styles.",
 				    "inputSchema": {
 				      "$schema": "http://json-schema.org/draft-07/schema#",
@@ -608,10 +608,14 @@ describe('MCP Endpoint E2E Tests', () => {
 				          },
 				          "type": "array",
 				        },
-				        "showPassing": {
-				          "default": false,
-				          "description": "Whether to list the passing stories by id. Defaults to false. Enable if you need to know which stories passed.",
-				          "type": "boolean",
+				        "reporter": {
+				          "description": "How much to report about what does not fail the run; failures are always reported in full. minimal: counts, and the rules of the accessibility warnings. default: also counts per story file, and one line per accessibility warning. verbose: every passing story, and every element of the accessibility warnings. Defaults to minimal for agents and to default for people.",
+				          "enum": [
+				            "default",
+				            "minimal",
+				            "verbose",
+				          ],
+				          "type": "string",
 				        },
 				        "stories": {
 				          "description": "Stories to test for focused feedback. Omit this field, \`files\` and \`changed\` to run tests for all available stories.
@@ -903,7 +907,7 @@ describe('MCP Endpoint E2E Tests', () => {
 		it('should run all tests when stories are omitted', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
-				arguments: { showPassing: true },
+				arguments: { reporter: 'verbose' },
 			});
 
 			const text = response.result.content[0].text;
@@ -912,7 +916,7 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('page--logged-out');
 		});
 
-		it('should run tests for a story and report accessibility violations', async () => {
+		it('should run tests for a story and report accessibility warnings', async () => {
 			const cwd = process.cwd().replaceAll('\\', '/');
 			const storyPath = cwd.endsWith('/test-storybooks/mcp')
 				? `${cwd}/stories/components/Button.stories.ts`
@@ -927,14 +931,14 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 
 			const text = response.result.content[0].text;
 			expect(text).toContain('## Passing Stories');
 			expect(text).toContain('example-button--with-a-11-y-violation');
-			expect(text).toContain('## Accessibility Violations');
+			expect(text).toContain('## Accessibility Warnings');
 			expect(text).toContain('example-button--with-a-11-y-violation - color-contrast');
 			expect(text).toContain('Expected contrast ratio of 4.5:1');
 		});
@@ -958,7 +962,7 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 
@@ -966,11 +970,11 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('## Passing Stories');
 			expect(text).toContain('example-button--primary');
 			expect(text).toContain('example-button--secondary');
-			expect(text).toContain('## Accessibility Violations');
+			expect(text).toContain('## Accessibility Warnings');
 			expect(text).toContain('example-button--primary - color-contrast');
 		});
 
-		it('should count the passing stories without listing them by default', async () => {
+		it('should count the passing stories and name the rules of the warnings by default', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
 				arguments: { files: ['components/Button.stories'] },
@@ -978,7 +982,11 @@ describe('MCP Endpoint E2E Tests', () => {
 
 			const text = response.result.content[0].text;
 			expect(response.result.isError).toBeFalsy();
-			expect(text).not.toContain('## Passing Stories');
+			expect(text).toMatch(
+				/^## Accessibility Warnings\n\n- color-contrast: .*example-button--with-a-11-y-violation/,
+			);
+			expect(text).toContain('Use `reporter: "verbose"` for the affected elements.');
+			expect(text).not.toContain('#### Affected Elements');
 			expect(text).toContain(`## Result
 
 1 story file matches \`components/Button.stories\`: selected 5 stories.
@@ -988,7 +996,7 @@ Passed: 5 component tests passed.`);
 		it('should run every story of the story files that the files filters match', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
-				arguments: { files: ['components/Button.stories'], showPassing: true },
+				arguments: { files: ['components/Button.stories'], reporter: 'verbose' },
 			});
 
 			const text = response.result.content[0].text;
@@ -1038,7 +1046,7 @@ Passed: 5 component tests passed.`);
 
 				const changed = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true, showPassing: true },
+					arguments: { changed: true, reporter: 'verbose' },
 				});
 				expect(changed.result.isError).toBeFalsy();
 				// Other uncommitted changes in the checkout add stories to this run.
@@ -1053,7 +1061,7 @@ Passed: 5 component tests passed.`);
 
 				const changedPage = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true, files: ['components/Page.stories'], showPassing: true },
+					arguments: { changed: true, files: ['components/Page.stories'], reporter: 'verbose' },
 				});
 				expect(changedPage.result.isError).toBeFalsy();
 				expect(passingStories(changedPage.result.content[0].text)).toEqual([
@@ -1094,7 +1102,7 @@ Passed: 5 component tests passed.`);
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Primary', absoluteStoryPath: storyPath }],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 
@@ -1102,7 +1110,7 @@ Passed: 5 component tests passed.`);
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Secondary', absoluteStoryPath: storyPath }],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 
@@ -1110,7 +1118,7 @@ Passed: 5 component tests passed.`);
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Large', absoluteStoryPath: storyPath }],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 
@@ -1118,7 +1126,7 @@ Passed: 5 component tests passed.`);
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Small', absoluteStoryPath: storyPath }],
-					showPassing: true,
+					reporter: 'verbose',
 				},
 			});
 

@@ -379,7 +379,17 @@ Options include:
 | `--input <object>`              | Raw JSON object with the tool arguments. Individual `--key value` flags override its entries.<br />`storybook tools docs show --input '{"id":"button"}'` |
 | `--json`                        | Print the tool's structured result as JSON instead of Markdown.<br />`storybook tools docs list --json`                                                  |
 | `-o`, `--output <path>`         | Write the result to a file instead of stdout.<br />`storybook tools docs list -o components.md`                                                          |
-| `--showPassing`                 | List the passing stories, which `test run` hides by default. Applies to `test run` only.<br />`storybook tools test run --showPassing`                   |
+| `--reporter <name>`             | How much `test run` reports about what does not fail the run. See [reporters](#test-run-reporters).<br />`storybook tools test run --reporter verbose`   |
+
+#### `test run` reporters
+
+Every reporter gives the full details of what fails the run: failing stories, unhandled errors, and accessibility violations when your [accessibility test level](../writing-tests/accessibility-testing.mdx#test-behavior) is `error`. The reporter sets how much you see about the rest. The default is `minimal` when an agent runs the command, and `default` otherwise.
+
+| Result                       | `minimal`                           | `default`                   | `verbose`              |
+| ---------------------------- | ----------------------------------- | --------------------------- | ---------------------- |
+| Passing stories              | Total                               | Count per story file        | Every story            |
+| Passing accessibility checks | Total                               | Total                       | Every story            |
+| Accessibility warnings       | One line per rule, with its stories | One line per story and rule | Every affected element |
 
 ### `info`
 

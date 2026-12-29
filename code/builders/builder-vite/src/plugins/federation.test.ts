@@ -113,7 +113,7 @@ describe('Vite static federation', () => {
     );
     expect(manifest).toMatchObject({
       version: 1,
-      dependencies: { '@example/ui': { version: '1.0.0', range: '^1.0.0' } },
+      dependencies: { '@example/ui': { version: '1.0.0', range: '^1.0.0', imports: ['label'] } },
       shared: { react: expect.any(String), '@example/hooks': '2.1.0' },
     });
   });
@@ -176,7 +176,12 @@ describe('Vite static federation', () => {
       await readFile(join(root, 'dist/manifests/federation.json'), 'utf8')
     );
     expect(manifest.dependencies).toEqual(
-      Object.fromEntries(dependencies.map((name) => [name, { version: '1.0.0', range: '^1.0.0' }]))
+      Object.fromEntries(
+        dependencies.map((name) => [
+          name,
+          { version: '1.0.0', range: '^1.0.0', imports: [name.split('/').at(-1)] },
+        ])
+      )
     );
   });
 
@@ -196,7 +201,13 @@ describe('Vite static federation', () => {
     );
     expect(manifest.dependencies['@example/ui'].range).toBe(expected);
     const warning = validateFederationProvider(
-      { name: '@example/ui', version: '1.5.0', files: new Map(), requirements: {} },
+      {
+        name: '@example/ui',
+        version: '1.5.0',
+        exports: ['label'],
+        files: new Map(),
+        requirements: {},
+      },
       manifest
     );
     if (expected === '2') expect(warning).toContain('previewing 1.5.0');
@@ -209,6 +220,38 @@ describe('Vite static federation', () => {
       await expect(compile(true, true, [name])).rejects.toThrow(/Expected a replaceable package/);
     }
   );
+
+  it('collects default and named imports across chunks without recording local aliases', async () => {
+    await writeFile(
+      join(root, 'node_modules/@example/ui/index.js'),
+      'export default 1; export const label = 2; export const unused = 3;'
+    );
+    await writeFile(
+      join(root, 'app.js'),
+      `import item from '@example/ui'; document.title=item; import('./lazy.js');`
+    );
+    await writeFile(
+      join(root, 'lazy.js'),
+      `import {label as alias} from '@example/ui'; document.title=alias;`
+    );
+    await compile(true);
+    const manifest = JSON.parse(
+      await readFile(join(root, 'dist/manifests/federation.json'), 'utf8')
+    );
+    expect(manifest.dependencies['@example/ui'].imports).toEqual(['default', 'label']);
+  });
+
+  it.each([
+    "import * as ui from '@example/ui'; window.ui = ui;",
+    "window.ui = import('@example/ui');",
+  ])('flags unverified module access in %s', async (source) => {
+    await writeFile(join(root, 'app.js'), source);
+    await compile(true);
+    const manifest = JSON.parse(
+      await readFile(join(root, 'dist/manifests/federation.json'), 'utf8')
+    );
+    expect(manifest.dependencies['@example/ui'].imports).toEqual(['*']);
+  });
 
   it('identifies missing required peers', async () => {
     await rm(join(root, 'node_modules', '@example', 'hooks'), { recursive: true });

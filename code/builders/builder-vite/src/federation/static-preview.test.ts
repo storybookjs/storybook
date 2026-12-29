@@ -164,6 +164,36 @@ describe('static federation preview', () => {
     }
   }, 30000);
 
+  it('blocks a removed export on rebuild and recovers when the export returns', async () => {
+    await writeFile(
+      join(staticDir, 'manifests/federation.json'),
+      JSON.stringify({
+        version: 1,
+        dependencies: { ui: { version: '1.0.0', imports: ['label'] } },
+        shared: { react: '19.0.0' },
+      })
+    );
+    const server = await startStaticPreview(options());
+    preview = server;
+    await vi.waitFor(() => expect(server.status().pending).toBe(false), { timeout: 5000 });
+    expect(server.status().blocked).toBeUndefined();
+    const file = join(root, 'index.js');
+    await writeFile(file, "export const renamed = 'changed'");
+    await vi.waitFor(
+      () => expect(server.status().blocked).toContain('missing required exports: label'),
+      { timeout: 5000 }
+    );
+    const url = server.origin + '/iframe.html?id=button';
+    expect(await (await fetch(url)).text()).toContain('View original');
+    expect(await (await fetch(url + '&original=1')).text()).toContain('./installed.js');
+    expect((await fetch(server.origin + '/__federation/0/index.js')).status).toBe(404);
+    await writeFile(file, "export const label = 'restored'");
+    await vi.waitFor(() => expect(server.status().blocked).toBeUndefined(), { timeout: 5000 });
+    expect(await (await fetch(server.origin + '/__federation/0/index.js')).text()).toContain(
+      'restored'
+    );
+  }, 20000);
+
   it('blocks incompatible peers while preserving the original story URL', async () => {
     await manifest('18.0.0');
     preview = await startStaticPreview(options());

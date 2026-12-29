@@ -12,7 +12,7 @@ describe('Vite federation provider', () => {
   const options = () => ({ root, features: { experimental_federation: true } });
   const consumer = {
     version: 1,
-    dependencies: { ui: { version: '1.0.0', range: '^1' } },
+    dependencies: { ui: { version: '1.0.0', range: '^1', imports: ['Button'] } },
     shared: { react: '19.0.0', 'react-dom': '19.0.0', 'react/jsx-runtime': '19.0.0' },
   };
   beforeEach(async () => {
@@ -76,6 +76,22 @@ describe('Vite federation provider', () => {
     ).toThrow('react/jsx-runtime');
     expect(() => validateFederationProvider(provider, { ...consumer, dependencies: {} })).toThrow(
       'opt into'
+    );
+  });
+
+  it('checks known imports even when part of the consumer cannot be verified', async () => {
+    const provider = await buildFederationProvider(options());
+    expect(provider.exports).toEqual(['Button']);
+    const check = (imports?: string[]) =>
+      validateFederationProvider(provider, {
+        ...consumer,
+        dependencies: { ui: { version: '2.0.0', imports } },
+      });
+    expect(check()).toContain('Cannot verify exports');
+    expect(check(['*', 'Button'])).toContain('Cannot verify namespace');
+    expect(check(['Button'])).toBeUndefined();
+    expect(() => check(['*', 'Button', 'default', 'Icon'])).toThrow(
+      'missing required exports: default, Icon'
     );
   });
 

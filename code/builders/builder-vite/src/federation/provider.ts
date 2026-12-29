@@ -126,7 +126,9 @@ async function providerConfig(
           requirements[id] = peers[peer] ?? '*';
         }
       }
-      capture({ name, version, requirements, files });
+      const entry = bundle['index.js'];
+      assert(entry?.type === 'chunk', `Missing provider entry for ${name}`);
+      capture({ name, version, requirements, files, exports: entry.exports });
     },
   };
   return {

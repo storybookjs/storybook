@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join } from 'node:path';
 
+import type { FederationManifest } from 'storybook/internal/core-server';
 import type { Options } from 'storybook/internal/types';
 import type { Plugin } from 'vite';
 
@@ -200,27 +201,32 @@ export function federationPlugin(
     },
     generateBundle(_, bundle) {
       const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+      const dependencies: FederationManifest['dependencies'] = Object.create(null);
       for (const name of packages) {
         const entry = chunks.find((chunk) => chunk.facadeModuleId === entries.get(name));
+        const imports = new Set<string>();
+        let used = false;
         for (const chunk of chunks) {
-          for (const binding of chunk.importedBindings?.[name] ?? []) {
+          if (chunk.dynamicImports.includes(name)) {
+            used = true;
+            imports.add('*');
+          }
+          if (!chunk.imports.includes(name)) continue;
+          used = true;
+          for (const binding of chunk.importedBindings?.[name] ?? ['*']) {
             if (binding !== '*' && !entry?.exports.includes(binding)) {
               this.error(`Federation dependency "${name}" does not expose "${binding}"`);
             }
+            imports.add(binding);
           }
         }
-        if (
-          !chunks.some(
-            (chunk) => chunk.imports.includes(name) || chunk.dynamicImports.includes(name)
-          )
-        ) {
-          this.error(`No external import found for federation dependency "${name}"`);
-        }
+        if (!used) this.error(`No external import found for federation dependency "${name}"`);
+        dependencies[name] = { ...versions.get(name)!, imports: [...imports].sort() };
       }
       this.emitFile({
         type: 'asset',
         fileName: 'manifests/federation.json',
-        source: JSON.stringify({ version: 1, dependencies: Object.fromEntries(versions), shared }),
+        source: JSON.stringify({ version: 1, dependencies, shared }),
       });
     },
   };

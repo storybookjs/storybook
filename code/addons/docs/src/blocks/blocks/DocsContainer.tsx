@@ -1,5 +1,5 @@
 import type { FC, PropsWithChildren } from 'react';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect } from 'react';
 
 import type { Renderer } from 'storybook/internal/types';
 
@@ -25,7 +25,8 @@ export const DocsContainer: FC<PropsWithChildren<DocsContainerProps>> = ({
   theme,
   children,
 }) => {
-  const slugger = useMemo(() => createDocsSlugger(), []);
+  // A new slugger makes every heading on the page derive its anchor again, in page order.
+  const slugger = createDocsSlugger();
   let toc;
   // Language of docs prose (descriptions, ArgTypes description cells, free MDX prose).
   let lang;

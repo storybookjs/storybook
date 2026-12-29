@@ -3,9 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import React from 'react';
 
+import { Channel } from 'storybook/internal/channels';
 import type { DocsContextProps, Parameters, Renderer } from 'storybook/internal/types';
 
 import { DocsRenderer } from './DocsRenderer.tsx';
+import { DocsContainer } from './blocks/blocks/DocsContainer.tsx';
+import { Heading } from './blocks/blocks/Heading.tsx';
+import { Subheading } from './blocks/blocks/Subheading.tsx';
 
 // Minimal stand-in for `DocsContainer`, which needs a full docs context the tests do not have.
 const TestContainer = ({ children }: React.PropsWithChildren) => <>{children}</>;
@@ -124,5 +128,32 @@ describe('DocsRenderer', () => {
     await renderer.render(context, docsParameter(Page), element);
 
     expect(element.textContent).toContain('recovered');
+  });
+
+  it('gives headings the anchors of the text they show', async () => {
+    let locale = 'en';
+    const Page = () => (
+      <>
+        <Heading>{locale === 'en' ? 'Hello' : 'Hola'}</Heading>
+        {locale === 'en' && <Subheading>Only in English</Subheading>}
+      </>
+    );
+    const context = {
+      channel: new Channel({}),
+      projectAnnotations: {},
+      resolveOf: () => {
+        throw new Error('No meta');
+      },
+    } as unknown as DocsContextProps<Renderer>;
+    const { renderer, element } = setup();
+    const renderLocale = async (nextLocale: string) => {
+      locale = nextLocale;
+      await renderer.render(context, { page: Page, container: DocsContainer }, element);
+      return Array.from(element.querySelectorAll('h2, h3')).map((heading) => heading.id);
+    };
+
+    expect(await renderLocale('en')).toEqual(['hello', 'only-in-english']);
+    expect(await renderLocale('es')).toEqual(['hola']);
+    expect(await renderLocale('en')).toEqual(['hello', 'only-in-english']);
   });
 });

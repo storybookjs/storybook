@@ -335,7 +335,12 @@ export class Preview<TRenderer extends Renderer> {
       throw new CalledPreviewMethodBeforeInitializationError({ methodName: 'onUpdateGlobals' });
     }
 
+    const previousGlobals = this.storyStoreValue.userGlobals.get();
     this.storyStoreValue.userGlobals.update(updatedGlobals);
+    const newGlobals = this.storyStoreValue.userGlobals.get();
+    const haveGlobalsChanged = Object.keys(newGlobals).some(
+      (key) => newGlobals[key] !== previousGlobals[key]
+    );
 
     if (currentStory) {
       const { initialGlobals, storyGlobals, userGlobals, globals } =
@@ -358,7 +363,12 @@ export class Preview<TRenderer extends Renderer> {
       } satisfies GlobalsUpdatedPayload);
     }
 
-    await Promise.all(this.storyRenders.map((r) => this.rerenderWithUpdate(r)));
+    await Promise.all(
+      this.storyRenders.map((r) =>
+        // A play function that sets a global would otherwise restart itself forever.
+        haveGlobalsChanged ? this.rerenderWithUpdate(r) : r.rerender()
+      )
+    );
   }
 
   // With `mount` destructured, play does the rendering, and it only runs on a remount.

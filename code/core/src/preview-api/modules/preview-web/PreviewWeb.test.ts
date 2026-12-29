@@ -988,7 +988,44 @@ describe('PreviewWeb', () => {
       );
     });
 
+    it('does not restart a play function that sets a global', async () => {
+      const played = vi.fn();
+      const play = async ({ mount }: any) => {
+        await mount();
+        played();
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+      };
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js'
+            ? { ...componentOneExports, a: { ...componentOneExports.a, play } }
+            : importFn(path),
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Once for the first render, and once because the first run changed the global.
+      expect(played).toHaveBeenCalledTimes(2);
+    });
+
     describe('in docs mode', () => {
+      it.each(['component-one--docs', 'introduction--docs'])(
+        'shows %s again once it renders after an error',
+        async (id) => {
+          location.search = `?id=${id}&viewMode=docs`;
+          const preview = await createAndRenderPreview();
+          docsRenderer.render.mockRejectedValueOnce(new Error('docs render failed'));
+          await preview.onUpdateGlobals({ globals: { a: 'd' } });
+          expect(preview.view.showErrorDisplay).toHaveBeenCalled();
+          vi.mocked(preview.view.showMain).mockClear();
+
+          await preview.onUpdateGlobals({ globals: { a: 'e' } });
+
+          expect(preview.view.showMain).toHaveBeenCalledOnce();
+        }
+      );
+
       it('re-renders the docs container', async () => {
         location.search = '?id=component-one--docs&viewMode=docs';
 

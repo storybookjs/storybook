@@ -20,7 +20,7 @@ import {
   nextLoadScopeId,
   runLoadBody,
 } from './query-runtime.ts';
-import type { QueryRuntimeRefs, RuntimeQueryDefinition } from './query-runtime.ts';
+import type { QueryRuntimeRefs, RuntimeQueryDefinition, WriteGate } from './query-runtime.ts';
 import { applyStatePatch } from './service-sync.ts';
 import { validateSchema } from './service-validation.ts';
 import type { StaticLoader } from './static-fetch.ts';
@@ -229,6 +229,7 @@ export function createServiceRuntime<
   runtimeOptions: {
     registryApi: ServiceRegistryApi;
     staticLoader?: StaticLoader;
+    isStaticBuild?: boolean;
   },
   initialState: TState = def.initialState
 ): ServiceRuntime<TState, TQueries, TCommands> {
@@ -240,7 +241,7 @@ export function createServiceRuntime<
   // per-field granularity.
   const state = deepSignal(rawState as object) as TState;
   const getStateSnapshot = (): TState => structuredClone(rawState);
-  const { registryApi, staticLoader } = runtimeOptions;
+  const { registryApi, staticLoader, isStaticBuild = false } = runtimeOptions;
 
   let author: EntryAuthor = () => {};
   const applyLocal = (mutate: (state: TState) => void): void => {
@@ -279,6 +280,7 @@ export function createServiceRuntime<
       () => commands as CommandSelf<TState>['commands']
     ),
     getService: registryApi.getService,
+    isStaticBuild,
   })) as ServiceInstance<TState, TQueries, TCommands>['commands'];
 
   // The command map load bodies should call. Defaults to the raw local map (used by the static build
@@ -300,22 +302,19 @@ export function createServiceRuntime<
         Object.entries(def.queries) as [string, RuntimeQueryDefinition<TState>][]
       );
 
-  // Gated commands for reactive subscription loads: a stale run's writes are dropped once a newer
-  // run has started (`isCurrent()` returns false), so superseded loads cannot clobber fresh state.
-  const buildGatedCommands = (isCurrent: () => boolean): CommandSelf<TState>['commands'] => {
+  // Gated commands for reactive subscription loads: every write goes through `gate`, which drops it
+  // once a newer run has started, so superseded loads cannot clobber fresh state.
+  const buildGatedCommands = (gate: WriteGate): CommandSelf<TState>['commands'] => {
     const gated: CommandSelf<TState>['commands'] = buildCommands(
       def.id,
       def.commands,
       (commandName) => ({
         self: createCommandSelf(
-          (mutate) => {
-            if (isCurrent()) {
-              writeState(commandName, mutate);
-            }
-          },
+          (mutate) => gate(() => writeState(commandName, mutate)),
           () => gated
         ),
         getService: registryApi.getService,
+        isStaticBuild,
       })
     ) as CommandSelf<TState>['commands'];
 
@@ -342,6 +341,7 @@ export function createServiceRuntime<
     loadScopeId,
     state,
     registryApi,
+    isStaticBuild,
     queryDefinitions,
     defaultQueries,
     reactiveLoadQueries,
@@ -376,6 +376,7 @@ export function createServiceRuntime<
       commands: commands as LoadSelf<TState>['commands'],
     },
     getService: registryApi.getService,
+    isStaticBuild,
   };
 
   /**

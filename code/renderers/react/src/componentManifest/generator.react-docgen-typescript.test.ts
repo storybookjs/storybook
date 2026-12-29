@@ -35,6 +35,7 @@ test(
 
       expect(button?.error).toBeUndefined();
       expect(button?.reactDocgenTypescript?.displayName).toBe('Button');
+      expect(button?.reactDocgenTypescript?.filePath).toBe('src/Button.tsx');
       expect(button?.reactDocgenTypescript?.props.label).toMatchObject({
         required: true,
       });

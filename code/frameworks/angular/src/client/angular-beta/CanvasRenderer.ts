@@ -1,15 +1,7 @@
-import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
-import { AbstractRenderer } from './AbstractRenderer.ts';
+import { AbstractRenderer, type RenderOptions } from './AbstractRenderer.ts';
 
 export class CanvasRenderer extends AbstractRenderer {
-  public async render(options: {
-    storyFnAngular: StoryFnAngularReturnType;
-    forced: boolean;
-    parameters: Parameters;
-    component: any;
-    targetDOMNode: HTMLElement;
-    storyId: string;
-  }) {
+  public async render(options: RenderOptions) {
     await super.render(options);
   }
 

@@ -3,18 +3,15 @@ import type { CleanupCallback } from 'storybook/internal/csf';
 const ANIMATION_TIMEOUT = 5000;
 
 export function isTestEnvironment() {
-  try {
-    return (
-      // @ts-expect-error This property exists in Vitest browser mode
-      !!globalThis.__vitest_browser__ ||
-      !!globalThis.window?.navigator?.userAgent?.match(/StorybookTestRunner/)
-    );
-  } catch {
-    return false;
-  }
+  // @ts-expect-error This property exists in Vitest browser mode
+  return !!globalThis.__vitest_browser__;
 }
 
-/** Snap document-timeline CSS animations and transitions. Finite animations finish when `atEnd` is true; otherwise they pause at t=0. */
+/**
+ * Snap document-timeline CSS animations and transitions. Finite animations finish when `atEnd` is
+ * true; otherwise they pause at t=0. Until cleanup, new CSS transitions in the document complete
+ * instantly.
+ */
 export function pauseAnimations(atEnd = true): CleanupCallback {
   if (
     !(
@@ -63,17 +60,43 @@ export function pauseAnimations(atEnd = true): CleanupCallback {
     void document.body?.clientHeight;
   };
 
+  // `transitionrun` fires only after the next style read, so a synchronous getComputedStyle
+  // (e.g. axe) would see the first frame.
+  const instantTransitions = document.createElement('style');
+  instantTransitions.setAttribute('data-storybook-pause-transitions', '');
+  instantTransitions.textContent =
+    '*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }';
+  document.head?.appendChild(instantTransitions);
+
   addEventListener('animationstart', pauseAllAnimations);
   addEventListener('transitionrun', pauseAllAnimations);
   pauseAllAnimations();
 
+  // `animationstart` is frame-late too; snap animations started by DOM changes a microtask later.
+  const observer =
+    typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(pauseAllAnimations);
+  observer?.observe(globalThis.document, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+
   return () => {
+    observer?.disconnect();
+    instantTransitions.remove();
     removeEventListener('animationstart', pauseAllAnimations);
     removeEventListener('transitionrun', pauseAllAnimations);
 
     while (previousStates.length > 0) {
       const { animation, playState, currentTime } = previousStates.pop()!;
       try {
+        if (
+          animation.playState === 'idle' ||
+          (animation instanceof CSSTransition && animation.playState === 'finished')
+        ) {
+          continue;
+        }
         animation.currentTime = currentTime;
         if (playState === 'paused') {
           animation.pause();

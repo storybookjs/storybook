@@ -73,7 +73,7 @@ AST indexing keeps the sidebar fast and prevents one broken story file from brea
 For AST mutations, use `CsfFile.objects()` for stories and `ConfigFile` directly for preview or main
 configuration. Both expose `get`, `getValue`, `set`, `transform`, `remove`, `rename`, `move`, and `group`, with automatic
 empty-parent cleanup. `set` accepts AST expressions and plain values, including nested arrays and objects.
-`getValue` reads plain values statically; unresolved expressions produce diagnostics without executing code.
+`getValue` reads plain values statically and returns `undefined` for missing or unresolved expressions without adding diagnostics (use `inspect` to obtain read diagnostics without executing code).
 Use the file's `changed` and `mutationDiagnostics` to decide whether to write
 the result. Named variable and function exports in config files share one logical root for these operations.
 Use `ConfigFile.callArguments()` for object arguments to imported method calls such as
@@ -113,7 +113,7 @@ the fields to change and provide migration-specific error guidance.
 
 ## Agent-facing skills
 
-- `storybook skills` serves the `ui-workflow`, `component-docs`, `write-story`, and `setup` documents as Markdown.
+- `storybook skills` serves the `component-docs`, `write-stories`, `test-stories`, `ui-review`, and `setup` documents as Markdown.
 - Pure content lives in `code/core/src/cli/skills/content/` and is exported through
   `storybook/internal/skills`; addon-mcp consumes the same builders.
 - Keep `cli/skills/content/**` independent of `core-server`. A lint rule enforces the boundary.

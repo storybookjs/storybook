@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 import { toId } from 'storybook/internal/csf';
 
@@ -5,7 +6,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DOCGEN_TS_API } from '@storybook/component-meta-typescript/testing';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDocgenProvider } from '../../../../renderers/svelte/src/docgen/docgen-worker.ts';
 import { createIndexer } from '../../../../renderers/svelte/src/svelte-csf/indexer/index.ts';
@@ -58,7 +60,14 @@ const entries = new Map(
   )
 );
 
-const provider = createDocgenProvider()(async () => undefined);
+const provider = forOneInput(
+  createDocgenProvider({
+    typeScriptSpecifier:
+      DOCGEN_TS_API === 'native'
+        ? { specifier: 'typescript-native', configDir: import.meta.dirname }
+        : undefined,
+  })(forEachInput(async () => undefined))
+);
 
 const withoutOwnSnapshots = (
   payload: DocgenPayload | undefined
@@ -72,6 +81,17 @@ const withoutOwnSnapshots = (
 
 const readFixtureFile = (fixtureCase: string, fileName: string): string =>
   readFileSync(join(fixturesDir, fixtureCase, fileName), 'utf8');
+
+// The baselines name svelte's types by their hoisted path, which stays the same across its versions.
+const withHoistedPaths = (text: string) =>
+  text.replaceAll(/node_modules\/\.pnpm\/[^/]+\/node_modules\//g, 'node_modules/');
+
+// The provider's first request builds its program; pay that once, outside the per-case timeout.
+beforeAll(async () => {
+  vi.spyOn(process, 'cwd').mockReturnValue(join(fixturesDir, fixtureCases[0]));
+  await provider({ entry: entries.get(fixtureCases[0])! });
+  vi.restoreAllMocks();
+}, 60_000);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -103,7 +123,7 @@ describe('svelte server-side docgen baselines', () => {
     await expect(payload?.description ?? '').toMatchFileSnapshot(
       join(testDir, 'osa-description.snapshot')
     );
-    await expect(payload?.apiDescription ?? '').toMatchFileSnapshot(
+    await expect(withHoistedPaths(payload?.apiDescription ?? '')).toMatchFileSnapshot(
       join(testDir, 'osa-api-description.snapshot')
     );
   });

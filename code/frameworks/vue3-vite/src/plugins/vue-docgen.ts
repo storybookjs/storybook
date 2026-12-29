@@ -1,4 +1,5 @@
 import MagicString from 'magic-string';
+import { relative } from 'pathe';
 import type { Plugin } from 'vite';
 
 import type { VueDocgenEngine } from './vue-component-meta.ts';
@@ -26,7 +27,10 @@ export async function vueDocgen(engine: VueDocgenEngine): Promise<Plugin> {
 
         s.append(`;_sfc_main.__docgenInfo = Object.assign({
         displayName: _sfc_main.name ?? _sfc_main.__name
-      }, ${JSON.stringify(metaData)});`);
+      }, ${JSON.stringify({
+        ...metaData,
+        sourceFiles: metaData.sourceFiles?.map((file) => relative(process.cwd(), file)),
+      })});`);
 
         return {
           code: s.toString(),

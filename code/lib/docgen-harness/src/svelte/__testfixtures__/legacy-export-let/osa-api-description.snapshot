@@ -1,7 +1,7 @@
 ## Props
 
 ```
-export type LegacyExportLetProps = {
+export interface LegacyExportLetProps {
   /** Legacy label text. */
   label?: string = "Legacy";
   /** Legacy count. */
@@ -12,7 +12,7 @@ export type LegacyExportLetProps = {
 ## Events
 
 ```
-export type LegacyExportLetEvents = {
+export interface LegacyExportLetEvents {
   change: CustomEvent<string>; // on:change
 }
 ```
@@ -22,7 +22,7 @@ export type LegacyExportLetEvents = {
 Each slot is typed with the props it passes to its content.
 
 ```
-export type LegacyExportLetSlots = {
+export interface LegacyExportLetSlots {
   default: {};
   footer: {};
 }

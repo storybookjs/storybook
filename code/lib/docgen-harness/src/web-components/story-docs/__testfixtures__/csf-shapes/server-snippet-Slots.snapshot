@@ -1,4 +1,4 @@
-<csf-shapes label="Meta">
+html`<csf-shapes label="Meta">
   Body <b>text</b>
   <button slot="actions">Go</button>
-</csf-shapes>
+</csf-shapes>`

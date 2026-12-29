@@ -4,12 +4,23 @@ import type { Subject } from 'rxjs';
 import { BehaviorSubject } from 'rxjs';
 import { stringify } from 'telejson';
 
-import type { ICollection, StoryFnAngularReturnType } from '../types.ts';
+import type { ICollection, Parameters, StoryFnAngularReturnType } from '../types.ts';
 import { getApplication } from './StorybookModule.ts';
 import { storyPropsProvider } from './StorybookProvider.ts';
+import { type StoryArgCopies, isolateStoryProps } from './story-props.ts';
 import { queueBootstrapping } from './utils/BootstrapQueue.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
 import { getProvideZonelessChangeDetectionFn } from './utils/Zoneless.ts';
+
+export type RenderOptions = {
+  storyId: string;
+  storyArgs?: ICollection;
+  storyFnAngular: StoryFnAngularReturnType;
+  forced: boolean;
+  component?: any;
+  parameters?: Parameters;
+  targetDOMNode: HTMLElement;
+};
 
 type StoryRenderInfo = {
   storyFnAngular: StoryFnAngularReturnType;
@@ -36,7 +47,23 @@ export abstract class AbstractRenderer {
   /** Wait and destroy the platform */
   public static resetApplications(domNode?: HTMLElement) {
     applicationRefs.forEach((appRef, appDOMNode) => {
-      if (!appRef.destroyed && (!domNode || appDOMNode === domNode)) {
+      if (domNode && appDOMNode !== domNode) {
+        return;
+      }
+      // The map holds appDOMNode strongly. Drop the entry first, or a detached
+      // node and its destroyed appRef stay in memory for the whole session.
+      applicationRefs.delete(appDOMNode);
+      if (appRef.destroyed) {
+        return;
+      }
+      try {
+        // componentRef.destroy runs remove(appRef.components, componentRef).
+        // Copy the array first, or the loop skips the next component.
+        const components = appRef.components.slice();
+        // Destroy the views now, while the injector is still alive. A teardown
+        // path that reads the injector throws NG0205 after it is destroyed.
+        components.forEach((componentRef) => componentRef.destroy());
+      } finally {
         appRef.destroy();
       }
     });
@@ -46,6 +73,8 @@ export abstract class AbstractRenderer {
 
   // Observable to change the properties dynamically without reloading angular module&component
   protected storyProps$?: Subject<ICollection | undefined>;
+
+  private storyArgCopies?: StoryArgCopies;
 
   protected abstract beforeFullRender(domNode?: HTMLElement): Promise<void>;
 
@@ -64,20 +93,13 @@ export abstract class AbstractRenderer {
    */
   public async render({
     storyId,
+    storyArgs,
     storyFnAngular,
     forced,
     component,
     targetDOMNode,
-  }: {
-    storyId: string;
-    storyFnAngular: StoryFnAngularReturnType;
-    forced: boolean;
-    component?: any;
-    targetDOMNode: HTMLElement;
-  }) {
+  }: RenderOptions) {
     const targetSelector = this.generateTargetSelectorFromStoryId(storyId);
-
-    const newStoryProps$ = new BehaviorSubject<ICollection | undefined>(storyFnAngular.props);
 
     const fullRendererRequired = this.fullRendererRequired({
       targetDOMNode,
@@ -87,12 +109,19 @@ export abstract class AbstractRenderer {
       },
       forced,
     });
+    const { props, copies } = isolateStoryProps(
+      storyFnAngular.props,
+      storyArgs,
+      fullRendererRequired ? undefined : this.storyArgCopies
+    );
     if (this.storyProps$ && !fullRendererRequired) {
-      this.storyProps$.next(storyFnAngular.props);
+      this.storyArgCopies = copies;
+      this.storyProps$.next(props);
 
       return;
     }
 
+    const newStoryProps$ = new BehaviorSubject<ICollection | undefined>(props);
     await this.beforeFullRender(targetDOMNode);
 
     // Complete last BehaviorSubject and set a new one for the current module
@@ -100,6 +129,7 @@ export abstract class AbstractRenderer {
       this.storyProps$.complete();
     }
     this.storyProps$ = newStoryProps$;
+    this.storyArgCopies = copies;
 
     this.initAngularRootElement(targetDOMNode, targetSelector, storyId);
 
@@ -119,7 +149,7 @@ export abstract class AbstractRenderer {
     }
 
     const application = getApplication({
-      storyFnAngular,
+      storyFnAngular: { ...storyFnAngular, props },
       component,
       targetSelector: componentSelector,
       analyzedMetadata,

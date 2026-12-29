@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { fn } from 'storybook/test';
+import { expect, fn } from 'storybook/test';
 
 import { RangeControl } from './Range';
 
@@ -21,6 +21,15 @@ type Story = StoryObj<typeof meta>;
 export const Undefined: Story = {
   args: {
     value: undefined,
+  },
+};
+
+export const Null: Story = {
+  args: {
+    value: null,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('-- / 100')).toBeInTheDocument();
   },
 };
 

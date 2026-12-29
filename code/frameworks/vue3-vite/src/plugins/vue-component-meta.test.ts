@@ -6,7 +6,6 @@ import { createCheckerByJson, TypeMeta } from 'vue-component-meta';
 
 vi.mock('vue-component-meta', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
-vi.mock('vue-docgen-api', { spy: true });
 vi.mock('node:fs/promises', { spy: true });
 
 const mockChecker = {
@@ -76,12 +75,14 @@ describe('vue-component-meta plugin', () => {
   let transform: Awaited<ReturnType<typeof getTransformHandler>>;
   let rejectedExportName: string | undefined;
 
+  // The hook cold-starts the plugin through dynamic imports, which outruns the 10s default on a
+  // loaded CI runner (observed at 10,013ms on Windows), so give it a generous fixed timeout.
   beforeEach(async () => {
     vi.clearAllMocks();
     rejectedExportName = undefined;
 
     // Only mock what's actually called: createCheckerByJson, getProjectRoot, stat
-    // createChecker, readFile, parseMulti are never reached in these tests
+    // createChecker and readFile are never reached in these tests
     vi.mocked(createCheckerByJson).mockReturnValue(
       mockChecker as unknown as ReturnType<typeof createCheckerByJson>
     );
@@ -97,7 +98,7 @@ describe('vue-component-meta plugin', () => {
     });
 
     transform = await getTransformHandler();
-  });
+  }, 30_000);
 
   describe('barrel file substring matching (issue #34521)', () => {
     it('should NOT inject __docgenInfo for export names that are substrings of barrel re-export paths (star case)', async () => {

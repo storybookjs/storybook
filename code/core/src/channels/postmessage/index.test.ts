@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
 import { InvalidChannelPageError } from '../../preview-errors.ts';
+import { serializationCases } from '../serialization-test-fixtures.ts';
 import type { ChannelHandler, Config } from '../types.ts';
 import { KEY, PostMessageTransport } from './index.ts';
 
@@ -52,7 +53,6 @@ describe('PostMessageTransport origin validation', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.restoreAllMocks();
   });
@@ -234,6 +234,21 @@ describe('PostMessageTransport origin validation', () => {
       Object.defineProperty(event, 'source', { value: source });
       messageListener(event);
     };
+
+    it.each(serializationCases)('$name', ({ event }) => {
+      const parent = { postMessage: vi.fn<(data: string, origin: string) => void>() };
+      vi.stubGlobal('parent', parent);
+      const sender = createTransport('preview');
+      const contentWindow = registerStorybookIframe();
+      createTransport('manager');
+
+      sender.send(event);
+      expect(parent.postMessage).toHaveBeenCalledTimes(1);
+      const [data] = parent.postMessage.mock.calls[0];
+      receiveFrom(contentWindow, OWN_ORIGIN, data);
+
+      expect(handler).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(event));
+    });
 
     it('accepts a channel message from a registered preview iframe', () => {
       const contentWindow = registerStorybookIframe();
@@ -439,10 +454,6 @@ describe('PostMessageTransport origin validation', () => {
 });
 
 describe('PostMessageTransport configuration', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it('throws InvalidChannelPageError for a page other than manager or preview', () => {
     vi.stubGlobal('addEventListener', vi.fn());
 

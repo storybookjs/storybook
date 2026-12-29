@@ -653,6 +653,38 @@ describe('TestManager', () => {
             expect.objectContaining({ storyId: 'story--one', value: 'status-value:error' }),
           ],
           a11yReports: { 'story--one': [{ id: 'failed' }] },
+          reports: { 'story--one': [{ type: 'a11y', status: 'failed', result: { id: 'failed' } }] },
+        }),
+      });
+    });
+
+    it('should keep the worst reports of each type', async () => {
+      const testManager = await startWithIndex();
+      const report = (type: string, status: Report['status'], project: string): Report => ({
+        type,
+        status,
+        result: { project },
+      });
+      await testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          for (const reports of [
+            [report('a11y', 'failed', 'light'), report('custom', 'passed', 'light')],
+            [report('a11y', 'passed', 'dark'), report('custom', 'warning', 'dark')],
+          ]) {
+            testManager.onTestCaseResult({ ...result('passed'), reports });
+          }
+          testManager.onTestRunEnd({ totalTestCount: 2, unhandledErrors: [] });
+        },
+      });
+
+      expect(mockStore.send).toHaveBeenCalledWith({
+        type: 'TEST_RUN_COMPLETED',
+        payload: expect.objectContaining({
+          a11yReports: { 'story--one': [{ project: 'light' }] },
+          reports: {
+            'story--one': [report('a11y', 'failed', 'light'), report('custom', 'warning', 'dark')],
+          },
         }),
       });
     });

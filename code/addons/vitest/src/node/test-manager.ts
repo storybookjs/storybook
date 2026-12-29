@@ -151,8 +151,6 @@ export class TestManager {
 
   private runReports: CurrentRun['reports'] = {};
 
-  private runA11yReports: CurrentRun['a11yReports'] = {};
-
   constructor(options: TestManagerOptions) {
     this.store = options.store;
     this.componentTestStatusStore = options.componentTestStatusStore;
@@ -250,7 +248,6 @@ export class TestManager {
       this.runComponentTestStatuses.clear();
       this.runA11yStatuses.clear();
       this.runReports = {};
-      this.runA11yReports = {};
 
       const runConfig = configOverride ?? this.store.getState().config;
 
@@ -275,7 +272,7 @@ export class TestManager {
             ...this.store.getState().currentRun,
             componentTestStatuses: [...this.runComponentTestStatuses.values()],
             a11yStatuses: [...this.runA11yStatuses.values()],
-            a11yReports: this.runA11yReports,
+            a11yReports: this.getRunA11yReports(),
             reports: this.runReports,
             importPaths: this.getRunImportPaths(),
           },
@@ -296,6 +293,15 @@ export class TestManager {
         }
       }
     });
+  }
+
+  private getRunA11yReports(): CurrentRun['a11yReports'] {
+    return Object.fromEntries(
+      Object.entries(this.runReports).flatMap(([storyId, reports]) => {
+        const a11yReports = reports.filter((report) => report.type === 'a11y');
+        return a11yReports.length ? [[storyId, a11yReports.map((report) => report.result)]] : [];
+      })
+    );
   }
 
   private getRunImportPaths(): CurrentRun['importPaths'] {
@@ -376,6 +382,20 @@ export class TestManager {
     return worstStatus;
   }
 
+  // The reports must tell the same story as the status: per type, the project with the worst result
+  // wins, and the last one on a tie.
+  private keepWorstReports(previous: Report[], reports: Report[]): Report[] {
+    const severity = (candidates: Report[], type: string) =>
+      Math.max(
+        ...candidates
+          .filter((report) => report.type === type)
+          .map(({ status }) => statusSeverity.indexOf(testStateToStatusValueMap[status]))
+      );
+    const isReplaced = ({ type }: Report) => severity(reports, type) >= severity(previous, type);
+
+    return [...previous.filter((report) => !isReplaced(report)), ...reports.filter(isReplaced)];
+  }
+
   /**
    * Throttled function to process batched test case results.
    *
@@ -408,13 +428,11 @@ export class TestManager {
       )
     );
 
-    const a11yReportsByStoryId: CurrentRun['a11yReports'] = {};
-    const reportsByStoryId: CurrentRun['reports'] = {};
     const a11yStatuses: Status[] = [];
 
     for (const { storyId, reports } of testCaseResultsToFlush) {
       if (reports?.length) {
-        reportsByStoryId[storyId] = reports;
+        this.runReports[storyId] = this.keepWorstReports(this.runReports[storyId] ?? [], reports);
       }
 
       const storyA11yReports = reports?.filter((r) => r.type === 'a11y');
@@ -432,7 +450,6 @@ export class TestManager {
         });
         if (status) {
           a11yStatuses.push(status);
-          a11yReportsByStoryId[storyId] = storyA11yReports.map((report) => report.result);
         }
       }
     }
@@ -440,9 +457,6 @@ export class TestManager {
     if (a11yStatuses.length > 0) {
       this.a11yStatusStore.set(a11yStatuses);
     }
-
-    Object.assign(this.runReports, reportsByStoryId);
-    Object.assign(this.runA11yReports, a11yReportsByStoryId);
 
     this.store.setState((s) => {
       let { success: ctSuccess, error: ctError } = s.currentRun.componentTestCount;

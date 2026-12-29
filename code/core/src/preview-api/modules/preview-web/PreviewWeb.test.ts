@@ -1049,6 +1049,27 @@ describe('PreviewWeb', () => {
         expect(played).toHaveBeenCalledOnce();
       });
 
+      it('remounts for a change after a running play function was replaced', async () => {
+        const [playGate, openPlayGate] = createGate();
+        const [loadGate, openLoadGate] = createGate();
+        const afterMount = vi.fn().mockReturnValueOnce(playGate);
+        const beforeEach = vi.fn().mockResolvedValueOnce(undefined).mockReturnValueOnce(loadGate);
+        const { preview, played } = await renderPlayingStory(afterMount, { beforeEach });
+        await vi.waitFor(() => expect(afterMount).toHaveBeenCalled());
+
+        // Same call as the remount button, minus the reload for a play function that ignores aborts.
+        const [render] = (preview as any).storyRenders;
+        render.cancelRender();
+        render.render({ forceRemount: true });
+        await vi.waitFor(() => expect(beforeEach).toHaveBeenCalledTimes(2));
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+        openLoadGate();
+        await wait(100);
+
+        expect(played).toHaveBeenCalledTimes(3);
+        openPlayGate();
+      });
+
       it('remounts with the last globals once a pending render finishes', async () => {
         const [gate, openGate] = createGate();
         const beforeEach = vi.fn(() => gate);
@@ -1070,6 +1091,67 @@ describe('PreviewWeb', () => {
           }),
           'story-element'
         );
+      });
+    });
+
+    describe('with a play function that mounts in docs', () => {
+      const renderDocsStory = async (afterMount: () => unknown) => {
+        const played = vi.fn();
+        const play = async ({ mount }: any) => {
+          played();
+          await mount();
+          await afterMount();
+        };
+        location.search = '?id=component-one--docs&viewMode=docs';
+        const preview = await createAndRenderPreview({
+          importFn: async (path) =>
+            path === './src/ComponentOne.stories.js'
+              ? { ...componentOneExports, a: { ...componentOneExports.a, play } }
+              : importFn(path),
+        });
+        const context = docsRenderer.render.mock.calls[0][0];
+        context.renderStoryToElement(
+          context.storyById('component-one--a'),
+          'inline-element' as any,
+          { showMain: vi.fn(), showError: vi.fn(), showException: vi.fn() },
+          { autoplay: true, forceInitialArgs: false }
+        );
+        await vi.waitFor(() => expect(projectAnnotations.renderToCanvas).toHaveBeenCalled());
+        return { preview, played };
+      };
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      it('remounts for a change during play once play ends', async () => {
+        const [gate, openGate] = createGate();
+        const { preview, played } = await renderDocsStory(() => gate);
+        await preview.onUpdateGlobals({ globals: { a: 'd' } });
+        expect(played).toHaveBeenCalledOnce();
+
+        openGate();
+        await wait(100);
+
+        expect(played).toHaveBeenCalledTimes(2);
+        expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            storyContext: expect.objectContaining({ globals: expect.objectContaining({ a: 'd' }) }),
+          }),
+          'inline-element'
+        );
+      });
+
+      it('does not wait for play before it re-renders the page', async () => {
+        const [gate, openGate] = createGate();
+        const afterMount = vi.fn().mockResolvedValueOnce(undefined).mockReturnValue(gate);
+        const { preview, played } = await renderDocsStory(afterMount);
+        await wait(50);
+        docsRenderer.render.mockClear();
+
+        await preview.onUpdateGlobals({ globals: { a: 'd' } });
+
+        expect(docsRenderer.render).toHaveBeenCalledOnce();
+        openGate();
+        await wait(50);
+        expect(played).toHaveBeenCalledTimes(2);
       });
     });
 

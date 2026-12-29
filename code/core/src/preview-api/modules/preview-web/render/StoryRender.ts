@@ -25,6 +25,8 @@ import type {
   TeardownRenderToCanvas,
 } from 'storybook/internal/types';
 
+import { isEqual } from 'es-toolkit/predicate';
+
 import type { UserEventObject } from 'storybook/test';
 
 import { type StoryStore, hideArgTypes } from '../../store/index.ts';
@@ -234,6 +236,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     const abortSignal = this.abortController.signal;
 
     let mounted = false;
+    const { globals } = this.storyContext();
 
     const isMountDestructured = story.usesMount;
 
@@ -446,7 +449,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
 
     // If a rerender was enqueued during the render, clear the queue and render again
-    if (this.remountEnqueued) {
+    const shouldRemount = this.remountEnqueued && !isEqual(globals, this.storyContext().globals);
+    this.remountEnqueued = false;
+    if (shouldRemount) {
       this.rerenderEnqueued = false;
       this.remount();
     } else if (this.rerenderEnqueued) {
@@ -472,14 +477,20 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   // Remounting a pending render can reload the page, and a play function that causes the update
   // would restart itself.
   async remountAfterUpdate() {
-    if (this.playSignal) {
+    const isDocs = this.viewMode === 'docs';
+    const isPlaying = this.playSignal && !this.playSignal.aborted;
+    if (isPlaying && !isDocs) {
       return this.rerender();
     }
-    if (this.isPending()) {
+    if (isPlaying || this.isPending()) {
       this.remountEnqueued = true;
       return;
     }
-    return this.remount();
+    const remounted = this.remount();
+    // The docs page updates after this, and should not wait for the play function.
+    if (!isDocs) {
+      await remounted;
+    }
   }
 
   async remount() {

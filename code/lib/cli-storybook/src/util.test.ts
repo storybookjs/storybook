@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MainFileEvaluationError,
   UpgradeStorybookConfigDirNotFoundError,
+  YarnPnpNotSupportedError,
 } from 'storybook/internal/server-errors';
 
 import type { UpgradeOptions } from './upgrade.ts';
@@ -16,6 +17,7 @@ import {
   findStorybookProjects,
   formatUnreadableProjects,
   getProjects,
+  hasYarnPnpLoader,
 } from './util.ts';
 
 let root: string;
@@ -135,6 +137,19 @@ describe('getProjects', () => {
   });
 });
 
+describe('hasYarnPnpLoader', () => {
+  it('ignores the parent Yarn PnP loader when a relative config dir points into a pnpm project', () => {
+    createFixture({
+      'yarn.lock': '',
+      '.pnp.cjs': '',
+      'examples/standalone/pnpm-lock.yaml': '',
+    });
+    vi.spyOn(process, 'cwd').mockReturnValue(join(root, 'examples/standalone/packages/ui'));
+
+    expect(hasYarnPnpLoader('../../.storybook')).toBe(false);
+  });
+});
+
 describe('formatUnreadableProjects', () => {
   const unreadable = (error: unknown): CollectProjectsErrorResult => ({
     configDir: 'packages/c/.storybook',
@@ -174,5 +189,18 @@ describe('formatUnreadableProjects', () => {
 
   it('gives a throw that is not an Error', () => {
     expect(reason('x')).toBe('x');
+  });
+
+  it("links the Yarn Plug'n'Play guide once below the list", () => {
+    expect(
+      formatUnreadableProjects([
+        unreadable(new YarnPnpNotSupportedError()),
+        unreadable(new YarnPnpNotSupportedError()),
+      ])
+        .split('\n')
+        .slice(3)
+    ).toEqual([
+      "More info on Yarn Plug'n'Play: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md#yarn-pnp-support-removed",
+    ]);
   });
 });

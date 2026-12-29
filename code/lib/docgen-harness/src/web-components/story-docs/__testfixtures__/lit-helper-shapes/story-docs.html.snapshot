@@ -1,0 +1,35 @@
+{
+  "BranchingHelper": {
+    "snippet": "const BranchingHelper = () => {
+  if (true) {
+    return html`<lit-template-shapes disabled></lit-template-shapes>`;
+  }
+  return Card({ label: 'Alpha', disabled: true });
+};",
+  },
+  "Csf2Helper": {
+    "snippet": "Card({ ...{ label: 'Alpha' }, disabled: true })",
+  },
+  "HelperCall": {
+    "snippet": "Card({ label: 'Alpha', count: 2 })",
+  },
+  "HelperDefaults": {
+    "snippet": "Card({ ...{ heading: 'Head' }, count: 5 }, html`<b>${'Head'}</b>`)",
+  },
+  "HelperInHtml": {
+    "snippet": "html`<section>${List({ label: 'Alpha', count: 2 })}</section>`",
+  },
+  "ReExportedHtml": {
+    "filled": "html`<lit-template-shapes label=${'Alpha & <changed>'}></lit-template-shapes>`",
+    "snippet": "html`<lit-template-shapes label=${'Alpha'}></lit-template-shapes>`",
+    "template": "html`<lit-template-shapes label=${⟦code label⟫'Alpha'⟧}></lit-template-shapes>`",
+  },
+  "SpreadDirective": {
+    "snippet": "html`<lit-template-shapes ${spreadProps({ label: 'Alpha', count: 2, disabled: true })}></lit-template-shapes>`",
+  },
+  "SpreadNextToAttribute": {
+    "snippet": "html`<lit-template-shapes label="Written" ${spreadProps({ count: 2 })}
+  >${undefined}</lit-template-shapes
+>`",
+  },
+}

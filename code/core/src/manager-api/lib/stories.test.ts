@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type API_PreparedIndexEntry,
   type API_PreparedStoryIndex,
+  type StatusValue,
   type StatusesByStoryIdAndTypeId,
   type StoryIndexV3,
 } from 'storybook/internal/types';
@@ -245,6 +246,66 @@ describe('transformStoryIndexToStoriesHash', () => {
     expect(result['story-2']).toBeUndefined();
     expect(result['2']).toBeUndefined();
   });
+
+  it.each(['status-value:error', 'status-value:warning'] as const)(
+    'keeps a test with a %s status when its story does not have it',
+    (value) => {
+      const entry = (id: string, extra: Partial<API_PreparedIndexEntry> = {}) =>
+        ({
+          id,
+          type: 'story',
+          subtype: 'story',
+          title: 'Button',
+          name: id,
+          importPath: './button.stories.ts',
+          parameters: {},
+          tags: [],
+          ...extra,
+        }) as API_PreparedIndexEntry;
+      const status = (storyId: string, statusValue: StatusValue) => ({
+        test: { typeId: 'test', storyId, value: statusValue, title: '', description: '' },
+      });
+
+      const indexV5: API_PreparedStoryIndex = {
+        v: 5,
+        entries: {
+          'button--primary': entry('button--primary'),
+          'button--primary:fails': entry('button--primary:fails', {
+            subtype: 'test',
+            parent: 'button--primary',
+          }),
+          'button--primary:passes': entry('button--primary:passes', {
+            subtype: 'test',
+            parent: 'button--primary',
+          }),
+        },
+      };
+
+      // Like the testing widget's error and warning buttons: show only entries with that status
+      const filters: State['filters'] = {
+        'sidebar-bottom-filter': (item) =>
+          Object.values(item.statuses).some((s) => s.value === value),
+      };
+
+      // The story itself passes; one of its tests has the filtered status
+      const allStatuses: StatusesByStoryIdAndTypeId = {
+        'button--primary': status('button--primary', 'status-value:success'),
+        'button--primary:fails': status('button--primary:fails', value),
+        'button--primary:passes': status('button--primary:passes', 'status-value:success'),
+      };
+
+      const result = transformStoryIndexToStoriesHash(indexV5, {
+        provider: { getConfig: () => ({ sidebar: {} }) } as any,
+        docsOptions: { docsMode: false },
+        filters,
+        allStatuses,
+      });
+
+      expect(result['button--primary']).toMatchObject({ children: ['button--primary:fails'] });
+      expect(result['button--primary:fails']).toMatchObject({ parent: 'button--primary' });
+      expect(result['button--primary:passes']).toBeUndefined();
+    }
+  );
 
   describe('title types', () => {
     const options = {

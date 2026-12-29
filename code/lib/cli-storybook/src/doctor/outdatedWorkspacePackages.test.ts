@@ -208,6 +208,29 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     expect(message).toContain('- test/pinned/package.json: storybook 11.0.0-rc.2');
   });
 
+  it('names an older peer range, which npm installs as well', async () => {
+    writePackageJson('test/addon', {
+      name: 'addon',
+      peerDependencies: { storybook: '^10.0.0' },
+      devDependencies: { storybook: '^11.0.0-rc.3' },
+    });
+    writePackageJson('test/shared-peer', {
+      name: 'shared-peer',
+      peerDependencies: { storybook: '^10.6.6' },
+      devDependencies: { storybook: '^10.6.6' },
+    });
+    writePackageJson('test/current-peer', {
+      name: 'current-peer',
+      peerDependencies: { storybook: '^10.0.0 || ^11.0.0-0' },
+    });
+
+    const [{ message }] = await outdatedWorkspaceDiagnostics();
+
+    expect(message).toContain('- test/addon/package.json: storybook ^10.0.0 (peer)\n');
+    expect(message).toContain('- test/shared-peer/package.json: storybook ^10.6.6\n');
+    expect(message).not.toContain('current-peer');
+  });
+
   it('stays silent for a canary Storybook, which no older range can exclude', async () => {
     writeOutdatedPlaywrightWorkspace();
 

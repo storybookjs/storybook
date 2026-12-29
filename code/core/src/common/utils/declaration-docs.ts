@@ -25,7 +25,7 @@ export interface DeclarationDocs {
  * of a package or of a JS build that has one. A package's build can lose the docblocks that its
  * declaration file keeps.
  */
-export const createDocsModuleResolver = () =>
+export const createDocsModuleResolver = (customConditions: string[] = []) =>
   createModuleResolver({
     extensions: ['.ts', '.tsx', '.d.ts', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
     extensionAlias: {
@@ -35,7 +35,9 @@ export const createDocsModuleResolver = () =>
       '.cjs': ['.cts', '.d.cts', '.cjs'],
     },
     mainFields: ['types', 'typings', 'module', 'main'],
-    conditionNames: ['types', ...defaultResolveConditionNames],
+    // Conditions the project's tsconfig adds, such as one that exports a workspace package's
+    // source, as TypeScript matches them besides `types` and `import`.
+    conditionNames: [...customConditions, 'types', ...defaultResolveConditionNames],
     tsconfig: 'auto',
   });
 
@@ -71,9 +73,7 @@ function findDeclaration(module: ReferenceModule, exportName: string) {
       }
     }
   }
-  const statements = body.filter((candidate) =>
-    declares(module, declarationOf(candidate), localName)
-  );
+  const statements = body.filter((candidate) => declares(declarationOf(candidate), localName));
   const statement = statements.find(
     (candidate) => !TYPE_DECLARATIONS.has(declarationOf(candidate).type)
   );

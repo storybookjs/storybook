@@ -13,7 +13,7 @@ import { MIN_SUPPORTED_TYPES_NODE_RANGE } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { SupportedBuilder, SupportedFramework, SupportedRenderer } from 'storybook/internal/types';
 
-import semver from 'semver';
+import * as verkit from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { createPromptCancelOptions } from '../../prompt-cancel.ts';
@@ -109,7 +109,7 @@ export default defineGeneratorModule({
     angularJSON.write();
 
     const asRange = (specifier: string | null | undefined) =>
-      specifier && semver.validRange(specifier) ? specifier : null;
+      specifier && verkit.isValidRange(specifier) ? specifier : null;
     const angularVersion =
       asRange(packageManager.getDependencyVersion('@angular/core')) ??
       asRange(await packageManager.getDeclaredVersionSpecifier('@angular/core'));

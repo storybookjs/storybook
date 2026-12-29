@@ -8,6 +8,8 @@ import {
 
 import EventEmitter from 'events';
 
+import getInitialState from '../initial-state';
+import { getDefaultLayoutState } from '../modules/layout';
 import { init as initURL } from '../modules/url';
 import { createCommitLaggingStore } from '../test-utils/store';
 
@@ -74,6 +76,32 @@ describe('initial state', () => {
       expect(layout).toMatchObject({ navSize: 0 });
     });
 
+    it.each([
+      ['0', false],
+      ['1', true],
+      ['false', false],
+      ['true', true],
+      ['unknown', true],
+      [undefined, true],
+    ])('handles toolbar parameter %s', (value, expected) => {
+      const navigate = vi.fn();
+      const location = {
+        search: value === undefined ? '' : '?' + new URLSearchParams({ toolbar: value }).toString(),
+      };
+
+      const {
+        state: { layout },
+      } = initURL({ navigate, state: { location }, provider: { channel: new EventEmitter() } });
+
+      expect(getInitialState(getDefaultLayoutState(), { layout }).layout.showToolbar).toBe(
+        expected
+      );
+      expect(
+        getInitialState(getDefaultLayoutState(), { layout: { showToolbar: false } }, { layout })
+          .layout.showToolbar
+      ).toBe(value === 'true' || value === '1');
+    });
+
     it('handles shortcuts parameter', () => {
       const navigate = vi.fn();
       const location = { search: '?' + new URLSearchParams({ shortcuts: '0' }).toString() };
@@ -134,6 +162,7 @@ describe('initial state', () => {
             shortcuts: '0',
             addonPanel: 'controls',
             tabs: '0',
+            toolbar: '0',
             path: '/story/button--primary',
             // genuinely custom params that must survive
             tab: 'my-addon',
@@ -500,6 +529,47 @@ describe('getStoryHrefs', () => {
 
     expect(managerHref).toContain('viewMode=not-allowed-in-preview');
     expect(previewHref).not.toContain('viewMode=not-allowed-in-preview');
+  });
+
+  it('retains layout params like toolbar in managerHref but strips them from previewHref', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story', {
+      queryParams: {
+        toolbar: 'false',
+        nav: '0',
+        panel: 'right',
+        full: '0',
+        shortcuts: '1',
+        addonPanel: 'controls',
+        tabs: '0',
+        collection: '2',
+      },
+    });
+
+    const managerParams = new URL(managerHref, 'http://localhost:6006').searchParams;
+    const previewParams = new URL(previewHref, 'http://localhost:6006').searchParams;
+    for (const [key, value] of Object.entries({
+      toolbar: 'false',
+      nav: '0',
+      panel: 'right',
+      full: '0',
+      shortcuts: '1',
+      addonPanel: 'controls',
+      tabs: '0',
+    })) {
+      expect(managerParams.get(key)).toBe(value);
+      expect(previewParams.has(key)).toBe(false);
+    }
+    expect(managerParams.get('collection')).toBe('2');
+    expect(previewParams.get('collection')).toBe('2');
   });
 
   it('correctly preserves args and globals encoding', () => {

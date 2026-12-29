@@ -66,7 +66,7 @@ describe('skills', () => {
   });
 
   describe('check', () => {
-    it.each(['@storybook/react-vite', '@storybook/sveltekit'])(
+    it.each(['@storybook/react-vite', '@storybook/sveltekit', '@storybook-vue/nuxt'])(
       'applies on the upgrade into 11 on %s',
       async (framework) => {
         await expect(checkFix(skills, checkOptions(framework))).resolves.toEqual({});
@@ -75,7 +75,6 @@ describe('skills', () => {
 
     it.each([
       ['an unsupported framework', checkOptions('@storybook/html-vite')],
-      ['Nuxt', checkOptions('@storybook-vue/nuxt')],
       ['an upgrade within 11', checkOptions('@storybook/react-vite', { beforeVersion: '11.0.0' })],
       [
         'a prerelease of 11',

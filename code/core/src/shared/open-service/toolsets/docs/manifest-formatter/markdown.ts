@@ -215,8 +215,9 @@ function formatPropsSection(
   options: { title?: string; typeName?: string } = {}
 ): string[] {
   const propEntries = parsedDocgen ? Object.entries(parsedDocgen.props) : [];
+  const hiddenProps = parsedDocgen?.hiddenProps ?? [];
 
-  if (propEntries.length === 0) {
+  if (propEntries.length === 0 && hiddenProps.length === 0) {
     return [];
   }
 
@@ -226,7 +227,18 @@ function formatPropsSection(
   parts.push(title);
   parts.push('');
   parts.push('```');
-  parts.push(`export type ${typeName} = {`);
+  const typeParams = parsedDocgen?.typeParams ? `<${parsedDocgen.typeParams}>` : '';
+  const declaration = `export interface ${typeName}${typeParams}`;
+  if (hiddenProps.length) {
+    parts.push(`${declaration} extends`);
+    for (const [index, { fileName, types, count }] of hiddenProps.entries()) {
+      const source = `${fileName} (${count} ${count === 1 ? 'prop' : 'props'})`;
+      parts.push(`  ${types.join(', ')}${index < hiddenProps.length - 1 ? ',' : ''} // ${source}`);
+    }
+    parts.push('{');
+  } else {
+    parts.push(`${declaration} {`);
+  }
 
   for (const [propName, propInfo] of propEntries) {
     const type = propInfo.type ?? 'any';

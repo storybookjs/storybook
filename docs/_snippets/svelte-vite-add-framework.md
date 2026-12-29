@@ -1,4 +1,4 @@
-```js filename=".storybook/main.js" renderer="svelte" language="js"
+```js filename=".storybook/main.mjs" renderer="svelte" language="js"
 export default {
   // ...
   framework: '@storybook/svelte-vite', // 👈 Add this

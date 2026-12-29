@@ -202,7 +202,62 @@ export const Tertiary = meta.story({
 });
 ```
 
-```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts"
+```jsx filename="Button.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+import { Button } from './Button';
+
+const meta = preview.meta({
+  component: Button,
+});
+
+/*
+ *👇 Render functions are a framework specific feature to allow you control on how the component renders.
+ * See https://storybook.js.org/docs/writing-stories/csf
+ * to learn how to use render functions.
+ */
+export const Primary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="Button" />,
+});
+
+export const Secondary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="😄👍😍💯" />,
+});
+
+export const Tertiary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="📚📕📈🤓" />,
+});
+```
+
+```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+import { Button } from './Button';
+
+const meta = preview.meta({
+  component: Button,
+});
+
+/*
+ *👇 Render functions are a framework specific feature to allow you control on how the component renders.
+ * See https://storybook.js.org/docs/writing-stories/csf
+ * to learn how to use render functions.
+ */
+export const Primary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="Button" />,
+});
+
+export const Secondary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="😄👍😍💯" />,
+});
+
+export const Tertiary = meta.story({
+  render: () => <Button backgroundColor="#ff0" label="📚📕📈🤓" />,
+});
+```
+
+```tsx filename="Button.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Meta, StoryObj } from 'storybook-solidjs-vite';
 
 import { Button } from './Button';
@@ -228,6 +283,32 @@ export const Secondary: Story = {
 };
 
 export const Tertiary: Story = {
+  render: () => <Button backgroundColor="#ff0" label="📚📕📈🤓" />,
+};
+```
+
+```jsx filename="Button.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
+import { Button } from './Button';
+
+export default {
+  component: Button,
+};
+
+/*
+ *👇 Render functions are a framework specific feature to allow you control on how the component renders.
+ * See https://storybook.js.org/docs/writing-stories/csf
+ * to learn how to use render functions.
+ */
+export const Primary = {
+  render: () => <Button backgroundColor="#ff0" label="Button" />,
+};
+
+export const Secondary = {
+  render: () => <Button backgroundColor="#ff0" label="😄👍😍💯" />,
+};
+
+export const Tertiary = {
   render: () => <Button backgroundColor="#ff0" label="📚📕📈🤓" />,
 };
 ```

@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
-import { appendFileSync, readFileSync, statfsSync } from 'node:fs';
+import { readFileSync, statfsSync } from 'node:fs';
 import { cpus, freemem, loadavg, platform, totalmem } from 'node:os';
+
+import { writeEvidence } from './evidence-file.ts';
 
 // What the machine that runs the agent looked like at one moment of a run.
 export interface HostSample {
@@ -294,9 +296,11 @@ export const watchHost = (watch: Watch): { stop: () => void } => {
             }
           : {}),
       };
-      appendFileSync(
+      writeEvidence(
         watch.file,
-        `${JSON.stringify({ at: new Date(startedAt).toISOString(), ...current })}\n`
+        `${JSON.stringify({ at: new Date(startedAt).toISOString(), ...current })}\n`,
+        'append',
+        (line) => watch.report({ level: 'log', line })
       );
       reportsOf(current).forEach(watch.report);
       await watch.onSample?.(current, name);

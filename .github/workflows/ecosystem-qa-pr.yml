@@ -1,0 +1,160 @@
+name: 'Ecosystem QA: test the harness'
+
+# The jobs of a pull request that test the harness both sweeps run. They live apart from the sweeps:
+# GitHub checks the permissions that a called workflow asks for when it starts a run, and the token
+# of a pull request from a fork is read-only, so a file that calls the sweep could not start for it.
+on:
+  pull_request:
+    paths:
+      - 'ecosystem-qa/**'
+      - '.github/workflows/ecosystem-qa.yml'
+      - '.github/workflows/ecosystem-qa-pr.yml'
+      - '.github/workflows/ecosystem-qa-static.yml'
+      - '.github/workflows/ecosystem-qa-sweep.yml'
+      # The harness imports these, so a change there must run the smoke job too.
+      - 'agent-eval/lib/usage.ts'
+      - 'agent-eval/lib/utils/type.ts'
+      - 'scripts/utils/gh.ts'
+      # Every job installs the harness with these.
+      - '.nvmrc'
+      - '.github/actions/setup-node-and-install/package-managers/**'
+
+permissions: {}
+
+concurrency:
+  group: ecosystem-qa-pull-request-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Smoke-test the harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      issues: read # list the internal-qa issues
+    env:
+      QA_VERSION: '11.0.0-beta.0'
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install ecosystem-qa
+        run: bash ecosystem-qa/tools/install-harness.sh
+
+      - name: Typecheck
+        run: pnpm --dir ecosystem-qa run typecheck
+
+      - name: Test
+        run: pnpm --dir ecosystem-qa run test
+
+      - name: Check the QA plans
+        run: |
+          shopt -s nullglob
+          status=0
+          for plan in ecosystem-qa/lib/plan.fixture.md ecosystem-qa/plans/*.md; do
+            window="${plan%.md}.window.json"
+            if [ -f "$window" ]; then
+              node ecosystem-qa/qa-plan.ts check "$plan" --window "$window" || status=1
+            else
+              echo "::error file=$plan::$plan has no window file $window next to it."
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - name: Plan a whole sweep from the catalog
+        run: node ecosystem-qa/plan.ts --repos owned,tier1,tier2 --os linux,windows --engines claude,codex
+
+      - name: Run a fake Claude run
+        env:
+          ECOSYSTEM_QA_FAKE: '1'
+        run: >-
+          node ecosystem-qa/run.ts --repo mealdrop --version "$QA_VERSION" --engine claude --fake
+          --sandbox none --out ecosystem-qa/results/mealdrop/linux/claude
+
+      - name: Collect proposals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node ecosystem-qa/collect.ts --results ecosystem-qa/results --version "$QA_VERSION"
+          --out ecosystem-qa/results/proposals.json --repo "$GITHUB_REPOSITORY"
+
+      - name: Write proposals to the Step Summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node ecosystem-qa/file.ts --proposals ecosystem-qa/results/proposals.json
+          --repo "$GITHUB_REPOSITORY" --dry
+
+      - name: Run a fake run of the first part of batch 1 of the fixture plan
+        env:
+          ECOSYSTEM_QA_FAKE: '1'
+        run: >-
+          node ecosystem-qa/run.ts --repo mealdrop --version "$QA_VERSION" --engine claude --fake
+          --sandbox none --plan ecosystem-qa/lib/plan.fixture.md --batch 1 --part 1
+          --out ecosystem-qa/plan-results/mealdrop/linux/claude/part-1
+
+      - name: Collect the proposals of the plan run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node ecosystem-qa/collect.ts --results ecosystem-qa/plan-results --version "$QA_VERSION"
+          --out ecosystem-qa/plan-results/proposals.json --repo "$GITHUB_REPOSITORY"
+          --plan ecosystem-qa/lib/plan.fixture.md --batch 1
+
+      - name: Write the proposals of the plan run to the Step Summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node ecosystem-qa/file.ts --proposals ecosystem-qa/plan-results/proposals.json
+          --repo "$GITHUB_REPOSITORY" --dry
+
+      # The checkout is the merge of this pull request into its base, which is what the push of its
+      # merge runs, and the plan job refuses that push when its harness differs from the default branch.
+      - name: Check that the harness of the merged pull request is the one of the default branch
+        if: ${{ !cancelled() && github.base_ref == 'qa/plans' }}
+        env:
+          QA_BASE: ${{ github.base_ref }}
+          QA_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          ecosystem-qa/tools/harness-drift.sh "$QA_DEFAULT_BRANCH" "on $QA_BASE with this pull request merged"
+          "Merge $QA_DEFAULT_BRANCH into $QA_BASE, then update the branch of this pull request."
+
+  # Runs like the agent job, on ubuntu-latest and without the hardening step of the smoke job, so
+  # that its call over Docker's default bridge holds for the agent's sandbox.
+  key-proxy:
+    name: Reach the key proxy from the sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install ecosystem-qa
+        run: bash ecosystem-qa/tools/install-harness.sh
+
+      - name: Call a stand-in provider through the key proxy from a container
+        run: node ecosystem-qa/tools/key-proxy-from-container.mjs

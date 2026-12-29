@@ -62,6 +62,21 @@ function buildCollisionWarning(
   `;
 }
 
+/** The name and id of each story with the manifest tag, by component id, in index order. */
+export function selectManifestStoriesByComponentId(
+  indexEntries: IndexEntry[]
+): Map<string, { id: string; name: string }[]> {
+  const stories = indexEntries.filter(
+    (entry) => isEligibleStoryEntry(entry) && isManifestEntry(entry)
+  );
+  return new Map(
+    Array.from(Map.groupBy(stories, getComponentIdFromEntry), ([componentId, entries]) => [
+      componentId,
+      entries.map(({ id, name }) => ({ id, name })),
+    ])
+  );
+}
+
 /**
  * Picks one index entry per componentId: story entries win; attached docs fill gaps only where no
  * story exists for that componentId.

@@ -1,4 +1,5 @@
 import type { DocgenPropType } from 'storybook/internal/docs-tools';
+import { joinEnumMembers } from 'storybook/internal/docs-tools';
 import type {
   DocgenPayload,
   DocgenProviderInput,
@@ -14,6 +15,8 @@ import {
 import { logger } from 'storybook/internal/node-logger';
 import path from 'pathe';
 
+import type { ComparedFiles } from '@storybook/component-meta-typescript';
+
 import {
   buildComponentDocgenFromResolved,
   describeComponent,
@@ -21,6 +24,7 @@ import {
 import {
   type ComponentMetaManager,
   isExtractable,
+  projectFilesOf,
 } from '../componentManifest/componentMeta/ComponentMetaManager.ts';
 import type {
   ComponentDoc,
@@ -33,6 +37,9 @@ import type {
 } from '../componentManifest/getComponentImports.ts';
 import {
   type ResolvedStoryFile,
+  type StoryReaders,
+  createStoryReaders,
+  resolvePrimaryComponent,
   resolveStoryFileComponents,
 } from '../componentManifest/resolveComponents.ts';
 import { extractArgTypes } from '../extractArgTypes.ts';
@@ -43,6 +50,11 @@ export interface BuildDocgenContext {
   /** Resolve a CSF import path to an absolute file path. Defaults to `process.cwd()` join. */
   resolvePath?: (importPath: string) => string;
   batchFiles?: ReturnType<ComponentMetaManager['groupFilesByProject']>;
+  /** `typescript.docgenTsconfig`, made absolute, when it names a tsconfig. */
+  docgenTsconfig?: string;
+  /** What the call that extracts this component with others read and compared already. */
+  readers?: StoryReaders;
+  compared?: ComparedFiles;
 }
 
 type ReactDocgenPayload = DocgenPayload & {
@@ -95,6 +107,11 @@ export function extractArgTypesFromComponentMeta(
     if (prop.type.element && table) {
       table.type = { summary: prop.type.name };
     }
+    const members = prop.type.value?.map((member) => member.value) ?? [];
+    // Enum summaries join the values, which would spell a nullable boolean `true | false | null`.
+    if (members.includes('true') && members.includes('false') && table) {
+      table.type = { ...table.type, summary: joinEnumMembers(members) };
+    }
   }
   return argTypes;
 }
@@ -137,7 +154,10 @@ export function toStoryRefs(
 
 async function resolveStory(
   { entry }: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'>
+  context: Pick<
+    BuildDocgenContext,
+    'typescriptOptions' | 'resolvePath' | 'docgenTsconfig' | 'readers'
+  >
 ) {
   const storyFilePath = getStoryImportPathFromEntry(entry);
   if (!storyFilePath) {
@@ -150,6 +170,8 @@ async function resolveStory(
       title: entry.title,
       typescriptOptions: context.typescriptOptions,
       docgenEngine: 'react-component-meta',
+      docgenTsconfig: context.docgenTsconfig,
+      readers: context.readers,
     });
     return { storyFilePath, storyPath, resolved };
   } catch {
@@ -163,7 +185,7 @@ const resolveStoryPath = (
 ) => (resolvePath ? resolvePath(storyFilePath) : path.join(process.cwd(), storyFilePath));
 
 async function extractEach(
-  inputs: DocgenProviderInput[],
+  inputs: readonly DocgenProviderInput[],
   extractOne: (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>
 ): Promise<DocgenResult[]> {
   const results: DocgenResult[] = [];
@@ -177,10 +199,19 @@ async function extractEach(
   return results;
 }
 
+/**
+ * Builds the payloads of the components that a call asks for together. They read the barrels they
+ * share once, compare a file with the disk once, and join their programs together.
+ */
 export async function buildDocgenPayloads(
-  inputs: DocgenProviderInput[],
-  context: BuildDocgenContext
+  inputs: readonly DocgenProviderInput[],
+  callerContext: BuildDocgenContext
 ): Promise<DocgenResult[]> {
+  const context: BuildDocgenContext = {
+    ...callerContext,
+    readers: callerContext.readers ?? createStoryReaders(),
+    compared: callerContext.compared ?? new Map(),
+  };
   if (inputs.length === 1) {
     return extractEach(inputs, (input) => buildDocgenPayload(input, context));
   }
@@ -196,9 +227,9 @@ export async function buildDocgenPayloads(
   // The native TypeScript backend can throw when a file joins the inferred project.
   try {
     batchFiles = context.componentMetaManager.groupFilesByProject(
-      refs.filter(isExtractable).map(({ storyPath, component }) => ({
-        projectFile: storyPath,
-        files: [storyPath, component.path],
+      refs.filter(isExtractable).map((ref) => ({
+        projectFiles: projectFilesOf(ref),
+        files: [ref.storyPath, ref.component.path],
       }))
     );
   } catch (err) {
@@ -210,14 +241,23 @@ export async function buildDocgenPayloads(
 // The part of `buildDocgenPayload` that comes from source, which needs no type checker.
 export async function buildBasicDocgen(
   input: DocgenProviderInput,
-  context: Pick<BuildDocgenContext, 'typescriptOptions' | 'resolvePath'> = {}
+  context: Pick<BuildDocgenContext, 'resolvePath' | 'docgenTsconfig' | 'readers'> = {}
 ): Promise<DocgenPayload | undefined> {
-  const story = await resolveStory(input, context);
+  const storyFilePath = getStoryImportPathFromEntry(input.entry);
+  if (!storyFilePath) {
+    return undefined;
+  }
+  const resolved = await resolvePrimaryComponent({
+    storyPath: resolveStoryPath(storyFilePath, context),
+    title: input.entry.title,
+    docgenTsconfig: context.docgenTsconfig,
+    readers: context.readers,
+  }).catch(() => undefined);
   return (
-    story && {
+    resolved && {
       id: getComponentIdFromEntry(input.entry),
-      path: story.storyFilePath,
-      ...describeComponent({ entry: input.entry, ...story.resolved }),
+      path: storyFilePath,
+      ...describeComponent({ entry: input.entry, ...resolved }),
     }
   );
 }
@@ -246,7 +286,7 @@ export async function buildDocgenPayload(
 
   const storyRefs = toStoryRefs(storyPath, resolved);
   if (storyRefs.length > 0) {
-    context.componentMetaManager.batchExtract(storyRefs, context.batchFiles);
+    context.componentMetaManager.batchExtract(storyRefs, context.batchFiles, context.compared);
   }
 
   const componentDocgen = buildComponentDocgenFromResolved({

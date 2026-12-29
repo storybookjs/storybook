@@ -22,6 +22,34 @@ const argTypesSchema = v.custom<StrictArgTypes>(
   (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 );
 
+export type ManifestIndex = {
+  components: Array<{
+    id: string;
+    title: string;
+    // False when only attached docs represent the component.
+    storyBased: boolean;
+    attachedDocIds: string[];
+    // The name and id of each story with the manifest tag, when story ids were asked for.
+    stories?: Array<{ id: string; name: string }>;
+  }>;
+  docs: Array<{ id: string; name: string; title: string }>;
+};
+
+// Annotated so the service's declaration carries the named type instead of the expanded schema,
+// which the bundled `.d.ts` would otherwise repeat for every reference to the service.
+const manifestIndexSchema: v.GenericSchema<ManifestIndex> = v.object({
+  components: v.array(
+    v.object({
+      id: v.string(),
+      title: v.string(),
+      storyBased: v.boolean(),
+      attachedDocIds: v.array(v.string()),
+      stories: v.optional(v.array(v.object({ id: v.string(), name: v.string() }))),
+    })
+  ),
+  docs: v.array(v.object({ id: v.string(), name: v.string(), title: v.string() })),
+});
+
 type DocgenServiceState = {
   /** Extracted docgen keyed by component id. Populated by the `extractDocgen` command. */
   components: Record<string, DocgenPayload>;
@@ -74,6 +102,13 @@ const docgenPayloadSchema = v.looseObject({
 
 const docgenOutputSchema = v.optional(docgenPayloadSchema);
 
+// Annotated for the same reason as `manifestIndexSchema`.
+const manyDocgenInputSchema: v.GenericSchema<{ ids: string[]; detail?: DocgenDetail }> = v.object({
+  ids: v.array(v.string()),
+  detail: v.optional(docgenDetailSchema),
+});
+const docgenPayloadsSchema: v.GenericSchema<DocgenPayload[]> = v.array(docgenPayloadSchema);
+
 /**
  * Definition for the `core/docgen` open service.
  *
@@ -92,6 +127,10 @@ const docgenOutputSchema = v.optional(docgenPayloadSchema);
  * The query's `load` hook calls `extractDocgen`, so `docgen.loaded()` is the awaitable form and
  * surfaces extraction errors. `docgenForAllComponents` delegates to the `extractAllDocgen`
  * command, whose handler is supplied at registration because it needs the story index.
+ *
+ * `manifestIndex` stores nothing: it answers from the story index which components and
+ * standalone docs the Storybook publishes, so an attached CLI asks the instance instead of
+ * building that index itself.
  */
 export const docgenServiceDef = defineService({
   id: 'core/docgen',
@@ -142,11 +181,27 @@ export const docgenServiceDef = defineService({
       // Handler is supplied at registration time so it can close over the story index and the
       // composed experimental_docgenProvider chain.
     },
+    extractManyDocgen: {
+      description:
+        'Extracts docgen for the given component ids, each as `extractDocgen` does, in one call of the provider chain. Returns the payloads there are: a component that failed or has no docgen is left out.',
+      input: manyDocgenInputSchema,
+      output: docgenPayloadsSchema,
+      // Handler is supplied at registration time so it can close over the story index.
+    },
     extractAllDocgen: {
       description:
-        'Extracts docgen for every component id in the story index by invoking `extractDocgen` for each. At basic detail, it extracts only the components that have no payload yet.',
+        'Extracts docgen for every component id in the story index, in one call of the provider chain. At basic detail, it extracts only the components that have no payload yet.',
       input: allDocgenInputSchema,
       output: v.void(),
+      // Handler is supplied at registration time so it can close over the story index.
+    },
+    // Temporary: answering from the story index is not the docgen service's job. The command lives
+    // here only until the story index itself is served by the open services, and goes away then.
+    manifestIndex: {
+      description:
+        'Returns the components and standalone docs the story index publishes to manifests, in index order. Stores nothing: the story index is the only copy.',
+      input: v.optional(v.object({ withStoryIds: v.boolean() })),
+      output: manifestIndexSchema,
       // Handler is supplied at registration time so it can close over the story index.
     },
   },

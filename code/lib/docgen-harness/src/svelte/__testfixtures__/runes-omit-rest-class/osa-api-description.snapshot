@@ -1,7 +1,9 @@
 ## Props
 
 ```
-export type InputProps = {
+export interface InputProps extends
+  DOMAttributes, HTMLAttributes, AriaAttributes, HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (471 props)
+{
   /** CSS class string. */
   class?: string & (ClassValue | null) = "";
   /** Input element reference. */
@@ -14,5 +16,5 @@ export type InputProps = {
   onchange?: (v: string, valid: boolean) => void;
   /** Validation function or functions. */
   validate?: Validator | Validator[];
-} & Omit<HTMLInputAttributes, "onchange" | "oninput">
+}
 ```

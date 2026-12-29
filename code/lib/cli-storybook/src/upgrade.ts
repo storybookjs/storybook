@@ -9,10 +9,16 @@ import {
   HandledError,
   type JsPackageManager,
   JsPackageManagerFactory,
+  type SemVer,
+  effects,
+  getProjectRelativePath,
   isCorePackage,
   isNpmPeerResolutionError,
+  type KnownVersion,
+  readKnownVersion,
   resolveStorybookVersionSpecifier,
   runStorybookInstallPrecheck,
+  updateProjectRecord,
 } from 'storybook/internal/common';
 import {
   CLI_COLORS,
@@ -30,9 +36,11 @@ import { telemetry } from 'storybook/internal/telemetry';
 
 import { sync as spawnSync } from 'cross-spawn';
 import picocolors from 'picocolors';
-import semver, { clean, lt } from 'semver';
+import * as verkit from 'verkit';
+
 import { dedent } from 'ts-dedent';
 
+import { blocker as dependenciesBlocker } from './autoblock/block-dependencies-versions.ts';
 import { getFiredBlockers, processAutoblockerResults } from './autoblock/utils.ts';
 import {
   type AutomigrationCheckResult,
@@ -46,7 +54,6 @@ import type { ProjectDoctorData, ProjectDoctorResults } from './doctor/types.ts'
 import {
   type CollectProjectsSuccessResult,
   getProjects,
-  shortenPath,
   upgradeStorybookDependencies,
 } from './util.ts';
 
@@ -62,7 +69,7 @@ export const getStorybookVersion = (line: string) => {
   }
   const match = versionRegex.exec(line);
 
-  if (!match || !clean(match[2])) {
+  if (!match || !verkit.clean(match[2])) {
     return null;
   }
   return {
@@ -86,7 +93,7 @@ export const checkVersionConsistency = () => {
     logger.warn(`'npm ls | grep storybook' can show if multiple versions are installed.`);
     return;
   }
-  storybookPackages.sort((a, b) => semver.rcompare(a.version, b.version));
+  storybookPackages.sort((a, b) => verkit.compareReversed(a.version, b.version));
   const latestVersion = storybookPackages[0].version;
   const outdated = storybookPackages.filter((pkg) => pkg.version !== latestVersion);
   if (outdated.length > 0) {
@@ -106,7 +113,6 @@ export type UpgradeOptions = {
   skipCheck: boolean;
   skipAutomigrations?: boolean;
   packageManager?: PackageManagerName;
-  dryRun: boolean;
   yes: boolean;
   features?: string;
   force: boolean;
@@ -193,7 +199,7 @@ function getUpgradeResults(
 }
 
 /** Logs the results of the upgrade process, including project categorization and diagnostic messages */
-function logUpgradeResults(
+export function logUpgradeResults(
   projectResults: Record<string, AutomigrationResult>,
   detectedAutomigrations: AutomigrationCheckResult[],
   doctorResults: Record<string, ProjectDoctorResults>
@@ -212,7 +218,7 @@ function logUpgradeResults(
     // Display appropriate messages based on results
     if (successfulProjects.length > 0) {
       const successfulProjectsList = successfulProjects
-        .map((dir) => `  • ${shortenPath(dir)}`)
+        .map((dir) => `  • ${getProjectRelativePath(dir)}`)
         .join('\n');
       logger.log(`${CLI_COLORS.success('Successfully upgraded:')}\n${successfulProjectsList}`);
     }
@@ -220,7 +226,7 @@ function logUpgradeResults(
     const failedProjectsList = failedProjects
       .map(
         ({ configDir, failedFixIds }) =>
-          `  • ${shortenPath(configDir)} (${failedFixIds.join(', ')})`
+          `  • ${getProjectRelativePath(configDir)} (${failedFixIds.join(', ')})`
       )
       .join('\n');
     logger.log(
@@ -228,7 +234,9 @@ function logUpgradeResults(
     );
 
     if (projectsWithNoFixes.length > 0) {
-      const projectList = projectsWithNoFixes.map((dir) => `  • ${shortenPath(dir)}`).join('\n');
+      const projectList = projectsWithNoFixes
+        .map((dir) => `  • ${getProjectRelativePath(dir)}`)
+        .join('\n');
       logger.log(`${CLI_COLORS.info('No applicable migrations:')}\n${projectList}`);
     }
   } else {
@@ -250,7 +258,8 @@ function logUpgradeResults(
           resultData.automigrationStatuses[am.fix.id] === FixStatus.CHECK_FAILED
       )
     )
-    .map((am) => `• ${createHyperlink(am.fix.id, am.fix.link!)}`);
+    // A fix without a link has nothing to learn more about, so it gets no entry.
+    .flatMap((am) => (am.fix.link ? [`• ${createHyperlink(am.fix.id, am.fix.link)}`] : []));
 
   if (automigrationLinks.length > 0) {
     const automigrationLinksMessage = [
@@ -265,6 +274,49 @@ function logUpgradeResults(
     `For a full list of changes, please check our migration guide: ${CLI_COLORS.cta('https://storybook.js.org/docs/releases/migration-guide?ref=upgrade')}`
   );
 }
+
+const recordProjectVersion = (configDir: string, projectVersion: string) =>
+  effects.runStep(
+    `record ${projectVersion} as the project version in ${getProjectRelativePath(configDir)}/storybook.lock`,
+    () => updateProjectRecord(configDir, { projectVersion: projectVersion as SemVer })
+  );
+
+// Lists the Storybooks that this run found but does not upgrade, and that have no known version,
+// with the content of their dependency files. `--config-dir` finds only the named Storybooks.
+const getSkippedProjects = async (
+  unselectedProjects: {
+    configDir: string;
+    packageManager: JsPackageManager;
+    beforeVersion: string;
+  }[],
+  unreadConfigDirs: string[]
+) => {
+  const candidates = [
+    ...unselectedProjects,
+    ...(await Promise.all(
+      unreadConfigDirs.map(async (configDir) => {
+        try {
+          const packageManager = JsPackageManagerFactory.getPackageManager({ configDir });
+          const beforeVersion = (await packageManager.getModulePackageJSON('storybook'))?.version;
+          return beforeVersion ? [{ configDir, packageManager, beforeVersion }] : [];
+        } catch {
+          return [];
+        }
+      })
+    ).then((results) => results.flat())),
+  ];
+  const skipped = [];
+  for (const { configDir, packageManager, beforeVersion } of candidates) {
+    if ((await readKnownVersion(configDir)).knownVersion === undefined) {
+      const dependencyFiles = packageManager.getDependencyFilePaths().map((path) => ({
+        path,
+        content: effects.readFileSync(path),
+      }));
+      skipped.push({ configDir, beforeVersion, dependencyFiles });
+    }
+  }
+  return skipped;
+};
 
 interface MultiUpgradeTelemetryOptions {
   allProjects: CollectProjectsSuccessResult[];
@@ -333,11 +385,11 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     return;
   }
 
-  const { allProjects, selectedProjects: storybookProjects, unreadProjects } = projectsResult;
+  const { allProjects, selectedProjects: storybookProjects, unreadConfigDirs } = projectsResult;
 
   if (storybookProjects.length > 1) {
     logger.info(`Upgrading the following projects:
-          ${storybookProjects.map((p) => `${picocolors.cyan(shortenPath(p.configDir))}: ${picocolors.bold(p.beforeVersion)} -> ${picocolors.bold(p.currentCLIVersion)}`).join('\n')}`);
+          ${storybookProjects.map((p) => `${picocolors.cyan(getProjectRelativePath(p.configDir))}: ${picocolors.bold(p.beforeVersion)} -> ${picocolors.bold(p.currentCLIVersion)}`).join('\n')}`);
   } else {
     logger.info(
       `Upgrading from ${picocolors.bold(storybookProjects[0].beforeVersion)} to ${picocolors.bold(storybookProjects[0].currentCLIVersion)}`
@@ -347,9 +399,26 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
   const automigrationResults: Record<string, AutomigrationResult> = {};
   let doctorResults: Record<string, ProjectDoctorResults> = {};
 
+  // Read before `upgrade` changes anything, for telemetry and to find projects with no known version.
+  const recordStates = new Map<string, KnownVersion>();
+  for (const { configDir } of storybookProjects) {
+    recordStates.set(configDir, await readKnownVersion(configDir));
+  }
+  const updatedConfigDirs = new Set<string>();
+  const records = storybookProjects.map(({ configDir }) => recordStates.get(configDir) ?? {});
+  // An upgrade that stops before the `upgrade` events still reports the records it started from.
+  let sentOutcome = false;
+  const sendExit = async (reason: 'failed' | 'cancelled') => {
+    if (!sentOutcome) {
+      sentOutcome = true;
+      await telemetry('exit', { eventType: 'upgrade', reason, records }).catch(() => {});
+    }
+  };
+
   // Set up signal handling for interruptions
   const handleInterruption = async () => {
     logger.log('\n\nUpgrade interrupted by user.');
+    await sendExit('cancelled');
     if (allProjects.length > 1) {
       await sendMultiUpgradeTelemetry({
         allProjects,
@@ -372,20 +441,40 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     if (hasBlockers) {
-      const blockers = new Set(
-        getFiredBlockers(storybookProjects).map(({ blocker }) => blocker.id)
+      const fired = getFiredBlockers(storybookProjects);
+      const blockers = new Set(fired.map(({ blocker }) => blocker.id));
+      const outdatedDependencies = new Set(
+        fired
+          .filter(({ blocker }) => blocker === dependenciesBlocker)
+          .flatMap(({ result }) => result as Parameters<typeof dependenciesBlocker.log>[0])
+          .map(
+            ({ packageName, installedVersion }) =>
+              `${packageName}@${verkit.getMajor(installedVersion)}.${verkit.getMinor(installedVersion)}`
+          )
       );
       await telemetry(
         'exit',
-        { eventType: 'upgrade', reason: 'blockers', blockers: [...blockers] },
+        {
+          eventType: 'upgrade',
+          reason: 'blockers',
+          blockers: [...blockers],
+          records,
+          ...(outdatedDependencies.size > 0 && {
+            outdatedDependencies: [...outdatedDependencies],
+          }),
+        },
         { stripMetadata: true }
       );
+      sentOutcome = true;
       throw new HandledError('Blockers detected');
     }
 
     // Checks whether we can upgrade
     storybookProjects.some((project) => {
-      if (!project.isCanary && lt(project.currentCLIVersion, project.beforeVersion)) {
+      if (
+        !project.isCanary &&
+        verkit.isLessThan(project.currentCLIVersion, project.beforeVersion)
+      ) {
         throw new UpgradeStorybookToLowerVersionError({
           beforeVersion: project.beforeVersion,
           currentVersion: project.currentCLIVersion,
@@ -398,43 +487,65 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
     });
 
     // Update dependencies in package.jsons for all projects
-    if (!options.dryRun) {
-      for (const project of storybookProjects) {
-        await runStorybookInstallPrecheck(project.packageManager, {
-          storybookVersion: project.currentCLIVersion,
-          installContext: 'upgrade',
-          yes: !!options.yes,
-        });
-      }
-
-      const task = prompt.taskLog({
-        id: 'upgrade-dependencies',
-        title: `Fetching versions to update package.json files..`,
+    for (const project of storybookProjects) {
+      await runStorybookInstallPrecheck(project.packageManager, {
+        storybookVersion: project.currentCLIVersion,
+        installContext: 'upgrade',
+        yes: !!options.yes,
       });
-      try {
-        const loggedPaths: string[] = [];
-        for (const project of storybookProjects) {
-          logger.debug(`Updating dependencies in ${shortenPath(project.configDir)}...`);
-          const packageJsonPaths = project.packageManager.packageJsonPaths.map(shortenPath);
-          const newPaths = packageJsonPaths.filter((path) => !loggedPaths.includes(path));
-          if (newPaths.length > 0) {
-            task.message(newPaths.join('\n'));
-            loggedPaths.push(...newPaths);
-          }
-          await upgradeStorybookDependencies({
-            packageManager: project.packageManager,
-            isCanary: project.isCanary,
-            isCLIOutdated: project.isCLIOutdated,
-            isCLIPrerelease: project.isCLIPrerelease,
-            isCLIExactLatest: project.isCLIExactLatest,
-            isCLIExactPrerelease: project.isCLIExactPrerelease,
-            storybookVersionSpecifier:
-              storybookVersionSpecifier ?? project.storybookVersionSpecifier,
-          });
+    }
+
+    // A project with no known version records the version it starts from before package.json
+    // changes, so an upgrade that stops in any way leaves the gap visible to the next run.
+    for (const project of storybookProjects) {
+      if (recordStates.get(project.configDir)?.knownVersion === undefined) {
+        await recordProjectVersion(project.configDir, project.beforeVersion);
+      }
+    }
+
+    const skippedProjects = await getSkippedProjects(
+      allProjects.filter((project) => !storybookProjects.includes(project)),
+      unreadConfigDirs
+    );
+
+    const task = prompt.taskLog({
+      id: 'upgrade-dependencies',
+      title: `Fetching versions to update package.json files..`,
+    });
+    try {
+      const loggedPaths: string[] = [];
+      for (const project of storybookProjects) {
+        logger.debug(`Updating dependencies in ${getProjectRelativePath(project.configDir)}...`);
+        const packageJsonPaths =
+          project.packageManager.packageJsonPaths.map(getProjectRelativePath);
+        const newPaths = packageJsonPaths.filter((path) => !loggedPaths.includes(path));
+        if (newPaths.length > 0) {
+          task.message(newPaths.join('\n'));
+          loggedPaths.push(...newPaths);
         }
-        task.success(`Updated package versions in package.json files`);
-      } catch (err) {
-        task.error(`Failed to upgrade dependencies: ${String(err)}`);
+        await upgradeStorybookDependencies({
+          packageManager: project.packageManager,
+          isCanary: project.isCanary,
+          isCLIOutdated: project.isCLIOutdated,
+          isCLIPrerelease: project.isCLIPrerelease,
+          isCLIExactLatest: project.isCLIExactLatest,
+          isCLIExactPrerelease: project.isCLIExactPrerelease,
+          storybookVersionSpecifier: storybookVersionSpecifier ?? project.storybookVersionSpecifier,
+        });
+        updatedConfigDirs.add(project.configDir);
+      }
+      task.success(`Updated package versions in package.json files`);
+    } catch (err) {
+      task.error(`Failed to upgrade dependencies: ${String(err)}`);
+    }
+
+    // A skipped Storybook that got new versions without its automigrations records the version it
+    // started from, so the next Storybook treats it like an upgrade done by hand.
+    for (const project of skippedProjects) {
+      if (
+        project.dependencyFiles.some(({ path, content }) => effects.readFileSync(path) !== content)
+      ) {
+        await recordProjectVersion(project.configDir, project.beforeVersion);
       }
     }
 
@@ -460,53 +571,53 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         ? JsPackageManagerFactory.getPackageManager({ force: options.packageManager })
         : storybookProjects[0].packageManager;
 
-    if (!options.dryRun) {
-      await withNpmForceFallback(rootPackageManager, (installOptions) =>
-        rootPackageManager.installDependencies(installOptions)
+    await withNpmForceFallback(rootPackageManager, (installOptions) =>
+      rootPackageManager.installDependencies(installOptions)
+    );
+
+    if (
+      rootPackageManager.type !== PackageManagerName.YARN1 &&
+      rootPackageManager.isStorybookInMonorepo()
+    ) {
+      logger.warn(
+        `Since you are in a monorepo, we advise you to deduplicate your dependencies. We can do this for you but it might take some time.`
       );
 
-      if (
-        rootPackageManager.type !== PackageManagerName.YARN1 &&
-        rootPackageManager.isStorybookInMonorepo()
-      ) {
-        logger.warn(
-          `Since you are in a monorepo, we advise you to deduplicate your dependencies. We can do this for you but it might take some time.`
+      const dedupe =
+        options.yes ||
+        (await prompt.confirm({
+          message: `Execute ${rootPackageManager.getRunCommand('dedupe')}?`,
+          initialValue: true,
+        }));
+
+      if (dedupe) {
+        await withNpmForceFallback(rootPackageManager, (dedupeOptions) =>
+          rootPackageManager.dedupeDependencies(dedupeOptions)
         );
-
-        const dedupe =
-          options.yes ||
-          (await prompt.confirm({
-            message: `Execute ${rootPackageManager.getRunCommand('dedupe')}?`,
-            initialValue: true,
-          }));
-
-        if (dedupe) {
-          await withNpmForceFallback(rootPackageManager, (dedupeOptions) =>
-            rootPackageManager.dedupeDependencies(dedupeOptions)
-          );
-        } else {
-          logger.log(
-            `If you find any issues running Storybook, you can run ${rootPackageManager.getRunCommand('dedupe')} manually to deduplicate your dependencies and try again.`
-          );
-        }
+      } else {
+        logger.log(
+          `If you find any issues running Storybook, you can run ${rootPackageManager.getRunCommand('dedupe')} manually to deduplicate your dependencies and try again.`
+        );
       }
     }
 
     // Configure addons that automigrations added but deferred (e.g. addon-vitest from the
     // angular-to-angular-vite migration). Their postinstall hooks can only be resolved now that
     // dependencies have been installed above, mirroring CLI init's install-then-configure ordering.
-    if (!options.dryRun && !options.skipInstall) {
+    if (!options.skipInstall) {
       for (const project of storybookProjects) {
         const addonsToPostinstall = automigrationResults[project.configDir]?.addonsToPostinstall;
         if (addonsToPostinstall?.length) {
-          logger.step(`Configuring addons: ${addonsToPostinstall.join(', ')}..`);
           try {
-            await configureDeferredAddons(addonsToPostinstall, {
-              packageManager: project.packageManager.type,
-              configDir: project.configDir,
-              yes: options.yes,
-              logger,
-              prompt,
+            await effects.runStep(`configure ${addonsToPostinstall.join(', ')}`, async () => {
+              logger.step(`Configuring addons: ${addonsToPostinstall.join(', ')}..`);
+              await configureDeferredAddons(addonsToPostinstall, {
+                packageManager: project.packageManager.type,
+                configDir: project.configDir,
+                yes: options.yes,
+                logger,
+                prompt,
+              });
             });
           } catch (error) {
             logger.warn(
@@ -530,19 +641,18 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         storybookProjects.some(({ configDir }) =>
           automigrationResults[configDir]?.addonsToPostinstall?.includes('@storybook/addon-vitest')
         ),
-      sawEveryStorybook: !options.configDir?.length && unreadProjects === 0,
+      sawEveryStorybook: !options.configDir?.length && unreadConfigDirs.length === 0,
     };
-    const skills =
-      !options.dryRun && hadSkills
-        ? await installSkills({
-            packageManager: rootPackageManager,
-            source: 'refresh',
-            ...agentInstructions,
-          })
-        : undefined;
+    const skills = hadSkills
+      ? await installSkills({
+          packageManager: rootPackageManager,
+          source: 'refresh',
+          ...agentInstructions,
+        })
+      : undefined;
     // The skills of a plugin, or installed by hand, come with an AGENTS.md section that promises
     // the same updates.
-    if (!options.dryRun && !hadSkills) {
+    if (!hadSkills) {
       await refreshAgentInstructions(agentInstructions);
     }
 
@@ -555,15 +665,33 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       warnedFixIds: automigrationResults[project.configDir]?.warnedFixIds,
     }));
 
-    logger.step('Checking the health of your project(s)..');
-    doctorResults = await runMultiProjectDoctor(doctorProjects);
-    const hasIssues = displayDoctorResults(doctorResults);
-    if (hasIssues) {
-      logTracker.enableLogWriting();
-    }
+    // The doctor checks the installed dependencies, so a dry run, which installs nothing, names it.
+    await effects.runCommand(
+      rootPackageManager.getPackageCommand(['storybook', 'doctor']),
+      async () => {
+        logger.step('Checking the health of your project(s)..');
+        doctorResults = await runMultiProjectDoctor(doctorProjects);
+        const hasIssues = displayDoctorResults(doctorResults);
+        if (hasIssues) {
+          logTracker.enableLogWriting();
+        }
+      },
+      { purpose: 'to verify the upgrade went well' }
+    );
 
     // Display upgrade results summary
     logUpgradeResults(automigrationResults, detectedAutomigrations, doctorResults);
+
+    const { failedProjects } = getUpgradeResults(automigrationResults, doctorResults);
+    const failedConfigDirs = new Set(failedProjects.map(({ configDir }) => configDir));
+
+    // A failed upgrade keeps the version it started from: like an agent upgrade, it may have left
+    // steps undone.
+    for (const project of storybookProjects) {
+      if (updatedConfigDirs.has(project.configDir) && !failedConfigDirs.has(project.configDir)) {
+        await recordProjectVersion(project.configDir, project.currentCLIVersion);
+      }
+    }
 
     // TELEMETRY
     for (const project of storybookProjects) {
@@ -583,18 +711,24 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
         }
       });
       const automigrationFailureCount = Object.keys(resultData.automigrationErrors).length;
-      await telemetry('upgrade', {
-        beforeVersion: project.beforeVersion,
-        afterVersion: project.currentCLIVersion,
-        automigrationResults: resultData.automigrationStatuses,
-        automigrationErrors: resultData.automigrationErrors,
-        automigrationFailureCount,
-        doctorResults: doctorResults[project.configDir]?.diagnostics || {},
-        doctorFailureCount,
-        doctorErrorCount,
-        skills,
-      });
+      await telemetry(
+        'upgrade',
+        {
+          beforeVersion: project.beforeVersion,
+          afterVersion: project.currentCLIVersion,
+          automigrationResults: resultData.automigrationStatuses,
+          automigrationErrors: resultData.automigrationErrors,
+          automigrationFailureCount,
+          doctorResults: doctorResults[project.configDir]?.diagnostics || {},
+          doctorFailureCount,
+          doctorErrorCount,
+          skills,
+          ...recordStates.get(project.configDir),
+        },
+        { configDir: project.configDir }
+      );
     }
+    sentOutcome = true;
 
     await sendMultiUpgradeTelemetry({
       allProjects,
@@ -603,11 +737,14 @@ export async function upgrade(options: UpgradeOptions): Promise<void> {
       doctorResults,
     });
 
-    if (getUpgradeResults(automigrationResults, doctorResults).failedProjects.length > 0) {
+    if (failedProjects.length > 0) {
       throw new HandledError(
         'Some automigrations failed or skipped files. Review the upgrade output.'
       );
     }
+  } catch (error) {
+    await sendExit('failed');
+    throw error;
   } finally {
     // Clean up signal handlers
     process.removeListener('SIGINT', handleInterruption);

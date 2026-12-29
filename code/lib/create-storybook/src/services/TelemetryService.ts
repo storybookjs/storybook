@@ -1,10 +1,17 @@
 import type { ProjectType, SkillsInstallResult } from 'storybook/internal/cli';
-import { getProcessAncestry, resolveStorybookVersionSpecifier } from 'storybook/internal/common';
-import { telemetry } from 'storybook/internal/telemetry';
-import { Feature } from 'storybook/internal/types';
+import {
+  type PackageManagerName,
+  getProcessAncestry,
+  resolveStorybookVersionSpecifier,
+} from 'storybook/internal/common';
+import { MainFileEvaluationError } from 'storybook/internal/server-errors';
+import { getErrorHash, telemetry } from 'storybook/internal/telemetry';
+import { Feature, type StorybookConfig } from 'storybook/internal/types';
 
 import type { TypeScriptDependencyResult } from '../commands/TypeScriptDependencyCommand.ts';
 import { VersionService } from './VersionService.ts';
+
+export type MainConfigLoad = { config: StorybookConfig } | { error: unknown };
 
 /** Service for tracking telemetry events during Storybook initialization */
 export class TelemetryService {
@@ -62,6 +69,32 @@ export class TelemetryService {
     });
   }
 
+  async trackMainConfigLoad(configDir: string, load: MainConfigLoad): Promise<void> {
+    if ('config' in load) {
+      await telemetry('init-step', { step: 'main-config', result: 'loaded' }, { configDir });
+      return;
+    }
+    const { error } = load;
+    const { name, code, category } =
+      error instanceof Error ? (error as Error & { code?: unknown; category?: unknown }) : {};
+    const cause = error instanceof MainFileEvaluationError ? error.data.error : undefined;
+    await telemetry(
+      'init-step',
+      {
+        step: 'main-config',
+        result: 'failed',
+        name,
+        code,
+        category,
+        causeName: cause?.name,
+        causeCode:
+          cause && 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined,
+        errorHash: getErrorHash(error),
+      },
+      { configDir }
+    );
+  }
+
   /** Track the main init event with all metadata */
   async trackInit(
     data: {
@@ -69,11 +102,14 @@ export class TelemetryService {
       features: {
         dev: boolean;
         docs: boolean;
+        a11y: boolean;
         test: boolean;
         onboarding: boolean;
         ai: boolean;
       };
       newUser: boolean;
+      skipInstall: boolean;
+      packageManager: PackageManagerName;
       versionSpecifier?: string;
       cliIntegration?: string;
     },
@@ -92,12 +128,21 @@ export class TelemetryService {
    * Track init with complete context including version and CLI integration from ancestry This
    * method encapsulates all telemetry gathering and tracking logic
    */
-  async trackInitWithContext(
-    projectType: ProjectType,
-    selectedFeatures: Set<Feature>,
-    newUser: boolean,
-    configDir?: string
-  ): Promise<void> {
+  async trackInitWithContext({
+    projectType,
+    selectedFeatures,
+    newUser,
+    skipInstall,
+    packageManager,
+    configDir,
+  }: {
+    projectType: ProjectType;
+    selectedFeatures: Set<Feature>;
+    newUser: boolean;
+    skipInstall: boolean;
+    packageManager: PackageManagerName;
+    configDir?: string;
+  }): Promise<void> {
     const versionSpecifier = resolveStorybookVersionSpecifier();
     const cliIntegration = this.versionService.getCliIntegrationFromAncestry(getProcessAncestry());
 
@@ -105,6 +150,7 @@ export class TelemetryService {
     const telemetryFeatures = {
       dev: true, // Always true during init
       docs: selectedFeatures.has(Feature.DOCS),
+      a11y: selectedFeatures.has(Feature.A11Y),
       test: selectedFeatures.has(Feature.TEST),
       onboarding: selectedFeatures.has(Feature.ONBOARDING),
       ai: selectedFeatures.has(Feature.AI),
@@ -115,6 +161,8 @@ export class TelemetryService {
         projectType,
         features: telemetryFeatures,
         newUser,
+        skipInstall,
+        packageManager,
         versionSpecifier,
         cliIntegration,
       },

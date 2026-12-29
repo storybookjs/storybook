@@ -156,7 +156,47 @@ export const ExampleStory = meta.story({
 });
 ```
 
-```jsx filename="YourComponent.stories.js|jsx" renderer="solid" language="js"
+```jsx filename="YourComponent.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import { createMemo } from 'solid-js';
+
+import preview from '../.storybook/preview';
+
+import { YourComponent } from './your-component';
+
+const meta = preview.meta({
+  component: YourComponent,
+  //👇 Creates specific argTypes with options
+  argTypes: {
+    propertyA: {
+      options: ['Item One', 'Item Two', 'Item Three'],
+      control: { type: 'select' }, // Automatically inferred when 'options' is defined
+    },
+    propertyB: {
+      options: ['Another Item One', 'Another Item Two', 'Another Item Three'],
+    },
+  },
+});
+
+const someFunction = (valuePropertyA, valuePropertyB) => {
+  // Do some logic here
+};
+
+export const ExampleStory = meta.story({
+  render: (args) => {
+    //👇 Derives the function result from the args
+    const someFunctionResult = createMemo(() => someFunction(args.propertyA, args.propertyB));
+
+    return <YourComponent {...args} someProperty={someFunctionResult()} />;
+  },
+  args: {
+    propertyA: 'Item One',
+    propertyB: 'Another Item One',
+  },
+});
+```
+
+```jsx filename="YourComponent.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { createMemo } from 'solid-js';
 
 import { YourComponent } from './your-component';
@@ -193,7 +233,47 @@ export const ExampleStory = {
 };
 ```
 
-```tsx filename="YourComponent.stories.ts|tsx" renderer="solid" language="ts"
+```tsx filename="YourComponent.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import { createMemo } from 'solid-js';
+
+import preview from '../.storybook/preview';
+
+import { YourComponent } from './your-component';
+
+const meta = preview.meta({
+  component: YourComponent,
+  //👇 Creates specific argTypes with options
+  argTypes: {
+    propertyA: {
+      options: ['Item One', 'Item Two', 'Item Three'],
+      control: { type: 'select' }, // Automatically inferred when 'options' is defined
+    },
+    propertyB: {
+      options: ['Another Item One', 'Another Item Two', 'Another Item Three'],
+    },
+  },
+});
+
+const someFunction = (valuePropertyA: string, valuePropertyB: string) => {
+  // Do some logic here
+};
+
+export const ExampleStory = meta.story({
+  render: (args) => {
+    //👇 Derives the function result from the args
+    const someFunctionResult = createMemo(() => someFunction(args.propertyA, args.propertyB));
+
+    return <YourComponent {...args} someProperty={someFunctionResult()} />;
+  },
+  args: {
+    propertyA: 'Item One',
+    propertyB: 'Another Item One',
+  },
+});
+```
+
+```tsx filename="YourComponent.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { Meta, StoryObj } from 'storybook-solidjs-vite';
 
 import { createMemo } from 'solid-js';

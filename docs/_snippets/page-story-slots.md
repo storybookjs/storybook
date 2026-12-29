@@ -98,7 +98,29 @@ export const CustomFooter = meta.story({
 });
 ```
 
-```jsx filename="Page.stories.js|jsx" renderer="solid" language="js"
+```jsx filename="Page.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+import { Page } from './Page';
+
+const meta = preview.meta({
+  component: Page,
+  render: ({ footer, ...args }) => (
+    <Page {...args}>
+      <footer>{footer}</footer>
+    </Page>
+  ),
+});
+
+export const CustomFooter = meta.story({
+  args: {
+    footer: 'Built with Storybook',
+  },
+});
+```
+
+```jsx filename="Page.stories.js|jsx" renderer="solid" language="js" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import { Page } from './Page';
 
 export default {
@@ -117,7 +139,31 @@ export const CustomFooter = {
 };
 ```
 
-```tsx filename="Page.stories.ts|tsx" renderer="solid" language="ts"
+```tsx filename="Page.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 4"
+import preview from '../.storybook/preview';
+
+import { Page } from './Page';
+
+type CustomArgs = { footer?: string };
+
+const meta = preview.type<{ args: CustomArgs }>().meta({
+  component: Page,
+  render: ({ footer, ...args }) => (
+    <Page {...args}>
+      <footer>{footer}</footer>
+    </Page>
+  ),
+});
+
+export const CustomFooter = meta.story({
+  args: {
+    footer: 'Built with Storybook',
+  },
+});
+```
+
+```tsx filename="Page.stories.ts|tsx" renderer="solid" language="ts" tabTitle="CSF 3"
+// ⚠️ CSF versions 1, 2, and 3 will be removed in a future version of Storybook. Upgrade to CSF 4: https://storybook.js.org/docs/11/writing-stories/csf/upgrade
 import type { ComponentProps } from 'solid-js';
 
 import type { Meta, StoryObj } from 'storybook-solidjs-vite';

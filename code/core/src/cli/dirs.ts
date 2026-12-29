@@ -28,7 +28,7 @@ const resolveUsingBranchInstall = async (
   const tempDirectory = await temporaryDirectory();
   const name = request as keyof typeof versions;
 
-  // FIXME: this might not be the right version for community packages
+  // A community package has no entry in `versions`; callers pass the version init installs
   const version =
     requestedVersion || versions[name] || (await packageManager.latestVersion(request));
 
@@ -55,15 +55,23 @@ const resolveUsingBranchInstall = async (
   return join(tempDirectory, 'package');
 };
 
+/** Returns the package whose `template/cli` folder holds the example stories for a renderer. */
+export function getTemplatePackageName(
+  renderer: SupportedFramework | SupportedRenderer
+): string | undefined {
+  const [packageName] =
+    Object.entries({ ...frameworkPackages, ...rendererPackages }).find(
+      ([, value]) => value === renderer
+    ) ?? [];
+  return packageName;
+}
+
 export async function getRendererDir(
   packageManager: JsPackageManager,
   renderer: SupportedFramework | SupportedRenderer,
   version: string | undefined
 ) {
-  const [externalFramework] =
-    Object.entries({ ...frameworkPackages, ...rendererPackages }).find(
-      ([key, value]) => value === renderer
-    ) ?? [];
+  const externalFramework = getTemplatePackageName(renderer);
 
   if (!externalFramework) {
     return null;

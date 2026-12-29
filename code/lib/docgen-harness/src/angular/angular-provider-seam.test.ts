@@ -9,6 +9,7 @@ import { experimental_docgenProvider } from '../../../../frameworks/angular-vite
 
 const optionsWithFeatures = (features: Record<string, unknown>) =>
   ({
+    configDir: '/project/.storybook',
     presets: {
       apply: async (key: string, fallback?: unknown) => (key === 'features' ? features : fallback),
     },

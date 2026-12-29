@@ -182,7 +182,10 @@ const addonsShortcuts: API_AddonShortcuts = {};
 
 function shouldSkipShortcut(event: KeyboardEvent) {
   const target = event.target as Element;
-  if (/input|textarea/i.test(target.tagName) || target.getAttribute('contenteditable') !== null) {
+  if (
+    /input|textarea|select/i.test(target.tagName) ||
+    target.getAttribute('contenteditable') !== null
+  ) {
     return true;
   }
   const dialogElement = target.closest('dialog[open]');
@@ -593,8 +596,6 @@ export const init: ModuleFn = ({ store, fullAPI, provider }) => {
     // Also listen to keydown events sent over the channel
     provider.channel?.on(PREVIEW_KEYDOWN, (data: { event: KeyboardEventLike }) => {
       api.handleKeydownEvent(data.event);
-      // The preview forwards a keydown event only when the focus is outside an input field.
-      // Escape from the story therefore exits fullscreen, the same as Escape in the manager.
       if (
         data.event.key === 'Escape' &&
         store.getState().ui.enableShortcuts &&

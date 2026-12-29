@@ -186,6 +186,9 @@ const primitiveUnionControl = (members: string[]): SBType | undefined => {
   return narrowest !== undefined && allPrimitive ? { name: narrowest } : undefined;
 };
 
+const isNullableUnion = (type: string): boolean =>
+  type.split('|').some((member) => member.trim() === 'null');
+
 const hasEnumValue = (child: EnumTypeChild): child is EnumTypeChild & { value: string | number } =>
   Boolean(child.value);
 
@@ -215,7 +218,9 @@ const extractEnumValues = (
     return null;
   }
   try {
-    return selectable.map((value) => JSON.parse(value));
+    const values = selectable.map((value) => JSON.parse(value));
+    // `null` is offered last, as it is usually declared.
+    return isNullableUnion(type) ? [...values, null] : values;
   } catch {
     return null;
   }
@@ -274,7 +279,12 @@ const extractType = (
       }
       const resolvedType = resolveTypealias(type, metadataJson, componentFile);
       if (typeof resolvedType === 'string' && resolvedType.indexOf('|') !== -1) {
-        const control = primitiveUnionControl([...new Set(selectableUnionMembers(resolvedType))]);
+        const members = [...new Set(selectableUnionMembers(resolvedType))];
+        // A switch cannot reach `null`, so a nullable boolean offers all three values.
+        if (members.length === 1 && members[0] === 'boolean' && isNullableUnion(resolvedType)) {
+          return { type: { name: 'enum', value: [true, false, null] } };
+        }
+        const control = primitiveUnionControl(members);
         if (control) {
           return { type: control };
         }

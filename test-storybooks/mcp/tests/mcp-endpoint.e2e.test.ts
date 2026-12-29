@@ -71,7 +71,6 @@ describe('MCP Endpoint E2E Tests', () => {
 					protocolVersion: '2025-06-18',
 					capabilities: {
 						tools: { listChanged: false },
-						resources: { listChanged: false },
 					},
 					serverInfo: {
 						name: '@storybook/addon-mcp',
@@ -113,11 +112,6 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(response.result.tools).toMatchInlineSnapshot(`
 				[
 				  {
-				    "_meta": {
-				      "ui": {
-				        "resourceUri": "ui://stories-preview/preview.html",
-				      },
-				    },
 				    "description": "Use this tool to get Storybook preview URLs while iterating on a specific story, or when the user asks for a direct link to one.
 				Do not end browse requests or a review that was asked for with these links — create a curated review with review-create instead (passing changedFiles: [] when no code changed) and link that.",
 				    "inputSchema": {
@@ -582,7 +576,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				  {
 				    "description": "Run story tests.
 				Use changed for the stories your changes affect, or files for specific story files, and leave both out to run every story.
-				Results will include passing/failing status, and accessibility violation reports.
+				Results will include the failing stories and accessibility violation reports. The reporter argument sets how much they say about passing stories and accessibility warnings.
 				For visual/design accessibility violations (for example color contrast), ask the user before changing styles.",
 				    "inputSchema": {
 				      "$schema": "http://json-schema.org/draft-07/schema#",
@@ -614,6 +608,15 @@ describe('MCP Endpoint E2E Tests', () => {
 				          },
 				          "type": "array",
 				        },
+				        "reporter": {
+				          "description": "How much to report about what does not fail the run; failures are always reported in full. minimal: counts, and the rules of the accessibility warnings. default: also counts per story file, and one line per accessibility warning. verbose: every passing story, and every element of the accessibility warnings. Defaults to minimal for agents and to default for people.",
+				          "enum": [
+				            "default",
+				            "minimal",
+				            "verbose",
+				          ],
+				          "type": "string",
+				        },
 				        "stories": {
 				          "description": "Stories to test for focused feedback. Omit this field, \`files\` and \`changed\` to run tests for all available stories.
 				Prefer running tests for specific stories while developing to get faster feedback.
@@ -639,25 +642,6 @@ describe('MCP Endpoint E2E Tests', () => {
 				If you do not already have story file context, prefer the storyId shape instead of searching files.",
 				                    "type": "string",
 				                  },
-				                  "globals": {
-				                    "additionalProperties": {},
-				                    "description": "Optional Storybook globals to set for the story preview. Globals are used for things like theme, locale, viewport, and other cross-cutting concerns.
-				Common globals include 'theme' (e.g., 'dark', 'light'), 'locale' (e.g., 'en', 'fr'), and 'backgrounds' (e.g., { value: '#000' }).",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
-				                  "props": {
-				                    "additionalProperties": {},
-				                    "description": "Optional custom props to pass to the story for rendering. Use this when you don't want to render the default story,
-				but you want to customize some args or other props.
-				The component's documentation lists the props it takes.",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
 				                },
 				                "required": [
 				                  "exportName",
@@ -667,25 +651,6 @@ describe('MCP Endpoint E2E Tests', () => {
 				              },
 				              {
 				                "properties": {
-				                  "globals": {
-				                    "additionalProperties": {},
-				                    "description": "Optional Storybook globals to set for the story preview. Globals are used for things like theme, locale, viewport, and other cross-cutting concerns.
-				Common globals include 'theme' (e.g., 'dark', 'light'), 'locale' (e.g., 'en', 'fr'), and 'backgrounds' (e.g., { value: '#000' }).",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
-				                  "props": {
-				                    "additionalProperties": {},
-				                    "description": "Optional custom props to pass to the story for rendering. Use this when you don't want to render the default story,
-				but you want to customize some args or other props.
-				The component's documentation lists the props it takes.",
-				                    "propertyNames": {
-				                      "type": "string",
-				                    },
-				                    "type": "object",
-				                  },
 				                  "storyId": {
 				                    "description": "The full Storybook story ID (for example "button--primary").
 				Prefer this shape whenever you are not already working in a specific story file.
@@ -907,7 +872,7 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('### Primary');
 			expect(text).toContain('### Secondary');
 			expect(text).toContain('## Props');
-			expect(text).toContain('export type Props =');
+			expect(text).toContain('export interface Props {');
 			expect(text).toContain('## Docs');
 			expect(text).toContain('### Additional Information');
 			expect(text).toContain(
@@ -942,7 +907,7 @@ describe('MCP Endpoint E2E Tests', () => {
 		it('should run all tests when stories are omitted', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
-				arguments: {},
+				arguments: { reporter: 'verbose' },
 			});
 
 			const text = response.result.content[0].text;
@@ -951,7 +916,7 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('page--logged-out');
 		});
 
-		it('should run tests for a story and report accessibility violations', async () => {
+		it('should run tests for a story and report accessibility warnings', async () => {
 			const cwd = process.cwd().replaceAll('\\', '/');
 			const storyPath = cwd.endsWith('/test-storybooks/mcp')
 				? `${cwd}/stories/components/Button.stories.ts`
@@ -966,13 +931,14 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
+					reporter: 'verbose',
 				},
 			});
 
 			const text = response.result.content[0].text;
 			expect(text).toContain('## Passing Stories');
 			expect(text).toContain('example-button--with-a-11-y-violation');
-			expect(text).toContain('## Accessibility Violations');
+			expect(text).toContain('## Accessibility Warnings');
 			expect(text).toContain('example-button--with-a-11-y-violation - color-contrast');
 			expect(text).toContain('Expected contrast ratio of 4.5:1');
 		});
@@ -996,6 +962,7 @@ describe('MCP Endpoint E2E Tests', () => {
 							absoluteStoryPath: storyPath,
 						},
 					],
+					reporter: 'verbose',
 				},
 			});
 
@@ -1003,14 +970,35 @@ describe('MCP Endpoint E2E Tests', () => {
 			expect(text).toContain('## Passing Stories');
 			expect(text).toContain('example-button--primary');
 			expect(text).toContain('example-button--secondary');
-			expect(text).toContain('## Accessibility Violations');
+			expect(text).toContain('## Accessibility Warnings');
 			expect(text).toContain('example-button--primary - color-contrast');
+		});
+
+		it('should count the passing stories and name the rules of the warnings by default', async () => {
+			const response = await mcpRequest('tools/call', {
+				name: 'test-run',
+				arguments: { files: ['components/Button.stories'] },
+			});
+
+			const text = response.result.content[0].text;
+			expect(response.result.isError).toBeFalsy();
+			expect(text).toMatch(
+				/^## Accessibility Warnings\n\n- color-contrast: .*example-button--with-a-11-y-violation/,
+			);
+			expect(text).toContain(
+				'For the affected elements, call `test-run` with `files: ["<story file>"], reporter: "verbose"`.',
+			);
+			expect(text).not.toContain('#### Affected Elements');
+			expect(text).toContain(`## Result
+
+1 story file matches \`components/Button.stories\`: selected 5 stories.
+Passed: 5 component tests passed.`);
 		});
 
 		it('should run every story of the story files that the files filters match', async () => {
 			const response = await mcpRequest('tools/call', {
 				name: 'test-run',
-				arguments: { files: ['components/Button.stories'] },
+				arguments: { files: ['components/Button.stories'], reporter: 'verbose' },
 			});
 
 			const text = response.result.content[0].text;
@@ -1060,7 +1048,7 @@ describe('MCP Endpoint E2E Tests', () => {
 
 				const changed = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true },
+					arguments: { changed: true, reporter: 'verbose' },
 				});
 				expect(changed.result.isError).toBeFalsy();
 				// Other uncommitted changes in the checkout add stories to this run.
@@ -1075,7 +1063,7 @@ describe('MCP Endpoint E2E Tests', () => {
 
 				const changedPage = await mcpRequest('tools/call', {
 					name: 'test-run',
-					arguments: { changed: true, files: ['components/Page.stories'] },
+					arguments: { changed: true, files: ['components/Page.stories'], reporter: 'verbose' },
 				});
 				expect(changedPage.result.isError).toBeFalsy();
 				expect(passingStories(changedPage.result.content[0].text)).toEqual([
@@ -1116,6 +1104,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Primary', absoluteStoryPath: storyPath }],
+					reporter: 'verbose',
 				},
 			});
 
@@ -1123,6 +1112,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Secondary', absoluteStoryPath: storyPath }],
+					reporter: 'verbose',
 				},
 			});
 
@@ -1130,6 +1120,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Large', absoluteStoryPath: storyPath }],
+					reporter: 'verbose',
 				},
 			});
 
@@ -1137,6 +1128,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				name: 'test-run',
 				arguments: {
 					stories: [{ exportName: 'Small', absoluteStoryPath: storyPath }],
+					reporter: 'verbose',
 				},
 			});
 

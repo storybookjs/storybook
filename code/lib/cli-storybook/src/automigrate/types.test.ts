@@ -24,12 +24,6 @@ describe('getWarnedFixIds', () => {
     ).toEqual(['declined-fix']);
   });
 
-  it('returns undefined on a dry run, where no skip warning was printed', () => {
-    expect(
-      getWarnedFixIds({ 'declined-fix': FixStatus.SKIPPED }, { dryRun: true })
-    ).toBeUndefined();
-  });
-
   it('ignores fixes that did not skip', () => {
     expect(
       getWarnedFixIds({

@@ -1,7 +1,7 @@
 import type { JsPackageManager } from 'storybook/internal/common';
 import { ReactNativeOnDevicePeerMismatchError } from 'storybook/internal/server-errors';
 
-import { major, satisfies, validRange } from 'semver';
+import { getMajor, satisfies, isValidRange } from 'verkit';
 
 export const REACT_NATIVE_ON_DEVICE_PACKAGES = [
   '@storybook/react-native',
@@ -9,7 +9,7 @@ export const REACT_NATIVE_ON_DEVICE_PACKAGES = [
 ] as const;
 
 export function onDevicePeerAllowsCli(cliVersion: string, peerRange: string): boolean {
-  if (!validRange(peerRange)) {
+  if (!isValidRange(peerRange)) {
     return true;
   }
   // Match npm. `11.0.0-alpha.6` does not satisfy `^11.0.0`, and coercing it to `11.0.0`
@@ -24,7 +24,7 @@ export async function resolveReactNativeOnDeviceVersion(
   cliVersion: string
 ): Promise<string> {
   const packageName = '@storybook/react-native';
-  const cliMajor = major(cliVersion);
+  const cliMajor = getMajor(cliVersion);
   const range = `^${cliMajor}.0.0-0 || ^${cliMajor}.0.0`;
 
   const version = await packageManager.latestVersion(packageName, range);

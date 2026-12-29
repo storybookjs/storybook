@@ -9,6 +9,7 @@ import { PackageManagerName } from './JsPackageManager.ts';
 import { NPMProxy } from './NPMProxy.ts';
 import { PNPMProxy } from './PNPMProxy.ts';
 import {
+  findInstallationsInDependencyTree,
   getAgeInMinutes,
   getErrorLogs,
   getLatestStableVersionAdheringToMinimumAgeGate,
@@ -314,5 +315,35 @@ describe('js package manager util', () => {
     expect(isNpmPeerResolutionError(new Error('npm ERR! code ERESOLVE'))).toBe(true);
     expect(isNpmPeerResolutionError(new Error('npm error code EACCES'))).toBe(false);
     expect(isNpmPeerResolutionError(new Error('something went wrong'))).toBe(false);
+  });
+});
+
+describe('findInstallationsInDependencyTree', () => {
+  it('skips packages npm lists as missing but still walks their dependencies', () => {
+    const installations = findInstallationsInDependencyTree(
+      {
+        '@storybook/react-vite': {
+          version: '11.0.0',
+          dependencies: { '@storybook/react': { version: '11.0.0' } },
+        },
+        'storybook-addon': {
+          version: '3.1.0',
+          dependencies: {
+            '@storybook/react': {
+              dependencies: { '@storybook/icons': { version: '2.0.0' } },
+            },
+          },
+        },
+        '@storybook/icons': { version: '2.0.1' },
+      },
+      ['@storybook/*']
+    );
+
+    expect(installations.duplicatedDependencies).toEqual({
+      '@storybook/icons': ['2.0.1', '2.0.0'],
+    });
+    expect(installations.dependencies['@storybook/react']).toEqual([
+      { version: '11.0.0', location: '' },
+    ]);
   });
 });

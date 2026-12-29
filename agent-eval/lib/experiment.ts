@@ -26,14 +26,17 @@ const CORE_STORYBOOK_EVALS = [
   '816-edit-component-and-review',
 ] as const;
 
-// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade).
-// They only run on the plugin experiments — the MCP experiments require a
-// Storybook already running at :6006/mcp, which these fixtures don't have.
+// The 82x block: lifecycle-skill evals (storybook-init / storybook-upgrade /
+// storybook-setup). They only run on the plugin experiments — the MCP
+// experiments require a Storybook already running at :6006/mcp, which these
+// fixtures don't have.
 const LIFECYCLE_STORYBOOK_EVALS = [
   '820-init-no-storybook',
   '821-upgrade-from-sb9',
   '822-upgrade-from-stable',
   '823-setup-outdated-storybook',
+  '824-setup-themed-app',
+  '825-setup-class-theme-literal-colors',
 ] as const;
 
 // The 9xx line: MCP-only ports from the old /eval system that still cover

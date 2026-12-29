@@ -31,7 +31,7 @@ export type Mark = HoleMarks<ReactHolePlace>['mark'];
 
 const unmarked: Mark = (_, text) => text;
 
-const isAttributeName = (name: string) => /^[A-Za-z_][A-Za-z0-9_:-]*$/.test(name);
+const isAttributeName = (name: string) => /^[A-Za-z_$][A-Za-z0-9_$:-]*$/.test(name);
 
 // JSX has no escapes in an attribute string, and decodes entities and folds line breaks in it.
 const isAttributeText = (text: string) => !/["&\r\n]/.test(text);

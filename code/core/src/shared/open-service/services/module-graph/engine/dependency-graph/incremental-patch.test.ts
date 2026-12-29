@@ -39,8 +39,8 @@ function makeRegistry(world: PatcherWorld): TestRegistry {
     parse: parseSpy,
   };
   const registry = new ParserRegistry({
-    defaultParsers: [testParser],
-    pluginParsers: [],
+    defaultParsers: [],
+    pluginParsers: [testParser],
   });
   return { registry, parseSpy };
 }

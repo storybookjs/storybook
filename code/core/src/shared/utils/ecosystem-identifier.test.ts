@@ -1,8 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
-import { VRT_PACKAGES, globToRegex, matchesPackagePattern } from './ecosystem-identifier.ts';
+import {
+  TOKEN_PACKAGES,
+  VRT_PACKAGES,
+  globToRegex,
+  isStylingPackage,
+  matchesPackagePattern,
+} from './ecosystem-identifier.ts';
 
 describe('ecosystem-identifier', () => {
+  describe('TOKEN_PACKAGES', () => {
+    it.each([
+      'style-dictionary',
+      'style-dictionary-utils',
+      '@kanso-labs/unplugin-style-dictionary',
+      '@terrazzo/cli',
+      '@tokens-studio/sd-transforms',
+      '@specifyapp/sdk',
+      '@supernovaio/cli',
+    ])('matches %s without classifying it as styling', (name) => {
+      expect(matchesPackagePattern(name, TOKEN_PACKAGES)).toBe(true);
+      expect(isStylingPackage(name)).toBe(false);
+    });
+
+    it.each(['@terrazzo-extra/cli', '@supernova/cli', 'tailwindcss', 'unrelated-package'])(
+      'does not match %s',
+      (name) => {
+        expect(matchesPackagePattern(name, TOKEN_PACKAGES)).toBe(false);
+      }
+    );
+  });
+
   describe('VRT_PACKAGES', () => {
     it.each([
       '@alwaysmeticulous/cli',

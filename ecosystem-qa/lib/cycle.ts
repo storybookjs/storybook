@@ -34,7 +34,7 @@ export const publishedCycleBranch = (cycleBranch: string, headSha: string): stri
 // reachable, and becomes a branch with one push once a person has looked at it.
 export const cycleRef = (published: string): string => `refs/qa/${published.replace(/^qa\//, '')}`;
 
-export interface BundleHeader {
+interface BundleHeader {
   prerequisites: string[];
   refs: Map<string, string>;
 }

@@ -7,6 +7,7 @@ import {
   TREE_ROW_HEIGHT,
   findFirstRowBelow,
   flattenRows,
+  treeHeight,
   type FlatRows,
 } from './treeGeometry.ts';
 
@@ -100,8 +101,6 @@ export class TreeRowLayout extends Layout<Node<object>, TreeRowLayoutOptions> {
   }
 
   getContentSize() {
-    const { ids, offsets } = this.rows;
-    const height = ids.length > 0 ? offsets[ids.length - 1] + TREE_ROW_HEIGHT : 0;
-    return new Size(this.cachedWidth, height);
+    return new Size(this.cachedWidth, treeHeight(this.rows));
   }
 }

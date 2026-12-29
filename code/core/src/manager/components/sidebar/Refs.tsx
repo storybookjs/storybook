@@ -112,6 +112,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   const activeFilterCount = getActiveFilterCount(storybookState);
 
   const state = getStateType(isLoading, isAuthRequired, isError, isEmpty);
+  const [focused, setFocused] = useState(false);
   const [isExpanded, setExpanded] = useState<boolean>(expanded);
 
   useEffect(() => {
@@ -133,6 +134,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
         <RefHead>
           <CollapseButton
             data-action="collapse-ref"
+            onFocus={() => setFocused(true)}
             onClick={handleClick}
             aria-label={`${isExpanded ? 'Hide' : 'Show'} ${title} stories`}
             aria-expanded={isExpanded}
@@ -164,6 +166,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
           )}
           {state === 'ready' && index && (
             <Tree
+              defer={!focused && props.url === './__federation/local/' + refId}
               allStatuses={allStatuses}
               includedStatusFilters={storybookState.includedStatusFilters}
               refId={refId}

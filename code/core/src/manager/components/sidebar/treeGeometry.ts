@@ -99,3 +99,7 @@ export function scrollTopWithin(scroller: HTMLElement, tree: HTMLElement): numbe
 export function treeTopWithin(scroller: HTMLElement, tree: HTMLElement): number {
   return scroller.scrollTop - scrollTopWithin(scroller, tree);
 }
+
+export function treeHeight({ offsets }: FlatRows): number {
+  return offsets.length ? offsets[offsets.length - 1] + TREE_ROW_HEIGHT : 0;
+}

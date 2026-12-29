@@ -53,7 +53,13 @@ import {
   type RowStatus,
   type StatusStore,
 } from './StatusStore.tsx';
-import { TREE_ROW_HEIGHT, flattenRows, scrollTopWithin, treeTopWithin } from './treeGeometry.ts';
+import {
+  TREE_ROW_HEIGHT,
+  flattenRows,
+  treeHeight,
+  scrollTopWithin,
+  treeTopWithin,
+} from './treeGeometry.ts';
 import {
   INDENT_LINE_OPACITY_VAR,
   SelectionLineStoreContext,
@@ -64,6 +70,7 @@ import {
 import { TreeRowLayout } from './TreeRowLayout.ts';
 import { TreeStickyRows, getStickyRowIds } from './TreeStickyRows.tsx';
 import type { SidebarLabelContext } from './types.ts';
+import { useDeferredTree } from './useDeferredTree.ts';
 import { useExpanded } from './useExpanded.ts';
 
 // The tree takes its natural height and scrolls with the sidebar's one scroll area. The
@@ -115,14 +122,63 @@ interface TreeProps {
   onSelectStoryId: (storyId: string) => void;
 }
 
-export const Tree = React.memo<TreeProps>(function Tree({
+function useTreeData({ data, selectedStoryId }: TreeProps) {
+  // Rewrite the dataset: place the single child story in place of its component, and give every
+  // story with tests a "Story" child row that opens it, because its own row toggles the tests.
+  const hoistedData = useMemo(() => addStoryRows(hoistSingleStoryComponents(data)), [data]);
+
+  // The row that stands for the selected story: its "Story" child row when the story has tests.
+  const selectedRowId = useMemo(() => {
+    if (!selectedStoryId) {
+      return null;
+    }
+    const rowId = storyRowId(selectedStoryId);
+    return isStoryRow(hoistedData[rowId]) ? rowId : selectedStoryId;
+  }, [hoistedData, selectedStoryId]);
+
+  // Switch to a tree structure from now on.
+  const tree = useMemo(() => indexToTree(hoistedData), [hoistedData]);
+
+  // Track expanded nodes, keep it in sync with props and enable keyboard shortcuts.
+  const [expanded, setExpanded] = useExpanded({
+    data: hoistedData,
+    selectedStoryId: selectedRowId,
+  });
+
+  const rows = useMemo(() => flattenRows(tree, expanded), [tree, expanded]);
+  return { hoistedData, selectedRowId, tree, expanded, setExpanded, rows };
+}
+
+// React Aria virtualizes rows within a tree, but mounting a virtualizer for every project
+// still forces layout on the shared scroll area. Reserve the exact height until first use.
+export const Tree = React.memo(function Tree({ defer, ...props }: TreeProps & { defer?: boolean }) {
+  const model = useTreeData(props);
+  const placeholder = useDeferredTree(!!defer && !props.selectedStoryId);
+  if (placeholder) {
+    return (
+      <div
+        ref={placeholder}
+        data-deferred-tree={props.refId}
+        style={{ height: treeHeight(model.rows) }}
+      />
+    );
+  }
+  return <MountedTree {...props} {...model} />;
+});
+
+function MountedTree({
   allStatuses,
   includedStatusFilters,
   refId,
-  data,
   selectedStoryId,
   onSelectStoryId: onSelectStoryIdProp,
-}) {
+  hoistedData,
+  selectedRowId,
+  tree,
+  expanded,
+  setExpanded,
+  rows,
+}: TreeProps & ReturnType<typeof useTreeData>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const treeWrapperRef = useRef<HTMLDivElement>(null);
   // The sidebar's one scroll area, shared with every other tree block.
@@ -168,28 +224,6 @@ export const Tree = React.memo<TreeProps>(function Tree({
         : { id: itemId, keyboard };
     });
   }, []);
-
-  // Rewrite the dataset: place the single child story in place of its component, and give every
-  // story with tests a "Story" child row that opens it, because its own row toggles the tests.
-  const hoistedData = useMemo(() => addStoryRows(hoistSingleStoryComponents(data)), [data]);
-
-  // The row that stands for the selected story: its "Story" child row when the story has tests.
-  const selectedRowId = useMemo(() => {
-    if (!selectedStoryId) {
-      return null;
-    }
-    const rowId = storyRowId(selectedStoryId);
-    return isStoryRow(hoistedData[rowId]) ? rowId : selectedStoryId;
-  }, [hoistedData, selectedStoryId]);
-
-  // Switch to a tree structure from now on.
-  const tree = useMemo(() => indexToTree(hoistedData), [hoistedData]);
-
-  // Track expanded nodes, keep it in sync with props and enable keyboard shortcuts.
-  const [expanded, setExpanded] = useExpanded({
-    data: hoistedData,
-    selectedStoryId: selectedRowId,
-  });
 
   const groupDualStatus = useMemo(
     () => getGroupDualStatus(hoistedData, allStatuses ?? {}),
@@ -439,7 +473,7 @@ export const Tree = React.memo<TreeProps>(function Tree({
   }, []);
 
   // Geometry of the visible rows, in render order.
-  const rows = useMemo(() => flattenRows(tree, expanded), [tree, expanded]);
+
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
@@ -867,7 +901,7 @@ export const Tree = React.memo<TreeProps>(function Tree({
       </ContextMenuStoreContext.Provider>
     </StatusStoreContext.Provider>
   );
-});
+}
 
 // Stable module-level constant so empty-state props don't bust React.memo equality checks.
 const EMPTY_KEYS: Set<string> = new Set();

@@ -6,6 +6,7 @@ const docgenHmr = `
 if (import.meta.hot) {
   import.meta.hot.accept(async (next) => {
     if (!next) return;
+    const { Object, JSON } = globalThis;
     const previous = await import(/* @vite-ignore */ import.meta.url);
     if (Object.keys(previous).some((key) =>
       JSON.stringify(previous[key]?.__docgenInfo) !== JSON.stringify(next[key]?.__docgenInfo)
@@ -16,16 +17,19 @@ if (import.meta.hot) {
 }
 `;
 
-const selfAccept = /import\.meta\.hot\.accept\(\s*\(/;
+// A component without props can get its first __docgenInfo on the next edit. The previous
+// module must already be listening, but only Fast Refresh boundaries should accept updates.
+const refreshBoundary = '.validateRefreshBoundaryAndEnqueueUpdate(';
+const selfAccept = /^\s*import\.meta\.hot\.accept\(\s*\(/m;
 
 export const reactDocgenHmr = {
   name: 'storybook:react-docgen-hmr',
   apply: 'serve',
   enforce: 'post',
   transform: {
-    filter: { code: '.__docgenInfo' },
+    filter: { code: refreshBoundary },
     handler(code) {
-      if (!code.includes('.__docgenInfo') || !selfAccept.test(code)) {
+      if (!code.includes(refreshBoundary) || !selfAccept.test(code)) {
         return;
       }
 

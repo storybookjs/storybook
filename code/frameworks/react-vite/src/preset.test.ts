@@ -92,9 +92,10 @@ describe('viteFinal with builder docgen', () => {
   });
 
   it('leaves Vite plugins alone when the docgen server is enabled', async () => {
-    const input = { plugins: [] };
+    const plugin = { name: 'existing' };
     const options = optionsWith({ reactDocgen: 'react-docgen' }, true);
-    await expect(viteFinal(input, options)).resolves.toBe(input);
+    const config = await viteFinal({ plugins: [plugin] }, options);
+    expect(config.plugins).toEqual([plugin]);
   });
 
   it('skips the package check when docgen is disabled', async () => {

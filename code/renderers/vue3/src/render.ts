@@ -67,11 +67,12 @@ export async function renderToCanvas(
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
     const element = storyFn(); // call the story function to get the root element with all the decorators
 
-    // The mounted app keeps the story function's first result, so other results need a new app.
+    // The mounted app keeps the story function's first result. On the canvas, only a changed
+    // template is worth losing the story's state for.
     const needsNewApp =
       haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals) &&
       (storyContext.viewMode === 'docs' ||
-        getTemplates(element).join() !== existingApp.templates.join());
+        !haveSameItems(getTemplates(element), existingApp.templates));
 
     if (!needsNewApp) {
       const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
@@ -132,6 +133,10 @@ export async function renderToCanvas(
   return () => {
     teardown(vueApp, canvasElement);
   };
+}
+
+function haveSameItems(previous: unknown[], next: unknown[]) {
+  return previous.length === next.length && previous.every((item, i) => item === next[i]);
 }
 
 function haveGlobalsChanged(previous: Globals, next: Globals) {

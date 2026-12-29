@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type {
   Args,
@@ -232,93 +232,37 @@ describe('renderToCanvas', () => {
   });
 });
 
-describe.each(['docs', 'story'])('renderToCanvas in %s view mode', (viewMode) => {
+describe('renderToCanvas on a globals change', () => {
   const Counter = defineComponent({
     data: () => ({ count: 0 }),
     render() {
       return h('button', { onClick: () => this.count++ }, `count ${this.count}`);
     },
   });
-  const renderContext = (
-    { args = {}, globals }: { args?: Args; globals: Globals },
-    forceRemount = false
-  ) => {
-    const storyContext = {
-      id: 'counter--default',
-      viewMode,
-      component: Counter,
-      args,
-      globals,
-    } as unknown as StoryContext<VueRenderer>;
-    const storyFn = decorateStory(
-      (context) => render(context.args, context as StoryContext<VueRenderer>),
-      [(_, context) => ({ template: `<div>${context.globals.theme} <story /></div>` })]
-    );
-    return {
-      id: 'counter--default',
-      storyContext,
-      storyFn: () => storyFn(storyContext),
-      forceRemount,
-      showMain: () => {},
-      showException: () => {},
-    } as unknown as RenderContext<VueRenderer>;
-  };
-
-  it('renders decorators with the new globals', async () => {
-    const canvasElement = document.createElement('div');
-    await renderToCanvas(renderContext({ globals: { theme: 'light' } }, true), canvasElement);
-    expect(canvasElement.textContent).toBe('light count 0');
-
-    const teardown = await renderToCanvas(
-      renderContext({ globals: { theme: 'dark' } }),
-      canvasElement
-    );
-    expect(canvasElement.textContent).toBe('dark count 0');
-    teardown();
+  type Decorator = Parameters<typeof decorateStory>[1][number];
+  const themeInTemplate: Decorator = (_, { globals }) => ({
+    template: `<div>${globals.theme} <story /></div>`,
+  });
+  const reactiveTheme: Decorator = (_, { globals }) => ({
+    setup: () => ({ globals }),
+    template: '<div>{{ globals.theme }} <story /></div>',
   });
 
-  it('keeps component state when only args change', async () => {
+  const setup = async (viewMode: string, decorator: Decorator) => {
     const canvasElement = document.createElement('div');
-    const globals = { theme: 'light', backgrounds: { value: 'red' } };
-    await renderToCanvas(renderContext({ globals: { ...globals } }, true), canvasElement);
-    canvasElement.querySelector('button')!.click();
-
-    const teardown = await renderToCanvas(
-      renderContext({ args: { title: 'New' }, globals: { ...globals } }),
-      canvasElement
-    );
-    await nextTick();
-    expect(canvasElement.textContent).toBe('light count 1');
-    teardown();
-  });
-});
-
-describe('renderToCanvas on the canvas', () => {
-  it('keeps component state when a global changes that no template uses', async () => {
-    const Counter = defineComponent({
-      data: () => ({ count: 0 }),
-      render() {
-        return h('button', { onClick: () => this.count++ }, `count ${this.count}`);
-      },
-    });
-    const renderContext = (globals: Globals, forceRemount: boolean) => {
+    const renderStory = async (theme: string, args: Args = {}, forceRemount = false) => {
       const storyContext = {
         id: 'counter--default',
-        viewMode: 'story',
+        viewMode,
         component: Counter,
-        args: {},
-        globals,
+        args,
+        globals: { theme },
       } as unknown as StoryContext<VueRenderer>;
       const storyFn = decorateStory(
         (context) => render(context.args, context as StoryContext<VueRenderer>),
-        [
-          () => ({
-            setup: () => ({ globals: storyContext.globals }),
-            template: '<div>{{ globals.theme }} <story /></div>',
-          }),
-        ]
+        [decorator]
       );
-      return {
+      const renderContext = {
         id: 'counter--default',
         storyContext,
         storyFn: () => storyFn(storyContext),
@@ -326,15 +270,33 @@ describe('renderToCanvas on the canvas', () => {
         showMain: () => {},
         showException: () => {},
       } as unknown as RenderContext<VueRenderer>;
+      const teardown = await renderToCanvas(renderContext, canvasElement);
+      onTestFinished(teardown);
+      await nextTick();
+      return canvasElement.textContent;
     };
-    const canvasElement = document.createElement('div');
-    await renderToCanvas(renderContext({ theme: 'light' }, true), canvasElement);
+
+    await renderStory('light', {}, true);
     canvasElement.querySelector('button')!.click();
-
-    const teardown = await renderToCanvas(renderContext({ theme: 'dark' }, false), canvasElement);
     await nextTick();
+    return renderStory;
+  };
 
-    expect(canvasElement.textContent).toBe('dark count 1');
-    teardown();
+  it.each(['docs', 'story'])('renders a changed template in %s view mode', async (viewMode) => {
+    const renderStory = await setup(viewMode, themeInTemplate);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
+
+  it.each(['docs', 'story'])(
+    'keeps state when only args change in %s view mode',
+    async (viewMode) => {
+      const renderStory = await setup(viewMode, themeInTemplate);
+      expect(await renderStory('light', { title: 'New' })).toBe('light count 1');
+    }
+  );
+
+  it('keeps state on the canvas when the template stays the same', async () => {
+    const renderStory = await setup('story', reactiveTheme);
+    expect(await renderStory('dark')).toBe('dark count 1');
   });
 });

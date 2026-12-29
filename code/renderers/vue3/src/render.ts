@@ -9,7 +9,7 @@ import {
 
 import type { PreviewWeb } from 'storybook/preview-api';
 import type { App, ComponentPropsOptions } from 'vue';
-import { camelize, createApp, h, isReactive, isVNode, reactive } from 'vue';
+import { camelize, createApp, h, isReactive, isVNode, reactive, toRaw } from 'vue';
 
 import type { StoryFnVueReturnType, StoryID, VueRenderer } from './types.ts';
 
@@ -58,8 +58,15 @@ export async function renderToCanvas(
 
   const existingApp = map.get(canvasElement);
 
+  // The mounted app keeps the decorators' first result, so in docs new globals need a new app.
+  const needsNewApp =
+    forceRemount ||
+    (storyContext.viewMode === 'docs' &&
+      !!existingApp &&
+      haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals));
+
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !forceRemount) {
+  if (existingApp && !needsNewApp) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
@@ -73,7 +80,7 @@ export async function renderToCanvas(
     };
   }
 
-  if (existingApp && forceRemount) {
+  if (existingApp) {
     teardown(existingApp.vueApp, canvasElement);
   }
 
@@ -120,6 +127,13 @@ export async function renderToCanvas(
   return () => {
     teardown(vueApp, canvasElement);
   };
+}
+
+function haveGlobalsChanged(previous: Globals, next: Globals) {
+  const [previousRaw, nextRaw] = [toRaw(previous), toRaw(next)];
+  return [...new Set([...Object.keys(previousRaw), ...Object.keys(nextRaw)])].some(
+    (key) => toRaw(previousRaw[key]) !== toRaw(nextRaw[key])
+  );
 }
 
 /**

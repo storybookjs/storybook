@@ -236,7 +236,10 @@ const starter: StarterFunction = async function* starterGeneratorFn({
   }
 
   if (errors.length > 0) {
-    throw new WebpackCompilationError({ errors });
+    throw new WebpackCompilationError({
+      errors,
+      frameworkName: await getFrameworkName(options),
+    });
   }
 
   return {
@@ -245,6 +248,15 @@ const starter: StarterFunction = async function* starterGeneratorFn({
     totalTime: process.hrtime(startTime),
   };
 };
+
+async function getFrameworkName(options: Options): Promise<string | undefined> {
+  try {
+    const framework = await options.presets.apply<string | { name?: string }>('framework');
+    return typeof framework === 'string' ? framework : framework?.name;
+  } catch {
+    return undefined;
+  }
+}
 
 function getWebpackStats({ config, stats }: { config: Configuration; stats: Stats }) {
   const statsOptions =
@@ -306,7 +318,11 @@ const builder: BuilderFunction = async function* builderGeneratorFn({ startTime,
 
       if (errors.length > 0) {
         errors.forEach((e) => logger.error(e.message));
-        compiler.close(() => fail(new WebpackCompilationError({ errors })));
+        compiler.close(() => {
+          void getFrameworkName(options).then((frameworkName) =>
+            fail(new WebpackCompilationError({ errors, frameworkName }))
+          );
+        });
         return;
       }
 

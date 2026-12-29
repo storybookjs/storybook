@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/client-logger';
 import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type {
   API_ComposedRef,
@@ -400,7 +401,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
 
       updated[id] = { ...ref, ...data };
 
-      const ordered = Object.keys(initialState).reduce((obj: any, key) => {
+      const ordered = refOrder.reduce((obj: any, key) => {
         obj[key] = updated[key];
         return obj;
       }, {});
@@ -414,6 +415,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
   const refs: API_Refs = (!singleStory && globalThis.REFS) || {};
 
   const initialState: SubState['refs'] = refs;
+  let refOrder = Object.keys(initialState);
 
   if (runCheck) {
     // The active ref switches to the child preview origin, but its index stays on the root.
@@ -422,7 +424,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
         .filter((ref) => ref.url === './__federation/local/' + ref.id)
         .map((ref) => [ref.id, ref.url])
     );
-    if (localRefs.size) {
+    const endpoint = !singleStory && globalThis.STORYBOOK_PROJECTS_URL;
+    if (localRefs.size || endpoint) {
       provider.channel?.on(FEDERATION_INDEX_INVALIDATED, (id: string) => {
         const url = localRefs.get(id);
         if (url) void loadLocalIndexes([[id, url]]);
@@ -430,13 +433,16 @@ export const init: ModuleFn<SubAPI, SubState> = (
     }
     // Each store commit renders the sidebar. Publish a bounded group of local indexes per
     // commit while keeping ordinary composition checks in their original order.
-    async function checkRefs() {
+    async function checkRefs(pending: API_ComposedRef[]) {
       // Make a deep link usable without waiting for the preceding projects.
-      const target = refId && localRefs.has(refId) ? refId : undefined;
+      const target =
+        refId && localRefs.has(refId) && pending.some((ref) => ref.id === refId)
+          ? refId
+          : undefined;
       if (target) await loadLocalIndexes([[target, localRefs.get(target)!]]);
       let showFirst = !target;
       const batch: [string, string][] = [];
-      for (const ref of Object.values(refs)) {
+      for (const ref of pending) {
         if (localRefs.has(ref.id)) {
           if (ref.id === target) continue;
           if (showFirst) {
@@ -453,7 +459,64 @@ export const init: ModuleFn<SubAPI, SubState> = (
       }
       if (batch.length) await loadLocalIndexes(batch);
     }
-    void checkRefs();
+    void checkRefs(Object.values(refs));
+    async function discover(url: string) {
+      // Do not replace the live ref when its preview starts or an earlier batch is refreshed.
+      const configured = new Set(Object.keys(refs));
+      let next = refId ? url + '?target=' + encodeURIComponent(refId) : url;
+      for (;;) {
+        const response = await fetch(next);
+        next = url;
+        if (!response.ok) {
+          logger.error('Workspace discovery failed: ' + response.status);
+          return;
+        }
+        const snapshot: {
+          refs: Pick<API_ComposedRef, 'id' | 'title' | 'url'>[];
+          complete: boolean;
+          failure?: string;
+        } = await response.json();
+        const current = api.getRefs();
+        const pending: API_ComposedRef[] = [];
+        const ordered = { ...current };
+        for (const project of snapshot.refs) {
+          const { id, url } = project;
+          if (Object.hasOwn(current, id)) {
+            if (configured.has(id) && refs[id].url !== url) {
+              logger.error(`Duplicate project ID "${id}"`);
+              continue;
+            }
+            if (current[id].title !== project.title) {
+              ordered[id] = { ...current[id], title: project.title };
+            }
+            continue;
+          }
+          const ref: API_ComposedRef = {
+            ...project,
+            type: 'server-checked',
+            previewInitialized: false,
+          };
+          if (url === './__federation/local/' + id) localRefs.set(id, url);
+          pending.push(ref);
+          ordered[id] = ref;
+        }
+        const nextOrder = [...new Set([...configured, ...snapshot.refs.map((ref) => ref.id)])];
+        if (
+          pending.length ||
+          nextOrder.some((id, i) => refOrder[i] !== id || ordered[id] !== current[id])
+        ) {
+          refOrder = nextOrder;
+          await store.setState({
+            refs: Object.fromEntries(refOrder.map((id) => [id, ordered[id]])),
+          });
+          await checkRefs(pending);
+        }
+        if (snapshot.failure) logger.error(snapshot.failure);
+        if (snapshot.complete) return;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    if (endpoint) void discover(endpoint).catch((error) => logger.error(error));
   }
 
   return {

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import { logger } from 'storybook/internal/node-logger';
 import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/types';
 
-import { createWorkspaceIndexer, discoverProjects } from './registry.ts';
+import { createWorkspaceIndexer, discoverProjects, type Project } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
 import type { WatchProvider } from './provider.ts';
 import { shareWorkspaceProviders } from './shared-provider.ts';
@@ -40,16 +42,36 @@ export const experimental_devServer: PresetPropertyFn<
   const watchProvider = builder && shareWorkspaceProviders(builder);
   const entries: Refs = Object.create(null);
   const previews: { close: () => Promise<void> }[] = [];
+  const controller = new AbortController();
+  const order = new Map<string, number[]>();
+  let complete = false;
+  let failure: string | undefined;
   async function dispose() {
+    controller.abort();
     workspaces.delete(presetsList!);
     await Promise.all(previews.map((p) => p.close()));
   }
-  try {
-    for (const project of await discoverProjects(process.cwd(), projects, inspect)) {
-      const { id, title } = project;
+  function publishError(id: string, title: string, error: unknown) {
+    if (controller.signal.aborted) return;
+    const message = 'Project "' + id + '": ' + String(error);
+    logger.warn(message);
+    const path = '/__federation/local/' + id;
+    app!.get(path + '/index.json', (_req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify({ indexError: { message } }));
+    });
+    entries[id] = { title, url: '.' + path };
+  }
+
+  async function publish(project: Project, rank: number[]) {
+    const { id, title } = project;
+    order.set(id, rank);
+    try {
+      if ('failure' in project) return publishError(id, title, project.failure);
       if ('root' in project) {
         const local = registerLocalProject(
-          app,
+          app!,
           id,
           project.root,
           project.index,
@@ -61,22 +83,11 @@ export const experimental_devServer: PresetPropertyFn<
         );
         previews.push(local);
         entries[id] = { title, url: local.url };
-        continue;
+        return;
       }
       const { staticDir } = project;
       const index = await readStaticIndex(staticDir);
-      if ('error' in index) {
-        // Use the local index route to report a failure without starting a preview.
-        const path = '/__federation/local/' + id;
-        const message = 'Project "' + id + '": ' + index.error;
-        app.get(path + '/index.json', (_req, res) => {
-          res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Cache-Control', 'no-store');
-          res.end(JSON.stringify({ indexError: { message } }));
-        });
-        entries[id] = { title, url: '.' + path };
-        continue;
-      }
+      if ('error' in index) return publishError(id, title, index.error);
       const metadata = await readFile(
         resolve(staticDir, 'manifests/federation.json'),
         'utf8'
@@ -97,14 +108,55 @@ export const experimental_devServer: PresetPropertyFn<
             .map(([name, path]) => [name, { root: resolve(path), federation }])
         ),
       });
+      if (controller.signal.aborted) return preview.close();
       previews.push(preview);
-      entries[id] = { title: project.title ?? project.id, url: preview.origin };
+      entries[id] = { title, url: preview.origin };
+    } catch (error) {
+      publishError(id, title, error);
     }
-    workspaces.set(presetsList, entries);
-    app.server.once('close', dispose);
-    return app;
-  } catch (error) {
-    await dispose();
-    throw error;
   }
+
+  // Only publish the public ref metadata. Source paths and index data stay on their existing routes.
+  app.get('/__federation/projects.json', async (req, res) => {
+    const target = new URL(req.url!, 'http://localhost').searchParams.get('target');
+    const prioritized = target && inspect.prioritize(target);
+    // Give a deep link one short head start without blocking discovery on a slow project.
+    if (prioritized) await Promise.race([prioritized.catch(() => {}), delay(750)]);
+    const refs = Object.keys(entries)
+      .sort((a, b) => {
+        const left = order.get(a)!;
+        const right = order.get(b)!;
+        for (let i = 0; i < Math.min(left.length, right.length); i++) {
+          if (left[i] !== right[i]) return left[i] - right[i];
+        }
+        return left.length - right.length;
+      })
+      .map((id) => ({ id, ...entries[id] }));
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ refs, complete, failure }));
+  });
+  app.server.once('close', dispose);
+  void discoverProjects(process.cwd(), projects, inspect, { signal: controller.signal, publish })
+    .then((registry) => {
+      if (controller.signal.aborted) return;
+      // An overlapping nested glob can reveal an earlier path after the first publication.
+      const sorted: Refs = Object.create(null);
+      registry.forEach(({ id, title }, position) => {
+        order.set(id, [position]);
+        const entry = entries[id];
+        if ('url' in entry) entry.title = title;
+        sorted[id] = entry;
+      });
+      workspaces.set(presetsList, sorted);
+    })
+    .catch((error) => {
+      if (controller.signal.aborted) return;
+      failure = String(error);
+      logger.warn(failure);
+    })
+    .finally(() => {
+      complete = true;
+    });
+  return app;
 };

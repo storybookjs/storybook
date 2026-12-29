@@ -208,3 +208,48 @@ it('skips canceled refreshes in the queue without canceling other projects', asy
   await Promise.all([first, next]);
   expect(inspect.mock.calls.map(([dir]) => dir)).toEqual(['first', 'next']);
 });
+
+it('prioritizes a queued deep link without creating work or exceeding the limit', async () => {
+  const gate = Promise.withResolvers<void>();
+  const started: string[] = [];
+  const enqueue = createWorkspaceIndexer(1, async (root) => {
+    started.push(root);
+    if (root === 'first') await gate.promise;
+    return { projects: [], index };
+  });
+  const jobs = ['first', 'second', 'target'].map((id) => enqueue(id, undefined, id));
+  expect(enqueue.prioritize('../unknown')).toBeUndefined();
+  expect(enqueue.prioritize('target')).toBe(jobs[2]);
+  expect(started).toEqual(['first']);
+  gate.resolve();
+  await Promise.all(jobs);
+  expect(started).toEqual(['first', 'target', 'second']);
+});
+
+it('publishes ready siblings during discovery, including failures, without duplicating nested indexes', async () => {
+  for (const name of ['group', 'broken', 'shop']) await mkdir(join(root, name));
+  const gate = Promise.withResolvers<void>();
+  const inspect = vi.fn(async (dir: string) => {
+    if (dir === join(root, 'group')) {
+      await gate.promise;
+      return { projects: ['../shop'] };
+    }
+    if (dir === join(root, 'broken')) throw new Error('bad config');
+    return { projects: [], index };
+  });
+  const publish = vi.fn(async () => {});
+  const pending = discoverProjects(root, ['group', 'broken', 'shop'], inspect, {
+    signal: new AbortController().signal,
+    publish,
+  });
+  await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
+  expect(publish).toHaveBeenCalledWith(expect.objectContaining({ id: 'shop', index }), [2]);
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'broken', failure: expect.stringContaining('bad config') }),
+    [1]
+  );
+  gate.resolve();
+  await pending;
+  expect(publish).toHaveBeenCalledTimes(2);
+  expect(inspect).toHaveBeenCalledTimes(3);
+});

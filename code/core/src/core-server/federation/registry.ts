@@ -13,7 +13,6 @@ import type {
   StoryIndex,
 } from 'storybook/internal/types';
 
-import pLimit from 'p-limit';
 import { glob, isDynamicPattern } from 'tinyglobby';
 
 type Projects = NonNullable<StorybookConfigRaw['projects']>;
@@ -22,9 +21,10 @@ export type LocalIndex = {
   index?: StoryIndex;
   specifiers?: NormalizedStoriesSpecifier[];
 };
-type Project = { id: string; title: string; paths: string[][] } & (
+export type Project = { id: string; title: string; paths: string[][] } & (
   | { root: string; index: StoryIndex; specifiers?: NormalizedStoriesSpecifier[] }
   | { staticDir: string }
+  | { root: string; failure: string }
 );
 
 export async function indexLocalProject(root: string, signal?: AbortSignal): Promise<LocalIndex> {
@@ -48,34 +48,91 @@ export async function indexLocalProject(root: string, signal?: AbortSignal): Pro
 export function createWorkspaceIndexer(
   concurrency = Math.max(1, Math.floor(availableParallelism() / 2)),
   inspect = indexLocalProject
-): typeof indexLocalProject {
+) {
   assert(
     Number.isSafeInteger(concurrency) && concurrency > 0,
     'federation.indexConcurrency must be a positive integer'
   );
-  const limit = pLimit(concurrency);
-  return (root, signal) =>
-    limit(() => {
-      signal?.throwIfAborted();
-      return inspect(root, signal);
-    });
+  type Job = {
+    id?: string;
+    root: string;
+    signal?: AbortSignal;
+    result: PromiseWithResolvers<LocalIndex>;
+  };
+  const queued: Job[] = [];
+  let active = 0;
+  async function run(job: Job) {
+    try {
+      job.signal?.throwIfAborted();
+      job.result.resolve(await inspect(job.root, job.signal));
+    } catch (error) {
+      job.result.reject(error);
+    } finally {
+      const next = queued.shift();
+      if (next) queueMicrotask(() => void run(next));
+      else active--;
+    }
+  }
+  function enqueue(root: string, signal?: AbortSignal, id?: string) {
+    const job = { root, signal, id, result: Promise.withResolvers<LocalIndex>() };
+    if (active < concurrency) {
+      active++;
+      void run(job);
+    } else queued.push(job);
+    return job.result.promise;
+  }
+  // Promote an existing job only. A URL must never be able to schedule a new directory.
+  enqueue.prioritize = (id: string) => {
+    const position = queued.findIndex((job) => job.id === id);
+    if (position < 0) return;
+    const [job] = queued.splice(position, 1);
+    queued.unshift(job);
+    return job.result.promise;
+  };
+  return enqueue;
 }
 
 export async function discoverProjects(
   root: string,
   projects: Projects,
-  inspect = createWorkspaceIndexer()
+  inspect: (
+    root: string,
+    signal?: AbortSignal,
+    id?: string
+  ) => Promise<LocalIndex> = createWorkspaceIndexer(),
+  progress?: {
+    signal: AbortSignal;
+    publish: (project: Project, order: number[]) => Promise<void>;
+  }
 ) {
   const cache = new Map<string, Promise<LocalIndex>>();
   const workspace = await realpath(root);
   const controller = new AbortController();
-  const { signal } = controller;
+  const signal = progress
+    ? AbortSignal.any([progress.signal, controller.signal])
+    : controller.signal;
+  const published = new Map<string, string>();
+  const projectIds = new Map<string, string>();
+  async function publish(project: Project, canonical: string, order: number[]) {
+    signal.throwIfAborted();
+    const existing = published.get(project.id);
+    if (existing) {
+      assert(existing === canonical, `Duplicate project ID "${project.id}"`);
+      return;
+    }
+    const previous = projectIds.get(canonical);
+    assert(!previous, `Conflicting project IDs "${previous}" and "${project.id}" for ${canonical}`);
+    projectIds.set(canonical, project.id);
+    published.set(project.id, canonical);
+    await progress?.publish(project, order);
+  }
 
   async function visit(
     base: string,
     members: Projects,
     ancestors: string[],
-    path: string[]
+    path: string[],
+    order: number[]
   ): Promise<Project[]> {
     const explicitIds = new Set<string>();
     const candidates = [];
@@ -105,7 +162,12 @@ export async function discoverProjects(
       for (const match of matches) {
         const dir = resolve(base, match);
         if (pattern && !getInterpretedFile(resolve(dir, '.storybook/main'))) continue;
-        const canonical = await realpath(dir);
+        let failure: string | undefined;
+        const canonical = await realpath(dir).catch((error) => {
+          if (!progress) throw error;
+          failure = String(error);
+          return dir;
+        });
         if (!isStatic && ancestors.includes(canonical)) {
           if (canonical !== workspace || path.length)
             logger.warn(
@@ -117,53 +179,68 @@ export async function discoverProjects(
           typeof member === 'string' ? basename(canonical) : (member.title ?? member.id);
         const id = (typeof member === 'string' ? basename(canonical) : member.id).toLowerCase();
         assert(/^[a-z0-9][a-z0-9_-]*$/.test(id) && id !== 'local', `Invalid project ID "${id}"`);
-        candidates.push({ id, title, isStatic, canonical });
+        candidates.push({ id, title, isStatic, canonical, failure });
       }
     }
 
     // Limit only worker processes. A parent holding a slot while awaiting its children can deadlock.
     const branches = await Promise.all(
-      candidates.map(async ({ id, title, isStatic, canonical }): Promise<Project[]> => {
-        const next = [...path, id];
-        const entry = { id, title, paths: [next] };
-        if (isStatic) return [{ ...entry, staticDir: canonical }];
-        signal.throwIfAborted();
-        const pending = cache.get(canonical) ?? inspect(canonical, signal);
-        cache.set(canonical, pending);
-        const local = await pending;
-        const children = local.projects.length
-          ? await visit(canonical, local.projects, [...ancestors, canonical], next)
-          : [];
-        if (local.index)
-          children.unshift({
-            ...entry,
-            root: canonical,
-            index: local.index,
-            specifiers: local.specifiers,
-          });
-        return children;
-      })
+      candidates.map(
+        async ({ id, title, isStatic, canonical, failure }, position): Promise<Project[]> => {
+          const next = [...path, id];
+          const entry = { id, title, paths: [next] };
+          const rank = [...order, position];
+          if (failure) {
+            const project = { ...entry, root: canonical, failure };
+            await publish(project, canonical, rank);
+            return [project];
+          }
+          if (isStatic) {
+            const project = { ...entry, staticDir: canonical };
+            await publish(project, canonical, rank);
+            return [project];
+          }
+          signal.throwIfAborted();
+          const pending = cache.get(canonical) ?? inspect(canonical, signal, id);
+          cache.set(canonical, pending);
+          let local: LocalIndex;
+          try {
+            local = await pending;
+          } catch (error) {
+            if (!progress || signal.aborted) throw error;
+            const project = { ...entry, root: canonical, failure: String(error) };
+            await publish(project, canonical, rank);
+            return [project];
+          }
+          const branch: Project[] = [];
+          if (local.index) {
+            const project = {
+              ...entry,
+              root: canonical,
+              index: local.index,
+              specifiers: local.specifiers,
+            };
+            await publish(project, canonical, rank);
+            branch.push(project);
+          }
+          if (local.projects.length) {
+            branch.push(
+              ...(await visit(canonical, local.projects, [...ancestors, canonical], next, rank))
+            );
+          }
+          return branch;
+        }
+      )
     );
     return branches.flat();
   }
   const registry = new Map<string, Project>();
-  const byRoot = new Map<string, Project>();
   try {
     // Commit paths in configuration order, regardless of which worker finished first.
-    for (const project of await visit(workspace, projects, [workspace], [])) {
-      const canonical = 'root' in project ? project.root : project.staticDir;
-      const existing = byRoot.get(canonical);
-      if (existing) {
-        assert(
-          existing.id === project.id,
-          `Conflicting project IDs "${existing.id}" and "${project.id}" for ${canonical}`
-        );
-        existing.paths.push(...project.paths);
-      } else {
-        assert(!registry.has(project.id), `Duplicate project ID "${project.id}"`);
-        registry.set(project.id, project);
-        byRoot.set(canonical, project);
-      }
+    for (const project of await visit(workspace, projects, [workspace], [], [])) {
+      const existing = registry.get(project.id);
+      if (existing) existing.paths.push(...project.paths);
+      else registry.set(project.id, project);
     }
     return [...registry.values()];
   } catch (error) {

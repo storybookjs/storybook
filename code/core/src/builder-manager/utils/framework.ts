@@ -22,6 +22,7 @@ export const buildFrameworkGlobalsFromOptions = async (options: Options) => {
     options.features?.experimental_federation &&
     (await options.presets.apply('projects'))?.length
   ) {
+    globals.STORYBOOK_PROJECTS_URL = './__federation/projects.json';
     globals.STORYBOOK_SHARED_GLOBALS = (await options.presets.apply('sharedGlobals')) ?? [];
   }
   if (options.workspaceOnly) {

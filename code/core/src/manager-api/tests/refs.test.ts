@@ -1430,6 +1430,45 @@ describe('Refs API', () => {
       })
     ).rejects.toThrow('Composition: Missing stories.json version');
   });
+  it('adds late projects in configuration order without replacing a running preview', async () => {
+    vi.stubGlobal('REFS', {});
+    vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
+    const store = createMockStore({ refs: {}, filters: {} });
+    const on = vi.fn();
+    const shop = { id: 'shop', title: 'Shop', url: './__federation/local/shop' };
+    const docs = { id: 'docs', title: 'Docs', url: './__federation/local/docs' };
+    const index = { v: 5, entries: {} };
+    const last = Promise.withResolvers<Response>();
+    fetchMock
+      .mockReset()
+      .mockReturnValueOnce(respond({ response: () => ({ refs: [shop], complete: false }) }))
+      .mockReturnValueOnce(respond({ response: () => index }))
+      .mockReturnValueOnce(last.promise)
+      .mockReturnValueOnce(respond({ response: () => index }));
+    try {
+      const { api } = initRefs({
+        refId: 'shop',
+        provider: { ...provider, channel: { on } },
+        store,
+      } as unknown as Parameters<typeof initRefs>[0]);
+      await vi.waitFor(() => expect(api.getRefs().shop?.internal_index).toBe(index));
+      await api.updateRef('shop', { url: 'http://localhost:6011' });
+      last.resolve(await respond({ response: () => ({ refs: [docs, shop], complete: true }) }));
+      await vi.waitFor(() => expect(api.getRefs().docs?.internal_index).toBe(index));
+      expect(Object.keys(api.getRefs())).toEqual(['docs', 'shop']);
+      expect(api.getRefs().shop.url).toBe('http://localhost:6011');
+      expect(fetchMock.mock.calls).toEqual([
+        ['./projects.json?target=shop'],
+        [shop.url + '/index.json'],
+        ['./projects.json'],
+        [docs.url + '/index.json'],
+      ]);
+      await api.updateRef('docs', { previewInitialized: true });
+      expect(Object.keys(api.getRefs())).toEqual(['docs', 'shop']);
+    } finally {
+      vi.stubGlobal('STORYBOOK_PROJECTS_URL', undefined);
+    }
+  });
   it('publishes local indexes in bounded groups, including failed requests', async () => {
     const refs: API_Refs = {};
     for (let i = 0; i < 18; i++) {

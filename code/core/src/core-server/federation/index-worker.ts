@@ -1,8 +1,11 @@
-import { createRequire } from 'node:module';
+import { createRequire, enableCompileCache } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { LocalIndex } from './registry.ts';
+
+// Share compiled code across workers without sharing evaluated config, presets or module state.
+enableCompileCache();
 
 // Resolve the child's installation, including its framework and custom indexers, in its own cwd.
 async function inspect(): Promise<LocalIndex> {

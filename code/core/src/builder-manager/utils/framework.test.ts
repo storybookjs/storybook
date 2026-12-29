@@ -25,8 +25,10 @@ describe('buildFrameworkGlobalsFromOptions', () => {
         features: { experimental_federation: enabled },
         presets: { apply: async (key: string) => presets[key] },
       } as unknown as Options;
-      expect((await buildFrameworkGlobalsFromOptions(options)).STORYBOOK_SHARED_GLOBALS).toEqual(
-        expected
+      const globals = await buildFrameworkGlobalsFromOptions(options);
+      expect(globals.STORYBOOK_SHARED_GLOBALS).toEqual(expected);
+      expect(globals.STORYBOOK_PROJECTS_URL).toBe(
+        expected ? './__federation/projects.json' : undefined
       );
     }
   );

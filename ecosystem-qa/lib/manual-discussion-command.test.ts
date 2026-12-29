@@ -68,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('manual-discussion.ts', () => {
     const [discussion] = readState().discussions;
     expect(discussion).toMatchObject({
       categoryId: 'DIC_qa',
-      title: '[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.0-beta.3',
+      title: '[SB 11 QA] Manual QA 11.0.md at 11.0.0-beta.3',
       body: expect.stringMatching(/^<!-- sb-qa-manual [0-9a-f]{12} 11\.0\.md -->\n# Manual QA/),
     });
 
@@ -94,7 +94,7 @@ describe.skipIf(process.platform === 'win32')('manual-discussion.ts', () => {
 
     expect(status).toBe(0);
     expect(stdout).toMatch(
-      /^New discussion in "QA sweeps" of storybookjs\/storybook: \[SB 11 QA\] Manual QA for Storybook 11\.0 at 11\.0\.0-beta\.3\n\n<!-- sb-qa-manual /
+      /^New discussion in "QA sweeps" of storybookjs\/storybook: \[SB 11 QA\] Manual QA 11\.0\.md at 11\.0\.0-beta\.3\n\n<!-- sb-qa-manual /
     );
     expect(creates(readState())).toHaveLength(0);
   });

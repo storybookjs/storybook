@@ -1,3 +1,83 @@
+## 11.1.2
+
+- Addon A11y: Wait for animations before running automatic checks - [#38510](https://github.com/storybookjs/storybook/pull/38510), thanks @Shigeyuki-fukuda!
+- Addon Vitest: Add a reporter option to test run - [#38260](https://github.com/storybookjs/storybook/pull/38260), thanks @obvious-autobuild!
+- Addon Vitest: Include the causes of a failed test run in test-run output - [#38486](https://github.com/storybookjs/storybook/pull/38486), thanks @Andresv409!
+- Addon-Docs: Keep inline code over several lines inline in Markdown - [#38506](https://github.com/storybookjs/storybook/pull/38506), thanks @MaksymKuzenko!
+- Addon-docs: Keep test builds from crashing when docs config is missing - [#36274](https://github.com/storybookjs/storybook/pull/36274), thanks @ghengeveld!
+- Angular: Fix stale Tailwind styles in development - [#38500](https://github.com/storybookjs/storybook/pull/38500), thanks @itsfahadmughal!
+- Builder Vite: Keep a definePreview re-exported from a shared module - [#38048](https://github.com/storybookjs/storybook/pull/38048), thanks @alipajand!
+- Builder-Webpack5: Title the preview page Storybook instead of Webpack App - [#38511](https://github.com/storybookjs/storybook/pull/38511), thanks @TheSeydiCharyyev!
+- CLI: Resolve installed TypeScript version from configDir for docgen automigrations - [#38405](https://github.com/storybookjs/storybook/pull/38405), thanks @madhav669!
+- Core: Support enums and type exports in modules mocked with sb.mock - [#38505](https://github.com/storybookjs/storybook/pull/38505), thanks @MaksymKuzenko!
+- Manager: Keep fullscreen when Escape closes a dialog in a story - [#38331](https://github.com/storybookjs/storybook/pull/38331), thanks @oyobbeb!
+- Preview API: Re-render on hook state updates after a story throws - [#38462](https://github.com/storybookjs/storybook/pull/38462), thanks @inj-src!
+- TanStack-React: Fix removal of multiple server handlers in a single declaration - [#38472](https://github.com/storybookjs/storybook/pull/38472), thanks @VED2107!
+
+## 11.1.1
+
+- Actions: Stop actions loader recursing when spying on Date.now or Math.random - [#38147](https://github.com/storybookjs/storybook/pull/38147), thanks @krishbuilds01!
+- Addon: Prevent Pseudo-State Prefix Matches - [#38364](https://github.com/storybookjs/storybook/pull/38364), thanks @TataGabriel!
+- Angular: Write preview-stats.json for a bare --stats-json flag - [#38380](https://github.com/storybookjs/storybook/pull/38380), thanks @jnr-rodrigues!
+- Builder-vite: Fix story imports when started from a lowercase Windows drive letter - [#38065](https://github.com/storybookjs/storybook/pull/38065), thanks @mia03ther!
+- CLI: Automatically detect .rnstorybook when migrating React Native projects - [#38317](https://github.com/storybookjs/storybook/pull/38317), thanks @mohitkale!
+- CLI: Remove the unused Story type when migrating React Native stories - [#38314](https://github.com/storybookjs/storybook/pull/38314), thanks @mohitkale!
+- Codemod: Preserve stories with eager annotation reads - [#38327](https://github.com/storybookjs/storybook/pull/38327), thanks @nima000006!
+- Controls: Fix range control crash when the arg is null - [#38404](https://github.com/storybookjs/storybook/pull/38404), thanks @kjhq!
+- Core: Forward keyboard shortcuts again after a play function throws - [#38389](https://github.com/storybookjs/storybook/pull/38389), thanks @inj-src!
+- Nextjs-Vite: Fix out-of-memory crash when vite-tsconfig-paths is registered twice - [#38335](https://github.com/storybookjs/storybook/pull/38335), thanks @mohitkale!
+- Vitest: Clear context.story after each story run - [#38383](https://github.com/storybookjs/storybook/pull/38383), thanks @furkanarslangray-design!
+
+## 11.1.0
+
+> _TypeScript 7.1, a faster sidebar, and a lighter dev server_
+
+Storybook 11.1 contains dozens of fixes and improvements including:
+
+- 🟦 TypeScript 7.1 support for React and Svelte docgen, set up by `init` and `upgrade`
+- ⚡ Faster sidebar loading in large Storybooks
+- 🪶 Lower memory use when the dev server and Vitest are idle
+- 🅰️ Angular 22: Async story updates render again
+- 🧩 Web Components: Configurable code snippet format
+
+<details>
+<summary>List of all updates</summary>
+
+- Addon-Vitest: Shut down idle Vitest test runner process to free memory - [#38366](https://github.com/storybookjs/storybook/pull/38366), thanks @kasperpeulen!
+- All: Replace `semver` with `verkit` - [#35802](https://github.com/storybookjs/storybook/pull/35802), thanks @gameroman!
+- Angular: Render async story updates on Angular 22 - [#38012](https://github.com/storybookjs/storybook/pull/38012), thanks @valentinpalkovic!
+- Builder Vite: Import story files and the preview file through `internal_moduleImporter` - [#37153](https://github.com/storybookjs/storybook/pull/37153), thanks @kasperpeulen!
+- CLI: Report older peer ranges in the outdated workspaces doctor check - [#37911](https://github.com/storybookjs/storybook/pull/37911), thanks @ndelangen!
+- CLI: Respect dryRun option in upgrade command - [#37582](https://github.com/storybookjs/storybook/pull/37582), thanks @Sidnioulz!
+- CLI: Treat TypeScript 7.1 as stable for React and Svelte docgen - [#38376](https://github.com/storybookjs/storybook/pull/38376), thanks @JReinhold!
+- Core: Don't prepend range modifiers to non-semver pnpm catalog upgrades - [#38416](https://github.com/storybookjs/storybook/pull/38416), thanks @gentil93!
+- Core: Load main.ts without a worker thread on Node 22.22.3+, 24.11.1+ and 25.1+, saving 110–125 ms per command on Node 22 - [#37917](https://github.com/storybookjs/storybook/pull/37917), thanks @kasperpeulen!
+- Core: Node custom conditions in manager builds - [#34228](https://github.com/storybookjs/storybook/pull/34228), thanks @jackw!
+- Core: Preserve ISO strings across channels with TeleJSON 9 - [#38107](https://github.com/storybookjs/storybook/pull/38107), thanks @ndelangen!
+- Core: Remove duplicate fonts from static builds - [#37732](https://github.com/storybookjs/storybook/pull/37732), thanks @AriPerkkio!
+- Core: Upgrade oxc-parser to 0.159 so an idle dev server in a large project holds 78 MB less - [#37989](https://github.com/storybookjs/storybook/pull/37989), thanks @kasperpeulen!
+- Core: Warn about incompatible addons in storybook dev the way doctor does - [#37928](https://github.com/storybookjs/storybook/pull/37928), thanks @ndelangen!
+- Docgen: Keep null and boolean | null selectable in enum controls - [#38123](https://github.com/storybookjs/storybook/pull/38123), thanks @huang-julien!
+- Manager: Stop building sidebar rows for collapsed branches, story painted 3.2 s → 1.3 s at 20,000 index entries with collapsed folders - [#38032](https://github.com/storybookjs/storybook/pull/38032), thanks @kasperpeulen!
+- Preact: Pre-bundle preact so hooks share the renderer's instance - [#37179](https://github.com/storybookjs/storybook/pull/37179), thanks @kasperpeulen!
+- Preview API: Keep quick story switches from leaving the canvas blank - [#37871](https://github.com/storybookjs/storybook/pull/37871), thanks @jackeddisciple!
+- React: Read a story that no tsconfig includes with the tsconfig of its component - [#38249](https://github.com/storybookjs/storybook/pull/38249), thanks @kasperpeulen!
+- Skills: Simplify the init, setup and upgrade skills - [#38316](https://github.com/storybookjs/storybook/pull/38316), thanks @kasperpeulen!
+- Svelte: Read component types with TypeScript 7.1 - [#38328](https://github.com/storybookjs/storybook/pull/38328), thanks @JReinhold!
+- Telemetry: Let an idle dev server's sender process go, saving ~70 MB RSS (~25 MB PSS) - [#37988](https://github.com/storybookjs/storybook/pull/37988), thanks @kasperpeulen!
+- Telemetry: Speed up metadata collection and anonymous project id lookup - [#38017](https://github.com/storybookjs/storybook/pull/38017), thanks @kasperpeulen!
+- WC: Make code snippet format configurable - [#38259](https://github.com/storybookjs/storybook/pull/38259), thanks @huang-julien!
+
+</details>
+
+## 11.0.8
+
+- Docgen: Extract the components of a build in one call, and follow the tsconfig's customConditions - [#38356](https://github.com/storybookjs/storybook/pull/38356), thanks @kasperpeulen!
+  Community frameworks and custom presets that implement experimental Docgen or Story Docs providers can find migration steps under [Contract changes](https://github.com/storybookjs/storybook/pull/38356#contract-changes).
+- TanStack: Remove Link and Navigation mock for router based-blockers - [#38213](https://github.com/storybookjs/storybook/pull/38213), thanks @huang-julien!
+- Telemetry: Count stories with user-defined tags - [#38345](https://github.com/storybookjs/storybook/pull/38345), thanks @shilman!
+- Telemetry: Report the framework when the main config cannot load - [#38377](https://github.com/storybookjs/storybook/pull/38377), thanks @JReinhold!
+
 ## 11.0.7
 
 - Addon Vitest: Remove story globals and props from the test run tool - [#38320](https://github.com/storybookjs/storybook/pull/38320), thanks @kasperpeulen!

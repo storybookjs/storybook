@@ -60,7 +60,7 @@ import { sandboxImageProblem } from './lib/sandbox-image.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { unsandboxedRefusal } from './lib/sandbox-policy.ts';
 import { stopChildren } from './lib/stop-children.ts';
-import { buildUrl, buildVersion, upgradeTarget } from './lib/target.ts';
+import { buildUrl, resolveBuild, upgradeTarget } from './lib/target.ts';
 import { usageFromStream } from './lib/usage.ts';
 import {
   saveStoppedClaudeSession,
@@ -75,9 +75,10 @@ import {
 const HELP = `Usage: node ecosystem-qa/run.ts --repo <catalog id> (--version <storybook version> | --build <commit>) --engine <claude|codex> --sandbox <docker|bwrap|seatbelt|none> --out <dir>
 
 Options:
-  --build <commit>    Upgrade to the pkg.pr.new build of this full commit SHA of storybookjs/storybook
-                      in place of a release; its version is the one in the build. The record is a
-                      proof for a pull request, and collect.ts never makes a finding of it.
+  --build <commit>    Upgrade to the pkg.pr.new build of this commit of storybookjs/storybook in place
+                      of a release: its SHA, short or full, or its address such as
+                      https://pkg.pr.new/storybook@f9e865b. Its version is the one in the build. Only a
+                      collect of that build, with --build, makes findings of the record.
   --model <id>        Model id (default: claude-haiku-5-5 for claude, gpt-6.1-sol for codex)
   --effort <level>    low, medium or high (default: low)
   --tier <tier>       must (default without --plan) runs the checks every sweep needs; extended runs
@@ -169,9 +170,9 @@ const planOfRun = (
   return typeof planned === 'string' ? fail(planned, plain) : { ...planned, tier: scope.tier };
 };
 
-const versionOfBuild = async (commit: string): Promise<string> => {
-  const found = await buildVersion(commit);
-  return 'version' in found ? found.version : fail(found.refusal, plain);
+const resolvedBuild = async (given: string) => {
+  const found = await resolveBuild(given);
+  return 'refusal' in found ? fail(found.refusal, plain) : found;
 };
 
 const git = (cwd: string, ...args: string[]) =>
@@ -208,15 +209,17 @@ const parseRequest = async () => {
   }
   const keyFromStdin = values['key-stdin'] ? readFileSync(0, 'utf8').trim() : undefined;
 
-  const { repo, build, out } = values;
+  const { repo, out } = values;
 
-  if (!repo || !(values.version || build) || !out || !values.engine || !values.sandbox) {
+  if (!repo || !(values.version || values.build) || !out || !values.engine || !values.sandbox) {
     return fail('Missing one of --repo, --version or --build, --engine, --sandbox, --out.', usage);
   }
-  if (values.version && build) {
+  if (values.version && values.build) {
     return fail('Pass --version or --build, not both: a build carries its own version.', usage);
   }
-  const version = build ? await versionOfBuild(build) : values.version!;
+  const resolved = values.build ? await resolvedBuild(values.build) : undefined;
+  const build = resolved?.commit;
+  const version = resolved?.version ?? values.version!;
 
   try {
     versionLine(version);
@@ -234,7 +237,7 @@ const parseRequest = async () => {
     return fail('--fake needs ECOSYSTEM_QA_FAKE=1.', usage);
   }
 
-  const planned = planOfRun(values, repo, version);
+  const planned = planOfRun({ ...values, build }, repo, version);
   const tier = planned?.tier ?? parsedFlag(Tier, 'tier', values.tier ?? 'must');
   const engine = parsedFlag(Engine, 'engine', values.engine);
   const entries = loadEntries(planned?.plan);

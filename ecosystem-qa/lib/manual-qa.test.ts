@@ -147,7 +147,7 @@ describe('manualDiscussionOf', () => {
         '---',
         '',
         `These checks come from the QA plan [\`11.0.md\`](https://github.com/storybookjs/storybook/blob/${COMMIT}/ecosystem-qa/plans/11.0.md).`,
-        'The sweep tests the rest of that plan and reports in the discussion `[SB 11 QA] Dynamic sweep 11.0.md`.',
+        'The sweep tests the rest of that plan and reports in the discussion `[SB 11 QA] Dynamic sweep 11.0.md at 11.0.0-beta.3`.',
         '',
       ].join('\n')
     );
@@ -163,7 +163,7 @@ describe('manualDiscussionOf', () => {
   });
 
   it('titles the discussion with the prefix of the tracking discussion', () => {
-    expect(created().title).toBe('[SB 11 QA] Manual QA for Storybook 11.0 at 11.0.0-beta.3');
+    expect(created().title).toBe('[SB 11 QA] Manual QA 11.0.md at 11.0.0-beta.3');
   });
 
   it('creates no discussion for a plan without manual checks', () => {

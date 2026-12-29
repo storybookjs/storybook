@@ -23,6 +23,7 @@ import type {
   Proposal,
   Source,
 } from './schema.ts';
+import { cycleName, type Target } from './target.ts';
 
 export interface FindingGroup {
   fingerprint: string;
@@ -135,11 +136,11 @@ export const groupFindings = (results: LoadedResult[]): FindingGroup[] => {
 
 export const loadFindingGroups = (
   resultsDir: string,
-  version: string,
+  target: Target,
   plan?: PlanScope
 ): { loaded: LoadedResult[]; groups: FindingGroup[] } => {
   const loaded = loadResults(resultsDir, {
-    version,
+    ...target,
     catalog: loadEntries(plan?.plan),
     ...(plan ? { plan } : {}),
     warn: (message) => console.warn(`::warning::${message}`),
@@ -537,7 +538,7 @@ const sightingOf = (fingerprint: string, { result: { request }, cycle }: LoadedR
         cycle.headSha ?? cycle.startSha,
         request.os,
         request.engine,
-        request.version,
+        cycleName(request),
       ].join('\n')
     )
     .digest('hex')
@@ -562,7 +563,7 @@ const sourcesOf = (groups: FindingGroup[]): Source[] => {
       engine: result.request.engine,
       model: result.request.model,
       sandbox: result.request.sandbox,
-      version: result.request.version,
+      version: cycleName(result.request),
       ...(result.storybookVersionBefore ? { versionBefore: result.storybookVersionBefore } : {}),
       fake: result.request.fake,
     });
@@ -745,7 +746,7 @@ export const toProposal = (
     ...report,
     ...(decision.previousIssue !== undefined ? { previousIssue: decision.previousIssue } : {}),
     system: systemText(primary),
-    assetDir: `assets/${version}/${lead.fingerprint}`,
+    assetDir: `assets/${cycleName(primary.result.request)}/${lead.fingerprint}`,
     evidence: evidenceFiles(lead),
   };
 };

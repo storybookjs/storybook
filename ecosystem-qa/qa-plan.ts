@@ -129,6 +129,7 @@ if (files.length > fileCount) {
   const { plan, problems } = checkPlanText(bytes.toString('utf8'), {
     catalog: loadEntries(),
     window: values.window ? readWindow(values.window) : undefined,
+    file: basename(file),
   });
   if (!plan || problems.length) {
     for (const problem of problems) {
@@ -217,6 +218,7 @@ if (files.length > fileCount) {
   const { plan, problems } = checkPlanText(readFileSync(file, 'utf8'), {
     catalog: loadEntries(),
     window,
+    file: basename(file),
   });
   if (!plan || problems.length) {
     for (const problem of problems) {

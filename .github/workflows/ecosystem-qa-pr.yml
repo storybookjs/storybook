@@ -17,8 +17,7 @@ on:
       - 'scripts/utils/gh.ts'
       # Every job installs the harness with these.
       - '.nvmrc'
-      - '.yarnrc.yml'
-      - '.yarn/releases/**'
+      - '.github/actions/setup-node-and-install/package-managers/**'
 
 permissions: {}
 
@@ -52,15 +51,13 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Typecheck
-        run: yarn --cwd ecosystem-qa run typecheck
+        run: pnpm --dir ecosystem-qa run typecheck
 
       - name: Test
-        run: yarn --cwd ecosystem-qa run test
+        run: pnpm --dir ecosystem-qa run test
 
       - name: Check the QA plans
         run: |
@@ -157,9 +154,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install ecosystem-qa
-        run: |
-          corepack enable
-          yarn --cwd ecosystem-qa install --immutable
+        run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Call a stand-in provider through the key proxy from a container
         run: node ecosystem-qa/tools/key-proxy-from-container.mjs

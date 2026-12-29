@@ -28,6 +28,7 @@ const OptionsSelect = styled.select(styleResets, ({ theme }) => ({
   boxSizing: 'border-box',
   position: 'relative',
   padding: '6px 10px',
+  paddingInlineEnd: '28px', // Reserve space for the chevron and its 12px inset.
   width: '100%',
 
   color: theme.input.color || 'inherit',
@@ -88,7 +89,7 @@ const SelectWrapper = styled.span(({ theme }) => ({
     pointerEvents: 'none',
     height: '12px',
     marginTop: '-6px',
-    right: '12px',
+    insetInlineEnd: '12px',
     top: '50%',
     fill: theme.textMutedColor,
 

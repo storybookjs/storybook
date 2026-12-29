@@ -14,7 +14,7 @@ import type {
 
 import { readFileSync } from 'node:fs';
 
-import { isAbsolute, join, parse, resolve } from 'pathe';
+import { isAbsolute, join, normalize, parse, resolve } from 'pathe';
 import { dedent } from 'ts-dedent';
 
 import type { ChannelLike } from '../channels/index.ts';
@@ -221,9 +221,11 @@ export async function loadPreset(
       ) {
         filter = (i: PresetConfig) => {
           // @ts-expect-error (Converted from ts-ignore)
-          const name = i.name ? i.name : i;
+          const name = normalize(i.name ? i.name : i);
 
-          return !storybookOptions.build?.test?.disabledAddons?.find((n) => name.includes(n));
+          return !storybookOptions.build?.test?.disabledAddons?.find((n) =>
+            name.includes(normalize(n))
+          );
         };
       }
 

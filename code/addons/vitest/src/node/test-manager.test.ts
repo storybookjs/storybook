@@ -591,6 +591,29 @@ describe('TestManager', () => {
     expect(vitest.runTestSpecifications).toHaveBeenLastCalledWith(tests.slice(0, 1), false);
   });
 
+  it('should name the story file of every story that ran on TEST_RUN_COMPLETED', async () => {
+    const testManager = await startWithIndex();
+    const testResult = { state: 'passed', errors: [] } as unknown as TestResult;
+
+    await testManager.runTestsWithState({
+      triggeredBy: 'global',
+      callback: async () => {
+        testManager.onTestCaseResult({ storyId: 'story--one', testResult });
+        testManager.onTestCaseResult({ storyId: 'another--one', testResult });
+        testManager.onTestCaseResult({ storyId: 'deleted--story', testResult });
+        testManager.onTestRunEnd({ totalTestCount: 3, unhandledErrors: [] });
+      },
+    });
+
+    expect(mockStore.send).toHaveBeenCalledWith({
+      type: 'TEST_RUN_COMPLETED',
+      payload: expect.objectContaining({
+        importPaths: { 'story--one': 'path/to/file', 'another--one': 'path/to/another/file' },
+      }),
+    });
+    expect(mockStore.getState().currentRun).not.toHaveProperty('importPaths');
+  });
+
   it('should persist all reports on TEST_RUN_COMPLETED without writing them into currentRun', async () => {
     const testManager = await startWithIndex();
     const passedResult = {
@@ -1166,4 +1189,135 @@ describe('TestManager', () => {
       expect(vitest.enableCoverage).not.toHaveBeenCalled();
     }
   );
+
+  describe('busy state reporting', () => {
+    it('should stay busy across overlapping watch and triggered runs until the last run finishes', async () => {
+      const busyChanges: boolean[] = [];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+
+      let finishFirst!: () => void;
+      let finishSecond!: () => void;
+      const firstRun = testManager.runTestsWithState({
+        triggeredBy: 'watch',
+        callback: () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          }),
+      });
+      const secondRun = testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: () =>
+          new Promise<void>((resolve) => {
+            finishSecond = resolve;
+          }),
+      });
+
+      expect(busyChanges).toEqual([true]);
+
+      finishFirst();
+      await firstRun;
+      expect(busyChanges).toEqual([true]);
+
+      finishSecond();
+      await secondRun;
+      expect(busyChanges).toEqual([true, false]);
+    });
+
+    it('should stay busy while a cancellation or Vitest restart is in progress', async () => {
+      const busyChanges: boolean[] = [];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+
+      let finishCancel!: () => void;
+      vitest.cancelCurrentRun.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishCancel = resolve;
+          })
+      );
+
+      const cancelPromise = testManager.handleCancelEvent();
+      expect(busyChanges).toEqual([true]);
+      finishCancel();
+      await cancelPromise;
+      expect(busyChanges).toEqual([true, false]);
+
+      busyChanges.length = 0;
+      let finishClose!: () => void;
+      vitest.close.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishClose = resolve;
+          })
+      );
+
+      const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+      expect(busyChanges).toEqual([true]);
+      await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
+      finishClose();
+      await restartPromise;
+      expect(busyChanges).toEqual([true, false]);
+    });
+
+    it('should stay busy while runAffectedTestsAfterChange resolves affected dependencies', async () => {
+      const busyChanges: boolean[] = [];
+      vitest.projects = [
+        { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+      ];
+      const testManager = await TestManager.start({
+        ...options,
+        onBusyChange: (busy) => busyChanges.push(busy),
+      });
+      testManager.storyIndex = mockIndex;
+      mockStore.setState((s) => ({ ...s, watching: true }));
+
+      let resolveSpecs!: (value: unknown[]) => void;
+      vitest.globTestSpecifications.mockReturnValueOnce(
+        new Promise<unknown[]>((resolve) => {
+          resolveSpecs = resolve;
+        })
+      );
+
+      const watchPromise = testManager.vitestManager.runAffectedTestsAfterChange(
+        'src/Button.tsx',
+        'change'
+      );
+      expect(busyChanges).toEqual([true]);
+
+      resolveSpecs([]);
+      await watchPromise;
+      expect(busyChanges).toEqual([true, false]);
+    });
+  });
+
+  it('should close Vitest after a pending restart, also when cancelling the active run fails', async () => {
+    const testManager = await startWithIndex();
+    let finishRestart!: () => void;
+    vitest.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRestart = resolve;
+        })
+    );
+    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
+
+    vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
+    const closePromise = testManager.vitestManager.close();
+    await Promise.resolve();
+    expect(vitest.cancelCurrentRun).not.toHaveBeenCalled();
+
+    finishRestart();
+    await restartPromise;
+    await closePromise;
+    expect(vitest.cancelCurrentRun).toHaveBeenCalledWith('keyboard-input');
+    expect(vitest.close).toHaveBeenCalledTimes(2);
+  });
 });

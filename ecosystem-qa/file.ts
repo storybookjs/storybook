@@ -31,6 +31,7 @@ import { copyRedacted } from './lib/redact.ts';
 import { hitsFor, openHit, QA_LABEL, writtenOn, type QaIssue } from './lib/proposals.ts';
 import { pushTokenEnv } from './lib/push-targets.ts';
 import { Proposal } from './lib/schema.ts';
+import { collectedTarget } from './lib/target.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
 import {
   collectOf,
@@ -40,14 +41,14 @@ import {
   type Collect,
 } from './lib/tracking.ts';
 
-const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version>] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
+const HELP = `Usage: node ecosystem-qa/file.ts --proposals <proposals.json> --repo <owner/name> [--filed <filed.json>] [--dry [--version <version> [--build <full SHA>]] [--from-runs <run id>[,...]] [--run-id <run id>] [--groups <groups.json>] [--plan <file> --batch <n> --planned <matrix>]]
 
 --dry writes each proposal to $GITHUB_STEP_SUMMARY (stdout when unset) and changes nothing. It
 reads the internal-qa issues with gh, so it shows what filing now would do, skips included.
 It also prints the dispatch that files these proposals from the same results on the branch
 $GITHUB_REF_NAME, and the day their result artifacts expire: the runs are --from-runs, else
 --run-id, and without either the results are local and no dispatch can file them. The dispatch
-repeats --version and the grouping of --groups, the groups.json that the collect used, unless it is
+repeats --version, or --build in its place, and the grouping of --groups, the groups.json that the collect used, unless it is
 too large to pass, and for a batch of a QA plan also the plan, batch, hash and engines of
 --planned, the same dispatch that the comment of the batch prints.
 Without --dry it checks that the milestones and labels exist, then for each proposal pushes the
@@ -71,6 +72,7 @@ const { values } = parseArgs({
     repo: { type: 'string' },
     dry: { type: 'boolean', default: false },
     version: { type: 'string' },
+    build: { type: 'string' },
     'from-runs': { type: 'string' },
     'run-id': { type: 'string' },
     groups: { type: 'string' },
@@ -295,7 +297,7 @@ const dryCollect = (): Collect => {
   }
   const collect = collectOf({
     ref: process.env.GITHUB_REF_NAME ?? '',
-    version: values.version ?? '',
+    ...(values.version ? collectedTarget(values.version, values.build) : { version: '' }),
     fromRuns: values['from-runs'],
     runId: values['run-id'],
     groups:

@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+
+import { join } from 'pathe';
 import { describe, expect, it, vi } from 'vitest';
 
 import { loadDocgenTypeScript, loadTypeScriptForDocgen } from './load-docgen-typescript.ts';
@@ -20,8 +23,10 @@ describe('loadDocgenTypeScript', () => {
       sync: { API: expect.any(Function) },
       ast: { isIdentifier: expect.any(Function) },
       factory: { createStringLiteral: expect.any(Function) },
-      packageDir: expect.stringMatching(/\/typescript-native$/),
     });
+    const { packageDir } = loaded.api === 'native' ? loaded.typescript : { packageDir: '' };
+    const { version } = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf-8'));
+    expect(version).toMatch(/^7\.1\./);
   });
 
   it('loads the compiler API from a TypeScript 6 specifier', async () => {

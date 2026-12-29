@@ -52,7 +52,7 @@ import '../core/src/shared/open-service/sync-test/preview.ts';
 
 // The internal Storybook's manager stories (sidebar context menu, onboarding guide, …) demonstrate
 // DEVELOPMENT-only UI, so they must render as if in development even though this Storybook is itself
-// built and served statically (`yarn storybook:ui`, Chromatic, Vitest portable stories). In Vitest the
+// built and served statically (`pnpm storybook:ui`, Chromatic, Vitest portable stories). In Vitest the
 // preview builder never injects CONFIG_TYPE (it is undefined); in Chromatic it is injected as PRODUCTION.
 // The one exception is the open-service static-load E2E, which serves a plain production build to
 // exercise the real static-loading path — there CONFIG_TYPE is PRODUCTION and Chromatic is not driving
@@ -242,7 +242,7 @@ const decorators = [
     let theme = globals.sb_theme;
     let showPlayFnNotice = false;
 
-    // this makes the decorator be out of 'phase' with the actually selected theme in the toolbar
+    // This makes the decorator be out of 'phase' with the actually selected theme in the toolbar
     // but this is acceptable, I guess
     // we need to ensure only a single rendering in chromatic
     // a more 'correct' approach would be to set a specific theme global on every story that has a playFunction

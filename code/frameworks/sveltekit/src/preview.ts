@@ -25,11 +25,14 @@ const keyPaths = (value: unknown, depth = 0): string[] => {
   });
 };
 
-// The current render of each canvas, to tell if it mounted
-const renders = new WeakMap<Element, { mounted: boolean }>();
+// The current render of each canvas
+const renders = new WeakMap<Element, { mounted: boolean; defaultsChangedBeforeSetup: boolean }>();
+
+// Not part of `renders`, because a story stays mounted when a re-render fails in its setup
+const canvasesWithMountedStory = new WeakSet<Element>();
 
 // The framework's annotations come before the project's, so this runs before every other
-// `beforeEach`, and stories set their mocks on top of the defaults
+// `beforeEach`, and on its first render, a story sets its mocks on top of the defaults
 export const beforeEach: Preview['beforeEach'] = ({
   id,
   parameters,
@@ -44,23 +47,32 @@ export const beforeEach: Preview['beforeEach'] = ({
     });
   }
 
+  const isStoryMounted = canvasesWithMountedStory.has(canvasElement);
+
   // Before the reset, so a story that can't share the page doesn't reset another story's mocks
   const endDocsStory =
-    viewMode === 'docs' ? beginDocsStory(id, canvasElement, pageDefaultsChanged()) : undefined;
-  resetMocks(() => {
-    resetAppState();
-    // Merges nothing into the default navigation
-    setAfterNavigate({});
-  });
+    viewMode === 'docs'
+      ? beginDocsStory(id, canvasElement, !isStoryMounted && pageDefaultsChanged())
+      : undefined;
+  // A reset would make the mounted component render the empty defaults before the story sets its
+  // mocks again
+  if (!isStoryMounted) {
+    resetMocks(() => {
+      resetAppState();
+      // Merges nothing into the default navigation
+      setAfterNavigate({});
+    });
+  }
   const stopLinkClicks = interceptLinkClicks({ canvasElement, viewMode });
   const cleanup = () => {
     stopLinkClicks();
     endDocsStory?.();
+    canvasesWithMountedStory.delete(canvasElement);
   };
   // Core drops this cleanup when a later `beforeEach` throws, so the story never mounts. Core
   // aborts it when it tears it down. A mounted story also gets aborts, such as on a hot update
   // during play, and keeps going.
-  const render = { mounted: false };
+  const render = { mounted: false, defaultsChangedBeforeSetup: pageDefaultsChanged() };
   if (canvasElement) {
     renders.set(canvasElement, render);
   }
@@ -78,13 +90,18 @@ export const beforeEach: Preview['beforeEach'] = ({
 
 // Runs when a story mounts, after every `beforeEach`, so the setup of a story on a docs page ends
 export const decorators: Preview['decorators'] = [
-  (Story, { canvasElement, viewMode }) => {
+  (Story, { canvasElement, viewMode, abortSignal }) => {
+    // A story can mount after its teardown, such as when its play function calls `mount` late
+    if (abortSignal?.aborted) {
+      return Story();
+    }
     const render = renders.get(canvasElement);
     if (render) {
       render.mounted = true;
+      canvasesWithMountedStory.add(canvasElement);
     }
     if (viewMode === 'docs') {
-      endDocsSetup(canvasElement, pageDefaultsChanged());
+      endDocsSetup(canvasElement, pageDefaultsChanged() && !render?.defaultsChangedBeforeSetup);
     }
     return Story();
   },

@@ -142,7 +142,8 @@ const Story: FunctionComponent<StoryProps> = (props) => {
   return (
     <div id={storyBlockIdFromId(props)} className="sb-story sb-unstyled" data-story-block="true">
       {inline ? (
-        <InlineStory {...(props as InlineStoryProps)} />
+        // Another story needs its own element, because the last one may still be cleaning up.
+        <InlineStory key={story.id} {...(props as InlineStoryProps)} />
       ) : (
         <IFrameStory {...(props as IFrameStoryProps)} />
       )}

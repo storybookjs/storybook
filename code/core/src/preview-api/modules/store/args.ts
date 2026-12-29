@@ -39,6 +39,9 @@ const map = (arg: unknown, argType: InputType): any => {
 
         if (mapped !== INCOMPATIBLE) {
           acc[index] = mapped;
+        } else if (argType.options) {
+          // An empty item would mean "unchanged", so let `validateOptions` decide about this one
+          acc[index] = item;
         }
         return acc;
       }, new Array(arg.length));

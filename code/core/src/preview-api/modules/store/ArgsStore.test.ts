@@ -211,29 +211,43 @@ describe('ArgsStore', () => {
     });
 
     // https://github.com/storybookjs/storybook/issues/19760
-    it.each([
-      { change: 'adds an option', initial: ['a'], url: 'x[1]:b', expected: ['a', 'b'] },
-      { change: 'removes the last', initial: ['a', 'b'], url: 'x[1]:!undefined', expected: ['a'] },
-      {
-        change: 'removes the first',
-        initial: ['a', 'b'],
-        url: 'x[0]:b;x[1]:!undefined',
-        expected: ['b'],
-      },
-      { change: 'has no array to patch', initial: undefined, url: 'x[1]:b', expected: ['b'] },
-    ])('restores selected options when the URL $change', ({ initial, url, expected }) => {
-      const store = new ArgsStore();
+    describe('restores selected options', () => {
+      const getSelected = (type: unknown, initial: string[] | undefined, url: string) => {
+        const store = new ArgsStore();
+        store.setInitial({ id: 'id', initialArgs: { x: initial } } as any);
+        const story = { id: 'id', argTypes: { x: { type, options: ['a', 'b', 'c'] } } } as any;
+        store.updateFromPersisted(story, parseArgsParam(url));
+        return store.get('id').x;
+      };
 
-      store.setInitial({ id: 'id', initialArgs: { x: initial } } as any);
-
-      const story = {
-        id: 'id',
-        argTypes: {
-          x: { type: { name: 'array', value: { name: 'string' } }, options: ['a', 'b', 'c'] },
+      it.each([
+        { change: 'one added', initial: ['a'], url: 'x[1]:b', expected: ['a', 'b'] },
+        {
+          change: 'the last removed',
+          initial: ['a', 'b'],
+          url: 'x[1]:!undefined',
+          expected: ['a'],
         },
-      } as any;
-      store.updateFromPersisted(story, parseArgsParam(url));
-      expect(store.get('id')).toStrictEqual({ x: expected });
+        {
+          change: 'the first removed',
+          initial: ['a', 'b'],
+          url: 'x[0]:b;x[1]:!undefined',
+          expected: ['b'],
+        },
+        { change: 'no initial array', initial: undefined, url: 'x[1]:b', expected: ['b'] },
+      ])('$change', ({ initial, url, expected }) => {
+        const stringArray = { name: 'array', value: { name: 'string' } };
+        expect(getSelected(stringArray, initial, url)).toStrictEqual(expected);
+      });
+
+      it.each([
+        { type: 'a union', value: { name: 'union', value: [{ name: 'string' }] } },
+        { type: 'a list, as builder docgen has it', value: [{ name: 'string' }] },
+      ])('when the item type is $type', ({ value }) => {
+        const type = { name: 'array', value };
+        expect(getSelected(type, ['a', 'b'], 'x[0]:b;x[1]:!undefined')).toStrictEqual(['b']);
+        expect(getSelected(type, ['a'], 'x[1]:random')).toStrictEqual(['a']);
+      });
     });
 
     it('keeps numeric strings of args parsed from the URL', () => {

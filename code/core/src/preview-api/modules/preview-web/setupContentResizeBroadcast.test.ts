@@ -212,6 +212,7 @@ describe('setupContentResizeBroadcast', () => {
     activeCleanup = undefined;
     window.history.replaceState({}, '', previousHref);
     document.body.innerHTML = '';
+    document.body.style.padding = '';
     document.head.querySelector('#storybook-embed-sizing')?.remove();
     document.head.querySelector('#storybook-embed-ui')?.remove();
   });
@@ -549,6 +550,47 @@ describe('setupContentResizeBroadcast', () => {
     });
     expect(payload.width).toBe(160);
     expect(payload.height).toBe(40);
+  });
+
+  it('ignores margins inside hidden preview UI when measuring a padded story', () => {
+    document.body.style.padding = '16px';
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div hidden><div style="margin:25px 10px">Hidden</div></div>'
+    );
+    const wrapper = document.body.lastElementChild!;
+    for (const element of [wrapper, wrapper.firstElementChild!]) {
+      Object.defineProperty(element, 'getClientRects', { value: () => [] });
+    }
+    mockRect(document.getElementById('content')!, {
+      top: 16,
+      left: 16,
+      bottom: 92,
+      right: 464,
+      width: 448,
+      height: 76,
+    });
+
+    installBroadcast();
+
+    expect(JSON.parse(postMessageSpy.mock.calls[0][0])).toMatchObject({ width: 480, height: 108 });
+  });
+
+  it('waits for a layout box when all tracked elements are hidden', async () => {
+    const content = document.getElementById('content')!;
+    content.hidden = true;
+    Object.defineProperty(content, 'getClientRects', {
+      value: () => (content.hidden ? [] : [content.getBoundingClientRect()]),
+    });
+
+    installBroadcast();
+    expect(postMessageSpy).not.toHaveBeenCalled();
+
+    content.hidden = false;
+    mockRect(content, { top: 0, left: 0, bottom: 40, right: 80, width: 80, height: 40 });
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(postMessageSpy).toHaveBeenCalled());
+    expect(JSON.parse(postMessageSpy.mock.calls[0][0])).toMatchObject({ width: 80, height: 40 });
   });
 
   it('adds measured body padding symmetrically around content bounds', async () => {

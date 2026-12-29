@@ -218,10 +218,10 @@ const shouldExcludeFromMeasurement = (element: Element): boolean => {
 };
 
 const getMeasurableElements = (elements: Iterable<Element>): Element[] => {
-  const all = [...elements];
-  const measurable = all.filter((element) => !shouldExcludeFromMeasurement(element));
+  const laidOut = [...elements].filter((element) => element.getClientRects().length > 0);
+  const measurable = laidOut.filter((element) => !shouldExcludeFromMeasurement(element));
 
-  return measurable.length > 0 ? measurable : all;
+  return measurable.length > 0 ? measurable : laidOut;
 };
 
 const getBodyPadding = (
@@ -244,13 +244,18 @@ const getBodyPadding = (
 const getDimensions = (
   elements: Iterable<Element>,
   documentRef: Document
-): { width: number; height: number } => {
+): { width: number; height: number } | undefined => {
+  const measurable = getMeasurableElements(elements);
+  if (!measurable.length) {
+    return undefined;
+  }
+
   let minTop = Infinity;
   let minLeft = Infinity;
   let maxBottom = 0;
   let maxRight = 0;
 
-  for (const element of getMeasurableElements(elements)) {
+  for (const element of measurable) {
     const rect = element.getBoundingClientRect();
     const computedStyle = window.getComputedStyle(element);
     const marginTop = parseFloat(computedStyle.marginTop) || 0;
@@ -348,6 +353,10 @@ const sendResizeMessage = (
   injectEmbedSizingStyles(documentRef);
   const dimensions = getDimensions(elements, documentRef);
   removeEmbedSizingStyles(documentRef);
+  if (!dimensions) {
+    return;
+  }
+
   const viewport = getViewport?.();
 
   if (

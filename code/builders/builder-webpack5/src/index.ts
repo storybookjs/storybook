@@ -1,6 +1,7 @@
 import { cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { getFrameworkName } from 'storybook/internal/common';
 import { PREVIEW_BUILDER_PROGRESS } from 'storybook/internal/core-events';
 import { logger } from 'storybook/internal/node-logger';
 import {
@@ -238,7 +239,7 @@ const starter: StarterFunction = async function* starterGeneratorFn({
   if (errors.length > 0) {
     throw new WebpackCompilationError({
       errors,
-      frameworkName: await getFrameworkName(options),
+      frameworkName: await tryGetFrameworkName(options),
     });
   }
 
@@ -249,10 +250,9 @@ const starter: StarterFunction = async function* starterGeneratorFn({
   };
 };
 
-async function getFrameworkName(options: Options): Promise<string | undefined> {
+async function tryGetFrameworkName(options: Options): Promise<string | undefined> {
   try {
-    const framework = await options.presets.apply<string | { name?: string }>('framework');
-    return typeof framework === 'string' ? framework : framework?.name;
+    return await getFrameworkName(options);
   } catch {
     return undefined;
   }
@@ -319,7 +319,7 @@ const builder: BuilderFunction = async function* builderGeneratorFn({ startTime,
       if (errors.length > 0) {
         errors.forEach((e) => logger.error(e.message));
         compiler.close(() => {
-          void getFrameworkName(options).then((frameworkName) =>
+          void tryGetFrameworkName(options).then((frameworkName) =>
             fail(new WebpackCompilationError({ errors, frameworkName }))
           );
         });

@@ -1,5 +1,6 @@
 import picocolors from 'picocolors';
 import { RERUN_OUTSIDE_SANDBOX } from './common/utils/blocked-network.ts';
+import { matchPackageName } from './common/utils/match-package-name.ts';
 import type { TypeScriptDocgenApi } from './common/utils/typescript-for-docgen.ts';
 import { dedent } from 'ts-dedent';
 
@@ -857,19 +858,11 @@ const REMOVED_NEXTJS_POLYFILLS = new Set([
   '_stream_writable',
 ]);
 
-function isNextjsWebpackFramework(frameworkName: string | undefined): boolean {
-  if (!frameworkName) {
-    return false;
-  }
-  const normalized = frameworkName.replaceAll('\\', '/');
-  return /(?:^|\/)@storybook\/nextjs(?:$|\/)/.test(normalized);
-}
-
 function getRemovedNextjsPolyfills(
   frameworkName: string | undefined,
   errors: { message: string }[]
 ): string[] {
-  if (!isNextjsWebpackFramework(frameworkName)) {
+  if (!frameworkName || !matchPackageName(frameworkName, ['@storybook/nextjs'])) {
     return [];
   }
   const missing = new Set<string>();

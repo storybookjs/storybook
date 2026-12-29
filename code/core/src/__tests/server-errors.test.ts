@@ -89,9 +89,14 @@ describe('WebpackCompilationError', () => {
     );
   });
 
-  it('matches wrapped @storybook/nextjs framework paths and node: specifiers', () => {
+  it.each([
+    '@storybook/nextjs',
+    '/workspace/node_modules/@storybook/nextjs',
+    '/repo/node_modules/.pnpm/@storybook+nextjs@11.0.0/node_modules/@storybook/nextjs',
+    'C:\\workspace\\node_modules\\@storybook\\nextjs',
+  ])('matches framework %s and node: specifiers', (frameworkName) => {
     const webpackError = new WebpackCompilationError({
-      frameworkName: '/workspace/node_modules/@storybook/nextjs',
+      frameworkName,
       errors: [new Error("Module not found: Error: Can't resolve 'node:os' in '/app/src'")],
     });
 
@@ -104,6 +109,10 @@ describe('WebpackCompilationError', () => {
   it.each([
     ['@storybook/react-webpack5', "Module not found: Error: Can't resolve 'path' in '/app/src'"],
     ['@storybook/nextjs-vite', "Module not found: Error: Can't resolve 'path' in '/app/src'"],
+    [
+      '/repo/node_modules/.pnpm/@storybook+nextjs-vite@11.0.0',
+      "Module not found: Error: Can't resolve 'path' in '/app/src'",
+    ],
     [undefined, "Module not found: Error: Can't resolve 'path' in '/app/src'"],
     ['@storybook/nextjs', "Module not found: Error: Can't resolve 'buffer' in '/app/src'"],
     ['@storybook/nextjs', "Module not found: Error: Can't resolve 'my-missing-pkg' in '/app/src'"],

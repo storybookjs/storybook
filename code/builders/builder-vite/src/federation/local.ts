@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import type { Options, StorybookConfigRaw } from 'storybook/internal/types';
 
@@ -79,7 +79,6 @@ export async function localFederationPlugin(
       // A workspace can supply the only copy of a package.
     }
     const entry = normalizePath(resolve(root, provider.entry));
-    const entryPath = normalizePath(relative(root, entry));
     const warnings: string[] = [];
     const declared =
       pkg.dependencies?.[owner] ??
@@ -116,7 +115,7 @@ export async function localFederationPlugin(
       name,
       installed,
       version: provider.version,
-      entry: entryPath.startsWith('../') ? undefined : entryPath,
+      entry: provider.entryPath,
       warning: warnings.join(' ') || undefined,
     });
     entries.set(name, entry);

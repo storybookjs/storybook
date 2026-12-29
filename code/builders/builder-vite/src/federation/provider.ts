@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { watch } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import type {
   FederationProvider as Provider,
@@ -70,7 +70,12 @@ export async function resolveProvider(
     }
   }
   const peerRange = (id: string) => federationRange(root, id, peers[id] ?? '*');
-  return { name, version, peerRange, peers, meta, config, entry, shared, styles };
+  const path = relative(root, resolve(root, entry));
+  const entryPath =
+    isAbsolute(path) || path === '..' || path.startsWith('..' + sep)
+      ? undefined
+      : path.split(sep).join('/');
+  return { name, version, peerRange, peers, meta, config, entry, entryPath, shared, styles };
 }
 
 async function providerConfig(
@@ -157,7 +162,7 @@ async function providerConfig(
         const fileName = entryName(i) + '.js';
         const chunk = bundle[fileName];
         assert(chunk?.type === 'chunk', `Missing provider entry for ${entries[i].name}`);
-        return { fileName, exports: chunk.exports };
+        return { fileName, exports: chunk.exports, entry: entries[i].entryPath };
       };
       const additionalEntries = new Map(additionalSpecifiers.map((id, i) => [id, output(i + 1)]));
       capture({
@@ -165,6 +170,7 @@ async function providerConfig(
         version,
         requirements,
         files,
+        entry: entries[0].entryPath,
         exports: output(0).exports,
         additionalEntries,
       });

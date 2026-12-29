@@ -17,8 +17,9 @@ export type WatchProvider = (
 export type Provider = {
   name: string;
   version: string;
+  entry?: string;
   exports?: string[];
-  additionalEntries?: Map<string, { fileName: string; exports: string[] }>;
+  additionalEntries?: Map<string, { fileName: string; exports: string[]; entry?: string }>;
   files: Map<string, string | Uint8Array>;
   requirements: Record<string, string>;
 };

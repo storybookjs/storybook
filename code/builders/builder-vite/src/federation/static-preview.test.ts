@@ -293,6 +293,7 @@ describe('static federation preview', () => {
     const live = await (await fetch(origin + '/iframe.html?id=button')).text();
     expect(live).toContain('storybook:federation:connect');
     expect(live).toContain('"installed":"1.0.0","version":"2.0.0"');
+    expect(live).toContain('"entry":"index.js"');
     expect(live).not.toContain(root);
     const fallback = await (await fetch(origin + '/iframe.html?id=button&original=1')).text();
     expect(fallback).toContain('"mode":"original"');

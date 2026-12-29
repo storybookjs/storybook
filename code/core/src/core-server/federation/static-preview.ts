@@ -20,6 +20,7 @@ type Slot = {
   buildId?: string;
   previousBuildId?: string;
   fileName?: string;
+  entry?: string;
   provider?: Provider;
   error?: unknown;
   warning?: string;
@@ -171,6 +172,7 @@ export async function startStaticPreview({
             name,
             installed: manifest?.dependencies?.[name]?.version,
             version: originalMode ? undefined : slots[i].provider?.version,
+            entry: originalMode ? undefined : slots[i].entry,
             warning: originalMode ? undefined : slots[i].warning,
             stale: !originalMode && !!(slots[i].error && slots[i].provider),
           })),
@@ -315,14 +317,14 @@ export async function startStaticPreview({
       const validated = group.map((i) => {
         const entry =
           i === group[0]
-            ? { fileName: 'index.js', exports: provider.exports }
+            ? { fileName: 'index.js', exports: provider.exports, entry: provider.entry }
             : provider.additionalEntries?.get(names[i]);
         assert(entry, `Missing provider entry for ${names[i]}`);
         const warning = validateFederationProvider(
           { ...provider, name: names[i], exports: entry.exports },
           manifest
         );
-        return { provider, fileName: entry.fileName, warning };
+        return { provider, fileName: entry.fileName, entry: entry.entry, warning };
       });
       for (const id of Object.keys(provider.requirements))
         assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);

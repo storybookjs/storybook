@@ -201,6 +201,42 @@ export function federationPlugin(
     },
     generateBundle(_, bundle) {
       const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+      // Some Vite versions omit importedBindings. Parse only affected chunks, once each.
+      const parsed = new Map<string, Map<string, string[]>>();
+      const bindingsFor = (chunk: (typeof chunks)[number], name: string) => {
+        const known = chunk.importedBindings?.[name];
+        if (known) return known;
+        let byPackage = parsed.get(chunk.fileName);
+        if (!byPackage) {
+          byPackage = new Map();
+          parsed.set(chunk.fileName, byPackage);
+          for (const node of this.parse(chunk.code).body) {
+            if (
+              node.type !== 'ImportDeclaration' &&
+              node.type !== 'ExportNamedDeclaration' &&
+              node.type !== 'ExportAllDeclaration'
+            )
+              continue;
+            const source = node.source?.value;
+            if (typeof source !== 'string' || !packages.has(source)) continue;
+            const bindings = byPackage.get(source) ?? [];
+            byPackage.set(source, bindings);
+            if (node.type === 'ExportAllDeclaration') bindings.push('*');
+            else
+              for (const spec of node.specifiers) {
+                if (spec.type === 'ImportDefaultSpecifier') bindings.push('default');
+                else if (spec.type === 'ImportNamespaceSpecifier') bindings.push('*');
+                else {
+                  const imported = spec.type === 'ImportSpecifier' ? spec.imported : spec.local;
+                  bindings.push(
+                    imported.type === 'Identifier' ? imported.name : String(imported.value)
+                  );
+                }
+              }
+          }
+        }
+        return byPackage.get(name) ?? ['*'];
+      };
       const dependencies: FederationManifest['dependencies'] = Object.create(null);
       for (const name of packages) {
         const entry = chunks.find((chunk) => chunk.facadeModuleId === entries.get(name));
@@ -213,7 +249,7 @@ export function federationPlugin(
           }
           if (!chunk.imports.includes(name)) continue;
           used = true;
-          for (const binding of chunk.importedBindings?.[name] ?? ['*']) {
+          for (const binding of bindingsFor(chunk, name)) {
             if (binding !== '*' && !entry?.exports.includes(binding)) {
               this.error(`Federation dependency "${name}" does not expose "${binding}"`);
             }

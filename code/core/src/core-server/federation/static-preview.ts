@@ -16,7 +16,13 @@ import {
   type WatchProvider,
 } from './provider.ts';
 
-type Slot = { provider?: Provider; error?: unknown; warning?: string; blocked?: string };
+type Slot = {
+  fileName?: string;
+  provider?: Provider;
+  error?: unknown;
+  warning?: string;
+  blocked?: string;
+};
 const prefix = '/__federation/';
 const mapTag = /<script type="importmap" id="storybook-importmap">([^<]+)<\/script>/g;
 
@@ -102,6 +108,19 @@ export async function startStaticPreview({
         : 'No usable federation manifest. Dependency usage is unknown.',
     }));
   const slots: Slot[] = names.map(() => ({}));
+  // Only build entries used together. Different consumers may opt into different subsets.
+  const groups = new Map<string, number[]>();
+  names.forEach((name, index) => {
+    const owner = name
+      .split('/')
+      .slice(0, name.startsWith('@') ? 2 : 1)
+      .join('/');
+    const key = JSON.stringify([resolve(overrides[name].root), owner]);
+    const group = groups.get(key) ?? [];
+    group.push(index);
+    groups.set(key, group);
+  });
+  for (const group of groups.values()) group.sort((a, b) => names[a].localeCompare(names[b]));
   let imports: Record<string, string>;
   let invalid: string | undefined;
   try {
@@ -180,12 +199,13 @@ export async function startStaticPreview({
     }
     const mapped = { ...imports };
     let styles = '';
-    slots.forEach(({ provider }, i) => {
-      const base = prefix + i + '/';
-      mapped[names[i]] = base + 'index.js';
-      if (provider?.files.has('overlay.css'))
+    for (const group of groups.values()) {
+      // The same relative chunk must resolve to one browser module URL across all entries.
+      const base = prefix + group[0] + '/';
+      for (const i of group) mapped[names[i]] = base + slots[i].fileName;
+      if (slots[group[0]].provider?.files.has('overlay.css'))
         styles += `<link rel="stylesheet" href="${base}overlay.css">`;
-    });
+    }
     const html = original
       .replace(
         mapTag,
@@ -277,47 +297,69 @@ export async function startStaticPreview({
     await startup;
     await Promise.all(stops.map((stop) => stop()));
   }
+  function publish(group: number[], provider: Provider) {
+    const primary = names[group[0]];
+    for (const i of group) {
+      try {
+        assert(provider.name === primary, `Expected ${primary}, received ${provider.name}`);
+        assert(manifest, 'Missing federation manifest');
+        const entry =
+          i === group[0]
+            ? { fileName: 'index.js', exports: provider.exports }
+            : provider.additionalEntries?.get(names[i]);
+        assert(entry, `Missing provider entry for ${names[i]}`);
+        const warning = validateFederationProvider(
+          { ...provider, name: names[i], exports: entry.exports },
+          manifest
+        );
+        for (const id of Object.keys(provider.requirements))
+          assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
+        slots[i] = { provider, fileName: entry.fileName, warning };
+      } catch (error) {
+        slots[i] = { blocked: error instanceof Error ? error.message : 'Incompatible provider' };
+      }
+    }
+    revision++;
+    notify();
+  }
+
   async function startProviders() {
-    if (!invalid) {
-      for (const [i, name] of names.entries()) {
-        const slot = slots[i];
-        const fail = (error: unknown) => {
+    if (invalid) return;
+    for (const group of groups.values()) {
+      const [name, ...additionalSpecifiers] = group.map((i) => names[i]);
+      const fail = (error: unknown) => {
+        for (const i of group) {
+          const slot = slots[i];
           slot.error = error;
           if (!slot.provider) {
             slot.blocked =
               error instanceof ProviderBuilderError
                 ? error.message
-                : `Build failed for ${name}. See the Storybook terminal for details.`;
-            revision++;
+                : `Build failed for ${names[i]}. See the Storybook terminal for details.`;
           }
-          notify();
-        };
-        try {
-          assert(watchProvider, 'No provider builder is registered');
-          stops.push(
-            await watchProvider(
-              { ...overrides[name], features, specifier: name },
-              (provider) => {
-                try {
-                  assert(provider.name === name, `Expected ${name}, received ${provider.name}`);
-                  assert(manifest, 'Missing federation manifest');
-                  const warning = validateFederationProvider(provider, manifest);
-                  for (const id of Object.keys(provider.requirements))
-                    assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
-                  Object.assign(slot, { provider, warning, blocked: undefined, error: undefined });
-                } catch (error) {
-                  slot.blocked = error instanceof Error ? error.message : 'Incompatible provider';
-                  slot.provider = undefined;
-                }
-                revision++;
-                notify();
-              },
-              fail
-            )
-          );
-        } catch (error) {
-          fail(error);
         }
+        if (!slots[group[0]].provider) revision++;
+        notify();
+      };
+      try {
+        assert(watchProvider, 'No provider builder is registered');
+        const options = { ...overrides[name], features, specifier: name };
+        if (additionalSpecifiers.length) {
+          options.additionalSpecifiers = additionalSpecifiers;
+          options.federation = {
+            ...options.federation,
+            provides: Object.fromEntries(
+              group.flatMap((i) => {
+                const id = names[i];
+                const config = overrides[id].federation?.provides?.[id];
+                return config ? [[id, config]] : [];
+              })
+            ),
+          };
+        }
+        stops.push(await watchProvider(options, (provider) => publish(group, provider), fail));
+      } catch (error) {
+        fail(error);
       }
     }
   }

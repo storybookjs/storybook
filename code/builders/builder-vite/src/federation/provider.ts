@@ -69,15 +69,32 @@ export async function resolveProvider(
 }
 
 async function providerConfig(
-  { root, features, federation, vite, specifier }: Options,
+  { root, features, federation, vite, specifier, additionalSpecifiers = [] }: Options,
   capture: (provider: Provider) => void
 ): Promise<InlineConfig> {
   assert(
     features?.experimental_federation,
     'Enable features.experimental_federation to build a provider'
   );
-  const { name, version, peerRange, peers, meta, config, entry, shared, styles } =
-    await resolveProvider(root, federation, specifier);
+  const entries = await Promise.all(
+    [specifier, ...additionalSpecifiers].map((id) => resolveProvider(root, federation, id))
+  );
+  const { name, version, peerRange, peers, meta, config, shared } = entries[0];
+  const inputs: Record<string, string> = {};
+  const styles = new Set<string>();
+  const entryName = (i: number) => (i === 0 ? 'index' : 'entry-' + i);
+  for (const [i, item] of entries.entries()) {
+    assert(
+      item.config?.viteConfig === config?.viteConfig,
+      `Use the same viteConfig for ${name} and ${item.name}`
+    );
+    assert(
+      item.shared.size === shared.size && [...item.shared].every((id) => shared.has(id)),
+      `Use the same shared dependencies for ${name} and ${item.name}`
+    );
+    inputs[entryName(i)] = resolve(root, item.entry);
+    if (item.styles) styles.add(resolve(root, item.styles));
+  }
   // Read the provider's transforms, leaving its release output settings alone.
   const { loadConfigFromFile } = await import('vite');
   const loaded =
@@ -105,8 +122,8 @@ async function providerConfig(
       if (id === stylesEntry) return id;
     },
     load(id) {
-      if (id === stylesEntry && styles) {
-        return 'import ' + JSON.stringify(resolve(root, styles)) + ';';
+      if (id === stylesEntry && styles.size) {
+        return [...styles].map((path) => 'import ' + JSON.stringify(path) + ';').join('\n');
       }
     },
     async generateBundle(_, bundle) {
@@ -131,9 +148,21 @@ async function providerConfig(
         assert(range, `Cannot resolve required peer ${peer}@${peers[peer]} for ${name}`);
         requirements[id] = range;
       }
-      const entry = bundle['index.js'];
-      assert(entry?.type === 'chunk', `Missing provider entry for ${name}`);
-      capture({ name, version, requirements, files, exports: entry.exports });
+      const output = (i: number) => {
+        const fileName = entryName(i) + '.js';
+        const chunk = bundle[fileName];
+        assert(chunk?.type === 'chunk', `Missing provider entry for ${entries[i].name}`);
+        return { fileName, exports: chunk.exports };
+      };
+      const additionalEntries = new Map(additionalSpecifiers.map((id, i) => [id, output(i + 1)]));
+      capture({
+        name,
+        version,
+        requirements,
+        files,
+        exports: output(0).exports,
+        additionalEntries,
+      });
     },
   };
   return {
@@ -153,7 +182,7 @@ async function providerConfig(
       write: false,
       cssCodeSplit: false,
       lib: {
-        entry: { index: resolve(root, entry), ...(styles ? { styles: stylesEntry } : {}) },
+        entry: { ...inputs, ...(styles.size ? { styles: stylesEntry } : {}) },
         formats: ['es'],
         cssFileName: 'overlay',
       },

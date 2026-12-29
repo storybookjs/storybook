@@ -55,8 +55,10 @@ it('isolates subpaths and workspaces and retries a rejected startup', async () =
   const stops = await Promise.all([
     subscribe(options, vi.fn(), vi.fn()),
     subscribe({ ...options, specifier: 'ui/forms' }, vi.fn(), vi.fn()),
+    subscribe({ ...options, additionalSpecifiers: ['ui/forms'] }, vi.fn(), vi.fn()),
+    subscribe({ ...options, additionalSpecifiers: ['ui/forms'] }, vi.fn(), vi.fn()),
     shareWorkspaceProviders(watch)(options, vi.fn(), vi.fn()),
   ]);
-  expect(watch).toHaveBeenCalledTimes(4);
+  expect(watch).toHaveBeenCalledTimes(5);
   await Promise.all(stops.map((stop) => stop()));
 });

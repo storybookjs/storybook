@@ -54,6 +54,84 @@ describe('static federation preview', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it('serves one stateful module graph for a root and subpath and validates each export', async () => {
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: 'ui',
+        version: '1.0.0',
+        type: 'module',
+        exports: { '.': './index.js', './counter': './counter.js' },
+      })
+    );
+    await writeFile(join(root, 'state.js'), 'export const state = { count: 0 }');
+    await writeFile(
+      join(root, 'index.js'),
+      "import './button.css'; import {state} from './state.js'; export const read = () => state.count"
+    );
+    const counter =
+      "import {state} from './state.js'; export const increment = () => ++state.count";
+    await writeFile(join(root, 'counter.js'), counter);
+    await writeFile(
+      join(staticDir, 'iframe.html'),
+      original.replace('"ui":', '"ui/counter":"./installed-counter.js","ui":')
+    );
+    await writeFile(
+      join(staticDir, 'manifests/federation.json'),
+      JSON.stringify({
+        version: 1,
+        shared: {},
+        dependencies: {
+          ui: { version: '1.0.0', imports: ['read'] },
+          'ui/counter': { version: '1.0.0', imports: ['increment'] },
+        },
+      })
+    );
+    const watchProvider = vi.fn(watchFederationProvider);
+    preview = await startStaticPreview({
+      ...options(),
+      watchProvider,
+      overrides: { 'ui/counter': { root }, ui: { root } },
+    });
+    const { origin, status } = preview;
+    await vi.waitFor(() => expect(status().pending).toBe(false), { timeout: 5000 });
+    expect(status().blocked).toBeUndefined();
+    expect(watchProvider).toHaveBeenCalledTimes(1);
+    const html = await (await fetch(origin + '/iframe.html')).text();
+    const { imports } = JSON.parse(html.match(/id="storybook-importmap">([^<]+)/)![1]);
+    expect(html.match(/overlay\.css/g)).toHaveLength(1);
+    const base = new URL('.', origin + imports.ui);
+    expect(new URL('.', origin + imports['ui/counter']).href).toBe(base.href);
+    // Materialize the served graph to execute both entries in the same module cache.
+    const files = new Set<string>();
+    async function download(file: string) {
+      if (files.has(file)) return;
+      files.add(file);
+      const response = await fetch(new URL(file, base));
+      expect(response.ok).toBe(true);
+      const code = await response.text();
+      await writeFile(join(staticDir, file), code);
+      for (const [, chunk] of code.matchAll(/["']\.\/([^"']+\.js)["']/g)) await download(chunk);
+    }
+    const load = async (name: string) => {
+      const file = imports[name].split('/').at(-1);
+      await download(file);
+      return import(/* @vite-ignore */ join(staticDir, file));
+    };
+    const { read } = await load('ui');
+    const { increment } = await load('ui/counter');
+    expect(read()).toBe(0);
+    increment();
+    expect(read()).toBe(1);
+    await writeFile(join(root, 'counter.js'), 'export const renamed = 1');
+    await vi.waitFor(
+      () => expect(status().blocked).toContain('ui/counter is missing required exports: increment'),
+      { timeout: 5000 }
+    );
+    await writeFile(join(root, 'counter.js'), counter);
+    await vi.waitFor(() => expect(status().blocked).toBeUndefined(), { timeout: 5000 });
+  });
+
   it('requires explicit opt-in and serves plain builds without overrides', async () => {
     await expect(startStaticPreview({ ...options(), features: {} })).rejects.toThrow(
       'experimental_federation'

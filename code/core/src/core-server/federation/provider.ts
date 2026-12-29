@@ -6,6 +6,7 @@ export class ProviderBuilderError extends Error {}
 
 export type ProviderOptions = Pick<StorybookConfigRaw, 'features' | 'federation'> & {
   specifier?: string;
+  additionalSpecifiers?: string[];
   root: string;
 };
 export type WatchProvider = (
@@ -17,6 +18,7 @@ export type Provider = {
   name: string;
   version: string;
   exports?: string[];
+  additionalEntries?: Map<string, { fileName: string; exports: string[] }>;
   files: Map<string, string | Uint8Array>;
   requirements: Record<string, string>;
 };

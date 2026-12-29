@@ -2,7 +2,7 @@ import type { Provider, WatchProvider } from './provider.ts';
 
 type Listener = { ready: (provider: Provider) => void; fail: (error: unknown) => void };
 
-/** One workspace fixes the provider root and build settings for each exact import. */
+/** One workspace fixes the provider root and build settings for each set of package entries. */
 export function shareWorkspaceProviders(
   watch: WatchProvider,
   report?: (specifier: string, error: unknown) => void
@@ -42,8 +42,12 @@ export function shareWorkspaceProviders(
   }
 
   return async (options, ready, fail) => {
-    const key = options.specifier;
-    if (!key) return watch(options, ready, fail);
+    if (!options.specifier) return watch(options, ready, fail);
+    const key = JSON.stringify([
+      options.root,
+      options.specifier,
+      ...(options.additionalSpecifiers ?? []),
+    ]);
     const build = builds.get(key) ?? start(options);
     builds.set(key, build);
     const listener = { ready, fail };

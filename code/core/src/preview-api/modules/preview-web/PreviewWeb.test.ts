@@ -988,25 +988,89 @@ describe('PreviewWeb', () => {
       );
     });
 
-    it('does not restart a play function that sets a global', async () => {
-      const played = vi.fn();
-      const play = async ({ mount }: any) => {
-        await mount();
-        played();
-        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+    describe('with a play function that mounts', () => {
+      const renderPlayingStory = async (
+        afterMount: () => unknown,
+        {
+          beforeEach = async () => {},
+          globals = {},
+        }: { beforeEach?: () => Promise<any>; globals?: {} } = {}
+      ) => {
+        const reload = vi.fn();
+        vi.stubGlobal('location', { search: '?id=component-one--a', reload });
+        const played = vi.fn();
+        const play = async ({ mount }: any) => {
+          played();
+          await mount();
+          await afterMount();
+        };
+        const preview = new PreviewWeb(
+          async (path) =>
+            path === './src/ComponentOne.stories.js'
+              ? {
+                  ...componentOneExports,
+                  a: { ...componentOneExports.a, play, globals, beforeEach },
+                }
+              : importFn(path),
+          getProjectAnnotations
+        );
+        await preview.ready();
+        return { preview, played, reload };
       };
-      location.search = '?id=component-one--a';
-      await createAndRenderPreview({
-        importFn: async (path) =>
-          path === './src/ComponentOne.stories.js'
-            ? { ...componentOneExports, a: { ...componentOneExports.a, play } }
-            : importFn(path),
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      it('plays once when the play function sets a global and sets it back', async () => {
+        const { played, reload } = await renderPlayingStory(async () => {
+          emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+          await wait(20);
+          emitter.emit(UPDATE_GLOBALS, { globals: { a: 'b' } });
+          await wait(20);
+        });
+        await wait(100);
+
+        expect(played).toHaveBeenCalledOnce();
+        expect(reload).not.toHaveBeenCalled();
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      it('does not remount for an equal object', async () => {
+        const { preview, played } = await renderPlayingStory(() => {});
+        await wait(20);
+        await preview.onUpdateGlobals({ globals: { a: { value: 'dark' } } });
+        await preview.onUpdateGlobals({ globals: { a: { value: 'dark' } } });
 
-      // Once for the first render, and once because the first run changed the global.
-      expect(played).toHaveBeenCalledTimes(2);
+        expect(played).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not remount for a global that the story overrides', async () => {
+        const { preview, played } = await renderPlayingStory(() => {}, { globals: { a: 'c' } });
+        await wait(20);
+        await preview.onUpdateGlobals({ globals: { a: 'd' } });
+
+        expect(played).toHaveBeenCalledOnce();
+      });
+
+      it('remounts with the last globals once a pending render finishes', async () => {
+        const [gate, openGate] = createGate();
+        const beforeEach = vi.fn(() => gate);
+        const { played, reload } = await renderPlayingStory(() => {}, {
+          beforeEach,
+        });
+        await vi.waitFor(() => expect(beforeEach).toHaveBeenCalled());
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'e' } });
+        await wait(20);
+        openGate();
+        await wait(100);
+
+        expect(played).toHaveBeenCalledTimes(2);
+        expect(reload).not.toHaveBeenCalled();
+        expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            storyContext: expect.objectContaining({ globals: expect.objectContaining({ a: 'e' }) }),
+          }),
+          'story-element'
+        );
+      });
     });
 
     describe('in docs mode', () => {

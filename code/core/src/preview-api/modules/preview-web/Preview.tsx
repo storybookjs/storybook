@@ -43,6 +43,8 @@ import type {
   StoryRenderOptions,
 } from 'storybook/internal/types';
 
+import { isEqual } from 'es-toolkit/predicate';
+
 import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
@@ -338,8 +340,8 @@ export class Preview<TRenderer extends Renderer> {
     const previousGlobals = this.storyStoreValue.userGlobals.get();
     this.storyStoreValue.userGlobals.update(updatedGlobals);
     const newGlobals = this.storyStoreValue.userGlobals.get();
-    const haveGlobalsChanged = Object.keys(newGlobals).some(
-      (key) => newGlobals[key] !== previousGlobals[key]
+    const changedGlobals = Object.keys(newGlobals).filter(
+      (key) => !isEqual(newGlobals[key], previousGlobals[key])
     );
 
     if (currentStory) {
@@ -365,15 +367,12 @@ export class Preview<TRenderer extends Renderer> {
 
     await Promise.all(
       this.storyRenders.map((r) =>
-        // A play function that sets a global would otherwise restart itself forever.
-        haveGlobalsChanged ? this.rerenderWithUpdate(r) : r.rerender()
+        // With `mount` destructured, play does the rendering, and it only runs on a remount.
+        r.story?.usesMount && changedGlobals.some((key) => !(key in r.story!.storyGlobals))
+          ? r.remountAfterUpdate()
+          : r.rerender()
       )
     );
-  }
-
-  // With `mount` destructured, play does the rendering, and it only runs on a remount.
-  private rerenderWithUpdate(render: StoryRender<TRenderer>) {
-    return render.story?.usesMount ? render.remount() : render.rerender();
   }
 
   async onUpdateArgs({ storyId, updatedArgs }: { storyId: StoryId; updatedArgs: Args }) {
@@ -385,7 +384,11 @@ export class Preview<TRenderer extends Renderer> {
     await Promise.all(
       this.storyRenders
         .filter((r) => r.id === storyId && !r.renderOptions.forceInitialArgs)
-        .map((r) => this.rerenderWithUpdate(r))
+        .map((r) =>
+          // We only run the play function, with in a force remount.
+          // But when mount is destructured, the rendering happens inside of the play function.
+          r.story && r.story.usesMount ? r.remount() : r.rerender()
+        )
     );
 
     this.channel.emit(STORY_ARGS_UPDATED, {

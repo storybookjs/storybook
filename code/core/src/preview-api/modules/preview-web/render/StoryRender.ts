@@ -73,6 +73,8 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private notYetRendered = true;
 
   private rerenderEnqueued = false;
+  private remountEnqueued = false;
+  private playSignal?: AbortSignal;
 
   public disableKeyListeners = false;
 
@@ -339,6 +341,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
+        this.playSignal = abortSignal;
         try {
           if (!isMountDestructured) {
             context.mount = async () => {
@@ -374,6 +377,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
           console.error(error);
         } finally {
           this.disableKeyListeners = false;
+          if (this.playSignal === abortSignal) {
+            this.playSignal = undefined;
+          }
           window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
           window?.removeEventListener?.('error', onError);
         }
@@ -440,7 +446,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
 
     // If a rerender was enqueued during the render, clear the queue and render again
-    if (this.rerenderEnqueued) {
+    if (this.remountEnqueued) {
+      this.rerenderEnqueued = false;
+      this.remount();
+    } else if (this.rerenderEnqueued) {
       this.rerenderEnqueued = false;
       this.render();
     }
@@ -460,6 +469,19 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
+  // Remounting a pending render can reload the page, and a play function that causes the update
+  // would restart itself.
+  async remountAfterUpdate() {
+    if (this.playSignal) {
+      return this.rerender();
+    }
+    if (this.isPending()) {
+      this.remountEnqueued = true;
+      return;
+    }
+    return this.remount();
+  }
+
   async remount() {
     try {
       await this.joinTeardown();
@@ -471,6 +493,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     if (this.torndownForGood) {
       return;
     }
+    this.remountEnqueued = false;
     return this.render({ forceRemount: true });
   }
 

@@ -67,6 +67,20 @@ function focusInInput(event: Event) {
   );
 }
 
+function shouldIgnoreEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape') {
+    return false;
+  }
+  if (event.defaultPrevented) {
+    return true;
+  }
+  // Native dialogs can close on Escape without preventing the keydown's default action.
+  const path = event.composedPath ? event.composedPath() : [event.target];
+  return path.some(
+    (node) => (node as Element).tagName === 'DIALOG' && (node as Element).matches(':modal')
+  );
+}
+
 type PossibleRender<TRenderer extends Renderer> =
   | StoryRender<TRenderer>
   | CsfDocsRender<TRenderer>
@@ -276,6 +290,10 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
 
     // For all other keys, we only forward them to the manager when focus is not in an input.
     if (!isLandmarkNavigation && focusInInput(event)) {
+      return;
+    }
+
+    if (shouldIgnoreEscape(event)) {
       return;
     }
 

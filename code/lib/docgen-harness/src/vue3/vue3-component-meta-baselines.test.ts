@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, parse as parsePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,8 +14,8 @@ import {
 } from 'vue-component-meta';
 
 import {
-  applyVueDocgenApiTempFixes,
   extractArgTypes,
+  fillVolarMetaGaps,
   generateSourceCode,
 } from '@storybook/vue3/internal/docgen';
 import { expectCurrentOrBetter } from '../compare/expect-current-or-better.ts';
@@ -99,8 +100,7 @@ async function buildComponentMetaDocgen(
     }
     meta = checker.getComponentMeta(sfcPath, 'default');
 
-    // The shared temp-fix pass pairs metas with parseMulti results by export name, so hand it
-    // every extractable export the way collectComponentMetaSources does.
+    // Hand the gap-filling pass every extractable export the way collectComponentMetaSources does.
     const entries = exportNames.flatMap((name) => {
       if (name === 'default') {
         return [{ name, meta }];
@@ -111,11 +111,8 @@ async function buildComponentMetaDocgen(
         return [];
       }
     });
-    await applyVueDocgenApiTempFixes(
-      sfcPath,
-      entries.map((entry) => entry.meta),
-      entries.map((entry) => entry.name)
-    );
+    const source = sfcPath.endsWith('.vue') ? readFileSync(sfcPath, 'utf8') : undefined;
+    fillVolarMetaGaps(ts, checker, sfcPath, source, entries);
   } catch {
     // the production transform swallows checker failures and attaches nothing
     return undefined;

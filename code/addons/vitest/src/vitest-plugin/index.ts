@@ -203,6 +203,19 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
   };
 };
 
+// A globstar cannot match `..`, so apply each `**/` exclude at every out-of-root story depth.
+const getTestExclude = (exclude: string[], includeStories: string[]) => {
+  const parentPrefixes = new Set(
+    includeStories.flatMap((story) => story.match(/^(?:\.\.\/)+/) ?? [])
+  );
+
+  const rebasedExclude = [...parentPrefixes].flatMap((prefix) =>
+    exclude.filter((pattern) => pattern.startsWith('**/')).map((pattern) => `${prefix}${pattern}`)
+  );
+
+  return [...exclude, ...rebasedExclude];
+};
+
 interface ApiPermissions {
   allowWrite?: boolean;
   allowExec?: boolean;
@@ -435,7 +448,6 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           },
 
           include: [...storyTestPatterns, ...getComponentTestPaths()],
-          exclude: [...(nonMutableInputConfig.test?.exclude ?? [])],
 
           browser: {
             // if there is a test.browser config AND test.browser.screenshotFailures is not explicitly set, we set it to false
@@ -537,7 +549,11 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
           mdxExcludes.add(`${prefix}**/*.mdx`);
         }
       }
-      config.exclude.push(...mdxExcludes);
+      // Vitest supplies defaults only when the user leaves `test.exclude` unset.
+      config.exclude = [
+        ...getTestExclude(config.exclude, [...relativePatterns.values()]),
+        ...mdxExcludes,
+      ];
 
       const isBrowserModeEnabled = config.browser?.enabled === true;
 

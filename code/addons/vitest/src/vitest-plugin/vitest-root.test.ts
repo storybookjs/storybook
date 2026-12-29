@@ -1,15 +1,18 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { SourceMap } from 'node:module';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-import { resolve } from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeConfig } from 'vitest/config';
+import { defaultExclude, mergeConfig } from 'vitest/config';
 import { type InlineConfig, createVitest } from 'vitest/node';
 
 import { validateConfigurationFiles, versions } from 'storybook/internal/common';
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
 import { vitestTransform } from 'storybook/internal/csf-tools';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
+
+import { dirname, join, resolve } from 'pathe';
 
 import { storybookTest } from './index.ts';
 
@@ -147,6 +150,7 @@ describe('story test patterns', () => {
       expect(config.include).toEqual([expected, componentPath, '**/*.custom.ts']);
       expect(config.exclude).toEqual([
         '**/ignored/**',
+        ...(expected.startsWith('../') ? ['../**/ignored/**'] : []),
         '**/*.mdx',
         ...(expected.startsWith('../') ? ['../**/*.mdx'] : []),
       ]);
@@ -235,9 +239,10 @@ describe('story test patterns', () => {
       cwd.mockRestore();
     }
 
-    const crossDrive = { root: 'D:/repo', include: test.include!, exclude: [] };
+    const crossDrive = { root: 'D:/repo', include: test.include!, exclude: [...defaultExclude] };
     await configureProject(plugin, crossDrive);
     expect(crossDrive.include).toEqual(test.include);
+    expect(crossDrive.exclude).toEqual([...defaultExclude, '**/*.mdx', 'C:/**/*.mdx']);
 
     const driveRoot = { root: 'c:/', include: test.include!, exclude: [] };
     await configureProject(plugin, driveRoot);
@@ -261,6 +266,79 @@ describe('story test patterns', () => {
       transform('', 'D:/repo/(app)/stories/[route]/Button.story.ts')
     ).resolves.toBeUndefined();
   });
+});
+
+describe('test exclude', () => {
+  const button = 'packages/ui/src/Button.stories.tsx';
+  const dependency = 'packages/ui/node_modules/some-dep/Fake.stories.tsx';
+  const git = 'apps/shared/legacy/.git/Git.stories.tsx';
+  const legacy = 'apps/shared/legacy/Old.stories.tsx';
+  const files = [button, dependency, git, legacy];
+
+  it.each([
+    { name: 'default', exclude: undefined, collected: [button, legacy] },
+    { name: 'custom', exclude: ['**/legacy/**'], collected: [button, dependency] },
+    { name: 'empty', exclude: [], collected: files },
+  ])(
+    'applies $name excludes to stories outside the final Vitest test.dir',
+    async ({ exclude, collected }) => {
+      const root = await mkdtemp(join(tmpdir(), 'storybook-vitest-exclude-'));
+      const dir = join(root, 'apps/storybook');
+      const configDir = join(root, '.storybook');
+      stories.mockReturnValue([
+        '../packages/ui/**/*.stories.tsx',
+        '../apps/shared/legacy/**/*.stories.tsx',
+      ]);
+
+      try {
+        for (const file of files) {
+          const path = join(root, file);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, '');
+        }
+        await mkdir(dir, { recursive: true });
+
+        const vitest = await createVitest(
+          { config: false, watch: false, cache: false },
+          {
+            root,
+            test: exclude === undefined ? {} : { exclude },
+            plugins: [
+              ...(await storybookTest({ configDir })),
+              {
+                name: 'late-test-dir',
+                enforce: 'post',
+                config: () => ({ test: { dir } }),
+              },
+            ],
+          }
+        );
+
+        try {
+          const [project] = vitest.projects;
+          for (const file of files) {
+            expect(project.matchesTestGlob(join(root, file)), file).toBe(collected.includes(file));
+          }
+          const { testFiles } = await project.globTestFiles();
+          expect(testFiles.sort()).toEqual(collected.map((file) => join(root, file)).sort());
+
+          const baseExcludes = exclude ?? defaultExclude;
+          expect(project.config.exclude).toEqual([
+            ...baseExcludes,
+            ...baseExcludes.map((pattern) => `../../${pattern}`),
+            ...baseExcludes.map((pattern) => `../${pattern}`),
+            '**/*.mdx',
+            '../../**/*.mdx',
+            '../**/*.mdx',
+          ]);
+        } finally {
+          await vitest.close();
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  );
 });
 
 describe('component tests', () => {

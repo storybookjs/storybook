@@ -98,7 +98,7 @@ export abstract class AbstractRenderer {
     forced,
     component,
     targetDOMNode,
-  }: RenderOptions) {
+  }: RenderOptions): Promise<void | (() => void)> {
     const targetSelector = this.generateTargetSelectorFromStoryId(storyId);
 
     const fullRendererRequired = this.fullRendererRequired({

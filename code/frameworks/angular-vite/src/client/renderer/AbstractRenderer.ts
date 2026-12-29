@@ -91,7 +91,7 @@ export abstract class AbstractRenderer {
     forced: boolean;
     component?: any;
     targetDOMNode: HTMLElement;
-  }) {
+  }): Promise<void | (() => void)> {
     const targetSelector = this.generateTargetSelectorFromStoryId(storyId);
 
     const newStoryProps$ = new BehaviorSubject<ICollection | undefined>(storyFnAngular.props);

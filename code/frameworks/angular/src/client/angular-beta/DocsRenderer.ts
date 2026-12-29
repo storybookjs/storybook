@@ -3,9 +3,7 @@ import { getNextStoryUID } from './utils/StoryUID.ts';
 
 export class DocsRenderer extends AbstractRenderer {
   public async render(options: RenderOptions): Promise<void | (() => void)> {
-    await super.render({ ...options, forced: false });
-
-    return () => DocsRenderer.resetApplications(options.targetDOMNode);
+    return super.render({ ...options, forced: false });
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

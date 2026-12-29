@@ -19,11 +19,14 @@ class FooComponent implements OnDestroy {
   }
 }
 
-const renderInDocs = async (storyId: string) => {
+const createDocsElement = (storyId: string) => {
   const element = document.createElement('div');
   element.id = `story--${storyId}-inner`;
   document.getElementById('storybook-docs')!.appendChild(element);
+  return element;
+};
 
+const renderInDocs = async (storyId: string, element = createDocsElement(storyId)) => {
   const teardown = await renderToCanvas(
     {
       showMain: () => {},
@@ -71,5 +74,16 @@ describe('renderToCanvas in docs', () => {
     expect(destroyed).toHaveBeenCalledOnce();
     expect(one.element.textContent).toBe('');
     expect(two.element.textContent).toBe('🦊');
+  });
+
+  it('keeps the story that replaced the torn down one in the same element', async () => {
+    const one = await renderInDocs('foo--one');
+    const two = await renderInDocs('foo--two', one.element);
+
+    await one.teardown?.();
+    expect(two.element.textContent).toBe('🦊');
+
+    await two.teardown?.();
+    expect(two.element.textContent).toBe('');
   });
 });

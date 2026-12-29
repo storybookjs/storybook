@@ -11,9 +11,7 @@ export class DocsRenderer extends AbstractRenderer {
     parameters: Parameters;
     targetDOMNode: HTMLElement;
   }) {
-    await super.render({ ...options, forced: false });
-
-    return () => DocsRenderer.resetApplications(options.targetDOMNode);
+    return super.render({ ...options, forced: false });
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

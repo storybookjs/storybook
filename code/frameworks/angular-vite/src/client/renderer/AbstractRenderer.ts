@@ -160,6 +160,13 @@ export abstract class AbstractRenderer {
     });
 
     applicationRefs.set(targetDOMNode, applicationRef);
+
+    return () => {
+      // Another story may have been rendered into the same element since.
+      if (applicationRefs.get(targetDOMNode) === applicationRef) {
+        AbstractRenderer.resetApplications(targetDOMNode);
+      }
+    };
   }
 
   /**

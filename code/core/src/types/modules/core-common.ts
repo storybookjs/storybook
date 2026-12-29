@@ -816,7 +816,8 @@ export interface StorybookConfigRaw {
     dependencies?: string[];
     /** Additional runtime specifiers the consumer must expose, including peer subpaths. */
     shared?: string[];
-    /** Provider paths are relative to the package root. Shared packages default to its peers. */
+    /** Provider paths are relative to the package root. Shared packages default to its peers.
+     * Set styles to add an extra stylesheet. CSS imported by the entry is included automatically. */
     provides?: Record<
       string,
       { entry?: string; styles?: string; shared?: string[]; viteConfig?: string | false }

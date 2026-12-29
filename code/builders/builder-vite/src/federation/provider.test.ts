@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildFederationProvider, watchFederationProvider } from './provider.ts';
+import { logger } from 'storybook/internal/node-logger';
 import { validateFederationProvider } from 'storybook/internal/core-server';
 
 describe('Vite federation provider', () => {
@@ -33,6 +34,39 @@ describe('Vite federation provider', () => {
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
+
+  it.each(['exports', 'style'])(
+    'requires opt-in for release CSS declared via %s',
+    async (field) => {
+      const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+      if (field === 'style') {
+        delete pkg.exports['./styles.css'];
+        pkg.style = './base.css';
+        await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+      }
+      const log = vi.spyOn(logger, 'info').mockImplementation(() => {});
+      try {
+        await writeFile(join(root, 'index.jsx'), "import './source.css'; export const Button = 1;");
+        await writeFile(join(root, 'source.css'), '.source { color: red }');
+        const inferred = await buildFederationProvider(options());
+        expect(inferred.files.get('overlay.css')).toContain('.source');
+        expect(inferred.files.get('overlay.css')).not.toContain('button');
+        expect(log).toHaveBeenCalledWith(
+          expect.stringContaining('federation.provides["ui"].styles')
+        );
+        log.mockClear();
+        const explicit = await buildFederationProvider({
+          ...options(),
+          federation: { provides: { ui: { styles: './base.css' } } },
+        });
+        expect(explicit.files.get('overlay.css')).toContain('.source');
+        expect(explicit.files.get('overlay.css')).toContain('button');
+        expect(log).not.toHaveBeenCalled();
+      } finally {
+        log.mockRestore();
+      }
+    }
+  );
 
   it('resolves an exact export without inheriting the root stylesheet', async () => {
     await writeFile(
@@ -87,7 +121,7 @@ describe('Vite federation provider', () => {
 
   it('infers the entry and checks each consumer independently, including JSX subpaths', async () => {
     const provider = await buildFederationProvider(options());
-    expect(provider.files.get('overlay.css')).toMatch(/blue|#00f/);
+    expect(provider.files.has('overlay.css')).toBe(false);
     expect(provider.files.get('index.js')).toContain('react/jsx-runtime');
     expect(validateFederationProvider(provider, consumer)).toContain('previewing 2.0.0');
     expect(() =>

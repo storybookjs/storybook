@@ -8,6 +8,7 @@ import type {
   FederationProvider as Provider,
   FederationProviderOptions,
 } from 'storybook/internal/core-server';
+import { logger } from 'storybook/internal/node-logger';
 import type { InlineConfig, Plugin } from 'vite';
 
 import { federationRange } from './range.ts';
@@ -58,12 +59,16 @@ export async function resolveProvider(
         : (pkg.module ?? pkg.main));
   assert(entry, `Set federation.provides["${name}"].entry to a browser entry point`);
   const shared = new Set(config?.shared ?? Object.keys(peers));
-  // A source entry may already import styles. Only infer release CSS for inferred release entries.
-  const styles =
-    config?.styles ??
-    (config?.entry || subpath
-      ? undefined
-      : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
+  // The consumer may already bundle release CSS. Only add a separate sheet by request.
+  const styles = config?.styles;
+  if (!styles && !subpath) {
+    const release = browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style;
+    if (typeof release === 'string') {
+      logger.info(
+        `Federation: skipping extra stylesheet ${release} for ${name}. Set federation.provides["${name}"].styles to include it. CSS imported by the entry is still bundled.`
+      );
+    }
+  }
   const peerRange = (id: string) => federationRange(root, id, peers[id] ?? '*');
   return { name, version, peerRange, peers, meta, config, entry, shared, styles };
 }

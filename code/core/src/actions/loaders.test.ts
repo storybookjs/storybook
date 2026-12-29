@@ -30,7 +30,7 @@ describe('logActionsWhenMockCalled', () => {
     spyOn(Date, 'now').mockReturnValue(1780000000000);
 
     expect(Date.now()).toBe(1780000000000);
-    expect(emittedActions()).toEqual([{ name: 'now', args: undefined }]);
+    expect(emittedActions()).toEqual([{ name: 'now', args: [] }]);
 
     Date.now();
     expect(emittedActions()).toHaveLength(2);
@@ -40,7 +40,7 @@ describe('logActionsWhenMockCalled', () => {
     spyOn(Math, 'random').mockReturnValue(0.5);
 
     expect(Math.random()).toBe(0.5);
-    expect(emittedActions()).toEqual([{ name: 'random', args: undefined }]);
+    expect(emittedActions()).toEqual([{ name: 'random', args: [] }]);
   });
 
   it('still logs calls of other spies', () => {

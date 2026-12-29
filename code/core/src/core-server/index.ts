@@ -163,6 +163,7 @@ export type {
 export { toStoryTestResult } from '../shared/utils/to-story-test-result.ts';
 
 export {
+  federationVersionWarning,
   validateFederationProvider,
   type Provider as FederationProvider,
   type ProviderOptions as FederationProviderOptions,

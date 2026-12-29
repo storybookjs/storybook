@@ -60,6 +60,7 @@ export async function startStaticPreview({
   indexFile = 'index.json',
   managerOrigins = [],
   lazy = false,
+  matchManifest = false,
   features,
   overrides,
 }: Pick<Options, 'features'> & {
@@ -68,6 +69,8 @@ export async function startStaticPreview({
   indexFile?: 'index.json' | 'stories.json';
   managerOrigins?: string[];
   lazy?: boolean;
+  /** Workspace overrides apply only to dependencies advertised by this consumer. */
+  matchManifest?: boolean;
   overrides: Record<string, Omit<Options, 'features'>>;
 }) {
   assert(
@@ -81,13 +84,28 @@ export async function startStaticPreview({
     return readFile(file);
   }
   const original = (await asset('iframe.html')).toString();
-  const names = Object.keys(overrides);
+  const requested = Object.keys(overrides);
+  const manifest: Consumer | undefined = await asset('manifests/federation.json')
+    .then((data) => JSON.parse(data.toString()))
+    .catch(() => undefined);
+  const declared = manifest?.dependencies;
+  const valid = declared && typeof declared === 'object' && !Array.isArray(declared);
+  const names = matchManifest
+    ? requested.filter((name) => valid && Object.hasOwn(declared, name))
+    : requested;
+  const skipped = requested
+    .filter((name) => !names.includes(name))
+    .map((name) => ({
+      name,
+      reason: valid
+        ? 'This build does not declare this dependency as replaceable.'
+        : 'No usable federation manifest. Dependency usage is unknown.',
+    }));
   const slots: Slot[] = names.map(() => ({}));
-  let manifest: Consumer;
   let imports: Record<string, string>;
   let invalid: string | undefined;
   try {
-    manifest = JSON.parse((await asset('manifests/federation.json')).toString());
+    assert(valid, 'Missing dependency declarations');
     const maps = [...original.matchAll(mapTag)];
     assert(maps.length === 1, 'Expected one Storybook import map');
     imports = JSON.parse(maps[0][1]).imports;
@@ -124,6 +142,7 @@ export async function startStaticPreview({
       const script = federationToolbarScript(
         {
           mode: originalMode ? 'original' : 'static',
+          skipped,
           blocked: originalMode ? undefined : blocked,
           pending: !originalMode && pending,
           packages: names.map((name, i) => ({
@@ -138,10 +157,14 @@ export async function startStaticPreview({
       );
       return `<style>html[data-federation-toolbar] :is([data-federation-notice],[data-federation-stale]){display:none!important}</style><script>${script}</script>`;
     };
-    if (!names.length)
-      return managerOrigins.length
+    if (!names.length) {
+      const html = managerOrigins.length
         ? original.replace('</body>', () => toolbar(true) + '</body>')
         : original;
+      return skipped.length
+        ? withNotice(html, 'Overrides not applied. ' + skipped[0].reason)
+        : html;
+    }
     if (url.searchParams.get('original') === '1') {
       url.searchParams.delete('original');
       return withNotice(
@@ -262,7 +285,9 @@ export async function startStaticPreview({
           slot.error = error;
           if (!slot.provider) {
             slot.blocked =
-              error instanceof ProviderBuilderError ? error.message : `Build failed for ${name}.`;
+              error instanceof ProviderBuilderError
+                ? error.message
+                : `Build failed for ${name}. See the Storybook terminal for details.`;
             revision++;
           }
           notify();
@@ -275,6 +300,7 @@ export async function startStaticPreview({
               (provider) => {
                 try {
                   assert(provider.name === name, `Expected ${name}, received ${provider.name}`);
+                  assert(manifest, 'Missing federation manifest');
                   const warning = validateFederationProvider(provider, manifest);
                   for (const id of Object.keys(provider.requirements))
                     assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);

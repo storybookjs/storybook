@@ -9,7 +9,8 @@ const provider: Provider = { name: 'ui', version: '1', files: new Map(), require
 it('shares startup and keeps publishing until the last subscriber closes', async () => {
   const stop = vi.fn(async () => {});
   const watch = vi.fn<WatchProvider>(async () => stop);
-  const subscribe = shareWorkspaceProviders(watch);
+  const report = vi.fn();
+  const subscribe = shareWorkspaceProviders(watch, report);
   const first = vi.fn();
   const second = vi.fn();
   const [closeFirst, closeSecond] = await Promise.all([

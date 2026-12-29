@@ -87,6 +87,7 @@ describe('static workspace projects', () => {
     };
   }
   it('scopes refs to the active manager and starts the provider only on story selection', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const workspace = setup(['Shop']);
     await workspace.start();
     const ref = (await workspace.read())?.shop;
@@ -103,10 +104,34 @@ describe('static workspace projects', () => {
     expect((await fetch(url + '/iframe.html', { headers })).status).toBe(403);
     expect(await (await fetch(url + '/iframe.html')).text()).toContain('Building provider');
     expect(await (await fetch(url + '/iframe.html?id=selected')).text()).toContain('Build failed');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Federation build failed for ui:'));
     server.emit('close');
     expect(await workspace.read()).toEqual({});
     await vi.waitFor(async () => expect(fetch(url + '/index.json')).rejects.toThrow());
   });
+  it.each([undefined, '{invalid', '{}', '{"version":1,"dependencies":{}}'])(
+    'keeps the original browsable for an unmatched workspace override with manifest %s',
+    async (metadata) => {
+      const file = join(root, 'manifests/federation.json');
+      if (metadata === undefined) await rm(file);
+      else await writeFile(file, metadata);
+      const workspace = setup(['shop']);
+      const watch = vi.fn<FederationProviderWatcher>();
+      workspace.config.experimental_federationProvider = watch;
+      await workspace.start();
+      const ref = (await workspace.read())?.shop;
+      if (!ref || !('url' in ref)) throw new TypeError('Missing shop ref');
+      const html = await (await fetch(ref.url + '/iframe.html?id=selected')).text();
+      expect(html).toContain('./installed.js');
+      expect(html).toContain('"skipped":[{"name":"ui"');
+      expect(html).toContain(
+        metadata?.includes('dependencies') ? 'does not declare' : 'usage is unknown'
+      );
+      expect(html).not.toContain('Retry overrides');
+      expect(watch).not.toHaveBeenCalled();
+    }
+  );
+
   it('loads the workspace provider only when a static override is opened without a framework', async () => {
     const workspace = setup(['shop'], true, true);
     await workspace.start();

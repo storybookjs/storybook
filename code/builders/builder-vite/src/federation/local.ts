@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 import type { Options, StorybookConfigRaw } from 'storybook/internal/types';
 
@@ -48,7 +48,10 @@ export async function localFederationPlugin(
     ...Object.keys(pkg.optionalDependencies ?? {}),
     ...((await presets.apply('federation'))?.dependencies ?? []),
   ]);
+  const { federationToolbarScript, federationVersionWarning } =
+    await import('storybook/internal/core-server');
   const packages = [];
+  const skipped = [];
   const require = createRequire(resolve(consumerRoot, 'package.json'));
   const entries = new Map<string, string>();
   const styles = new Map<string, string>();
@@ -56,7 +59,16 @@ export async function localFederationPlugin(
   const dedupe = new Set<string>();
   for (const [name, path] of Object.entries(workspace.overrides)) {
     const owner = federationPackageName(name);
-    if ((!dependencies.has(owner) && !dependencies.has(name)) || owner === pkg.name) continue;
+    if ((!dependencies.has(owner) && !dependencies.has(name)) || owner === pkg.name) {
+      skipped.push({
+        name,
+        reason:
+          owner === pkg.name
+            ? 'This project provides the package.'
+            : 'This project does not declare the dependency.',
+      });
+      continue;
+    }
     const root = resolve(consumerRoot, path);
     const provider = await resolveProvider(root, { provides: workspace.provides }, name);
     let installed;
@@ -65,16 +77,42 @@ export async function localFederationPlugin(
     } catch {
       // A workspace can supply the only copy of a package.
     }
-    packages.push({ name, installed, version: provider.version });
     const entry = normalizePath(resolve(root, provider.entry));
+    const entryPath = normalizePath(relative(root, entry));
+    const warnings: string[] = [];
+    const range =
+      pkg.dependencies?.[owner] ?? pkg.devDependencies?.[owner] ?? pkg.peerDependencies?.[owner];
+    if (range && !range.includes(':')) {
+      const warning = federationVersionWarning(name, provider.version, range);
+      if (warning) warnings.push(warning);
+    }
+    for (const peer of provider.shared) {
+      const required = provider.peers[peer] ?? '*';
+      let version;
+      try {
+        version = packageMetadata(require.resolve(peer), federationPackageName(peer))?.version;
+      } catch {
+        // Vite may still resolve an ESM-only peer or a custom alias.
+      }
+      if (!version) {
+        if (!provider.meta[peer]?.optional) warnings.push(`Could not verify ${peer}@${required}.`);
+      } else if (federationVersionWarning(peer, version, required)) {
+        warnings.push(`${name} requires ${peer}@${required}, consumer has ${version}.`);
+      }
+    }
+    packages.push({
+      name,
+      installed,
+      version: provider.version,
+      entry: entryPath.startsWith('../') ? undefined : entryPath,
+      warning: warnings.join(' ') || undefined,
+    });
     entries.set(name, entry);
     providerRoots.push(normalizePath(root) + '/');
     if (provider.styles) styles.set(entry, normalizePath(resolve(root, provider.styles)));
     for (const peer of provider.shared) dedupe.add(peer);
   }
-  if (!entries.size) return;
-  const { federationToolbarScript } = await import('storybook/internal/core-server');
-  const script = federationToolbarScript({ mode: 'local', packages });
+  const script = federationToolbarScript({ mode: 'local', packages, skipped });
   return {
     name: 'storybook:local-federation',
     apply: 'serve',
@@ -84,6 +122,7 @@ export async function localFederationPlugin(
       return [{ tag: 'script', children: script, injectTo: 'body' }];
     },
     config() {
+      if (!entries.size) return;
       // Scan the replacement's imports up front. Discovering them after the first story
       // loads can invalidate the consumer's optimized modules mid-request.
       return {

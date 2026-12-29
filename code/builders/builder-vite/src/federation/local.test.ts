@@ -50,17 +50,37 @@ it('keeps standalone and unconfigured consumers on their installed dependencies'
   expect(await localFederationPlugin(options({ overrides }, true), root)).toBeUndefined();
   expect(
     await localFederationPlugin(
-      options({ projects: ['app'], overrides: { other: 'missing' } }),
-      root
-    )
-  ).toBeUndefined();
-  expect(
-    await localFederationPlugin(
       { ...options({ projects: ['app'], overrides }), features: {} },
       root
     )
   ).toBeUndefined();
 });
+it('reports undeclared dependencies without changing resolution or optimization', async () => {
+  const plugin = await localFederationPlugin(
+    options({ projects: ['app'], overrides: { other: 'missing' } }),
+    root
+  );
+  const server = await createServer({
+    root,
+    configFile: false,
+    plugins: [plugin],
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const html = await server.transformIndexHtml(
+      '/iframe.html',
+      '<html><head></head><body></body></html>'
+    );
+    expect(html).toContain('"packages":[]');
+    expect(html).toContain('This project does not declare the dependency.');
+    expect(server.config.optimizeDeps.exclude).not.toContain('other');
+    expect(await server.environments.client.pluginContainer.resolveId('other')).toBeNull();
+  } finally {
+    await server.close();
+  }
+});
+
 it('redirects only the exact package and uses the consumer runtime in a child preview', async () => {
   vi.stubEnv(
     'SB_INTERNAL_FEDERATION_OVERRIDES',
@@ -85,6 +105,8 @@ it('redirects only the exact package and uses the consumer runtime in a child pr
     expect(html).toContain('storybook:federation:connect');
     expect(html).toContain('"name":"ui"');
     expect(html).not.toContain(provider);
+    expect(html).toContain('"entry":"source.js"');
+
     expect(server.config.resolve.dedupe).toContain('react');
     expect(server.config.optimizeDeps.exclude).toContain('ui');
     expect(server.config.optimizeDeps.entries).toContain(
@@ -96,6 +118,46 @@ it('redirects only the exact package and uses the consumer runtime in a child pr
     );
     expect(await env.pluginContainer.resolveId('ui/subpath')).toBeNull();
     expect((await env.transformRequest('/ui/source.js'))?.code).toContain('style.css');
+  } finally {
+    await server.close();
+  }
+});
+it('reports replacement range and shared peer mismatches', async () => {
+  const peer = join(root, 'node_modules/peer');
+  await mkdir(peer, { recursive: true });
+  await writeFile(
+    join(peer, 'package.json'),
+    JSON.stringify({ name: 'peer', version: '1.0.0', main: 'index.js' })
+  );
+  await writeFile(join(peer, 'index.js'), 'export default 1');
+  await writeFile(
+    join(provider, 'package.json'),
+    JSON.stringify({
+      name: 'ui',
+      version: '2.0.0',
+      main: 'source.js',
+      peerDependencies: { peer: '^2', 'absent-peer-for-test': '*' },
+    })
+  );
+  const plugin = await localFederationPlugin(
+    options({ projects: ['app'], overrides: { ui: provider } }),
+    root
+  );
+  const server = await createServer({
+    root,
+    configFile: false,
+    plugins: [plugin],
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  try {
+    const html = await server.transformIndexHtml(
+      '/iframe.html',
+      '<html><head></head><body></body></html>'
+    );
+    expect(html).toContain('Consumer requests ui@^1, previewing 2.0.0');
+    expect(html).toContain('ui requires peer@^2, consumer has 1.0.0');
+    expect(html).toContain('Could not verify absent-peer-for-test@*');
   } finally {
     await server.close();
   }

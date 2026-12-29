@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -43,7 +42,6 @@ function workspaceViteProvider(configDir: string): WatchProvider {
         'Install a matching @storybook/builder-vite and Vite in the workspace root to substitute static dependencies.',
         { cause }
       );
-      logger.warn(error.message + ' ' + String(cause));
       throw error;
     }
   }
@@ -69,7 +67,12 @@ export const experimental_devServer: PresetPropertyFn<
   const builder =
     (await presets.apply<WatchProvider | undefined>('experimental_federationProvider')) ??
     (options.workspaceOnly ? workspaceViteProvider(options.configDir) : undefined);
-  const watchProvider = builder && shareWorkspaceProviders(builder);
+  const watchProvider =
+    builder &&
+    shareWorkspaceProviders(builder, (name, error) => {
+      const cause = error instanceof ProviderBuilderError ? error.cause : error;
+      logger.warn(`Federation build failed for ${name}: ${String(cause)}`);
+    });
   const entries: Refs = Object.create(null);
   const previews: { close: () => Promise<void> }[] = [];
   const controller = new AbortController();
@@ -118,24 +121,19 @@ export const experimental_devServer: PresetPropertyFn<
       const { staticDir } = project;
       const index = await readStaticIndex(staticDir);
       if ('error' in index) return publishError(id, title, index.error);
-      const metadata = await readFile(
-        resolve(staticDir, 'manifests/federation.json'),
-        'utf8'
-      ).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
-      const dependencies = metadata ? JSON.parse(metadata).dependencies : {};
       const preview = await startStaticPreview({
         staticDir,
         indexFile: index.file,
         features,
         lazy: true,
+        matchManifest: true,
         watchProvider,
         managerOrigins: ['localhost', '127.0.0.1', '[::1]'].map((host) => `http://${host}:${port}`),
         overrides: Object.fromEntries(
-          Object.entries(overrides)
-            .filter(([name]) => Object.hasOwn(dependencies, name))
-            .map(([name, path]) => [name, { root: resolve(path), federation }])
+          Object.entries(overrides).map(([name, path]) => [
+            name,
+            { root: resolve(path), federation },
+          ])
         ),
       });
       if (controller.signal.aborted) return preview.close();

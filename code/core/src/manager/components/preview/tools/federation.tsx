@@ -29,6 +29,11 @@ function valid(data: FederationStatus) {
     data &&
     ['local', 'static', 'original'].includes(data.mode) &&
     text(data.blocked) &&
+    (data.skipped === undefined ||
+      (Array.isArray(data.skipped) &&
+        data.skipped.every(
+          (pkg) => pkg && typeof pkg.name === 'string' && typeof pkg.reason === 'string'
+        ))) &&
     (data.pending === undefined || typeof data.pending === 'boolean') &&
     Array.isArray(data.packages) &&
     data.packages.every(
@@ -36,6 +41,7 @@ function valid(data: FederationStatus) {
         pkg &&
         typeof pkg.name === 'string' &&
         text(pkg.version) &&
+        text(pkg.entry) &&
         text(pkg.installed) &&
         (pkg.stale === undefined || typeof pkg.stale === 'boolean') &&
         text(pkg.warning)
@@ -130,10 +136,27 @@ export const federationTool: Addon_BaseType = {
 };
 
 function FederationTool() {
-  const status = useFederationStatus();
+  const reported = useFederationStatus();
   const api = useStorybookApi();
   const { refs, refId, storyId, viewMode, customQueryParams } = useStorybookState();
-  if (!status || !storyId) return null;
+  if (!storyId) return null;
+  const names = globalThis.STORYBOOK_OVERRIDE_NAMES;
+  const status: FederationStatus | undefined =
+    reported ??
+    (names?.length &&
+    (refId
+      ? refs[refId]?.isProject && refs[refId]?.previewInitialized
+      : !globalThis.STORYBOOK_WORKSPACE_ONLY)
+      ? {
+          mode: 'unverified',
+          packages: [],
+          skipped: names.map((name) => ({
+            name,
+            reason: 'This preview has not confirmed the override.',
+          })),
+        }
+      : undefined);
+  if (!status) return null;
   const title = refId ? refs[refId]?.title || refId : 'Workspace root';
   const toggle = () => {
     const frame = frameFor(refId);
@@ -148,11 +171,22 @@ function FederationTool() {
   };
   return (
     <FederationButton
+      key={JSON.stringify([refId, status.mode])}
       status={status}
       title={title}
       toggle={refId && status.mode !== 'local' && status.packages.length ? toggle : undefined}
     />
   );
+}
+
+function federationLabel(status: FederationStatus) {
+  if (status.mode === 'unverified') return 'Warning';
+  if (!status.packages.length && status.skipped?.length) return 'Not applied';
+  if (status.mode === 'original') return 'Original';
+  if (status.blocked) return 'Blocked';
+  if (status.pending) return 'Building';
+  if (status.packages.some((p) => p.stale || p.warning)) return 'Warning';
+  return 'Live';
 }
 
 export function FederationButton({
@@ -165,15 +199,9 @@ export function FederationButton({
   toggle?: () => void;
 }) {
   const original = status.mode === 'original';
-  const label = original
-    ? 'Original'
-    : status.blocked
-      ? 'Blocked'
-      : status.pending
-        ? 'Building'
-        : status.packages.some((p) => p.stale || p.warning)
-          ? 'Warning'
-          : 'Live';
+  const unverified = status.mode === 'unverified';
+  const skippedAll = !status.packages.length && !!status.skipped?.length;
+  const label = federationLabel(status);
   return (
     <PopoverProvider
       ariaLabel="Federation"
@@ -183,7 +211,7 @@ export function FederationButton({
         <Panel>
           <strong>{title}</strong>
           {status.blocked && <div>{status.blocked}</div>}
-          {original && <div>Original build · No overrides applied.</div>}
+          {original && !skippedAll && <div>Original build · No overrides applied.</div>}
           {status.packages.length > 0 && (
             <table>
               <thead>
@@ -207,6 +235,13 @@ export function FederationButton({
                             : 'Local ' + (pkg.version ?? '')}
                       </td>
                     </tr>
+                    {!original && pkg.entry && (
+                      <tr>
+                        <td colSpan={3}>
+                          Entry: <code>{pkg.entry}</code>
+                        </td>
+                      </tr>
+                    )}
                     {!original && (pkg.warning || pkg.stale) && (
                       <tr>
                         <td colSpan={3}>
@@ -219,6 +254,19 @@ export function FederationButton({
                 ))}
               </tbody>
             </table>
+          )}
+          {!!status.skipped?.length && (
+            <details open={!!skippedAll}>
+              <summary>
+                {unverified ? 'Unverified overrides' : 'Overrides not applied'} (
+                {status.skipped.length})
+              </summary>
+              {status.skipped.map(({ name, reason }) => (
+                <p key={name}>
+                  <strong>{name}</strong> · {reason}
+                </p>
+              ))}
+            </details>
           )}
           {toggle && (
             <Button ariaLabel={false} onClick={toggle}>

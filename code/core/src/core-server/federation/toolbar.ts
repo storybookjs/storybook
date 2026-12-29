@@ -1,10 +1,12 @@
 export type FederationStatus = {
-  mode: 'local' | 'static' | 'original';
+  mode: 'local' | 'static' | 'original' | 'unverified';
+  skipped?: { name: string; reason: string }[];
   blocked?: string;
   pending?: boolean;
   packages: {
     name: string;
     installed?: string;
+    entry?: string;
     version?: string;
     warning?: string;
     stale?: boolean;

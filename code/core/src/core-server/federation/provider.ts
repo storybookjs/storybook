@@ -41,7 +41,10 @@ export function validateFederationProvider(provider: Provider, consumer: Consume
       `${name} requires ${id}@${range}, consumer exposes ${installed ?? 'no mapping'}`
     );
   }
-  const { range } = consumer.dependencies[name];
+  return federationVersionWarning(name, version, consumer.dependencies[name].range);
+}
+
+export function federationVersionWarning(name: string, version: string, range?: string) {
   return range && !satisfies(version, range)
     ? `Consumer requests ${name}@${range}, previewing ${version}`
     : undefined;

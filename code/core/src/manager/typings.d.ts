@@ -1,5 +1,6 @@
 declare var DOCS_OPTIONS: any;
 declare var CONFIG_TYPE: 'DEVELOPMENT' | 'PRODUCTION';
+declare var STORYBOOK_OVERRIDE_NAMES: string[] | undefined;
 declare var STORYBOOK_WORKSPACE_ONLY: boolean | undefined;
 /**
  * The network address of the Storybook instance. Used by Storybook to generate a QR code so users

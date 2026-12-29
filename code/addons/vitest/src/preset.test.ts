@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Channel } from 'storybook/internal/channels';
 import { experimental_MockUniversalStore } from 'storybook/internal/core-server';
+import { telemetry } from 'storybook/internal/telemetry';
 import { clearToolsetRegistry, getToolset } from 'storybook/open-service';
 import type { Options } from 'storybook/internal/types';
 
@@ -10,6 +11,8 @@ import { runTestRunner, sendStoryIndexToTestRunner } from './node/boot-test-runn
 import { ensureTestRunnerStore } from './node/test-run-responder.ts';
 import { experimental_serverChannel, services } from './preset.ts';
 import type { StoreEvent, StoreState } from './types.ts';
+
+vi.mock('storybook/internal/telemetry', { spy: true });
 
 vi.mock('./node/boot-test-runner.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./node/boot-test-runner.ts')>()),
@@ -97,5 +100,29 @@ describe('experimental_serverChannel', () => {
     } finally {
       process.off('unhandledRejection', unhandled);
     }
+  });
+
+  it('keeps the story file paths of a finished run out of telemetry', async () => {
+    const store = new experimental_MockUniversalStore<StoreState, StoreEvent>(storeOptions);
+    vi.mocked(ensureTestRunnerStore).mockResolvedValue(store as never);
+    vi.mocked(telemetry).mockResolvedValue(undefined);
+    await experimental_serverChannel(
+      new Channel({}),
+      makeOptions({ core: { builder: '@storybook/builder-vite' } })
+    );
+
+    store.send({
+      type: 'TEST_RUN_COMPLETED',
+      payload: {
+        ...store.getState().currentRun,
+        totalTestCount: 1,
+        importPaths: { 'button--primary': './src/Button.stories.tsx' },
+      },
+    });
+
+    await vi.waitFor(() => expect(telemetry).toHaveBeenCalledWith('addon-test', expect.anything()));
+    const payload = vi.mocked(telemetry).mock.lastCall![1] as () => unknown;
+    expect(payload()).toMatchObject({ totalTestCount: 1 });
+    expect(JSON.stringify(payload())).not.toContain('Button.stories.tsx');
   });
 });

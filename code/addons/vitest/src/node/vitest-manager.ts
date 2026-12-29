@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import type { CoverageOptions, TestProject, TestSpecification, Vitest } from 'vitest/node';
 
@@ -64,7 +65,8 @@ export class VitestManager {
     this.testNameSeparator = Number.parseInt(version, 10) >= 5 ? ' > ' : ' ';
 
     const storybookCoverageReporter: [string, StorybookCoverageReporterOptions] = [
-      '@storybook/addon-vitest/internal/coverage-reporter',
+      // Vitest resolves a package name from its own files, which may not see this addon.
+      fileURLToPath(import.meta.resolve('@storybook/addon-vitest/internal/coverage-reporter')),
       {
         // A function, not the manager itself: Vitest deep-clones coverage options when coverage
         // is toggled at runtime, and the reporter must reach the live manager.

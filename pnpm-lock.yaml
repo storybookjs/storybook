@@ -3010,7 +3010,7 @@ importers:
         specifier: 2.0.10
         version: 2.0.10
       '@vue/compiler-dom':
-        specifier: ^3.2.47
+        specifier: ^3.4.0
         version: 3.5.41
       '@vue/language-core':
         specifier: ^3.2.7
@@ -3049,6 +3049,9 @@ importers:
       pathe:
         specifier: ^2.0.3
         version: 2.0.3
+      pug:
+        specifier: ^3.0.2
+        version: 3.0.3
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

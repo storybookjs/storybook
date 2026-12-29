@@ -17,6 +17,7 @@ import { registerLocalProject } from './local-preview.ts';
 import { ProviderBuilderError, type WatchProvider } from './provider.ts';
 import { shareWorkspaceProviders } from './shared-provider.ts';
 import { readStaticIndex } from './static-index.ts';
+import { markFederationWorkspace } from './telemetry.ts';
 import { startStaticPreview } from './static-preview.ts';
 
 // A manager-only root has no preview builder. Load just the provider hook on first substitution.
@@ -145,6 +146,7 @@ export const experimental_devServer: PresetPropertyFn<
   }
 
   // Only publish the public ref metadata. Source paths and index data stay on their existing routes.
+  markFederationWorkspace(app);
   app.get('/__federation/projects.json', async (req, res) => {
     const target = new URL(req.url!, 'http://localhost').searchParams.get('target');
     const prioritized = target && inspect.prioritize(target);

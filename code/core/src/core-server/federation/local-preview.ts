@@ -52,7 +52,7 @@ export function registerLocalProject(
     assert(!closed && port, 'Cannot start preview');
     const origin = 'http://127.0.0.1:' + port;
     // Keep workspace paths out of the STORYBOOK_ prefix exposed to browser code.
-    const env = { ...process.env };
+    const env: NodeJS.ProcessEnv = { ...process.env, SB_INTERNAL_FEDERATION_PREVIEW: '1' };
     if (Object.keys(overrides).length) {
       env.SB_INTERNAL_FEDERATION_OVERRIDES = JSON.stringify({
         overrides: Object.fromEntries(

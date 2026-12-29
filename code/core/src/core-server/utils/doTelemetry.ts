@@ -4,6 +4,7 @@ import type { CoreConfig, Options } from 'storybook/internal/types';
 import type { Polka } from 'polka';
 import invariant from 'tiny-invariant';
 
+import { getFederationRole } from '../federation/telemetry.ts';
 import type { StoryIndexGenerator } from './StoryIndexGenerator.ts';
 import { getProjectObservation } from './observe-project.ts';
 import { summarizeIndex } from './summarizeIndex.ts';
@@ -35,7 +36,9 @@ export async function doTelemetry(
         return { error };
       }
 
+      const federationRole = getFederationRole(app, options.previewOnly);
       const payload = {
+        ...(federationRole && { federationRole }),
         precedingUpgrade: await getPrecedingUpgrade(),
         projectObservation: await getProjectObservation(options.configDir),
       };

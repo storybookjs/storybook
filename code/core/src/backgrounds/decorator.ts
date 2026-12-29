@@ -33,11 +33,7 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
   const showGrid = typeof data === 'string' ? false : data.grid || false;
   const shownBackground = !!item && !disable;
 
-  const backgroundSelector =
-    viewMode === 'docs'
-      ? `#anchor--${id} .docs-story, #anchor--primary--${id} .docs-story, .docs-story:has(#story--${id}), .docs-story:has(#story--${id}--primary)`
-      : '.sb-show-main';
-  const gridSelector =
+  const selector =
     viewMode === 'docs'
       ? `#anchor--${id} .docs-story, #anchor--primary--${id} .docs-story, .docs-story:has(#story--${id}), .docs-story:has(#story--${id}--primary)`
       : '.sb-show-main';
@@ -53,7 +49,7 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
   useEffect(() => {
     const transitionStyle = isReduceMotionEnabled() ? '' : 'transition: background-color 0.3s;';
     const backgroundStyles = `
-    ${backgroundSelector} {
+    ${selector} {
       background: ${value} !important;
       ${transitionStyle}
       }`;
@@ -64,7 +60,7 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
     }
 
     addBackgroundStyle(backgroundSelectorId, backgroundStyles, backgroundTarget);
-  }, [backgroundSelector, backgroundSelectorId, backgroundTarget, shownBackground, value]);
+  }, [selector, backgroundSelectorId, backgroundTarget, shownBackground, value]);
 
   const gridSelectorId =
     viewMode === 'docs' ? `${GRID_SELECTOR_BASE}-docs-${id}` : `${GRID_SELECTOR_BASE}`;
@@ -81,7 +77,7 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
     ].join(', ');
 
     const gridStyles = `
-        ${gridSelector} {
+        ${selector} {
           background-size: ${gridSize} !important;
           background-position: ${offsetX}px ${offsetY}px, ${offsetX}px ${offsetY}px, ${offsetX}px ${offsetY}px, ${offsetX}px ${offsetY}px !important;
           background-blend-mode: difference !important;
@@ -95,7 +91,7 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
       `;
 
     addGridStyle(gridSelectorId, gridStyles);
-  }, [cellAmount, cellSize, gridSelector, gridSelectorId, showGrid, offsetX, offsetY, opacity]);
+  }, [cellAmount, cellSize, selector, gridSelectorId, showGrid, offsetX, offsetY, opacity]);
 
   return StoryFn();
 };

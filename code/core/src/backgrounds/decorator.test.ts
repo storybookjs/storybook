@@ -118,6 +118,9 @@ describe('withBackgroundAndGrid', () => {
 
   it('does not apply the docs background to a different story canvas', () => {
     document.body.innerHTML = `
+      <div class="docs-story" id="matching-canvas">
+        <div id="story--${STORY_ID}"></div>
+      </div>
       <div class="docs-story" id="other-canvas">
         <div id="story--example-button--secondary"></div>
       </div>
@@ -125,7 +128,16 @@ describe('withBackgroundAndGrid', () => {
 
     runDecorator({});
 
-    expect(document.querySelector(docsSelector(STORY_ID))).toBeNull();
+    const matchingCanvas = document.getElementById('matching-canvas');
+    const otherCanvas = document.getElementById('other-canvas');
+
+    expect(document.getElementById(BACKGROUND_STYLE_ID)?.innerHTML).toContain(
+      docsSelector(STORY_ID)
+    );
+    expect(matchingCanvas).not.toBeNull();
+    expect(otherCanvas).not.toBeNull();
+    expect(matchingCanvas && getComputedStyle(matchingCanvas).backgroundColor).toBe('#333');
+    expect(otherCanvas && getComputedStyle(otherCanvas).backgroundColor).not.toBe('#333');
   });
 
   it('applies the docs grid with the same canvas selector', () => {

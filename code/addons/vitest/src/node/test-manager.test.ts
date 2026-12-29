@@ -591,6 +591,74 @@ describe('TestManager', () => {
     expect(vitest.runTestSpecifications).toHaveBeenLastCalledWith(tests.slice(0, 1), false);
   });
 
+  it('should start every Vitest project of the config dir', async () => {
+    vi.stubEnv('STORYBOOK_CONFIG_DIR', '/repo/.storybook');
+    try {
+      await startWithIndex();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(createVitest).toHaveBeenCalledWith(
+      Tag.TEST,
+      expect.objectContaining({
+        project: ['storybook:/repo/.storybook', 'storybook:/repo/.storybook:*'],
+      })
+    );
+  });
+
+  describe('a story that runs in several projects', () => {
+    const result = (state: 'passed' | 'failed') => ({
+      storyId: 'story--one',
+      testResult: { state, errors: [] } as unknown as TestResult,
+      reports: [{ type: 'a11y', status: state, result: { id: state } } as Report],
+    });
+    const run = async (testManager: TestManager, states: ('passed' | 'failed')[], flush = false) =>
+      testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          for (const state of states) {
+            testManager.onTestCaseResult(result(state));
+            if (flush) {
+              testManager.throttledFlushTestCaseResults.flush();
+            }
+          }
+          testManager.onTestRunEnd({ totalTestCount: states.length, unhandledErrors: [] });
+        },
+      });
+    const lastValue = (store: StatusStoreByTypeId) =>
+      vi
+        .mocked(store.set)
+        .mock.calls.flatMap(([statuses]) => statuses)
+        .at(-1)?.value;
+
+    it.each([
+      { states: ['failed', 'passed'] as const, flush: false },
+      { states: ['failed', 'passed'] as const, flush: true },
+      { states: ['passed', 'failed'] as const, flush: false },
+      { states: ['passed', 'failed'] as const, flush: true },
+    ])('should stay failed for $states (separate flushes: $flush)', async ({ states, flush }) => {
+      const testManager = await startWithIndex();
+      await run(testManager, [...states], flush);
+
+      expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:error');
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:error');
+      expect(mockStore.send).toHaveBeenCalledWith({
+        type: 'TEST_RUN_COMPLETED',
+        payload: expect.objectContaining({ a11yReports: { 'story--one': [{ id: 'failed' }] } }),
+      });
+    });
+
+    it('should pass again in the next run', async () => {
+      const testManager = await startWithIndex();
+      await run(testManager, ['failed', 'passed']);
+      await run(testManager, ['passed', 'passed']);
+
+      expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:success');
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
+    });
+  });
+
   it('should name the story file of every story that ran on TEST_RUN_COMPLETED', async () => {
     const testManager = await startWithIndex();
     const testResult = { state: 'passed', errors: [] } as unknown as TestResult;

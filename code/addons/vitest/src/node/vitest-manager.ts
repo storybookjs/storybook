@@ -133,7 +133,7 @@ export class VitestManager {
         configLoader: this.testManager.configLoader,
         watch: true,
         passWithNoTests: false,
-        project: [projectName],
+        project: [projectName, `${projectName}:*`],
         // TODO:
         // Do we want to enable Vite's default reporter?
         // The output in the terminal might be too spamy and it might be better to

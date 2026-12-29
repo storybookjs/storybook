@@ -5,6 +5,7 @@ import type { internal_UniversalStore } from 'storybook/internal/core-server';
 import type {
   Options,
   PreviewAnnotation,
+  Status,
   StatusStoreByTypeId,
   StatusValue,
   StoryIndex,
@@ -84,6 +85,14 @@ const testStateToStatusValueMap: Record<TestState | 'warning', StatusValue> = {
   skipped: 'status-value:unknown',
 };
 
+const statusSeverity: StatusValue[] = [
+  'status-value:unknown',
+  'status-value:pending',
+  'status-value:success',
+  'status-value:warning',
+  'status-value:error',
+];
+
 export class TestManager {
   public store: TestManagerOptions['store'];
 
@@ -143,6 +152,8 @@ export class TestManager {
   private runReports: CurrentRun['reports'] = {};
 
   private runA11yReports: CurrentRun['a11yReports'] = {};
+
+  private runWorstSeverities = new Map<string, number>();
 
   constructor(options: TestManagerOptions) {
     this.store = options.store;
@@ -242,6 +253,7 @@ export class TestManager {
       this.runA11yStatuses = [];
       this.runReports = {};
       this.runA11yReports = {};
+      this.runWorstSeverities.clear();
 
       const runConfig = configOverride ?? this.store.getState().config;
 
@@ -347,6 +359,18 @@ export class TestManager {
     return entry?.type === 'story' && !!entry.parent && requestedStoryIds.includes(entry.parent);
   }
 
+  // A story runs once per project and browser. The stores hold one status per story, so a pass must
+  // not replace a failure of the same run.
+  private isWorstOfRun({ storyId, typeId, value }: Pick<Status, 'storyId' | 'typeId' | 'value'>) {
+    const key = `${typeId}:${storyId}`;
+    const severity = statusSeverity.indexOf(value);
+    if (severity < (this.runWorstSeverities.get(key) ?? -1)) {
+      return false;
+    }
+    this.runWorstSeverities.set(key, severity);
+    return true;
+  }
+
   /**
    * Throttled function to process batched test case results.
    *
@@ -373,11 +397,12 @@ export class TestManager {
       sidebarContextMenu: false,
     }));
 
-    this.componentTestStatusStore.set(componentTestStatuses);
+    this.componentTestStatusStore.set(componentTestStatuses.filter((s) => this.isWorstOfRun(s)));
 
     const a11yReportsByStoryId: CurrentRun['a11yReports'] = {};
     const reportsByStoryId: CurrentRun['reports'] = {};
     const a11yStatuses: typeof componentTestStatuses = [];
+    const worstA11yStatuses: typeof componentTestStatuses = [];
 
     for (const { storyId, reports } of testCaseResultsToFlush) {
       if (reports?.length) {
@@ -388,21 +413,25 @@ export class TestManager {
       if (!storyA11yReports?.length) {
         continue;
       }
-      a11yReportsByStoryId[storyId] = storyA11yReports.map((report) => report.result);
       for (const a11yReport of storyA11yReports) {
-        a11yStatuses.push({
+        const status = {
           storyId,
           typeId: STATUS_TYPE_ID_A11Y,
           value: testStateToStatusValueMap[a11yReport.status],
           title: 'Accessibility tests',
           description: '',
           sidebarContextMenu: false,
-        });
+        };
+        a11yStatuses.push(status);
+        if (this.isWorstOfRun(status)) {
+          worstA11yStatuses.push(status);
+          a11yReportsByStoryId[storyId] = storyA11yReports.map((report) => report.result);
+        }
       }
     }
 
-    if (a11yStatuses.length > 0) {
-      this.a11yStatusStore.set(a11yStatuses);
+    if (worstA11yStatuses.length > 0) {
+      this.a11yStatusStore.set(worstA11yStatuses);
     }
 
     if (componentTestStatuses.length > 0) {

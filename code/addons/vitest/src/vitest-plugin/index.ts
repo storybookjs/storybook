@@ -654,10 +654,13 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       name: 'storybook:workspace-name-override',
       config: {
         order: 'pre',
-        handler: () => {
+        handler: (config) => {
+          // Several projects can share a config dir, and Vitest requires unique names
+          const name = config.test?.name;
+          const ownName = typeof name === 'object' ? name.label : name;
           return {
             test: {
-              name: projectName,
+              name: ownName ? `${projectName}:${ownName}` : projectName,
             },
           };
         },

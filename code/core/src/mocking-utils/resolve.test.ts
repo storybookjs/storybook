@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -109,7 +109,7 @@ describe('resolveMock', () => {
     const { absolutePath } = resolveMock('registry-pkg', root, previewConfigPath, () => null);
 
     expect(realpathSync(absolutePath)).toBe(
-      join(root, 'node_modules', 'registry-pkg', 'dist', 'index.js')
+      resolve(root, 'node_modules', 'registry-pkg', 'dist', 'index.js')
     );
   });
 
@@ -122,16 +122,16 @@ describe('resolveMock', () => {
       () => null
     );
 
-    expect(realpathSync(absolutePath)).toBe(join(workspacePackageDir, 'dist', 'index.js'));
+    expect(realpathSync(absolutePath)).toBe(resolve(workspacePackageDir, 'dist', 'index.js'));
     expect(realpathSync(scopedAbsolutePath)).toBe(
-      join(scopedWorkspacePackageDir, 'dist', 'index.js')
+      resolve(scopedWorkspacePackageDir, 'dist', 'index.js')
     );
   });
 
   it('resolves a relative mock from the preview directory', () => {
     const { absolutePath } = resolveMock('./local.ts', root, previewConfigPath, () => null);
 
-    expect(realpathSync(absolutePath)).toBe(join(root, '.storybook', 'local.ts'));
+    expect(realpathSync(absolutePath)).toBe(resolve(root, '.storybook', 'local.ts'));
   });
 
   it('looks up a workspace package mock redirect by package specifier', () => {

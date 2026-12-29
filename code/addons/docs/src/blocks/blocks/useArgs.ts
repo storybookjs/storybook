@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  GLOBALS_UPDATED,
   RESET_STORY_ARGS,
   STORY_ARGS_UPDATED,
   UPDATE_STORY_ARGS,
@@ -36,6 +37,12 @@ export const useArgsIfDefined = (
     context.channel.on(STORY_ARGS_UPDATED, onArgsUpdated);
     return () => context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
   }, [storyId, context.channel]);
+  useEffect(() => {
+    // Args with an `if` on a global come and go with it.
+    const onGlobalsUpdated = () => story && setArgs(context.getStoryContext(story).args);
+    context.channel.on(GLOBALS_UPDATED, onGlobalsUpdated);
+    return () => context.channel.off(GLOBALS_UPDATED, onGlobalsUpdated);
+  }, [story, context]);
   const updateArgs = useCallback(
     (updatedArgs: any) => context.channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs }),
     [storyId, context.channel]

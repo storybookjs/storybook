@@ -32,7 +32,7 @@ function prepare(
     return null;
   }
 
-  const storyTemplates = [story.template, ...getTemplates(decoratedStory)];
+  const storyTemplates = [story?.template, ...getTemplates(decoratedStory)];
 
   if (typeof story === 'function') {
     templates.set(story, storyTemplates);

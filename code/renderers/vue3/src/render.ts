@@ -61,20 +61,18 @@ export async function renderToCanvas(
   const existingApp = map.get(canvasElement);
 
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !forceRemount) {
+  // In docs, a globals change always needs a new app, because the mounted one keeps the story
+  // function's first result.
+  const globalsChanged =
+    !!existingApp && haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals);
+  if (existingApp && !forceRemount && !(globalsChanged && storyContext.viewMode === 'docs')) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
     const element = storyFn(); // call the story function to get the root element with all the decorators
 
-    // The mounted app keeps the story function's first result. On the canvas, only a changed
-    // template is worth losing the story's state for.
-    const needsNewApp =
-      haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals) &&
-      (storyContext.viewMode === 'docs' ||
-        !haveSameItems(getTemplates(element), existingApp.templates));
-
-    if (!needsNewApp) {
+    // On the canvas, only a changed template is worth losing the story's state for.
+    if (!globalsChanged || haveSameItems(getTemplates(element), existingApp.templates)) {
       const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
 
       updateArgs<Args>(existingApp.reactiveArgs, args);

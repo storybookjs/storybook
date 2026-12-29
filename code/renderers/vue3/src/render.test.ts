@@ -309,4 +309,19 @@ describe('renderToCanvas on a globals change', () => {
     const renderStory = await setup('story', reactiveTheme);
     expect(await renderStory('dark')).toBe('dark count 1');
   });
+
+  it('calls the story once for a globals change in docs', async () => {
+    const decorator = vi.fn(themeInTemplate);
+    const renderStory = await setup('docs', decorator);
+    decorator.mockClear();
+
+    await renderStory('dark');
+
+    expect(decorator).toHaveBeenCalledOnce();
+  });
+});
+
+it('decorateStory accepts a story that returns nothing', () => {
+  const storyFn = decorateStory(() => undefined as any, []);
+  expect(() => storyFn({} as StoryContext<VueRenderer>)).not.toThrow();
 });

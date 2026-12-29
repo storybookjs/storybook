@@ -232,7 +232,7 @@ describe('renderToCanvas', () => {
   });
 });
 
-describe('renderToCanvas in docs', () => {
+describe.each(['docs', 'story'])('renderToCanvas in %s view mode', (viewMode) => {
   const Counter = defineComponent({
     data: () => ({ count: 0 }),
     render() {
@@ -245,7 +245,7 @@ describe('renderToCanvas in docs', () => {
   ) => {
     const storyContext = {
       id: 'counter--default',
-      viewMode: 'docs',
+      viewMode,
       component: Counter,
       args,
       globals,
@@ -289,6 +289,52 @@ describe('renderToCanvas in docs', () => {
     );
     await nextTick();
     expect(canvasElement.textContent).toBe('light count 1');
+    teardown();
+  });
+});
+
+describe('renderToCanvas on the canvas', () => {
+  it('keeps component state when a global changes that no template uses', async () => {
+    const Counter = defineComponent({
+      data: () => ({ count: 0 }),
+      render() {
+        return h('button', { onClick: () => this.count++ }, `count ${this.count}`);
+      },
+    });
+    const renderContext = (globals: Globals, forceRemount: boolean) => {
+      const storyContext = {
+        id: 'counter--default',
+        viewMode: 'story',
+        component: Counter,
+        args: {},
+        globals,
+      } as unknown as StoryContext<VueRenderer>;
+      const storyFn = decorateStory(
+        (context) => render(context.args, context as StoryContext<VueRenderer>),
+        [
+          () => ({
+            setup: () => ({ globals: storyContext.globals }),
+            template: '<div>{{ globals.theme }} <story /></div>',
+          }),
+        ]
+      );
+      return {
+        id: 'counter--default',
+        storyContext,
+        storyFn: () => storyFn(storyContext),
+        forceRemount,
+        showMain: () => {},
+        showException: () => {},
+      } as unknown as RenderContext<VueRenderer>;
+    };
+    const canvasElement = document.createElement('div');
+    await renderToCanvas(renderContext({ theme: 'light' }, true), canvasElement);
+    canvasElement.querySelector('button')!.click();
+
+    const teardown = await renderToCanvas(renderContext({ theme: 'dark' }, false), canvasElement);
+    await nextTick();
+
+    expect(canvasElement.textContent).toBe('dark count 1');
     teardown();
   });
 });

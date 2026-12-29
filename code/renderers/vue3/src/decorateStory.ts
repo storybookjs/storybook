@@ -17,9 +17,17 @@ function normalizeFunctionalComponent(options: ConcreteComponent): ComponentOpti
   return typeof options === 'function' ? { render: options, name: options.name } : options;
 }
 
+const preparedFrom = new WeakMap<object, { story: ComponentOptions; innerStory?: object }>();
+
+// From the outermost decorator to the story itself.
+export function getTemplates(preparedStory: unknown): unknown[] {
+  const source = preparedFrom.get(preparedStory as object);
+  return source ? [source.story.template, ...getTemplates(source.innerStory)] : [];
+}
+
 function prepare(
   rawStory: VueRenderer['storyResult'],
-  innerStory?: ConcreteComponent
+  decoratedStory?: VueRenderer['storyResult']
 ): Component | null {
   const story = rawStory as ComponentOptions;
   if (story === null) {
@@ -29,19 +37,24 @@ function prepare(
   if (typeof story === 'function') {
     return story;
   } // we don't need to wrap a functional component nor to convert it to a component options // we don't need to wrap a functional component nor to convert it to a component options
-  if (innerStory) {
-    return {
+  if (decoratedStory) {
+    const innerStory = () => h(decoratedStory);
+    const prepared = {
       // Normalize so we can always spread an object
       ...normalizeFunctionalComponent(story),
       components: { ...(story.components || {}), story: innerStory },
     };
+    preparedFrom.set(prepared, { story, innerStory: decoratedStory });
+    return prepared;
   }
 
-  return {
+  const prepared = {
     render() {
       return h(story);
     },
   };
+  preparedFrom.set(prepared, { story });
+  return prepared;
 }
 
 export function decorateStory(
@@ -69,8 +82,7 @@ export function decorateStory(
         return story;
       }
 
-      const innerStory = () => h(story!);
-      return prepare(decoratedStory, innerStory) as VueRenderer['storyResult'];
+      return prepare(decoratedStory, story) as VueRenderer['storyResult'];
     },
     (context) => prepare(storyFn(context)) as LegacyStoryFn<VueRenderer>
   );

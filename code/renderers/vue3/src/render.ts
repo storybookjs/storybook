@@ -11,6 +11,7 @@ import type { PreviewWeb } from 'storybook/preview-api';
 import type { App, ComponentPropsOptions } from 'vue';
 import { camelize, createApp, h, isReactive, isVNode, reactive, toRaw } from 'vue';
 
+import { getTemplates } from './decorateStory.ts';
 import type { StoryFnVueReturnType, StoryID, VueRenderer } from './types.ts';
 
 export const render: ArgsStoryFn<VueRenderer> = (props, context) => {
@@ -46,6 +47,7 @@ const map = new Map<
     vueApp: ReturnType<typeof createApp>;
     reactiveArgs: Args;
     reactiveGlobals: Globals;
+    templates: unknown[];
   }
 >();
 
@@ -58,26 +60,28 @@ export async function renderToCanvas(
 
   const existingApp = map.get(canvasElement);
 
-  // The mounted app keeps the decorators' first result, so in docs new globals need a new app.
-  const needsNewApp =
-    forceRemount ||
-    (storyContext.viewMode === 'docs' &&
-      !!existingApp &&
-      haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals));
-
   // if the story is already rendered and we are not forcing a remount, we just update the reactive args
-  if (existingApp && !needsNewApp) {
+  if (existingApp && !forceRemount) {
     // normally storyFn should be call once only in setup function,but because the nature of react and how storybook rendering the decorators
     // we need to call here to run the decorators again
     // i may wrap each decorator in memoized function to avoid calling it if the args are not changed
     const element = storyFn(); // call the story function to get the root element with all the decorators
-    const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
 
-    updateArgs<Args>(existingApp.reactiveArgs, args);
-    updateArgs<Globals>(existingApp.reactiveGlobals, storyContext.globals);
-    return () => {
-      teardown(existingApp.vueApp, canvasElement);
-    };
+    // The mounted app keeps the story function's first result, so other results need a new app.
+    const needsNewApp =
+      haveGlobalsChanged(existingApp.reactiveGlobals, storyContext.globals) &&
+      (storyContext.viewMode === 'docs' ||
+        getTemplates(element).join() !== existingApp.templates.join());
+
+    if (!needsNewApp) {
+      const args = getArgs(element, storyContext); // get args in case they are altered by decorators otherwise use the args from the context
+
+      updateArgs<Args>(existingApp.reactiveArgs, args);
+      updateArgs<Globals>(existingApp.reactiveGlobals, storyContext.globals);
+      return () => {
+        teardown(existingApp.vueApp, canvasElement);
+      };
+    }
   }
 
   if (existingApp) {
@@ -95,6 +99,7 @@ export async function renderToCanvas(
         vueApp,
         reactiveArgs: reactive(args),
         reactiveGlobals: storyContext.globals,
+        templates: getTemplates(rootElement),
       };
       map.set(canvasElement, appState);
       return () => {

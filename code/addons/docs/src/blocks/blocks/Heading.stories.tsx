@@ -4,9 +4,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { expect } from 'storybook/test';
 
-import { DocsSluggerContext, createDocsSlugger } from './DocsSluggerContext';
-import { Heading } from './Heading';
-import { Subheading } from './Subheading';
+import { DocsSluggerContext, createDocsSlugger } from './DocsSluggerContext.ts';
+import { Heading } from './Heading.tsx';
+import { Subheading } from './Subheading.tsx';
 
 const meta = {
   component: Heading,

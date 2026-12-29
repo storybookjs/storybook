@@ -22,10 +22,10 @@ const docsParameter = (page: React.ComponentType): Parameters => ({
 // A docs render creates its context once and passes the same instance to every re-render.
 const createContext = () => ({}) as DocsContextProps<Renderer>;
 
-const createContainerContext = () =>
+const createContainerContext = (parameters: Parameters = {}) =>
   ({
     channel: new Channel({}),
-    projectAnnotations: {},
+    projectAnnotations: { parameters },
     resolveOf: () => {
       throw new Error('No meta');
     },
@@ -177,5 +177,25 @@ describe('DocsRenderer', () => {
     await renderer.render(context, docs, element);
     await vi.runAllTimersAsync();
     expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it('lists the headings the page shows in the table of contents', async () => {
+    vi.useFakeTimers();
+    let heading = 'Hello';
+    const { renderer, element } = setup();
+    document.body.append(element);
+    const context = createContainerContext({ docs: { toc: { headingSelector: 'h2' } } });
+    const docs = { page: () => <Heading>{heading}</Heading>, container: DocsContainer };
+    const renderToc = async () => {
+      await renderer.render(context, docs, element);
+      await vi.runAllTimersAsync();
+      return Array.from(element.querySelectorAll('.toc-wrapper a')).map((a) =>
+        a.getAttribute('href')
+      );
+    };
+
+    expect(await renderToc()).toEqual(['#hello']);
+    heading = 'Hola';
+    expect(await renderToc()).toEqual(['#hola']);
   });
 });

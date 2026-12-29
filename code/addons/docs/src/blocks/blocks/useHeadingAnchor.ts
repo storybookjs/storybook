@@ -3,7 +3,7 @@ import { useContext, useMemo } from 'react';
 
 import GithubSlugger from 'github-slugger';
 
-import { DocsSluggerContext } from './DocsSluggerContext';
+import { DocsSluggerContext } from './DocsSluggerContext.ts';
 
 // Preserve the legacy singleton when a heading is rendered outside a Docs tree.
 export const slugs = new GithubSlugger();

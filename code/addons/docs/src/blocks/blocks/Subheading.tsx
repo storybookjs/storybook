@@ -5,7 +5,7 @@ import { H3 } from 'storybook/internal/components';
 
 import type { HeadingProps } from './Heading';
 import { HeaderMdx } from './mdx';
-import { useHeadingAnchor } from './useHeadingAnchor';
+import { useHeadingAnchor } from './useHeadingAnchor.ts';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 const SubheadingImpl: FC<PropsWithChildren<HeadingProps>> = ({ children, disableAnchor }) => {

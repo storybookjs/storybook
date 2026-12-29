@@ -4,8 +4,10 @@ import React from 'react';
 import { H2 } from 'storybook/internal/components';
 
 import { HeaderMdx } from './mdx';
-import { useHeadingAnchor } from './useHeadingAnchor';
+import { useHeadingAnchor } from './useHeadingAnchor.ts';
 import { withMdxComponentOverride } from './with-mdx-component-override';
+
+export { slugs } from './useHeadingAnchor.ts';
 
 export interface HeadingProps {
   disableAnchor?: boolean;

@@ -175,7 +175,7 @@ function eliminateServerCode(editor: SourceEditor): boolean {
       const handlerArg = node.arguments[0];
       if (handlerArg) {
         if (handlerArg.type === 'Identifier') {
-          removeSingleUseDeclaration(editor, editor.scopes.bindingOf(handlerArg), remove);
+          removeSingleUseDeclaration(editor, editor.scopes.bindingOf(handlerArg), isGone, remove);
         }
         fnCall(handlerArg);
       }
@@ -281,6 +281,7 @@ function trailingCommaEnd(code: string, from: number): number {
 function removeSingleUseDeclaration(
   editor: SourceEditor,
   binding: ReturnType<ScopeInfo['bindingOf']>,
+  isGone: (node: Span) => boolean,
   remove: (span: Span) => void
 ) {
   if (!binding || binding.references.length !== 1) {
@@ -298,13 +299,14 @@ function removeSingleUseDeclaration(
   ) {
     return;
   }
-  if (declaration.declarations.length === 1) {
+  const declarators = declaration.declarations.filter((declarator) => !isGone(declarator));
+  if (declarators.length === 1) {
     if (editor.parentOf(declaration)?.type !== 'ExportNamedDeclaration') {
       remove(declaration);
     }
     return;
   }
-  remove(listItemRange(declaration.declarations, binding.node, editor.code));
+  remove(listItemRange(declarators, binding.node, editor.code));
 }
 
 /**

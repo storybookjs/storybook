@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   Args,
@@ -10,10 +10,11 @@ import type {
 } from 'storybook/internal/types';
 
 import { expectTypeOf } from 'expect-type';
-import { computed, defineComponent, h, nextTick, reactive, type VNode } from 'vue';
+import { computed, defineComponent, h, nextTick, reactive, type App, type VNode } from 'vue';
 
 import { decorateStory } from './decorateStory.ts';
-import { render, renderToCanvas, updateArgs } from './render.ts';
+import { __definePreview } from './preview.ts';
+import { render, renderToCanvas, setup, updateArgs } from './render.ts';
 import type { VueRenderer } from './types.ts';
 
 describe('Render Story', () => {
@@ -229,5 +230,145 @@ describe('renderToCanvas', () => {
     expect(canvasElement.textContent).toBe('Repaired');
     teardown();
     expect(calls).toEqual(['showMain', 'showException', 'showMain']);
+  });
+});
+
+describe('setup()', () => {
+  const createRoutePlugin = () => ({
+    install(app: App) {
+      Object.defineProperty(app.config.globalProperties, '$route', {
+        enumerable: true,
+        value: {},
+      });
+    },
+  });
+
+  const renderStory = async () => {
+    const storyContext = { args: {}, globals: {} } as unknown as StoryContext<VueRenderer>;
+    const canvasElement = document.createElement('div');
+    const teardown = await renderToCanvas(
+      {
+        id: 'setup-story',
+        storyContext,
+        storyFn: () => () => h('span', 'ok'),
+        forceRemount: true,
+        showMain: () => {},
+        showException: (error: Error) => {
+          throw error;
+        },
+      } as unknown as RenderContext<VueRenderer>,
+      canvasElement
+    );
+    return { canvasElement, teardown };
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('PLUGINS_SETUP_FUNCTIONS', new Set());
+    vi.stubGlobal('PLUGINS_PENDING_SETUP_FUNCTIONS', []);
+  });
+
+  it('installs a Vue plugin from setup() once when preview evaluates twice', async () => {
+    const evaluatePreview = () => {
+      setup((app) => {
+        app.use(createRoutePlugin());
+      });
+      __definePreview({ addons: [] });
+    };
+
+    evaluatePreview();
+    evaluatePreview();
+
+    const { canvasElement, teardown } = await renderStory();
+    expect(canvasElement.textContent).toBe('ok');
+    teardown();
+  });
+
+  it('runs every setup() callback registered in one preview evaluation', async () => {
+    const calls: string[] = [];
+    setup(() => {
+      calls.push('router');
+    });
+    setup(() => {
+      calls.push('pinia');
+    });
+    __definePreview({ addons: [] });
+
+    const { teardown } = await renderStory();
+    teardown();
+    expect(calls).toEqual(['router', 'pinia']);
+  });
+
+  it('runs only the setup() callbacks from the latest preview evaluation', async () => {
+    const calls: string[] = [];
+    setup(() => {
+      calls.push('first');
+    });
+    __definePreview({ addons: [] });
+    setup(() => {
+      calls.push('second');
+    });
+    __definePreview({ addons: [] });
+
+    const { teardown } = await renderStory();
+    teardown();
+    expect(calls).toEqual(['second']);
+  });
+
+  it('runs both setup() callbacks from a preview that is evaluated twice', async () => {
+    const calls: string[] = [];
+    const evaluatePreview = () => {
+      setup(() => {
+        calls.push('router');
+      });
+      setup(() => {
+        calls.push('pinia');
+      });
+      __definePreview({ addons: [] });
+    };
+
+    evaluatePreview();
+    evaluatePreview();
+
+    const { teardown } = await renderStory();
+    teardown();
+    expect(calls).toEqual(['router', 'pinia']);
+  });
+
+  it('drops previous setup() callbacks when the next preview evaluation registers none', async () => {
+    const calls: string[] = [];
+    setup(() => {
+      calls.push('old');
+    });
+    __definePreview({ addons: [] });
+    __definePreview({ addons: [] });
+
+    const { teardown } = await renderStory();
+    teardown();
+    expect(calls).toEqual([]);
+  });
+
+  it('runs setup() callbacks when definePreview is not used', async () => {
+    const calls: string[] = [];
+    setup(() => {
+      calls.push('csf3');
+    });
+
+    const { teardown } = await renderStory();
+    teardown();
+    expect(calls).toEqual(['csf3']);
+  });
+
+  it('runs setup() once for each Vue app that is created', async () => {
+    const calls: string[] = [];
+    setup(() => {
+      calls.push('install');
+    });
+    __definePreview({ addons: [] });
+
+    const first = await renderStory();
+    const second = await renderStory();
+    first.teardown();
+    second.teardown();
+    expect(calls).toEqual(['install', 'install']);
   });
 });

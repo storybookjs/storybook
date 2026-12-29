@@ -27,9 +27,17 @@ export const render: ArgsStoryFn<VueRenderer> = (props, context) => {
 export const setup = <AppHostElement = any>(
   fn: (app: App<AppHostElement>, storyContext?: StoryContext<VueRenderer>) => unknown
 ) => {
+  globalThis.PLUGINS_PENDING_SETUP_FUNCTIONS ??= [];
+  globalThis.PLUGINS_PENDING_SETUP_FUNCTIONS.push(fn);
   globalThis.PLUGINS_SETUP_FUNCTIONS ??= new Set();
   globalThis.PLUGINS_SETUP_FUNCTIONS.add(fn);
 };
+
+// CSF 4 re-evaluates preview.ts on HMR; keep only this evaluation's setup() callbacks.
+export function commitPendingSetupFunctions() {
+  globalThis.PLUGINS_SETUP_FUNCTIONS = new Set(globalThis.PLUGINS_PENDING_SETUP_FUNCTIONS ?? []);
+  globalThis.PLUGINS_PENDING_SETUP_FUNCTIONS = [];
+}
 
 const runSetupFunctions = async (
   app: App,

@@ -645,7 +645,40 @@ describe('TestManager', () => {
       expect(lastValue(mockA11yStatusStore)).toBe('status-value:error');
       expect(mockStore.send).toHaveBeenCalledWith({
         type: 'TEST_RUN_COMPLETED',
-        payload: expect.objectContaining({ a11yReports: { 'story--one': [{ id: 'failed' }] } }),
+        payload: expect.objectContaining({
+          componentTestStatuses: [
+            expect.objectContaining({ storyId: 'story--one', value: 'status-value:error' }),
+          ],
+          a11yStatuses: [
+            expect.objectContaining({ storyId: 'story--one', value: 'status-value:error' }),
+          ],
+          a11yReports: { 'story--one': [{ id: 'failed' }] },
+        }),
+      });
+    });
+
+    it('should report each different error of the story once', async () => {
+      const testManager = await startWithIndex();
+      await testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          for (const message of ['light error', 'dark error', 'light error']) {
+            testManager.onTestCaseResult({
+              storyId: 'story--one',
+              testResult: { state: 'failed', errors: [{ message }] } as unknown as TestResult,
+            });
+          }
+          testManager.onTestRunEnd({ totalTestCount: 3, unhandledErrors: [] });
+        },
+      });
+
+      expect(mockStore.send).toHaveBeenCalledWith({
+        type: 'TEST_RUN_COMPLETED',
+        payload: expect.objectContaining({
+          componentTestStatuses: [
+            expect.objectContaining({ description: 'light error\ndark error' }),
+          ],
+        }),
       });
     });
 

@@ -145,15 +145,13 @@ export class TestManager {
     reports?: Report[];
   }[] = [];
 
-  private runComponentTestStatuses: CurrentRun['componentTestStatuses'] = [];
+  private runComponentTestStatuses = new Map<string, Status>();
 
-  private runA11yStatuses: CurrentRun['a11yStatuses'] = [];
+  private runA11yStatuses = new Map<string, Status>();
 
   private runReports: CurrentRun['reports'] = {};
 
   private runA11yReports: CurrentRun['a11yReports'] = {};
-
-  private runWorstSeverities = new Map<string, number>();
 
   constructor(options: TestManagerOptions) {
     this.store = options.store;
@@ -249,11 +247,10 @@ export class TestManager {
       this.componentTestStatusStore.unset(storyIds);
       this.a11yStatusStore.unset(storyIds);
 
-      this.runComponentTestStatuses = [];
-      this.runA11yStatuses = [];
+      this.runComponentTestStatuses.clear();
+      this.runA11yStatuses.clear();
       this.runReports = {};
       this.runA11yReports = {};
-      this.runWorstSeverities.clear();
 
       const runConfig = configOverride ?? this.store.getState().config;
 
@@ -276,8 +273,8 @@ export class TestManager {
           type: 'TEST_RUN_COMPLETED',
           payload: {
             ...this.store.getState().currentRun,
-            componentTestStatuses: this.runComponentTestStatuses,
-            a11yStatuses: this.runA11yStatuses,
+            componentTestStatuses: [...this.runComponentTestStatuses.values()],
+            a11yStatuses: [...this.runA11yStatuses.values()],
             a11yReports: this.runA11yReports,
             reports: this.runReports,
             importPaths: this.getRunImportPaths(),
@@ -303,7 +300,7 @@ export class TestManager {
 
   private getRunImportPaths(): CurrentRun['importPaths'] {
     return Object.fromEntries(
-      this.runComponentTestStatuses.flatMap(({ storyId }) => {
+      [...this.runComponentTestStatuses.keys()].flatMap((storyId) => {
         const entry = this.storyIndex.entries[storyId];
         return entry ? [[storyId, entry.importPath]] : [];
       })
@@ -359,16 +356,24 @@ export class TestManager {
     return entry?.type === 'story' && !!entry.parent && requestedStoryIds.includes(entry.parent);
   }
 
-  // A story runs once per project and browser. The stores hold one status per story, so a pass must
-  // not replace a failure of the same run.
-  private isWorstOfRun({ storyId, typeId, value }: Pick<Status, 'storyId' | 'typeId' | 'value'>) {
-    const key = `${typeId}:${storyId}`;
-    const severity = statusSeverity.indexOf(value);
-    if (severity < (this.runWorstSeverities.get(key) ?? -1)) {
-      return false;
+  // A story runs once per project and browser, but has one status. A pass must not replace a failure
+  // of the same run, and two different failures must both stay readable.
+  private keepWorstStatus(runStatuses: Map<string, Status>, status: Status): Status | undefined {
+    const previous = runStatuses.get(status.storyId);
+    if (previous && statusSeverity.indexOf(status.value) < statusSeverity.indexOf(previous.value)) {
+      return undefined;
     }
-    this.runWorstSeverities.set(key, severity);
-    return true;
+
+    let { description } = status;
+    if (previous?.value === status.value) {
+      description = previous.description.includes(description)
+        ? previous.description
+        : `${previous.description}\n${description}`;
+    }
+
+    const worstStatus = { ...status, description };
+    runStatuses.set(status.storyId, worstStatus);
+    return worstStatus;
   }
 
   /**
@@ -397,12 +402,15 @@ export class TestManager {
       sidebarContextMenu: false,
     }));
 
-    this.componentTestStatusStore.set(componentTestStatuses.filter((s) => this.isWorstOfRun(s)));
+    this.componentTestStatusStore.set(
+      componentTestStatuses.flatMap(
+        (status) => this.keepWorstStatus(this.runComponentTestStatuses, status) ?? []
+      )
+    );
 
     const a11yReportsByStoryId: CurrentRun['a11yReports'] = {};
     const reportsByStoryId: CurrentRun['reports'] = {};
-    const a11yStatuses: typeof componentTestStatuses = [];
-    const worstA11yStatuses: typeof componentTestStatuses = [];
+    const a11yStatuses: Status[] = [];
 
     for (const { storyId, reports } of testCaseResultsToFlush) {
       if (reports?.length) {
@@ -414,32 +422,25 @@ export class TestManager {
         continue;
       }
       for (const a11yReport of storyA11yReports) {
-        const status = {
+        const status = this.keepWorstStatus(this.runA11yStatuses, {
           storyId,
           typeId: STATUS_TYPE_ID_A11Y,
           value: testStateToStatusValueMap[a11yReport.status],
           title: 'Accessibility tests',
           description: '',
           sidebarContextMenu: false,
-        };
-        a11yStatuses.push(status);
-        if (this.isWorstOfRun(status)) {
-          worstA11yStatuses.push(status);
+        });
+        if (status) {
+          a11yStatuses.push(status);
           a11yReportsByStoryId[storyId] = storyA11yReports.map((report) => report.result);
         }
       }
     }
 
-    if (worstA11yStatuses.length > 0) {
-      this.a11yStatusStore.set(worstA11yStatuses);
+    if (a11yStatuses.length > 0) {
+      this.a11yStatusStore.set(a11yStatuses);
     }
 
-    if (componentTestStatuses.length > 0) {
-      this.runComponentTestStatuses.push(...componentTestStatuses);
-    }
-    if (a11yStatuses.length > 0) {
-      this.runA11yStatuses.push(...a11yStatuses);
-    }
     Object.assign(this.runReports, reportsByStoryId);
     Object.assign(this.runA11yReports, a11yReportsByStoryId);
 

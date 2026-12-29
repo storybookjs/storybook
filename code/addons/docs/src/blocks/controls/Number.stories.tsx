@@ -44,6 +44,19 @@ export const WithMinAndMax: Story = {
 
 export const TypingWithMinAndMax: Story = {
   args: { min: 100, max: 600, value: 200 },
+  render: function Render(args) {
+    const [value, setValue] = useState(args.value);
+    return (
+      <NumberControl
+        {...args}
+        value={value}
+        onChange={(newValue) => {
+          args.onChange(newValue);
+          setValue(newValue);
+        }}
+      />
+    );
+  },
   play: async ({ canvas, args, step, userEvent }) => {
     const input = await canvas.findByRole('spinbutton');
 
@@ -94,7 +107,7 @@ export const ChangedFromOutside: Story = {
       await waitFor(() => expect(input).toHaveValue(value));
     };
 
-    await step('The minimum replaces a lower number', async () => {
+    await step('An outside value replaces the text', async () => {
       await expect(input).toHaveValue(50);
       await setTo(100);
     });

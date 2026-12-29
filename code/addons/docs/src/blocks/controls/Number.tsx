@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button, Form } from 'storybook/internal/components';
 
+import { clamp } from 'es-toolkit/math';
 import { styled } from 'storybook/theming/emotion';
 
 import { getControlId, getControlSetterButtonId } from './helpers';
@@ -17,11 +18,6 @@ type NumberProps = ControlProps<NumberValue | null> & NumberConfig;
 export const parse = (value: string) => {
   const result = parseFloat(value);
   return Number.isNaN(result) ? undefined : result;
-};
-
-const clamp = (value: number, min?: number, max?: number) => {
-  const atLeastMin = typeof min === 'number' && value < min ? min : value;
-  return typeof max === 'number' && atLeastMin > max ? max : atLeastMin;
 };
 
 export const format = (value: NumberValue) => (value != null ? String(value) : '');
@@ -49,22 +45,27 @@ export const NumberControl: FC<NumberProps> = ({
   const [parseError, setParseError] = useState<Error | null>(null);
   const isTyping = useRef(false);
   const readonly = !!argType?.table?.readonly;
+  // With a single limit, clamp() would take it for the maximum.
+  const clampToLimits = useCallback(
+    (number: number) => clamp(number, min ?? -Infinity, max ?? Infinity),
+    [min, max]
+  );
 
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       isTyping.current = true;
       setInputValue(event.target.value);
 
-      const result = parseFloat(event.target.value);
-      if (Number.isNaN(result)) {
+      const result = parse(event.target.value);
+      if (result === undefined) {
         setParseError(new Error(`'${event.target.value}' is not a number`));
       } else {
-        onChange(clamp(result, min, max));
+        onChange(clampToLimits(result));
         // Clear any previous parse errors
         setParseError(null);
       }
     },
-    [onChange, setParseError, min, max]
+    [onChange, setParseError, clampToLimits]
   );
 
   const onForceVisible = useCallback(() => {
@@ -84,7 +85,7 @@ export const NumberControl: FC<NumberProps> = ({
     const newInputValue = typeof value === 'number' ? value : '';
     const typed = isTyping.current ? parse(String(inputValue)) : undefined;
     // On the way to 350 with a minimum of 100, the text is 3 while the value is 100. Keep the text.
-    const isFromTyping = typed !== undefined && clamp(typed, min, max) === value;
+    const isFromTyping = typed !== undefined && clampToLimits(typed) === value;
     if (!isFromTyping && inputValue !== newInputValue) {
       isTyping.current = false;
       setInputValue(newInputValue);
@@ -92,11 +93,10 @@ export const NumberControl: FC<NumberProps> = ({
   }, [value]);
 
   const finishTyping = (text: string) => {
+    const typed = isTyping.current ? parse(text) : undefined;
     isTyping.current = false;
-    const typed = parse(text);
-    // A parent that updates late can still hold an older value here. Keep the text then.
-    if (typed !== undefined && typed !== value && clamp(typed, min, max) === value) {
-      setInputValue(value);
+    if (typed !== undefined && clampToLimits(typed) !== typed) {
+      setInputValue(clampToLimits(typed));
     }
   };
 

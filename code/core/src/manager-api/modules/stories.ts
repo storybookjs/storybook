@@ -23,7 +23,7 @@ import {
 } from 'storybook/internal/core-events';
 import { sanitize, toId } from 'storybook/internal/csf';
 import type { NavigateOptions } from 'storybook/internal/router';
-import { queryFromLocation } from 'storybook/internal/router';
+import { formatStoryPath, queryFromLocation } from 'storybook/internal/router';
 import type {
   API_ComposedRef,
   API_DocsEntry,
@@ -676,9 +676,13 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       const gotoStory = (entry?: API_HashEntry) => {
         if (entry?.type === 'docs' || entry?.type === 'story') {
           store.setState({ settings: { ...settings, lastTrackedStoryId: entry.id } });
-          navigateWithQueryParams(
-            `/${entry.type}/${entry.refId ? `${entry.refId}_${entry.id}` : entry.id}${scrollTo ? `#${scrollTo}` : ''}`
-          );
+          const path = formatStoryPath({
+            viewMode: entry.type,
+            storyId: entry.id,
+            refId: entry.refId,
+            isProject: entry.refId ? refs[entry.refId]?.isProject : false,
+          });
+          navigateWithQueryParams(scrollTo ? `${path}#${scrollTo}` : path);
           return true;
         }
         return false;

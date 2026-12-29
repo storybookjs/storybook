@@ -177,6 +177,7 @@ export interface API_LoadedRefData {
 }
 
 export interface API_ComposedRef extends API_LoadedRefData {
+  isProject?: boolean;
   id: string;
   title?: string;
   url: string;

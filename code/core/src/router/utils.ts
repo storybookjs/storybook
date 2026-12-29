@@ -13,6 +13,25 @@ export interface StoryData {
   refId?: string;
 }
 
+const projectRoute = /^\/project\/([a-z0-9][a-z0-9_-]*)\/(story|docs)\/([^/]+)$/i;
+
+export function projectRelativePath(path: string) {
+  return path.replace(projectRoute, '/$2/$3');
+}
+
+interface StoryRoute {
+  viewMode: string;
+  storyId: string;
+  refId?: string;
+  isProject?: boolean;
+}
+
+export function formatStoryPath({ viewMode, storyId, refId, isProject }: StoryRoute) {
+  if (isProject && refId && (viewMode === 'story' || viewMode === 'docs'))
+    return `/project/${refId}/${viewMode}/${storyId}`;
+  return `/${viewMode}/${refId ? refId + '_' : ''}${storyId}`;
+}
+
 const splitPathRegex = /\/([^/]+)\/(?:(.*)_)?([^/]+)?/;
 
 export const parsePath: (path: string | undefined) => StoryData = memoize(1000)((
@@ -25,7 +44,10 @@ export const parsePath: (path: string | undefined) => StoryData = memoize(1000)(
   };
 
   if (path) {
-    const [, viewMode, refId, storyId] = path.toLowerCase().match(splitPathRegex) || [];
+    const normalized = path.toLowerCase();
+    const project = normalized.match(projectRoute);
+    if (project) return { refId: project[1], viewMode: project[2], storyId: project[3] };
+    const [, viewMode, refId, storyId] = normalized.match(splitPathRegex) || [];
     if (viewMode) {
       Object.assign(result, {
         viewMode,
@@ -238,11 +260,12 @@ export const getMatch = memoize(1000)((
   target: string | RegExp,
   startsWith = true
 ): Match | null => {
+  const relative = current && projectRelativePath(current);
   if (startsWith) {
     if (typeof target !== 'string') {
       throw new Error('startsWith only works with string targets');
     }
-    const startsWithTarget = current && current.startsWith(target);
+    const startsWithTarget = current && (current.startsWith(target) || relative.startsWith(target));
     if (startsWithTarget) {
       return { path: current };
     }
@@ -251,7 +274,10 @@ export const getMatch = memoize(1000)((
   }
 
   const currentIsTarget = typeof target === 'string' && current === target;
-  const matchTarget = current && target && current.match(target);
+  const matchTarget =
+    current &&
+    target &&
+    (current.match(target) || (relative !== current && relative.match(target)));
 
   if (currentIsTarget || matchTarget) {
     return { path: current };

@@ -6,6 +6,7 @@ import type { StoryData } from './utils.ts';
 
 export interface Other extends StoryData {
   path: string;
+  projectPath?: string;
   singleStory?: boolean;
 }
 

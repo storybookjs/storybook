@@ -628,6 +628,28 @@ describe('getStoryHrefs', () => {
     );
   });
 
+  it('keeps the project segment in manager links only', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/', search: '?args=a:1&globals=b:2' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story', refId: 'shop' }) },
+    });
+    store.setState({
+      ...state,
+      refs: { shop: { url: 'https://sb.example.com', isProject: true } },
+    });
+    const links = api.getStoryHrefs('test--story', { refId: 'shop' });
+    expect(links.managerHref).toBe('/?path=/project/shop/story/test--story&args=a:1&globals=b:2');
+    expect(links.previewHref).toBe(
+      'https://sb.example.com/iframe.html?id=test--story&viewMode=story&refId=shop&args=a:1'
+    );
+    expect(api.getStoryHrefs('test--docs', { refId: 'shop', viewMode: 'docs' }).managerHref).toBe(
+      '/?path=/project/shop/docs/test--docs&globals=b:2'
+    );
+  });
+
   it('correctly links from /index.html', () => {
     const { api, state } = initURL({
       store,

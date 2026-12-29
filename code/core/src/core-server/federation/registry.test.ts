@@ -39,10 +39,10 @@ it('indexes each Storybook once through nested groups and overlapping globs', as
   expect(inspect).toHaveBeenCalledTimes(2);
   expect(projects).toEqual([
     {
-      id: 'shop',
+      id: 'apps--shop',
       title: 'shop',
       root: join(root, 'apps/shop'),
-      paths: [['group', 'shop'], ['shop']],
+      paths: [['packages--group', 'apps--shop'], ['apps--shop']],
       index,
     },
   ]);
@@ -69,11 +69,31 @@ it('stops recursion at ancestors and leaves static projects opaque', async () =>
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('cyclic'));
 });
 
-it('rejects duplicate implicit project names from different directories', async () => {
+it('distinguishes same-name projects using paths relative to the outer workspace', async () => {
   for (const name of ['one/shop', 'two/shop']) await mkdir(join(root, name), { recursive: true });
-  await expect(
-    discoverProjects(root, ['one/shop', 'two/shop'], async () => ({ projects: [], index }))
-  ).rejects.toThrow('Duplicate project ID');
+  const projects = await discoverProjects(root, ['one/shop', 'two/shop'], async () => ({
+    projects: [],
+    index,
+  }));
+  expect(projects).toMatchObject([
+    { id: 'one--shop', title: 'shop' },
+    { id: 'two--shop', title: 'shop' },
+  ]);
+});
+
+it('uses an explicit project ID even when the glob and a nested group find it first', async () => {
+  await mkdir(join(root, 'apps/shop/.storybook'), { recursive: true });
+  await writeFile(join(root, 'apps/shop/.storybook/main.ts'), 'export default {}');
+  const inspect = vi.fn(async (dir: string) =>
+    dir === join(root, 'apps') ? { projects: ['shop'] } : { projects: [], index }
+  );
+  const projects = await discoverProjects(
+    root,
+    ['apps', 'apps/*', { id: 'store', root: 'apps/shop', title: 'Store' }],
+    inspect
+  );
+  expect(projects).toMatchObject([{ id: 'store', title: 'Store' }]);
+  expect(inspect).toHaveBeenCalledTimes(2);
 });
 
 it('keeps depth-first order when independent workers finish out of order', async () => {
@@ -94,7 +114,7 @@ it('keeps depth-first order when independent workers finish out of order', async
     createWorkspaceIndexer(2, inspect)
   );
   expect(finished.slice(0, 2)).toEqual([join(root, 'shop'), join(root, 'last')]);
-  expect(projects.map((p) => p.id)).toEqual(['group', 'child', 'shop', 'last']);
+  expect(projects.map((p) => p.id)).toEqual(['group', 'group--child', 'shop', 'last']);
   expect(projects[2].paths).toEqual([['group', 'shop'], ['shop']]);
   expect(inspect).toHaveBeenCalledTimes(4);
 });
@@ -154,7 +174,7 @@ it('releases the only worker before visiting child projects', async () => {
   const inspect = createWorkspaceIndexer(1, async (dir) =>
     dir === join(root, 'group') ? { projects: ['child'] } : { projects: [], index }
   );
-  expect(await discoverProjects(root, ['group'], inspect)).toMatchObject([{ id: 'child' }]);
+  expect(await discoverProjects(root, ['group'], inspect)).toMatchObject([{ id: 'group--child' }]);
 });
 
 it('aborts other workers on startup failure and skips queued inspections', async () => {
@@ -292,7 +312,14 @@ it('isolates invalid and repeated explicit IDs during progressive discovery', as
     { signal: new AbortController().signal, publish }
   );
   expect(projects.map((p) => p.id)).toEqual(['ui']);
-  expect(publish).toHaveBeenCalledTimes(1);
+  expect(publish).toHaveBeenCalledTimes(4);
+  expect(publish).toHaveBeenCalledWith(
+    expect.objectContaining({
+      failure: 'Duplicate project ID "ui"',
+      id: expect.not.stringMatching(/^ui$/),
+    }),
+    expect.any(Array)
+  );
   expect(inspect).toHaveBeenCalledTimes(1);
   expect(warn).toHaveBeenCalledTimes(3);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('Invalid project ID "local"'));
@@ -311,9 +338,14 @@ it('keeps published routes and unrelated descendants when nested project IDs con
   const inspect = async (dir: string) => {
     if (dir === join(root, 'first')) {
       await ready.promise;
-      return { projects: ['shop', { id: 'alias', root: '../second/shop' }] };
+      return {
+        projects: [
+          { id: 'shop', root: 'shop' },
+          { id: 'alias', root: '../second/shop' },
+        ],
+      };
     }
-    if (dir === join(root, 'second')) return { projects: ['shop'] };
+    if (dir === join(root, 'second')) return { projects: [{ id: 'shop', root: 'shop' }] };
     return { index, projects: dir === join(root, 'first/shop') ? ['child'] : [] };
   };
   const published: string[] = [];
@@ -324,9 +356,10 @@ it('keeps published routes and unrelated descendants when nested project IDs con
       if (project.id === 'shop') ready.resolve();
     },
   });
-  expect(published).toEqual(['shop', 'child']);
+  expect(published).toContain('first--shop--child');
+  expect(new Set(published).size).toBe(4);
   expect(projects).toMatchObject([
-    { id: 'child', paths: [['first', 'shop', 'child']] },
+    { id: 'first--shop--child', paths: [['first', 'shop', 'first--shop--child']] },
     { id: 'shop', root: join(root, 'second/shop'), paths: [['second', 'shop']] },
   ]);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('Duplicate project ID "shop"'));

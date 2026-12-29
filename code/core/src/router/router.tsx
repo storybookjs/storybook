@@ -6,7 +6,7 @@ import * as R from 'react-router-dom';
 import { NAVIGATE_URL } from 'storybook/internal/core-events';
 import { addons } from 'storybook/manager-api';
 import type { LinkProps, NavigateOptions, RenderData } from './types.ts';
-import { getMatch, parsePath, queryFromLocation } from './utils.ts';
+import { getMatch, parsePath, projectRelativePath, queryFromLocation } from './utils.ts';
 
 interface MatchingData {
   match: null | { path: string };
@@ -95,6 +95,7 @@ export const Location = ({ children }: LocationProps) => {
     <>
       {children({
         path: path || '/',
+        projectPath: projectRelativePath(path || '/'),
         location,
         viewMode,
         storyId,

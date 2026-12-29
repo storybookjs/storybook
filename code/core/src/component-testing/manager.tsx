@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { projectRelativePath } from 'storybook/internal/router';
 import { AddonPanel } from 'storybook/internal/components';
 
 import { type Combo, Consumer, addons, types } from 'storybook/manager-api';
@@ -17,7 +18,14 @@ export default addons.register(ADDON_ID, (api) => {
     const filter = ({ state }: Combo) => {
       const origin = (state.refId && state.refs[state.refId]?.url) || document.location.origin;
       const { pathname, search = '' } = state.location;
-      const path = pathname + (state.refId ? search.replace(`/${state.refId}_`, '/') : search);
+      const relative = projectRelativePath(state.path);
+      const path =
+        pathname +
+        (relative !== state.path
+          ? search.replace(state.path, relative)
+          : state.refId
+            ? search.replace(`/${state.refId}_`, '/')
+            : search);
       return {
         refId: state.refId,
         storyId: state.storyId,

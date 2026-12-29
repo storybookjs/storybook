@@ -5,7 +5,7 @@ import {
   STORY_ARGS_UPDATED,
   UPDATE_QUERY_PARAMS,
 } from 'storybook/internal/core-events';
-import { buildArgsParam, queryFromLocation } from 'storybook/internal/router';
+import { buildArgsParam, formatStoryPath, queryFromLocation } from 'storybook/internal/router';
 import type { NavigateOptions } from 'storybook/internal/router';
 import type { API_Layout, API_UI, API_ViewMode, Args } from 'storybook/internal/types';
 
@@ -309,8 +309,14 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
       const embedParam = embed ? '&embed=true' : '';
       const freezeParam = freeze ? '&freeze=finished' : '';
 
+      const path = formatStoryPath({
+        viewMode,
+        storyId,
+        refId,
+        isProject: refId ? refs[refId].isProject : false,
+      });
       return {
-        managerHref: `${managerBase}?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}${argsParam}${globalsParam}${customManagerParams}`,
+        managerHref: `${managerBase}?path=${path}${argsParam}${globalsParam}${customManagerParams}`,
         previewHref: `${previewBase}?id=${storyId}&viewMode=${viewMode}${refParam}${argsParam}${previewGlobals}${customPreviewParams}${embedParam}${freezeParam}`,
       };
     },

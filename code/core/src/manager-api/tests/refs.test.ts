@@ -1457,6 +1457,7 @@ describe('Refs API', () => {
       await vi.waitFor(() => expect(api.getRefs().docs?.internal_index).toBe(index));
       expect(Object.keys(api.getRefs())).toEqual(['docs', 'shop']);
       expect(api.getRefs().shop.url).toBe('http://localhost:6011');
+      expect(api.getRefs().shop.isProject).toBe(true);
       expect(fetchMock.mock.calls).toEqual([
         ['./projects.json?target=shop'],
         [shop.url + '/index.json'],

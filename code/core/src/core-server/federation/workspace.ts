@@ -146,7 +146,7 @@ export const experimental_devServer: PresetPropertyFn<
         order.set(id, [position]);
         const entry = entries[id];
         if ('url' in entry) entry.title = title;
-        sorted[id] = entry;
+        sorted[id] = Object.assign(entry, { isProject: true });
       });
       workspaces.set(presetsList, sorted);
     })

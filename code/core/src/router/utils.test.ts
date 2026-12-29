@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DEEPLY_EQUAL, buildArgsParam, deepDiff, getMatch, parsePath } from './utils.ts';
+import {
+  DEEPLY_EQUAL,
+  buildArgsParam,
+  deepDiff,
+  formatStoryPath,
+  getMatch,
+  parsePath,
+  projectRelativePath,
+} from './utils.ts';
 
 vi.mock('storybook/internal/client-logger', () => ({
   once: { warn: vi.fn() },
@@ -249,5 +257,19 @@ describe('buildArgsParam', () => {
       );
       expect(param).toEqual('obj.nested[1].three:3');
     });
+  });
+});
+
+describe('project routes', () => {
+  it.each(['story', 'docs'])('round trips %s IDs with underscores', (viewMode) => {
+    const route = { refId: 'my_app', viewMode, storyId: 'order_item--primary' };
+    const path = formatStoryPath({ ...route, isProject: true });
+    expect(path).toBe(`/project/my_app/${viewMode}/order_item--primary`);
+    expect(parsePath(path)).toEqual(route);
+    expect(projectRelativePath(path)).toBe(`/${viewMode}/order_item--primary`);
+    expect(getMatch(path, '/project/my_app', true)).toEqual({ path });
+    expect(getMatch(path, '/' + viewMode, true)).toEqual({ path });
+    expect(getMatch(path, /^\/(story|docs)\//, false)).toEqual({ path });
+    expect(getMatch(path, '/project/other', true)).toBeNull();
   });
 });

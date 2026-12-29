@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { basename, relative, resolve } from 'pathe';
 
 import { getInterpretedFile } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
@@ -97,18 +97,25 @@ function validProjectId(id: string) {
   return /^[a-z0-9][a-z0-9_-]*$/.test(id) && id !== 'local';
 }
 
-function inferProjectId(title: string) {
-  const id = title.toLowerCase();
-  if (validProjectId(id)) return id;
+function inferProjectId(path: string) {
+  const segments = path.toLowerCase().split('/');
+  if (
+    segments.every(
+      (segment) => validProjectId(segment) && !segment.includes('--') && !segment.endsWith('-')
+    )
+  ) {
+    return segments.join('--');
+  }
 
   // Keep links independent of checkout location and discovery order. Different names can
   // produce the same slug, so include a fingerprint even when there is no collision today.
-  const slug = id
+  const slug = path
+    .toLowerCase()
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  const suffix = createHash('sha256').update(title).digest('hex').slice(0, 12);
+  const suffix = createHash('sha256').update(path).digest('hex').slice(0, 12);
   return `${slug || 'project'}-${suffix}`;
 }
 
@@ -133,6 +140,17 @@ export async function discoverProjects(
     : controller.signal;
   const published = new Map<string, string>();
   const projectIds = new Map<string, string>();
+  const explicit = new Map<string, { id: string; title: string }>();
+  async function reportConflict(message: string, order: number[]) {
+    if (!progress) throw new Error(message);
+    logger.warn(message);
+    // User project IDs must start with a letter or digit.
+    const id = '-config-error-' + order.join('-');
+    await progress.publish(
+      { id, title: 'Project configuration error', paths: [], root: workspace, failure: message },
+      order
+    );
+  }
   async function publish(project: Project, canonical: string, order: number[]) {
     signal.throwIfAborted();
     const existing = published.get(project.id);
@@ -144,9 +162,7 @@ export async function discoverProjects(
         ? `Conflicting project IDs "${previous}" and "${project.id}" for ${canonical}`
         : undefined;
     if (conflict) {
-      if (!progress) throw new Error(conflict);
-      // A progressive route may already be open. Never redirect it to a different preview.
-      logger.warn(`${conflict}. Keeping the published route. Assign one unique ID per project.`);
+      await reportConflict(conflict, order);
       return;
     }
     projectIds.set(canonical, project.id);
@@ -163,7 +179,8 @@ export async function discoverProjects(
   ): Promise<Project[]> {
     const explicitIds = new Set<string>();
     const candidates = [];
-    for (const member of members) {
+    const declared = new Set<string>();
+    for (const [memberIndex, member] of members.entries()) {
       if (typeof member !== 'string') {
         const id = member.id.toLowerCase();
         const problem = !validProjectId(id)
@@ -172,11 +189,7 @@ export async function discoverProjects(
             ? `Duplicate project ID "${id}"`
             : undefined;
         if (problem) {
-          if (!progress) throw new Error(problem);
-          const source = 'staticDir' in member ? member.staticDir : member.root;
-          logger.warn(
-            `Skipping Storybook project "${source}": ${problem}. Set a unique ID starting with a letter or digit using a-z, 0-9, _ or - (except "local").`
-          );
+          await reportConflict(problem, [...order, -1, memberIndex]);
           continue;
         }
         explicitIds.add(id);
@@ -216,59 +229,74 @@ export async function discoverProjects(
         }
         const title =
           typeof member === 'string' ? basename(canonical) : (member.title ?? member.id);
-        const id = typeof member === 'string' ? inferProjectId(title) : member.id.toLowerCase();
-        candidates.push({ id, title, isStatic, canonical, failure });
+        const id =
+          typeof member === 'string'
+            ? inferProjectId(relative(workspace, canonical))
+            : member.id.toLowerCase();
+        if (typeof member !== 'string' && !isStatic) {
+          declared.add(canonical);
+          if (!explicit.has(canonical)) explicit.set(canonical, { id, title });
+        }
+        candidates.push({
+          id,
+          title,
+          isStatic,
+          canonical,
+          failure,
+          inferred: typeof member === 'string',
+        });
       }
     }
 
     // Limit only worker processes. A parent holding a slot while awaiting its children can deadlock.
     const branches = await Promise.all(
-      candidates.map(
-        async ({ id, title, isStatic, canonical, failure }, position): Promise<Project[]> => {
-          const next = [...path, id];
-          const entry = { id, title, paths: [next] };
-          const rank = [...order, position];
-          if (failure) {
-            const project = { ...entry, root: canonical, failure };
-            await publish(project, canonical, rank);
-            return [project];
-          }
-          if (isStatic) {
-            const project = { ...entry, staticDir: canonical };
-            await publish(project, canonical, rank);
-            return [project];
-          }
-          signal.throwIfAborted();
-          const pending = cache.get(canonical) ?? inspect(canonical, signal, id);
-          cache.set(canonical, pending);
-          let local: LocalIndex;
-          try {
-            local = await pending;
-          } catch (error) {
-            if (!progress || signal.aborted) throw error;
-            const project = { ...entry, root: canonical, failure: String(error) };
-            await publish(project, canonical, rank);
-            return [project];
-          }
-          const branch: Project[] = [];
-          if (local.index) {
-            const project = {
-              ...entry,
-              root: canonical,
-              index: local.index,
-              specifiers: local.specifiers,
-            };
-            await publish(project, canonical, rank);
-            branch.push(project);
-          }
-          if (local.projects.length) {
-            branch.push(
-              ...(await visit(canonical, local.projects, [...ancestors, canonical], next, rank))
-            );
-          }
-          return branch;
+      candidates.map(async (candidate, position): Promise<Project[]> => {
+        const { isStatic, canonical, failure } = candidate;
+        if (candidate.inferred && declared.has(canonical)) return [];
+        const { id, title } = (candidate.inferred && explicit.get(canonical)) || candidate;
+        const next = [...path, id];
+        const entry = { id, title, paths: [next] };
+        const rank = [...order, position];
+        if (failure) {
+          const project = { ...entry, root: canonical, failure };
+          await publish(project, canonical, rank);
+          return [project];
         }
-      )
+        if (isStatic) {
+          const project = { ...entry, staticDir: canonical };
+          await publish(project, canonical, rank);
+          return [project];
+        }
+        signal.throwIfAborted();
+        const pending = cache.get(canonical) ?? inspect(canonical, signal, id);
+        cache.set(canonical, pending);
+        let local: LocalIndex;
+        try {
+          local = await pending;
+        } catch (error) {
+          if (!progress || signal.aborted) throw error;
+          const project = { ...entry, root: canonical, failure: String(error) };
+          await publish(project, canonical, rank);
+          return [project];
+        }
+        const branch: Project[] = [];
+        if (local.index) {
+          const project = {
+            ...entry,
+            root: canonical,
+            index: local.index,
+            specifiers: local.specifiers,
+          };
+          await publish(project, canonical, rank);
+          branch.push(project);
+        }
+        if (local.projects.length) {
+          branch.push(
+            ...(await visit(canonical, local.projects, [...ancestors, canonical], next, rank))
+          );
+        }
+        return branch;
+      })
     );
     return branches.flat();
   }

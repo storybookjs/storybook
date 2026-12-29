@@ -45,13 +45,41 @@ describe('static workspace projects', () => {
       presetsList: [],
       presets: { apply: (key: keyof typeof config) => config[key] },
     } as unknown as Parameters<typeof experimental_devServer>[1];
+    const routes = new Map<
+      string,
+      (
+        req: { url: string },
+        res: { setHeader: () => void; end: (data: string) => void }
+      ) => Promise<void>
+    >();
+    async function request(path: string) {
+      let result: unknown;
+      await routes.get(path)!(
+        { url: path },
+        {
+          setHeader: vi.fn(),
+          end: (data) => {
+            result = JSON.parse(data);
+          },
+        }
+      );
+      return result;
+    }
     return {
       config,
-      start: () =>
-        experimental_devServer(
-          { server } as unknown as Parameters<typeof experimental_devServer>[0],
+      request,
+      start: async () => {
+        await experimental_devServer(
+          { server, get: routes.set.bind(routes) } as unknown as Parameters<
+            typeof experimental_devServer
+          >[0],
           options
-        ),
+        );
+        if (enabled)
+          await vi.waitFor(async () => {
+            expect(await request('/__federation/projects.json')).toMatchObject({ complete: true });
+          });
+      },
       read: () => refs({}, options),
     };
   }
@@ -60,6 +88,7 @@ describe('static workspace projects', () => {
     await workspace.start();
     const ref = (await workspace.read())?.shop;
     if (!ref || !('url' in ref)) throw new TypeError('Missing shop ref');
+    expect(ref).toMatchObject({ isProject: true });
     const { url } = ref;
     expect(await setup([]).read()).toEqual({});
     const headers = { Origin: 'http://localhost:6007' };
@@ -109,9 +138,22 @@ describe('static workspace projects', () => {
     server.emit('close');
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
-  it('rejects case-insensitive collisions and reserved project IDs', async () => {
-    await expect(setup(['Shop', 'shop']).start()).rejects.toThrow('Duplicate project');
-    await expect(setup(['local']).start()).rejects.toThrow('Invalid project');
+  it('exposes project ID errors alongside the working static project', async () => {
+    const workspace = setup(['Shop', 'shop', 'local']);
+    await workspace.start();
+    const result = (await workspace.request('/__federation/projects.json')) as {
+      refs: { id: string; url: string }[];
+    };
+    expect(result.refs).toHaveLength(3);
+    expect(result.refs).toContainEqual(
+      expect.objectContaining({ id: 'shop', url: expect.stringMatching(/^http:/) })
+    );
+    const errors = result.refs.filter(({ id }) => id !== 'shop');
+    for (const { url } of errors) {
+      expect(await workspace.request(url.slice(1) + '/index.json')).toMatchObject({
+        indexError: { message: expect.stringMatching(/Duplicate project ID|Invalid project ID/) },
+      });
+    }
   });
   it('leaves refs untouched when disabled', async () => {
     const workspace = setup(['shop'], false);

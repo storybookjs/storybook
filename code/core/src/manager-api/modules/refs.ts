@@ -493,6 +493,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
           }
           const ref: API_ComposedRef = {
             ...project,
+            isProject: true,
             type: 'server-checked',
             previewInitialized: false,
           };

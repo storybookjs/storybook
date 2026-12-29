@@ -1323,3 +1323,43 @@ test('leaves the template out of the legacy manifest', async () => {
   expect(story).toHaveProperty('snippet');
   expect(story).not.toHaveProperty('template');
 });
+
+test('uses parameters.docs.source.code in the manifest instead of a wrapper render snippet', async () => {
+  const code = withCSF3(dedent`
+    const DemoWrapper = () => <Button primary label="Demo" />;
+    export const Primary = {
+      render: () => <DemoWrapper />,
+      parameters: {
+        docs: {
+          source: {
+            code: '<Button primary label="Demo" />',
+          },
+        },
+      },
+    };
+  `);
+  const [story] = (await getManifestForStory(code))!.stories;
+  expect(story).toMatchObject({
+    name: 'Primary',
+    snippet: '<Button primary label="Demo" />',
+  });
+  expect(story).not.toHaveProperty('template');
+});
+
+test('omits the manifest snippet when parameters.docs.source.code is null', async () => {
+  const code = withCSF3(dedent`
+    export const Primary = {
+      args: { primary: true },
+      parameters: {
+        docs: {
+          source: {
+            code: null,
+          },
+        },
+      },
+    };
+  `);
+  const [story] = (await getManifestForStory(code))!.stories;
+  expect(story?.name).toBe('Primary');
+  expect(story?.snippet).toBeUndefined();
+});

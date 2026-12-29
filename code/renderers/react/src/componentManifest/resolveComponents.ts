@@ -13,6 +13,7 @@ import {
   type ESTreeNode,
   type ImportRef,
   type StoryReferences,
+  authoredSource,
   collectImportBindings,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
@@ -358,14 +359,35 @@ export function extractStorySnippets(
           csf._storyStatements[storyExport],
           csf.editor
         );
+        const resolved = resolver.resolve(storyExport);
+        const authored = authoredSource(resolved, resolver.ctx);
+        if (authored.kind === 'code') {
+          return {
+            id: story.id,
+            name,
+            snippet: authored.code,
+            description,
+            summary,
+          };
+        }
+        if (authored.kind === 'disabled') {
+          return {
+            id: story.id,
+            name,
+            description,
+            summary,
+          };
+        }
         const {
           snippet,
           template,
           imports: needs,
           unresolved,
-        } = getCodeSnippet(csf, storyExport, componentName, resolver);
+        } = getCodeSnippet(csf, storyExport, componentName, resolver, resolved);
         imports.push(...needs);
-        const warning = unresolvedWarning(unresolved);
+        const warning = unresolvedWarning(
+          authored.kind === 'unresolvable' ? [authored.source, ...unresolved] : unresolved
+        );
 
         return {
           id: story.id,

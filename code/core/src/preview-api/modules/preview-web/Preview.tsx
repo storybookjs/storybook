@@ -361,8 +361,7 @@ export class Preview<TRenderer extends Renderer> {
     await Promise.all(this.storyRenders.map((r) => this.rerenderWithUpdate(r)));
   }
 
-  // We only run the play function within a force remount.
-  // But when mount is destructured, the rendering happens inside of the play function.
+  // With `mount` destructured, play does the rendering, and it only runs on a remount.
   private rerenderWithUpdate(render: StoryRender<TRenderer>) {
     return render.story?.usesMount ? render.remount() : render.rerender();
   }

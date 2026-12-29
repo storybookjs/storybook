@@ -45,7 +45,7 @@ class ErrorBoundary extends Component<
   }
 }
 
-// Keys are handed out from a single counter, so an unchanged key means "the same docs page".
+// Shared, because docs pages can each have their own renderer for the same element.
 let nextTreeKey = 0;
 
 export class DocsRenderer<TRenderer extends Renderer> {
@@ -53,18 +53,10 @@ export class DocsRenderer<TRenderer extends Renderer> {
 
   public unmount: (element: HTMLElement) => void;
 
-  /**
-   * Key of the error boundary around the docs tree. It stays the same for re-renders of this docs
-   * page, so React reconciles the tree (and inline stories keep their state) instead of remounting
-   * it. It changes when another docs page takes over, and after the boundary caught an error so the
-   * next render starts with a clean `hasError` state.
-   */
-  private treeKey = nextTreeKey++;
+  // A new key remounts the docs page and every inline story on it.
+  private treeKey?: number;
 
-  /**
-   * The docs page currently rendered. A docs render creates its `DocsContext` once and passes the
-   * same instance to every re-render, so a different context means another page took over.
-   */
+  // Every re-render of a docs page passes the same context instance.
   private mountedContext?: DocsContextProps<TRenderer>;
 
   constructor() {

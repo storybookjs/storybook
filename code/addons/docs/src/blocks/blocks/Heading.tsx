@@ -23,8 +23,7 @@ const HeadingImpl: FC<PropsWithChildren<HeadingProps>> = ({
 }) => {
   const slugger = React.useContext(DocsSluggerContext) ?? slugs;
   const text = typeof children === 'string' ? children : undefined;
-  // Docs pages re-render (rather than remount) on a globals change, so derive the anchor only when
-  // its inputs change: slugging on every render would give the same heading a new `-1` anchor.
+  // The slugger numbers repeated text, so slugging on every render would change the anchor.
   const tagID = React.useMemo(
     () => (disableAnchor || text === undefined ? undefined : slugger.slug(text.toLowerCase())),
     [disableAnchor, slugger, text]

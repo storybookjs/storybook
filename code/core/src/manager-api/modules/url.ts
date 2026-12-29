@@ -315,7 +315,7 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
         viewMode,
         storyId,
         refId,
-        isProject: refId ? refs[refId].isProject : false,
+        isProject: refId ? !!refs[refId]?.project : false,
       });
       return {
         managerHref: `${managerBase}?path=${path}${argsParam}${globalsParam}${customManagerParams}`,

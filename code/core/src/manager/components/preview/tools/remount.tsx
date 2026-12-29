@@ -82,14 +82,20 @@ export const reloadPreviewTool: Addon_BaseType = {
     const { refId, refs } = useStorybookState();
     if (!refId) return null;
     const ref = refs[refId];
-    const url = ref?.localPreviewUrl;
-    if (!url || ref.url === url) return null;
+    const project = ref?.project;
+    if (project?.kind !== 'local' || !project.started) return null;
     return (
       <Button
         padding="small"
         variant="ghost"
         ariaLabel={false}
-        onClick={() => api.updateRef(refId, { url, previewInitialized: false })}
+        onClick={() =>
+          api.updateRef(refId, {
+            url: project.indexBase,
+            project: { ...project, started: false },
+            previewInitialized: false,
+          })
+        }
       >
         Reload preview
       </Button>

@@ -680,7 +680,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
             viewMode: entry.type,
             storyId: entry.id,
             refId: entry.refId,
-            isProject: entry.refId ? refs[entry.refId]?.isProject : false,
+            isProject: entry.refId ? !!refs[entry.refId]?.project : false,
           });
           navigateWithQueryParams(scrollTo ? `${path}#${scrollTo}` : path);
           return true;

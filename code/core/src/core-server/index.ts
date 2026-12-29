@@ -171,8 +171,5 @@ export {
   type Consumer as FederationManifest,
 } from './federation/provider.ts';
 export { startStaticPreview } from './federation/static-preview.ts';
-export {
-  refs as federationRefs,
-  experimental_devServer as startFederationWorkspace,
-} from './federation/workspace.ts';
+export { experimental_devServer as startFederationWorkspace } from './federation/workspace.ts';
 export { federationToolbarScript, type FederationStatus } from './federation/toolbar.ts';

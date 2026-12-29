@@ -166,7 +166,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
           )}
           {state === 'ready' && index && (
             <Tree
-              defer={!focused && props.url === './__federation/local/' + refId}
+              defer={!focused && props.project?.kind === 'local' && !props.project.started}
               allStatuses={allStatuses}
               includedStatusFilters={storybookState.includedStatusFilters}
               refId={refId}

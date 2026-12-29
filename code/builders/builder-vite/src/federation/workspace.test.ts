@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type FederationProviderWatcher,
   startFederationWorkspace as experimental_devServer,
-  federationRefs as refs,
 } from 'storybook/internal/core-server';
 import { logger } from 'storybook/internal/node-logger';
 import { watchFederationProvider } from './provider.ts';
@@ -45,7 +44,6 @@ describe('static workspace projects', () => {
       port: 6007,
       workspaceOnly,
       configDir: join(root, '.storybook'),
-      presetsList: [],
       presets: { apply: (key: keyof typeof config) => config[key] },
     } as unknown as Parameters<typeof experimental_devServer>[1];
     const routes = new Map<
@@ -83,7 +81,14 @@ describe('static workspace projects', () => {
             expect(await request('/__federation/projects.json')).toMatchObject({ complete: true });
           });
       },
-      read: () => refs({}, options),
+      read: async () => {
+        const path = '/__federation/projects.json';
+        if (!routes.has(path)) return {};
+        const { refs } = (await request(path)) as {
+          refs: { id: string; url: string; title: string }[];
+        };
+        return Object.fromEntries(refs.map((ref) => [ref.id, ref]));
+      },
     };
   }
   it('scopes refs to the active manager and starts the provider only on story selection', async () => {
@@ -92,7 +97,7 @@ describe('static workspace projects', () => {
     await workspace.start();
     const ref = (await workspace.read())?.shop;
     if (!ref || !('url' in ref)) throw new TypeError('Missing shop ref');
-    expect(ref).toMatchObject({ isProject: true });
+    expect(ref).toMatchObject({ project: { kind: 'static' } });
     const { url } = ref;
     expect(await setup([]).read()).toEqual({});
     const headers = { Origin: 'http://localhost:6007' };
@@ -106,7 +111,6 @@ describe('static workspace projects', () => {
     expect(await (await fetch(url + '/iframe.html?id=selected')).text()).toContain('Build failed');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Federation build failed for ui:'));
     server.emit('close');
-    expect(await workspace.read()).toEqual({});
     await vi.waitFor(async () => expect(fetch(url + '/index.json')).rejects.toThrow());
   });
   it.each([undefined, '{invalid', '{}', '{"version":1,"dependencies":{}}'])(

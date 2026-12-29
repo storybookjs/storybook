@@ -16,11 +16,7 @@ import {
   optionalEnvToBoolean,
   removeAddon as removeAddonBase,
 } from 'storybook/internal/common';
-import {
-  StoryIndexGenerator,
-  federationRefs,
-  startFederationWorkspace,
-} from 'storybook/internal/core-server';
+import { StoryIndexGenerator, startFederationWorkspace } from 'storybook/internal/core-server';
 import { loadCsf } from 'storybook/internal/csf-tools';
 import { logger } from 'storybook/internal/node-logger';
 import { telemetry } from 'storybook/internal/telemetry';
@@ -597,5 +593,3 @@ export const storyIndexGenerator: PresetPropertyFn<
 
   return storyIndexGeneratorPromise;
 };
-
-export const refs = federationRefs;

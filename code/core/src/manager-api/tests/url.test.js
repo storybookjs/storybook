@@ -641,7 +641,7 @@ describe('getStoryHrefs', () => {
       });
       store.setState({
         ...state,
-        refs: { shop: { url: 'https://sb.example.com', isProject: true } },
+        refs: { shop: { url: 'https://sb.example.com', project: { kind: 'static' } } },
       });
       expect(api.getStoryHrefs('home').managerHref).toContain('globals=theme:Dark');
       expect(api.getStoryHrefs('home', { refId: 'shop' }).managerHref).not.toContain('globals=');
@@ -660,7 +660,7 @@ describe('getStoryHrefs', () => {
     });
     store.setState({
       ...state,
-      refs: { shop: { url: 'https://sb.example.com', isProject: true } },
+      refs: { shop: { url: 'https://sb.example.com', project: { kind: 'static' } } },
     });
     const links = api.getStoryHrefs('test--story', { refId: 'shop' });
     expect(links.managerHref).toBe('/?path=/project/shop/story/test--story&args=a:1&globals=b:2');

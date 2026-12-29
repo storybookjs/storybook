@@ -127,13 +127,7 @@ export const checkRefs = async (refs: Record<string, Ref>): Promise<Record<strin
     await Promise.all(
       Object.entries(refs).map(async ([id, ref]): Promise<[string, Ref]> => [
         id,
-        {
-          ...ref,
-          type:
-            ref.url === './__federation/local/' + id || (await checkRef(ref.url))
-              ? 'server-checked'
-              : 'unknown',
-        },
+        { ...ref, type: (await checkRef(ref.url)) ? 'server-checked' : 'unknown' },
       ])
     )
   );

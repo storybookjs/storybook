@@ -6,7 +6,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { logger } from 'storybook/internal/node-logger';
 import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
-import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/types';
+import type {
+  API_ComposedRef,
+  PresetPropertyFn,
+  StorybookConfigRaw,
+} from 'storybook/internal/types';
 
 import { createWorkspaceIndexer, discoverProjects, type Project } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
@@ -14,18 +18,6 @@ import { ProviderBuilderError, type WatchProvider } from './provider.ts';
 import { shareWorkspaceProviders } from './shared-provider.ts';
 import { readStaticIndex } from './static-index.ts';
 import { startStaticPreview } from './static-preview.ts';
-
-type Refs = NonNullable<StorybookConfigRaw['refs']>;
-// Preset invocations get fresh options objects but share the loaded presets list for one manager.
-const workspaces = new WeakMap<object, Refs>();
-
-export const refs: PresetPropertyFn<'refs', StorybookConfigRaw> = (existing, options) => {
-  const projects = options.presetsList && workspaces.get(options.presetsList);
-  if (!projects) return existing;
-  for (const key of Object.keys(existing ?? {}))
-    assert(!Object.hasOwn(projects, key.toLowerCase()), `Duplicate project ID "${key}"`);
-  return { ...existing, ...projects };
-};
 
 // A manager-only root has no preview builder. Load just the provider hook on first substitution.
 function workspaceViteProvider(configDir: string): WatchProvider {
@@ -59,9 +51,9 @@ export const experimental_devServer: PresetPropertyFn<
   'experimental_devServer',
   StorybookConfigRaw
 > = async (app, options) => {
-  const { presets, presetsList, port } = options;
+  const { presets, port } = options;
   const features = await presets.apply('features');
-  if (!features?.experimental_federation || !app || !presetsList || options.previewOnly) return app;
+  if (!features?.experimental_federation || !app || options.previewOnly) return app;
   const projects = await presets.apply('projects');
   if (!projects?.length) return app;
   const overrides = (await presets.apply('overrides')) ?? {};
@@ -76,7 +68,9 @@ export const experimental_devServer: PresetPropertyFn<
       const cause = error instanceof ProviderBuilderError ? error.cause : error;
       logger.warn(`Federation build failed for ${name}: ${String(cause)}`);
     });
-  const entries: Refs = Object.create(null);
+  const entries: Record<string, Pick<API_ComposedRef, 'title' | 'url' | 'project'>> = Object.create(
+    null
+  );
   const previews: { close: () => Promise<void> }[] = [];
   const controller = new AbortController();
   const order = new Map<string, number[]>();
@@ -84,7 +78,6 @@ export const experimental_devServer: PresetPropertyFn<
   let failure: string | undefined;
   async function dispose() {
     controller.abort();
-    workspaces.delete(presetsList!);
     await Promise.all(previews.map((p) => p.close()));
   }
   function publishError(id: string, title: string, error: unknown) {
@@ -97,7 +90,7 @@ export const experimental_devServer: PresetPropertyFn<
       res.setHeader('Cache-Control', 'no-store');
       res.end(JSON.stringify({ indexError: { message } }));
     });
-    entries[id] = { title, url: '.' + path };
+    entries[id] = { title, url: '.' + path, project: { kind: 'error' } };
   }
 
   async function publish(project: Project, rank: number[]) {
@@ -118,7 +111,11 @@ export const experimental_devServer: PresetPropertyFn<
           () => options.channel.emit(FEDERATION_INDEX_INVALIDATED, id)
         );
         previews.push(local);
-        entries[id] = { title, url: local.url };
+        entries[id] = {
+          title,
+          url: local.url,
+          project: { kind: 'local', indexBase: local.url, startUrl: local.url + '/start' },
+        };
         return;
       }
       const { staticDir } = project;
@@ -141,7 +138,7 @@ export const experimental_devServer: PresetPropertyFn<
       });
       if (controller.signal.aborted) return preview.close();
       previews.push(preview);
-      entries[id] = { title, url: preview.origin };
+      entries[id] = { title, url: preview.origin, project: { kind: 'static' } };
     } catch (error) {
       publishError(id, title, error);
     }
@@ -172,14 +169,10 @@ export const experimental_devServer: PresetPropertyFn<
     .then((registry) => {
       if (controller.signal.aborted) return;
       // An overlapping nested glob can reveal an earlier path after the first publication.
-      const sorted: Refs = Object.create(null);
       registry.forEach(({ id, title }, position) => {
         order.set(id, [position]);
-        const entry = entries[id];
-        if ('url' in entry) entry.title = title;
-        sorted[id] = Object.assign(entry, { isProject: true });
+        entries[id].title = title;
       });
-      workspaces.set(presetsList, sorted);
     })
     .catch((error) => {
       if (controller.signal.aborted) return;

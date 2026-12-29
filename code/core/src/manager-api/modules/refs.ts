@@ -239,13 +239,13 @@ export const init: ModuleFn<SubAPI, SubState> = (
         const request = (requests.get(id) ?? 0) + 1;
         requests.set(id, request);
         const result = await handleRequest(fetch(url + '/index.json'));
-        return { id, url, request, result };
+        return { id, request, result };
       })
     );
     // Read once after fetching so preview starts and invalidations during the batch win.
     const updated = { ...api.getRefs() };
     let changed = false;
-    for (const { id, url, request, result } of results) {
+    for (const { id, request, result } of results) {
       const current = updated[id];
       if (
         requests.get(id) !== request ||
@@ -256,7 +256,9 @@ export const init: ModuleFn<SubAPI, SubState> = (
       updated[id] = composeRef(current, {
         indexError: undefined,
         ...result,
-        ...(current.url === url ? { type: 'lazy' as const } : {}),
+        ...(current.project?.kind !== 'local' || !current.project.started
+          ? { type: 'lazy' as const }
+          : {}),
       });
       changed = true;
     }
@@ -295,9 +297,6 @@ export const init: ModuleFn<SubAPI, SubState> = (
     },
     checkRef: async (ref) => {
       const { id, url, version, type } = ref;
-      if (id && url === './__federation/local/' + id) {
-        return loadLocalIndexes([[id, url]]);
-      }
       const isPublic = type === 'server-checked';
 
       // ref's type starts as either 'unknown' or 'server-checked'
@@ -418,33 +417,24 @@ export const init: ModuleFn<SubAPI, SubState> = (
   let refOrder = Object.keys(initialState);
 
   if (runCheck) {
-    // The active ref switches to the child preview origin, but its index stays on the root.
-    const localRefs = new Map(
-      Object.values(refs)
-        .filter((ref) => ref.url === './__federation/local/' + ref.id)
-        .map((ref) => [ref.id, ref.url])
-    );
     const endpoint = !singleStory && globalThis.STORYBOOK_PROJECTS_URL;
-    if (localRefs.size || endpoint) {
+    if (endpoint) {
       provider.channel?.on(FEDERATION_INDEX_INVALIDATED, (id: string) => {
-        const url = localRefs.get(id);
-        if (url) void loadLocalIndexes([[id, url]]);
+        const project = api.getRefs()[id]?.project;
+        if (project?.kind === 'local') void loadLocalIndexes([[id, project.indexBase]]);
       });
     }
     // Each store commit renders the sidebar. Publish a bounded group of local indexes per
     // commit while keeping ordinary composition checks in their original order.
     async function checkRefs(pending: API_ComposedRef[]) {
       // Make a deep link usable without waiting for the preceding projects.
-      const target =
-        refId && localRefs.has(refId) && pending.some((ref) => ref.id === refId)
-          ? refId
-          : undefined;
-      if (target) await loadLocalIndexes([[target, localRefs.get(target)!]]);
+      const target = pending.find((ref) => ref.id === refId && ref.project?.kind === 'local');
+      if (target) await loadLocalIndexes([[target.id, target.url]]);
       let showFirst = !target;
       const batch: [string, string][] = [];
       for (const ref of pending) {
-        if (localRefs.has(ref.id)) {
-          if (ref.id === target) continue;
+        if (ref.project?.kind === 'local' || ref.project?.kind === 'error') {
+          if (ref === target) continue;
           if (showFirst) {
             showFirst = false;
             await loadLocalIndexes([[ref.id, ref.url]]);
@@ -472,7 +462,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
           return;
         }
         const snapshot: {
-          refs: Pick<API_ComposedRef, 'id' | 'title' | 'url'>[];
+          refs: Pick<API_ComposedRef, 'id' | 'title' | 'url' | 'project'>[];
           complete: boolean;
           failure?: string;
         } = await response.json();
@@ -480,9 +470,9 @@ export const init: ModuleFn<SubAPI, SubState> = (
         const pending: API_ComposedRef[] = [];
         const ordered = { ...current };
         for (const project of snapshot.refs) {
-          const { id, url } = project;
+          const { id } = project;
           if (Object.hasOwn(current, id)) {
-            if (configured.has(id) && refs[id].url !== url) {
+            if (configured.has(id)) {
               logger.error(`Duplicate project ID "${id}"`);
               continue;
             }
@@ -493,11 +483,9 @@ export const init: ModuleFn<SubAPI, SubState> = (
           }
           const ref: API_ComposedRef = {
             ...project,
-            isProject: true,
             type: 'server-checked',
             previewInitialized: false,
           };
-          if (url === './__federation/local/' + id) localRefs.set(id, url);
           pending.push(ref);
           ordered[id] = ref;
         }

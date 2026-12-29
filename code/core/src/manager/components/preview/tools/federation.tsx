@@ -145,7 +145,7 @@ function FederationTool() {
     reported ??
     (names?.length &&
     (refId
-      ? refs[refId]?.isProject && refs[refId]?.previewInitialized
+      ? refs[refId]?.project && refs[refId]?.previewInitialized
       : !globalThis.STORYBOOK_WORKSPACE_ONLY)
       ? {
           mode: 'unverified',

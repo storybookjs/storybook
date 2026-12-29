@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type { API_Refs, StoryIndex } from 'storybook/internal/types';
@@ -1435,8 +1435,18 @@ describe('Refs API', () => {
     vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
     const store = createMockStore({ refs: {}, filters: {} });
     const on = vi.fn();
-    const shop = { id: 'shop', title: 'Shop', url: './__federation/local/shop' };
-    const docs = { id: 'docs', title: 'Docs', url: './__federation/local/docs' };
+    const shop = {
+      id: 'shop',
+      title: 'Shop',
+      url: './indexes/shop',
+      project: { kind: 'local', indexBase: './indexes/shop', startUrl: './start/shop' },
+    };
+    const docs = {
+      id: 'docs',
+      title: 'Docs',
+      url: './indexes/docs',
+      project: { kind: 'local', indexBase: './indexes/docs', startUrl: './start/docs' },
+    };
     const index = { v: 5, entries: {} };
     const last = Promise.withResolvers<Response>();
     fetchMock
@@ -1452,12 +1462,15 @@ describe('Refs API', () => {
         store,
       } as unknown as Parameters<typeof initRefs>[0]);
       await vi.waitFor(() => expect(api.getRefs().shop?.internal_index).toBe(index));
-      await api.updateRef('shop', { url: 'http://localhost:6011' });
+      await api.updateRef('shop', {
+        url: 'http://localhost:6011',
+        project: { ...shop.project, kind: 'local', started: true },
+      });
       last.resolve(await respond({ response: () => ({ refs: [docs, shop], complete: true }) }));
       await vi.waitFor(() => expect(api.getRefs().docs?.internal_index).toBe(index));
       expect(Object.keys(api.getRefs())).toEqual(['docs', 'shop']);
       expect(api.getRefs().shop.url).toBe('http://localhost:6011');
-      expect(api.getRefs().shop.isProject).toBe(true);
+      expect(api.getRefs().shop.project).toEqual({ ...shop.project, started: true });
       expect(fetchMock.mock.calls).toEqual([
         ['./projects.json?target=shop'],
         [shop.url + '/index.json'],
@@ -1470,29 +1483,47 @@ describe('Refs API', () => {
       vi.stubGlobal('STORYBOOK_PROJECTS_URL', undefined);
     }
   });
+  function discoverLocal(refs: API_Refs) {
+    onTestFinished(() => {
+      vi.stubGlobal('STORYBOOK_PROJECTS_URL', undefined);
+    });
+    vi.stubGlobal('REFS', {});
+    vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
+    const projects = Object.values(refs).map(({ id, url }) => ({
+      id,
+      url,
+      project: { kind: 'local', indexBase: url, startUrl: url + '/start' },
+    }));
+    fetchMock
+      .mockReset()
+      .mockReturnValueOnce(respond({ response: () => ({ refs: projects, complete: true }) }));
+    return createMockStore({ refs: {}, filters: {} });
+  }
   it('publishes local indexes in bounded groups, including failed requests', async () => {
     const refs: API_Refs = {};
     for (let i = 0; i < 18; i++) {
       const id = 'app' + i;
       refs[id] = { id, url: './__federation/local/' + id, previewInitialized: false };
     }
-    vi.stubGlobal('REFS', refs);
-    const store = createMockStore({ refs, filters: {} });
+    const store = discoverLocal(refs);
     const index = { v: 5, entries: {} };
     fetchMock
-      .mockReset()
       .mockResolvedValue(await respond({ response: () => index }))
       .mockRejectedValueOnce(new Error('offline'));
     const { api } = initRefs({ provider, store, refId: 'app17' } as unknown as Parameters<
       typeof initRefs
     >[0]);
-    expect(fetchMock.mock.calls).toEqual([['./__federation/local/app17/index.json']]);
+
     await vi.waitFor(() => expect(api.getRefs().app16.internal_index).toEqual(index));
     expect(api.getRefs().app17.indexError).toMatchObject({ message: 'offline' });
     expect(api.getRefs().app1.internal_index).toEqual(index);
     expect(Object.keys(api.getRefs())).toEqual(Object.keys(refs));
-    expect(fetchMock).toHaveBeenCalledTimes(18);
-    expect(store.setState).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.slice(0, 2)).toEqual([
+      ['./projects.json?target=app17'],
+      ['./__federation/local/app17/index.json'],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(19);
+    expect(store.setState).toHaveBeenCalledTimes(4);
   });
 
   it('keeps a newer index and started preview when a slow sibling finishes', async () => {
@@ -1500,14 +1531,12 @@ describe('Refs API', () => {
     for (const id of ['first', 'shop', 'slow']) {
       refs[id] = { id, url: './__federation/local/' + id, previewInitialized: false };
     }
-    vi.stubGlobal('REFS', refs);
-    const store = createMockStore({ refs, filters: {} });
+    const store = discoverLocal(refs);
     const on = vi.fn();
     const slow = Promise.withResolvers<Response>();
     const initial = { v: 5, entries: {} };
     const fresh = { v: 5, entries: {} };
     fetchMock
-      .mockReset()
       .mockReturnValueOnce(respond({ response: () => initial }))
       .mockReturnValueOnce(respond({ response: () => initial }))
       .mockReturnValueOnce(slow.promise)
@@ -1517,7 +1546,7 @@ describe('Refs API', () => {
       store,
     } as unknown as Parameters<typeof initRefs>[0]);
     const refresh = on.mock.calls.find(([event]) => event === FEDERATION_INDEX_INVALIDATED)![1];
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     refresh('shop');
     await vi.waitFor(() => expect(api.getRefs().shop.internal_index).toBe(fresh));
     const url = 'http://127.0.0.1:6009';
@@ -1531,8 +1560,7 @@ describe('Refs API', () => {
   it('refreshes only the local index and preserves an already started preview', async () => {
     const url = './__federation/local/shop';
     const refs: API_Refs = { shop: { id: 'shop', url, title: 'Shop', previewInitialized: false } };
-    vi.stubGlobal('REFS', refs);
-    const store = createMockStore({ refs, filters: {} });
+    const store = discoverLocal(refs);
     const on = vi.fn();
     const initial = { v: 5, entries: {} };
     const next = {
@@ -1549,7 +1577,6 @@ describe('Refs API', () => {
       },
     };
     fetchMock
-      .mockReset()
       .mockReturnValueOnce(respond({ response: () => initial }))
       .mockReturnValueOnce(respond({ response: () => next }));
     const { api } = initRefs({
@@ -1558,13 +1585,27 @@ describe('Refs API', () => {
     } as unknown as Parameters<typeof initRefs>[0]);
     await vi.waitFor(() => expect(api.getRefs().shop.internal_index).toEqual(initial));
     const origin = 'http://127.0.0.1:6009';
-    await api.updateRef('shop', { url: origin });
+    const project = api.getRefs().shop.project;
+    if (project?.kind !== 'local') throw new TypeError('Expected local project');
+    await api.updateRef('shop', {
+      url: origin,
+      project: { ...project, started: true },
+      type: 'auto-inject',
+    });
     const refresh = on.mock.calls.find(([event]) => event === FEDERATION_INDEX_INVALIDATED)![1];
     refresh('other');
     refresh('shop');
     await vi.waitFor(() => expect(api.getRefs().shop.index?.['shop--new']).toBeDefined());
-    expect(api.getRefs().shop.url).toBe(origin);
-    expect(fetchMock.mock.calls).toEqual([[url + '/index.json'], [url + '/index.json']]);
+    expect(api.getRefs().shop).toMatchObject({
+      url: origin,
+      type: 'auto-inject',
+      project: { started: true },
+    });
+    expect(fetchMock.mock.calls).toEqual([
+      ['./projects.json'],
+      [url + '/index.json'],
+      [url + '/index.json'],
+    ]);
   });
 
   describe('updateRef', () => {

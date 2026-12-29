@@ -63,8 +63,8 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
   const active = getActive(refId, refs);
   const { current: frames } = useRef<Record<string, string>>({});
 
-  const localPath = './__federation/local/' + refId;
-  const local = refs[refId]?.url === localPath;
+  const project = refs[refId]?.project;
+  const local = project?.kind === 'local' && !project.started;
   // Unmount the old iframe before starting again, even when the child reuses its port.
   if (local) delete frames[active];
   const [attempt, retry] = useState(0);
@@ -73,14 +73,14 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     if (!local) return;
     let cancelled = false;
     setFailed(undefined);
-    fetch(localPath + '/start', { method: 'POST', headers: { 'X-Storybook-Project': refId } })
+    fetch(project.startUrl, { method: 'POST', headers: { 'X-Storybook-Project': refId } })
       .then(async (response) => {
         if (!response.ok) {
           if (!cancelled) setFailed(refId);
           return;
         }
         const { url } = await response.json();
-        if (!cancelled) await api.updateRef(refId, { url, localPreviewUrl: localPath });
+        if (!cancelled) await api.updateRef(refId, { url, project: { ...project, started: true } });
       })
       .catch(() => {
         if (!cancelled) setFailed(refId);
@@ -88,7 +88,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [local, localPath, refId, api, attempt]);
+  }, [local, project, refId, api, attempt]);
 
   const refsToLoad = Object.values(refs).filter((ref) => {
     return ref.type === 'auto-inject' || (ref.id === refId && !local);

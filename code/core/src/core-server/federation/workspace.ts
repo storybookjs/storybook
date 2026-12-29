@@ -47,7 +47,10 @@ function workspaceViteProvider(configDir: string): WatchProvider {
   }
   let pending: Promise<WatchProvider> | undefined;
   return async (...args) => {
-    const watch = await (pending ??= load());
+    const watch = await (pending ??= load().catch((error) => {
+      pending = undefined;
+      throw error;
+    }));
     return watch(...args);
   };
 }

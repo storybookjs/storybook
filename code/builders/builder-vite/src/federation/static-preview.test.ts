@@ -59,6 +59,59 @@ describe('static federation preview', () => {
     return JSON.parse(html.match(/id="storybook-importmap">([^<]+)/)![1]).imports;
   }
 
+  it('retries failed startups without duplicating healthy watchers or reloading on repeat errors', async () => {
+    await writeFile(
+      join(staticDir, 'iframe.html'),
+      original.replace('"ui":', '"icons":"./icons.js","ui":')
+    );
+    await writeFile(
+      join(staticDir, 'manifests/federation.json'),
+      JSON.stringify({
+        version: 1,
+        shared: {},
+        dependencies: { ui: { version: '1' }, icons: { version: '1' } },
+      })
+    );
+    let installed = false;
+    const stop = vi.fn(async () => {});
+    const watch = vi.fn<FederationProviderWatcher>(async ({ specifier }, ready) => {
+      if (specifier === 'icons' && !installed) throw new Error('missing');
+      ready({
+        name: specifier!,
+        version: '1',
+        requirements: {},
+        files: new Map([['index.js', specifier!]]),
+      });
+      return stop;
+    });
+    const server = await startStaticPreview({
+      ...options(),
+      lazy: true,
+      watchProvider: watch,
+      overrides: { ui: { root }, icons: { root: join(root, 'icons') } },
+    });
+    preview = server;
+    const url = server.origin + '/iframe.html?id=story';
+    expect(await (await fetch(url)).text()).toContain('Build failed for icons');
+    const { revision } = server.status();
+    expect(await (await fetch(url)).text()).toContain('Build failed for icons');
+    expect(server.status().revision).toBe(revision);
+    expect(await (await fetch(url + '&original=1')).text()).toContain('./installed.js');
+    expect(watch).toHaveBeenCalledTimes(3);
+    installed = true;
+    const pages = await Promise.all([fetch(url), fetch(url)]);
+    for (const page of pages) expect(await page.text()).toContain('"icons":"/__federation/');
+    expect(watch.mock.calls.map(([opts]) => opts.specifier)).toEqual([
+      'ui',
+      'icons',
+      'icons',
+      'icons',
+    ]);
+    await server.close();
+    preview = undefined;
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
   it('pins delayed chunk and CSS requests to the build that produced the import map', async () => {
     const watch = vi.fn<FederationProviderWatcher>(async () => async () => {});
     preview = await startStaticPreview({ ...options(), watchProvider: watch });

@@ -285,10 +285,14 @@ export async function startStaticPreview({
       reject(404);
     }
   });
-  const stops: Array<() => Promise<void>> = [];
+  const stops = new Map<number, () => Promise<void>>();
   let startup: Promise<void> | undefined;
   function activate() {
-    return (startup ??= startProviders());
+    if (invalid || stops.size === groups.size) return;
+    // Share in-flight startup. A later navigation can retry groups that never subscribed.
+    return (startup ??= startProviders().finally(() => {
+      startup = undefined;
+    }));
   }
   async function close() {
     if (server.listening) {
@@ -298,7 +302,7 @@ export async function startStaticPreview({
       await closed;
     }
     await startup;
-    await Promise.all(stops.map((stop) => stop()));
+    await Promise.all(Array.from(stops.values(), (stop) => stop()));
   }
   function publish(group: number[], provider: Provider) {
     const primary = names[group[0]];
@@ -338,10 +342,11 @@ export async function startStaticPreview({
   }
 
   async function startProviders() {
-    if (invalid) return;
     for (const group of groups.values()) {
+      if (stops.has(group[0])) continue;
       const [name, ...additionalSpecifiers] = group.map((i) => names[i]);
       const fail = (error: unknown) => {
+        const previous = slots[group[0]].blocked;
         for (const i of group) {
           const slot = slots[i];
           slot.error = error;
@@ -352,7 +357,8 @@ export async function startStaticPreview({
                 : `Build failed for ${names[i]}. See the Storybook terminal for details.`;
           }
         }
-        if (!slots[group[0]].provider) revision++;
+        // Repeated startup failures must not send other open tabs into a reload loop.
+        if (slots[group[0]].blocked !== previous) revision++;
         notify();
       };
       try {
@@ -371,7 +377,10 @@ export async function startStaticPreview({
             ),
           };
         }
-        stops.push(await watchProvider(options, (provider) => publish(group, provider), fail));
+        stops.set(
+          group[0],
+          await watchProvider(options, (provider) => publish(group, provider), fail)
+        );
       } catch (error) {
         fail(error);
       }

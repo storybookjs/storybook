@@ -147,6 +147,11 @@ describe('static workspace projects', () => {
       join(builder, 'package.json'),
       JSON.stringify({ type: 'module', exports: { './preset': './preset.js' } })
     );
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    expect(await (await fetch(url + '/iframe.html?id=selected')).text()).toContain(
+      'Install a matching'
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('@storybook/builder-vite'));
     await writeFile(
       join(builder, 'preset.js'),
       `
@@ -158,10 +163,10 @@ describe('static workspace projects', () => {
       }
     `
     );
-    expect(await (await fetch(url + '/iframe.html?id=selected')).text()).toContain(
-      '/__federation/0/index.js'
-    );
-    expect(await (await fetch(url + '/__federation/0/index.js')).text()).toBe('replacement');
+    const html = await (await fetch(url + '/iframe.html?id=selected')).text();
+    const entry = html.match(/"ui":"(\/__federation\/\d+\/index.js)"/)?.[1];
+    expect(entry).toBeDefined();
+    expect(await (await fetch(url + entry)).text()).toBe('replacement');
   });
 
   it('keeps View original available when the workspace has no provider builder', async () => {

@@ -4,6 +4,7 @@ import { useEffect } from 'storybook/preview-api';
 
 import { PARAM_KEY } from './constants.ts';
 import { DEFAULT_BACKGROUNDS } from './defaults.ts';
+import { getDocsCanvasSelector } from './docs-selector.ts';
 import type { BackgroundsParameters, GridConfig } from './types.ts';
 import { isReduceMotionEnabled } from '../shared/utils/is-reduced-motion-enabled.ts';
 import { addBackgroundStyle, addGridStyle, clearStyles } from './utils.ts';
@@ -33,14 +34,8 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
   const showGrid = typeof data === 'string' ? false : data.grid || false;
   const shownBackground = !!item && !disable;
 
-  const backgroundSelector =
-    viewMode === 'docs'
-      ? `#anchor--${id} .docs-story, #anchor--primary--${id} .docs-story`
-      : '.sb-show-main';
-  const gridSelector =
-    viewMode === 'docs'
-      ? `#anchor--${id} .docs-story, #anchor--primary--${id} .docs-story`
-      : '.sb-show-main';
+  const backgroundSelector = viewMode === 'docs' ? getDocsCanvasSelector(id) : '.sb-show-main';
+  const gridSelector = viewMode === 'docs' ? getDocsCanvasSelector(id) : '.sb-show-main';
 
   const isLayoutPadded = parameters.layout === undefined || parameters.layout === 'padded';
   const defaultOffset = viewMode === 'docs' ? 20 : isLayoutPadded ? 16 : 0;

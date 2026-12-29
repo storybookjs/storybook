@@ -1657,3 +1657,70 @@ describe('Refs API', () => {
     });
   });
 });
+
+describe('ensurePreview', () => {
+  function setup() {
+    const refs: API_Refs = {
+      shop: {
+        id: 'shop',
+        previewInitialized: false,
+        title: 'Shop',
+        url: './indexes/shop',
+        project: { kind: 'local', indexBase: './indexes/shop', startUrl: './start/shop' },
+      },
+      docs: {
+        id: 'docs',
+        previewInitialized: false,
+        title: 'Docs',
+        url: 'https://docs.example.com',
+        project: { kind: 'static' },
+      },
+      ui: { id: 'ui', previewInitialized: false, title: 'UI', url: 'https://ui.example.com' },
+    };
+    vi.stubGlobal('REFS', refs);
+    const store = createMockStore({ refs });
+    fetchMock.mockReset();
+    return initRefs({ provider, store } as any, { runCheck: false }).api;
+  }
+
+  it('shares startup across callers and exposes the preview URL when it resolves', async () => {
+    const api = setup();
+    const url = 'http://localhost:6011';
+    fetchMock.mockReturnValueOnce(respond({ response: () => ({ url }) }));
+    await Promise.all([api.ensurePreview('shop'), api.ensurePreview('shop')]);
+    expect(api.getRefs().shop).toMatchObject({ url, project: { started: true } });
+    await api.ensurePreview('shop');
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('./start/shop', {
+      method: 'POST',
+      headers: { 'X-Storybook-Project': 'shop' },
+    });
+  });
+
+  it('skips static projects and ordinary Composition refs', async () => {
+    const api = setup();
+    await api.ensurePreview('ui');
+    await api.ensurePreview('docs');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('allows a failed start to be retried', async () => {
+    const api = setup();
+    fetchMock
+      .mockReturnValueOnce(respond({ ok: false }))
+      .mockReturnValueOnce(respond({ response: () => ({ url: 'http://localhost:6012' }) }));
+    await expect(api.ensurePreview('shop')).rejects.toThrow('Failed to start preview');
+    await api.ensurePreview('shop');
+    expect(api.getRefs().shop.url).toBe('http://localhost:6012');
+  });
+
+  it('does not overwrite a replacement project with a stale preview URL', async () => {
+    const api = setup();
+    const pending = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(pending.promise);
+    const start = api.ensurePreview('shop');
+    await api.updateRef('shop', { project: { kind: 'static' }, url: 'https://shop.example.com' });
+    pending.resolve(await respond({ response: () => ({ url: 'http://localhost:6011' }) }));
+    await expect(start).rejects.toThrow('changed during preview startup');
+    expect(api.getRefs().shop.url).toBe('https://shop.example.com');
+  });
+});

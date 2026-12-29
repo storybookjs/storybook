@@ -73,18 +73,9 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     if (!local) return;
     let cancelled = false;
     setFailed(undefined);
-    fetch(project.startUrl, { method: 'POST', headers: { 'X-Storybook-Project': refId } })
-      .then(async (response) => {
-        if (!response.ok) {
-          if (!cancelled) setFailed(refId);
-          return;
-        }
-        const { url } = await response.json();
-        if (!cancelled) await api.updateRef(refId, { url, project: { ...project, started: true } });
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(refId);
-      });
+    api.ensurePreview(refId).catch(() => {
+      if (!cancelled) setFailed(refId);
+    });
     return () => {
       cancelled = true;
     };

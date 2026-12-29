@@ -43,6 +43,15 @@ export interface SubAPI {
    */
   updateRef: (id: string, ref: API_ComposedRefUpdate) => Promise<void>;
   /**
+   * Start a local project's preview if needed. Composition refs and static projects are already served.
+   *
+   * Addons such as CoLab can embed stories from several projects without opening them in the canvas.
+   * Await this before calling getStoryHrefs, since a lazy project's initial URL only serves its index.
+   *
+   * @throws If the preview fails to start or the project changes during startup.
+   */
+  ensurePreview: (refId: string) => Promise<void>;
+  /**
    * Gets all composed refs.
    *
    * @returns {API_Refs} - The composed refs object.
@@ -194,6 +203,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
   { store, provider, singleStory, refId, docsOptions = {} },
   { runCheck = true } = {}
 ) => {
+  const starts = new WeakMap<object, Promise<void>>();
   const requests = new Map<string, number>();
   function composeRef(
     ref: API_ComposedRef,
@@ -383,6 +393,31 @@ export const init: ModuleFn<SubAPI, SubState> = (
         ...(versions ? { versions } : {}),
         type: !loadedData.storyIndex ? 'auto-inject' : 'lazy',
       });
+    },
+
+    ensurePreview: async (id) => {
+      const project = api.getRefs()[id]?.project;
+      if (project?.kind !== 'local' || project.started) return;
+
+      const pending = starts.get(project);
+      if (pending) return pending;
+
+      const start = fetch(project.startUrl, {
+        method: 'POST',
+        headers: { 'X-Storybook-Project': id },
+      })
+        .then(async (response) => {
+          if (!response.ok)
+            throw new Error(`Failed to start preview for ${id} (${response.status})`);
+          const { url } = await response.json();
+          if (api.getRefs()[id]?.project !== project) {
+            throw new Error(`Project ${id} changed during preview startup`);
+          }
+          await api.updateRef(id, { url, project: { ...project, started: true } });
+        })
+        .finally(() => starts.delete(project));
+      starts.set(project, start);
+      return start;
     },
 
     getRefs: () => {

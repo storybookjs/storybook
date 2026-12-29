@@ -43,6 +43,7 @@ const vitest = vi.hoisted(() => ({
   provide: vi.fn(),
   runTestSpecifications: vi.fn(),
   cancelCurrentRun: vi.fn(),
+  waitForTestRunEnd: vi.fn(),
   enableCoverage: vi.fn(),
   disableCoverage: vi.fn(),
   globTestSpecifications: vi.fn(),
@@ -735,9 +736,14 @@ describe('TestManager', () => {
       expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
     });
 
-    it.each(['manual', 'watch'] as const)(
-      'should not keep the failure of a run that a %s run cancels',
-      async (trigger) => {
+    it.each([
+      { trigger: 'manual', cancelFails: false },
+      { trigger: 'watch', cancelFails: false },
+      { trigger: 'manual', cancelFails: true },
+      { trigger: 'watch', cancelFails: true },
+    ])(
+      'should not keep the failure of a run that a $trigger run cancels (cancel fails: $cancelFails)',
+      async ({ trigger, cancelFails }) => {
         vitest.globTestSpecifications.mockImplementation(() => tests);
         vitest.projects = [
           { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
@@ -759,12 +765,18 @@ describe('TestManager', () => {
 
         const firstRun = start();
         await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
-        vitest.cancelCurrentRun.mockImplementationOnce(async () => {
+        const endFirstRun = async () => {
           // Vitest still reports the tests that were running when it was asked to stop
           testManager.onTestCaseResult(result('failed'));
           testManager.onTestCaseResult(result('failed'));
           stopFirstRun();
-        });
+        };
+        if (cancelFails) {
+          vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
+          vitest.waitForTestRunEnd.mockImplementationOnce(endFirstRun);
+        } else {
+          vitest.cancelCurrentRun.mockImplementationOnce(endFirstRun);
+        }
 
         if (trigger === 'watch') {
           mockStore.setState((s) => ({ ...s, watching: true }));

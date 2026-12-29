@@ -480,7 +480,12 @@ export class VitestManager {
    * belong to. Errors are ignored because the previous run reports its own.
    */
   async stopPreviousRun() {
-    await this.cancelCurrentRun().catch(() => {});
+    try {
+      await this.cancelCurrentRun();
+    } catch {
+      // A failed cancel can return while the run is still going.
+      await this.vitest?.waitForTestRunEnd().catch(() => {});
+    }
   }
 
   /**

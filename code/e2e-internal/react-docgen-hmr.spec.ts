@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 import { dedent } from 'ts-dedent';
@@ -60,7 +59,7 @@ test.describe('React builder docgen', () => {
     const { getServerPort } = await import('storybook/internal/core-server');
     const port = await getServerPort(undefined, { host });
     const url = `http://${host}:${port}`;
-    const cli = join(process.cwd(), 'core/dist/bin/dispatcher.js');
+    const cli = require.resolve('storybook/internal/bin/dispatcher');
     const server = spawn(
       process.execPath,
       [

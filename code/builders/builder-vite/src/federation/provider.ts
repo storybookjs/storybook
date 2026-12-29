@@ -10,6 +10,7 @@ import type {
 } from 'storybook/internal/core-server';
 import type { InlineConfig, Plugin } from 'vite';
 
+import { federationRange } from './range.ts';
 import { federationPackageName } from './specifier.ts';
 
 type Options = FederationProviderOptions & {
@@ -63,7 +64,8 @@ export async function resolveProvider(
     (config?.entry || subpath
       ? undefined
       : (browserEntry(pkg.exports?.['./styles.css']) ?? pkg.style));
-  return { name, version, peers, meta, config, entry, shared, styles };
+  const peerRange = (id: string) => federationRange(root, id, peers[id] ?? '*');
+  return { name, version, peerRange, peers, meta, config, entry, shared, styles };
 }
 
 async function providerConfig(
@@ -74,11 +76,8 @@ async function providerConfig(
     features?.experimental_federation,
     'Enable features.experimental_federation to build a provider'
   );
-  const { name, version, peers, meta, config, entry, shared, styles } = await resolveProvider(
-    root,
-    federation,
-    specifier
-  );
+  const { name, version, peerRange, peers, meta, config, entry, shared, styles } =
+    await resolveProvider(root, federation, specifier);
   // Read the provider's transforms, leaving its release output settings alone.
   const { loadConfigFromFile } = await import('vite');
   const loaded =
@@ -110,11 +109,12 @@ async function providerConfig(
         return 'import ' + JSON.stringify(resolve(root, styles)) + ';';
       }
     },
-    generateBundle(_, bundle) {
+    async generateBundle(_, bundle) {
       const files: Provider['files'] = new Map();
       const requirements: Provider['requirements'] = Object.create(null);
+      const required = new Set<string>();
       for (const id of shared) {
-        if (!meta[id]?.optional) requirements[id] = peers[id] ?? '*';
+        if (!meta[id]?.optional) required.add(id);
       }
       for (const file of Object.values(bundle)) {
         files.set(file.fileName, file.type === 'chunk' ? file.code : file.source);
@@ -122,9 +122,14 @@ async function providerConfig(
         for (const id of [...file.imports, ...file.dynamicImports]) {
           if (Object.hasOwn(bundle, id)) continue;
           if (!external(id)) this.error(`Unresolved provider import "${id}"`);
-          const peer = packageName(id);
-          requirements[id] = peers[peer] ?? '*';
+          required.add(id);
         }
+      }
+      for (const id of required) {
+        const peer = packageName(id);
+        const range = await peerRange(peer);
+        assert(range, `Cannot resolve required peer ${peer}@${peers[peer]} for ${name}`);
+        requirements[id] = range;
       }
       const entry = bundle['index.js'];
       assert(entry?.type === 'chunk', `Missing provider entry for ${name}`);

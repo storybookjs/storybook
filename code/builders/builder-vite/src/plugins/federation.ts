@@ -7,6 +7,7 @@ import type { FederationManifest } from 'storybook/internal/core-server';
 import type { Options } from 'storybook/internal/types';
 import type { Plugin } from 'vite';
 
+import { federationRange } from '../federation/range.ts';
 import { federationPackageName } from '../federation/specifier.ts';
 
 const prefix = '\0storybook-federation:';
@@ -78,15 +79,14 @@ export function federationPlugin(
         if (!pkg?.version) {
           this.error(`Cannot determine installed version for federation dependency "${name}"`);
         }
-        let range = consumer.dependencies?.[owner] ?? consumer.devDependencies?.[owner];
-        if (range?.startsWith('catalog:')) {
-          const { getPnpmCatalogRange } = await import('storybook/internal/common');
-          const resolved = getPnpmCatalogRange(root, owner, range.slice('catalog:'.length).trim());
-          if (!resolved)
-            this.warn(
-              `Cannot resolve ${owner}@${range} in pnpm-workspace.yaml. Skipping the package range check.`
-            );
-          range = resolved ?? undefined;
+        const declared =
+          consumer.dependencies?.[owner] ??
+          consumer.devDependencies?.[owner] ??
+          consumer.peerDependencies?.[owner] ??
+          consumer.optionalDependencies?.[owner];
+        const range = declared && (await federationRange(root, owner, declared, pkg.version));
+        if (declared && !range) {
+          this.warn(`Cannot resolve ${owner}@${declared}. Skipping the package range check.`);
         }
         versions.set(name, {
           version: pkg.version,

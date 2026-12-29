@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -51,6 +51,34 @@ describe('Vite federation provider', () => {
     await expect(
       buildFederationProvider({ ...options(), specifier: 'ui/missing' })
     ).rejects.toThrow('ui/missing');
+  });
+
+  it.each([
+    ['catalog:runtime', '^19'],
+    ['workspace:^', '^19.1.0'],
+    ['workspace:>=18', '>=18'],
+  ])('resolves provider peer %s for the root and JSX runtime', async (declared, expected) => {
+    await writeFile(join(root, 'pnpm-workspace.yaml'), 'catalogs:\n  runtime:\n    react: ^19');
+    await mkdir(join(root, 'node_modules/react'), { recursive: true });
+    await writeFile(
+      join(root, 'node_modules/react/package.json'),
+      JSON.stringify({ name: 'react', version: '19.1.0', exports: {} })
+    );
+    const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    pkg.peerDependencies.react = declared;
+    pkg.peerDependencies.optional = 'catalog:missing';
+    await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+    const provider = await buildFederationProvider(options());
+    expect(provider.requirements).toEqual({ react: expected, 'react/jsx-runtime': expected });
+  });
+
+  it('does not relax an unresolved required catalog peer', async () => {
+    const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    pkg.peerDependencies.react = 'catalog:missing';
+    await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+    await expect(buildFederationProvider(options())).rejects.toThrow(
+      'Cannot resolve required peer react@catalog:missing'
+    );
   });
 
   it('requires the experimental flag', async () => {

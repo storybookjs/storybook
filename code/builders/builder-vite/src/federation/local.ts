@@ -10,6 +10,7 @@ import { normalizePath, type Plugin } from 'vite';
 import { packageMetadata } from '../plugins/federation.ts';
 import { escapeGlobPath } from '../plugins/storybook-optimize-deps-plugin.ts';
 import { resolveProvider } from './provider.ts';
+import { federationRange } from './range.ts';
 import { federationPackageName } from './specifier.ts';
 
 type Workspace = {
@@ -80,14 +81,25 @@ export async function localFederationPlugin(
     const entry = normalizePath(resolve(root, provider.entry));
     const entryPath = normalizePath(relative(root, entry));
     const warnings: string[] = [];
-    const range =
-      pkg.dependencies?.[owner] ?? pkg.devDependencies?.[owner] ?? pkg.peerDependencies?.[owner];
-    if (range && !range.includes(':')) {
-      const warning = federationVersionWarning(name, provider.version, range);
+    const declared =
+      pkg.dependencies?.[owner] ??
+      pkg.devDependencies?.[owner] ??
+      pkg.peerDependencies?.[owner] ??
+      pkg.optionalDependencies?.[owner];
+    if (declared) {
+      const range = await federationRange(consumerRoot, owner, declared, installed);
+      const warning = range
+        ? federationVersionWarning(name, provider.version, range)
+        : `Could not verify ${owner}@${declared}.`;
       if (warning) warnings.push(warning);
     }
     for (const peer of provider.shared) {
-      const required = provider.peers[peer] ?? '*';
+      const required = await provider.peerRange(peer);
+      if (!required) {
+        if (!provider.meta[peer]?.optional)
+          warnings.push(`Could not verify ${peer}@${provider.peers[peer]}.`);
+        continue;
+      }
       let version;
       try {
         version = packageMetadata(require.resolve(peer), federationPackageName(peer))?.version;

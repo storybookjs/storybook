@@ -122,7 +122,15 @@ it('redirects only the exact package and uses the consumer runtime in a child pr
     await server.close();
   }
 });
-it('reports replacement range and shared peer mismatches', async () => {
+it.each([
+  ['^1', '^2'],
+  ['catalog:', 'catalog:'],
+  ['workspace:^1', 'workspace:^2'],
+])('reports replacement range %s and shared peer mismatches', async (dependency, requirement) => {
+  await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { ui: dependency } }));
+  await writeFile(join(root, 'pnpm-workspace.yaml'), 'catalog:\n  ui: ^1\n  peer: ^1');
+  await writeFile(join(provider, 'pnpm-workspace.yaml'), 'catalog:\n  peer: ^2');
+
   const peer = join(root, 'node_modules/peer');
   await mkdir(peer, { recursive: true });
   await writeFile(
@@ -136,7 +144,7 @@ it('reports replacement range and shared peer mismatches', async () => {
       name: 'ui',
       version: '2.0.0',
       main: 'source.js',
-      peerDependencies: { peer: '^2', 'absent-peer-for-test': '*' },
+      peerDependencies: { peer: requirement, 'absent-peer-for-test': '*' },
     })
   );
   const plugin = await localFederationPlugin(

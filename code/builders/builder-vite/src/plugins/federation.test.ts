@@ -189,6 +189,11 @@ describe('Vite static federation', () => {
     ['catalog:', 'catalog:\n  "@example/ui": ^1.2.3', '^1.2.3'],
     ['catalog:ui', 'catalogs:\n  ui:\n    "@example/ui": 2', '2'],
     ['catalog:missing', 'catalog: {}', undefined],
+    ['workspace:*', '', '1.0.0'],
+    ['workspace:^', '', '^1.0.0'],
+    ['workspace:~', '', '~1.0.0'],
+    ['workspace:2', '', '2'],
+    ['workspace:../other', '', undefined],
   ])('looks up %s relative to the consumer', async (range, yaml, expected) => {
     await writeFile(
       join(root, 'package.json'),
@@ -210,7 +215,8 @@ describe('Vite static federation', () => {
       },
       manifest
     );
-    if (expected === '2') expect(warning).toContain('previewing 1.5.0');
+    if (['2', '1.0.0', '~1.0.0'].includes(expected ?? ''))
+      expect(warning).toContain('previewing 1.5.0');
     else expect(warning).toBeUndefined();
   });
 

@@ -8,10 +8,7 @@ import {
   type OnDestroy,
   ɵresetJitOptions,
 } from '@angular/core';
-import { Channel } from 'storybook/internal/channels';
-import { DOCS_RENDERED } from 'storybook/internal/core-events';
 import type { RenderContext } from 'storybook/internal/types';
-import { addons } from 'storybook/preview-api';
 
 import { renderToCanvas } from './render.ts';
 import type { AngularRenderer, StoryFnAngularReturnType } from './types.ts';
@@ -57,7 +54,6 @@ beforeEach(() => {
   destroyed.mockClear();
   vi.stubGlobal('STORYBOOK_ANGULAR_OPTIONS', { experimentalZoneless: false });
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  addons.setChannel(new Channel({}));
   document.body.innerHTML = '<div id="storybook-root"></div><div id="storybook-docs"></div>';
 });
 
@@ -73,7 +69,6 @@ describe('renderToCanvas in docs', () => {
 
     await renderInDocs('foo--one', one.element, false);
     await renderInDocs('foo--two', two.element, false);
-    addons.getChannel().emit(DOCS_RENDERED, 'foo--docs');
 
     expect(one.element.textContent).toBe('🦊');
     expect(two.element.textContent).toBe('🦊');
@@ -118,6 +113,18 @@ describe('renderToCanvas in docs', () => {
 
       await teardown?.();
       expect(destroyed).toHaveBeenCalledOnce();
+    });
+
+    it('resets a prop that is gone', async () => {
+      const template = `<foo [label]="label ?? 'default'"></foo>`;
+      const { element } = await renderInDocs('foo--one', undefined, true, {
+        template,
+        props: { label: 'es' },
+      });
+
+      await renderInDocs('foo--one', element, false, { template, props: {} });
+
+      expect(element.textContent).toBe('🦊default');
     });
 
     it('starts a new application for a new provider', async () => {

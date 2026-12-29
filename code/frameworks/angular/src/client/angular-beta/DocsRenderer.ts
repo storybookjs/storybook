@@ -24,7 +24,13 @@ const isSameMetadata = (previous: StoryFnAngularReturnType, current: StoryFnAngu
 export class DocsRenderer extends AbstractRenderer {
   // A provider's factory can close over globals, which only shows as a new provider object.
   protected override canUpdateProps(previous: StoryRenderInfo, current: StoryRenderInfo) {
+    const { props: currentProps = {} } = current.storyFnAngular;
+    // Updating props does not reset the ones that are gone.
+    const keepsProps = Object.keys(previous.storyFnAngular.props ?? {}).every(
+      (key) => key in currentProps
+    );
     return (
+      keepsProps &&
       super.canUpdateProps(previous, current) &&
       isSameMetadata(previous.storyFnAngular, current.storyFnAngular)
     );

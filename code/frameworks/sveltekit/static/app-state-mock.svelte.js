@@ -245,21 +245,38 @@ export function resetAppState() {
 }
 
 /**
- * Tells if a write went into a default value of `page`, which its setters don't see. The defaults
- * are flat, so a shallow comparison finds every write.
+ * Copies the default values of `page` as they are now, for `pageDefaultsChanged` to compare with.
  *
+ * @returns {Page}
+ */
+export function copyPageDefaults() {
+  return Object.fromEntries(
+    Object.entries(pageDefaults).map(([key, value]) => {
+      if (value instanceof URL) {
+        return [key, new URL(value)];
+      }
+      return [key, value !== null && typeof value === 'object' ? { ...value } : value];
+    })
+  );
+}
+
+/**
+ * Tells if a write went into a default value of `page` since `before`, by default since the reset.
+ * The setters of `page` don't see such a write. The defaults are flat, so a shallow comparison finds
+ * every write.
+ *
+ * @param {Page} [before]
  * @returns {boolean}
  */
-export function pageDefaultsChanged() {
-  const fresh = defaultStatePageValues();
+export function pageDefaultsChanged(before = defaultStatePageValues()) {
   return Object.entries(pageDefaults).some(([key, value]) => {
     if (page[key] !== value || value === null || typeof value !== 'object') {
       return false;
     }
     if (value instanceof URL) {
-      return value.href !== fresh[key].href;
+      return value.href !== before[key].href;
     }
-    const expected = fresh[key];
+    const expected = before[key];
     return (
       Object.keys(value).length !== Object.keys(expected).length ||
       Object.entries(expected).some(([field, fieldValue]) => value[field] !== fieldValue)

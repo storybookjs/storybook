@@ -2,6 +2,7 @@ import { SvelteKitMockParametersRemovedError } from './errors.ts';
 
 import type { Preview } from '@storybook/svelte';
 import {
+  copyPageDefaults,
   pageDefaultsChanged,
   resetAppState,
 } from '@storybook/sveltekit/internal/mocks/app/state.svelte.js';
@@ -26,7 +27,10 @@ const keyPaths = (value: unknown, depth = 0): string[] => {
 };
 
 // The current render of each canvas
-const renders = new WeakMap<Element, { mounted: boolean; defaultsChangedBeforeSetup: boolean }>();
+const renders = new WeakMap<
+  Element,
+  { mounted: boolean; pageDefaultsBeforeSetup: ReturnType<typeof copyPageDefaults> }
+>();
 
 // Not part of `renders`, because a story stays mounted when a re-render fails in its setup
 const canvasesWithMountedStory = new WeakSet<Element>();
@@ -67,18 +71,23 @@ export const beforeEach: Preview['beforeEach'] = ({
   const cleanup = () => {
     stopLinkClicks();
     endDocsStory?.();
-    canvasesWithMountedStory.delete(canvasElement);
+    // On a docs page, core runs the cleanups of every copy of a story when it removes one of them,
+    // so there only the abort tells which copy it tears down
+    if (viewMode !== 'docs') {
+      canvasesWithMountedStory.delete(canvasElement);
+    }
   };
   // Core drops this cleanup when a later `beforeEach` throws, so the story never mounts. Core
   // aborts it when it tears it down. A mounted story also gets aborts, such as on a hot update
   // during play, and keeps going.
-  const render = { mounted: false, defaultsChangedBeforeSetup: pageDefaultsChanged() };
+  const render = { mounted: false, pageDefaultsBeforeSetup: copyPageDefaults() };
   if (canvasElement) {
     renders.set(canvasElement, render);
   }
   abortSignal?.addEventListener(
     'abort',
     () => {
+      canvasesWithMountedStory.delete(canvasElement);
       if (!render.mounted) {
         cleanup();
       }
@@ -101,7 +110,7 @@ export const decorators: Preview['decorators'] = [
       canvasesWithMountedStory.add(canvasElement);
     }
     if (viewMode === 'docs') {
-      endDocsSetup(canvasElement, pageDefaultsChanged() && !render?.defaultsChangedBeforeSetup);
+      endDocsSetup(canvasElement, pageDefaultsChanged(render?.pageDefaultsBeforeSetup));
     }
     return Story();
   },

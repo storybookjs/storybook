@@ -366,12 +366,22 @@ describe('on a docs page', () => {
   // A render of a story on a docs page, with its own canvas element
   const setUpDocsStory = (id: string) => {
     const canvasElement = document.body.appendChild(document.createElement('div'));
-    const setUp = () => runStoryBeforeEach({ id, viewMode: 'docs', canvasElement });
+    let abortController = new AbortController();
+    const setUp = () => {
+      // Core gives a remount a new signal
+      if (abortController.signal.aborted) {
+        abortController = new AbortController();
+      }
+      const abortSignal = abortController.signal;
+      return runStoryBeforeEach({ id, viewMode: 'docs', canvasElement, abortSignal });
+    };
     const cleanup = setUp();
-    const mount = () => mountStory({ canvasElement, viewMode: 'docs' });
+    const mount = () =>
+      mountStory({ canvasElement, viewMode: 'docs', abortSignal: abortController.signal });
+    const abort = () => abortController.abort();
     // Leaving the docs page removes the canvas element of every story
     const remove = () => canvasElement.remove();
-    return { cleanup, mount, remove, setUpAgain: setUp };
+    return { abort, cleanup, mount, remove, setUpAgain: setUp };
   };
 
   it('throws when a story sets a mock while another story on the page is set up', () => {
@@ -523,6 +533,53 @@ describe('on a docs page', () => {
       a.mount();
       b.mount();
     }).not.toThrow();
+  });
+
+  it('throws when a story writes into a default value again as it renders again next to another story', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    // Such as in a play function
+    page.data.user = 'Ada';
+    a.setUpAgain();
+    page.data.user = 'Grace';
+
+    expect(() => a.mount()).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
+  it('keeps the mocks of a mounted copy of a story when the other copy is removed', () => {
+    const primary = setUpDocsStory('story--a');
+    const copy = setUpDocsStory('story--a');
+    page.data = { user: 'Ada' };
+    primary.mount();
+    copy.mount();
+
+    // Core aborts only the copy it tears down, and runs the cleanups of both
+    primary.abort();
+    primary.cleanup();
+    copy.cleanup();
+    copy.setUpAgain();
+
+    expect(page.data).toEqual({ user: 'Ada' });
+  });
+
+  it('resets the mocks when both copies of a story remount', () => {
+    const primary = setUpDocsStory('story--a');
+    const copy = setUpDocsStory('story--a');
+    page.data = { user: 'Ada' };
+    primary.mount();
+    copy.mount();
+
+    // In core's order
+    primary.abort();
+    primary.cleanup();
+    copy.cleanup();
+    copy.abort();
+    primary.setUpAgain();
+    copy.setUpAgain();
+
+    expect(page.data).toEqual({});
   });
 
   it('starts over on the next docs page', () => {

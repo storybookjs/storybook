@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 import { satisfies } from 'verkit';
 
+export class ProviderBuilderError extends Error {}
+
 export type ProviderOptions = Pick<StorybookConfigRaw, 'features' | 'federation'> & {
   specifier?: string;
   root: string;

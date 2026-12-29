@@ -8,6 +8,7 @@ import { federationToolbarScript } from './toolbar.ts';
 import { lookup } from 'mrmime';
 
 import {
+  ProviderBuilderError,
   validateFederationProvider,
   type ProviderOptions as Options,
   type Provider,
@@ -260,7 +261,8 @@ export async function startStaticPreview({
         const fail = (error: unknown) => {
           slot.error = error;
           if (!slot.provider) {
-            slot.blocked = `Build failed for ${name}.`;
+            slot.blocked =
+              error instanceof ProviderBuilderError ? error.message : `Build failed for ${name}.`;
             revision++;
           }
           notify();

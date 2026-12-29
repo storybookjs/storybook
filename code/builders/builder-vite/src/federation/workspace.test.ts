@@ -10,6 +10,7 @@ import {
   startFederationWorkspace as experimental_devServer,
   federationRefs as refs,
 } from 'storybook/internal/core-server';
+import { logger } from 'storybook/internal/node-logger';
 import { watchFederationProvider } from './provider.ts';
 
 describe('static workspace projects', () => {
@@ -33,15 +34,17 @@ describe('static workspace projects', () => {
     server.emit('close');
     await rm(root, { recursive: true, force: true });
   });
-  function setup(ids: string[], enabled = true) {
+  function setup(ids: string[], enabled = true, workspaceOnly = false) {
     const config = {
-      experimental_federationProvider: watchFederationProvider,
+      experimental_federationProvider: workspaceOnly ? undefined : watchFederationProvider,
       features: { experimental_federation: enabled },
       projects: ids.map((id) => ({ id, staticDir: root })),
       overrides: { ui: join(root, 'missing') },
     };
     const options = {
       port: 6007,
+      workspaceOnly,
+      configDir: join(root, '.storybook'),
       presetsList: [],
       presets: { apply: (key: keyof typeof config) => config[key] },
     } as unknown as Parameters<typeof experimental_devServer>[1];
@@ -104,6 +107,57 @@ describe('static workspace projects', () => {
     expect(await workspace.read()).toEqual({});
     await vi.waitFor(async () => expect(fetch(url + '/index.json')).rejects.toThrow());
   });
+  it('loads the workspace provider only when a static override is opened without a framework', async () => {
+    const workspace = setup(['shop'], true, true);
+    await workspace.start();
+    const ref = (await workspace.read())?.shop;
+    if (!ref || !('url' in ref)) throw new TypeError('Missing shop ref');
+    const { url } = ref;
+    expect(await (await fetch(url + '/iframe.html?original=1')).text()).toContain('./installed.js');
+
+    // Install after discovery to catch any attempt to load the builder during startup.
+    const builder = join(root, 'node_modules/@storybook/builder-vite');
+    await mkdir(builder, { recursive: true });
+    await writeFile(
+      join(builder, 'package.json'),
+      JSON.stringify({ type: 'module', exports: { './preset': './preset.js' } })
+    );
+    await writeFile(
+      join(builder, 'preset.js'),
+      `
+      export function experimental_federationProvider() {
+        return async ({ specifier }, ready) => {
+          ready({name: specifier, version: '1', requirements: {}, files: new Map([['index.js', 'replacement']])});
+          return async () => {};
+        };
+      }
+    `
+    );
+    expect(await (await fetch(url + '/iframe.html?id=selected')).text()).toContain(
+      '/__federation/0/index.js'
+    );
+    expect(await (await fetch(url + '/__federation/0/index.js')).text()).toBe('replacement');
+  });
+
+  it('keeps View original available when the workspace has no provider builder', async () => {
+    // Prevent fallback to a hoisted builder in the test runner's module search path.
+    const builder = join(root, 'node_modules/@storybook/builder-vite');
+    await mkdir(builder, { recursive: true });
+    await writeFile(join(builder, 'package.json'), JSON.stringify({ exports: {} }));
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const workspace = setup(['shop'], true, true);
+    await workspace.start();
+    const ref = (await workspace.read())?.shop;
+    if (!ref || !('url' in ref)) throw new TypeError('Missing shop ref');
+    const html = await (await fetch(ref.url + '/iframe.html?id=selected')).text();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('@storybook/builder-vite'));
+    expect(html).toContain('@storybook/builder-vite');
+    expect(html).toContain('View original');
+    expect(await (await fetch(ref.url + '/iframe.html?original=1')).text()).toContain(
+      './installed.js'
+    );
+  });
+
   it('starts one lazy provider for two static projects and stops it once', async () => {
     const workspace = setup(['shop', 'cart']);
     const dir = join(root, 'cart');

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { logger } from 'storybook/internal/node-logger';
@@ -9,7 +11,7 @@ import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/ty
 
 import { createWorkspaceIndexer, discoverProjects, type Project } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
-import type { WatchProvider } from './provider.ts';
+import { ProviderBuilderError, type WatchProvider } from './provider.ts';
 import { shareWorkspaceProviders } from './shared-provider.ts';
 import { readStaticIndex } from './static-index.ts';
 import { startStaticPreview } from './static-preview.ts';
@@ -26,6 +28,32 @@ export const refs: PresetPropertyFn<'refs', StorybookConfigRaw> = (existing, opt
   return { ...existing, ...projects };
 };
 
+// A manager-only root has no preview builder. Load just the provider hook on first substitution.
+function workspaceViteProvider(configDir: string): WatchProvider {
+  async function load() {
+    const require = createRequire(resolve(configDir, 'main.js'));
+    try {
+      const preset = require.resolve('@storybook/builder-vite/preset');
+      const { experimental_federationProvider } = await import(pathToFileURL(preset).href);
+      const watch: WatchProvider = await experimental_federationProvider();
+      assert(typeof watch === 'function', 'Missing federation provider');
+      return watch;
+    } catch (cause) {
+      const error = new ProviderBuilderError(
+        'Install a matching @storybook/builder-vite and Vite in the workspace root to substitute static dependencies.',
+        { cause }
+      );
+      logger.warn(error.message + ' ' + String(cause));
+      throw error;
+    }
+  }
+  let pending: Promise<WatchProvider> | undefined;
+  return async (...args) => {
+    const watch = await (pending ??= load());
+    return watch(...args);
+  };
+}
+
 export const experimental_devServer: PresetPropertyFn<
   'experimental_devServer',
   StorybookConfigRaw
@@ -38,7 +66,9 @@ export const experimental_devServer: PresetPropertyFn<
   const overrides = (await presets.apply('overrides')) ?? {};
   const federation = await presets.apply('federation');
   const inspect = createWorkspaceIndexer(federation?.indexConcurrency);
-  const builder = await presets.apply<WatchProvider | undefined>('experimental_federationProvider');
+  const builder =
+    (await presets.apply<WatchProvider | undefined>('experimental_federationProvider')) ??
+    (options.workspaceOnly ? workspaceViteProvider(options.configDir) : undefined);
   const watchProvider = builder && shareWorkspaceProviders(builder);
   const entries: Refs = Object.create(null);
   const previews: { close: () => Promise<void> }[] = [];

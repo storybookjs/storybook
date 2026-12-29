@@ -39,6 +39,7 @@ export const SizeAdjusted = () => <Loader size={64} role="progressbar" />;
 SizeAdjusted.decorators = [withBackground];
 
 export const ReducedMotion = () => <Loader role="progressbar" />;
+ReducedMotion.decorators = [withBackground];
 ReducedMotion.parameters = { chromatic: { prefersReducedMotion: 'reduce' } };
 
 export const ProgressBar = () => (

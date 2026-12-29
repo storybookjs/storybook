@@ -22,7 +22,8 @@ const LoaderWrapper = styled.div({
   position: 'relative',
   height: '32px',
   '@media (prefers-reduced-motion: reduce)': {
-    display: 'none',
+    height: 0,
+    opacity: 0,
   },
 });
 

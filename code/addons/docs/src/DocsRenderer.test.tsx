@@ -49,8 +49,6 @@ describe('DocsRenderer', () => {
     const paragraph = element.querySelector('p');
     expect(renders).toBe(1);
 
-    // A globals change re-renders the docs page so containers read the new globals (#18477), but
-    // must not remount it: remounting tears down every inline story on the page (#37105).
     await renderer.render(context, docsParameter(Page), element);
 
     expect(renders).toBe(2);
@@ -58,8 +56,6 @@ describe('DocsRenderer', () => {
   });
 
   it('mounts a fresh docs tree when another docs page takes over', async () => {
-    // The same page component, as two autodocs entries of one component would render, and the same
-    // renderer instance, as a custom `docs.renderer` that reuses one would.
     const Page = () => <p>docs page</p>;
     const { renderer, element } = setup();
 
@@ -68,7 +64,6 @@ describe('DocsRenderer', () => {
 
     await renderer.render(createContext(), docsParameter(Page), element);
 
-    // Mounted fresh, so state of the previous page (anchors, canvas zoom, ...) does not leak.
     expect(element.querySelector('p')).not.toBe(paragraph);
     expect(element.textContent).toBe('docs page');
   });
@@ -135,6 +130,7 @@ describe('DocsRenderer', () => {
     const Page = () => (
       <>
         <Heading>{locale === 'en' ? 'Hello' : 'Hola'}</Heading>
+        <Heading>{locale === 'en' ? 'Hello' : 'Hola'}</Heading>
         {locale === 'en' && <Subheading>Only in English</Subheading>}
       </>
     );
@@ -152,8 +148,9 @@ describe('DocsRenderer', () => {
       return Array.from(element.querySelectorAll('h2, h3')).map((heading) => heading.id);
     };
 
-    expect(await renderLocale('en')).toEqual(['hello', 'only-in-english']);
-    expect(await renderLocale('es')).toEqual(['hola']);
-    expect(await renderLocale('en')).toEqual(['hello', 'only-in-english']);
+    expect(await renderLocale('en')).toEqual(['hello', 'hello-1', 'only-in-english']);
+    expect(await renderLocale('en')).toEqual(['hello', 'hello-1', 'only-in-english']);
+    expect(await renderLocale('es')).toEqual(['hola', 'hola-1']);
+    expect(await renderLocale('en')).toEqual(['hello', 'hello-1', 'only-in-english']);
   });
 });

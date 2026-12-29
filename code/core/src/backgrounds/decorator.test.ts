@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StoryContext } from 'storybook/internal/types';
 
@@ -11,147 +11,144 @@ vi.mock('storybook/preview-api', () => ({
 
 import { withBackgroundAndGrid } from './decorator.ts';
 
-const storyId = 'example-button--primary';
-const backgroundStyleId = `addon-backgrounds-docs-${storyId}`;
-const gridStyleId = `addon-backgrounds-grid-docs-${storyId}`;
+const STORY_ID = 'example-button--primary';
+const BACKGROUND_STYLE_ID = `addon-backgrounds-docs-${STORY_ID}`;
+const GRID_STYLE_ID = `addon-backgrounds-grid-docs-${STORY_ID}`;
 
-const runDecorator = (context: Partial<StoryContext> = {}) =>
+const docsSelector = (storyId: string) =>
+  `#anchor--${storyId} .docs-story, #anchor--primary--${storyId} .docs-story, .docs-story:has(#story--${storyId}), .docs-story:has(#story--${storyId}--primary)`;
+
+const runDecorator = (context: Partial<StoryContext>) =>
   withBackgroundAndGrid(() => 'story', {
-    id: storyId,
+    id: STORY_ID,
     viewMode: 'docs',
     globals: { backgrounds: { value: 'dark' } },
     parameters: {},
     ...context,
   } as StoryContext);
 
-const getInjectedSelector = (styleId: string) =>
-  document.getElementById(styleId)?.innerHTML.trim().split('{')[0].trim();
-
 describe('withBackgroundAndGrid', () => {
+  beforeEach(() => {
+    document.querySelectorAll('[id^="addon-backgrounds"]').forEach((style) => style.remove());
+    document.body.innerHTML = '';
+  });
   afterEach(() => {
     document.querySelectorAll('[id^="addon-backgrounds"]').forEach((style) => style.remove());
     document.body.innerHTML = '';
   });
 
-  it('keeps targeting autodocs canvases wrapped by the story anchor', () => {
+  it('applies the docs background to an autodocs canvas', () => {
     document.body.innerHTML = `
-      <div id="anchor--${storyId}" class="sb-anchor">
-        <div class="sbdocs-preview">
-          <div class="docs-story" id="autodocs-canvas"></div>
-        </div>
+      <div id="anchor--${STORY_ID}">
+        <div class="docs-story" id="autodocs-canvas"></div>
       </div>
     `;
 
-    runDecorator();
+    runDecorator({});
 
-    expect(document.querySelector(getInjectedSelector(backgroundStyleId) ?? '')?.id).toBe(
-      'autodocs-canvas'
+    expect(document.getElementById(BACKGROUND_STYLE_ID)?.innerHTML).toContain(
+      docsSelector(STORY_ID)
     );
+    expect(document.querySelector(docsSelector(STORY_ID))?.id).toBe('autodocs-canvas');
   });
 
-  it('keeps targeting autodocs primary canvases wrapped by the primary anchor', () => {
+  it('applies the docs background to a primary autodocs canvas', () => {
     document.body.innerHTML = `
-      <div id="anchor--primary--${storyId}" class="sb-anchor">
-        <div class="sbdocs-preview">
-          <div class="docs-story" id="primary-canvas"></div>
-        </div>
+      <div id="anchor--primary--${STORY_ID}">
+        <div class="docs-story" id="primary-canvas"></div>
       </div>
     `;
 
-    runDecorator();
+    runDecorator({});
 
-    expect(document.querySelector(getInjectedSelector(backgroundStyleId) ?? '')?.id).toBe(
-      'primary-canvas'
+    expect(document.getElementById(BACKGROUND_STYLE_ID)?.innerHTML).toContain(
+      docsSelector(STORY_ID)
     );
+    expect(document.querySelector(docsSelector(STORY_ID))?.id).toBe('primary-canvas');
   });
 
-  it('targets MDX Canvas stories whose Meta anchor is empty', () => {
+  it('applies the docs background to an MDX Canvas whose Meta anchor is empty', () => {
     document.body.innerHTML = `
-      <div id="anchor--${storyId}" class="sb-anchor"></div>
-      <div class="sbdocs-preview">
-        <div class="docs-story" id="mdx-canvas">
-          <div id="story--${storyId}" class="sb-story"></div>
-        </div>
+      <div id="anchor--${STORY_ID}"></div>
+      <div class="docs-story" id="mdx-canvas">
+        <div id="story--${STORY_ID}"></div>
       </div>
     `;
 
-    runDecorator();
+    runDecorator({});
 
-    expect(document.querySelector(getInjectedSelector(backgroundStyleId) ?? '')?.id).toBe(
-      'mdx-canvas'
+    expect(document.getElementById(BACKGROUND_STYLE_ID)?.innerHTML).toContain(
+      docsSelector(STORY_ID)
     );
+    expect(document.querySelector(docsSelector(STORY_ID))?.id).toBe('mdx-canvas');
   });
 
-  it('targets MDX Canvas stories that have no anchor', () => {
+  it('applies the docs background to an unanchored MDX Canvas', () => {
     const secondaryId = 'example-button--secondary';
     document.body.innerHTML = `
-      <div class="sbdocs-preview">
-        <div class="docs-story" id="unanchored-canvas">
-          <div id="story--${secondaryId}" class="sb-story"></div>
-        </div>
+      <div class="docs-story" id="unanchored-canvas">
+        <div id="story--${secondaryId}"></div>
       </div>
     `;
 
     runDecorator({ id: secondaryId });
 
-    expect(
-      document.querySelector(getInjectedSelector(`addon-backgrounds-docs-${secondaryId}`) ?? '')?.id
-    ).toBe('unanchored-canvas');
-  });
-
-  it('targets iframed MDX Canvas stories', () => {
-    document.body.innerHTML = `
-      <div class="sbdocs-preview">
-        <div class="docs-story" id="iframe-canvas">
-          <div id="story--${storyId}" class="sb-story">
-            <iframe id="iframe--${storyId}" title="Primary"></iframe>
-          </div>
-        </div>
-      </div>
-    `;
-
-    runDecorator();
-
-    expect(document.querySelector(getInjectedSelector(backgroundStyleId) ?? '')?.id).toBe(
-      'iframe-canvas'
+    expect(document.getElementById(`addon-backgrounds-docs-${secondaryId}`)?.innerHTML).toContain(
+      docsSelector(secondaryId)
     );
+    expect(document.querySelector(docsSelector(secondaryId))?.id).toBe('unanchored-canvas');
   });
 
-  it('does not target a different story canvas on the same docs page', () => {
+  it('applies the docs background to an iframed MDX Canvas', () => {
     document.body.innerHTML = `
-      <div class="sbdocs-preview">
-        <div class="docs-story" id="other-canvas">
-          <div id="story--example-button--secondary" class="sb-story"></div>
+      <div class="docs-story" id="iframe-canvas">
+        <div id="story--${STORY_ID}">
+          <iframe id="iframe--${STORY_ID}" title="Primary"></iframe>
         </div>
       </div>
     `;
 
-    runDecorator();
+    runDecorator({});
 
-    expect(document.querySelector(getInjectedSelector(backgroundStyleId) ?? '')).toBeNull();
+    expect(document.getElementById(BACKGROUND_STYLE_ID)?.innerHTML).toContain(
+      docsSelector(STORY_ID)
+    );
+    expect(document.querySelector(docsSelector(STORY_ID))?.id).toBe('iframe-canvas');
   });
 
-  it('uses the same docs selector for the grid', () => {
+  it('does not apply the docs background to a different story canvas', () => {
     document.body.innerHTML = `
-      <div class="sbdocs-preview">
-        <div class="docs-story" id="mdx-canvas">
-          <div id="story--${storyId}" class="sb-story"></div>
-        </div>
+      <div class="docs-story" id="other-canvas">
+        <div id="story--example-button--secondary"></div>
+      </div>
+    `;
+
+    runDecorator({});
+
+    expect(document.querySelector(docsSelector(STORY_ID))).toBeNull();
+  });
+
+  it('applies the docs grid with the same canvas selector', () => {
+    document.body.innerHTML = `
+      <div class="docs-story" id="mdx-canvas">
+        <div id="story--${STORY_ID}"></div>
       </div>
     `;
 
     runDecorator({ globals: { backgrounds: { value: 'dark', grid: true } } });
 
-    expect(document.querySelector(getInjectedSelector(gridStyleId) ?? '')?.id).toBe('mdx-canvas');
+    expect(document.getElementById(GRID_STYLE_ID)?.innerHTML).toContain(docsSelector(STORY_ID));
+    expect(document.querySelector(docsSelector(STORY_ID))?.id).toBe('mdx-canvas');
   });
 
-  it('still targets the story canvas in story view', () => {
-    document.body.innerHTML = `<div class="sb-show-main" id="story-canvas"></div>`;
+  it('applies the story background to .sb-show-main in story view', () => {
+    document.body.innerHTML = '<div class="sb-show-main" id="story-canvas"></div>';
 
     runDecorator({ viewMode: 'story' });
 
-    expect(document.querySelector(getInjectedSelector('addon-backgrounds-color') ?? '')?.id).toBe(
-      'story-canvas'
+    expect(document.getElementById('addon-backgrounds-color')?.innerHTML).toContain(
+      '.sb-show-main'
     );
+    expect(document.querySelector('.sb-show-main')?.id).toBe('story-canvas');
   });
 });

@@ -267,7 +267,8 @@ export async function startStaticPreview({
         data = preview(url);
       } else if (path.startsWith(prefix)) {
         const [index, ...parts] = path.slice(prefix.length).split('/');
-        data = slots[Number(index)]?.provider?.files.get(parts.join('/'));
+        const slot = slots[Number(index)];
+        if (slot?.fileName === 'index.js') data = slot.provider?.files.get(parts.join('/'));
       } else {
         // Composition also probes for a legacy index and optional metadata.
         if (managerRead && (path === '/stories.json' || path === '/metadata.json')) {
@@ -299,10 +300,11 @@ export async function startStaticPreview({
   }
   function publish(group: number[], provider: Provider) {
     const primary = names[group[0]];
-    for (const i of group) {
-      try {
-        assert(provider.name === primary, `Expected ${primary}, received ${provider.name}`);
-        assert(manifest, 'Missing federation manifest');
+    try {
+      assert(provider.name === primary, `Expected ${primary}, received ${provider.name}`);
+      assert(manifest, 'Missing federation manifest');
+      // All entries share one file map. Validate the entire graph before exposing any of it.
+      const validated = group.map((i) => {
         const entry =
           i === group[0]
             ? { fileName: 'index.js', exports: provider.exports }
@@ -312,12 +314,16 @@ export async function startStaticPreview({
           { ...provider, name: names[i], exports: entry.exports },
           manifest
         );
-        for (const id of Object.keys(provider.requirements))
-          assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
-        slots[i] = { provider, fileName: entry.fileName, warning };
-      } catch (error) {
-        slots[i] = { blocked: error instanceof Error ? error.message : 'Incompatible provider' };
-      }
+        return { provider, fileName: entry.fileName, warning };
+      });
+      for (const id of Object.keys(provider.requirements))
+        assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
+      group.forEach((i, position) => {
+        slots[i] = validated[position];
+      });
+    } catch (error) {
+      const blocked = error instanceof Error ? error.message : 'Incompatible provider';
+      for (const i of group) slots[i] = { blocked };
     }
     revision++;
     notify();

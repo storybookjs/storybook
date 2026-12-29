@@ -102,6 +102,8 @@ describe('static federation preview', () => {
     expect(html.match(/overlay\.css/g)).toHaveLength(1);
     const base = new URL('.', origin + imports.ui);
     expect(new URL('.', origin + imports['ui/counter']).href).toBe(base.href);
+    // Slot 0 is the secondary entry. Only the primary serves the shared files.
+    expect((await fetch(origin + '/__federation/0/index.js')).status).toBe(404);
     // Materialize the served graph to execute both entries in the same module cache.
     const files = new Set<string>();
     async function download(file: string) {
@@ -128,8 +130,18 @@ describe('static federation preview', () => {
       () => expect(status().blocked).toContain('ui/counter is missing required exports: increment'),
       { timeout: 5000 }
     );
+    for (const file of files) {
+      expect((await fetch(new URL(file, base))).status).toBe(404);
+    }
+    await writeFile(join(root, 'counter.js'), 'export const broken = ;');
+    await vi.waitFor(() => expect(status().errors.every(Boolean)).toBe(true), { timeout: 5000 });
+    expect(status().stale).toBe(false);
+    expect(status().blocked).toBeTruthy();
     await writeFile(join(root, 'counter.js'), counter);
     await vi.waitFor(() => expect(status().blocked).toBeUndefined(), { timeout: 5000 });
+    for (const name of ['ui', 'ui/counter']) {
+      expect((await fetch(origin + imports[name])).ok).toBe(true);
+    }
   });
 
   it('requires explicit opt-in and serves plain builds without overrides', async () => {

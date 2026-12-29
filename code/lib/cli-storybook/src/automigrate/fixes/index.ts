@@ -8,6 +8,7 @@ import { addonSvelteCsfToCore } from './addon-svelte-csf-to-core.ts';
 import { argtypesDefaultValue } from './argtypes-default-value.ts';
 import { globaltypesDefaultValue } from './globaltypes-default-value.ts';
 import { componentSubtitle } from './component-subtitle.ts';
+import { decoratorContext } from './decorator-context.ts';
 import { eslintPlugin } from './eslint-plugin.ts';
 import { docgenServer } from './docgen-server.ts';
 import { nextjsToNextjsVite } from './nextjs-to-nextjs-vite.ts';
@@ -41,6 +42,7 @@ export const allFixes: Fix[] = [
   upgradeStorybookRelatedDependencies,
   vitestSetupFile,
   componentSubtitle,
+  decoratorContext,
   argtypesDefaultValue,
   globaltypesDefaultValue,
   // After `globaltypesDefaultValue`: a viewport default it moves to `initialGlobals` keeps winning.

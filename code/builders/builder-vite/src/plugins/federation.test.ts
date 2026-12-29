@@ -1,14 +1,51 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validateFederationProvider } from 'storybook/internal/core-server';
 import type { Options } from 'storybook/internal/types';
 
-import { build } from 'vite';
+import { build, parseAst } from 'vite';
 
-import { consumerFederationPlugin } from './federation.ts';
+import { consumerFederationPlugin, createBindingReader } from './federation.ts';
+
+describe('emitted federation imports', () => {
+  it('uses available metadata and parses a chunk only once for all missing packages', () => {
+    const parse = vi.fn((code: string) => parseAst(code));
+    const read = createBindingReader(parse);
+    const chunk = {
+      importedBindings: { known: ['Button'] },
+      code: `
+        import theme, { palette as colors } from 'ui/theme';
+        export { Button as Primary, 'icon-name' as icon } from 'ui/components';
+        import 'ui/styles';
+      `,
+    };
+    expect(read(chunk, 'known')).toEqual(['Button']);
+    expect(parse).not.toHaveBeenCalled();
+    expect(read(chunk, 'ui/theme')).toEqual(['default', 'palette']);
+    expect(read(chunk, 'ui/components')).toEqual(['Button', 'icon-name']);
+    expect(read(chunk, 'ui/styles')).toEqual([]);
+    expect(read(chunk, 'unknown')).toEqual(['*']);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains known names alongside namespace imports and wildcard re-exports', () => {
+    const read = createBindingReader(parseAst);
+    const chunk = {
+      code: `
+      import * as ui from 'ui';
+      import { Button } from 'ui';
+      export * from 'ui/theme';
+      export * as other from 'ui/other';
+    `,
+    };
+    expect(read(chunk, 'ui')).toEqual(['*', 'Button']);
+    expect(read(chunk, 'ui/theme')).toEqual(['*']);
+    expect(read(chunk, 'ui/other')).toEqual(['*']);
+  });
+});
 
 describe('Vite static federation', () => {
   let root: string;

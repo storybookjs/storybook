@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 
 import type { FederationManifest } from 'storybook/internal/core-server';
 import type { Options } from 'storybook/internal/types';
-import type { Plugin } from 'vite';
+import type { Plugin, Rollup } from 'vite';
 
 import { federationRange } from '../federation/range.ts';
 import { federationPackageName } from '../federation/specifier.ts';
@@ -31,6 +31,50 @@ export function packageMetadata(entry: string, name: string) {
     }
     directory = dirname(directory);
   }
+}
+
+type EmittedChunk = Pick<Rollup.OutputChunk, 'code'> &
+  Partial<Pick<Rollup.OutputChunk, 'importedBindings'>>;
+
+/** Some Vite versions omit importedBindings. Parse each affected chunk once per build. */
+export function createBindingReader(
+  parse: (code: string) => ReturnType<Rollup.PluginContext['parse']>
+) {
+  const cache = new WeakMap<EmittedChunk, Map<string, string[]>>();
+  return (chunk: EmittedChunk, name: string) => {
+    const known = chunk.importedBindings?.[name];
+    if (known) return known;
+    const cached = cache.get(chunk);
+    if (cached) return cached.get(name) ?? ['*'];
+
+    const byPackage = new Map<string, string[]>();
+    for (const node of parse(chunk.code).body) {
+      if (
+        node.type !== 'ImportDeclaration' &&
+        node.type !== 'ExportNamedDeclaration' &&
+        node.type !== 'ExportAllDeclaration'
+      )
+        continue;
+      const source = node.source?.value;
+      if (typeof source !== 'string') continue;
+      const bindings = byPackage.get(source) ?? [];
+      byPackage.set(source, bindings);
+      if (node.type === 'ExportAllDeclaration') {
+        bindings.push('*');
+        continue;
+      }
+      for (const spec of node.specifiers) {
+        if (spec.type === 'ImportDefaultSpecifier') bindings.push('default');
+        else if (spec.type === 'ImportNamespaceSpecifier') bindings.push('*');
+        else {
+          const imported = spec.type === 'ImportSpecifier' ? spec.imported : spec.local;
+          bindings.push(imported.type === 'Identifier' ? imported.name : String(imported.value));
+        }
+      }
+    }
+    cache.set(chunk, byPackage);
+    return byPackage.get(name) ?? ['*'];
+  };
 }
 
 export function federationPlugin(
@@ -201,42 +245,7 @@ export function federationPlugin(
     },
     generateBundle(_, bundle) {
       const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
-      // Some Vite versions omit importedBindings. Parse only affected chunks, once each.
-      const parsed = new Map<string, Map<string, string[]>>();
-      const bindingsFor = (chunk: (typeof chunks)[number], name: string) => {
-        const known = chunk.importedBindings?.[name];
-        if (known) return known;
-        let byPackage = parsed.get(chunk.fileName);
-        if (!byPackage) {
-          byPackage = new Map();
-          parsed.set(chunk.fileName, byPackage);
-          for (const node of this.parse(chunk.code).body) {
-            if (
-              node.type !== 'ImportDeclaration' &&
-              node.type !== 'ExportNamedDeclaration' &&
-              node.type !== 'ExportAllDeclaration'
-            )
-              continue;
-            const source = node.source?.value;
-            if (typeof source !== 'string' || !packages.has(source)) continue;
-            const bindings = byPackage.get(source) ?? [];
-            byPackage.set(source, bindings);
-            if (node.type === 'ExportAllDeclaration') bindings.push('*');
-            else
-              for (const spec of node.specifiers) {
-                if (spec.type === 'ImportDefaultSpecifier') bindings.push('default');
-                else if (spec.type === 'ImportNamespaceSpecifier') bindings.push('*');
-                else {
-                  const imported = spec.type === 'ImportSpecifier' ? spec.imported : spec.local;
-                  bindings.push(
-                    imported.type === 'Identifier' ? imported.name : String(imported.value)
-                  );
-                }
-              }
-          }
-        }
-        return byPackage.get(name) ?? ['*'];
-      };
+      const bindingsFor = createBindingReader((code) => this.parse(code));
       const dependencies: FederationManifest['dependencies'] = Object.create(null);
       for (const name of packages) {
         const entry = chunks.find((chunk) => chunk.facadeModuleId === entries.get(name));

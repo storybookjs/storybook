@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
@@ -92,6 +93,25 @@ export function createWorkspaceIndexer(
   return enqueue;
 }
 
+function validProjectId(id: string) {
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id) && id !== 'local';
+}
+
+function inferProjectId(title: string) {
+  const id = title.toLowerCase();
+  if (validProjectId(id)) return id;
+
+  // Keep links independent of checkout location and discovery order. Different names can
+  // produce the same slug, so include a fingerprint even when there is no collision today.
+  const slug = id
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const suffix = createHash('sha256').update(title).digest('hex').slice(0, 12);
+  return `${slug || 'project'}-${suffix}`;
+}
+
 export async function discoverProjects(
   root: string,
   projects: Projects,
@@ -139,7 +159,19 @@ export async function discoverProjects(
     for (const member of members) {
       if (typeof member !== 'string') {
         const id = member.id.toLowerCase();
-        assert(!explicitIds.has(id), `Duplicate project ID "${id}"`);
+        const problem = !validProjectId(id)
+          ? `Invalid project ID "${id}"`
+          : explicitIds.has(id)
+            ? `Duplicate project ID "${id}"`
+            : undefined;
+        if (problem) {
+          if (!progress) throw new Error(problem);
+          const source = 'staticDir' in member ? member.staticDir : member.root;
+          logger.warn(
+            `Skipping Storybook project "${source}": ${problem}. Set a unique ID starting with a letter or digit using a-z, 0-9, _ or - (except "local").`
+          );
+          continue;
+        }
         explicitIds.add(id);
       }
       const spec =
@@ -177,8 +209,7 @@ export async function discoverProjects(
         }
         const title =
           typeof member === 'string' ? basename(canonical) : (member.title ?? member.id);
-        const id = (typeof member === 'string' ? basename(canonical) : member.id).toLowerCase();
-        assert(/^[a-z0-9][a-z0-9_-]*$/.test(id) && id !== 'local', `Invalid project ID "${id}"`);
+        const id = typeof member === 'string' ? inferProjectId(title) : member.id.toLowerCase();
         candidates.push({ id, title, isStatic, canonical, failure });
       }
     }

@@ -253,3 +253,51 @@ it('publishes ready siblings during discovery, including failures, without dupli
   expect(publish).toHaveBeenCalledTimes(2);
   expect(inspect).toHaveBeenCalledTimes(3);
 });
+
+it('preserves titles and generates stable, distinct IDs for unusual directory names', async () => {
+  const names = ['UI_Kit', 'steg-egen-næring', '日本語', 'local', 'my app', 'my.app', 'my-app'];
+  for (const name of names) {
+    await mkdir(join(root, name, '.storybook'), { recursive: true });
+    await writeFile(join(root, name, '.storybook/main.ts'), 'export default {}');
+  }
+  const inspect = async () => ({ projects: [], index });
+  const projects = await discoverProjects(root, ['*'], inspect);
+  const ids = Object.fromEntries(projects.map(({ title, id }) => [title, id]));
+  expect(Object.keys(ids).sort()).toEqual([...names].sort());
+  expect(ids.UI_Kit).toBe('ui_kit');
+  expect(ids['my-app']).toBe('my-app');
+  expect(new Set(Object.values(ids)).size).toBe(names.length);
+  for (const id of Object.values(ids)) {
+    expect(id).toMatch(/^[a-z0-9][a-z0-9_-]*$/);
+    expect(id).not.toBe('local');
+  }
+  const [single] = await discoverProjects(root, ['steg-egen-næring'], inspect);
+  expect(single.id).toBe(ids[single.title]);
+});
+
+it('isolates invalid and repeated explicit IDs during progressive discovery', async () => {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  const publish = vi.fn(async () => {});
+  await mkdir(join(root, 'good'));
+  const inspect = vi.fn(async () => ({ projects: [], index }));
+  const projects = await discoverProjects(
+    root,
+    [
+      { id: 'local', root: 'bad' },
+      { id: 'broken id', staticDir: 'dist' },
+      { id: 'UI', root: 'good' },
+      { id: 'ui', root: 'duplicate' },
+    ],
+    inspect,
+    { signal: new AbortController().signal, publish }
+  );
+  expect(projects.map((p) => p.id)).toEqual(['ui']);
+  expect(publish).toHaveBeenCalledTimes(1);
+  expect(inspect).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledTimes(3);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('Invalid project ID "local"'));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('Duplicate project ID "ui"'));
+  await expect(discoverProjects(root, [{ id: 'local', root: 'good' }], inspect)).rejects.toThrow(
+    'Invalid project ID'
+  );
+});

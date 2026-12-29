@@ -8,3 +8,7 @@ export const rotate360 = keyframes`
 		transform: rotate(360deg);
 	}
 `;
+
+export const pulse = keyframes({
+  '50%': { opacity: 0.5 },
+});

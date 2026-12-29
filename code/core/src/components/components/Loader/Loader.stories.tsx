@@ -38,7 +38,7 @@ InfiniteState.decorators = [withBackground];
 export const SizeAdjusted = () => <Loader size={64} role="progressbar" />;
 SizeAdjusted.decorators = [withBackground];
 
-export const ReducedMotion = () => <Loader role="progressbar" />;
+export const ReducedMotion = () => <Loader />;
 ReducedMotion.decorators = [withBackground];
 ReducedMotion.parameters = { chromatic: { prefersReducedMotion: 'reduce' } };
 

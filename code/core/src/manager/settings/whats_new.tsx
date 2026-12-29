@@ -21,10 +21,6 @@ const Centered = styled.div({
 const LoaderWrapper = styled.div({
   position: 'relative',
   height: '32px',
-  '@media (prefers-reduced-motion: reduce)': {
-    height: 0,
-    opacity: 0,
-  },
 });
 
 const Message = styled.div(({ theme }) => ({

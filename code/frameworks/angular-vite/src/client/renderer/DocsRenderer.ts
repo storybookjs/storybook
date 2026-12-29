@@ -2,24 +2,18 @@ import type { StoryFnAngularReturnType } from '../types.ts';
 import { AbstractRenderer, STORY_UID_ATTRIBUTE, type StoryRenderInfo } from './AbstractRenderer.ts';
 import { getNextStoryUID } from './utils/StoryUID.ts';
 
-const metadataItems = ({
-  template,
-  styles,
-  moduleMetadata,
-  applicationConfig,
-}: StoryFnAngularReturnType): unknown[] =>
-  [template, styles, ...Object.values(moduleMetadata ?? {}), applicationConfig?.providers].flatMap(
-    (value) => [value].flat()
-  );
+const isSame = (previous: unknown, current: unknown) =>
+  Array.isArray(previous) && Array.isArray(current)
+    ? previous.length === current.length && previous.every((item, i) => item === current[i])
+    : previous === current;
 
-const isSameMetadata = (previous: StoryFnAngularReturnType, current: StoryFnAngularReturnType) => {
-  const previousItems = metadataItems(previous);
-  const currentItems = metadataItems(current);
-  return (
-    previousItems.length === currentItems.length &&
-    previousItems.every((item, index) => item === currentItems[index])
+const isSameMetadata = (previous: StoryFnAngularReturnType, current: StoryFnAngularReturnType) =>
+  isSame(previous.template, current.template) &&
+  isSame(previous.styles, current.styles) &&
+  isSame(previous.applicationConfig?.providers, current.applicationConfig?.providers) &&
+  (['declarations', 'entryComponents', 'imports', 'schemas', 'providers'] as const).every((field) =>
+    isSame(previous.moduleMetadata?.[field], current.moduleMetadata?.[field])
   );
-};
 
 export class DocsRenderer extends AbstractRenderer {
   // A provider's factory can close over globals, which only shows as a new provider object.

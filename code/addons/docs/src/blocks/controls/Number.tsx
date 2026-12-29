@@ -19,6 +19,11 @@ export const parse = (value: string) => {
   return Number.isNaN(result) ? undefined : result;
 };
 
+const clamp = (value: number, min?: number, max?: number) => {
+  const atLeastMin = typeof min === 'number' && value < min ? min : value;
+  return typeof max === 'number' && atLeastMin > max ? max : atLeastMin;
+};
+
 export const format = (value: NumberValue) => (value != null ? String(value) : '');
 
 const FormInput = styled(Form.Input)(({ theme }) => ({
@@ -42,38 +47,21 @@ export const NumberControl: FC<NumberProps> = ({
   const [inputValue, setInputValue] = useState(typeof value === 'number' ? value : '');
   const [forceVisible, setForceVisible] = useState(false);
   const [parseError, setParseError] = useState<Error | null>(null);
+  const isTyping = useRef(false);
   const readonly = !!argType?.table?.readonly;
 
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
+      isTyping.current = true;
       setInputValue(event.target.value);
 
       const result = parseFloat(event.target.value);
       if (Number.isNaN(result)) {
         setParseError(new Error(`'${event.target.value}' is not a number`));
       } else {
-        // Initialize the final value as the user's input
-        let finalValue = result;
-
-        // Clamp to minimum: if finalValue is less than min, use min
-        if (typeof min === 'number' && finalValue < min) {
-          finalValue = min;
-        }
-
-        // Clamp to maximum: if finalValue is greater than max, use max
-        if (typeof max === 'number' && finalValue > max) {
-          finalValue = max;
-        }
-
-        // Pass the clamped final value to the onChange callback
-        onChange(finalValue);
+        onChange(clamp(result, min, max));
         // Clear any previous parse errors
         setParseError(null);
-
-        // If the value was clamped, update the input display to the final value
-        if (finalValue !== result) {
-          setInputValue(String(finalValue));
-        }
       }
     },
     [onChange, setParseError, min, max]
@@ -94,10 +82,23 @@ export const NumberControl: FC<NumberProps> = ({
 
   useEffect(() => {
     const newInputValue = typeof value === 'number' ? value : '';
-    if (inputValue !== newInputValue) {
+    const typed = isTyping.current ? parse(String(inputValue)) : undefined;
+    // On the way to 350 with a minimum of 100, the text is 3 while the value is 100. Keep the text.
+    const isFromTyping = typed !== undefined && clamp(typed, min, max) === value;
+    if (!isFromTyping && inputValue !== newInputValue) {
+      isTyping.current = false;
       setInputValue(newInputValue);
     }
   }, [value]);
+
+  const finishTyping = (text: string) => {
+    isTyping.current = false;
+    const typed = parse(text);
+    // A parent that updates late can still hold an older value here. Keep the text then.
+    if (typed !== undefined && typed !== value && clamp(typed, min, max) === value) {
+      setInputValue(value);
+    }
+  };
 
   if (value === undefined) {
     return (
@@ -128,7 +129,16 @@ export const NumberControl: FC<NumberProps> = ({
         autoFocus={forceVisible}
         aria-required={required || undefined}
         readOnly={readonly}
-        {...{ name, min, max, step, onFocus, onBlur }}
+        {...{ name, min, max, step, onFocus }}
+        onBlur={(event) => {
+          finishTyping(event.currentTarget.value);
+          onBlur?.(event);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            finishTyping(event.currentTarget.value);
+          }
+        }}
       />
     </Wrapper>
   );

@@ -692,11 +692,11 @@ describe('TestManager', () => {
     it.each([
       {
         messages: ['light error', 'dark error', 'light error'],
-        description: 'light error\ndark error',
+        description: 'light error\n\ndark error',
       },
       {
         messages: ['Expected 2 but got 3', 'Expected 2'],
-        description: 'Expected 2 but got 3\nExpected 2',
+        description: 'Expected 2 but got 3\n\nExpected 2',
       },
       { messages: ['', 'error'], description: 'error' },
       { messages: ['error', ''], description: 'error' },
@@ -734,6 +734,64 @@ describe('TestManager', () => {
       expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:success');
       expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
     });
+
+    it.each(['manual', 'watch'] as const)(
+      'should not keep the failure of a run that a %s run cancels',
+      async (trigger) => {
+        vitest.globTestSpecifications.mockImplementation(() => tests);
+        vitest.projects = [
+          { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+        ];
+        const testManager = await startWithIndex();
+        const start = () =>
+          testManager.handleTriggerRunEvent({
+            type: 'TRIGGER_RUN',
+            payload: { triggeredBy: 'global' },
+          });
+
+        let stopFirstRun!: () => void;
+        vitest.runTestSpecifications
+          .mockImplementationOnce(() => new Promise<void>((resolve) => (stopFirstRun = resolve)))
+          .mockImplementationOnce(async () => {
+            testManager.onTestCaseResult(result('passed'));
+            testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+          });
+
+        const firstRun = start();
+        await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+        vitest.cancelCurrentRun.mockImplementationOnce(async () => {
+          // Vitest still reports the tests that were running when it was asked to stop
+          testManager.onTestCaseResult(result('failed'));
+          testManager.onTestCaseResult(result('failed'));
+          stopFirstRun();
+        });
+
+        if (trigger === 'watch') {
+          mockStore.setState((s) => ({ ...s, watching: true }));
+          vi.spyOn(testManager.vitestManager as any, 'getTestDependencies').mockResolvedValue(
+            new Set()
+          );
+          await testManager.vitestManager.runAffectedTestsAfterChange(tests[0].moduleId, 'change');
+        } else {
+          await start();
+        }
+        await firstRun;
+
+        expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
+        expect(lastValue(mockComponentTestStatusStore)).toBe('status-value:success');
+        expect(lastValue(mockA11yStatusStore)).toBe('status-value:success');
+        expect(mockStore.getState().currentRun.componentTestCount).toEqual({
+          success: 1,
+          error: 0,
+        });
+        expect(mockStore.send).toHaveBeenCalledWith({
+          type: 'TEST_RUN_COMPLETED',
+          payload: expect.objectContaining({
+            a11yReports: { 'story--one': [{ id: 'passed' }] },
+          }),
+        });
+      }
+    );
   });
 
   it('should name the story file of every story that ran on TEST_RUN_COMPLETED', async () => {

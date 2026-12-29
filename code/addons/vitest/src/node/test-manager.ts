@@ -180,20 +180,24 @@ export class TestManager {
   }
 
   async handleTriggerRunEvent(event: TriggerRunEvent) {
-    await this.runTestsWithState({
-      // The stories of a run of files are known once Vitest has matched the files
-      storyIds: event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
-      triggeredBy: event.payload.triggeredBy,
-      configOverride: event.payload.configOverride,
-      callback: async () => {
-        try {
-          await this.vitestManager.vitestRestartPromise;
-          await this.vitestManager.runTests(event.payload);
-        } catch (err) {
-          this.reportFatalError('Failed to run tests', err);
-          throw err;
-        }
-      },
+    await this.withActivity(async () => {
+      await this.vitestManager.stopPreviousRun();
+      await this.runTestsWithState({
+        // The stories of a run of files are known once Vitest has matched the files
+        storyIds:
+          event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
+        triggeredBy: event.payload.triggeredBy,
+        configOverride: event.payload.configOverride,
+        callback: async () => {
+          try {
+            await this.vitestManager.vitestRestartPromise;
+            await this.vitestManager.runTests(event.payload);
+          } catch (err) {
+            this.reportFatalError('Failed to run tests', err);
+            throw err;
+          }
+        },
+      });
     });
   }
 
@@ -245,6 +249,8 @@ export class TestManager {
       this.componentTestStatusStore.unset(storyIds);
       this.a11yStatusStore.unset(storyIds);
 
+      this.throttledFlushTestCaseResults.cancel();
+      this.batchedTestCaseResults = [];
       this.runComponentTestStatuses.clear();
       this.runA11yStatuses.clear();
       this.runReports = {};
@@ -374,7 +380,7 @@ export class TestManager {
     if (previous?.value === status.value) {
       description = `\n${previous.description}\n`.includes(`\n${description}\n`)
         ? previous.description
-        : [previous.description, description].filter(Boolean).join('\n');
+        : [previous.description, description].filter(Boolean).join('\n\n');
     }
 
     const worstStatus = { ...status, description };

@@ -422,8 +422,6 @@ export class VitestManager {
 
     this.resetGlobalTestNamePattern();
 
-    await this.cancelCurrentRun();
-
     const allStories = this.getStories();
     const matchedSpecifications = await this.getStorybookTestSpecifications(runPayload.fileFilters);
     const storyFiles = runPayload.storyFiles && new Set(runPayload.storyFiles.map(toModuleId));
@@ -474,6 +472,15 @@ export class VitestManager {
   async cancelCurrentRun() {
     await this.vitest?.cancelCurrentRun('keyboard-input');
     await this.runningPromise;
+  }
+
+  /**
+   * Must be awaited before the state of a new run is set up. Vitest keeps reporting the tests that
+   * were already running until the cancelled run is over, and results don't say which run they
+   * belong to. Errors are ignored because the previous run reports its own.
+   */
+  async stopPreviousRun() {
+    await this.cancelCurrentRun().catch(() => {});
   }
 
   /**
@@ -592,6 +599,7 @@ export class VitestManager {
         testSpecificationsToRun,
         allStories
       );
+      await this.stopPreviousRun();
       await this.testManager.runTestsWithState({
         storyIds: filteredStoryIds,
         triggeredBy: 'watch',
@@ -603,8 +611,6 @@ export class VitestManager {
               totalTestCount: filteredStoryIds.length,
             },
           }));
-          await this.vitest!.cancelCurrentRun('keyboard-input');
-          await this.runningPromise;
           this.provideRunConfig();
           await this.vitest!.runTestSpecifications(filteredTestSpecifications, false);
         },

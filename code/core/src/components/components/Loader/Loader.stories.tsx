@@ -38,6 +38,9 @@ InfiniteState.decorators = [withBackground];
 export const SizeAdjusted = () => <Loader size={64} role="progressbar" />;
 SizeAdjusted.decorators = [withBackground];
 
+export const ReducedMotion = () => <Loader role="progressbar" />;
+ReducedMotion.parameters = { chromatic: { prefersReducedMotion: 'reduce' } };
+
 export const ProgressBar = () => (
   <Loader progress={{ value: 0.3, message: 'Building', modules: { complete: 500, total: 1337 } }} />
 );

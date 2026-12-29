@@ -7,7 +7,7 @@ import { keyframes, styled } from 'storybook/theming/emotion';
 
 import { rotate360 } from '../shared/animation.ts';
 
-const LoaderWrapper = styled.div<{ size?: number }>(({ size = 32 }) => ({
+const LoaderWrapper = styled.div<{ size?: number }>(({ size = 32, theme }) => ({
   borderRadius: '50%',
   cursor: 'progress',
   display: 'inline-block',
@@ -28,6 +28,23 @@ const LoaderWrapper = styled.div<{ size?: number }>(({ size = 32 }) => ({
   borderTopColor: 'rgb(100,100,100)',
   animation: `${rotate360} 0.7s linear infinite`,
   mixBlendMode: 'difference',
+
+  '@media (prefers-reduced-motion: reduce)': {
+    animation: 'none',
+    transform: 'translate(-50%, -50%)',
+    width: 'auto',
+    height: 'auto',
+    margin: 0,
+    border: 'none',
+    borderRadius: 0,
+    color: theme.textMutedColor,
+    fontSize: 12,
+    mixBlendMode: 'normal',
+
+    '&::after': {
+      content: '"Loading"',
+    },
+  },
 }));
 
 const ProgressWrapper = styled.div({
@@ -88,6 +105,10 @@ const Ellipsis = styled.span({
     display: 'inline-block',
     width: '1em',
     height: 'auto',
+
+    '@media (prefers-reduced-motion: reduce)': {
+      animation: 'none',
+    },
   },
 });
 

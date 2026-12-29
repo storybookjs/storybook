@@ -79,6 +79,7 @@ describe('mock module resolution', () => {
     expect(getIsExternal('workspace-pkg', root)).toBe(true);
     expect(isExternal('workspace-pkg', root)).toBe(true);
     expect(getIsExternal('@fixture/scoped-pkg', root)).toBe(true);
+    expect(isExternal('@fixture/scoped-pkg', root)).toBe(true);
   });
 
   it('resolves a linked workspace dual package to its ESM entry', () => {
@@ -103,6 +104,7 @@ describe('mock module resolution', () => {
     expect(getIsExternal('fs', root)).toBe(false);
     expect(isExternal('fs', root)).toBe(false);
     expect(getIsExternal('node:fs', root)).toBe(false);
+    expect(isExternal('node:fs', root)).toBe(false);
   });
 
   it('looks up workspace package __mocks__ by package specifier', () => {

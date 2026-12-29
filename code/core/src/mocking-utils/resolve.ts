@@ -101,7 +101,22 @@ export function resolveMock(
  * @link https://nodejs.org/api/cli.html#--experimental-import-meta-resolve
  */
 export function isExternal(path: string, from: string) {
-  return getIsExternal(path, from);
+  try {
+    // Relative and absolute mock paths are local files.
+    if (isAbsolute(path) || path.startsWith('.')) {
+      return false;
+    }
+
+    const resolved = require.resolve(path, { paths: [from] });
+
+    // Published packages resolve into node_modules. Workspace packages are usually linked from
+    // node_modules into a sibling folder, and require.resolve realpaths that link. The resolved
+    // file then sits outside node_modules, but the mock specifier is still a package name.
+    // Node builtins stay non-external: require.resolve('fs') returns 'fs'.
+    return isModuleDirectory(resolved) || isAbsolute(resolved);
+  } catch (e) {
+    return false;
+  }
 }
 
 /**

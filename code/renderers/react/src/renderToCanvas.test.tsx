@@ -147,6 +147,27 @@ describe('renderToCanvas', () => {
     expect(showMain).toHaveBeenCalledOnce();
   });
 
+  it('recovers from a render error on a re-render without remount', async () => {
+    const showMain = vi.fn();
+    const showException = vi.fn();
+    const Broken: FC = () => {
+      throw new Error('boom');
+    };
+
+    teardown = await renderToCanvas(
+      makeRenderContext(Broken, { showMain, showException }),
+      canvasElement
+    );
+    expect(showException).toHaveBeenCalledOnce();
+
+    teardown = await renderToCanvas(
+      makeRenderContext(() => <div>fixed</div>, { showMain, showException, forceRemount: false }),
+      canvasElement
+    );
+    expect(canvasElement.textContent).toBe('fixed');
+    expect(showMain).toHaveBeenCalledOnce();
+  });
+
   describe('portable stories', () => {
     // Portable stories render without the keyed ErrorBoundary, so a full unmount is what
     // guarantees per-run isolation: reconciling in place would leak component state from one

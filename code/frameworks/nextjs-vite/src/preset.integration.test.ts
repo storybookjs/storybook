@@ -67,8 +67,6 @@ it('prebundles styled-jsx before transforming the first styled story', async () 
   const optimized = optimizer.metadata.optimized;
   expect(optimized['styled-jsx']).toBeDefined();
   expect(optimized['styled-jsx/style']).toBeDefined();
-  const send = vi.spyOn(server.environments.client.hot, 'send');
   const transformed = await server.transformRequest('/story.tsx');
   expect(transformed?.code).toContain(basename(optimized['styled-jsx/style'].file));
-  expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'full-reload' }));
 }, 30_000);

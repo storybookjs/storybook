@@ -170,9 +170,10 @@ const Canvas: FC<{
             />
           );
         }
-        // A ref simply depends on its readiness
-        // @ts-expect-error (non strict)
-        const refLoading = !!refs[refId] && !refs[refId].previewInitialized;
+        // FramesRenderer shows startup progress and a retry action until a local child has a URL.
+        const ref = refId ? refs[refId] : undefined;
+        const refLoading =
+          ref && !ref.previewInitialized && ref.url !== './__federation/local/' + refId;
         // The root also might need to wait on webpack
         // @ts-expect-error (non strict)
         const isBuilding = !(progress?.value === 1 || progress === undefined);

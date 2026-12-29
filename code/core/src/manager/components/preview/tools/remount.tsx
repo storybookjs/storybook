@@ -7,7 +7,7 @@ import type { Addon_BaseType } from 'storybook/internal/types';
 
 import { SyncIcon } from '@storybook/icons';
 
-import { Consumer, types } from 'storybook/manager-api';
+import { Consumer, types, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import type { Combo } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
@@ -70,4 +70,29 @@ export const remountTool: Addon_BaseType = {
       }}
     </Consumer>
   ),
+};
+
+export const reloadPreviewTool: Addon_BaseType = {
+  title: 'Reload preview',
+  id: 'reload-preview',
+  type: types.TOOL,
+  match: ({ refId, viewMode }) => !!refId && (viewMode === 'story' || viewMode === 'docs'),
+  render: function ReloadPreview() {
+    const api = useStorybookApi();
+    const { refId, refs } = useStorybookState();
+    if (!refId) return null;
+    const ref = refs[refId];
+    const url = ref?.localPreviewUrl;
+    if (!url || ref.url === url) return null;
+    return (
+      <Button
+        padding="small"
+        variant="ghost"
+        ariaLabel={false}
+        onClick={() => api.updateRef(refId, { url, previewInitialized: false })}
+      >
+        Reload preview
+      </Button>
+    );
+  },
 };

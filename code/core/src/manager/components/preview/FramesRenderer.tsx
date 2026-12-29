@@ -65,6 +65,9 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
 
   const localPath = './__federation/local/' + refId;
   const local = refs[refId]?.url === localPath;
+  // Unmount the old iframe before starting again, even when the child reuses its port.
+  if (local) delete frames[active];
+  const [attempt, retry] = useState(0);
   const [failed, setFailed] = useState<string>();
   useEffect(() => {
     if (!local) return;
@@ -77,7 +80,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
           return;
         }
         const { url } = await response.json();
-        if (!cancelled) await api.updateRef(refId, { url });
+        if (!cancelled) await api.updateRef(refId, { url, localPreviewUrl: localPath });
       })
       .catch(() => {
         if (!cancelled) setFailed(refId);
@@ -85,7 +88,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [local, localPath, refId, api]);
+  }, [local, localPath, refId, api, attempt]);
 
   const refsToLoad = Object.values(refs).filter((ref) => {
     return ref.type === 'auto-inject' || (ref.id === refId && !local);
@@ -122,6 +125,9 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
         (failed === refId ? (
           <div role="alert">
             Could not start the preview for {refId}. Check the Storybook terminal.
+            <Button ariaLabel={false} onClick={() => retry((value) => value + 1)}>
+              Try again
+            </Button>
           </div>
         ) : (
           <div role="status">Starting {refId}…</div>

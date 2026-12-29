@@ -178,6 +178,8 @@ export interface API_LoadedRefData {
 
 export interface API_ComposedRef extends API_LoadedRefData {
   isProject?: boolean;
+  /** Workspace route for starting a local project, retained when url switches to its preview origin. */
+  localPreviewUrl?: string;
   id: string;
   title?: string;
   url: string;
@@ -204,6 +206,7 @@ export type API_ComposedRefUpdate = Partial<
     | 'loginUrl'
     | 'version'
     | 'indexError'
+    | 'localPreviewUrl'
     | 'previewInitialized'
     | 'sourceUrl'
     | 'internal_index'

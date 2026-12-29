@@ -4,12 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 
 import { Channel } from 'storybook/internal/channels';
-import type { DocsContextProps, Parameters, Renderer } from 'storybook/internal/types';
+import type {
+  DocsContextProps,
+  Parameters,
+  PreparedStory,
+  Renderer,
+} from 'storybook/internal/types';
 
 import { DocsRenderer } from './DocsRenderer.tsx';
 import { DocsContainer } from './blocks/blocks/DocsContainer.tsx';
 import { Heading } from './blocks/blocks/Heading.tsx';
 import { Subheading } from './blocks/blocks/Subheading.tsx';
+import { Story } from './blocks/components/Story.tsx';
 
 // Minimal stand-in for `DocsContainer`, which needs a full docs context the tests do not have.
 const TestContainer = ({ children }: React.PropsWithChildren) => <>{children}</>;
@@ -197,5 +203,33 @@ describe('DocsRenderer', () => {
     expect(await renderToc()).toEqual(['#hello']);
     heading = 'Hola';
     expect(await renderToc()).toEqual(['#hola']);
+  });
+
+  it('renders another story into a new element', async () => {
+    let id = 'button--one';
+    const elements: HTMLElement[] = [];
+    const renderStoryToElement = (_story: unknown, element: HTMLElement) => {
+      elements.push(element);
+      return async () => {};
+    };
+    const { renderer, element } = setup();
+    const context = createContext();
+    const page = docsParameter(() => (
+      <Story
+        story={{ id, parameters: {} } as PreparedStory}
+        inline
+        primary={false}
+        autoplay={false}
+        forceInitialArgs={false}
+        renderStoryToElement={renderStoryToElement}
+      />
+    ));
+
+    await renderer.render(context, page, element);
+    id = 'button--two';
+    await renderer.render(context, page, element);
+
+    await vi.waitFor(() => expect(elements).toHaveLength(2));
+    expect(elements[1]).not.toBe(elements[0]);
   });
 });

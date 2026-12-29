@@ -12,7 +12,7 @@ import { useGlobals } from './useGlobals.ts';
 const story = { id: 'button--primary' } as PreparedStory;
 
 const setup = () => {
-  const storyContext = { args: {}, globals: { locale: 'en', theme: 'dark' } };
+  const storyContext = { args: {}, unmappedArgs: {}, globals: { locale: 'en', theme: 'dark' } };
   const context = {
     channel: new Channel({}),
     getStoryContext: () => storyContext,
@@ -35,13 +35,13 @@ describe('when globals change', () => {
     expect(result.current).toEqual([{ locale: 'es', theme: 'dark' }]);
   });
 
-  it('useArgs includes an arg that a global makes available', () => {
+  it('useArgs includes the option of an arg that a global makes available', () => {
     const { context, updateGlobals } = setup();
     const { result } = renderHook(() => useArgs(story, context));
     expect(result.current[0]).toEqual({});
 
-    updateGlobals({ args: { greeting: 'Hola' } });
+    updateGlobals({ args: { icon: { mapped: true } }, unmappedArgs: { icon: 'ArrowRight' } });
 
-    expect(result.current[0]).toEqual({ greeting: 'Hola' });
+    expect(result.current[0]).toEqual({ icon: 'ArrowRight' });
   });
 });

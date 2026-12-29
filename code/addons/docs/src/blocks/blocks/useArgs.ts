@@ -38,8 +38,8 @@ export const useArgsIfDefined = (
     return () => context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
   }, [storyId, context.channel]);
   useEffect(() => {
-    // Args with an `if` on a global come and go with it.
-    const onGlobalsUpdated = () => story && setArgs(context.getStoryContext(story).args);
+    // An arg with an `if` on a global can be missing from the first args.
+    const onGlobalsUpdated = () => story && setArgs(context.getStoryContext(story).unmappedArgs);
     context.channel.on(GLOBALS_UPDATED, onGlobalsUpdated);
     return () => context.channel.off(GLOBALS_UPDATED, onGlobalsUpdated);
   }, [story, context]);

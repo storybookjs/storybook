@@ -958,6 +958,36 @@ describe('PreviewWeb', () => {
       expect(mockChannel.emit).toHaveBeenCalledWith(STORY_RENDERED, 'component-one--a');
     });
 
+    it('remounts a story that mounts inside its play function', async () => {
+      const played = vi.fn();
+      const play = async ({ mount }: any) => {
+        await mount();
+        played();
+      };
+      location.search = '?id=component-one--a';
+      await createAndRenderPreview({
+        importFn: async (path) =>
+          path === './src/ComponentOne.stories.js'
+            ? { ...componentOneExports, a: { ...componentOneExports.a, play } }
+            : importFn(path),
+      });
+
+      mockChannel.emit.mockClear();
+      projectAnnotations.renderToCanvas.mockClear();
+      played.mockClear();
+      emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+      await waitForRender();
+
+      expect(played).toHaveBeenCalledOnce();
+      expect(projectAnnotations.renderToCanvas).toHaveBeenCalledWith(
+        expect.objectContaining({
+          forceRemount: true,
+          storyContext: expect.objectContaining({ globals: expect.objectContaining({ a: 'd' }) }),
+        }),
+        'story-element'
+      );
+    });
+
     describe('in docs mode', () => {
       it('re-renders the docs container', async () => {
         location.search = '?id=component-one--docs&viewMode=docs';

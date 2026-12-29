@@ -358,7 +358,13 @@ export class Preview<TRenderer extends Renderer> {
       } satisfies GlobalsUpdatedPayload);
     }
 
-    await Promise.all(this.storyRenders.map((r) => r.rerender()));
+    await Promise.all(this.storyRenders.map((r) => this.rerenderWithUpdate(r)));
+  }
+
+  // We only run the play function within a force remount.
+  // But when mount is destructured, the rendering happens inside of the play function.
+  private rerenderWithUpdate(render: StoryRender<TRenderer>) {
+    return render.story?.usesMount ? render.remount() : render.rerender();
   }
 
   async onUpdateArgs({ storyId, updatedArgs }: { storyId: StoryId; updatedArgs: Args }) {
@@ -370,11 +376,7 @@ export class Preview<TRenderer extends Renderer> {
     await Promise.all(
       this.storyRenders
         .filter((r) => r.id === storyId && !r.renderOptions.forceInitialArgs)
-        .map((r) =>
-          // We only run the play function, with in a force remount.
-          // But when mount is destructured, the rendering happens inside of the play function.
-          r.story && r.story.usesMount ? r.remount() : r.rerender()
-        )
+        .map((r) => this.rerenderWithUpdate(r))
     );
 
     this.channel.emit(STORY_ARGS_UPDATED, {

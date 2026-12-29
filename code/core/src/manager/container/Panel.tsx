@@ -26,7 +26,7 @@ const Panel: FC<any> = (props) => {
   );
 
   // A warm preview can be selected without another STORY_PREPARED event.
-  const story = globalThis.STORYBOOK_SHARED_GLOBALS ? api.getCurrentStoryData() : preparedStory;
+  const story = globalThis.STORYBOOK_PROJECTS_URL ? api.getCurrentStoryData() : preparedStory;
   const { parameters, type } = story ?? {};
 
   const panelActions = useMemo(
@@ -58,7 +58,7 @@ const Panel: FC<any> = (props) => {
     // With no story entry yet (index not loaded), the filter still runs with
     // undefined parameters — the same input disabled callbacks already get
     // when an entry exists but is not prepared (e.g. switching docs to story).
-    if (!globalThis.STORYBOOK_SHARED_GLOBALS && story && type !== 'story') {
+    if (!globalThis.STORYBOOK_PROJECTS_URL && story && type !== 'story') {
       return allPanels;
     }
 

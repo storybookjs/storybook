@@ -156,7 +156,7 @@ export function filterToolsSide(
         location,
         path,
       })) &&
-    (!globalThis.STORYBOOK_SHARED_GLOBALS || !isAddonDisabled(item, entry?.parameters)) &&
+    (!globalThis.STORYBOOK_PROJECTS_URL || !isAddonDisabled(item, entry?.parameters)) &&
     !toolbarItemHasBeenExcluded(item, entry);
 
   return tools.filter(filter);

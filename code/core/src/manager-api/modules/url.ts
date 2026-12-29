@@ -254,7 +254,11 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
       const {
         base,
         inheritArgs = isCurrentStory,
-        inheritGlobals = true,
+        inheritGlobals = !(
+          globalThis.STORYBOOK_PROJECTS_URL &&
+          options.refId &&
+          !globalThis.STORYBOOK_SHARED_GLOBALS?.length
+        ),
         queryParams = {},
         refId,
         viewMode = 'story',
@@ -300,9 +304,7 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
       globalsParam = globalsParam && `&globals=${globalsParam}`;
       // A workspace may mount its hidden host while opening a child deep link.
       const previewGlobals =
-        refId || (globalThis.STORYBOOK_SHARED_GLOBALS && store.getState().refId)
-          ? ''
-          : globalsParam;
+        refId || (globalThis.STORYBOOK_PROJECTS_URL && store.getState().refId) ? '' : globalsParam;
       customManagerParams = customManagerParams && `&${customManagerParams}`;
       customPreviewParams = customPreviewParams && `&${customPreviewParams}`;
 
@@ -351,10 +353,8 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
       // Reused workspace frames merge query params. Omission leaves the previous story's
       // args in the iframe URL, where a provider reload would apply them to the new story.
       // Never broadcast raw workspace URL globals into other previews on an args update.
-      const previewParams = globalThis.STORYBOOK_SHARED_GLOBALS
-        ? omit(update, ['globals'])
-        : update;
-      if (globalThis.STORYBOOK_SHARED_GLOBALS && input.args === null) {
+      const previewParams = globalThis.STORYBOOK_PROJECTS_URL ? omit(update, ['globals']) : update;
+      if (globalThis.STORYBOOK_PROJECTS_URL && input.args === null) {
         provider.channel?.emit(UPDATE_QUERY_PARAMS, { ...previewParams, args: '' });
       } else if (changed) {
         provider.channel?.emit(UPDATE_QUERY_PARAMS, previewParams);
@@ -412,8 +412,8 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
   });
 
   provider.channel?.on(GLOBALS_UPDATED, ({ userGlobals, initialGlobals }: any) => {
-    // Workspace globals serialize only explicit shared selections in workspace-globals.ts.
-    if (globalThis.STORYBOOK_SHARED_GLOBALS) return;
+    // Workspace URL updates must consider the source of the event in workspace-globals.ts.
+    if (globalThis.STORYBOOK_PROJECTS_URL) return;
     const { path, hash = '', queryParams } = api.getUrlState();
     const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals));
     navigateTo(

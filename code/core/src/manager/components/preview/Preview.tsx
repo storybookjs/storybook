@@ -84,7 +84,7 @@ const Preview = React.memo<PreviewProps>(function Preview(props) {
     mainRef
   );
 
-  const workspace = globalThis.STORYBOOK_SHARED_GLOBALS;
+  const workspace = globalThis.STORYBOOK_PROJECTS_URL;
   const showFederation = customisedShowToolbar && toolsExtra.includes(federationTool);
   const Workspace = workspace ? FederationProvider : Fragment;
   return (

@@ -26,7 +26,7 @@ const defaultTools = [
   ...(globalThis.STORYBOOK_PROJECTS_URL ? [reloadPreviewTool] : []),
 ];
 const defaultToolsExtra = [
-  ...(globalThis.STORYBOOK_SHARED_GLOBALS ? [federationTool] : []),
+  ...(globalThis.STORYBOOK_PROJECTS_URL ? [federationTool] : []),
   isolationModeTool,
   zoomTool,
   addonsTool,

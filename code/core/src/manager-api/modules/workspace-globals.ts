@@ -12,6 +12,7 @@ import { dequal } from 'dequal';
 import { DEFAULT_BACKGROUNDS } from '../../backgrounds/defaults.ts';
 import { parseArgsParam } from '../../preview-api/modules/preview-web/parseArgsParam.ts';
 import { MINIMAL_VIEWPORTS } from '../../viewport/defaults.ts';
+import merge from '../lib/merge.ts';
 import { getEventMetadata } from '../lib/events.ts';
 import type { ModuleArgs } from '../lib/types.tsx';
 import type { SubAPI, SubState } from './globals.ts';
@@ -54,6 +55,8 @@ export function createWorkspaceGlobals(
   names: string[],
   initialGlobals?: string
 ) {
+  // Without shared preferences, the ordinary globals parameter belongs to the root only.
+  let rootParam: string | undefined;
   const shared = new Map<string, unknown>();
   const projects = new Map<string | undefined, Project>();
   function setShared(key: string, value: unknown) {
@@ -190,6 +193,12 @@ export function createWorkspaceGlobals(
       const id = meta.ref?.id;
       const project = projects.get(id);
       if (!project || !userGlobals) return;
+      if (!names.length && !id && initialGlobals) {
+        rootParam = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals)) || undefined;
+        if (!active() && rootParam !== store.getState().customQueryParams?.globals) {
+          fullAPI.applyQueryParams({ globals: rootParam ?? null }, { replace: true });
+        }
+      }
       const first = !project.ready;
       // Preview hooks can also change user globals. Story overrides only affect globals.
       if (!first && id === active()) {
@@ -228,6 +237,11 @@ export function createWorkspaceGlobals(
     }
   );
   function navigate(param: string | undefined, switched: boolean) {
+    if (switched && !names.length) {
+      const globals = active() ? undefined : rootParam;
+      if (globals !== param)
+        fullAPI.applyQueryParams({ globals: globals ?? null }, { replace: true });
+    }
     // Toolbar writes already updated shared. Only replay a different history selection.
     if (restore(param) || switched) activate();
   }

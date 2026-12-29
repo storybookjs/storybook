@@ -52,6 +52,30 @@ function setup(names: string[], initialGlobals?: string) {
   return { api, select, load, emit, update, channel, applyQueryParams, navigate };
 }
 describe('workspace globals', () => {
+  it('persists root globals only on root URLs when sharing is disabled', () => {
+    const { load, select, channel, navigate, applyQueryParams } = setup([]);
+    const change = (theme: string) =>
+      channel.emit(GLOBALS_UPDATED, {
+        globals: { theme },
+        userGlobals: { theme },
+        storyGlobals: {},
+        initialGlobals: { theme: 'Light' },
+      });
+    change('Child');
+    expect(applyQueryParams).not.toHaveBeenCalled();
+    load();
+    change('Dark');
+    expect(applyQueryParams).toHaveBeenLastCalledWith({ globals: 'theme:Dark' }, { replace: true });
+    select('catalog');
+    navigate('theme:Dark', true);
+    expect(applyQueryParams).toHaveBeenLastCalledWith({ globals: null }, { replace: true });
+    change('Light');
+    select();
+    navigate(undefined, true);
+    expect(applyQueryParams).toHaveBeenLastCalledWith({ globals: 'theme:Dark' }, { replace: true });
+    expect(applyQueryParams).toHaveBeenCalledTimes(3);
+  });
+
   it('replays shared history within a project without overwriting local choices or rewriting history', () => {
     const { api, emit, navigate, update, applyQueryParams } = setup(['theme']);
     api.updateGlobals({ theme: 'Dark', density: 'compact' });

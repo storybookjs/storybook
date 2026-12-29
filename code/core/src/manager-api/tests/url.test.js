@@ -281,7 +281,7 @@ describe('initModule', () => {
   it.each([{}, { args: 'children:Edited' }])(
     'clears old workspace iframe args on story selection with manager params %j',
     (params) => {
-      vi.stubGlobal('STORYBOOK_SHARED_GLOBALS', []);
+      vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
       try {
         const location = {};
         store.setState({
@@ -309,6 +309,7 @@ describe('initModule', () => {
   );
 
   it('keeps workspace link globals out of iframe query broadcasts', () => {
+    vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
     vi.stubGlobal('STORYBOOK_SHARED_GLOBALS', ['theme']);
     try {
       const location = { pathname: '/', search: '?globals=theme:Dark;density:compact' };
@@ -626,6 +627,27 @@ describe('getStoryHrefs', () => {
     expect(previewHref).toEqual(
       'https://sb.example.com/iframe.html?id=test--story&viewMode=story&refId=external'
     );
+  });
+
+  it('keeps unshared root globals out of project links', () => {
+    vi.stubGlobal('STORYBOOK_PROJECTS_URL', './projects.json');
+    try {
+      const { api, state } = initURL({
+        store,
+        provider: { channel: new EventEmitter() },
+        state: { location: { pathname: '/', search: '?globals=theme:Dark' } },
+        navigate: vi.fn(),
+        fullAPI: { getCurrentStoryData: () => undefined },
+      });
+      store.setState({
+        ...state,
+        refs: { shop: { url: 'https://sb.example.com', isProject: true } },
+      });
+      expect(api.getStoryHrefs('home').managerHref).toContain('globals=theme:Dark');
+      expect(api.getStoryHrefs('home', { refId: 'shop' }).managerHref).not.toContain('globals=');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps the project segment in manager links only', () => {

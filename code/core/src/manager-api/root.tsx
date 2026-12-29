@@ -184,7 +184,8 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
     const workspaceGlobals = globalThis.STORYBOOK_SHARED_GLOBALS
       ? createWorkspaceGlobals(
           { store, provider: props.provider, fullAPI: this.api },
-          globalThis.STORYBOOK_SHARED_GLOBALS
+          globalThis.STORYBOOK_SHARED_GLOBALS,
+          url.getCustomQueryParams(location).globals
         )
       : undefined;
     this.activateGlobals = workspaceGlobals?.activate;

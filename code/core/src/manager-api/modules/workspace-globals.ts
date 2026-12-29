@@ -9,13 +9,19 @@ import type {
 import { dequal } from 'dequal';
 
 import { DEFAULT_BACKGROUNDS } from '../../backgrounds/defaults.ts';
+import { parseArgsParam } from '../../preview-api/modules/preview-web/parseArgsParam.ts';
 import { MINIMAL_VIEWPORTS } from '../../viewport/defaults.ts';
 import { getEventMetadata } from '../lib/events.ts';
 import type { ModuleArgs } from '../lib/types.tsx';
 import type { SubAPI, SubState } from './globals.ts';
 
 type Snapshot = Required<SubState>;
-type Project = { snapshot: Snapshot; ready: boolean; selections: Map<string, unknown> };
+type Project = {
+  snapshot: Snapshot;
+  ready: boolean;
+  startup?: Globals;
+  selections: Map<string, unknown>;
+};
 const empty: Snapshot = { globals: {}, userGlobals: {}, storyGlobals: {}, globalTypes: {} };
 
 function supports(snapshot: Snapshot, key: string, value: unknown, parameters: StoryParameters) {
@@ -44,9 +50,15 @@ function supports(snapshot: Snapshot, key: string, value: unknown, parameters: S
 
 export function createWorkspaceGlobals(
   { store, provider, fullAPI }: Pick<ModuleArgs, 'store' | 'provider' | 'fullAPI'>,
-  names: string[]
+  names: string[],
+  initialGlobals?: string
 ) {
   const shared = new Map<string, unknown>();
+  if (typeof initialGlobals === 'string' && names.length) {
+    for (const [key, value] of Object.entries(parseArgsParam(initialGlobals))) {
+      if (names.includes(key)) shared.set(key, value);
+    }
+  }
   const projects = new Map<string | undefined, Project>();
   const active = () => store.getState().refId;
   const current = () => projects.get(active())?.snapshot ?? empty;
@@ -62,15 +74,28 @@ export function createWorkspaceGlobals(
     const project = projects.get(active());
     const snapshot = project?.snapshot ?? empty;
     store.setState(snapshot);
-    if (!project?.ready) return;
-    const entry = fullAPI.getCurrentStoryData();
+    if (!project) return;
+    const entry = project.ready ? fullAPI.getCurrentStoryData() : undefined;
     const parameters = entry?.parameters ?? {};
     const patch: Globals = Object.create(null);
     for (const [key, value] of [...project.selections, ...shared]) {
+      // Toolbar options arrive before story preparation. Viewport and background options
+      // also depend on story parameters, so wait for the prepared story to validate them.
+      if (!project.ready && (!shared.has(key) || key === 'viewport' || key === 'backgrounds'))
+        continue;
+      if (
+        project.startup &&
+        Object.hasOwn(project.startup, key) &&
+        dequal(project.startup[key], value)
+      )
+        continue;
       if (supports(snapshot, key, value, parameters) && !dequal(snapshot.userGlobals[key], value))
         patch[key] = value;
     }
-    if (Object.keys(patch).length) send(patch);
+    if (Object.keys(patch).length) {
+      if (!project.ready) project.startup = patch;
+      send(patch);
+    }
   }
 
   const api: SubAPI = {
@@ -107,7 +132,7 @@ export function createWorkspaceGlobals(
         ready: false,
         selections: projects.get(id)?.selections ?? new Map(),
       });
-      if (id === active()) store.setState(snapshot);
+      if (id === active()) activate();
     }
   );
   provider.channel?.on(
@@ -136,6 +161,7 @@ export function createWorkspaceGlobals(
         if (first) activate();
         else store.setState(project.snapshot);
       }
+      project.startup = undefined;
     }
   );
   return { api, state: empty, activate };

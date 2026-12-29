@@ -8,7 +8,7 @@ import { createWorkspaceGlobals } from '../modules/workspace-globals.ts';
 
 vi.mock('../lib/events.ts');
 
-function setup(names: string[]) {
+function setup(names: string[], initialGlobals?: string) {
   const channel = new EventEmitter();
   const update = vi.fn();
   channel.on(UPDATE_GLOBALS, update);
@@ -20,7 +20,8 @@ function setup(names: string[]) {
       store: { getState: () => state, setState: vi.fn() },
       fullAPI: { getCurrentStoryData: () => ({ parameters }) },
     } as unknown as ModuleArgs,
-    names
+    names,
+    initialGlobals
   );
   function select(id?: string) {
     state.refId = id;
@@ -47,9 +48,42 @@ function setup(names: string[]) {
     emit(globals);
   }
   load('catalog');
-  return { api, select, load, emit, update };
+  return { api, select, load, emit, update, channel };
 }
 describe('workspace globals', () => {
+  it('seeds only compatible shared URL choices before the first story update', () => {
+    const { update, select, channel, emit } = setup(['theme'], 'theme:Dark;density:compact');
+    expect(update).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith({
+      globals: { theme: 'Dark' },
+      options: { target: 'storybook-ref-catalog' },
+    });
+    update.mockClear();
+    select('other');
+    channel.emit(SET_GLOBALS, {
+      globals: { theme: 'Light' },
+      globalTypes: { theme: { toolbar: { items: ['Light'] } } },
+    });
+    emit({ theme: 'Light' });
+    expect(update).not.toHaveBeenCalled();
+    select('third');
+    channel.emit(SET_GLOBALS, {
+      globals: { theme: 'Light' },
+      globalTypes: { theme: { toolbar: { items: ['Light', 'Dark'] } } },
+    });
+    expect(update).toHaveBeenCalledWith({
+      globals: { theme: 'Dark' },
+      options: { target: 'storybook-ref-third' },
+    });
+    emit({ theme: 'Light' });
+    expect(update).toHaveBeenCalledOnce();
+  });
+  it('ignores missing, unsupported and unshared URL choices', () => {
+    expect(
+      setup(['theme', 'missing'], 'theme:Sepia;missing:1;density:compact').update
+    ).not.toHaveBeenCalled();
+    expect(setup([], 'theme:Dark').update).not.toHaveBeenCalled();
+  });
   it('keeps selections independent by default and restores a reloaded preview', () => {
     const { api, load, emit, update } = setup([]);
     api.updateGlobals({ theme: 'Dark' });
@@ -73,9 +107,15 @@ describe('workspace globals', () => {
       backgrounds: { value: 'unknown' },
       missing: true,
     });
+    update.mockClear();
     load();
-    expect(update).toHaveBeenLastCalledWith({
-      globals: { theme: 'Dark', viewport: { value: 'phone' } },
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenNthCalledWith(1, {
+      globals: { theme: 'Dark' },
+      options: { target: 'storybook-preview-iframe' },
+    });
+    expect(update).toHaveBeenNthCalledWith(2, {
+      globals: { viewport: { value: 'phone' } },
       options: { target: 'storybook-preview-iframe' },
     });
   });

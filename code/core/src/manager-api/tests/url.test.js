@@ -308,6 +308,33 @@ describe('initModule', () => {
     }
   );
 
+  it('keeps workspace link globals out of iframe query broadcasts', () => {
+    vi.stubGlobal('STORYBOOK_SHARED_GLOBALS', ['theme']);
+    try {
+      const location = { pathname: '/', search: '?globals=theme:Dark;density:compact' };
+      const channel = new EventEmitter();
+      const update = vi.fn();
+      channel.on(UPDATE_QUERY_PARAMS, update);
+      const { api, state } = initURL({
+        store,
+        fullAPI: { getCurrentStoryData: () => undefined },
+        provider: { channel },
+        state: { location },
+        navigate: vi.fn(),
+      });
+      store.setState(state);
+      store.setState({ refId: 'catalog' });
+      expect(api.getStoryHrefs('*').previewHref).not.toContain('globals=');
+      api.setQueryParams({ args: 'label:Hello' });
+      expect(update).toHaveBeenLastCalledWith({ args: 'label:Hello' });
+      api.setQueryParams({ args: null });
+      expect(update).toHaveBeenLastCalledWith({ args: '' });
+      expect(api.getQueryParam('globals')).toBe('theme:Dark;density:compact');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('updates globals param on GLOBALS_UPDATED', async () => {
     const location = {};
     store.setState({ ...storyState('test--story'), location });

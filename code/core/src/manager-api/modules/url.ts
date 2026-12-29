@@ -298,6 +298,11 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
 
       argsParam = argsParam && `&args=${argsParam}`;
       globalsParam = globalsParam && `&globals=${globalsParam}`;
+      // A workspace may mount its hidden host while opening a child deep link.
+      const previewGlobals =
+        refId || (globalThis.STORYBOOK_SHARED_GLOBALS && store.getState().refId)
+          ? ''
+          : globalsParam;
       customManagerParams = customManagerParams && `&${customManagerParams}`;
       customPreviewParams = customPreviewParams && `&${customPreviewParams}`;
 
@@ -306,7 +311,7 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
 
       return {
         managerHref: `${managerBase}?path=/${viewMode}/${refId ? `${refId}_` : ''}${storyId}${argsParam}${globalsParam}${customManagerParams}`,
-        previewHref: `${previewBase}?id=${storyId}&viewMode=${viewMode}${refParam}${argsParam}${refId ? '' : globalsParam}${customPreviewParams}${embedParam}${freezeParam}`,
+        previewHref: `${previewBase}?id=${storyId}&viewMode=${viewMode}${refParam}${argsParam}${previewGlobals}${customPreviewParams}${embedParam}${freezeParam}`,
       };
     },
     getQueryParam(key) {
@@ -339,10 +344,14 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
 
       // Reused workspace frames merge query params. Omission leaves the previous story's
       // args in the iframe URL, where a provider reload would apply them to the new story.
+      // Never broadcast raw workspace URL globals into other previews on an args update.
+      const previewParams = globalThis.STORYBOOK_SHARED_GLOBALS
+        ? omit(update, ['globals'])
+        : update;
       if (globalThis.STORYBOOK_SHARED_GLOBALS && input.args === null) {
-        provider.channel?.emit(UPDATE_QUERY_PARAMS, { ...update, args: '' });
+        provider.channel?.emit(UPDATE_QUERY_PARAMS, { ...previewParams, args: '' });
       } else if (changed) {
-        provider.channel?.emit(UPDATE_QUERY_PARAMS, update);
+        provider.channel?.emit(UPDATE_QUERY_PARAMS, previewParams);
       }
     },
     applyQueryParams(input, options) {

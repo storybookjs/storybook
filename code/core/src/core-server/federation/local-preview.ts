@@ -15,6 +15,7 @@ import type {
 
 import detectPort from 'detect-port';
 
+import type { indexLocalProject } from './registry.ts';
 import { watchLocalIndex } from './watch-local-index.ts';
 
 export function registerLocalProject(
@@ -25,6 +26,7 @@ export function registerLocalProject(
   overrides: Record<string, string>,
   federation: StorybookConfigRaw['federation'],
   specifiers: NormalizedStoriesSpecifier[],
+  inspect: typeof indexLocalProject,
   onIndexChanged: () => void
 ) {
   const path = '/__federation/local/' + id;
@@ -32,10 +34,15 @@ export function registerLocalProject(
   let ready: Promise<string> | undefined;
   let closed = false;
   const stop = () => child?.kill();
-  const stopWatching = watchLocalIndex(root, specifiers, (next) => {
-    index = next;
-    onIndexChanged();
-  });
+  const stopWatching = watchLocalIndex(
+    root,
+    specifiers,
+    (next) => {
+      index = next;
+      onIndexChanged();
+    },
+    inspect
+  );
   async function start() {
     const require = createRequire(resolve(root, 'package.json'));
     const pkg = require('storybook/package.json');

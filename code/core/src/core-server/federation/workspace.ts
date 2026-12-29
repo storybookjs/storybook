@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { FEDERATION_INDEX_INVALIDATED } from 'storybook/internal/core-events';
 import type { PresetPropertyFn, StorybookConfigRaw } from 'storybook/internal/types';
 
-import { discoverProjects } from './registry.ts';
+import { createWorkspaceIndexer, discoverProjects } from './registry.ts';
 import { registerLocalProject } from './local-preview.ts';
 import type { WatchProvider } from './provider.ts';
 import { shareWorkspaceProviders } from './shared-provider.ts';
@@ -35,6 +35,7 @@ export const experimental_devServer: PresetPropertyFn<
   if (!projects?.length) return app;
   const overrides = (await presets.apply('overrides')) ?? {};
   const federation = await presets.apply('federation');
+  const inspect = createWorkspaceIndexer(federation?.indexConcurrency);
   const builder = await presets.apply<WatchProvider | undefined>('experimental_federationProvider');
   const watchProvider = builder && shareWorkspaceProviders(builder);
   const entries: Refs = Object.create(null);
@@ -44,7 +45,7 @@ export const experimental_devServer: PresetPropertyFn<
     await Promise.all(previews.map((p) => p.close()));
   }
   try {
-    for (const project of await discoverProjects(process.cwd(), projects)) {
+    for (const project of await discoverProjects(process.cwd(), projects, inspect)) {
       const { id, title } = project;
       if ('root' in project) {
         const local = registerLocalProject(
@@ -55,6 +56,7 @@ export const experimental_devServer: PresetPropertyFn<
           overrides,
           federation,
           project.specifiers ?? [],
+          inspect,
           () => options.channel.emit(FEDERATION_INDEX_INVALIDATED, id)
         );
         previews.push(local);

@@ -1,12 +1,17 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import { discoverProjects } from './registry.ts';
+import { createWorkspaceIndexer, discoverProjects } from './registry.ts';
+
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, availableParallelism: vi.fn(os.availableParallelism) };
+});
 
 let root: string;
 const index = { v: 5 as const, entries: {} };
@@ -69,4 +74,137 @@ it('rejects duplicate implicit project names from different directories', async 
   await expect(
     discoverProjects(root, ['one/shop', 'two/shop'], async () => ({ projects: [], index }))
   ).rejects.toThrow('Duplicate project ID');
+});
+
+it('keeps depth-first order when independent workers finish out of order', async () => {
+  for (const name of ['group', 'shop', 'last', 'group/child']) {
+    await mkdir(join(root, name));
+  }
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const finished: string[] = [];
+  const inspect = vi.fn(async (dir: string) => {
+    if (dir === join(root, 'group')) await promise;
+    if (dir === join(root, 'last')) resolve();
+    finished.push(dir);
+    return { projects: dir === join(root, 'group') ? ['child', '../shop'] : [], index };
+  });
+  const projects = await discoverProjects(
+    root,
+    ['group', 'shop', 'last'],
+    createWorkspaceIndexer(2, inspect)
+  );
+  expect(finished.slice(0, 2)).toEqual([join(root, 'shop'), join(root, 'last')]);
+  expect(projects.map((p) => p.id)).toEqual(['group', 'child', 'shop', 'last']);
+  expect(projects[2].paths).toEqual([['group', 'shop'], ['shop']]);
+  expect(inspect).toHaveBeenCalledTimes(4);
+});
+
+it('shares in-flight inspections and bounds work across nested groups', async () => {
+  for (const name of ['a', 'b', 'shared', 'one', 'two']) await mkdir(join(root, name));
+  const gate = Promise.withResolvers<void>();
+  let active = 0;
+  let peak = 0;
+  const inspect = vi.fn(async (dir: string) => {
+    peak = Math.max(peak, ++active);
+    try {
+      if (dir === join(root, 'a')) return { projects: ['../shared', '../one'] };
+      if (dir === join(root, 'b')) return { projects: ['../shared', '../two'] };
+      await gate.promise;
+      return { projects: [], index };
+    } finally {
+      active--;
+    }
+  });
+  const discovery = discoverProjects(root, ['a', 'b'], createWorkspaceIndexer(2, inspect));
+  await vi.waitFor(() => expect(active).toBe(2));
+  gate.resolve();
+  const projects = await discovery;
+  expect(peak).toBe(2);
+  expect(projects.map((p) => p.id)).toEqual(['shared', 'one', 'two']);
+  expect(projects[0].paths).toEqual([
+    ['a', 'shared'],
+    ['b', 'shared'],
+  ]);
+  expect(inspect).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  [1, 1],
+  [3, 1],
+  [10, 5],
+  [17, 8],
+])('with %i available CPUs, defaults to %i workers', async (cpus, expected) => {
+  vi.mocked(availableParallelism).mockReturnValueOnce(cpus);
+  const gate = Promise.withResolvers<void>();
+  const inspect = vi.fn(async () => {
+    await gate.promise;
+    return { projects: [], index };
+  });
+  const enqueue = createWorkspaceIndexer(undefined, inspect);
+  const jobs = Array.from({ length: expected + 1 }, (_, i) => enqueue(String(i)));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const started = inspect.mock.calls.length;
+  gate.resolve();
+  await Promise.all(jobs);
+  expect(started).toBe(expected);
+});
+
+it('releases the only worker before visiting child projects', async () => {
+  await mkdir(join(root, 'group', 'child'), { recursive: true });
+  const inspect = createWorkspaceIndexer(1, async (dir) =>
+    dir === join(root, 'group') ? { projects: ['child'] } : { projects: [], index }
+  );
+  expect(await discoverProjects(root, ['group'], inspect)).toMatchObject([{ id: 'child' }]);
+});
+
+it('aborts other workers on startup failure and skips queued inspections', async () => {
+  const names = ['broken', 'slow', 'queued', 'last'];
+  for (const name of names) await mkdir(join(root, name));
+  const slow = Promise.withResolvers<void>();
+  const aborted = vi.fn();
+  const inspect = vi.fn(async (dir: string, signal?: AbortSignal) => {
+    if (dir === join(root, 'broken')) {
+      await slow.promise;
+      throw new Error('bad config');
+    }
+    slow.resolve();
+    await new Promise<void>((resolve) =>
+      signal?.addEventListener(
+        'abort',
+        () => {
+          aborted();
+          resolve();
+        },
+        { once: true }
+      )
+    );
+    return { projects: [], index };
+  });
+  await expect(discoverProjects(root, names, createWorkspaceIndexer(2, inspect))).rejects.toThrow(
+    'bad config'
+  );
+  expect(aborted).toHaveBeenCalled();
+  expect(inspect).not.toHaveBeenCalledWith(join(root, 'last'), expect.anything());
+});
+
+it.each([0, -1, 1.5, Infinity, NaN])('rejects invalid index concurrency %s', (value) => {
+  expect(() => createWorkspaceIndexer(value)).toThrow('federation.indexConcurrency');
+});
+
+it('skips canceled refreshes in the queue without canceling other projects', async () => {
+  const gate = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const inspect = vi.fn(async (dir: string) => {
+    if (dir === 'first') await gate.promise;
+    return { projects: [], index };
+  });
+  const enqueue = createWorkspaceIndexer(1, inspect);
+  const first = enqueue('first');
+  const canceled = enqueue('closed', controller.signal);
+  const next = enqueue('next');
+  controller.abort();
+  gate.resolve();
+  await expect(canceled).rejects.toMatchObject({ name: 'AbortError' });
+  await Promise.all([first, next]);
+  expect(inspect.mock.calls.map(([dir]) => dir)).toEqual(['first', 'next']);
 });

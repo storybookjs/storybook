@@ -808,8 +808,10 @@ export interface StorybookConfigRaw {
   sharedGlobals?: string[];
   /** Local package roots keyed by exact package or subpath imports. */
   overrides?: Record<string, string>;
-  /** Packages that can be replaced in a federated preview. */
+  /** Workspace indexing and dependency substitution. */
   federation?: {
+    /** Maximum simultaneous local index workers. Defaults to half the available CPUs, rounded down, with a minimum of one. */
+    indexConcurrency?: number;
     /** Exact imports to expose, such as "ui" or "@org/ui/buttons". */
     dependencies?: string[];
     /** Additional runtime specifiers the consumer must expose, including peer subpaths. */

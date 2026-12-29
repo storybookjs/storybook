@@ -35,12 +35,32 @@ export function resolveExternalModule(path: string, root: string) {
   return require.resolve(path, { paths: [root] });
 }
 
-export function getIsExternal(path: string, importer: string) {
+/**
+ * A mock is external when it names a package rather than a local file.
+ *
+ * `require.resolve` realpaths workspace links, so a package such as `@scope/pkg` can resolve to
+ * `packages/pkg/dist/index.cjs` outside `node_modules`. `isModuleDirectory` alone then treats that
+ * package as a local file. The later CJS resolve disagrees with the bundler's ESM entry, and
+ * `sb.mock()` never replaces the module the story imports.
+ *
+ * Node builtins stay non-external: `require.resolve('fs')` returns `'fs'`, which is neither an
+ * absolute path nor a `node_modules` path.
+ */
+function isExternalModule(path: string, from: string) {
   try {
-    return !isAbsolute(path) && isModuleDirectory(require.resolve(path, { paths: [importer] }));
-  } catch (e) {
+    if (isAbsolute(path) || path.startsWith('.')) {
+      return false;
+    }
+
+    const resolved = require.resolve(path, { paths: [from] });
+    return isModuleDirectory(resolved) || isAbsolute(resolved);
+  } catch {
     return false;
   }
+}
+
+export function getIsExternal(path: string, importer: string) {
+  return isExternalModule(path, importer);
 }
 
 /**
@@ -90,11 +110,7 @@ export function resolveMock(
  * @link https://nodejs.org/api/cli.html#--experimental-import-meta-resolve
  */
 export function isExternal(path: string, from: string) {
-  try {
-    return !isAbsolute(path) && isModuleDirectory(require.resolve(path, { paths: [from] }));
-  } catch (e) {
-    return false;
-  }
+  return isExternalModule(path, from);
 }
 
 /**

@@ -245,12 +245,18 @@ export function resetAppState() {
 }
 
 /**
+ * @typedef {Object} PageDefaultsCopy
+ * @property {Page} defaults The default values of the reset that the copy is from
+ * @property {Page} values The copies of them
+ */
+
+/**
  * Copies the default values of `page` as they are now, for `pageDefaultsChanged` to compare with.
  *
- * @returns {Page}
+ * @returns {PageDefaultsCopy}
  */
 export function copyPageDefaults() {
-  return Object.fromEntries(
+  const values = Object.fromEntries(
     Object.entries(pageDefaults).map(([key, value]) => {
       if (value instanceof URL) {
         return [key, new URL(value)];
@@ -258,17 +264,20 @@ export function copyPageDefaults() {
       return [key, value !== null && typeof value === 'object' ? { ...value } : value];
     })
   );
+  return { defaults: pageDefaults, values };
 }
 
 /**
- * Tells if a write went into a default value of `page` since `before`, by default since the reset.
- * The setters of `page` don't see such a write. The defaults are flat, so a shallow comparison finds
- * every write.
+ * Tells if a write went into a default value of `page` since `copy`. Without a copy, or with one
+ * from before the last reset, it tells if one did since that reset. The setters of `page` don't see
+ * such a write. The defaults are flat, so a shallow comparison finds every write.
  *
- * @param {Page} [before]
+ * @param {PageDefaultsCopy} [copy]
  * @returns {boolean}
  */
-export function pageDefaultsChanged(before = defaultStatePageValues()) {
+export function pageDefaultsChanged(copy) {
+  // A later reset, such as for another canvas, replaces the defaults that the copy is from
+  const before = copy?.defaults === pageDefaults ? copy.values : defaultStatePageValues();
   return Object.entries(pageDefaults).some(([key, value]) => {
     if (page[key] !== value || value === null || typeof value !== 'object') {
       return false;
@@ -279,7 +288,7 @@ export function pageDefaultsChanged(before = defaultStatePageValues()) {
     const expected = before[key];
     return (
       Object.keys(value).length !== Object.keys(expected).length ||
-      Object.entries(expected).some(([field, fieldValue]) => value[field] !== fieldValue)
+      Object.entries(expected).some(([field, fieldValue]) => !Object.is(value[field], fieldValue))
     );
   });
 }

@@ -72,14 +72,21 @@ const listenForFailures = () => {
  * Called by the framework `beforeEach` of a story on a docs page, before it resets the mocks.
  * Throws when another story on the page already set the mocks. Returns the cleanup.
  *
- * `mocksChanged` tells if the current values differ from the defaults, such as after `page.data.user
- * = user`, which no setter sees. It counts only while a story is set up, because a rendered story
- * can change them, such as in a play function.
+ * `defaultsChangedInSetup` tells if the default values changed since the setup of the story in a
+ * canvas began, such as after `page.data.user = user`, which no setter sees. It's asked only about
+ * the stories being set up, because a rendered story can change them, such as in a play function.
  */
-export function beginDocsStory(storyId: string, canvasElement: Element, mocksChanged: boolean) {
+export function beginDocsStory(
+  storyId: string,
+  canvasElement: Element,
+  defaultsChangedInSetup: (canvasElement: Element) => boolean
+) {
   listenForFailures();
   forgetRemovedRenders();
-  if ((mocksSetOnPage || (mocksChanged && isSettingUp())) && hasOtherStory(storyId)) {
+  const changedInSetup = [...renders].some(
+    ([canvas, { settingUp }]) => settingUp && defaultsChangedInSetup(canvas)
+  );
+  if ((mocksSetOnPage || changedInSetup) && hasOtherStory(storyId)) {
     throw sharedError();
   }
   renders.set(canvasElement, { storyId, settingUp: true });

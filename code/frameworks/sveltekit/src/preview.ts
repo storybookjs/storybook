@@ -56,7 +56,12 @@ export const beforeEach: Preview['beforeEach'] = ({
   // Before the reset, so a story that can't share the page doesn't reset another story's mocks
   const endDocsStory =
     viewMode === 'docs'
-      ? beginDocsStory(id, canvasElement, !isStoryMounted && pageDefaultsChanged())
+      ? beginDocsStory(
+          id,
+          canvasElement,
+          (canvas) =>
+            !isStoryMounted && pageDefaultsChanged(renders.get(canvas)?.pageDefaultsBeforeSetup)
+        )
       : undefined;
   // A reset would make the mounted component render the empty defaults before the story sets its
   // mocks again

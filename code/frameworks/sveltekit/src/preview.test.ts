@@ -548,6 +548,44 @@ describe('on a docs page', () => {
     expect(() => a.mount()).toThrowError(SvelteKitMocksSharedOnDocsPageError);
   });
 
+  it('allows another story after a copy of a story reset the mocks while the first copy rendered again', () => {
+    const primary = setUpDocsStory('story--a');
+    primary.mount();
+    page.data.user = 'Ada';
+    primary.setUpAgain();
+    setUpDocsStory('story--a').mount();
+    primary.mount();
+
+    expect(() => setUpDocsStory('story--b')).not.toThrow();
+  });
+
+  it('allows a story to render again after a rendered story wrote NaN into a default value', () => {
+    const a = setUpDocsStory('story--a');
+    const b = setUpDocsStory('story--b');
+    a.mount();
+    b.mount();
+    page.data.total = NaN;
+    a.setUpAgain();
+
+    expect(() => a.mount()).not.toThrow();
+  });
+
+  it('allows a story set up while another story renders again, after a rendered story wrote into a default value', () => {
+    const a = setUpDocsStory('story--a');
+    a.mount();
+    page.data.user = 'Ada';
+    a.setUpAgain();
+
+    expect(() => setUpDocsStory('story--b')).not.toThrow();
+  });
+
+  it('throws when a story is set up after another story wrote into a default value in its setup', () => {
+    setUpDocsStory('story--a');
+    page.data.user = 'Ada';
+
+    expect(() => setUpDocsStory('story--b')).toThrowError(SvelteKitMocksSharedOnDocsPageError);
+  });
+
   it('keeps the mocks of a mounted copy of a story when the other copy is removed', () => {
     const primary = setUpDocsStory('story--a');
     const copy = setUpDocsStory('story--a');

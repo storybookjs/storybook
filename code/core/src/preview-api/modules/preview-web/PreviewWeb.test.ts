@@ -1165,6 +1165,20 @@ describe('PreviewWeb', () => {
         );
       });
 
+      it('remounts once play ends when another re-render finished first', async () => {
+        const [gate, openGate] = createGate();
+        const { preview, played } = await renderDocsStory(() => gate);
+        await preview.onUpdateGlobals({ globals: { a: 'd' } });
+        emitter.emit(FORCE_RE_RENDER);
+        await wait(50);
+        expect(played).toHaveBeenCalledOnce();
+
+        openGate();
+        await wait(100);
+
+        expect(played).toHaveBeenCalledTimes(2);
+      });
+
       it('does not wait for play before it re-renders the page', async () => {
         const [gate, openGate] = createGate();
         const afterMount = vi.fn().mockResolvedValueOnce(undefined).mockReturnValue(gate);

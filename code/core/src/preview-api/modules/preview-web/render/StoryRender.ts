@@ -13,6 +13,7 @@ import {
 } from 'storybook/internal/preview-errors';
 import type {
   Canvas,
+  Globals,
   PreparedStory,
   RenderContext,
   RenderContextCallbacks,
@@ -77,6 +78,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private rerenderEnqueued = false;
   private remountEnqueued = false;
   private playSignal?: AbortSignal;
+  private mountedGlobals?: Globals;
 
   public disableKeyListeners = false;
 
@@ -236,7 +238,9 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     const abortSignal = this.abortController.signal;
 
     let mounted = false;
-    const { globals } = this.storyContext();
+    if (forceRemount) {
+      this.mountedGlobals = this.storyContext().globals;
+    }
 
     const isMountDestructured = story.usesMount;
 
@@ -449,9 +453,11 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
 
     // If a rerender was enqueued during the render, clear the queue and render again
-    const shouldRemount = this.remountEnqueued && !isEqual(globals, this.storyContext().globals);
-    this.remountEnqueued = false;
+    const shouldRemount = this.remountEnqueued && !this.isPlaying();
     if (shouldRemount) {
+      this.remountEnqueued = false;
+    }
+    if (shouldRemount && !isEqual(this.mountedGlobals, this.storyContext().globals)) {
       this.rerenderEnqueued = false;
       this.remount();
     } else if (this.rerenderEnqueued) {
@@ -474,6 +480,11 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
+  // Unlike the phase, this ignores re-renders during the play function.
+  private isPlaying() {
+    return !!this.playSignal && !this.playSignal.aborted;
+  }
+
   // Remounting a pending render can reload the page, and a play function that causes the update
   // would restart itself.
   async remountAfterUpdate() {
@@ -482,7 +493,7 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       return;
     }
     const isDocs = this.viewMode === 'docs';
-    const isPlaying = this.playSignal && !this.playSignal.aborted;
+    const isPlaying = this.isPlaying();
     if (isPlaying && !isDocs) {
       return this.rerender();
     }

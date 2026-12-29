@@ -75,6 +75,7 @@ test.describe('React builder docgen', () => {
       ],
       { cwd: testInfo.outputDir, stdio: 'inherit' }
     );
+    await once(server, 'spawn');
     const stopped = once(server, 'close');
 
     try {

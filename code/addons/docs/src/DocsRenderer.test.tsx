@@ -69,6 +69,41 @@ describe('DocsRenderer', () => {
     expect(element.textContent).toBe('docs page');
   });
 
+  // `parameters.docs.renderer` creates a renderer per docs page, and they all render into one element.
+  describe('when each docs page has its own renderer', () => {
+    it('mounts a fresh docs tree for the next page', async () => {
+      const Page = () => <p>docs page</p>;
+      const { renderer, element } = setup();
+
+      await renderer.render(createContext(), docsParameter(Page), element);
+      const paragraph = element.querySelector('p');
+
+      await new DocsRenderer<Renderer>().render(createContext(), docsParameter(Page), element);
+
+      expect(element.querySelector('p')).not.toBe(paragraph);
+      expect(element.textContent).toBe('docs page');
+    });
+
+    it('renders the next page after a page that crashed', async () => {
+      const CrashingPage = () => {
+        throw new Error('docs render failed');
+      };
+      const { renderer, element } = setup();
+
+      await expect(
+        renderer.render(createContext(), docsParameter(CrashingPage), element)
+      ).rejects.toThrow('docs render failed');
+
+      await new DocsRenderer<Renderer>().render(
+        createContext(),
+        docsParameter(() => <p>next page</p>),
+        element
+      );
+
+      expect(element.textContent).toBe('next page');
+    });
+  });
+
   it('recovers from a render error on the next render', async () => {
     let shouldThrow = true;
     const Page = () => {

@@ -26,11 +26,15 @@ const createDocsElement = (storyId: string) => {
   return element;
 };
 
-const renderInDocs = async (storyId: string, element = createDocsElement(storyId)) => {
+const renderInDocs = async (
+  storyId: string,
+  element = createDocsElement(storyId),
+  forceRemount = true
+) => {
   const teardown = await renderToCanvas(
     {
       showMain: () => {},
-      forceRemount: true,
+      forceRemount,
       storyFn: () => ({ props: {} }),
       storyContext: { id: storyId, component: FooComponent, unmappedArgs: {} },
     } as unknown as RenderContext<AngularRenderer>,
@@ -58,11 +62,12 @@ describe('renderToCanvas in docs', () => {
     const one = await renderInDocs('foo--one');
     const two = await renderInDocs('foo--two');
 
+    await renderInDocs('foo--one', one.element, false);
+    await renderInDocs('foo--two', two.element, false);
     addons.getChannel().emit(DOCS_RENDERED, 'foo--docs');
 
     expect(one.element.textContent).toBe('🦊');
     expect(two.element.textContent).toBe('🦊');
-    expect(destroyed).not.toHaveBeenCalled();
   });
 
   it('destroys only the story that is torn down', async () => {

@@ -136,12 +136,19 @@ export async function discoverProjects(
   async function publish(project: Project, canonical: string, order: number[]) {
     signal.throwIfAborted();
     const existing = published.get(project.id);
-    if (existing) {
-      assert(existing === canonical, `Duplicate project ID "${project.id}"`);
+    if (existing === canonical) return;
+    const previous = projectIds.get(canonical);
+    const conflict = existing
+      ? `Duplicate project ID "${project.id}" for ${canonical}, already published for ${existing}`
+      : previous
+        ? `Conflicting project IDs "${previous}" and "${project.id}" for ${canonical}`
+        : undefined;
+    if (conflict) {
+      if (!progress) throw new Error(conflict);
+      // A progressive route may already be open. Never redirect it to a different preview.
+      logger.warn(`${conflict}. Keeping the published route. Assign one unique ID per project.`);
       return;
     }
-    const previous = projectIds.get(canonical);
-    assert(!previous, `Conflicting project IDs "${previous}" and "${project.id}" for ${canonical}`);
     projectIds.set(canonical, project.id);
     published.set(project.id, canonical);
     await progress?.publish(project, order);
@@ -269,6 +276,9 @@ export async function discoverProjects(
   try {
     // Commit paths in configuration order, regardless of which worker finished first.
     for (const project of await visit(workspace, projects, [workspace], [], [])) {
+      // A conflicting branch may precede the published one in configuration order.
+      const canonical = 'root' in project ? project.root : project.staticDir;
+      if (published.get(project.id) !== canonical) continue;
       const existing = registry.get(project.id);
       if (existing) existing.paths.push(...project.paths);
       else registry.set(project.id, project);

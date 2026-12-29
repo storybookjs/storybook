@@ -301,3 +301,36 @@ it('isolates invalid and repeated explicit IDs during progressive discovery', as
     'Invalid project ID'
   );
 });
+
+it('keeps published routes and unrelated descendants when nested project IDs conflict', async () => {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+  for (const name of ['first/shop/child', 'second/shop']) {
+    await mkdir(join(root, name), { recursive: true });
+  }
+  const ready = Promise.withResolvers<void>();
+  const inspect = async (dir: string) => {
+    if (dir === join(root, 'first')) {
+      await ready.promise;
+      return { projects: ['shop', { id: 'alias', root: '../second/shop' }] };
+    }
+    if (dir === join(root, 'second')) return { projects: ['shop'] };
+    return { index, projects: dir === join(root, 'first/shop') ? ['child'] : [] };
+  };
+  const published: string[] = [];
+  const projects = await discoverProjects(root, ['first', 'second'], inspect, {
+    signal: new AbortController().signal,
+    publish: async (project) => {
+      published.push(project.id);
+      if (project.id === 'shop') ready.resolve();
+    },
+  });
+  expect(published).toEqual(['shop', 'child']);
+  expect(projects).toMatchObject([
+    { id: 'child', paths: [['first', 'shop', 'child']] },
+    { id: 'shop', root: join(root, 'second/shop'), paths: [['second', 'shop']] },
+  ]);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('Duplicate project ID "shop"'));
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('Conflicting project IDs "shop" and "alias"')
+  );
+});

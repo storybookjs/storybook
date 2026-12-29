@@ -11,7 +11,7 @@ import { storyPropsProvider } from './StorybookProvider.ts';
 import { queueBootstrapping } from './utils/BootstrapQueue.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
 
-type StoryRenderInfo = {
+export type StoryRenderInfo = {
   storyFnAngular: StoryFnAngularReturnType;
   moduleMetadataSnapshot: string;
 };
@@ -24,6 +24,16 @@ declare global {
 }
 
 const applicationRefs = new Map<HTMLElement, ApplicationRef>();
+
+const createTeardown = (targetDOMNode: HTMLElement) => {
+  const applicationRef = applicationRefs.get(targetDOMNode);
+  return () => {
+    // Another story may have been rendered into the same element since.
+    if (applicationRef && applicationRefs.get(targetDOMNode) === applicationRef) {
+      AbstractRenderer.resetApplications(targetDOMNode);
+    }
+  };
+};
 
 /**
  * Attribute name for the story UID that may be written to the targetDOMNode.
@@ -107,7 +117,7 @@ export abstract class AbstractRenderer {
     if (this.storyProps$ && !fullRendererRequired) {
       this.storyProps$.next(storyFnAngular.props);
 
-      return;
+      return createTeardown(targetDOMNode);
     }
 
     await this.beforeFullRender(targetDOMNode);
@@ -161,12 +171,7 @@ export abstract class AbstractRenderer {
 
     applicationRefs.set(targetDOMNode, applicationRef);
 
-    return () => {
-      // Another story may have been rendered into the same element since.
-      if (applicationRefs.get(targetDOMNode) === applicationRef) {
-        AbstractRenderer.resetApplications(targetDOMNode);
-      }
-    };
+    return createTeardown(targetDOMNode);
   }
 
   /**
@@ -261,18 +266,23 @@ export abstract class AbstractRenderer {
       return true;
     }
 
-    // force the rendering if the template has changed
-    const hasChangedTemplate =
-      !!storyFnAngular?.template &&
-      previousStoryRenderInfo?.storyFnAngular?.template !== storyFnAngular.template;
-    if (hasChangedTemplate) {
+    // there is nothing to update when the last bootstrap failed
+    if (!applicationRefs.has(targetDOMNode)) {
       return true;
     }
 
-    // force the rendering if the metadata structure has changed
-    const hasChangedModuleMetadata =
-      currentStoryRender.moduleMetadataSnapshot !== previousStoryRenderInfo?.moduleMetadataSnapshot;
+    return (
+      !previousStoryRenderInfo || !this.canUpdateProps(previousStoryRenderInfo, currentStoryRender)
+    );
+  }
 
-    return hasChangedModuleMetadata;
+  protected canUpdateProps(previous: StoryRenderInfo, current: StoryRenderInfo) {
+    const hasChangedTemplate =
+      !!current.storyFnAngular?.template &&
+      previous.storyFnAngular?.template !== current.storyFnAngular.template;
+
+    return (
+      !hasChangedTemplate && current.moduleMetadataSnapshot === previous.moduleMetadataSnapshot
+    );
   }
 }

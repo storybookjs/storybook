@@ -1,7 +1,7 @@
 import { AbstractRenderer, type RenderOptions } from './AbstractRenderer.ts';
 
 export class CanvasRenderer extends AbstractRenderer {
-  public async render(options: RenderOptions): Promise<void | (() => void)> {
+  public async render(options: RenderOptions): Promise<void> {
     await super.render(options);
   }
 

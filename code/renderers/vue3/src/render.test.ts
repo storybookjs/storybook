@@ -10,7 +10,7 @@ import type {
 } from 'storybook/internal/types';
 
 import { expectTypeOf } from 'expect-type';
-import { computed, defineComponent, h, nextTick, reactive, type VNode } from 'vue';
+import { type Component, computed, defineComponent, h, nextTick, reactive, type VNode } from 'vue';
 
 import { decorateStory } from './decorateStory.ts';
 import { render, renderToCanvas, updateArgs } from './render.ts';
@@ -248,7 +248,12 @@ describe('renderToCanvas on a globals change', () => {
     template: '<div>{{ globals.theme }} <story /></div>',
   });
 
-  const setup = async (viewMode: string, decorator: Decorator) => {
+  const functionalWrapper: Decorator = (story) => {
+    const Story = story();
+    return () => h('section', h(Story as Component));
+  };
+
+  const setup = async (viewMode: string, ...decorators: Decorator[]) => {
     const canvasElement = document.createElement('div');
     const renderStory = async (theme: string, args: Args = {}, forceRemount = false) => {
       const storyContext = {
@@ -260,7 +265,7 @@ describe('renderToCanvas on a globals change', () => {
       } as unknown as StoryContext<VueRenderer>;
       const storyFn = decorateStory(
         (context) => render(context.args, context as StoryContext<VueRenderer>),
-        [decorator]
+        decorators
       );
       const renderContext = {
         id: 'counter--default',
@@ -294,6 +299,11 @@ describe('renderToCanvas on a globals change', () => {
       expect(await renderStory('light', { title: 'New' })).toBe('light count 1');
     }
   );
+
+  it('renders a changed template inside a functional decorator', async () => {
+    const renderStory = await setup('story', themeInTemplate, functionalWrapper);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
 
   it('keeps state on the canvas when the template stays the same', async () => {
     const renderStory = await setup('story', reactiveTheme);

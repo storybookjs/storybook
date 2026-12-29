@@ -49,6 +49,8 @@ export type CurrentRun = {
   // Backwards compatibility for consumers that still read the legacy a11y-only shape.
   a11yReports: Record<StoryId, A11yRunReport[]>;
   reports: Record<StoryId, Report[]>;
+  // The story index import path of each story that ran
+  importPaths?: Record<StoryId, string>;
   totalTestCount: number | undefined;
   // How many story files the file filters of the run matched; undefined without file filters
   matchedFileCount: number | undefined;

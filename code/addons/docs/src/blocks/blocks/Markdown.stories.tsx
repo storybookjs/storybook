@@ -60,6 +60,9 @@ export const Markdown = {
 
     For comparison, regular \`inline-code\` outside a link.
 
+    Inline code can be \`wrapped over
+    two lines\` and stays inline.
+
     { brackets, valid MD but invalid MDX - works here }
 
     <Looks like a JSX tag/>

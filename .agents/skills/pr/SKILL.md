@@ -39,7 +39,7 @@ The valid change types are the `pr-log` configuration in `code/package.json` plu
 
 There is no `other` type: `scripts/dangerfile.ts` rejects it.
 
-**CI:** do not add a `ci:*` label. The review bot or a maintainer adds it once automated review has finished.
+**CI:** do not add a `ci:*` label, except when following the `ready-for-review` skill. The review bot or a maintainer adds it once automated review has finished; the `ready-for-review` skill is the one authorized exception and adds the label before marking the PR ready.
 
 **Canary (optional):**
 

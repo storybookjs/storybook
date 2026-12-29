@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { startStaticPreview } from 'storybook/internal/core-server';
+import { startStaticPreview, type FederationProviderWatcher } from 'storybook/internal/core-server';
 import { watchFederationProvider } from './provider.ts';
 
 describe('static federation preview', () => {
@@ -52,6 +52,44 @@ describe('static federation preview', () => {
     await preview?.close();
     preview = undefined;
     await rm(root, { recursive: true, force: true });
+  });
+
+  async function readImports(origin: string): Promise<Record<string, string>> {
+    const html = await (await fetch(origin + '/iframe.html')).text();
+    return JSON.parse(html.match(/id="storybook-importmap">([^<]+)/)![1]).imports;
+  }
+
+  it('pins delayed chunk and CSS requests to the build that produced the import map', async () => {
+    const watch = vi.fn<FederationProviderWatcher>(async () => async () => {});
+    preview = await startStaticPreview({ ...options(), watchProvider: watch });
+    const { origin } = preview;
+    const [, ready, fail] = watch.mock.calls[0];
+    const publish = (value: string) =>
+      ready({
+        name: 'ui',
+        version: '1.0.0',
+        requirements: {},
+        files: new Map([
+          ['index.js', "export { label } from './shared.js'"],
+          ['shared.js', `export const label = '${value}'`],
+          ['overlay.css', `button { color: ${value} }`],
+        ]),
+      });
+    publish('red');
+    const first = new URL((await readImports(origin)).ui, origin);
+    publish('blue');
+    const second = new URL((await readImports(origin)).ui, origin);
+    expect(second.href).not.toBe(first.href);
+    for (const file of ['shared.js', 'overlay.css']) {
+      expect(await (await fetch(new URL(file, first))).text()).toContain('red');
+      expect(await (await fetch(new URL(file, second))).text()).toContain('blue');
+    }
+    fail(new Error('syntax'));
+    expect((await readImports(origin)).ui).toBe(second.pathname);
+    publish('green');
+    expect((await fetch(first)).status).toBe(404);
+    expect((await fetch(second)).ok).toBe(true);
+    expect(await (await fetch(new URL('shared.js', second))).text()).toContain('blue');
   });
 
   it('serves one stateful module graph for a root and subpath and validates each export', async () => {
@@ -102,8 +140,8 @@ describe('static federation preview', () => {
     expect(html.match(/overlay\.css/g)).toHaveLength(1);
     const base = new URL('.', origin + imports.ui);
     expect(new URL('.', origin + imports['ui/counter']).href).toBe(base.href);
-    // Slot 0 is the secondary entry. Only the primary serves the shared files.
-    expect((await fetch(origin + '/__federation/0/index.js')).status).toBe(404);
+    // Both entries are reachable under a single build ID.
+    expect((await fetch(origin + '/__federation/1/index.js')).status).toBe(404);
     // Materialize the served graph to execute both entries in the same module cache.
     const files = new Set<string>();
     async function download(file: string) {
@@ -139,8 +177,10 @@ describe('static federation preview', () => {
     expect(status().blocked).toBeTruthy();
     await writeFile(join(root, 'counter.js'), counter);
     await vi.waitFor(() => expect(status().blocked).toBeUndefined(), { timeout: 5000 });
+    const restored = await readImports(origin);
     for (const name of ['ui', 'ui/counter']) {
-      expect((await fetch(origin + imports[name])).ok).toBe(true);
+      expect((await fetch(origin + imports[name])).status).toBe(404);
+      expect((await fetch(origin + restored[name])).ok).toBe(true);
     }
   });
 
@@ -216,13 +256,13 @@ describe('static federation preview', () => {
     preview = await startStaticPreview(options());
     const second = await startStaticPreview({ ...options(), staticDir: secondDir });
     const first = preview;
-    const moduleUrl = '/__federation/0/index.js';
+    const currentModule = async (origin: string) => fetch(origin + (await readImports(origin)).ui);
     const expectBoth = async (label: string, stale = false) => {
       await vi.waitFor(
         async () => {
           for (const server of [first, second]) {
             expect(server.status().stale).toBe(stale);
-            expect(await (await fetch(server.origin + moduleUrl)).text()).toContain(label);
+            expect(await (await currentModule(server.origin)).text()).toContain(label);
           }
         },
         { timeout: 5000 }
@@ -235,14 +275,16 @@ describe('static federation preview', () => {
       await expectBoth('updated');
       await edit('export const label = ;');
       await expectBoth('updated', true);
+      const beforeBlock = await readImports(second.origin);
       await edit("export { createPortal } from 'react-dom'");
       await vi.waitFor(() => expect(second.status().blocked).toContain('react-dom'), {
         timeout: 5000,
       });
-      expect((await fetch(second.origin + moduleUrl)).status).toBe(404);
+      expect((await fetch(second.origin + beforeBlock.ui)).status).toBe(404);
+      expect((await fetch(second.origin + '/__federation/0/index.js')).status).toBe(404);
       await vi.waitFor(
         async () => {
-          expect(await (await fetch(first.origin + moduleUrl)).text()).toContain('createPortal');
+          expect(await (await currentModule(first.origin)).text()).toContain('createPortal');
         },
         { timeout: 5000 }
       );
@@ -279,9 +321,9 @@ describe('static federation preview', () => {
     expect((await fetch(server.origin + '/__federation/0/index.js')).status).toBe(404);
     await writeFile(file, "export const label = 'restored'");
     await vi.waitFor(() => expect(server.status().blocked).toBeUndefined(), { timeout: 5000 });
-    expect(await (await fetch(server.origin + '/__federation/0/index.js')).text()).toContain(
-      'restored'
-    );
+    expect(
+      await (await fetch(server.origin + (await readImports(server.origin)).ui)).text()
+    ).toContain('restored');
   }, 20000);
 
   it('blocks incompatible peers while preserving the original story URL', async () => {

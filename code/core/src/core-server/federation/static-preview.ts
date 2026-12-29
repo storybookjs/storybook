@@ -17,6 +17,8 @@ import {
 } from './provider.ts';
 
 type Slot = {
+  buildId?: string;
+  previousBuildId?: string;
   fileName?: string;
   provider?: Provider;
   error?: unknown;
@@ -135,6 +137,7 @@ export async function startStaticPreview({
       invalid =
         'This build lacks a valid federation manifest or import map for the requested packages.';
   }
+  const builds = new Map<string, Provider['files']>();
   let revision = 0;
   const clients = new Set<ServerResponse>();
   function status() {
@@ -201,7 +204,7 @@ export async function startStaticPreview({
     let styles = '';
     for (const group of groups.values()) {
       // The same relative chunk must resolve to one browser module URL across all entries.
-      const base = prefix + group[0] + '/';
+      const base = prefix + slots[group[0]].buildId + '/';
       for (const i of group) mapped[names[i]] = base + slots[i].fileName;
       if (slots[group[0]].provider?.files.has('overlay.css'))
         styles += `<link rel="stylesheet" href="${base}overlay.css">`;
@@ -266,9 +269,8 @@ export async function startStaticPreview({
         }
         data = preview(url);
       } else if (path.startsWith(prefix)) {
-        const [index, ...parts] = path.slice(prefix.length).split('/');
-        const slot = slots[Number(index)];
-        if (slot?.fileName === 'index.js') data = slot.provider?.files.get(parts.join('/'));
+        const [buildId, ...parts] = path.slice(prefix.length).split('/');
+        data = builds.get(buildId)?.get(parts.join('/'));
       } else {
         // Composition also probes for a legacy index and optional metadata.
         if (managerRead && (path === '/stories.json' || path === '/metadata.json')) {
@@ -300,6 +302,8 @@ export async function startStaticPreview({
   }
   function publish(group: number[], provider: Provider) {
     const primary = names[group[0]];
+    const { buildId: previousBuildId, previousBuildId: expired } = slots[group[0]];
+    if (expired) builds.delete(expired);
     try {
       assert(provider.name === primary, `Expected ${primary}, received ${provider.name}`);
       assert(manifest, 'Missing federation manifest');
@@ -318,10 +322,14 @@ export async function startStaticPreview({
       });
       for (const id of Object.keys(provider.requirements))
         assert(Object.hasOwn(imports, id), `Missing import map entry for ${id}`);
+      // An iframe reloading via SSE may still be fetching the previous build's chunks or CSS.
+      const buildId = String(revision);
+      builds.set(buildId, provider.files);
       group.forEach((i, position) => {
-        slots[i] = validated[position];
+        slots[i] = { ...validated[position], buildId, previousBuildId };
       });
     } catch (error) {
+      if (previousBuildId) builds.delete(previousBuildId);
       const blocked = error instanceof Error ? error.message : 'Incompatible provider';
       for (const i of group) slots[i] = { blocked };
     }

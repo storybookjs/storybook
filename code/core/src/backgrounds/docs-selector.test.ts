@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { getDocsCanvasSelector } from './docs-selector.ts';
 
 const storyId = 'example-button--primary';
 
 describe('getDocsCanvasSelector', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
   it('matches autodocs canvases wrapped by the story anchor', () => {
     document.body.innerHTML = `
       <div id="anchor--${storyId}" class="sb-anchor">

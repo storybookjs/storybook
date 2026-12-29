@@ -23,6 +23,7 @@ import {
   STORY_MISSING,
   STORY_PREPARED,
   STORY_RENDERED,
+  STORY_RENDER_PHASE_CHANGED,
   STORY_SPECIFIED,
   STORY_THREW_EXCEPTION,
   STORY_UNCHANGED,
@@ -1060,7 +1061,11 @@ describe('PreviewWeb', () => {
         openGate();
         await wait(100);
 
-        expect(componentOneExports.default.loaders[0]).toHaveBeenCalledTimes(2);
+        const loadingPhases = mockChannel.emit.mock.calls.filter(
+          ([event, payload]) =>
+            event === STORY_RENDER_PHASE_CHANGED && payload.newPhase === 'loading'
+        );
+        expect(loadingPhases).toHaveLength(2);
         expect(played).toHaveBeenCalledTimes(2);
         expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
           expect.objectContaining({

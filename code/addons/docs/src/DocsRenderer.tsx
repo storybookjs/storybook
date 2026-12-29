@@ -69,6 +69,7 @@ export class DocsRenderer<TRenderer extends Renderer> {
         this.mountedContext = context;
         this.treeKey = nextTreeKey++;
       }
+      const key = this.treeKey;
 
       const components = {
         ...defaultComponents,
@@ -87,7 +88,7 @@ export class DocsRenderer<TRenderer extends Renderer> {
                   this.treeKey = nextTreeKey++;
                   reject(err);
                 }}
-                key={this.treeKey}
+                key={key}
               >
                 <MDXProvider components={components}>
                   <TDocs context={context} docsParameter={docsParameter} />

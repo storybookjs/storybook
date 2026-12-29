@@ -3,31 +3,20 @@ import React from 'react';
 
 import { H2 } from 'storybook/internal/components';
 
-import GithubSlugger from 'github-slugger';
-
-import { DocsSluggerContext } from './DocsSluggerContext';
 import { HeaderMdx } from './mdx';
+import { useHeadingAnchor } from './useHeadingAnchor';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
 export interface HeadingProps {
   disableAnchor?: boolean;
 }
 
-// Preserve the legacy singleton when Heading is rendered outside a Docs tree.
-export const slugs = new GithubSlugger();
-
 const HeadingImpl: FC<PropsWithChildren<HeadingProps>> = ({
   children,
   disableAnchor,
   ...props
 }) => {
-  const slugger = React.useContext(DocsSluggerContext) ?? slugs;
-  const text = typeof children === 'string' ? children : undefined;
-  // The slugger numbers repeated text, so slugging on every render would change the anchor.
-  const tagID = React.useMemo(
-    () => (disableAnchor || text === undefined ? undefined : slugger.slug(text.toLowerCase())),
-    [disableAnchor, slugger, text]
-  );
+  const tagID = useHeadingAnchor(children, disableAnchor);
 
   if (tagID === undefined) {
     return <H2>{children}</H2>;

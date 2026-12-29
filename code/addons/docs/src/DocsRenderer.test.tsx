@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import React from 'react';
 
@@ -22,6 +22,15 @@ const docsParameter = (page: React.ComponentType): Parameters => ({
 // A docs render creates its context once and passes the same instance to every re-render.
 const createContext = () => ({}) as DocsContextProps<Renderer>;
 
+const createContainerContext = () =>
+  ({
+    channel: new Channel({}),
+    projectAnnotations: {},
+    resolveOf: () => {
+      throw new Error('No meta');
+    },
+  }) as unknown as DocsContextProps<Renderer>;
+
 const mounted: { renderer: DocsRenderer<Renderer>; element: HTMLElement }[] = [];
 
 const setup = () => {
@@ -32,7 +41,11 @@ const setup = () => {
 };
 
 afterEach(() => {
-  mounted.splice(0).forEach(({ renderer, element }) => renderer.unmount(element));
+  vi.useRealTimers();
+  mounted.splice(0).forEach(({ renderer, element }) => {
+    renderer.unmount(element);
+    element.remove();
+  });
 });
 
 describe('DocsRenderer', () => {
@@ -134,13 +147,7 @@ describe('DocsRenderer', () => {
         {locale === 'en' && <Subheading>Only in English</Subheading>}
       </>
     );
-    const context = {
-      channel: new Channel({}),
-      projectAnnotations: {},
-      resolveOf: () => {
-        throw new Error('No meta');
-      },
-    } as unknown as DocsContextProps<Renderer>;
+    const context = createContainerContext();
     const { renderer, element } = setup();
     const renderLocale = async (nextLocale: string) => {
       locale = nextLocale;
@@ -152,5 +159,23 @@ describe('DocsRenderer', () => {
     expect(await renderLocale('en')).toEqual(['hello', 'hello-1', 'only-in-english']);
     expect(await renderLocale('es')).toEqual(['hola', 'hola-1']);
     expect(await renderLocale('en')).toEqual(['hello', 'hello-1', 'only-in-english']);
+  });
+
+  it('scrolls to the anchor in the URL only when the page opens', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('location', new URL('http://localhost/#hello'));
+    const { renderer, element } = setup();
+    document.body.append(element);
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockReturnValue();
+    const context = createContainerContext();
+    const docs = { page: () => <Heading>Hello</Heading>, container: DocsContainer };
+
+    await renderer.render(context, docs, element);
+    await vi.runAllTimersAsync();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+
+    await renderer.render(context, docs, element);
+    await vi.runAllTimersAsync();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 });

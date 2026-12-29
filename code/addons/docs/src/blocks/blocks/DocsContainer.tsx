@@ -58,7 +58,7 @@ export const DocsContainer: FC<PropsWithChildren<DocsContainerProps>> = ({
     } catch (err) {
       // pass
     }
-  });
+  }, []);
 
   return (
     <DocsSluggerContext.Provider value={slugger}>

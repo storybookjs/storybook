@@ -22,7 +22,7 @@ export async function renderToCanvas(
 
   const renderer = await rendererFactory.getRendererInstance(element);
 
-  await renderer.render({
+  return renderer.render({
     storyId,
     storyArgs: unmappedArgs,
     storyFnAngular: storyFn(),

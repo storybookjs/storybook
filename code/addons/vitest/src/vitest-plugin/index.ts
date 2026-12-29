@@ -205,15 +205,21 @@ const createComponentTestTransformPlugin = (presets: Presets, configDir: string)
 
 // A globstar cannot match `..`, so apply each `**/` exclude at every out-of-root story depth.
 const getTestExclude = (exclude: string[], includeStories: string[]) => {
-  const parentPrefixes = new Set(
-    includeStories.flatMap((story) => story.match(/^(?:\.\.\/)+/) ?? [])
+  const prefixes = new Set(
+    includeStories.flatMap((story) => story.match(/^(?:(?:\.\.\/)+|[A-Z]:\/)/) ?? [])
   );
+  const rebasedExclude = [...prefixes]
+    .filter((prefix) => prefix.startsWith('../'))
+    .flatMap((prefix) =>
+      exclude.filter((pattern) => pattern.startsWith('**/')).map((pattern) => `${prefix}${pattern}`)
+    );
 
-  const rebasedExclude = [...parentPrefixes].flatMap((prefix) =>
-    exclude.filter((pattern) => pattern.startsWith('**/')).map((pattern) => `${prefix}${pattern}`)
-  );
-
-  return [...exclude, ...rebasedExclude];
+  return [
+    ...exclude,
+    ...rebasedExclude,
+    '**/*.mdx',
+    ...[...prefixes].map((prefix) => `${prefix}**/*.mdx`),
+  ];
 };
 
 interface ApiPermissions {
@@ -541,19 +547,8 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
       );
       globalConfig.coverage.exclude.push('storybook-static');
 
-      // A globstar cannot match the leading parent segments in an out-of-root story ID.
-      const mdxExcludes = new Set(['**/*.mdx']);
-      for (const pattern of relativePatterns.values()) {
-        const prefix = pattern.match(/^(?:(?:\.\.\/)+|[A-Z]:\/)/)?.[0];
-        if (prefix) {
-          mdxExcludes.add(`${prefix}**/*.mdx`);
-        }
-      }
       // Vitest supplies defaults only when the user leaves `test.exclude` unset.
-      config.exclude = [
-        ...getTestExclude(config.exclude, [...relativePatterns.values()]),
-        ...mdxExcludes,
-      ];
+      config.exclude = getTestExclude(config.exclude, [...relativePatterns.values()]);
 
       const isBrowserModeEnabled = config.browser?.enabled === true;
 

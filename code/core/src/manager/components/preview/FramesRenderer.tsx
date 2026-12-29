@@ -99,12 +99,16 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     // explicitly. Passing the current story's `refId` makes getStoryHrefs return the composed
     // ref's iframe URL, and since this is only set once, the local frame would stay stuck on
     // the ref's Storybook when a ref story is loaded first (#34553).
-    // On a direct ref link the selected ID belongs to the child, not the host index.
-    frames['storybook-preview-iframe'] = api.getStoryHrefs(refId ? '*' : storyId, {
-      queryParams: { ...queryParams, ...(version && { version }) },
-      refId: undefined,
-      viewMode,
-    }).previewHref;
+    // Only workspace links need a fallback while the project index is loading.
+    // Ordinary Composition must not start the host's first story in the background.
+    frames['storybook-preview-iframe'] = api.getStoryHrefs(
+      globalThis.STORYBOOK_PROJECTS_URL && refId ? '*' : storyId,
+      {
+        queryParams: { ...queryParams, ...(version && { version }) },
+        refId: undefined,
+        viewMode,
+      }
+    ).previewHref;
   }
 
   refsToLoad.forEach((ref) => {

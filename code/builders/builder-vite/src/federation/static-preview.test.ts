@@ -59,6 +59,31 @@ describe('static federation preview', () => {
     return JSON.parse(html.match(/id="storybook-importmap">([^<]+)/)![1]).imports;
   }
 
+  it('explains how to enable overrides without a registered provider builder', async () => {
+    preview = await startStaticPreview({ ...options(), watchProvider: undefined });
+    expect(preview.status().blocked).toContain('Vite-based root framework');
+  });
+
+  it('retries a real Vite startup after the missing config is created', async () => {
+    const config = 'missing.config.mjs';
+    const server = await startStaticPreview({
+      ...options(),
+      lazy: true,
+      overrides: {
+        ui: { root, federation: { provides: { ui: { viteConfig: config } } } },
+      },
+    });
+    preview = server;
+    const url = server.origin + '/iframe.html?id=story';
+    expect(await (await fetch(url)).text()).toContain('Build failed for ui');
+    await writeFile(join(root, config), 'export default {}');
+    await (await fetch(url)).text();
+    await vi.waitFor(
+      async () => expect((await readImports(server.origin)).ui).toContain('/__federation/'),
+      { timeout: 5000 }
+    );
+  }, 10000);
+
   it('retries failed startups without duplicating healthy watchers or reloading on repeat errors', async () => {
     await writeFile(
       join(staticDir, 'iframe.html'),

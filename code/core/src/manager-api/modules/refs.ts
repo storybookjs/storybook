@@ -454,13 +454,20 @@ export const init: ModuleFn<SubAPI, SubState> = (
       // Do not replace the live ref when its preview starts or an earlier batch is refreshed.
       const configured = new Set(Object.keys(refs));
       let next = refId ? url + '?target=' + encodeURIComponent(refId) : url;
+      let retries = 0;
       for (;;) {
-        const response = await fetch(next);
-        next = url;
-        if (!response.ok) {
-          logger.error('Workspace discovery failed: ' + response.status);
+        const response = await fetch(next).catch(() => undefined);
+        if (!response?.ok) {
+          if (retries < 3 && (!response || response.status >= 500)) {
+            retries++;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            continue;
+          }
+          logger.error('Workspace discovery failed: ' + (response?.status ?? 'network error'));
           return;
         }
+        retries = 0;
+        next = url;
         const snapshot: {
           refs: Pick<API_ComposedRef, 'id' | 'title' | 'url' | 'project'>[];
           complete: boolean;

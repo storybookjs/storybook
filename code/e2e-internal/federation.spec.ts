@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -86,10 +86,15 @@ async function startWorkspace(root: string) {
   if (!address || typeof address === 'string') throw new Error('Expected a TCP port');
   const { port } = address;
   const origin = 'http://' + host + ':' + port;
+  // Isolate watcher output to verify real signal shutdown without touching other builds.
+  const temp = join(root, 'tmp');
+  await mkdir(temp);
+  const providerOutputs = async () =>
+    (await readdir(temp)).filter((name) => name.startsWith('storybook-provider-'));
   const server = spawn(
     process.execPath,
     [cli, 'dev', '--ci', '--host', host, '--port', String(port), '--exact-port'],
-    { cwd: root, env, stdio: 'inherit' }
+    { cwd: root, env: { ...env, TMPDIR: temp, TEMP: temp, TMP: temp }, stdio: 'inherit' }
   );
   async function close() {
     if (server.exitCode === null && !server.signalCode) {
@@ -98,7 +103,13 @@ async function startWorkspace(root: string) {
       await exited;
     }
   }
-  return { origin, close, write, live };
+  return { origin, close, write, live, providerOutputs };
+}
+
+async function checkSignalCleanup(providerOutputs: () => Promise<string[]>) {
+  // Windows terminates the process without dispatching SIGTERM.
+  if (process.platform === 'win32') return;
+  expect(await providerOutputs()).toStrictEqual([]);
 }
 
 test.describe('Federation without a root framework', () => {
@@ -106,7 +117,9 @@ test.describe('Federation without a root framework', () => {
     page,
   }, info) => {
     test.setTimeout(90_000);
-    const { origin, close, write, live } = await startWorkspace(info.outputPath('workspace'));
+    const { origin, close, write, live, providerOutputs } = await startWorkspace(
+      info.outputPath('workspace')
+    );
     try {
       await expect
         .poll(
@@ -152,8 +165,10 @@ test.describe('Federation without a root framework', () => {
       await expect(local.getByRole('button', { name: 'Shared Live' })).toBeVisible({
         timeout: 15000,
       });
+      expect((await providerOutputs()).length).toBeGreaterThan(0);
     } finally {
       await close();
     }
+    await checkSignalCleanup(providerOutputs);
   });
 });

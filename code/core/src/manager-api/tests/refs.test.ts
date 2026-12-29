@@ -1499,6 +1499,35 @@ describe('Refs API', () => {
       .mockReturnValueOnce(respond({ response: () => ({ refs: projects, complete: true }) }));
     return createMockStore({ refs: {}, filters: {} });
   }
+  it('resumes discovery after network and server failures', async () => {
+    const store = discoverLocal({});
+    fetchMock
+      .mockReset()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(respond({ ok: false, status: 503 }))
+      .mockReturnValueOnce(
+        respond({
+          response: () => ({
+            refs: [{ id: 'shop', url: './shop', project: { kind: 'error' } }],
+            complete: true,
+          }),
+        })
+      )
+      .mockReturnValueOnce(
+        respond({ response: () => ({ indexError: { message: 'broken project' } }) })
+      );
+    const { api } = initRefs({ provider, store } as unknown as Parameters<typeof initRefs>[0]);
+    await vi.waitFor(() => expect(api.getRefs().shop?.indexError?.message).toBe('broken project'), {
+      timeout: 2500,
+    });
+    expect(fetchMock.mock.calls).toEqual([
+      ['./projects.json'],
+      ['./projects.json'],
+      ['./projects.json'],
+      ['./shop/index.json'],
+    ]);
+  });
+
   it('publishes local indexes in bounded groups, including failed requests', async () => {
     const refs: API_Refs = {};
     for (let i = 0; i < 18; i++) {

@@ -139,7 +139,10 @@ export function createStaticProviders({
         notify();
       };
       try {
-        assert(watchProvider, 'No provider builder is registered');
+        if (!watchProvider)
+          throw new ProviderBuilderError(
+            'Static overrides require a Vite-based root framework or a workspace-only root with @storybook/builder-vite and Vite installed.'
+          );
         const options = { ...overrides[name], features, specifier: name };
         if (additionalSpecifiers.length) {
           options.additionalSpecifiers = additionalSpecifiers;

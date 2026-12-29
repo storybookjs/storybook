@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { watch } from 'node:fs';
+import { rmSync, watch } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -230,7 +230,7 @@ export async function watchFederationProvider(
   let stop: (() => Promise<void>) | undefined;
   let revision = 0;
   let pending = Promise.resolve();
-  function restart() {
+  function restart(initial = false) {
     const current = ++revision;
     const fail = (error: unknown) => {
       if (current === revision) onError(error);
@@ -249,7 +249,12 @@ export async function watchFederationProvider(
           fail
         );
       })
-      .catch(fail);
+      .catch((error) => {
+        // A failed subscription must reject so the workspace can retry it. Later
+        // manifest edits keep the existing subscription alive for the next save.
+        if (initial && current === revision) throw error;
+        fail(error);
+      });
     return pending;
   }
 
@@ -258,13 +263,31 @@ export async function watchFederationProvider(
     if (file === 'package.json') void restart();
   });
   manifest.on('error', onError);
-  await restart();
+  try {
+    await restart(true);
+  } catch (error) {
+    manifest.close();
+    throw error;
+  }
   return async () => {
     manifest.close();
     revision++;
     await pending;
     await stop?.();
   };
+}
+
+// Signal shutdown can exit before asynchronous watcher disposal. Share one
+// listener across all active providers, including concurrent workspace builds.
+const activeOutputs = new Set<string>();
+function removeOutputs() {
+  for (const dir of activeOutputs) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Best effort during process exit.
+    }
+  }
 }
 
 async function watchBuild(
@@ -279,7 +302,13 @@ async function watchBuild(
   const { build } = await import('vite');
   // Rollup watch writes to disk. Keep partial output away from the provider's release directory.
   const outDir = await mkdtemp(join(tmpdir(), 'storybook-provider-'));
-  const cleanup = () => rm(outDir, { recursive: true, force: true });
+  if (!activeOutputs.size) process.once('exit', removeOutputs);
+  activeOutputs.add(outDir);
+  const cleanup = async () => {
+    await rm(outDir, { recursive: true, force: true });
+    activeOutputs.delete(outDir);
+    if (!activeOutputs.size) process.off('exit', removeOutputs);
+  };
   try {
     const watcher = await build({ ...config, build: { ...config.build, outDir, watch: {} } });
     assert('on' in watcher, 'Expected a Vite build watcher');

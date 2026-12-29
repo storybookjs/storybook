@@ -37,6 +37,7 @@ const A11Y_PREVIEW_MODULE = '@storybook/addon-a11y/preview';
 const SETUP_FILE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.cts', '.mts', '.cjs', '.mjs'];
 const CONFIG_FILE_PATTERNS = [
   'vitest.config.{js,ts,mjs,cjs,mts,cts}',
+  'vitest.workspace.{js,ts,mjs,cjs,mts,cts}',
   'vite.config.{js,ts,mjs,cjs,mts,cts}',
 ];
 

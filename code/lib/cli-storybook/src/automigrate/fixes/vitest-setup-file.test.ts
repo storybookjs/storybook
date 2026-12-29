@@ -119,6 +119,63 @@ describe('vitestSetupFile', () => {
       expect(result?.setupFiles).toEqual([{ path: setupFilePath, transform: { kind: 'empty' } }]);
     });
 
+    it('detects and migrates setupFiles in vitest.workspace.ts', async () => {
+      installedVitestVersion = '3.2.6';
+      const workspaceConfig = dedent`
+        import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
+
+        export default [
+          'vite.config.ts',
+          {
+            extends: 'vite.config.ts',
+            plugins: [storybookTest({ configDir: '.storybook' })],
+            test: {
+              setupFiles: ['./.storybook/vitest.setup.ts'],
+            },
+          },
+        ];
+      `;
+
+      const { setupFilePath } = await migrate(
+        {
+          '.storybook/vitest.setup.ts': SB_8_6_0_SETUP_FILE,
+          'vitest.workspace.ts': workspaceConfig,
+        },
+        { addons: ['@storybook/addon-docs'] }
+      );
+
+      expect(existsSync(setupFilePath)).toBe(false);
+      const updatedWorkspace = readFixture('vitest.workspace.ts');
+      expect(updatedWorkspace).not.toContain('setupFiles');
+      loadConfig(updatedWorkspace, path.join(fixtureRoot, 'vitest.workspace.ts'));
+    });
+
+    it('detects and migrates setupFiles in defineWorkspace()', async () => {
+      const workspaceConfig = dedent`
+        import { defineWorkspace } from 'vitest/config';
+        import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
+
+        export default defineWorkspace([
+          {
+            plugins: [storybookTest({ configDir: '.storybook' })],
+            test: {
+              setupFiles: ['./.storybook/vitest.setup.ts'],
+            },
+          },
+        ]);
+      `;
+
+      const { setupFilePath } = await migrate({
+        '.storybook/vitest.setup.ts': PREVIEW_ONLY_SETUP_FILE,
+        'vitest.workspace.ts': workspaceConfig,
+      });
+
+      expect(existsSync(setupFilePath)).toBe(false);
+      const updatedWorkspace = readFixture('vitest.workspace.ts');
+      expect(updatedWorkspace).not.toContain('setupFiles');
+      loadConfig(updatedWorkspace, path.join(fixtureRoot, 'vitest.workspace.ts'));
+    });
+
     it('returns null when there is no setup file', async () => {
       const { result } = await check({ 'vitest.config.ts': STANDARD_VITEST_CONFIG });
 

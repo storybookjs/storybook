@@ -675,10 +675,6 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
   }
 
   private async loadDocgenForPersistedArgs(story: PreparedStory<TRenderer>): Promise<void> {
-    if (!story.componentId) {
-      return;
-    }
-
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       const docgenService = getService('core/docgen', { internal: true });
@@ -686,12 +682,8 @@ export class PreviewWithSelection<TRenderer extends Renderer> extends Preview<TR
         return;
       }
 
-      const loaded = docgenService.queries.docgen.loaded({ id: story.componentId });
-      // Prevent an unhandled rejection if extraction fails after the bounded wait expires.
-      loaded.catch(() => undefined);
-
       await Promise.race([
-        loaded,
+        docgenService.queries.docgen.loaded({ id: story.componentId }),
         new Promise<void>((resolve) => {
           timeoutId = setTimeout(() => {
             logger.debug(`Timed out waiting for server docgen argTypes for '${story.componentId}'`);

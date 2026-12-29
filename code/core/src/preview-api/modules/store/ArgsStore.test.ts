@@ -362,7 +362,7 @@ describe('ArgsStore', () => {
         expect(store.get(story.id)).toEqual({ label: 'Changed', size: 'large' });
       });
 
-      it('keeps hidden args excluded from controls during persisted arg validation', async () => {
+      it('applies persisted args for props excluded from controls', async () => {
         vi.stubGlobal('FEATURES', { docgenServer: true });
         const docgenArgTypes: StrictArgTypes = {
           size: {

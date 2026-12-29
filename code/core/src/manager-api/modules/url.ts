@@ -406,7 +406,7 @@ export const init: ModuleFn<SubAPI, SubState> = (moduleArgs) => {
   });
 
   provider.channel?.on(GLOBALS_UPDATED, ({ userGlobals, initialGlobals }: any) => {
-    // A single URL parameter cannot represent independent selections in multiple previews.
+    // Workspace globals serialize only explicit shared selections in workspace-globals.ts.
     if (globalThis.STORYBOOK_SHARED_GLOBALS) return;
     const { path, hash = '', queryParams } = api.getUrlState();
     const globalsString = buildArgsParam(initialGlobals, merge(initialGlobals, userGlobals));

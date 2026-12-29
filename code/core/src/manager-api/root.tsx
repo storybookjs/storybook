@@ -132,7 +132,7 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
   api: API = {} as API;
 
   modules: ReturnType<ModuleFn>[];
-  private activateGlobals?: () => void;
+  private navigateGlobals?: ReturnType<typeof createWorkspaceGlobals>['navigate'];
 
   // Addon register callbacks run in the constructor (before mount) so manager-side listeners exist
   // before the preview iframe emits its first events. React's this.setState is a no-op before mount,
@@ -188,7 +188,7 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
           url.getCustomQueryParams(location).globals
         )
       : undefined;
-    this.activateGlobals = workspaceGlobals?.activate;
+    this.navigateGlobals = workspaceGlobals?.navigate;
     this.modules = [
       provider,
       channel,
@@ -223,7 +223,12 @@ class ManagerProvider extends Component<ManagerProviderProps, State> {
   }
 
   componentDidUpdate(_: ManagerProviderProps, previous: State) {
-    if (previous.refId !== this.state.refId) this.activateGlobals?.();
+    if (!this.navigateGlobals) return;
+    const { refId, customQueryParams } = this.state;
+    const switched = previous.refId !== refId;
+    if (switched || previous.customQueryParams?.globals !== customQueryParams?.globals) {
+      this.navigateGlobals(customQueryParams?.globals, switched);
+    }
   }
 
   componentDidMount() {

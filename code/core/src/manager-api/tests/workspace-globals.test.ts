@@ -11,14 +11,15 @@ vi.mock('../lib/events.ts');
 function setup(names: string[], initialGlobals?: string) {
   const channel = new EventEmitter();
   const update = vi.fn();
+  const applyQueryParams = vi.fn();
   channel.on(UPDATE_GLOBALS, update);
   const state = { refId: 'catalog' as string | undefined };
   const parameters = { viewport: { options: { phone: {} } } };
-  const { api, activate } = createWorkspaceGlobals(
+  const { api, activate, navigate } = createWorkspaceGlobals(
     {
       provider: { channel },
       store: { getState: () => state, setState: vi.fn() },
-      fullAPI: { getCurrentStoryData: () => ({ parameters }) },
+      fullAPI: { applyQueryParams, getCurrentStoryData: () => ({ parameters }) },
     } as unknown as ModuleArgs,
     names,
     initialGlobals
@@ -48,9 +49,124 @@ function setup(names: string[], initialGlobals?: string) {
     emit(globals);
   }
   load('catalog');
-  return { api, select, load, emit, update, channel };
+  return { api, select, load, emit, update, channel, applyQueryParams, navigate };
 }
 describe('workspace globals', () => {
+  it('replays shared history within a project without overwriting local choices or rewriting history', () => {
+    const { api, emit, navigate, update, applyQueryParams } = setup(['theme']);
+    api.updateGlobals({ theme: 'Dark', density: 'compact' });
+    emit({ theme: 'Dark', density: 'compact' });
+    update.mockClear();
+    applyQueryParams.mockClear();
+    navigate('theme:Dark', false);
+    expect(update).not.toHaveBeenCalled();
+    navigate('theme:Light;density:normal', false);
+    expect(update).toHaveBeenCalledWith({
+      globals: { theme: 'Light' },
+      options: { target: 'storybook-ref-catalog' },
+    });
+    emit({ theme: 'Light', density: 'compact' });
+    navigate('theme:Dark', false);
+    expect(update).toHaveBeenLastCalledWith({
+      globals: { theme: 'Dark' },
+      options: { target: 'storybook-ref-catalog' },
+    });
+    expect(applyQueryParams).not.toHaveBeenCalled();
+  });
+
+  it('resets absent choices without erasing choices still in the URL', () => {
+    const { emit, navigate, update, applyQueryParams } = setup(
+      ['theme', 'viewport'],
+      'theme:Dark;viewport.value:phone'
+    );
+    emit({ theme: 'Dark', viewport: { value: 'phone' } });
+    update.mockClear();
+    navigate('theme:Dark', false);
+    expect(update.mock.calls[0][0].globals).toStrictEqual(
+      expect.objectContaining({ viewport: undefined })
+    );
+    expect(Object.keys(update.mock.calls[0][0].globals)).toEqual(['viewport']);
+    emit({ theme: 'Dark', viewport: undefined });
+    navigate(undefined, false);
+    expect(Object.keys(update.mock.calls[1][0].globals)).toEqual(['theme']);
+    expect(update.mock.calls[1][0].globals.theme).toBeUndefined();
+    expect(applyQueryParams).not.toHaveBeenCalled();
+  });
+
+  it('restores the last compatible selection on reload without replacing an incompatible preference', () => {
+    const { emit, load, navigate, update, applyQueryParams } = setup(['theme'], 'theme:Dark');
+    emit({ theme: 'Dark' });
+    update.mockClear();
+    navigate('theme:Sepia', false);
+    expect(update).not.toHaveBeenCalled();
+    load('catalog');
+    expect(update).toHaveBeenCalledWith({
+      globals: { theme: 'Dark' },
+      options: { target: 'storybook-ref-catalog' },
+    });
+    emit({ theme: 'Dark' });
+    load('other', ['Light', 'Sepia']);
+    expect(update).toHaveBeenLastCalledWith({
+      globals: { theme: 'Sepia' },
+      options: { target: 'storybook-ref-other' },
+    });
+    expect(applyQueryParams).not.toHaveBeenCalled();
+  });
+
+  it('writes shared toolbar choices once and preserves them across incompatible projects', () => {
+    const { api, emit, load, applyQueryParams } = setup(['theme', 'viewport']);
+    api.updateGlobals({ density: 'compact' });
+    expect(applyQueryParams).not.toHaveBeenCalled();
+    api.updateGlobals({ theme: 'Dark', viewport: { value: 'phone' } });
+    expect(applyQueryParams).toHaveBeenCalledWith(
+      { globals: 'theme:Dark;viewport.value:phone' },
+      { replace: true }
+    );
+    emit({ theme: 'Dark', viewport: { value: 'phone' } });
+    load('other', ['Light']);
+    expect(applyQueryParams).toHaveBeenCalledOnce();
+    api.updateGlobals({ theme: undefined, viewport: undefined });
+    expect(applyQueryParams).toHaveBeenLastCalledWith({ globals: null }, { replace: true });
+  });
+
+  it('does not promote a reset acknowledgement to a shared default', () => {
+    const { api, emit, channel, applyQueryParams } = setup(['theme']);
+    api.updateGlobals({ theme: 'Dark' });
+    emit({ theme: 'Dark' });
+    api.updateGlobals({ theme: undefined });
+    channel.emit(GLOBALS_UPDATED, {
+      initialGlobals: { theme: 'Light' },
+      userGlobals: { theme: 'Light' },
+      globals: { theme: 'Light' },
+      storyGlobals: {},
+    });
+    expect(applyQueryParams).toHaveBeenCalledTimes(2);
+    expect(applyQueryParams).toHaveBeenLastCalledWith({ globals: null }, { replace: true });
+  });
+
+  it('persists preview user changes but never story overrides or project-only state', () => {
+    const { emit, applyQueryParams } = setup(['theme']);
+    emit({ theme: 'Light', density: 'compact' }, { theme: 'Dark' });
+    expect(applyQueryParams).not.toHaveBeenCalled();
+    emit({ theme: 'Dark', density: 'compact' }, { theme: 'Light' });
+    expect(applyQueryParams).toHaveBeenCalledWith({ globals: 'theme:Dark' }, { replace: true });
+    emit({ theme: 'Light' });
+    expect(applyQueryParams).toHaveBeenLastCalledWith(
+      { globals: 'theme:Light' },
+      { replace: true }
+    );
+  });
+
+  it('replaces a shared choice from a link without dropping other shared choices', () => {
+    const { api, applyQueryParams } = setup(['theme', 'locale'], 'theme:Dark;locale:en');
+    expect(applyQueryParams).not.toHaveBeenCalled();
+    api.updateGlobals({ theme: 'Light' });
+    expect(applyQueryParams).toHaveBeenCalledWith(
+      { globals: 'theme:Light;locale:en' },
+      { replace: true }
+    );
+  });
+
   it('seeds only compatible shared URL choices before the first story update', () => {
     const { update, select, channel, emit } = setup(['theme'], 'theme:Dark;density:compact');
     expect(update).toHaveBeenCalledOnce();

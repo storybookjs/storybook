@@ -1,4 +1,5 @@
 import { GLOBALS_UPDATED, SET_GLOBALS, UPDATE_GLOBALS } from 'storybook/internal/core-events';
+import { buildArgsParam } from 'storybook/internal/router';
 import type {
   Globals,
   GlobalsUpdatedPayload,
@@ -54,14 +55,50 @@ export function createWorkspaceGlobals(
   initialGlobals?: string
 ) {
   const shared = new Map<string, unknown>();
-  if (typeof initialGlobals === 'string' && names.length) {
-    for (const [key, value] of Object.entries(parseArgsParam(initialGlobals))) {
-      if (names.includes(key)) shared.set(key, value);
+  const projects = new Map<string | undefined, Project>();
+  function setShared(key: string, value: unknown) {
+    shared.set(key, value);
+    if (value === undefined) {
+      for (const project of projects.values()) project.selections.delete(key);
     }
   }
-  const projects = new Map<string | undefined, Project>();
+
+  function restore(param?: string) {
+    if (!names.length) return false;
+    const saved = typeof param === 'string' ? parseArgsParam(param) : {};
+    let changed = false;
+    for (const key of names) {
+      // Missing keys reset previously shared choices, never unrelated project globals.
+      const value = Object.hasOwn(saved, key) ? saved[key] : undefined;
+      if (dequal(shared.get(key), value)) continue;
+      setShared(key, value);
+      changed = true;
+    }
+    return changed;
+  }
+  restore(initialGlobals);
+
   const active = () => store.getState().refId;
   const current = () => projects.get(active())?.snapshot ?? empty;
+  function remember(project: Project, changes: Globals) {
+    let changed = false;
+    for (const [key, value] of Object.entries(changes)) {
+      if (!names.includes(key)) {
+        project.selections.set(key, value);
+      } else if (!shared.has(key) || !dequal(shared.get(key), value)) {
+        setShared(key, value);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    // An explicit choice can be the default in one project and an override in another.
+    // Keep resets in memory for mounted previews but omit them from fresh links.
+    const selections = Object.fromEntries([...shared].filter(([, value]) => value !== undefined));
+    const globals = buildArgsParam({}, selections);
+    fullAPI.applyQueryParams({ globals: globals || null }, { replace: true });
+  }
+
   function send(globals: Globals) {
     const id = active();
     provider.channel?.emit(UPDATE_GLOBALS, {
@@ -78,19 +115,25 @@ export function createWorkspaceGlobals(
     const entry = project.ready ? fullAPI.getCurrentStoryData() : undefined;
     const parameters = entry?.parameters ?? {};
     const patch: Globals = Object.create(null);
-    for (const [key, value] of [...project.selections, ...shared]) {
+    for (const [key, preference] of new Map([...project.selections, ...shared])) {
       // Toolbar options arrive before story preparation. Viewport and background options
       // also depend on story parameters, so wait for the prepared story to validate them.
       if (!project.ready && (!shared.has(key) || key === 'viewport' || key === 'backgrounds'))
         continue;
+      // A reloaded preview may need its last compatible choice restored.
+      let value = preference;
+      if (!supports(snapshot, key, value, parameters)) {
+        if (!project.selections.has(key)) continue;
+        value = project.selections.get(key);
+        if (!supports(snapshot, key, value, parameters)) continue;
+      }
       if (
         project.startup &&
         Object.hasOwn(project.startup, key) &&
         dequal(project.startup[key], value)
       )
         continue;
-      if (supports(snapshot, key, value, parameters) && !dequal(snapshot.userGlobals[key], value))
-        patch[key] = value;
+      if (!dequal(snapshot.userGlobals[key], value)) patch[key] = value;
     }
     if (Object.keys(patch).length) {
       if (!project.ready) project.startup = patch;
@@ -109,11 +152,12 @@ export function createWorkspaceGlobals(
       const changes: Globals = Object.create(null);
       for (const [key, value] of Object.entries(patch)) {
         if (Object.hasOwn(project.snapshot.storyGlobals, key)) continue;
-        const selections = names.includes(key) ? shared : project.selections;
-        selections.set(key, value);
         changes[key] = value;
       }
-      if (Object.keys(changes).length) send(changes);
+      if (Object.keys(changes).length) {
+        remember(project, changes);
+        send(changes);
+      }
     },
   };
 
@@ -139,7 +183,7 @@ export function createWorkspaceGlobals(
     GLOBALS_UPDATED,
     function (
       this: Parameters<typeof getEventMetadata>[0],
-      { globals, userGlobals, storyGlobals }: GlobalsUpdatedPayload
+      { globals, userGlobals, storyGlobals, initialGlobals }: GlobalsUpdatedPayload
     ) {
       const meta = getEventMetadata(this, fullAPI);
       if (!meta || (!meta.ref && meta.sourceType !== 'local')) return;
@@ -149,11 +193,30 @@ export function createWorkspaceGlobals(
       const first = !project.ready;
       // Preview hooks can also change user globals. Story overrides only affect globals.
       if (!first && id === active()) {
+        const changes: Globals = Object.create(null);
         for (const [key, value] of Object.entries(userGlobals)) {
-          if (!dequal(project.snapshot.userGlobals[key], value)) {
-            (names.includes(key) ? shared : project.selections).set(key, value);
-          }
+          if (dequal(project.snapshot.userGlobals[key], value)) continue;
+          // Restoring a project fallback is not a new workspace preference.
+          if (
+            shared.has(key) &&
+            project.selections.has(key) &&
+            dequal(project.selections.get(key), value)
+          )
+            continue;
+          // Reset acknowledgements contain this preview's default, which may differ elsewhere.
+          if (
+            shared.has(key) &&
+            shared.get(key) === undefined &&
+            dequal(initialGlobals?.[key], value)
+          )
+            continue;
+          changes[key] = value;
         }
+        remember(project, changes);
+      }
+      for (const [key, value] of shared) {
+        if (value !== undefined && dequal(userGlobals[key], value))
+          project.selections.set(key, value);
       }
       project.ready = true;
       project.snapshot = { ...project.snapshot, globals, userGlobals, storyGlobals };
@@ -164,5 +227,9 @@ export function createWorkspaceGlobals(
       project.startup = undefined;
     }
   );
-  return { api, state: empty, activate };
+  function navigate(param: string | undefined, switched: boolean) {
+    // Toolbar writes already updated shared. Only replay a different history selection.
+    if (restore(param) || switched) activate();
+  }
+  return { api, state: empty, activate, navigate };
 }

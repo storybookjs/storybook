@@ -15,6 +15,7 @@ import type { RefType } from './types.ts';
 const managerContext = {
   state: { docsOptions: {} },
   api: {
+    retryRef: fn().mockName('api::retryRef'),
     on: fn().mockName('api::on'),
     off: fn().mockName('api::off'),
     once: fn().mockName('api::once'),
@@ -215,6 +216,23 @@ export const VersionsMissingCurrent = () => (
 export const Errored = () => (
   <Ref {...refs.error} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
+export const Stale: StoryObj = {
+  render: () => (
+    <Ref
+      {...refs.optimized}
+      indexError={indexError}
+      hasEntries
+      isLoading={false}
+      selectedStoryId=""
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Showing stale stories');
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry It is optimized' }));
+    await expect(managerContext.api.retryRef).toHaveBeenCalledWith('optimized');
+  },
+};
 export const ErroredMobile = () => (
   <Ref {...refs.error} hasEntries={true} isLoading={false} selectedStoryId="" />
 );

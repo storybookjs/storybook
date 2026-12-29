@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { API_Refs, StoryIndex } from 'storybook/internal/types';
 
+import type { ModuleArgs } from '../lib/types.tsx';
 import { transformStoryIndexToStoriesHash } from '../lib/stories.ts';
 import { getSourceType, init as initRefs } from '../modules/refs.ts';
 import type { State } from '../root.tsx';
@@ -11,6 +12,13 @@ import { createCommitLaggingStore } from '../test-utils/store.ts';
 const fetchMock = vi.fn(() => Promise.resolve({})) as unknown as ReturnType<
   typeof vi.fn<typeof fetch>
 >;
+
+function fetchRequests() {
+  return fetchMock.mock.calls.map(([url, { signal, ...options } = {}]) => {
+    expect(signal).toBeDefined();
+    return [url, options];
+  });
+}
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
@@ -163,7 +171,7 @@ describe('Refs API', () => {
       // the `runCheck` is async, so we need to wait for it to finish
       await vi.waitFor(() => fetchMock.mock.calls.length > 0);
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -202,7 +210,7 @@ describe('Refs API', () => {
       // the `runCheck` is async, so we need to wait for it to finish
       await vi.waitFor(() => fetchMock.mock.calls.length > 0);
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json?version=2.1.3-rc.2",
@@ -251,7 +259,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -274,25 +282,18 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
-              "indexError": {
-                "message": "Error: Loading of ref failed
-          at fetch (lib/api/src/modules/refs.ts)
-
-        URL: https://example.com
-
-        We weren't able to load the above URL,
-        it's possible a CORS error happened.
-
-        Please check your dev-tools network tab.",
-              },
+              "indexError": [SB_MANAGER_API_0002 (ComposedIndexError): Could not load the composed Storybook index. Unexpected response: 500],
+              "indexLoading": false,
               "internal_index": undefined,
+              "loginUrl": undefined,
+              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -321,7 +322,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -344,25 +345,18 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
-              "indexError": {
-                "message": "Error: Loading of ref failed
-          at fetch (lib/api/src/modules/refs.ts)
-
-        URL: https://example.com
-
-        We weren't able to load the above URL,
-        it's possible a CORS error happened.
-
-        Please check your dev-tools network tab.",
-              },
+              "indexError": [Error: TypeError: Failed to fetch],
+              "indexLoading": false,
               "internal_index": undefined,
+              "loginUrl": undefined,
+              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -398,7 +392,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -456,7 +450,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -489,17 +483,20 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -508,17 +505,20 @@ describe('Refs API', () => {
         }
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -555,7 +555,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -588,17 +588,20 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -624,7 +627,7 @@ describe('Refs API', () => {
 
         await api.checkRef({ id: 'fake', url: 'https://example.com', title: 'Fake' });
 
-        return store.setState.mock.calls[0][0].refs.fake.url;
+        return store.setState.mock.calls.at(-1)![0].refs.fake.url;
       };
 
       it('composes the ref from the origin that served its index in dev mode', async () => {
@@ -680,7 +683,7 @@ describe('Refs API', () => {
         versions: { a: 'http://example.com/a', b: 'http://example.com/b' },
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -713,17 +716,20 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -762,7 +768,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -795,15 +801,18 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
+              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -841,15 +850,18 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
+              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -884,7 +896,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -951,7 +963,7 @@ describe('Refs API', () => {
         title: 'Fake',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -984,15 +996,18 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
+              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -1034,7 +1049,7 @@ describe('Refs API', () => {
         type: 'server-checked',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -1067,17 +1082,20 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -1116,7 +1134,7 @@ describe('Refs API', () => {
         type: 'unknown',
       });
 
-      expect(fetchMock.mock.calls).toMatchInlineSnapshot(`
+      expect(fetchRequests()).toMatchInlineSnapshot(`
         [
           [
             "https://example.com/index.json",
@@ -1149,17 +1167,20 @@ describe('Refs API', () => {
         ]
       `);
 
-      expect(store.setState.mock.calls[0][0]).toMatchInlineSnapshot(`
+      expect(store.setState.mock.calls.at(-1)![0]).toMatchInlineSnapshot(`
         {
           "refs": {
             "fake": {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexError": undefined,
+              "indexLoading": false,
               "internal_index": {
                 "entries": {},
                 "v": 5,
               },
+              "loginUrl": undefined,
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
@@ -1225,7 +1246,7 @@ describe('Refs API', () => {
           title: 'Fake',
         });
 
-        const { refs } = store.setState.mock.calls[0][0];
+        const { refs } = store.setState.mock.calls.at(-1)![0];
         const hash = refs.fake.index;
 
         // We need exact key ordering, even if in theory JS doesn't guarantee it
@@ -1280,7 +1301,7 @@ describe('Refs API', () => {
           title: 'Fake',
         });
 
-        const { refs } = store.setState.mock.calls[0][0];
+        const { refs } = store.setState.mock.calls.at(-1)![0];
         const hash = refs.fake.index;
 
         // We need exact key ordering, even if in theory JS doesn't guarantee it
@@ -1421,14 +1442,165 @@ describe('Refs API', () => {
       },
     });
 
-    await expect(
-      api.checkRef({
-        id: 'fake',
-        url: 'https://example.com',
-        title: 'Fake',
-      })
-    ).rejects.toThrow('Composition: Missing stories.json version');
+    await api.checkRef({ id: 'fake', url: 'https://example.com' });
+    expect(store.setState.mock.calls.at(-1)![0].refs.fake.indexError.message).toContain(
+      'Composition: Missing stories.json version'
+    );
   });
+  describe('index discovery', () => {
+    const source = { id: 'fake', url: 'https://example.com', previewInitialized: false };
+    const index = { v: 5, entries: {} };
+    function setup() {
+      const store = createMockStore({ refs: { fake: source }, filters: {} });
+      return initRefs({ provider, store } as unknown as ModuleArgs, { runCheck: false }).api;
+    }
+
+    it('starts the linked ref first, limits parallel checks and preserves sidebar order', async () => {
+      const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+      const refs = Object.fromEntries(
+        ids.map((id) => [id, { ...source, id, url: `https://${id}.example.com` }])
+      );
+      vi.stubGlobal('REFS', refs);
+      const store = createMockStore({ refs, filters: {} });
+      const started: string[] = [];
+      const pending = new Map<string, () => void>();
+      fetchMock.mockImplementation(async (url) => {
+        const { hostname, pathname } = new URL(String(url));
+        if (pathname !== '/index.json') {
+          return respond({ ok: false });
+        }
+        const id = hostname[0];
+        started.push(id);
+        await new Promise<void>((resolve) => pending.set(id, resolve));
+        return respond({ response: () => index });
+      });
+      const { api, state } = initRefs({ provider, store, refId: 'f' } as unknown as ModuleArgs);
+      expect(started).toEqual(['f', 'a', 'b', 'c']);
+      expect(state.refs.d.indexLoading).toBe(true);
+      pending.get('f')!();
+      await vi.waitFor(() => expect(started).toContain('d'));
+      expect(api.getRefs().f.index).toEqual({});
+      expect(api.getRefs().a.index).toBeUndefined();
+      pending.get('d')!();
+      await vi.waitFor(() => expect(started).toContain('e'));
+      pending.forEach((resolve) => resolve());
+      await vi.waitFor(() =>
+        expect(Object.values(api.getRefs()).every((ref) => ref.index)).toBe(true)
+      );
+      api.changeRefState('a', true);
+      expect(Object.keys(api.getRefs())).toEqual(ids);
+    });
+
+    it('keeps a stale index during an outage and clears the error on retry', async () => {
+      const api = setup();
+      setupResponses({
+        indexPrivate: { response: () => index },
+        storiesPrivate: { ok: false },
+        metadata: { ok: false },
+      });
+      await api.checkRef(source);
+      const original = api.getRefs().fake.index;
+      expect(original).toEqual({});
+      setupResponses({
+        indexPrivate: { err: new Error('offline') },
+        storiesPrivate: { ok: false },
+      });
+      const refresh = api.retryRef('fake');
+      expect(api.getRefs().fake.indexLoading).toBe(true);
+      await refresh;
+      expect(api.getRefs().fake.index).toBe(original);
+      expect(api.getRefs().fake.indexError?.message).toBe('offline');
+      expect(api.getRefs().fake.indexLoading).toBe(false);
+      setupResponses({
+        indexPrivate: { response: () => index },
+        storiesPrivate: { ok: false },
+        metadata: { ok: false },
+      });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake.indexError).toBeUndefined();
+      expect(api.getRefs().fake.index).toEqual({});
+    });
+
+    it.each([401, 403])(
+      'drops cached entries on HTTP %i even when the legacy endpoint succeeds',
+      async (status) => {
+        const api = setup();
+        await api.setRef('fake', { storyIndex: index as StoryIndex, storyUpdates: {} });
+        setupResponses({ indexPrivate: { status }, storiesPrivate: { response: () => index } });
+        await api.checkRef(source);
+        expect(api.getRefs().fake.indexError).toBeDefined();
+        expect(api.getRefs().fake.index).toBeUndefined();
+        expect(api.getRefs().fake.internal_index).toBeUndefined();
+        expect(api.getRefs().fake.storyUpdates).toBeUndefined();
+      }
+    );
+
+    it('retries the selected version without restoring the old index', async () => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      setupResponses({ indexPrivate: { ok: false }, storiesPrivate: { ok: false } });
+      await api.changeRefVersion('fake', 'https://example.com/v2');
+      expect(api.getRefs().fake.index).toBeUndefined();
+      setupResponses({
+        indexPrivate: { response: () => index },
+        storiesPrivate: { ok: false },
+        metadata: { ok: false },
+      });
+      await api.retryRef('fake');
+      expect(fetchMock.mock.calls[0][0]).toBe('https://example.com/v2/index.json');
+      expect(api.getRefs().fake.index).toEqual({});
+    });
+
+    it('retains Basic auth and public request mode when retrying a sanitized URL', async () => {
+      const api = setup();
+      setupResponses({
+        indexPublic: { response: () => index },
+        storiesPublic: { ok: false },
+        metadata: { ok: false },
+      });
+      await api.checkRef({
+        ...source,
+        url: 'https://user:pass@example.com',
+        type: 'server-checked',
+      });
+      expect(api.getRefs().fake.url).toBe(source.url);
+      fetchMock.mockClear();
+      await api.retryRef('fake');
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        credentials: 'omit',
+        headers: { Authorization: 'Basic dXNlcjpwYXNz' },
+      });
+    });
+
+    it('ignores a late response after retry', async () => {
+      const api = setup();
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      setupResponses({
+        indexPrivate: {
+          response: async () => {
+            await pending;
+            return { loginUrl: 'https://example.com/login' };
+          },
+        },
+        storiesPrivate: { ok: false },
+      });
+      const first = api.checkRef(source);
+      setupResponses({
+        indexPrivate: { response: () => index },
+        storiesPrivate: { ok: false },
+        metadata: { ok: false },
+      });
+      await api.retryRef('fake');
+      finish();
+      await first;
+      expect(api.getRefs().fake.index).toEqual({});
+      expect(api.getRefs().fake.loginUrl).toBeUndefined();
+    });
+  });
+
   describe('updateRef', () => {
     it('keeps an update to another ref that is not committed yet', async () => {
       const refs: API_Refs = {

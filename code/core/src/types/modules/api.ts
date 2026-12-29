@@ -177,6 +177,8 @@ export interface API_LoadedRefData {
 }
 
 export interface API_ComposedRef extends API_LoadedRefData {
+  /** True while the index is queued or fetching. An index alongside indexError is stale. */
+  indexLoading?: boolean;
   id: string;
   title?: string;
   url: string;
@@ -201,6 +203,7 @@ export type API_ComposedRefUpdate = Partial<
     | 'versions'
     | 'loginUrl'
     | 'version'
+    | 'indexLoading'
     | 'indexError'
     | 'previewInitialized'
     | 'sourceUrl'

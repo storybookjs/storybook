@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Button } from 'storybook/internal/components';
 import { BookIcon } from '@storybook/icons';
 
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
@@ -95,6 +96,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
     type,
     expanded = true,
     indexError,
+    indexLoading,
     previewInitialized,
     allStatuses,
   } = props;
@@ -105,8 +107,9 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   const isMain = refId === DEFAULT_REF_ID;
   const isLoadingInjected =
     (type === 'auto-inject' && !previewInitialized) || type === 'server-checked';
-  const isLoading = isLoadingMain || isLoadingInjected || type === 'unknown';
-  const isError = !!indexError;
+  const isLoading =
+    isLoadingMain || isLoadingInjected || type === 'unknown' || (!!indexLoading && !index);
+  const isError = !!indexError && (isMain || !indexLoading);
   const isEmpty = !isLoading && length === 0;
   const isAuthRequired = !!loginUrl && length === 0;
   const activeFilterCount = getActiveFilterCount(storybookState);
@@ -145,6 +148,17 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
             </span>
             <RefTitle title={title}>{title}</RefTitle>
           </CollapseButton>
+          {indexLoading && <span role="status">{index ? 'Refreshing…' : 'Loading…'}</span>}
+          {isError && (
+            <Button
+              size="small"
+              variant="outline"
+              ariaLabel={`Retry ${title}`}
+              onClick={() => api.retryRef(refId)}
+            >
+              Retry
+            </Button>
+          )}
           <RefIndicator {...props} state={state} ref={indicatorRef} />
         </RefHead>
       )}
@@ -152,8 +166,13 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
         <Wrapper data-title={title}>
           {/* @ts-expect-error (non strict) */}
           {state === 'auth' && <AuthBlock id={refId} loginUrl={loginUrl} />}
-          {/* @ts-expect-error (non strict) */}
-          {state === 'error' && <ErrorBlock error={indexError} />}
+          {state === 'error' &&
+            indexError &&
+            (!isMain && index ? (
+              <span role="status">Refresh failed. Showing stale stories.</span>
+            ) : (
+              <ErrorBlock error={indexError} />
+            ))}
           {state === 'loading' && <LoaderBlock isMain={isMain} />}
           {state === 'empty' && (
             <EmptyBlock
@@ -162,7 +181,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
               activeFilterCount={activeFilterCount}
             />
           )}
-          {state === 'ready' && index && (
+          {(state === 'ready' || (!isMain && state === 'error')) && index && (
             <Tree
               allStatuses={allStatuses}
               includedStatusFilters={storybookState.includedStatusFilters}

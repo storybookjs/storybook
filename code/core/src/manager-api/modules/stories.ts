@@ -1084,9 +1084,12 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
     await api.setIndex(index);
 
-    const refs = await fullAPI.getRefs();
-    for (const [refId, { internal_index, ...ref }] of Object.entries(refs)) {
-      await fullAPI.setRef(refId, { ...ref, storyIndex: internal_index }, true);
+    // Other refs can finish loading while the previous update commits.
+    for (const refId of Object.keys(fullAPI.getRefs())) {
+      const storyIndex = fullAPI.getRefs()[refId]?.internal_index;
+      if (storyIndex) {
+        await fullAPI.setRef(refId, { storyIndex }, true);
+      }
     }
 
     return true;
@@ -1159,6 +1162,9 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
       if (sourceType === 'local') {
         const state = store.getState();
+        if (state.refId) {
+          return;
+        }
         const isCanvasRoute =
           !isReviewManagerRoute(state.path, state.customQueryParams) &&
           (state.path === '/' || state.viewMode === 'story' || state.viewMode === 'docs');
@@ -1299,7 +1305,11 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       const options = api.getCurrentParameter('options');
       fullAPI.setOptions(removeRemovedOptions(options!));
     } else {
-      fullAPI.setRef(ref.id, { ...ref, storyIndex: index }, true);
+      fullAPI.setRef(
+        ref.id,
+        { storyIndex: index, indexError: undefined, loginUrl: undefined },
+        true
+      );
     }
   });
 

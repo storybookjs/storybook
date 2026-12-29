@@ -101,7 +101,7 @@ function createMockModuleArgs({
   const store = createMockStore({ filters: {}, status: {}, ...initialState });
   const provider = createMockProvider();
 
-  return { navigate, store, provider, fullAPI: { ...fullAPI, getRefs: () => ({}) } };
+  return { navigate, store, provider, fullAPI: { getRefs: () => ({}), ...fullAPI } };
 }
 
 describe('stories API', () => {
@@ -879,6 +879,20 @@ describe('stories API', () => {
   });
 
   describe('STORY_SPECIFIED event', () => {
+    it('keeps the composed selection when the host preview starts late', () => {
+      const args = createMockModuleArgs({
+        initialState: {
+          path: '/story/remote_b--2',
+          storyId: 'b--2',
+          refId: 'remote',
+          viewMode: 'story',
+          index: {},
+        },
+      });
+      initStories(args as unknown as ModuleArgs);
+      args.provider.channel.emit(STORY_SPECIFIED, { storyId: 'a--1', viewMode: 'story' });
+      expect(args.navigate).not.toHaveBeenCalled();
+    });
     it('navigates to the story', async () => {
       const moduleArgs = createMockModuleArgs({ initialState: { path: '/', index: {} } });
       initStories(moduleArgs as unknown as ModuleArgs);
@@ -2136,6 +2150,29 @@ describe('stories API', () => {
     });
   });
   describe('setFilters', () => {
+    it('uses indexes loaded while another ref is being filtered and skips pending refs', async () => {
+      const storyIndex = { v: 5 as const, entries: navigationEntries };
+      const ref = { url: 'https://example.com', previewInitialized: false };
+      const pending = { id: 'second', ...ref };
+      const loaded = { ...pending, internal_index: storyIndex };
+      let second: typeof pending | typeof loaded = pending;
+      const setRef = vi.fn<API['setRef']>(() => {
+        second = loaded;
+      });
+      const getRefs = vi.fn<API['getRefs']>(() => ({
+        first: { ...ref, id: 'first', internal_index: storyIndex },
+        second,
+        third: { ...ref, id: 'third' },
+      }));
+      const args = createMockModuleArgs({ fullAPI: { getRefs, setRef } });
+      const { api } = initStories(args as unknown as ModuleArgs);
+      await api.setIndex(storyIndex);
+      await api.setFilter('custom', () => true);
+      expect(setRef.mock.calls).toEqual([
+        ['first', { storyIndex }, true],
+        ['second', { storyIndex }, true],
+      ]);
+    });
     it('applies multiple filters in a single call', async () => {
       const moduleArgs = createMockModuleArgs({});
       const { api } = initStories(moduleArgs as unknown as ModuleArgs);

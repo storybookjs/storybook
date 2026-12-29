@@ -110,3 +110,14 @@ export class OpenServiceStaticSnapshotInvalidError extends StorybookError {
     });
   }
 }
+
+export class ComposedIndexError extends StorybookError {
+  constructor(reason: string) {
+    super({
+      name: 'ComposedIndexError',
+      category: Category.MANAGER_API,
+      code: 2,
+      message: `Could not load the composed Storybook index. ${reason}`,
+    });
+  }
+}

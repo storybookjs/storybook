@@ -366,9 +366,9 @@ export class TestManager {
 
     let { description } = status;
     if (previous?.value === status.value) {
-      description = previous.description.includes(description)
+      description = `\n${previous.description}\n`.includes(`\n${description}\n`)
         ? previous.description
-        : `${previous.description}\n${description}`;
+        : [previous.description, description].filter(Boolean).join('\n');
     }
 
     const worstStatus = { ...status, description };

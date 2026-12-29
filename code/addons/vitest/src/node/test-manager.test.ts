@@ -657,30 +657,42 @@ describe('TestManager', () => {
       });
     });
 
-    it('should report each different error of the story once', async () => {
-      const testManager = await startWithIndex();
-      await testManager.runTestsWithState({
-        triggeredBy: 'global',
-        callback: async () => {
-          for (const message of ['light error', 'dark error', 'light error']) {
-            testManager.onTestCaseResult({
-              storyId: 'story--one',
-              testResult: { state: 'failed', errors: [{ message }] } as unknown as TestResult,
-            });
-          }
-          testManager.onTestRunEnd({ totalTestCount: 3, unhandledErrors: [] });
-        },
-      });
+    it.each([
+      {
+        messages: ['light error', 'dark error', 'light error'],
+        description: 'light error\ndark error',
+      },
+      {
+        messages: ['Expected 2 but got 3', 'Expected 2'],
+        description: 'Expected 2 but got 3\nExpected 2',
+      },
+      { messages: ['', 'error'], description: 'error' },
+      { messages: ['error', ''], description: 'error' },
+    ])(
+      'should report each different error once for $messages',
+      async ({ messages, description }) => {
+        const testManager = await startWithIndex();
+        await testManager.runTestsWithState({
+          triggeredBy: 'global',
+          callback: async () => {
+            for (const message of messages) {
+              testManager.onTestCaseResult({
+                storyId: 'story--one',
+                testResult: { state: 'failed', errors: [{ message }] } as unknown as TestResult,
+              });
+            }
+            testManager.onTestRunEnd({ totalTestCount: messages.length, unhandledErrors: [] });
+          },
+        });
 
-      expect(mockStore.send).toHaveBeenCalledWith({
-        type: 'TEST_RUN_COMPLETED',
-        payload: expect.objectContaining({
-          componentTestStatuses: [
-            expect.objectContaining({ description: 'light error\ndark error' }),
-          ],
-        }),
-      });
-    });
+        expect(mockStore.send).toHaveBeenCalledWith({
+          type: 'TEST_RUN_COMPLETED',
+          payload: expect.objectContaining({
+            componentTestStatuses: [expect.objectContaining({ description })],
+          }),
+        });
+      }
+    );
 
     it('should pass again in the next run', async () => {
       const testManager = await startWithIndex();

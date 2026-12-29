@@ -1430,6 +1430,64 @@ describe('Refs API', () => {
       })
     ).rejects.toThrow('Composition: Missing stories.json version');
   });
+  it('publishes local indexes in bounded groups, including failed requests', async () => {
+    const refs: API_Refs = {};
+    for (let i = 0; i < 18; i++) {
+      const id = 'app' + i;
+      refs[id] = { id, url: './__federation/local/' + id, previewInitialized: false };
+    }
+    vi.stubGlobal('REFS', refs);
+    const store = createMockStore({ refs, filters: {} });
+    const index = { v: 5, entries: {} };
+    fetchMock
+      .mockReset()
+      .mockResolvedValue(await respond({ response: () => index }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const { api } = initRefs({ provider, store, refId: 'app17' } as unknown as Parameters<
+      typeof initRefs
+    >[0]);
+    expect(fetchMock.mock.calls).toEqual([['./__federation/local/app17/index.json']]);
+    await vi.waitFor(() => expect(api.getRefs().app16.internal_index).toEqual(index));
+    expect(api.getRefs().app17.indexError).toMatchObject({ message: 'offline' });
+    expect(api.getRefs().app1.internal_index).toEqual(index);
+    expect(Object.keys(api.getRefs())).toEqual(Object.keys(refs));
+    expect(fetchMock).toHaveBeenCalledTimes(18);
+    expect(store.setState).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a newer index and started preview when a slow sibling finishes', async () => {
+    const refs: API_Refs = {};
+    for (const id of ['first', 'shop', 'slow']) {
+      refs[id] = { id, url: './__federation/local/' + id, previewInitialized: false };
+    }
+    vi.stubGlobal('REFS', refs);
+    const store = createMockStore({ refs, filters: {} });
+    const on = vi.fn();
+    const slow = Promise.withResolvers<Response>();
+    const initial = { v: 5, entries: {} };
+    const fresh = { v: 5, entries: {} };
+    fetchMock
+      .mockReset()
+      .mockReturnValueOnce(respond({ response: () => initial }))
+      .mockReturnValueOnce(respond({ response: () => initial }))
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(respond({ response: () => fresh }));
+    const { api } = initRefs({
+      provider: { ...provider, channel: { on } },
+      store,
+    } as unknown as Parameters<typeof initRefs>[0]);
+    const refresh = on.mock.calls.find(([event]) => event === FEDERATION_INDEX_INVALIDATED)![1];
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    refresh('shop');
+    await vi.waitFor(() => expect(api.getRefs().shop.internal_index).toBe(fresh));
+    const url = 'http://127.0.0.1:6009';
+    await api.updateRef('slow', { url });
+    slow.resolve(await respond({ response: () => initial }));
+    await vi.waitFor(() => expect(api.getRefs().slow.internal_index).toBe(initial));
+    expect(api.getRefs().slow.url).toBe(url);
+    expect(api.getRefs().shop.internal_index).toBe(fresh);
+  });
+
   it('refreshes only the local index and preserves an already started preview', async () => {
     const url = './__federation/local/shop';
     const refs: API_Refs = { shop: { id: 'shop', url, title: 'Shop', previewInitialized: false } };

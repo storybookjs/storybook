@@ -190,22 +190,76 @@ const getRedirectedRefUrl = (refUrl: string, indexResponseUrl: string | undefine
 };
 
 export const init: ModuleFn<SubAPI, SubState> = (
-  { store, provider, singleStory, docsOptions = {} },
+  { store, provider, singleStory, refId, docsOptions = {} },
   { runCheck = true } = {}
 ) => {
   const requests = new Map<string, number>();
-  async function loadLocalIndex(id: string, url: string) {
-    const request = (requests.get(id) ?? 0) + 1;
-    requests.set(id, request);
-    const result = await handleRequest(fetch(url + '/index.json'));
-    if (requests.get(id) !== request) return;
-    const current = api.getRefs()[id];
-    if (!result.storyIndex && current?.internal_index) return;
-    await api.setRef(id, {
-      indexError: undefined,
-      ...result,
-      ...(current?.url === url ? { type: 'lazy' as const } : {}),
-    });
+  function composeRef(
+    ref: API_ComposedRef,
+    { storyIndex, ...rest }: API_SetRefData
+  ): API_ComposedRef {
+    let internal_index: StoryIndex | undefined;
+    let index: API_IndexHash | undefined;
+    let filteredIndex: API_IndexHash | undefined;
+    const { filters } = store.getState();
+
+    if (storyIndex) {
+      internal_index = storyIndex;
+
+      filteredIndex = transformStoryIndexToStoriesHash(storyIndex, {
+        provider,
+        docsOptions,
+        filters,
+        allStatuses: {},
+      });
+      index = transformStoryIndexToStoriesHash(storyIndex, {
+        provider,
+        docsOptions,
+        filters: {},
+        allStatuses: {},
+      });
+    }
+
+    if (index) {
+      index = addRefIds(index, ref);
+      index = applyRefStoryUpdates(index, ref?.storyUpdates);
+    }
+    if (filteredIndex) {
+      filteredIndex = addRefIds(filteredIndex, ref);
+      filteredIndex = applyRefStoryUpdates(filteredIndex, ref?.storyUpdates);
+    }
+
+    return { ...ref, ...rest, index, filteredIndex, internal_index };
+  }
+
+  async function loadLocalIndexes(batch: [string, string][]) {
+    const results = await Promise.all(
+      batch.map(async ([id, url]) => {
+        const request = (requests.get(id) ?? 0) + 1;
+        requests.set(id, request);
+        const result = await handleRequest(fetch(url + '/index.json'));
+        return { id, url, request, result };
+      })
+    );
+    // Read once after fetching so preview starts and invalidations during the batch win.
+    const updated = { ...api.getRefs() };
+    let changed = false;
+    for (const { id, url, request, result } of results) {
+      const current = updated[id];
+      if (
+        requests.get(id) !== request ||
+        !current ||
+        (!result.storyIndex && current.internal_index)
+      )
+        continue;
+      updated[id] = composeRef(current, {
+        indexError: undefined,
+        ...result,
+        ...(current.url === url ? { type: 'lazy' as const } : {}),
+      });
+      changed = true;
+    }
+    if (changed) await store.setState({ refs: updated });
   }
 
   const api: SubAPI = {
@@ -241,7 +295,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
     checkRef: async (ref) => {
       const { id, url, version, type } = ref;
       if (id && url === './__federation/local/' + id) {
-        return loadLocalIndex(id, url);
+        return loadLocalIndexes([[id, url]]);
       }
       const isPublic = type === 'server-checked';
 
@@ -337,42 +391,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
       return refs;
     },
 
-    setRef: async (id, { storyIndex, ...rest }, ready = false) => {
-      if (singleStory) {
-        return;
-      }
-      let internal_index: StoryIndex | undefined;
-      let index: API_IndexHash | undefined;
-      let filteredIndex: API_IndexHash | undefined;
-      const { filters } = store.getState();
-      const ref = api.getRefs()[id];
-
-      if (storyIndex) {
-        internal_index = storyIndex;
-
-        filteredIndex = transformStoryIndexToStoriesHash(storyIndex, {
-          provider,
-          docsOptions,
-          filters,
-          allStatuses: {},
-        });
-        index = transformStoryIndexToStoriesHash(storyIndex, {
-          provider,
-          docsOptions,
-          filters: {},
-          allStatuses: {},
-        });
-      }
-
-      if (index) {
-        index = addRefIds(index, ref);
-        index = applyRefStoryUpdates(index, ref?.storyUpdates);
-      }
-      if (filteredIndex) {
-        filteredIndex = addRefIds(filteredIndex, ref);
-        filteredIndex = applyRefStoryUpdates(filteredIndex, ref?.storyUpdates);
-      }
-      await api.updateRef(id, { ...ref, ...rest, index, filteredIndex, internal_index });
+    setRef: async (id, data) => {
+      if (!singleStory) await api.updateRef(id, composeRef(api.getRefs()[id], data));
     },
 
     updateRef: async (id, data) => {
@@ -405,15 +425,35 @@ export const init: ModuleFn<SubAPI, SubState> = (
     if (localRefs.size) {
       provider.channel?.on(FEDERATION_INDEX_INVALIDATED, (id: string) => {
         const url = localRefs.get(id);
-        if (url) void loadLocalIndex(id, url);
+        if (url) void loadLocalIndexes([[id, url]]);
       });
     }
-    new Promise(async (resolve) => {
+    // Each store commit renders the sidebar. Publish a bounded group of local indexes per
+    // commit while keeping ordinary composition checks in their original order.
+    async function checkRefs() {
+      // Make a deep link usable without waiting for the preceding projects.
+      const target = refId && localRefs.has(refId) ? refId : undefined;
+      if (target) await loadLocalIndexes([[target, localRefs.get(target)!]]);
+      let showFirst = !target;
+      const batch: [string, string][] = [];
       for (const ref of Object.values(refs)) {
-        await api.checkRef({ ...ref!, stories: {} } as API_SetRefData);
+        if (localRefs.has(ref.id)) {
+          if (ref.id === target) continue;
+          if (showFirst) {
+            showFirst = false;
+            await loadLocalIndexes([[ref.id, ref.url]]);
+            continue;
+          }
+          batch.push([ref.id, ref.url]);
+          if (batch.length === 16) await loadLocalIndexes(batch.splice(0));
+        } else {
+          if (batch.length) await loadLocalIndexes(batch.splice(0));
+          await api.checkRef({ ...ref, stories: {} } as API_SetRefData);
+        }
       }
-      resolve(undefined);
-    });
+      if (batch.length) await loadLocalIndexes(batch);
+    }
+    void checkRefs();
   }
 
   return {

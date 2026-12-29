@@ -20,7 +20,7 @@ if (import.meta.hot) {
 // A component without props can get its first __docgenInfo on the next edit. The previous
 // module must already be listening, but only Fast Refresh boundaries should accept updates.
 const refreshBoundary = '.validateRefreshBoundaryAndEnqueueUpdate(';
-const selfAccept = /^\s*import\.meta\.hot\.accept\(\s*\(/m;
+const selfAccept = /^\.hot\.accept\(\s*\(/;
 
 export const reactDocgenHmr = {
   name: 'storybook:react-docgen-hmr',
@@ -28,8 +28,19 @@ export const reactDocgenHmr = {
   enforce: 'post',
   transform: {
     filter: { code: refreshBoundary },
-    handler(code) {
-      if (!code.includes(refreshBoundary) || !selfAccept.test(code)) {
+    async handler(code) {
+      if (!code.includes(refreshBoundary)) {
+        return;
+      }
+
+      const { ImportType, parse } = await import('es-module-lexer');
+      const [imports] = await parse(code);
+      if (
+        !imports.some(
+          ({ t: type, e: end }) =>
+            type === ImportType.ImportMeta && selfAccept.test(code.slice(end))
+        )
+      ) {
         return;
       }
 

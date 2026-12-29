@@ -1913,6 +1913,9 @@ importers:
       '@types/resolve':
         specifier: ^1.20.6
         version: 1.20.6
+      es-module-lexer:
+        specifier: ^1.7.0
+        version: 1.7.0
       magic-string:
         specifier: ^1.1.0
         version: 1.4.5

@@ -298,6 +298,19 @@ describe('validateOptions', () => {
       "Received illegal value for 'a[0]'. Supported options: 2, 3"
     );
   });
+
+  // https://github.com/storybookjs/storybook/issues/19760
+  it('supports sparse arrays', () => {
+    expect(validateOptions({ a: [, 2] }, { a: { options: [1, 2] } })).toStrictEqual({ a: [, 2] });
+    expect(validateOptions({ a: [2, undefined] }, { a: { options: [1, 2] } })).toStrictEqual({
+      a: [2, undefined],
+    });
+    expect(once.warn).not.toHaveBeenCalled();
+    expect(validateOptions({ a: [, 4] }, { a: { options: [1, 2] } })).toStrictEqual({});
+    expect(once.warn).toHaveBeenCalledWith(
+      "Received illegal value for 'a[1]'. Supported options: 1, 2"
+    );
+  });
 });
 
 describe('groupArgsByTarget', () => {

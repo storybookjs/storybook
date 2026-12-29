@@ -210,6 +210,32 @@ describe('ArgsStore', () => {
       expect(store.get('id')).toEqual({ a: 'a' });
     });
 
+    // https://github.com/storybookjs/storybook/issues/19760
+    it.each([
+      { change: 'adds an option', initial: ['a'], url: 'x[1]:b', expected: ['a', 'b'] },
+      { change: 'removes the last', initial: ['a', 'b'], url: 'x[1]:!undefined', expected: ['a'] },
+      {
+        change: 'removes the first',
+        initial: ['a', 'b'],
+        url: 'x[0]:b;x[1]:!undefined',
+        expected: ['b'],
+      },
+      { change: 'has no array to patch', initial: undefined, url: 'x[1]:b', expected: ['b'] },
+    ])('restores selected options when the URL $change', ({ initial, url, expected }) => {
+      const store = new ArgsStore();
+
+      store.setInitial({ id: 'id', initialArgs: { x: initial } } as any);
+
+      const story = {
+        id: 'id',
+        argTypes: {
+          x: { type: { name: 'array', value: { name: 'string' } }, options: ['a', 'b', 'c'] },
+        },
+      } as any;
+      store.updateFromPersisted(story, parseArgsParam(url));
+      expect(store.get('id')).toStrictEqual({ x: expected });
+    });
+
     it('keeps numeric strings of args parsed from the URL', () => {
       const store = new ArgsStore();
 

@@ -84,14 +84,15 @@ export const mapArgsToTypes = (args: Args, argTypes: ArgTypes): Args => {
 };
 
 export const combineArgs = (value: any, update: any): Args => {
-  if (Array.isArray(value) && Array.isArray(update)) {
+  if (Array.isArray(update)) {
+    const initial = Array.isArray(value) ? value : [];
     return update
       .reduce(
         (acc, upd, index) => {
-          acc[index] = combineArgs(value[index], update[index]);
+          acc[index] = combineArgs(initial[index], update[index]);
           return acc;
         },
-        [...value]
+        [...initial]
       )
       .filter((v: any) => v !== undefined);
   }
@@ -148,7 +149,9 @@ export const validateOptions = (args: Args, argTypes: ArgTypes): Args => {
     }
 
     const isArray = Array.isArray(args[key]);
-    const invalidIndex = isArray && args[key].findIndex((val: any) => !options.includes(val));
+    // Array changes are sparse: an empty item is unchanged, and an `undefined` item is removed
+    const invalidIndex =
+      isArray && args[key].findIndex((val: any) => val !== undefined && !options.includes(val));
     const isValidArray = isArray && invalidIndex === -1;
 
     if (args[key] === undefined || options.includes(args[key]) || isValidArray) {

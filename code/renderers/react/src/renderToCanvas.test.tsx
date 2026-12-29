@@ -147,6 +147,18 @@ describe('renderToCanvas', () => {
     expect(showMain).toHaveBeenCalledOnce();
   });
 
+  it('calls showMain after each re-render without remount', async () => {
+    const showMain = vi.fn();
+    const Story: FC = () => <div>story</div>;
+
+    teardown = await renderToCanvas(makeRenderContext(Story, { showMain }), canvasElement);
+    teardown = await renderToCanvas(
+      makeRenderContext(Story, { showMain, forceRemount: false }),
+      canvasElement
+    );
+    expect(showMain).toHaveBeenCalledTimes(2);
+  });
+
   it('recovers from a render error on a re-render without remount', async () => {
     const showMain = vi.fn();
     const showException = vi.fn();

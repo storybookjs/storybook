@@ -198,6 +198,8 @@ export const applyHooks =
       hooks.mountedDecorators = new Set([storyFn, ...decorators]);
       hooks.currentContext = context;
       hooks.hasUpdates = false;
+      // A renderer can call the story more than once before its effects run.
+      hooks.currentEffects = [];
       let result = decorated(context);
       numberOfRenders = 1;
       while (hooks.hasUpdates) {

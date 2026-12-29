@@ -1049,6 +1049,27 @@ describe('PreviewWeb', () => {
         expect(played).toHaveBeenCalledOnce();
       });
 
+      it('remounts once for changes while the story is cleaned up', async () => {
+        const [gate, openGate] = createGate();
+        const { played } = await renderPlayingStory(() => {}, {
+          beforeEach: async () => () => gate,
+        });
+        await wait(20);
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'd' } });
+        emitter.emit(UPDATE_GLOBALS, { globals: { a: 'e' } });
+        openGate();
+        await wait(100);
+
+        expect(componentOneExports.default.loaders[0]).toHaveBeenCalledTimes(2);
+        expect(played).toHaveBeenCalledTimes(2);
+        expect(projectAnnotations.renderToCanvas).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            storyContext: expect.objectContaining({ globals: expect.objectContaining({ a: 'e' }) }),
+          }),
+          'story-element'
+        );
+      });
+
       it('remounts for a change after a running play function was replaced', async () => {
         const [playGate, openPlayGate] = createGate();
         const [loadGate, openLoadGate] = createGate();

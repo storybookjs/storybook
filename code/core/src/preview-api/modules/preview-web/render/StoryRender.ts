@@ -477,6 +477,10 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   // Remounting a pending render can reload the page, and a play function that causes the update
   // would restart itself.
   async remountAfterUpdate() {
+    // Whatever waits for this teardown renders with the latest globals.
+    if (this.teardownPromise) {
+      return;
+    }
     const isDocs = this.viewMode === 'docs';
     const isPlaying = this.playSignal && !this.playSignal.aborted;
     if (isPlaying && !isDocs) {

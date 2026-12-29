@@ -1,11 +1,17 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getIsExternal, isExternal, resolveMock } from './resolve.ts';
 
+let root: string;
+let previewConfigPath: string;
+let workspacePackageDir: string;
+let scopedWorkspacePackageDir: string;
+
+// Package resolution follows real node_modules links and package.json exports, which memfs cannot serve.
 const writePackage = (packageDir: string, name: string) => {
   mkdirSync(join(packageDir, 'dist'), { recursive: true });
   writeFileSync(
@@ -27,87 +33,108 @@ const writePackage = (packageDir: string, name: string) => {
   writeFileSync(join(packageDir, 'dist', 'index.cjs'), 'exports.value = "cjs";\n');
 };
 
-describe('mock module resolution', () => {
-  let root: string;
-  let previewConfigPath: string;
-  let workspacePackageDir: string;
-  let scopedWorkspacePackageDir: string;
+const createProject = () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-mock-resolve-')));
+  previewConfigPath = join(root, '.storybook', 'preview.ts');
+  workspacePackageDir = join(root, 'packages', 'workspace-pkg');
+  scopedWorkspacePackageDir = join(root, 'packages', 'scoped-pkg');
 
-  beforeAll(() => {
-    // Node's resolver realpaths workspace links, so this fixture uses a real directory tree.
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'sb-mock-resolve-')));
-    previewConfigPath = join(root, '.storybook', 'preview.ts');
-    workspacePackageDir = join(root, 'packages', 'workspace-pkg');
-    scopedWorkspacePackageDir = join(root, 'packages', 'scoped-pkg');
+  mkdirSync(join(root, '.storybook'), { recursive: true });
+  mkdirSync(join(root, 'node_modules', '@fixture'), { recursive: true });
+  writeFileSync(previewConfigPath, 'export default {};\n');
+  writeFileSync(join(root, '.storybook', 'local.ts'), 'export const local = true;\n');
 
-    mkdirSync(join(root, '.storybook'), { recursive: true });
-    mkdirSync(join(root, 'node_modules', '@fixture'), { recursive: true });
-    writeFileSync(previewConfigPath, 'export default {};\n');
-    writeFileSync(join(root, '.storybook', 'local.ts'), 'export const local = true;\n');
+  writePackage(join(root, 'node_modules', 'registry-pkg'), 'registry-pkg');
+  writePackage(workspacePackageDir, 'workspace-pkg');
+  writePackage(scopedWorkspacePackageDir, '@fixture/scoped-pkg');
 
-    writePackage(join(root, 'node_modules', 'registry-pkg'), 'registry-pkg');
-    writePackage(workspacePackageDir, 'workspace-pkg');
-    writePackage(scopedWorkspacePackageDir, '@fixture/scoped-pkg');
+  symlinkSync(workspacePackageDir, join(root, 'node_modules', 'workspace-pkg'), 'dir');
+  symlinkSync(
+    scopedWorkspacePackageDir,
+    join(root, 'node_modules', '@fixture', 'scoped-pkg'),
+    'dir'
+  );
+};
 
-    symlinkSync(workspacePackageDir, join(root, 'node_modules', 'workspace-pkg'), 'dir');
-    symlinkSync(
-      scopedWorkspacePackageDir,
-      join(root, 'node_modules', '@fixture', 'scoped-pkg'),
-      'dir'
-    );
+beforeEach(() => {
+  createProject();
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('getIsExternal', () => {
+  it('returns true for a package installed under node_modules', () => {
+    expect(getIsExternal('registry-pkg', root)).toBe(true);
   });
 
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  it('returns true for a linked workspace package', () => {
+    expect(getIsExternal('workspace-pkg', root)).toBe(true);
+    expect(getIsExternal('@fixture/scoped-pkg', root)).toBe(true);
+  });
 
-  const resolveFixtureMock = (path: string) =>
-    resolveMock(path, root, previewConfigPath, () => null);
+  it('returns false for a relative mock path', () => {
+    expect(getIsExternal('./local.ts', root)).toBe(false);
+  });
 
-  it('treats a published package under node_modules as external', () => {
-    expect(getIsExternal('registry-pkg', root)).toBe(true);
+  it('returns false for a Node builtin', () => {
+    expect(getIsExternal('fs', root)).toBe(false);
+    expect(getIsExternal('node:fs', root)).toBe(false);
+  });
+});
+
+describe('isExternal', () => {
+  it('returns true for a package installed under node_modules', () => {
     expect(isExternal('registry-pkg', root)).toBe(true);
   });
 
-  it('resolves a published dual package to its ESM entry', () => {
-    const { absolutePath } = resolveFixtureMock('registry-pkg');
-
-    expect(realpathSync(absolutePath)).toBe(
-      resolve(root, 'node_modules', 'registry-pkg', 'dist', 'index.js')
-    );
-  });
-
-  it('treats a linked workspace package as external', () => {
-    expect(getIsExternal('workspace-pkg', root)).toBe(true);
+  it('returns true for a linked workspace package', () => {
     expect(isExternal('workspace-pkg', root)).toBe(true);
-    expect(getIsExternal('@fixture/scoped-pkg', root)).toBe(true);
     expect(isExternal('@fixture/scoped-pkg', root)).toBe(true);
   });
 
-  it('resolves a linked workspace dual package to its ESM entry', () => {
-    const { absolutePath } = resolveFixtureMock('workspace-pkg');
-    const { absolutePath: scopedAbsolutePath } = resolveFixtureMock('@fixture/scoped-pkg');
+  it('returns false for a relative mock path', () => {
+    expect(isExternal('./local.ts', root)).toBe(false);
+  });
 
-    expect(realpathSync(absolutePath)).toBe(resolve(workspacePackageDir, 'dist', 'index.js'));
-    expect(realpathSync(scopedAbsolutePath)).toBe(
-      resolve(scopedWorkspacePackageDir, 'dist', 'index.js')
+  it('returns false for a Node builtin', () => {
+    expect(isExternal('fs', root)).toBe(false);
+    expect(isExternal('node:fs', root)).toBe(false);
+  });
+});
+
+describe('resolveMock', () => {
+  it('resolves a published dual package to its ESM entry', () => {
+    const { absolutePath } = resolveMock('registry-pkg', root, previewConfigPath, () => null);
+
+    expect(realpathSync(absolutePath)).toBe(
+      join(root, 'node_modules', 'registry-pkg', 'dist', 'index.js')
     );
   });
 
-  it('keeps relative mocks local', () => {
-    expect(getIsExternal('./local.ts', root)).toBe(false);
-    expect(isExternal('./local.ts', root)).toBe(false);
+  it('resolves a linked workspace dual package to its ESM entry', () => {
+    const { absolutePath } = resolveMock('workspace-pkg', root, previewConfigPath, () => null);
+    const { absolutePath: scopedAbsolutePath } = resolveMock(
+      '@fixture/scoped-pkg',
+      root,
+      previewConfigPath,
+      () => null
+    );
 
-    const { absolutePath } = resolveFixtureMock('./local.ts');
-    expect(realpathSync(absolutePath)).toBe(resolve(root, '.storybook', 'local.ts'));
+    expect(realpathSync(absolutePath)).toBe(join(workspacePackageDir, 'dist', 'index.js'));
+    expect(realpathSync(scopedAbsolutePath)).toBe(
+      join(scopedWorkspacePackageDir, 'dist', 'index.js')
+    );
   });
 
-  it('does not treat Node builtins as external packages', () => {
-    expect(getIsExternal('fs', root)).toBe(false);
-    expect(isExternal('fs', root)).toBe(false);
-    expect(getIsExternal('node:fs', root)).toBe(false);
-    expect(isExternal('node:fs', root)).toBe(false);
+  it('resolves a relative mock from the preview directory', () => {
+    const { absolutePath } = resolveMock('./local.ts', root, previewConfigPath, () => null);
+
+    expect(realpathSync(absolutePath)).toBe(join(root, '.storybook', 'local.ts'));
   });
 
-  it('looks up workspace package __mocks__ by package specifier', () => {
+  it('looks up a workspace package mock redirect by package specifier', () => {
     const findMockRedirect = vi.fn(() => null);
 
     resolveMock('workspace-pkg', root, previewConfigPath, findMockRedirect);

@@ -376,7 +376,21 @@ It may also contain at most one of the following operators:
 
 If no operator is provided, that is equivalent to `{ truthy: true }`.
 
-Conditional controls accept a single condition. Combining conditions with AND or OR is not supported.
+To show a control only when several conditions are met, pass an array of query objects. The conditions can target different args and globals, and all of them must pass:
+
+```ts
+argTypes: {
+  type: { control: 'select', options: ['carousel', 'grid'] },
+  autoplay: { control: 'boolean' },
+  // Only shown when `type` is 'carousel' and `autoplay` is true
+  autoplayDelay: {
+    control: 'number',
+    if: [{ arg: 'type', eq: 'carousel' }, { arg: 'autoplay' }],
+  },
+},
+```
+
+Combining conditions with OR is not supported.
 
 ## Troubleshooting
 

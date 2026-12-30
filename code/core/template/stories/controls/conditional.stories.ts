@@ -51,6 +51,22 @@ export const ToggleExpandCollapse = {
   },
 };
 
+export const MultipleConditions = {
+  argTypes: {
+    type: { control: 'select', options: ['carousel', 'grid'] },
+    autoplay: { control: 'boolean' },
+    autoplayDelay: {
+      control: 'number',
+      if: [{ arg: 'type', eq: 'carousel' }, { arg: 'autoplay' }],
+    },
+    lightThemeAutoplayColor: {
+      control: 'color',
+      if: [{ arg: 'autoplay' }, { global: 'sb_theme', eq: 'light' }],
+    },
+  },
+  args: { type: 'carousel', autoplay: true },
+};
+
 export const GlobalBased = {
   argTypes: {
     ifThemeExists: { control: 'text', if: { global: 'sb_theme' } },

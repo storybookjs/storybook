@@ -54,7 +54,7 @@ Type:
   [key: string]: {
     control?: ControlType | { type: ControlType; /* See below for more */ } | false;
     description?: string;
-    if?: Conditional;
+    if?: Conditional | Conditional[];
     mapping?: { [key: string]: { [option: string]: any } };
     name?: string;
     options?: string[];
@@ -194,7 +194,9 @@ Type:
 }
 ```
 
-Conditionally render an argType based on the value of another [arg](../writing-stories/args.mdx) or [global](../essentials/toolbars-and-globals.mdx).
+Or an array of these objects.
+
+Conditionally render an argType based on the value of another [arg](../writing-stories/args.mdx) or [global](../essentials/toolbars-and-globals.mdx). When you pass an array, the argType only renders if every condition in it passes.
 
 <CodeSnippets path="arg-types-if.md" />
 

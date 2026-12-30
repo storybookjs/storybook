@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { includeConditionalArg, testValue } from './includeConditionalArg.ts';
-import type { Conditional } from './story.ts';
+import type { Conditional, InputType } from './story.ts';
 
 describe('testValue', () => {
   describe('truthy', () => {
@@ -86,6 +86,34 @@ describe('includeConditionalArg', () => {
       expect(() =>
         includeConditionalArg({ if: { arg: 'a', eq: 1, neq: 0 } }, {}, {})
       ).toThrowErrorMatchingInlineSnapshot(`[Error: Invalid conditional test {"eq":1,"neq":0}]`);
+    });
+    it('should throw if any of multiple conditions is invalid, even after one that fails', () => {
+      expect(() =>
+        includeConditionalArg({ if: [{ arg: 'a' }, {} as Conditional] }, { a: false }, {})
+      ).toThrowErrorMatchingInlineSnapshot(`[Error: Invalid conditional value {}]`);
+    });
+  });
+
+  describe('multiple conditions', () => {
+    const argType: InputType = {
+      if: [
+        { arg: 'type', eq: 'carousel' },
+        { arg: 'disabled', truthy: false },
+        { global: 'theme', neq: 'dark' },
+      ],
+    };
+
+    it.each([
+      ['all pass', { type: 'carousel' }, { theme: 'light' }, true],
+      ['first arg fails', { type: 'grid' }, { theme: 'light' }, false],
+      ['second arg fails', { type: 'carousel', disabled: true }, { theme: 'light' }, false],
+      ['global fails', { type: 'carousel' }, { theme: 'dark' }, false],
+    ])('%s', (_name, args, globals, expected) => {
+      expect(includeConditionalArg(argType, args, globals)).toBe(expected);
+    });
+
+    it('includes the arg when the list is empty', () => {
+      expect(includeConditionalArg({ if: [] }, {}, {})).toBe(true);
     });
   });
 

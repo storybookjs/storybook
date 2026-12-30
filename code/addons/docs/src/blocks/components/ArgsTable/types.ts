@@ -39,7 +39,7 @@ export interface TableAnnotation {
 export interface ArgType {
   name?: string;
   description?: string;
-  if?: Conditional;
+  if?: Conditional | readonly Conditional[];
   table?: {
     category?: string;
     disable?: boolean;

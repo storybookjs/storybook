@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  Args,
   ArgsEnhancer,
   NormalizedComponentAnnotations,
   NormalizedStoryAnnotations,
@@ -783,6 +784,24 @@ describe('prepareStory', () => {
       { a: 1 },
       expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
     );
+  });
+
+  it('replaces the condition of a component with the conditions of a story', () => {
+    const { initialArgs, ...story } = prepareStory(
+      {
+        id,
+        name,
+        args: { a: 1, b: 2, c: 3 },
+        argTypes: { c: { name: 'c', if: [{ arg: 'a' }, { arg: 'b', eq: 2 }] } },
+        moduleExport,
+      },
+      { id, title, argTypes: { c: { name: 'c', if: { arg: 'a', truthy: false } } } },
+      { render: vi.fn() }
+    );
+    const argsFor = (args: Args) => prepareContext({ args, globals: {}, ...story }).args;
+
+    expect(argsFor(initialArgs)).toEqual({ a: 1, b: 2, c: 3 });
+    expect(argsFor({ ...initialArgs, b: 1 })).toEqual({ a: 1, b: 1 });
   });
 
   it('adds argsByTarget to context', () => {

@@ -179,7 +179,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
       {isExpanded && (
         <Wrapper data-title={title}>
           {/* @ts-expect-error (non strict) */}
-          {state === 'auth' && <AuthBlock id={refId} loginUrl={loginUrl} />}
+          {state === 'auth' && <AuthBlock key={loginUrl} id={refId} loginUrl={loginUrl} />}
           {isStale && (
             <span role="status">
               {length ? 'Refresh failed. Showing stale stories.' : 'Refresh failed.'}

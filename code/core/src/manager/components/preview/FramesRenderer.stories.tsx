@@ -155,3 +155,36 @@ export const TrailingSlashVersion = meta.story({
     await expect(canvasElement.querySelector('#storybook-ref-icons')).toBe(frame);
   },
 });
+
+export const PreviewRecovery = meta.story({
+  render: function RecoverPreview(args) {
+    const [state, setState] = useState<'ready' | 'denied' | 'retrying'>('ready');
+    const ref = {
+      ...args.refs[refId],
+      previewInitialized: false,
+      indexAccessDenied: state === 'denied',
+      indexLoading: state === 'retrying',
+      indexError: state === 'retrying' ? new Error('Offline') : undefined,
+    };
+    return (
+      <>
+        <button onClick={() => setState('denied')}>Deny access</button>
+        <button onClick={() => setState('retrying')}>Retry offline preview</button>
+        <button onClick={() => setState('ready')}>Recover</button>
+        <FramesRenderer {...args} refs={{ [refId]: ref }} />
+      </>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const frame = () => canvasElement.querySelector('#storybook-ref-icons');
+    for (const name of ['Deny access', 'Retry offline preview']) {
+      const before = frame();
+      await expect(before).toBeInTheDocument();
+      await userEvent.click(canvas.getByRole('button', { name }));
+      await expect(frame()).toBeNull();
+      await userEvent.click(canvas.getByRole('button', { name: 'Recover' }));
+      await expect(frame()).toBeInTheDocument();
+      await expect(frame()).not.toBe(before);
+    }
+  },
+});

@@ -946,7 +946,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     setPreviewInitialized: async (ref) => {
       if (!ref) {
         store.setState({ previewInitialized: true });
-      } else {
+      } else if (!ref.indexAccessDenied) {
         fullAPI.updateRef(ref.id, { previewInitialized: true });
       }
     },

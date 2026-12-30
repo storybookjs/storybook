@@ -83,6 +83,13 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
 
   Object.values(refs).forEach((ref) => {
     const id = `storybook-ref-${ref.id}`;
+    // A failed document cannot recover just because the index request succeeded.
+    const retryingFailedFrame =
+      ref.indexLoading && ref.indexError && !ref.index && !ref.previewInitialized;
+    if (ref.indexAccessDenied || retryingFailedFrame) {
+      delete frames[id];
+      return;
+    }
     const frame = frames[id];
     if (frame && frame.url === ref.url && frame.version === ref.version) return;
     // A background frame for a previous version can still send events under the same ref ID.

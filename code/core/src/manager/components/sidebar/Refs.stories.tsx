@@ -3,7 +3,7 @@ import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 
 import { standardData as standardHeaderData } from './Heading.stories.tsx';
@@ -361,3 +361,33 @@ export const Long = () => (
 export const WithSourceCode = () => (
   <Ref {...refs.withSourceCode} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
+
+export const UpdatedLoginUrl: StoryObj = {
+  globals: { sb_theme: 'light' },
+  render: function UpdateLogin() {
+    const [loginUrl, setLoginUrl] = React.useState('https://example.com/old');
+    return (
+      <>
+        <button onClick={() => setLoginUrl('https://example.com/new')}>Update sign-in link</button>
+        <Ref
+          {...refs.auth}
+          loginUrl={loginUrl}
+          hasEntries={false}
+          isLoading={false}
+          selectedStoryId=""
+        />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const open = spyOn(window, 'open').mockReturnValue({ closed: true } as Window);
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: 'Update sign-in link' }));
+      await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+      await expect(open.mock.calls[0]?.[0]).toBe('https://example.com/new');
+    } finally {
+      open.mockRestore();
+    }
+  },
+};

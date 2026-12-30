@@ -110,7 +110,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('keeps explicitly configured iframe heights fixed', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-fixed-height-test`
+      `${storybookUrl}/?path=/story/addons-docs-iframe-resize-lifecycle--docs-story-block-fixed-height-test`
     );
     await waitForPreviewReady(page);
 
@@ -134,7 +134,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('keeps simultaneous Docs iframe measurements independent', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--multiple-frames-resize-independently-test`
+      `${storybookUrl}/?path=/story/addons-docs-iframe-resize-lifecycle--multiple-frames-resize-independently-test`
     );
     await waitForPreviewReady(page);
 
@@ -179,7 +179,7 @@ test.describe('Docs story iframe resizing', () => {
     page,
   }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--multiple-frames-resize-independently-test`
+      `${storybookUrl}/?path=/story/addons-docs-iframe-resize-lifecycle--multiple-frames-resize-independently-test`
     );
     await waitForPreviewReady(page);
 

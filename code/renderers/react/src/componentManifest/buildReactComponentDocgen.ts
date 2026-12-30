@@ -1,9 +1,11 @@
 import { componentPathFromStory, getComponentIdFromEntry } from 'storybook/internal/common';
 import {
+  SourceEditor,
   buildImportStatements,
   createStoryReferenceResolver,
   extractComponentDescription,
   extractDescription,
+  prependStatement,
   storyShapeError,
 } from 'storybook/internal/csf-tools';
 import type {
@@ -258,6 +260,16 @@ export function describeComponent({
   };
 }
 
+function insertMissingImports(snippet: string, missingImports: string): string {
+  try {
+    const editor = new SourceEditor(snippet, 'snippet.tsx');
+    prependStatement(editor, missingImports);
+    return editor.toString();
+  } catch {
+    return `${missingImports}\n${snippet}`;
+  }
+}
+
 /**
  * Builds story snippets, descriptions, and file-level import statements from a parsed CSF file.
  * Used by the story-docs open service and composed into the legacy combined manifest.
@@ -345,7 +357,7 @@ export function buildStoryDocsFromResolved({
     }
     return {
       ...story,
-      snippet: `${missingImports}\n${story.snippet}`,
+      snippet: insertMissingImports(story.snippet, missingImports),
     };
   });
 

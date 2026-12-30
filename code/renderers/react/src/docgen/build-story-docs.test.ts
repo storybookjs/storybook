@@ -514,6 +514,64 @@ describe('buildStoryDocsPayload', () => {
     );
   });
 
+  it('retains imports referenced only in TypeScript type annotations and keeps client directives first', async () => {
+    tempDir = createTempDir('story-docs-authored-types-and-directives');
+    const files = writeFiles(tempDir, {
+      'package.json': JSON.stringify({ name: 'my-lib' }),
+      'types.ts': `export interface ButtonProps { label?: string }`,
+      'Button.tsx': dedent`
+        import React from 'react';
+        export const Button = (_props: { label?: string; onClick?: () => void }) => <button />;
+      `,
+      'TypeAnnotation.stories.tsx': dedent`
+        import React from 'react';
+        import type { ButtonProps } from './types';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          parameters: {
+            docs: {
+              source: {
+                code: 'const Example = (props: ButtonProps) => <Button {...props} />;',
+              },
+            },
+          },
+        };
+      `,
+      'ClientDirective.stories.tsx': dedent`
+        import React, { useState } from 'react';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          parameters: {
+            docs: {
+              source: {
+                code: "'use client';\\nimport { Button } from 'my-lib';\\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };",
+              },
+            },
+          },
+        };
+      `,
+    });
+
+    const typePayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['TypeAnnotation.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(typePayload!.import).toBe(
+      `import { Button } from 'my-lib';\nimport { ButtonProps } from './types';`
+    );
+
+    const directivePayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['ClientDirective.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(directivePayload!.import).toBeUndefined();
+    expect(selectSnippetForStory(directivePayload, 'actions-button--primary')).toBe(
+      `'use client';\nimport { useState } from 'react';\nimport { Button } from 'my-lib';\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };`
+    );
+  });
+
   it('returns undefined when the story file is missing', async () => {
     tempDir = createTempDir('story-docs-build');
 

@@ -401,14 +401,14 @@ export const MultipleFramesResizeIndependently: Story = {
 
 
 /** Dedicated fixtures for the internal Playwright suite (not Vitest's isolated browser server). */
-export const DocsStoryBlockAutoResizesE2E: Story = {
+export const DocsStoryBlockAutoResizesTest: Story = {
   render: () => <AutoResizeDocsStoryHarness />,
 };
 
-export const DocsStoryBlockFixedHeightE2E: Story = {
+export const DocsStoryBlockFixedHeightTest: Story = {
   render: () => <FixedHeightDocsStoryHarness />,
 };
 
-export const MultipleFramesResizeIndependentlyE2E: Story = {
+export const MultipleFramesResizeIndependentlyTest: Story = {
   render: () => <IFrameResizeLifecycle />,
 };

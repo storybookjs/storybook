@@ -35,6 +35,13 @@ test.describe('Docs story iframe resizing', () => {
 
     await expect.poll(() => readHeight(container)).toBeGreaterThan(300);
 
+    await story.locator('body').evaluate((body) => {
+      body.style.setProperty('width', '100%', 'important');
+      body.style.height = 'auto';
+      body.style.transform = 'translateX(0px)';
+      body.style.transformOrigin = 'center';
+    });
+
     const heightBeforeUntrustedMessage = await readHeight(container);
     await canvas.locator('body').evaluate((body) => {
       const iframe = body.querySelector('iframe[title="Primary Button"]') as HTMLIFrameElement;
@@ -58,6 +65,23 @@ test.describe('Docs story iframe resizing', () => {
 
     await canvas.getByRole('button', { name: 'Toggle zoom' }).click();
     await expect(story.locator('body')).not.toHaveCSS('transform', 'matrix(0.5, 0, 0, 0.5, 0, 0)');
+    await expect
+      .poll(() =>
+        story.locator('body').evaluate((body) => ({
+          width: body.style.getPropertyValue('width'),
+          widthPriority: body.style.getPropertyPriority('width'),
+          height: body.style.getPropertyValue('height'),
+          transform: body.style.getPropertyValue('transform'),
+          transformOrigin: body.style.getPropertyValue('transform-origin'),
+        }))
+      )
+      .toEqual({
+        width: '100%',
+        widthPriority: 'important',
+        height: 'auto',
+        transform: 'translateX(0px)',
+        transformOrigin: 'center',
+      });
     const beforeShrink = await readHeight(container);
     await story.locator('[data-testid="e2e-resize-content"]').evaluate((element) => {
       (element as HTMLElement).style.height = '80px';
@@ -65,11 +89,23 @@ test.describe('Docs story iframe resizing', () => {
     await expect.poll(() => readHeight(container)).toBeLessThan(beforeShrink);
 
     await expect(iframe).toBeVisible();
+    await canvas.getByRole('button', { name: 'Toggle zoom' }).click();
+    await expect(story.locator('body')).toHaveCSS('transform', 'matrix(0.5, 0, 0, 0.5, 0, 0)');
     await canvas.getByRole('button', { name: 'Switch Docs story' }).click();
+    const secondaryStory = canvas.frameLocator('iframe[title="Secondary Button"]');
     await expect(canvas.locator('iframe[title="Secondary Button"]')).toBeVisible();
-    await expect(
-      canvas.frameLocator('iframe[title="Secondary Button"]').locator('#storybook-root')
-    ).toBeVisible({ timeout: PREVIEW_STORY_TIMEOUT });
+    await expect(secondaryStory.locator('#storybook-root')).toBeVisible({
+      timeout: PREVIEW_STORY_TIMEOUT,
+    });
+    await expect(secondaryStory.locator('body')).toHaveCSS(
+      'transform',
+      'matrix(0.5, 0, 0, 0.5, 0, 0)'
+    );
+    await canvas.getByRole('button', { name: 'Toggle zoom' }).click();
+    await expect(secondaryStory.locator('body')).not.toHaveCSS(
+      'transform',
+      'matrix(0.5, 0, 0, 0.5, 0, 0)'
+    );
   });
 
   test('keeps explicitly configured iframe heights fixed', async ({ page }) => {

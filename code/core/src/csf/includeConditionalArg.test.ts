@@ -89,8 +89,8 @@ describe('includeConditionalArg', () => {
     });
     it('should throw if any of multiple conditions is invalid, even after one that fails', () => {
       expect(() =>
-        includeConditionalArg({ if: [{ arg: 'a' }, {} as Conditional] }, { a: false }, {})
-      ).toThrowErrorMatchingInlineSnapshot(`[Error: Invalid conditional value {}]`);
+        includeConditionalArg({ if: [{ arg: 'a' }, { arg: 'b', eq: 1, neq: 0 }] }, { a: false }, {})
+      ).toThrowErrorMatchingInlineSnapshot(`[Error: Invalid conditional test {"eq":1,"neq":0}]`);
     });
   });
 

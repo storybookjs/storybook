@@ -390,6 +390,8 @@ argTypes: {
 },
 ```
 
+If both a component and one of its stories set `if` for the same control, and at least one of them is an array, the story's `if` replaces the component's. The conditions are not added together, so repeat any component conditions you want to keep.
+
 Combining conditions with OR is not supported.
 
 ## Troubleshooting

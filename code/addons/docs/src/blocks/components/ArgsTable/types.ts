@@ -1,4 +1,4 @@
-import type { Conditional } from 'storybook/internal/types';
+import type { InputType } from 'storybook/internal/types';
 
 // TODO ?
 export interface JsDocParam {
@@ -39,7 +39,7 @@ export interface TableAnnotation {
 export interface ArgType {
   name?: string;
   description?: string;
-  if?: Conditional | readonly Conditional[];
+  if?: InputType['if'];
   table?: {
     category?: string;
     disable?: boolean;

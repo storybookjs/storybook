@@ -774,6 +774,10 @@ export const setupContentResizeBroadcast = (
   mutationObserver.observe(documentRef.body, {
     childList: true,
     subtree: true,
+    // Docs content can move without changing its size (for example, a fixed
+    // element's top/left or a class-driven layout change). Embed thumbnails
+    // retain their existing child-list-only observation behavior.
+    ...(isDocsResize ? { attributes: true, attributeFilter: ['class', 'style'] } : {}),
   });
 
   windowRef.addEventListener('resize', debouncedUpdate);

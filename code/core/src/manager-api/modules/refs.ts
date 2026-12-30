@@ -115,6 +115,7 @@ const applyRefStoryUpdates = (
 
 const MAX_CONCURRENT_REFS = 4;
 const REF_TIMEOUT_MS = 15_000;
+const LEGACY_FALLBACK_RESERVE_MS = 5_000;
 
 async function handleRequest(
   request: Promise<Response>
@@ -204,17 +205,20 @@ async function fetchIndex(
   if (source.authorization) {
     headers.Authorization = `Basic ${source.authorization}`;
   }
-  const request = (file: string) =>
+  const request = (file: string, requestSignal = signal) =>
     handleRequest(
       fetch(`${source.url}/${file}.json${query}`, {
         headers,
-        signal,
+        signal: requestSignal,
         credentials: ref.type === 'server-checked' ? 'omit' : 'include',
         ...((revalidate || file === 'metadata') && { cache: 'no-cache' }),
       })
     );
 
-  const modern = await request('index');
+  const modern = await request(
+    'index',
+    AbortSignal.any([signal, AbortSignal.timeout(REF_TIMEOUT_MS - LEGACY_FALLBACK_RESERVE_MS)])
+  );
   const result =
     modern.storyIndex || modern.loginUrl || modern.denied || signal.aborted
       ? modern
@@ -294,8 +298,11 @@ export const init: ModuleFn<SubAPI, SubState> = (
     requests.set(id, request);
 
     const previous = api.getRefs()[id];
-    if (previous && !previous.indexLoading) {
-      void api.updateRef(id, { indexLoading: true });
+    if (previous && (!previous.indexLoading || !sameSource)) {
+      void api.updateRef(id, {
+        indexLoading: true,
+        ...(!sameSource && { indexAccessDenied: false }),
+      });
     }
     const run = async () => {
       if (request.signal.aborted) {

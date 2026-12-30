@@ -1472,6 +1472,45 @@ describe('Refs API', () => {
       expect(api.getRefs().fake.indexAccessDenied).toBe(false);
     });
 
+    it('allows legacy preview fallback on a different version after denial', async () => {
+      const api = setup();
+      setupResponses({ indexPrivate: { status: 403 } });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      setupResponses({ indexPrivate: { status: 404 }, storiesPrivate: { status: 404 } });
+      await api.changeRefVersion('fake', source.url + '/legacy');
+      expect(api.getRefs().fake.indexAccessDenied).toBe(false);
+      expect(api.getRefs().fake.type).toBe('auto-inject');
+    });
+
+    it('can still fetch stories.json after the modern endpoint times out', async () => {
+      const api = setup();
+      const timeouts: AbortController[] = [];
+      const timer = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const controller = new AbortController();
+        timeouts.push(controller);
+        return controller.signal;
+      });
+      try {
+        fetchMock.mockImplementation(async (url, options) => {
+          const signal = options!.signal!;
+          signal.throwIfAborted();
+          if (String(url).endsWith('/index.json')) {
+            return new Promise<Response>((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason));
+            });
+          }
+          return respond({ response: () => (String(url).endsWith('/stories.json') ? index : {}) });
+        });
+        const check = api.checkRef(source);
+        timeouts.at(-1)!.abort();
+        await check;
+        expect(api.getRefs().fake.index).toEqual({});
+      } finally {
+        timer.mockRestore();
+      }
+    });
+
     it('uses the configured source link after changing versions', async () => {
       vi.stubGlobal('REFS', { fake: { ...source, sourceUrl: 'https://configured.example.com' } });
       const api = setup();

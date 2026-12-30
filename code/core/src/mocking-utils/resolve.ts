@@ -1,11 +1,10 @@
 import { realpathSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 
 import { ResolverFactory } from 'oxc-resolver';
 import { dirname, isAbsolute, resolve } from 'pathe';
 
 import { userModuleExtensions } from '../shared/constants/extensions.ts';
-import { isModuleDirectory } from './extract.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -35,20 +34,19 @@ export function resolveExternalModule(path: string, root: string) {
   return require.resolve(path, { paths: [root] });
 }
 
+/**
+ * True when the mock specifier is a package. Relative paths, absolute paths, and Node builtins stay
+ * local. Linked workspace packages still count as packages: Node realpaths them outside
+ * `node_modules`, but the specifier is still a package name.
+ */
 export function getIsExternal(path: string, importer: string) {
   try {
-    // Relative and absolute mock paths are local files.
-    if (isAbsolute(path) || path.startsWith('.')) {
+    if (isAbsolute(path) || path.startsWith('.') || isBuiltin(path)) {
       return false;
     }
 
-    const resolved = require.resolve(path, { paths: [importer] });
-
-    // Published packages resolve into node_modules. Workspace packages are usually linked from
-    // node_modules into a sibling folder, and require.resolve realpaths that link. The resolved
-    // file then sits outside node_modules, but the mock specifier is still a package name.
-    // Node builtins stay non-external: require.resolve('fs') returns 'fs'.
-    return isModuleDirectory(resolved) || isAbsolute(resolved);
+    require.resolve(path, { paths: [importer] });
+    return true;
   } catch (e) {
     return false;
   }
@@ -89,35 +87,7 @@ export function resolveMock(
   };
 }
 
-/**
- * External mean not absolute, and not relative
- *
- * We use `require.resolve` here, because import.meta.resolve needs a experimental node flag
- * (`--experimental-import-meta-resolve`) to be enabled to respect the context option.
- *
- * @param path - The path to the mock file
- * @param from - The root of the project, this should be an absolute path
- * @returns True if the mock path is external, false otherwise
- * @link https://nodejs.org/api/cli.html#--experimental-import-meta-resolve
- */
-export function isExternal(path: string, from: string) {
-  try {
-    // Relative and absolute mock paths are local files.
-    if (isAbsolute(path) || path.startsWith('.')) {
-      return false;
-    }
-
-    const resolved = require.resolve(path, { paths: [from] });
-
-    // Published packages resolve into node_modules. Workspace packages are usually linked from
-    // node_modules into a sibling folder, and require.resolve realpaths that link. The resolved
-    // file then sits outside node_modules, but the mock specifier is still a package name.
-    // Node builtins stay non-external: require.resolve('fs') returns 'fs'.
-    return isModuleDirectory(resolved) || isAbsolute(resolved);
-  } catch (e) {
-    return false;
-  }
-}
+export { getIsExternal as isExternal };
 
 /**
  * Normalizes a file path for comparison, resolving symlinks if possible. Falls back to the original

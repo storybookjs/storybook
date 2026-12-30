@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { findMockRedirect } from './redirect.ts';
 import { getIsExternal, isExternal, resolveMock } from './resolve.ts';
 
 let root: string;
@@ -41,18 +42,27 @@ const createProject = () => {
 
   mkdirSync(join(root, '.storybook'), { recursive: true });
   mkdirSync(join(root, 'node_modules', '@fixture'), { recursive: true });
+  mkdirSync(join(root, '__mocks__', '@fixture'), { recursive: true });
   writeFileSync(previewConfigPath, 'export default {};\n');
   writeFileSync(join(root, '.storybook', 'local.ts'), 'export const local = true;\n');
+  writeFileSync(
+    join(root, '__mocks__', 'workspace-pkg.ts'),
+    'export const value = "workspace-mock";\n'
+  );
+  writeFileSync(
+    join(root, '__mocks__', '@fixture', 'scoped-pkg.ts'),
+    'export const value = "scoped-mock";\n'
+  );
 
   writePackage(join(root, 'node_modules', 'registry-pkg'), 'registry-pkg');
   writePackage(workspacePackageDir, 'workspace-pkg');
   writePackage(scopedWorkspacePackageDir, '@fixture/scoped-pkg');
 
-  symlinkSync(workspacePackageDir, join(root, 'node_modules', 'workspace-pkg'), 'dir');
+  symlinkSync(workspacePackageDir, join(root, 'node_modules', 'workspace-pkg'), 'junction');
   symlinkSync(
     scopedWorkspacePackageDir,
     join(root, 'node_modules', '@fixture', 'scoped-pkg'),
-    'dir'
+    'junction'
   );
 };
 
@@ -134,15 +144,21 @@ describe('resolveMock', () => {
     expect(realpathSync(absolutePath)).toBe(resolve(root, '.storybook', 'local.ts'));
   });
 
-  it('looks up a workspace package mock redirect by package specifier', () => {
-    const findMockRedirect = vi.fn(() => null);
-
-    resolveMock('workspace-pkg', root, previewConfigPath, findMockRedirect);
-
-    expect(findMockRedirect).toHaveBeenCalledWith(
+  it('redirects a linked workspace package mock from the root __mocks__ folder', () => {
+    const { redirectPath } = resolveMock(
+      'workspace-pkg',
       root,
-      expect.stringContaining('index.js'),
-      'workspace-pkg'
+      previewConfigPath,
+      findMockRedirect
     );
+    const { redirectPath: scopedRedirectPath } = resolveMock(
+      '@fixture/scoped-pkg',
+      root,
+      previewConfigPath,
+      findMockRedirect
+    );
+
+    expect(redirectPath).toBe(resolve(root, '__mocks__', 'workspace-pkg.ts'));
+    expect(scopedRedirectPath).toBe(resolve(root, '__mocks__', '@fixture', 'scoped-pkg.ts'));
   });
 });

@@ -10,7 +10,6 @@ import {
 import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
   type ComponentImportRef,
-  type ESTree,
   type ESTreeNode,
   type ImportBinding,
   type ImportRef,
@@ -18,12 +17,12 @@ import {
   SourceEditor,
   authoredSource,
   collectImportBindings,
+  collectUnboundIdentifiers,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
   resolveComponentImport,
   unresolvedWarning,
-  walk,
 } from 'storybook/internal/csf-tools';
 import type { StoryDoc } from 'storybook/internal/types';
 import { hasLeadingImport } from 'storybook/open-service';
@@ -346,106 +345,6 @@ export interface ExtractedStorySnippets {
   authoredImportNeeds: Map<string, AuthoredSnippetImportNeed>;
 }
 
-function rootTypeIdentifier(node: ESTreeNode | null | undefined): string | undefined {
-  let target = node;
-  while (target?.type === 'TSQualifiedName' || target?.type === 'MemberExpression') {
-    target = target.type === 'TSQualifiedName' ? target.left : target.object;
-  }
-  return target?.type === 'Identifier' ? target.name : undefined;
-}
-
-function collectAllImportBindings(program: ESTree.Program): Map<string, ImportBinding> {
-  const bindings = collectImportBindings(program);
-  for (const statement of program.body) {
-    if (statement.type !== 'ImportDeclaration') {
-      continue;
-    }
-    const importId = statement.source.value;
-    for (const s of statement.specifiers) {
-      if (bindings.has(s.local.name)) {
-        continue;
-      }
-      if (s.type === 'ImportDefaultSpecifier') {
-        bindings.set(s.local.name, { importId, importName: 'default' });
-      } else if (s.type === 'ImportNamespaceSpecifier') {
-        bindings.set(s.local.name, { importId, importName: '*' });
-      } else {
-        const importName =
-          s.imported.type === 'Identifier'
-            ? s.imported.name
-            : (s.imported as ESTree.StringLiteral).value;
-        bindings.set(s.local.name, { importId, importName });
-      }
-    }
-  }
-  return bindings;
-}
-
-function collectUnboundNames(editor: SourceEditor): Set<string> {
-  const unbound = new Set(editor.scopes.unbound);
-  const localTypeNames = new Set(editor.scopes.tsDeclarationNames);
-  const annotations: ESTreeNode[] = [];
-
-  walk(editor.program, (node) => {
-    switch (node.type) {
-      case 'TSTypeAliasDeclaration':
-      case 'TSInterfaceDeclaration':
-      case 'TSEnumDeclaration':
-      case 'TSModuleDeclaration': {
-        const id = (node as { id?: ESTreeNode | null }).id;
-        if (id?.type === 'Identifier') {
-          localTypeNames.add(id.name);
-        }
-        break;
-      }
-      case 'TSTypeParameter': {
-        const paramName = (node as { name?: ESTreeNode | string }).name;
-        if (typeof paramName === 'string') {
-          localTypeNames.add(paramName);
-        } else if (paramName?.type === 'Identifier') {
-          localTypeNames.add(paramName.name);
-        }
-        break;
-      }
-      case 'TSTypeAnnotation':
-        annotations.push(node);
-        break;
-    }
-  });
-
-  for (const annotation of annotations) {
-    const scope = editor.scopes.scopeOf(annotation);
-    walk(annotation, (node) => {
-      switch (node.type) {
-        case 'TSTypeReference': {
-          const name = rootTypeIdentifier(node.typeName);
-          if (name && name !== 'const' && !localTypeNames.has(name) && !scope.lookup(name)) {
-            unbound.add(name);
-          }
-          break;
-        }
-        case 'TSTypeQuery': {
-          const name = rootTypeIdentifier(node.exprName);
-          if (name && !scope.lookup(name)) {
-            unbound.add(name);
-          }
-          break;
-        }
-        case 'TSClassImplements':
-        case 'TSInterfaceHeritage': {
-          const name = rootTypeIdentifier(node.expression);
-          if (name && !localTypeNames.has(name) && !scope.lookup(name)) {
-            unbound.add(name);
-          }
-          break;
-        }
-      }
-    });
-  }
-
-  return unbound;
-}
-
 function collectAuthoredSnippetImports(
   code: string,
   storyBindings: Map<string, ImportBinding>,
@@ -460,7 +359,7 @@ function collectAuthoredSnippetImports(
   }
 
   const hasImports = editor.program.body.some((stmt) => stmt.type === 'ImportDeclaration');
-  const unbound = collectUnboundNames(editor);
+  const unbound = collectUnboundIdentifiers(editor);
   if (unbound.size === 0) {
     return { imports: [], hasImports, unbound };
   }
@@ -513,7 +412,7 @@ export function extractStorySnippets(
   const imports: ImportRef[] = [];
   const authoredImportNeeds = new Map<string, AuthoredSnippetImportNeed>();
   let needsFileImport = false;
-  const storyBindings = collectAllImportBindings(csf.editor.program);
+  const storyBindings = collectImportBindings(csf.editor.program, { includeTypes: true });
   const resolver = createStoryArgsResolver(csf, references);
   const stories = Object.entries(csf._stories)
     .filter(([, story]) => !filterStoryIds || filterStoryIds.has(story.id))

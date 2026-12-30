@@ -542,11 +542,20 @@ describe('buildStoryDocsPayload', () => {
         import React, { useState } from 'react';
         import { Button } from './Button';
         export default { component: Button, title: 'Actions/Button' };
-        export const Primary = {
+        export const WithPartialImport = {
           parameters: {
             docs: {
               source: {
                 code: "'use client';\\nimport { Button } from 'my-lib';\\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };",
+              },
+            },
+          },
+        };
+        export const WithoutImport = {
+          parameters: {
+            docs: {
+              source: {
+                code: "'use client';\\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };",
               },
             },
           },
@@ -559,16 +568,18 @@ describe('buildStoryDocsPayload', () => {
       { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
     );
     expect(typePayload!.import).toBe(
-      `import { Button } from 'my-lib';\nimport { ButtonProps } from './types';`
+      `import { Button } from 'my-lib';\nimport type { ButtonProps } from './types';`
     );
 
     const directivePayload = await buildStoryDocsPayload(
       { entry: makeStoryIndexEntry(files['ClientDirective.stories.tsx'], 'Actions/Button') },
       { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
     );
-    expect(directivePayload!.import).toBeUndefined();
-    expect(selectSnippetForStory(directivePayload, 'actions-button--primary')).toBe(
+    expect(selectSnippetForStory(directivePayload, 'actions-button--with-partial-import')).toBe(
       `'use client';\nimport { useState } from 'react';\nimport { Button } from 'my-lib';\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };`
+    );
+    expect(selectSnippetForStory(directivePayload, 'actions-button--without-import')).toBe(
+      `'use client';\nimport { Button } from 'my-lib';\nimport { useState } from 'react';\n\nconst Example = () => { const [open] = useState(false); return <Button label={String(open)} />; };`
     );
   });
 

@@ -15,6 +15,8 @@ export interface ImportRef {
   importOverride?: string;
   /** Whether `importId` already resolves as a package, which suppresses `packageName` rewriting. */
   isPackage?: boolean;
+  /** Whether the binding is a TypeScript type-only import (`import type` or `import { type X }`). */
+  isTypeOnly?: boolean;
 }
 
 /** An {@link ImportRef} together with the component expression it was resolved from. */
@@ -53,6 +55,7 @@ export function resolveComponentImport(
     importId: binding.importId,
     importName: isNamespace && member ? member : binding.importName,
     ...(isNamespace ? { namespace: base } : {}),
+    ...(binding.isTypeOnly ? { isTypeOnly: true } : {}),
   };
 }
 
@@ -98,12 +101,15 @@ function parseImportOverride(code: string): ParsedOverride | undefined {
 interface NamedSpecifier {
   local: string;
   imported: string;
+  isTypeOnly?: boolean;
 }
 
 interface Bucket {
   source: string;
   defaults: string[];
   namespaces: string[];
+  typeDefaults: string[];
+  typeNamespaces: string[];
   named: NamedSpecifier[];
 }
 
@@ -115,8 +121,16 @@ function declare(declared: Set<string>, local: string, add: () => void) {
   }
 }
 
-function addNamed(bucket: Bucket, declared: Set<string>, local: string, imported: string) {
-  declare(declared, local, () => bucket.named.push({ local, imported }));
+function addNamed(
+  bucket: Bucket,
+  declared: Set<string>,
+  local: string,
+  imported: string,
+  isTypeOnly?: boolean
+) {
+  declare(declared, local, () =>
+    bucket.named.push(isTypeOnly ? { local, imported, isTypeOnly: true } : { local, imported })
+  );
 }
 
 function addSingle(list: string[], declared: Set<string>, name: string) {
@@ -131,20 +145,21 @@ function collectSpecifier(
   override: ParsedOverride | undefined
 ) {
   const rewritten = source !== ref.importId;
+  const isTypeOnly = ref.isTypeOnly === true;
 
   if (override?.specifier) {
     const { specifier } = override;
     if (specifier.kind === 'namespace') {
-      addSingle(bucket.namespaces, declared, specifier.local);
+      addSingle(isTypeOnly ? bucket.typeNamespaces : bucket.namespaces, declared, specifier.local);
       return;
     }
     if (!ref.localImportName) {
       return;
     }
     if (specifier.kind === 'default') {
-      addSingle(bucket.defaults, declared, ref.localImportName);
+      addSingle(isTypeOnly ? bucket.typeDefaults : bucket.defaults, declared, ref.localImportName);
     } else {
-      addNamed(bucket, declared, ref.localImportName, specifier.imported);
+      addNamed(bucket, declared, ref.localImportName, specifier.imported, isTypeOnly);
     }
     return;
   }
@@ -154,9 +169,9 @@ function collectSpecifier(
     // the namespace becomes a named import. A deeper path still needs the module object.
     const member = rewritten ? ref.importName : undefined;
     if (member && member !== '*' && !member.includes('.')) {
-      addNamed(bucket, declared, member, member);
+      addNamed(bucket, declared, member, member, isTypeOnly);
     } else {
-      addSingle(bucket.namespaces, declared, ref.namespace);
+      addSingle(isTypeOnly ? bucket.typeNamespaces : bucket.namespaces, declared, ref.namespace);
     }
     return;
   }
@@ -167,15 +182,15 @@ function collectSpecifier(
 
   if (ref.importName === 'default') {
     if (rewritten) {
-      addNamed(bucket, declared, ref.localImportName, ref.localImportName);
+      addNamed(bucket, declared, ref.localImportName, ref.localImportName, isTypeOnly);
     } else {
-      addSingle(bucket.defaults, declared, ref.localImportName);
+      addSingle(isTypeOnly ? bucket.typeDefaults : bucket.defaults, declared, ref.localImportName);
     }
     return;
   }
 
   if (ref.importName) {
-    addNamed(bucket, declared, ref.localImportName, ref.importName);
+    addNamed(bucket, declared, ref.localImportName, ref.importName, isTypeOnly);
   }
 }
 
@@ -187,41 +202,64 @@ function printImport(
     defaultName,
     namespace,
     named,
-  }: { defaultName?: string; namespace?: string; named?: NamedSpecifier[] }
+    typeOnly,
+  }: { defaultName?: string; namespace?: string; named?: NamedSpecifier[]; typeOnly?: boolean }
 ): string {
+  const keyword = typeOnly ? 'import type' : 'import';
   const from = `from '${source.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}';`;
   const leading = [defaultName, namespace && `* as ${namespace}`].filter(Boolean);
-  const names = (named ?? []).map(({ local, imported }) =>
-    local === imported ? local : `${imported} as ${local}`
-  );
+  const names = (named ?? []).map(({ local, imported, isTypeOnly }) => {
+    const spec = local === imported ? local : `${imported} as ${local}`;
+    return !typeOnly && isTypeOnly ? `type ${spec}` : spec;
+  });
   if (names.length === 0) {
-    return `import ${leading.join(', ')} ${from}`;
+    return `${keyword} ${leading.join(', ')} ${from}`;
   }
   const head = leading.length > 0 ? `${leading.join(', ')}, ` : '';
   const braced = `{ ${names.join(', ')} }`;
   // Only the specifier list wraps, so a long path alone keeps the import on one line.
   return braced.length <= WRAP_COLUMN
-    ? `import ${head}${braced} ${from}`
-    : `import ${head}{\n${names.map((name) => `  ${name},`).join('\n')}\n} ${from}`;
+    ? `${keyword} ${head}${braced} ${from}`
+    : `${keyword} ${head}{\n${names.map((name) => `  ${name},`).join('\n')}\n} ${from}`;
 }
 
-function printBucket({ source, defaults, namespaces, named }: Bucket): string[] {
+function printBucket({
+  source,
+  defaults,
+  namespaces,
+  typeDefaults,
+  typeNamespaces,
+  named,
+}: Bucket): string[] {
+  const statements: string[] = [];
   const extraDefaults = defaults.slice(1).map((d) => printImport(source, { defaultName: d }));
+  const allNamedAreTypeOnly = named.length > 0 && named.every((spec) => spec.isTypeOnly);
 
   if (namespaces.length > 0) {
-    return [
-      printImport(source, { defaultName: defaults[0], namespace: namespaces[0] }),
-      ...(named.length > 0 ? [printImport(source, { named })] : []),
+    statements.push(printImport(source, { defaultName: defaults[0], namespace: namespaces[0] }));
+    if (named.length > 0) {
+      statements.push(printImport(source, { named, typeOnly: allNamedAreTypeOnly }));
+    }
+    statements.push(
       ...extraDefaults,
-      ...namespaces.slice(1).map((ns) => printImport(source, { namespace: ns })),
-    ];
+      ...namespaces.slice(1).map((ns) => printImport(source, { namespace: ns }))
+    );
+  } else if (defaults.length > 0 || named.length > 0) {
+    const statementIsTypeOnly = defaults.length === 0 && allNamedAreTypeOnly;
+    statements.push(
+      printImport(source, { defaultName: defaults[0], named, typeOnly: statementIsTypeOnly }),
+      ...extraDefaults
+    );
   }
 
-  if (defaults.length === 0 && named.length === 0) {
-    return [];
+  for (const d of typeDefaults) {
+    statements.push(printImport(source, { defaultName: d, typeOnly: true }));
+  }
+  for (const ns of typeNamespaces) {
+    statements.push(printImport(source, { namespace: ns, typeOnly: true }));
   }
 
-  return [printImport(source, { defaultName: defaults[0], named }), ...extraDefaults];
+  return statements;
 }
 
 /**
@@ -253,7 +291,14 @@ export function buildImportStatements({
 
     let bucket = buckets.get(source);
     if (!bucket) {
-      bucket = { source, defaults: [], namespaces: [], named: [] };
+      bucket = {
+        source,
+        defaults: [],
+        namespaces: [],
+        typeDefaults: [],
+        typeNamespaces: [],
+        named: [],
+      };
       buckets.set(source, bucket);
     }
 

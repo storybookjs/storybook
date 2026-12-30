@@ -7,8 +7,10 @@ export {
 export { authoredSource, type AuthoredSource } from './authored-source.ts';
 export {
   collectImportBindings,
+  collectUnboundIdentifiers,
   importedName,
   isTypeSpecifier,
+  type CollectImportBindingsOptions,
   type ImportBinding,
 } from './imports.ts';
 export { extractStoryJSDocInfo, jsDocTagsForNode } from './jsdoc.ts';

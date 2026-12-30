@@ -4,6 +4,11 @@ import type { StoryDoc, StoryDocsPayload } from './types.ts';
 const LEADING_IMPORT =
   /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|['"][^'"\n]+['"];?))*\s*import(?:\s|['"{*])/;
 
+// Matches leading directive prologues (e.g. `'use client';`) followed by a newline so generated
+// imports stay below directives rather than disabling them.
+const LEADING_DIRECTIVE =
+  /^((?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/))*\s*(?:['"][^'"\n]+['"];?[ \t]*\r?\n)+)/;
+
 /** Whether a snippet already carries its own leading import statement(s). */
 export function hasLeadingImport(snippet: string): boolean {
   return LEADING_IMPORT.test(snippet);
@@ -20,7 +25,18 @@ export function prependImportToSnippet(importBlock: string | undefined, snippet:
   if (hasLeadingImport(snippet)) {
     return snippet;
   }
-  return importPrefix(importBlock) + snippet;
+  const prefix = importPrefix(importBlock);
+  if (!prefix) {
+    return snippet;
+  }
+  const directiveMatch = LEADING_DIRECTIVE.exec(snippet);
+  if (directiveMatch) {
+    const rest = snippet.slice(directiveMatch[0].length);
+    if (rest.trim().length > 0) {
+      return `${directiveMatch[0]}${prefix}${rest}`;
+    }
+  }
+  return prefix + snippet;
 }
 
 /** Resolves the story-docs entry for one story from a story-docs payload. */

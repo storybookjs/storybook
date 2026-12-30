@@ -180,7 +180,6 @@ export class TestManager {
       configOverride: event.payload.configOverride,
       callback: async () => {
         try {
-          await this.vitestManager.vitestRestartPromise;
           await this.vitestManager.runTests(event.payload);
         } catch (err) {
           this.reportFatalError('Failed to run tests', err);

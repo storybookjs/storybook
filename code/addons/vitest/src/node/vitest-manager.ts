@@ -10,6 +10,7 @@ import type { StoryId, StoryIndexEntry } from 'storybook/internal/types';
 
 import * as find from 'empathic/find';
 import * as walk from 'empathic/walk';
+import { limitAsync } from 'es-toolkit/promise';
 import { escapeRegExp } from 'es-toolkit/string';
 import path, { dirname, join, normalize, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
@@ -51,9 +52,10 @@ export class VitestManager {
 
   vitestStartupCounter = 0;
 
-  vitestRestartPromise: Promise<void> | null = null;
+  // Keep cancellation, coverage cleanup and launch together, but let the next trigger cancel a running test.
+  private readonly withRunSetup = limitAsync((setup: () => Promise<void>) => setup(), 1);
 
-  runningPromise: Promise<any> | null = null;
+  private runningPromise: Promise<unknown> | null = null;
 
   // Tracked here because `vitest.config.coverage.enabled` does not follow `disableCoverage()`.
   coverageEnabled = false;
@@ -197,12 +199,9 @@ export class VitestManager {
   }
 
   async restartVitest({ coverage }: { coverage: boolean }) {
-    if (this.vitestRestartPromise) {
-      await this.vitestRestartPromise;
-    }
-    this.vitestRestartPromise = this.testManager.withActivity(async () => {
-      try {
-        await this.runningPromise;
+    return this.testManager.withActivity(() =>
+      this.withRunSetup(async () => {
+        await this.runningPromise?.catch(() => {});
         await this.vitest?.close();
         // Drop the closed instance before restarting. The coverage reporter options passed to
         // createVitest reference this manager, and Vitest deep-clones its options — on Vite 6
@@ -210,21 +209,18 @@ export class VitestManager {
         // property of ModuleRunner there), whose get trap throws on any dynamic access.
         this.vitest = null;
         await this.startVitest({ coverage });
-      } finally {
-        this.vitestRestartPromise = null;
-      }
-    });
-    return this.vitestRestartPromise;
+      })
+    );
   }
 
   async close() {
-    await this.vitestRestartPromise?.catch(() => {});
-    await this.vitest?.cancelCurrentRun('keyboard-input').catch(() => {});
-    await this.vitest?.close();
+    await this.withRunSetup(async () => {
+      await this.cancelCurrentRun().catch(() => {});
+      await this.vitest?.close();
+    });
   }
 
-  async setCoverage(enabled: boolean) {
-    await this.vitestRestartPromise;
+  private async setCoverage(enabled: boolean) {
     if (!this.vitest || this.coverageEnabled === enabled) {
       return;
     }
@@ -398,35 +394,51 @@ export class VitestManager {
     return { filteredTestSpecifications, filteredStoryIds };
   }
 
-  private getCurrentRunConfig() {
-    return this.testManager.store.getState().currentRun.config;
-  }
-
-  private provideRunConfig() {
-    this.vitest?.provide(STORYBOOK_TEST_PROVIDE_KEY, this.getCurrentRunConfig());
+  private async runSpecifications(
+    prepare: () => Promise<TestSpecification[]>,
+    allTestsRun: boolean
+  ) {
+    const { config } = this.testManager.store.getState().currentRun;
+    let run: Promise<unknown> | undefined;
+    await this.withRunSetup(async () => {
+      const specs = await prepare();
+      this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
+      // Vitest may still be starting when cancelCurrentRun returns.
+      run = Promise.resolve(this.vitest!.runTestSpecifications(specs, allTestsRun)).finally(() => {
+        if (this.runningPromise === run) {
+          this.resetGlobalTestNamePattern();
+          this.runningPromise = null;
+        }
+      });
+      this.runningPromise = run;
+    });
+    await run;
   }
 
   async runTests(runPayload: TriggerRunEvent['payload']) {
-    const { watching } = this.testManager.store.getState();
-    const runConfig = this.getCurrentRunConfig();
+    const { watching, currentRun } = this.testManager.store.getState();
     const coverageShouldBeEnabled =
-      !!runConfig.coverage &&
+      !!currentRun.config.coverage &&
       !watching &&
       !runPayload.fileFilters &&
       !runPayload.storyFiles &&
       (runPayload?.storyIds?.length ?? 0) === 0;
 
+    await this.runSpecifications(() => this.prepareRun(runPayload, coverageShouldBeEnabled), true);
+  }
+
+  private async prepareRun(
+    runPayload: TriggerRunEvent['payload'],
+    coverageShouldBeEnabled: boolean
+  ) {
     if (!this.vitest) {
       await this.startVitest({ coverage: coverageShouldBeEnabled });
     } else {
       await this.setCoverage(coverageShouldBeEnabled);
     }
 
-    this.provideRunConfig();
-
-    this.resetGlobalTestNamePattern();
-
     await this.cancelCurrentRun();
+    this.resetGlobalTestNamePattern();
 
     // Always clean the coverage directory after the previous run has drained, before the next
     // run starts. createCoverageProvider() returns the cached provider when one already exists
@@ -480,13 +492,14 @@ export class VitestManager {
       },
     }));
 
-    await this.vitest!.runTestSpecifications(filteredTestSpecifications, true);
-    this.resetGlobalTestNamePattern();
+    return filteredTestSpecifications;
   }
 
   async cancelCurrentRun() {
+    const running = this.runningPromise;
     await this.vitest?.cancelCurrentRun('keyboard-input');
-    await this.runningPromise;
+    // The failed run is reported by its own caller; draining it must not prevent a new run.
+    await running?.catch(() => {});
   }
 
   /**
@@ -546,8 +559,6 @@ export class VitestManager {
     }
 
     await this.testManager.withActivity(async () => {
-      this.resetGlobalTestNamePattern();
-
       const storybookProject = this.vitest!.projects.find((p) => this.isStorybookProject(p));
       // we create synthetic TestSpecifications for the preview annotations and setup files, so that we can analyze their dependencies
       const previewAnnotationSpecifications = this.testManager.previewAnnotations.map(
@@ -616,10 +627,11 @@ export class VitestManager {
               totalTestCount: filteredStoryIds.length,
             },
           }));
-          await this.vitest!.cancelCurrentRun('keyboard-input');
-          await this.runningPromise;
-          this.provideRunConfig();
-          await this.vitest!.runTestSpecifications(filteredTestSpecifications, false);
+          await this.runSpecifications(async () => {
+            await this.cancelCurrentRun();
+            this.resetGlobalTestNamePattern();
+            return filteredTestSpecifications;
+          }, false);
         },
       });
     });

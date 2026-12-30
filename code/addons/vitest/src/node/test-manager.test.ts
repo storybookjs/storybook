@@ -1201,37 +1201,88 @@ describe('TestManager', () => {
     );
   });
 
-  it('should await cancel drain before cleaning coverage', async () => {
-    const testManager = await startWithIndex();
-
+  it('waits for cancellation before cleaning and for cleanup before running tests', async () => {
     mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const testManager = await startWithIndex();
+    const cancellation = Promise.withResolvers<void>();
+    const cleanup = Promise.withResolvers<void>();
+    vitest.cancelCurrentRun.mockReturnValueOnce(cancellation.promise);
+    cleanCoverage.mockReturnValueOnce(cleanup.promise);
 
-    let resolveDrain!: () => void;
-    const drain = new Promise<void>((resolve) => {
-      resolveDrain = resolve;
-    });
-
-    // The first cancelCurrentRun call comes from inside setCoverage; the second is the
-    // explicit drain await in runTests. Block only the second so we can assert that
-    // clean() does not run until it resolves.
-    vitest.cancelCurrentRun
-      .mockReturnValueOnce(undefined) // from setCoverage
-      .mockReturnValueOnce(drain); // from runTests explicit await
-
-    const runPromise = testManager.handleTriggerRunEvent({
+    const run = testManager.handleTriggerRunEvent({
       type: 'TRIGGER_RUN',
       payload: { triggeredBy: 'global' },
     });
 
-    // Let microtasks advance until runTests is blocked on the drain
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
+    await vi.waitFor(() => expect(vitest.cancelCurrentRun).toHaveBeenCalledOnce());
     expect(cleanCoverage).not.toHaveBeenCalled();
 
-    resolveDrain();
-    await runPromise;
+    cancellation.resolve();
+    await vi.waitFor(() => expect(cleanCoverage).toHaveBeenCalledOnce());
+    expect(vitest.runTestSpecifications).not.toHaveBeenCalled();
 
-    expect(cleanCoverage).toHaveBeenCalledTimes(1);
+    cleanup.resolve();
+    await run;
+    expect(vitest.runTestSpecifications).toHaveBeenCalledOnce();
+  });
+
+  it('cancels and drains the first coverage run before cleaning for a concurrent trigger', async () => {
+    const store = new experimental_MockUniversalStore<StoreState, StoreEvent>(storeOptions);
+    store.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const onBusyChange = vi.fn();
+    const testManager = await TestManager.start({ ...options, store, onBusyChange });
+    testManager.storyIndex = mockIndex;
+    vitest.globTestSpecifications.mockResolvedValueOnce(tests).mockResolvedValueOnce(tests);
+    const cleanup = Promise.withResolvers<void>();
+    const firstRun = Promise.withResolvers<void>();
+    cleanCoverage.mockReturnValueOnce(cleanup.promise);
+    vitest.runTestSpecifications.mockReturnValueOnce(firstRun.promise);
+
+    store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } });
+    await vi.waitFor(() => expect(cleanCoverage).toHaveBeenCalledOnce());
+
+    store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(vitest.runTestSpecifications).not.toHaveBeenCalled();
+    expect(cleanCoverage).toHaveBeenCalledOnce();
+
+    cleanup.resolve();
+    await vi.waitFor(() => expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(2));
+    expect(vitest.runTestSpecifications).toHaveBeenCalledWith(tests, true);
+    expect(vitest.runTestSpecifications.mock.invocationCallOrder[0]).toBeLessThan(
+      vitest.cancelCurrentRun.mock.invocationCallOrder[1]
+    );
+    expect(cleanCoverage).toHaveBeenCalledOnce();
+
+    firstRun.resolve();
+    await vi.waitFor(() => expect(onBusyChange).toHaveBeenCalledWith(false));
+    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
+    expect(cleanCoverage).toHaveBeenCalledTimes(2);
+    expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts the next coverage run after an earlier run rejects', async () => {
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const testManager = await startWithIndex();
+    const firstRun = Promise.withResolvers<void>();
+    vitest.runTestSpecifications.mockReturnValueOnce(firstRun.promise);
+    vitest.globTestSpecifications.mockResolvedValue(tests);
+
+    const first = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+
+    const second = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'run-all' },
+    });
+    await vi.waitFor(() => expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(2));
+    firstRun.reject(new Error('previous run failed'));
+    await Promise.all([first, second]);
+    expect(cleanCoverage).toHaveBeenCalledTimes(2);
+    expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
   });
 
   it('should disable coverage without restarting Vitest when coverage is turned off', async () => {

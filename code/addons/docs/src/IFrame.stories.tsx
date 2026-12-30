@@ -182,9 +182,11 @@ export const DocsStoryBlockAutoResizes: Story = {
       expect(iframe.contentDocument!.body.style.transform).toBe('');
     });
 
+    const heightBeforeShrink = Number.parseInt(container.style.height, 10);
+    expect(heightBeforeShrink).toBeGreaterThan(300);
     content.style.height = '80px';
     await waitFor(() => {
-      expect(Number.parseInt(container.style.height, 10)).toBeLessThan(heightBeforeResize);
+      expect(Number.parseInt(container.style.height, 10)).toBeLessThan(heightBeforeShrink);
     });
 
     const previousWindow = iframe.contentWindow;

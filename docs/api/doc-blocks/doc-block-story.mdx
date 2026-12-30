@@ -72,7 +72,9 @@ Type: `string`
 
 Default: `parameters.docs.story.height`
 
-Set a minimum height (note for an iframe this is the actual height) when rendering a story in an iframe or inline. This overrides `parameters.docs.story.iframeHeight` for iframes.
+Set a minimum height when rendering a story inline. For an iframe, this sets its actual height and overrides `parameters.docs.story.iframeHeight`.
+
+When a story is rendered in an iframe and neither the block's `height` prop nor `parameters.docs.story.height` or `parameters.docs.story.iframeHeight` is set, Storybook automatically measures the rendered content and resizes the iframe to fit it. Stories whose layout is tied to the iframe viewport (for example, `100vh` or `min-height: 100vh`) should use an explicit `height`, because their content cannot determine an independent intrinsic height.
 
 ### `inline`
 

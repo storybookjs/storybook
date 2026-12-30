@@ -105,11 +105,13 @@ export const getStoryProps = <TFramework extends Renderer>(
     };
   }
 
-  const height = props.height ?? storyParameters.height ?? storyParameters.iframeHeight ?? '100px';
+  const configuredHeight = props.height ?? storyParameters.height ?? storyParameters.iframeHeight;
+  const height = configuredHeight ?? '100px';
   return {
     story: story as any,
     inline: false,
     height,
+    autoResize: configuredHeight === undefined,
 
     primary: !!props.__primary,
   };

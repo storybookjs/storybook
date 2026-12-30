@@ -169,7 +169,7 @@ describe('Refs API', () => {
       initRefs({ provider, store } as any);
 
       // the `runCheck` is async, so we need to wait for it to finish
-      await vi.waitFor(() => fetchMock.mock.calls.length > 0);
+      await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));
 
       expect(fetchRequests()).toMatchInlineSnapshot(`
         [
@@ -208,7 +208,7 @@ describe('Refs API', () => {
       initRefs({ provider, store } as any);
 
       // the `runCheck` is async, so we need to wait for it to finish
-      await vi.waitFor(() => fetchMock.mock.calls.length > 0);
+      await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));
 
       expect(fetchRequests()).toMatchInlineSnapshot(`
         [
@@ -462,15 +462,6 @@ describe('Refs API', () => {
             },
           ],
           [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
             "https://example.com/metadata.json",
             {
               "cache": "no-cache",
@@ -490,6 +481,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -512,6 +504,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -567,15 +560,6 @@ describe('Refs API', () => {
             },
           ],
           [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
             "https://example.com/metadata.json",
             {
               "cache": "no-cache",
@@ -595,6 +579,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -695,15 +680,6 @@ describe('Refs API', () => {
             },
           ],
           [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
             "https://example.com/metadata.json",
             {
               "cache": "no-cache",
@@ -723,6 +699,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -779,25 +756,6 @@ describe('Refs API', () => {
               },
             },
           ],
-          [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/metadata.json",
-            {
-              "cache": "no-cache",
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
         ]
       `);
 
@@ -808,13 +766,14 @@ describe('Refs API', () => {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexAccessDenied": true,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
               "storyUpdates": undefined,
               "title": "Fake",
-              "type": "auto-inject",
+              "type": "lazy",
               "url": "https://example.com",
             },
           },
@@ -857,13 +816,14 @@ describe('Refs API', () => {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexAccessDenied": true,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
               "storyUpdates": undefined,
               "title": "Fake",
-              "type": "auto-inject",
+              "type": "lazy",
               "url": "https://example.com",
             },
           },
@@ -900,16 +860,6 @@ describe('Refs API', () => {
         [
           [
             "https://example.com/index.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-                "Authorization": "Basic dXNlcjpwYXNz",
-              },
-            },
-          ],
-          [
-            "https://example.com/stories.json",
             {
               "credentials": "include",
               "headers": {
@@ -974,25 +924,6 @@ describe('Refs API', () => {
               },
             },
           ],
-          [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
-            "https://example.com/metadata.json",
-            {
-              "cache": "no-cache",
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
         ]
       `);
 
@@ -1003,18 +934,15 @@ describe('Refs API', () => {
               "filteredIndex": undefined,
               "id": "fake",
               "index": undefined,
+              "indexAccessDenied": true,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": "https://example.com/login",
               "storyUpdates": undefined,
               "title": "Fake",
-              "type": "auto-inject",
+              "type": "lazy",
               "url": "https://example.com",
-              "versions": {
-                "1.0.0": "https://example.com/v1",
-                "2.0.0": "https://example.com",
-              },
             },
           },
         }
@@ -1061,15 +989,6 @@ describe('Refs API', () => {
             },
           ],
           [
-            "https://example.com/stories.json",
-            {
-              "credentials": "omit",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
             "https://example.com/metadata.json",
             {
               "cache": "no-cache",
@@ -1089,6 +1008,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -1146,15 +1066,6 @@ describe('Refs API', () => {
             },
           ],
           [
-            "https://example.com/stories.json",
-            {
-              "credentials": "include",
-              "headers": {
-                "Accept": "application/json",
-              },
-            },
-          ],
-          [
             "https://example.com/metadata.json",
             {
               "cache": "no-cache",
@@ -1174,6 +1085,7 @@ describe('Refs API', () => {
               "filteredIndex": {},
               "id": "fake",
               "index": {},
+              "indexAccessDenied": false,
               "indexError": undefined,
               "indexLoading": false,
               "internal_index": {
@@ -1491,6 +1403,51 @@ describe('Refs API', () => {
       expect(Object.keys(api.getRefs())).toEqual(ids);
     });
 
+    it.each([401, 403])(
+      'keeps an accessible index when optional metadata returns %i',
+      async (status) => {
+        const api = setup();
+        setupResponses({ indexPrivate: { response: () => index }, metadata: { status } });
+        await api.checkRef(source);
+        expect(api.getRefs().fake.index).toEqual({});
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+          source.url + '/index.json',
+          source.url + '/metadata.json',
+        ]);
+      }
+    );
+
+    it('blocks preview indexes through failed retries until access is restored', async () => {
+      const api = setup();
+      setupResponses({
+        indexPrivate: { response: () => index },
+        metadata: { status: 401, response: () => ({ loginUrl: 'https://example.com/login' }) },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      expect(api.getRefs().fake.index).toBeUndefined();
+      setupResponses({ indexPrivate: { ok: false }, storiesPrivate: { ok: false } });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      setupResponses({ indexPrivate: { response: () => index }, metadata: { ok: false } });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake.indexAccessDenied).toBe(false);
+    });
+
+    it('uses the configured source link after changing versions', async () => {
+      vi.stubGlobal('REFS', { fake: { ...source, sourceUrl: 'https://configured.example.com' } });
+      const api = setup();
+      setupResponses({
+        indexPrivate: { response: () => index },
+        metadata: { response: () => ({ sourceUrl: 'https://v1.example.com' }) },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.sourceUrl).toBe('https://v1.example.com');
+      setupResponses({ indexPrivate: { response: () => index }, metadata: { ok: false } });
+      await api.changeRefVersion('fake', source.url + '/v2');
+      expect(api.getRefs().fake.sourceUrl).toBe('https://configured.example.com');
+    });
+
     it('keeps a stale index during an outage and clears the error on retry', async () => {
       const api = setup();
       setupResponses({
@@ -1508,6 +1465,7 @@ describe('Refs API', () => {
       const refresh = api.retryRef('fake');
       expect(api.getRefs().fake.indexLoading).toBe(true);
       await refresh;
+      expect(fetchMock.mock.calls.map(([, opts]) => opts?.cache)).toEqual(['no-cache', 'no-cache']);
       expect(api.getRefs().fake.index).toBe(original);
       expect(api.getRefs().fake.indexError?.message).toBe('offline');
       expect(api.getRefs().fake.indexLoading).toBe(false);

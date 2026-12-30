@@ -1304,7 +1304,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       api.setIndex(index);
       const options = api.getCurrentParameter('options');
       fullAPI.setOptions(removeRemovedOptions(options!));
-    } else {
+    } else if (!ref.indexAccessDenied) {
       fullAPI.setRef(
         ref.id,
         { storyIndex: index, indexError: undefined, loginUrl: undefined },

@@ -720,6 +720,30 @@ describe('stories API', () => {
   });
 
   describe('SET_INDEX event', () => {
+    it.each([true, false])(
+      'respects indexAccessDenied=%s for preview indexes',
+      (indexAccessDenied) => {
+        const setRef = vi.fn<API['setRef']>();
+        const args = createMockModuleArgs({ fullAPI: { setRef } });
+        initStories(args as unknown as ModuleArgs);
+        getEventMetadata.mockReturnValueOnce({
+          type: SET_INDEX,
+          source: 'https://example.com/iframe.html',
+          sourceLocation: 'https://example.com',
+          refId: 'remote',
+          sourceType: 'external',
+          ref: {
+            id: 'remote',
+            url: 'https://example.com',
+            previewInitialized: true,
+            indexAccessDenied,
+          },
+        });
+        args.provider.channel.emit(SET_INDEX, { v: 5, entries: mockEntries });
+        expect(setRef).toHaveBeenCalledTimes(indexAccessDenied ? 0 : 1);
+      }
+    );
+
     it('calls setIndex w/ the data', () => {
       const fullAPI = { setOptions: vi.fn() };
       const moduleArgs = createMockModuleArgs({ fullAPI });

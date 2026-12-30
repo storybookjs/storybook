@@ -12,7 +12,7 @@ import { ZoomContext } from './blocks/components/ZoomContext.ts';
 const IFrameResizeLifecycle = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [storyId, setStoryId] = useState('examples-button--primary');
+  const [storyId, setStoryId] = useState('addons-docs-examples-button--primary');
   const [heights, setHeights] = useState<[number, number]>([0, 0]);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ const IFrameResizeLifecycle = () => {
           setHeights([0, 0]);
           setStoryId((current) =>
             current === 'examples-button--primary'
-              ? 'examples-button--secondary'
+              ? 'addons-docs-examples-button--secondary'
               : 'examples-button--primary'
           );
         }}
@@ -125,7 +125,7 @@ const FixedHeightDocsStoryHarness = () => (
 );
 
 const meta = {
-  title: 'Docs/IFrame resize lifecycle',
+  title: 'IFrame resize lifecycle',
   component: IFrameResizeLifecycle,
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof IFrameResizeLifecycle>;

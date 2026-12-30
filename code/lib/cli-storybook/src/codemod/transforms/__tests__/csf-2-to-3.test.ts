@@ -14,6 +14,7 @@ vi.mock('storybook/internal/node-logger', { spy: true });
 
 // What a project with a Prettier config gets.
 beforeEach(() => {
+  vi.stubEnv('STORYBOOK_PROJECT_ROOT', process.cwd());
   vi.mocked(formatExistingFile).mockImplementation((path, content) =>
     prettier.format(content, { filepath: path })
   );

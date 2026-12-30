@@ -57,7 +57,6 @@ export type { DocgenPayload } from './services/docgen/types.ts';
 export type { StoryDocsService } from './services/story-docs/definition.ts';
 export { selectLiveSnippetForStory, type StoryArgs } from './services/story-docs/live-snippet.ts';
 export {
-  hasLeadingImport,
   prependImportToSnippet,
   selectSnippetForStory,
   selectStoryDoc,

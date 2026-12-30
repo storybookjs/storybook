@@ -1,11 +1,9 @@
 import { componentPathFromStory, getComponentIdFromEntry } from 'storybook/internal/common';
 import {
-  SourceEditor,
   buildImportStatements,
   createStoryReferenceResolver,
   extractComponentDescription,
   extractDescription,
-  prependStatement,
   storyShapeError,
 } from 'storybook/internal/csf-tools';
 import type {
@@ -260,16 +258,6 @@ export function describeComponent({
   };
 }
 
-function insertMissingImports(snippet: string, missingImports: string): string {
-  try {
-    const editor = new SourceEditor(snippet, 'snippet.tsx');
-    prependStatement(editor, missingImports);
-    return editor.toString();
-  } catch {
-    return `${missingImports}\n${snippet}`;
-  }
-}
-
 /**
  * Builds story snippets, descriptions, and file-level import statements from a parsed CSF file.
  * Used by the story-docs open service and composed into the legacy combined manifest.
@@ -316,57 +304,17 @@ export function buildStoryDocsFromResolved({
   // names that module too. `packageName` rewriting is for the component, so those refs opt out of
   // it. They come after the component refs, so a name both declare keeps the package import.
   const argRefs = storyEntries.imports.map((ref) => ({ ...ref, isPackage: true }));
-  const imports = storyEntries.needsFileImport
-    ? buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
-        .join('\n')
-        .trim() || fallbackImport
-    : '';
-
-  const stories = storyEntries.stories.map((story) => {
-    const need = storyEntries.authoredImportNeeds.get(story.id);
-    if (!need || story.snippet === undefined) {
-      return story;
-    }
-    const missingComponentRefs = allComponents.filter((ref) => {
-      const rootName = ref.localImportName ?? ref.componentName.split('.')[0];
-      return rootName !== undefined && need.unbound.has(rootName);
-    });
-    const missingArgRefs = need.imports.map((ref) => ({ ...ref, isPackage: true }));
-    const missingImportLines = buildImportStatements({
-      refs: [...missingComponentRefs, ...missingArgRefs],
-      packageName,
-    });
-    const componentRootName = componentName?.split('.')[0];
-    const hasComponentImport =
-      missingComponentRefs.length > 0 ||
-      (componentRootName !== undefined &&
-        missingArgRefs.some(
-          (ref) => (ref.localImportName ?? ref.namespace ?? ref.importName) === componentRootName
-        ));
-    if (
-      !hasComponentImport &&
-      componentRootName !== undefined &&
-      need.unbound.has(componentRootName) &&
-      fallbackImport
-    ) {
-      missingImportLines.unshift(fallbackImport);
-    }
-    const missingImports = missingImportLines.join('\n').trim();
-    if (!missingImports) {
-      return story;
-    }
-    return {
-      ...story,
-      snippet: insertMissingImports(story.snippet, missingImports),
-    };
-  });
+  const imports =
+    buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
+      .join('\n')
+      .trim() || fallbackImport;
 
   return {
     id,
     name: componentName ?? title,
     path: storyFilePath,
     ...(imports ? { import: imports } : {}),
-    stories: Object.fromEntries(stories.map((story) => [story.id, story])),
+    stories: Object.fromEntries(storyEntries.stories.map((story) => [story.id, story])),
   };
 }
 

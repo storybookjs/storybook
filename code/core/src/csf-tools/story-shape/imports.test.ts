@@ -2,14 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { dedent } from 'ts-dedent';
 
-import { SourceEditor } from '../estree/editor.ts';
 import { loadCsf } from '../CsfFile.ts';
-import {
-  collectImportBindings,
-  collectUnboundIdentifiers,
-  importedName,
-  isTypeSpecifier,
-} from './imports.ts';
+import { collectImportBindings, importedName, isTypeSpecifier } from './imports.ts';
 
 const programPath = (code: string) => {
   return loadCsf(code, { makeTitle: (title) => title ?? 'title' }).program;
@@ -69,64 +63,6 @@ describe('collectImportBindings', () => {
         )
       )
     ).toEqual({});
-  });
-
-  it('includes type-only imports with isTypeOnly when includeTypes is enabled', () => {
-    const bindings = collectImportBindings(
-      programPath(dedent`
-        import { Button, type ButtonProps } from './button';
-        import type { Theme } from './theme';
-        import type DefaultType from './default-type';
-        import type * as Types from './types';
-      `),
-      { includeTypes: true }
-    );
-
-    expect(Object.fromEntries(bindings)).toEqual({
-      Button: { importId: './button', importName: 'Button' },
-      ButtonProps: { importId: './button', importName: 'ButtonProps', isTypeOnly: true },
-      Theme: { importId: './theme', importName: 'Theme', isTypeOnly: true },
-      DefaultType: { importId: './default-type', importName: 'default', isTypeOnly: true },
-      Types: { importId: './types', importName: '*', isTypeOnly: true },
-    });
-  });
-});
-
-describe('collectUnboundIdentifiers', () => {
-  it('captures annotation type references while excluding local types and scoped type params', () => {
-    const editor = new SourceEditor(
-      dedent`
-        type LocalAlias = { id: string };
-        const Helper = <ButtonProps extends object>(p: ButtonProps) => p as ButtonProps;
-        const Example = (props: ButtonProps, local: LocalAlias, extra: typeof defaultProps) => (
-          <Button {...props} />
-        );
-      `,
-      'snippet.tsx'
-    );
-
-    const { values, types, typeQueries } = collectUnboundIdentifiers(editor);
-    expect(values.has('Button')).toBe(true);
-    expect(values.has('LocalAlias')).toBe(false);
-    expect(types.has('ButtonProps')).toBe(true);
-    expect(types.has('LocalAlias')).toBe(false);
-    expect(typeQueries.has('defaultProps')).toBe(true);
-  });
-
-  it('keeps unbound runtime value references even when a local type alias shares the same name', () => {
-    const editor = new SourceEditor(
-      dedent`
-        type save = () => void;
-        const Example = (cb: save) => <Button onClick={save} />;
-      `,
-      'snippet.tsx'
-    );
-
-    const { values, types, typeQueries } = collectUnboundIdentifiers(editor);
-    expect(values.has('save')).toBe(true);
-    expect(values.has('Button')).toBe(true);
-    expect(types.has('save')).toBe(false);
-    expect(typeQueries.has('save')).toBe(false);
   });
 });
 

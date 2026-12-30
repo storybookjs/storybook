@@ -11,13 +11,11 @@ import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
   type ComponentImportRef,
   type ESTreeNode,
-  type ImportBinding,
   type ImportRef,
+  type StoryArgsResolver,
   type StoryReferences,
-  SourceEditor,
   authoredSource,
   collectImportBindings,
-  collectUnboundIdentifiers,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
@@ -25,7 +23,6 @@ import {
   unresolvedWarning,
 } from 'storybook/internal/csf-tools';
 import type { StoryDoc } from 'storybook/internal/types';
-import { hasLeadingImport } from 'storybook/open-service';
 
 import { getCodeSnippet } from './generateCodeSnippet.ts';
 import {
@@ -329,68 +326,50 @@ export async function resolvePrimaryComponent(
   return { storyPath, storyFile, csf, componentName, component };
 }
 
-/** Unbound identifiers and non-component imports still needed by an authored snippet with its own imports. */
-export interface AuthoredSnippetImportNeed {
-  unbound: ReadonlySet<string>;
-  imports: ImportRef[];
-}
-
 /** Every story's snippet, plus the imports they need beyond the components in the file. */
 export interface ExtractedStorySnippets {
   stories: StoryDoc[];
   imports: ImportRef[];
-  /** Whether at least one story needs the file-level generated import block. */
-  needsFileImport: boolean;
-  /** Stories whose authored snippet already declares imports but may still reference unbound imports. */
-  authoredImportNeeds: Map<string, AuthoredSnippetImportNeed>;
 }
 
-function collectAuthoredSnippetImports(
-  code: string,
-  storyBindings: Map<string, ImportBinding>,
-  resolvedImports: readonly ImportRef[],
-  componentName?: string
-): { imports: ImportRef[]; hasImports: boolean; unbound: ReadonlySet<string> } {
-  let editor: SourceEditor;
-  try {
-    editor = new SourceEditor(code, 'snippet.tsx');
-  } catch {
-    return { imports: [], hasImports: hasLeadingImport(code), unbound: new Set() };
-  }
+interface StorySnippetResult {
+  snippet?: string;
+  template?: StoryDoc['template'];
+  warning?: string;
+  imports: ImportRef[];
+}
 
-  const hasImports = editor.program.body.some((stmt) => stmt.type === 'ImportDeclaration');
-  const { values, types, typeQueries } = collectUnboundIdentifiers(editor);
-  const allUnbound = new Set([...values, ...types, ...typeQueries]);
-  if (allUnbound.size === 0) {
-    return { imports: [], hasImports, unbound: allUnbound };
+function authoredOrFallback(
+  csf: ParsedCsf,
+  storyExport: string,
+  componentName: string | undefined,
+  resolver: StoryArgsResolver,
+  withTemplate: boolean
+): StorySnippetResult {
+  const resolved = resolver.resolve(storyExport);
+  const authored = authoredSource(resolved, resolver.ctx);
+  if (authored.kind === 'code') {
+    return { snippet: authored.code, imports: [] };
   }
-
-  const componentRootName = componentName?.split('.')[0];
-  const candidates = new Map<string, ImportRef>();
-  for (const localName of storyBindings.keys()) {
-    if (localName === componentRootName) {
-      continue;
-    }
-    const resolved = resolveComponentImport(localName, storyBindings);
-    if (resolved.importId) {
-      candidates.set(localName, resolved);
-    }
+  if (authored.kind === 'disabled') {
+    return { imports: [] };
   }
-  for (const ref of resolvedImports) {
-    const localName = ref.localImportName ?? ref.importName;
-    if (localName && localName !== componentRootName) {
-      candidates.set(localName, ref);
-    }
-  }
-
-  const used: ImportRef[] = [];
-  for (const [name, ref] of candidates) {
-    if (ref.isTypeOnly ? types.has(name) || typeQueries.has(name) : allUnbound.has(name)) {
-      used.push(ref);
-    }
-  }
-
-  return { imports: used, hasImports, unbound: allUnbound };
+  const { snippet, template, imports, unresolved } = getCodeSnippet(
+    csf,
+    storyExport,
+    componentName,
+    resolver,
+    resolved
+  );
+  const warning = unresolvedWarning(
+    authored.kind === 'unresolvable' ? [authored.source, ...unresolved] : unresolved
+  );
+  return {
+    snippet,
+    ...(withTemplate && { template }),
+    ...(warning ? { warning } : {}),
+    imports,
+  };
 }
 
 /**
@@ -410,9 +389,6 @@ export function extractStorySnippets(
   withTemplate = false
 ): ExtractedStorySnippets {
   const imports: ImportRef[] = [];
-  const authoredImportNeeds = new Map<string, AuthoredSnippetImportNeed>();
-  let needsFileImport = false;
-  const storyBindings = collectImportBindings(csf.editor.program, { includeTypes: true });
   const resolver = createStoryArgsResolver(csf, references);
   const stories = Object.entries(csf._stories)
     .filter(([, story]) => !filterStoryIds || filterStoryIds.has(story.id))
@@ -423,74 +399,28 @@ export function extractStorySnippets(
           csf._storyStatements[storyExport],
           csf.editor
         );
-        const resolved = resolver.resolve(storyExport);
-        const authored = authoredSource(resolved, resolver.ctx);
-        if (authored.kind === 'code') {
-          const authoredImports = collectAuthoredSnippetImports(
-            authored.code,
-            storyBindings,
-            resolved.imports,
-            componentName
-          );
-          if (authoredImports.hasImports) {
-            if (authoredImports.unbound.size > 0) {
-              authoredImportNeeds.set(story.id, {
-                unbound: authoredImports.unbound,
-                imports: authoredImports.imports,
-              });
-            }
-          } else {
-            needsFileImport = true;
-            imports.push(...authoredImports.imports);
-          }
-          return {
-            id: story.id,
-            name,
-            snippet: authored.code,
-            description,
-            summary,
-          };
-        }
-        if (authored.kind === 'disabled') {
-          return {
-            id: story.id,
-            name,
-            description,
-            summary,
-          };
-        }
-        needsFileImport = true;
         const {
+          imports: needs,
           snippet,
           template,
-          imports: needs,
-          unresolved,
-        } = getCodeSnippet(csf, storyExport, componentName, resolver, resolved);
+          warning,
+        } = authoredOrFallback(csf, storyExport, componentName, resolver, withTemplate);
         imports.push(...needs);
-        const warning = unresolvedWarning(
-          authored.kind === 'unresolvable' ? [authored.source, ...unresolved] : unresolved
-        );
 
         return {
           id: story.id,
           name,
-          snippet,
-          ...(withTemplate && { template }),
+          ...(snippet !== undefined ? { snippet } : {}),
+          ...(template !== undefined ? { template } : {}),
           description,
           summary,
           ...(warning ? { warning } : {}),
         };
       } catch (e) {
-        needsFileImport = true;
         const err = e instanceof Error ? e : new Error(String(e));
         return { id: story.id, name, error: { name: err.name, message: err.message } };
       }
     });
 
-  return {
-    stories,
-    imports,
-    needsFileImport: stories.length === 0 || needsFileImport,
-    authoredImportNeeds,
-  };
+  return { stories, imports };
 }

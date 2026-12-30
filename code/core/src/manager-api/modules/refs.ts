@@ -244,6 +244,34 @@ async function fetchIndex(
   };
 }
 
+function createRefQueue() {
+  const queue: Array<() => void> = [];
+  let active = 0;
+  return async (run: () => Promise<void>, priority: boolean) => {
+    if (active < MAX_CONCURRENT_REFS) {
+      active++;
+    } else {
+      await new Promise<void>((resolve) => {
+        if (priority) {
+          queue.unshift(resolve);
+        } else {
+          queue.push(resolve);
+        }
+      });
+    }
+    try {
+      await run();
+    } finally {
+      const next = queue.shift();
+      if (next) {
+        next();
+      } else {
+        active--;
+      }
+    }
+  };
+}
+
 export const init: ModuleFn<SubAPI, SubState> = (
   { store, provider, singleStory, refId, docsOptions = {} },
   { runCheck = true } = {}
@@ -252,63 +280,28 @@ export const init: ModuleFn<SubAPI, SubState> = (
   const requests = new Map<string, AbortController>();
   const sources = new Map<string, API_SetRefData>(Object.entries(refs));
 
-  const api: SubAPI = {
-    findRef: (source): any => {
-      const refs = api.getRefs();
+  const runCheckInQueue = createRefQueue();
+  const schedule = async (ref: API_SetRefData, mode: 'startup' | 'retry' | 'check') => {
+    const { id, url, version, type } = ref;
+    if (!id || !url) {
+      return;
+    }
+    const source = sources.get(id);
+    const sameSource = source?.url === url && source.version === version;
+    sources.set(id, { id, url, version, type, versions: ref.versions });
+    requests.get(id)?.abort();
+    const request = new AbortController();
+    requests.set(id, request);
 
-      return Object.values(refs).find(({ url }: any) => url.match(source));
-    },
-    changeRefVersion: async (id, url) => {
-      const { versions, title } = api.getRefs()[id];
-      const ref: API_SetRefData = {
-        id,
-        url,
-        versions,
-        title,
-        expanded: true,
-      };
-
-      void api.setRef(
-        id,
-        {
-          ...ref,
-          type: 'unknown',
-          storyUpdates: undefined,
-          indexError: undefined,
-          loginUrl: undefined,
-          version: undefined,
-          previewInitialized: false,
-          sourceUrl: refs[id]?.sourceUrl,
-        },
-        false
-      );
-      await api.checkRef(ref);
-    },
-    changeRefState: (id, previewInitialized) => {
-      void api.updateRef(id, { previewInitialized });
-    },
-    retryRef: async (id) => {
-      const source = sources.get(id);
-      if (source) {
-        await api.checkRef(source);
-      }
-    },
-    checkRef: async (ref) => {
-      const { id, url, version, type } = ref;
-      if (!id || !url) {
+    const previous = api.getRefs()[id];
+    if (previous && !previous.indexLoading) {
+      void api.updateRef(id, { indexLoading: true });
+    }
+    const run = async () => {
+      if (request.signal.aborted) {
         return;
       }
-      const source = sources.get(id);
-      const sameSource = source?.url === url && source.version === version;
-      sources.set(id, { id, url, version, type, versions: ref.versions });
-      requests.get(id)?.abort();
-      const request = new AbortController();
-      requests.set(id, request);
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(REF_TIMEOUT_MS)]);
-      const previous = api.getRefs()[id];
-      if (previous && !previous.indexLoading) {
-        void api.updateRef(id, { indexLoading: true });
-      }
       let cleanUrl = previous?.url;
       try {
         const parsed = parseUrl(url);
@@ -317,7 +310,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
           parsed,
           ref,
           signal,
-          !!previous?.indexError || !!previous?.internal_index
+          mode === 'retry' || !!previous?.indexError || !!previous?.internal_index
         );
         if (request.signal.aborted) {
           return;
@@ -375,7 +368,52 @@ export const init: ModuleFn<SubAPI, SubState> = (
           });
         }
       }
+    };
+    await runCheckInQueue(run, mode !== 'startup');
+  };
+
+  const api: SubAPI = {
+    findRef: (source): any => {
+      const refs = api.getRefs();
+
+      return Object.values(refs).find(({ url }: any) => url.match(source));
     },
+    changeRefVersion: async (id, url) => {
+      const { versions, title } = api.getRefs()[id];
+      const ref: API_SetRefData = {
+        id,
+        url,
+        versions,
+        title,
+        expanded: true,
+      };
+
+      void api.setRef(
+        id,
+        {
+          ...ref,
+          type: 'unknown',
+          storyUpdates: undefined,
+          indexError: undefined,
+          loginUrl: undefined,
+          version: undefined,
+          previewInitialized: false,
+          sourceUrl: refs[id]?.sourceUrl,
+        },
+        false
+      );
+      await api.checkRef(ref);
+    },
+    changeRefState: (id, previewInitialized) => {
+      void api.updateRef(id, { previewInitialized });
+    },
+    retryRef: async (id) => {
+      const source = sources.get(id);
+      if (source) {
+        await schedule(source, 'retry');
+      }
+    },
+    checkRef: (ref) => schedule(ref, 'check'),
 
     getRefs: () => {
       const { refs = {} } = store.getState();
@@ -431,24 +469,14 @@ export const init: ModuleFn<SubAPI, SubState> = (
 
   const initialState = { ...refs };
   if (runCheck) {
-    const queue = Object.keys(refs);
-    for (const id of queue) {
+    const ids = Object.keys(refs);
+    if (refId && ids.includes(refId)) {
+      ids.splice(ids.indexOf(refId), 1);
+      ids.unshift(refId);
+    }
+    for (const id of ids) {
       initialState[id] = { ...refs[id], indexLoading: true };
-    }
-    if (refId && queue.includes(refId)) {
-      queue.splice(queue.indexOf(refId), 1);
-      queue.unshift(refId);
-    }
-    const loadNext = async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) {
-        if (!requests.has(id)) {
-          await api.checkRef(refs[id]);
-        }
-      }
-    };
-    const concurrency = Math.min(MAX_CONCURRENT_REFS, queue.length);
-    for (let i = 0; i < concurrency; i++) {
-      void loadNext();
+      void schedule(refs[id], 'startup');
     }
   }
 

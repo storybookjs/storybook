@@ -1403,6 +1403,44 @@ describe('Refs API', () => {
       expect(Object.keys(api.getRefs())).toEqual(ids);
     });
 
+    it.each(['retry', 'version'])(
+      'queues a %s ahead of startup work without exceeding the limit',
+      async (mode) => {
+        const refs = Object.fromEntries(
+          ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [
+            id,
+            { ...source, id, url: 'https://' + id + '.example.com' },
+          ])
+        );
+        vi.stubGlobal('REFS', refs);
+        const store = createMockStore({ refs, filters: {} });
+        const started: string[] = [];
+        const pending: Array<() => void> = [];
+        fetchMock.mockImplementation(async (url) => {
+          const { hostname, pathname } = new URL(String(url));
+          if (pathname !== '/index.json') return respond({ ok: false });
+          started.push(hostname[0]);
+          await new Promise<void>((resolve) => pending.push(resolve));
+          return respond({ response: () => index });
+        });
+        const { api } = initRefs({ provider, store } as unknown as ModuleArgs);
+        pending[0]();
+        await vi.waitFor(() => expect(started).toEqual(['a', 'b', 'c', 'd', 'e']));
+        const action =
+          mode === 'retry' ? api.retryRef('a') : api.changeRefVersion('a', 'https://v.example.com');
+        expect(started).toHaveLength(5);
+        pending[1]();
+        await vi.waitFor(() => expect(started[5]).toBe(mode === 'retry' ? 'a' : 'v'));
+        pending[5]();
+        await action;
+        await vi.waitFor(() => expect(started[6]).toBe('f'));
+        pending.forEach((resolve) => resolve());
+        await vi.waitFor(() =>
+          expect(Object.values(api.getRefs()).every((ref) => ref.index)).toBe(true)
+        );
+      }
+    );
+
     it.each([401, 403])(
       'keeps an accessible index when optional metadata returns %i',
       async (status) => {

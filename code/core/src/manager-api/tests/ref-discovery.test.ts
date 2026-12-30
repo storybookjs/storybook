@@ -174,16 +174,59 @@ describe('index discovery', () => {
     expect(api.getRefs().fake).toMatchObject({ loginUrl, versions, indexAccessDenied: true });
   });
 
-  it('keeps an anonymous login link when cookies yield a bare denial', async () => {
+  it('revalidates legacy stories with cookies after anonymous login and a credentialed 403', async () => {
+    const api = setup();
+    setupResponses({
+      indexPublic: { response: () => ({ loginUrl: source.url + '/login' }) },
+      indexPrivate: { status: 403 },
+      storiesPrivate: { response: () => index },
+      metadata: { status: 404 },
+    });
+    await api.checkRef({ ...source, type: 'server-checked' });
+    expect(fetchMock.mock.calls[2]).toMatchObject([
+      source.url + '/stories.json',
+      { credentials: 'include', cache: 'no-cache' },
+    ]);
+    expect(api.getRefs().fake).toMatchObject({
+      index: {},
+      indexAccessDenied: false,
+      loginUrl: undefined,
+    });
+  });
+
+  it.each([{ status: 403 }, { status: 404 }, { response: () => ({ v: 2, stories: {} }) }])(
+    'preserves the sign-in link when legacy discovery fails (%o)',
+    async (storiesPrivate) => {
+      const api = setup();
+      const loginUrl = source.url + '/login';
+      setupResponses({
+        indexPublic: { response: () => ({ loginUrl }) },
+        indexPrivate: { status: 403 },
+        storiesPrivate,
+        metadata: { status: 404 },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      expect(api.getRefs().fake).toMatchObject({
+        indexAccessDenied: true,
+        loginUrl,
+        index: undefined,
+      });
+    }
+  );
+
+  it('keeps an anonymous login link and public metadata after a credentialed 401', async () => {
     const api = setup();
     const loginUrl = source.url + '/login';
     setupResponses({
       indexPublic: { response: () => ({ loginUrl }) },
-      indexPrivate: { status: 403 },
-      metadata: { status: 404 },
+      indexPrivate: { status: 401 },
+      metadata: { response: () => ({ versions: { other: source.url + '/other' } }) },
     });
     await api.checkRef({ ...source, type: 'server-checked' });
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.credentials).toBe('omit');
+    expect(api.getRefs().fake.versions).toEqual({ other: source.url + '/other' });
     expect(api.getRefs().fake.loginUrl).toBe(loginUrl);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/stories.json'))).toBe(false);
   });
 
   it('clears a denied index before optional metadata resolves', async () => {

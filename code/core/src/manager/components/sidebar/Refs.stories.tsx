@@ -391,3 +391,24 @@ export const UpdatedLoginUrl: StoryObj = {
     }
   },
 };
+
+export const LoginInProgress: StoryObj = {
+  ...UpdatedLoginUrl,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const popup = { closed: false };
+    const open = spyOn(window, 'open').mockReturnValue(popup as Window);
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }));
+      await userEvent.click(canvas.getByRole('button', { name: 'Update sign-in link' }));
+      popup.closed = true;
+      await expect(
+        await canvas.findByRole('button', { name: 'Refresh now' }, { timeout: 3000 })
+      ).toBeVisible();
+      await expect(canvas.getByText('https://example.com/old')).toBeVisible();
+    } finally {
+      popup.closed = true;
+      open.mockRestore();
+    }
+  },
+};

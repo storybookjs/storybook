@@ -24,7 +24,7 @@ export type IndexResult =
   | Failure
   | (Exclude<Result<StoryIndex>, Failure> & {
       metadata: Promise<Result<Metadata>>;
-      priorDenial?: Denial;
+      priorDenial?: AccessDenied;
     });
 
 function readVersions(input: unknown): Metadata['versions'] {
@@ -116,33 +116,52 @@ export async function fetchIndex(
     }
   }
 
-  async function requestIndex(file: 'index' | 'stories', refresh: boolean) {
-    const result = await request<StoryIndex>(file, refresh);
+  async function requestIndex(
+    file: 'index' | 'stories',
+    refresh: boolean,
+    credentials: RequestCredentials = defaultCredentials
+  ) {
+    const result = await request<StoryIndex>(file, refresh, credentials);
     if (
-      defaultCredentials === 'omit' &&
+      credentials === 'omit' &&
       !signal.aborted &&
       (result.kind === 'denied' || result.kind === 'login')
     ) {
       // The server checks iframe.html, which may be public even when the index needs cookies.
       const authenticated = await request<StoryIndex>(file, true, 'include');
-      if (
-        authenticated.kind !== 'failed' &&
-        !(result.kind === 'login' && authenticated.kind === 'denied')
-      )
-        return { ...authenticated, credentials: 'include' as const };
+      if (result.kind === 'login' && authenticated.kind === 'denied') {
+        return { result, credentials, tryLegacyWithCookies: authenticated.status === 403 };
+      }
+      if (authenticated.kind !== 'failed') {
+        return { result: authenticated, credentials: 'include' as const };
+      }
     }
-    return { ...result, credentials: defaultCredentials };
+    return { result, credentials };
   }
 
   const modern = await requestIndex('index', revalidate);
-  let result = modern;
-  // Some static hosts return 403 for missing files. Only trust a revalidated legacy index.
-  const forbidden = modern.kind === 'denied' && modern.status === 403;
-  if (!signal.aborted && (modern.kind === 'failed' || forbidden)) {
-    const legacy = await requestIndex('stories', forbidden || revalidate);
-    if (legacy.kind !== 'failed') result = legacy;
+  let { result, credentials } = modern;
+  // A bare 403 can mean a missing index. Keep any sign-in link until a legacy index proves usable.
+  const priorDenial =
+    (result.kind === 'denied' && result.status === 403) ||
+    (result.kind === 'login' && modern.tryLegacyWithCookies)
+      ? result
+      : undefined;
+  if (!signal.aborted && (result.kind === 'failed' || priorDenial)) {
+    const legacy = await requestIndex(
+      'stories',
+      !!priorDenial || revalidate,
+      modern.tryLegacyWithCookies ? 'include' : defaultCredentials
+    );
+    if (
+      legacy.result.kind !== 'failed' &&
+      !(result.kind === 'login' && legacy.result.kind === 'denied')
+    ) {
+      result = legacy.result;
+      credentials = legacy.credentials;
+    }
   }
   if (result.kind === 'failed') return result;
-  const metadata = request<Metadata>('metadata', true, result.credentials);
-  return { ...result, metadata, priorDenial: forbidden ? modern : undefined };
+  const metadata = request<Metadata>('metadata', true, credentials);
+  return { ...result, metadata, priorDenial };
 }

@@ -103,12 +103,23 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
 
   const length = useMemo(() => (index ? Object.keys(index).length : 0), [index]);
   const indicatorRef = useRef(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
+  const setRetryButton = useCallback((button: HTMLButtonElement | null) => {
+    if (!button && retryRef.current?.matches(':focus')) {
+      collapseRef.current?.focus();
+    }
+    retryRef.current = button;
+  }, []);
 
   const isMain = refId === DEFAULT_REF_ID;
   const isLoadingInjected =
     (type === 'auto-inject' && !previewInitialized) || type === 'server-checked';
   const isLoading =
-    isLoadingMain || isLoadingInjected || type === 'unknown' || (!!indexLoading && !index);
+    (isMain && isLoadingMain) ||
+    isLoadingInjected ||
+    type === 'unknown' ||
+    (!!indexLoading && !index);
   const isError = !!indexError && (isMain || !indexLoading);
   const isEmpty = !isLoading && length === 0;
   const isAuthRequired = !!loginUrl && length === 0;
@@ -135,6 +146,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
       {isMain || (
         <RefHead>
           <CollapseButton
+            ref={collapseRef}
             data-action="collapse-ref"
             onClick={handleClick}
             aria-label={`${isExpanded ? 'Hide' : 'Show'} ${title} stories`}
@@ -149,8 +161,10 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
             <RefTitle title={title}>{title}</RefTitle>
           </CollapseButton>
           {indexLoading && <span role="status">{index ? 'Refreshing…' : 'Loading…'}</span>}
-          {isError && (
+          {indexError && (
             <Button
+              ref={setRetryButton}
+              disabled={indexLoading}
               size="small"
               variant="outline"
               ariaLabel={`Retry ${title}`}

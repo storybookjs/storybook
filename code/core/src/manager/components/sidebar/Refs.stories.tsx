@@ -3,7 +3,7 @@ import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { ManagerContext } from 'storybook/manager-api';
-import { expect, fn, screen, userEvent, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import { dedent } from 'ts-dedent';
 
 import { standardData as standardHeaderData } from './Heading.stories.tsx';
@@ -216,6 +216,54 @@ export const VersionsMissingCurrent = () => (
 export const Errored = () => (
   <Ref {...refs.error} hasEntries={true} isLoading={false} selectedStoryId="" />
 );
+export const RetryWithKeyboard: StoryObj = {
+  render: function RetryWithKeyboard() {
+    const [attempt, setAttempt] = React.useState(0);
+    const [loading, setLoading] = React.useState(false);
+    const retryRef = async () => {
+      setLoading(true);
+      await managerContext.api.retryRef();
+      setAttempt((value) => value + 1);
+      setLoading(false);
+    };
+    return (
+      <ManagerContext.Provider
+        value={{ ...managerContext, api: { ...managerContext.api, retryRef } }}
+      >
+        <Ref
+          {...refs.optimized}
+          indexLoading={loading}
+          indexError={attempt < 2 ? indexError : undefined}
+          hasEntries
+          isLoading
+          selectedStoryId=""
+        />
+      </ManagerContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const retry = canvas.getByRole('button', { name: 'Retry It is optimized' });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    managerContext.api.retryRef.mockReturnValueOnce(pending);
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(retry).toHaveAttribute('aria-disabled', 'true');
+    await expect(retry).toHaveFocus();
+    finish();
+    await canvas.findByText(/Refresh failed/);
+    await expect(retry).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Hide It is optimized stories' })).toHaveFocus()
+    );
+    await expect(canvasElement.querySelector('[data-item-id]')).toBeInTheDocument();
+  },
+};
+
 export const Stale: StoryObj = {
   render: () => (
     <Ref

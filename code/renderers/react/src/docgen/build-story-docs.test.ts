@@ -518,7 +518,7 @@ describe('buildStoryDocsPayload', () => {
     tempDir = createTempDir('story-docs-authored-types-and-directives');
     const files = writeFiles(tempDir, {
       'package.json': JSON.stringify({ name: 'my-lib' }),
-      'types.ts': `export interface ButtonProps { label?: string }`,
+      'types.ts': `export interface ButtonProps { label?: string }\nexport declare const defaultProps: ButtonProps;`,
       'handlers.ts': `export const save = () => {};`,
       'Button.tsx': dedent`
         import React from 'react';
@@ -526,7 +526,7 @@ describe('buildStoryDocsPayload', () => {
       `,
       'TypeAnnotation.stories.tsx': dedent`
         import React from 'react';
-        import type { ButtonProps } from './types';
+        import type { ButtonProps, defaultProps } from './types';
         import { save } from './handlers';
         import { Button } from './Button';
         export default { component: Button, title: 'Actions/Button' };
@@ -534,7 +534,7 @@ describe('buildStoryDocsPayload', () => {
           parameters: {
             docs: {
               source: {
-                code: 'type save = () => void;\\nconst Example = (props: ButtonProps) => <Button {...props} onClick={save} />;',
+                code: 'type save = () => void;\\nconst Example = (props: ButtonProps & typeof defaultProps) => <Button {...props} onClick={save} />;',
               },
             },
           },
@@ -570,7 +570,7 @@ describe('buildStoryDocsPayload', () => {
       { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
     );
     expect(typePayload!.import).toBe(
-      `import { Button } from 'my-lib';\nimport type { ButtonProps } from './types';\nimport { save } from './handlers';`
+      `import { Button } from 'my-lib';\nimport type { ButtonProps, defaultProps } from './types';\nimport { save } from './handlers';`
     );
 
     const directivePayload = await buildStoryDocsPayload(

@@ -105,12 +105,12 @@ describe('collectUnboundIdentifiers', () => {
       'snippet.tsx'
     );
 
-    const { values, types } = collectUnboundIdentifiers(editor);
+    const { values, types, typeQueries } = collectUnboundIdentifiers(editor);
     expect(values.has('Button')).toBe(true);
-    expect(values.has('defaultProps')).toBe(true);
     expect(values.has('LocalAlias')).toBe(false);
     expect(types.has('ButtonProps')).toBe(true);
     expect(types.has('LocalAlias')).toBe(false);
+    expect(typeQueries.has('defaultProps')).toBe(true);
   });
 
   it('keeps unbound runtime value references even when a local type alias shares the same name', () => {
@@ -122,10 +122,11 @@ describe('collectUnboundIdentifiers', () => {
       'snippet.tsx'
     );
 
-    const { values, types } = collectUnboundIdentifiers(editor);
+    const { values, types, typeQueries } = collectUnboundIdentifiers(editor);
     expect(values.has('save')).toBe(true);
     expect(values.has('Button')).toBe(true);
     expect(types.has('save')).toBe(false);
+    expect(typeQueries.has('save')).toBe(false);
   });
 });
 

@@ -142,15 +142,18 @@ function collectTopLevelTsValueDeclarations(program: E.Program): Set<string> {
 }
 
 export interface UnboundIdentifiers {
-  /** Unbound runtime value references (including `typeof X` queries). */
+  /** Unbound runtime value references. */
   values: Set<string>;
   /** Unbound TypeScript type references (excluding locally declared types and type parameters). */
   types: Set<string>;
+  /** Unbound `typeof X` type-query references (satisfied by either value or `import type` bindings). */
+  typeQueries: Set<string>;
 }
 
 /**
- * Names a snippet references without declaring them, keeping value references separate from type
- * references so a local `type X` or `interface X` never hides a needed runtime value import `X`.
+ * Names a snippet references without declaring them, keeping value references, type references,
+ * and `typeof` type-query references separate so a local `type X` or `interface X` never hides a
+ * needed value import while `typeof X` still preserves `import type` bindings.
  */
 export function collectUnboundIdentifiers(editor: SourceEditor): UnboundIdentifiers {
   const runtimeValueDecls = collectTopLevelTsValueDeclarations(editor.program);
@@ -161,6 +164,7 @@ export function collectUnboundIdentifiers(editor: SourceEditor): UnboundIdentifi
     }
   }
   const types = new Set<string>();
+  const typeQueries = new Set<string>();
 
   const extendTypeScope = (node: Node, typeScope: ReadonlySet<string>): ReadonlySet<string> => {
     let nextTypeScope = typeScope;
@@ -192,9 +196,8 @@ export function collectUnboundIdentifiers(editor: SourceEditor): UnboundIdentifi
     return nextTypeScope;
   };
 
-  const visit = (node: Node, typeScope: ReadonlySet<string>, inAnnotation: boolean) => {
+  const visit = (node: Node, typeScope: ReadonlySet<string>) => {
     const nextTypeScope = extendTypeScope(node, typeScope);
-    const nextInAnnotation = inAnnotation || node.type === 'TSTypeAnnotation';
 
     switch (node.type) {
       case 'TSTypeReference': {
@@ -218,21 +221,19 @@ export function collectUnboundIdentifiers(editor: SourceEditor): UnboundIdentifi
         break;
       }
       case 'TSTypeQuery': {
-        if (nextInAnnotation) {
-          const name = rootTypeIdentifier(node.exprName);
-          if (name && !runtimeValueDecls.has(name) && !editor.scopes.scopeOf(node).lookup(name)) {
-            values.add(name);
-          }
+        const name = rootTypeIdentifier(node.exprName);
+        if (name && !runtimeValueDecls.has(name) && !editor.scopes.scopeOf(node).lookup(name)) {
+          typeQueries.add(name);
         }
         break;
       }
     }
 
     for (const child of children(node)) {
-      visit(child, nextTypeScope, nextInAnnotation);
+      visit(child, nextTypeScope);
     }
   };
 
-  visit(editor.program, new Set(editor.scopes.tsDeclarationNames), false);
-  return { values, types };
+  visit(editor.program, new Set(editor.scopes.tsDeclarationNames));
+  return { values, types, typeQueries };
 }

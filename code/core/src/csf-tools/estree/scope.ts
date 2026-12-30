@@ -527,7 +527,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         }
         break;
       case 'TSTypeQuery':
-        reference(node.exprName, scope);
+        reference(node.exprName, scope, true);
         break;
       case 'TSClassImplements':
       case 'TSInterfaceHeritage':

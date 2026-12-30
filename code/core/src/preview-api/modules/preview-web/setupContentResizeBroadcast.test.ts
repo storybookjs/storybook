@@ -9,6 +9,7 @@ import {
 import {
   isPassThroughContainer,
   isViewportOverlayUnderlay,
+  setupContentResizeBroadcast,
 } from './setupContentResizeBroadcast.ts';
 import { createResizeTestHarness } from './setupContentResizeBroadcast.test-utils.ts';
 

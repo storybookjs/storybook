@@ -105,6 +105,11 @@ describe('snippet helpers', () => {
     );
   });
 
+  it('does not prepend import blocks when the snippet already starts with imports', () => {
+    const authored = "import { X } from '@acme/ui';\n\nexport const Demo = () => <X />;";
+    expect(prependImportToSnippet("import { X } from './X';", authored)).toBe(authored);
+  });
+
   it('selects a story snippet with its import block from a payload', () => {
     expect(selectSnippetForStory(payload, storyId)).toBe(serviceSnippet);
   });

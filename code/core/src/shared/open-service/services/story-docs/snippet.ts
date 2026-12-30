@@ -1,5 +1,14 @@
 import type { StoryDoc, StoryDocsPayload } from './types.ts';
 
+// Matches a snippet that already starts with an `import` statement (after optional comments or directives).
+const LEADING_IMPORT =
+  /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|['"][^'"\n]+['"];?))*\s*import(?:\s|['"{*])/;
+
+/** Whether a snippet already carries its own leading import statement(s). */
+export function hasLeadingImport(snippet: string): boolean {
+  return LEADING_IMPORT.test(snippet);
+}
+
 /** The code a CSF file import block puts before a story snippet: the block and a blank line. */
 export function importPrefix(importBlock: string | undefined): string {
   const trimmedImport = importBlock?.trim();
@@ -8,6 +17,9 @@ export function importPrefix(importBlock: string | undefined): string {
 
 /** Prepends a CSF file import block to a story snippet for display in docs and the Code panel. */
 export function prependImportToSnippet(importBlock: string | undefined, snippet: string): string {
+  if (hasLeadingImport(snippet)) {
+    return snippet;
+  }
   return importPrefix(importBlock) + snippet;
 }
 

@@ -748,4 +748,54 @@ describe('extractStorySnippets', () => {
     expect(stories[0]?.template).toBeDefined();
     expect(stories[0]?.warning).toContain('`computeCode()`');
   });
+
+  it('keeps story imports referenced by an authored snippet while dropping unused ones', () => {
+    const { imports, needsFileImport } = extract(dedent`
+      import React from 'react';
+      import { fn } from 'storybook/test';
+      import { Button } from './Button';
+      import _UnusedDemo from './demo01';
+
+      export default { title: 'Example/Button', component: Button };
+
+      export const Primary = {
+        args: { onClick: fn() },
+        parameters: {
+          docs: {
+            source: {
+              code: '<Button onClick={fn()} />',
+            },
+          },
+        },
+      };
+    `);
+
+    expect(needsFileImport).toBe(true);
+    expect(imports).toEqual([
+      { importId: 'storybook/test', importName: 'fn', localImportName: 'fn' },
+    ]);
+  });
+
+  it('marks needsFileImport false when all authored snippets already declare their own imports', () => {
+    const { stories, imports, needsFileImport } = extract(dedent`
+      import React from 'react';
+      import { Button } from './Button';
+
+      export default { title: 'Example/Button', component: Button };
+
+      export const SelfContained = {
+        parameters: {
+          docs: {
+            source: {
+              code: "import { Button } from '@acme/ui';\\n\\nexport const Example = () => <Button />;",
+            },
+          },
+        },
+      };
+    `);
+
+    expect(needsFileImport).toBe(false);
+    expect(imports).toEqual([]);
+    expect(stories[0]?.snippet).toContain("import { Button } from '@acme/ui';");
+  });
 });

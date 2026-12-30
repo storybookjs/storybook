@@ -11,6 +11,7 @@ import { storyNameFromExport } from 'storybook/internal/csf/csf-utils';
 import {
   type ComponentImportRef,
   type ESTreeNode,
+  type ImportBinding,
   type ImportRef,
   type StoryReferences,
   authoredSource,
@@ -18,8 +19,10 @@ import {
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
+  parseModule,
   resolveComponentImport,
   unresolvedWarning,
+  walk,
 } from 'storybook/internal/csf-tools';
 
 import type { StoryDoc } from 'storybook/internal/types';
@@ -330,6 +333,75 @@ export async function resolvePrimaryComponent(
 export interface ExtractedStorySnippets {
   stories: StoryDoc[];
   imports: ImportRef[];
+  /** Whether at least one story needs the file-level generated import block. */
+  needsFileImport: boolean;
+}
+
+const LEADING_IMPORT_RE =
+  /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|['"][^'"\n]+['"];?))*\s*import(?:\s|['"{*])/;
+
+function collectAuthoredSnippetImports(
+  code: string,
+  storyBindings: Map<string, ImportBinding>,
+  resolvedImports: readonly ImportRef[],
+  componentName?: string
+): { imports: ImportRef[]; hasImports: boolean } {
+  let program: ReturnType<typeof parseModule>['program'];
+  try {
+    program = parseModule(code, 'snippet.tsx').program;
+  } catch {
+    return { imports: [], hasImports: LEADING_IMPORT_RE.test(code) };
+  }
+
+  const hasImports = program.body.some((stmt) => stmt.type === 'ImportDeclaration');
+  if (hasImports) {
+    return { imports: [], hasImports: true };
+  }
+
+  const componentRootName = componentName?.split('.')[0];
+  const candidates = new Map<string, ImportRef>();
+  for (const [localName, binding] of storyBindings) {
+    if (localName === componentRootName) {
+      continue;
+    }
+    candidates.set(localName, {
+      importId: binding.importId,
+      importName: binding.importName,
+      localImportName: localName,
+      ...(binding.importName === 'default' && { isDefaultImport: true }),
+      ...(binding.importName === '*' && { isNamespaceImport: true }),
+    });
+  }
+  for (const ref of resolvedImports) {
+    const localName = ref.localImportName ?? ref.importName;
+    if (localName) {
+      candidates.set(localName, ref);
+    }
+  }
+  if (candidates.size === 0) {
+    return { imports: [], hasImports: false };
+  }
+
+  const used = new Map<string, ImportRef>();
+  walk(program, (node, parent) => {
+    if (node.type !== 'Identifier' && node.type !== 'JSXIdentifier') {
+      return;
+    }
+    if (
+      parent &&
+      ((parent.type === 'Property' && parent.key === node && !parent.computed) ||
+        (parent.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+        (parent.type === 'JSXAttribute' && parent.name === node))
+    ) {
+      return;
+    }
+    const ref = candidates.get(node.name);
+    if (ref && !used.has(node.name)) {
+      used.set(node.name, ref);
+    }
+  });
+
+  return { imports: [...used.values()], hasImports: false };
 }
 
 /**
@@ -349,6 +421,8 @@ export function extractStorySnippets(
   withTemplate = false
 ): ExtractedStorySnippets {
   const imports: ImportRef[] = [];
+  let needsFileImport = false;
+  const storyBindings = collectImportBindings(csf.editor.program);
   const resolver = createStoryArgsResolver(csf, references);
   const stories = Object.entries(csf._stories)
     .filter(([, story]) => !filterStoryIds || filterStoryIds.has(story.id))
@@ -362,6 +436,16 @@ export function extractStorySnippets(
         const resolved = resolver.resolve(storyExport);
         const authored = authoredSource(resolved, resolver.ctx);
         if (authored.kind === 'code') {
+          const authoredImports = collectAuthoredSnippetImports(
+            authored.code,
+            storyBindings,
+            resolved.imports,
+            componentName
+          );
+          if (!authoredImports.hasImports) {
+            needsFileImport = true;
+            imports.push(...authoredImports.imports);
+          }
           return {
             id: story.id,
             name,
@@ -378,6 +462,7 @@ export function extractStorySnippets(
             summary,
           };
         }
+        needsFileImport = true;
         const {
           snippet,
           template,
@@ -399,10 +484,11 @@ export function extractStorySnippets(
           ...(warning ? { warning } : {}),
         };
       } catch (e) {
+        needsFileImport = true;
         const err = e instanceof Error ? e : new Error(String(e));
         return { id: story.id, name, error: { name: err.name, message: err.message } };
       }
     });
 
-  return { stories, imports };
+  return { stories, imports, needsFileImport: stories.length === 0 || needsFileImport };
 }

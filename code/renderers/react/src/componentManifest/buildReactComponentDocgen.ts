@@ -304,10 +304,11 @@ export function buildStoryDocsFromResolved({
   // names that module too. `packageName` rewriting is for the component, so those refs opt out of
   // it. They come after the component refs, so a name both declare keeps the package import.
   const argRefs = storyEntries.imports.map((ref) => ({ ...ref, isPackage: true }));
-  const imports =
-    buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
-      .join('\n')
-      .trim() || fallbackImport;
+  const imports = storyEntries.needsFileImport
+    ? buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
+        .join('\n')
+        .trim() || fallbackImport
+    : '';
 
   return {
     id,

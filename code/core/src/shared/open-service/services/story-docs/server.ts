@@ -17,7 +17,7 @@ import {
   prependToTemplate,
   stripHoles,
 } from '../../../../docs-tools/snippetTemplate.ts';
-import { importPrefix } from './snippet.ts';
+import { hasLeadingImport, importPrefix } from './snippet.ts';
 import type { StoryDoc, StoryDocsById, StoryDocsPayload, StoryDocsProvider } from './types.ts';
 
 export type RegisterStoryDocsServiceOptions = {
@@ -69,7 +69,7 @@ function storyDocFromFile(entry: IndexEntry, result: FileResult): StoryDoc | und
   if (story?.snippet === undefined) {
     return story;
   }
-  const prefix = importPrefix(result.value?.import);
+  const prefix = hasLeadingImport(story.snippet) ? '' : importPrefix(result.value?.import);
   return {
     ...story,
     snippet: prefix + story.snippet,

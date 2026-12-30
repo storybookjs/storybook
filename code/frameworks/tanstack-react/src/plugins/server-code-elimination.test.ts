@@ -258,60 +258,124 @@ describe('serverCodeEliminationPlugin', () => {
       expect(result!.code).not.toMatch(/\bserver:\s*\{/);
     });
 
-    it('strips server when it is the only property with a trailing comma', async () => {
-      const code = [
-        `import { createFileRoute } from '@tanstack/react-router';`,
-        `export const Route = createFileRoute('/api/ping')({`,
-        `  server: {`,
-        `    handlers: {`,
-        `      GET: async () => new Response('pong'),`,
-        `    },`,
-        `  },`,
-        `});`,
-      ].join('\n');
+    it.each([
+      [
+        'with a trailing comma',
+        [
+          `import { createFileRoute } from '@tanstack/react-router';`,
+          `export const Route = createFileRoute('/api/ping')({`,
+          `  server: {`,
+          `    handlers: {`,
+          `      GET: async () => new Response('pong'),`,
+          `    },`,
+          `  },`,
+          `});`,
+        ].join('\n'),
+      ],
+      [
+        'with a comment before the trailing comma',
+        [
+          `import { createFileRoute } from '@tanstack/react-router';`,
+          `export const Route = createFileRoute('/api/ping')({`,
+          `  server: { handlers: { GET: async () => new Response('pong') } } /* keep valid */ ,`,
+          `});`,
+        ].join('\n'),
+      ],
+      [
+        'with a line comment before the trailing comma',
+        [
+          `import { createFileRoute } from '@tanstack/react-router';`,
+          `export const Route = createFileRoute('/api/ping')({`,
+          `  server: { handlers: { GET: async () => new Response('pong') } } // trailing`,
+          `  ,`,
+          `});`,
+        ].join('\n'),
+      ],
+      [
+        'with CRLF line endings and a line comment before the trailing comma',
+        [
+          `import { createFileRoute } from '@tanstack/react-router';`,
+          `export const Route = createFileRoute('/api/ping')({`,
+          `  server: { handlers: { GET: async () => new Response('pong') } } // trailing`,
+          `  ,`,
+          `});`,
+        ].join('\r\n'),
+      ],
+      [
+        'without a trailing comma',
+        [
+          `import { createFileRoute } from '@tanstack/react-router';`,
+          `export const Route = createFileRoute('/api/ping')({`,
+          `  server: { handlers: { GET: async () => new Response('pong') } }`,
+          `});`,
+        ].join('\n'),
+      ],
+    ])('strips server when it is the only property %s', async (_label, code) => {
       const result = await transform(code);
       expect(result).not.toBeNull();
       expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(result!.code).toMatch(/createFileRoute\('\/api\/ping'\)\(\{\s*\}\)/);
       expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
     });
 
-    it('strips server when it is the only property with a comment before the trailing comma', async () => {
+    it('strips server when it is the last of several options with a trailing comma', async () => {
       const code = [
         `import { createFileRoute } from '@tanstack/react-router';`,
         `export const Route = createFileRoute('/api/ping')({`,
-        `  server: { handlers: { GET: async () => new Response('pong') } } /* keep valid */ ,`,
+        `  component: C,`,
+        `  server: { handlers: { GET: async () => new Response('pong') } },`,
         `});`,
+        `function C() { return null; }`,
       ].join('\n');
       const result = await transform(code);
       expect(result).not.toBeNull();
       expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(result!.code).toContain('component: C');
       expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
     });
 
-    it('strips server when it is the only property with a line comment before the trailing comma', async () => {
+    it('eliminates imports used only inside a stripped sole server option', async () => {
       const code = [
         `import { createFileRoute } from '@tanstack/react-router';`,
-        `export const Route = createFileRoute('/api/ping')({`,
-        `  server: { handlers: { GET: async () => new Response('pong') } } // trailing`,
-        `  ,`,
+        `import { db } from './db';`,
+        `export const Route = createFileRoute('/a')({`,
+        `  server: { handlers: { GET: async () => db.ping() } },`,
         `});`,
       ].join('\n');
       const result = await transform(code);
       expect(result).not.toBeNull();
-      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(result!.code).not.toContain('./db');
+      expect(result!.code).toContain(`createFileRoute('/a')({`);
       expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
     });
 
-    it('strips server when it is the only property without a trailing comma', async () => {
+    it('does not rewrite createServerOnlyFn nested inside a stripped server option', async () => {
       const code = [
         `import { createFileRoute } from '@tanstack/react-router';`,
-        `export const Route = createFileRoute('/api/ping')({`,
-        `  server: { handlers: { GET: async () => new Response('pong') } }`,
+        `import { createServerOnlyFn } from '@tanstack/react-start';`,
+        `export const Route = createFileRoute('/a')({`,
+        `  server: { handlers: { GET: createServerOnlyFn(() => 1) } },`,
         `});`,
       ].join('\n');
       const result = await transform(code);
       expect(result).not.toBeNull();
-      expect(result!.code).not.toMatch(/\bserver:\s*\{/);
+      expect(result!.code).not.toContain('__sb_fn');
+      expect(result!.code).toMatch(/createFileRoute\('\/a'\)\(\{\s*\}\)/);
+      expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+    });
+
+    it('removes a single-use handler declarator from a multi-declarator statement and eliminates its imports', async () => {
+      const code = [
+        `import { createServerFn } from '@tanstack/react-start';`,
+        `import { db } from './db';`,
+        `const keep = 1, handler = async () => db.ping();`,
+        `export const f = createServerFn().handler(handler);`,
+        `export const k = keep;`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result).not.toBeNull();
+      expect(result!.code).toContain('keep = 1');
+      expect(result!.code).not.toContain('./db');
       expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
     });
 

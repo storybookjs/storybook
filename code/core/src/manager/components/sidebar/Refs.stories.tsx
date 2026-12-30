@@ -98,9 +98,8 @@ const refs: Record<string, RefType> = {
     title: 'It started injected and is unknown',
     url: 'https://example.com',
     type: 'unknown',
+    indexLoading: true,
     previewInitialized: false,
-    // @ts-expect-error (invalid input)
-    filteredIndex,
     allStatuses: {},
   },
   startInjected_loading: {
@@ -109,8 +108,6 @@ const refs: Record<string, RefType> = {
     url: 'https://example.com',
     type: 'auto-inject',
     previewInitialized: false,
-    // @ts-expect-error (invalid input)
-    filteredIndex,
     allStatuses: {},
   },
   startInjected_ready: {
@@ -265,6 +262,33 @@ export const RetryWithKeyboard: StoryObj = {
       expect(canvas.getByRole('button', { name: 'Hide It is optimized stories' })).toHaveFocus()
     );
     await expect(canvasElement.querySelector('[data-item-id]')).toBeInTheDocument();
+  },
+};
+
+export const StaleFilteredEmpty: StoryObj = {
+  render: () => (
+    <ManagerContext.Provider
+      value={{
+        ...managerContext,
+        state: { ...managerContext.state, includedTagFilters: ['example'] },
+      }}
+    >
+      <Ref
+        {...refs.optimized}
+        index={refs.optimized.filteredIndex}
+        filteredIndex={{}}
+        indexError={indexError}
+        hasEntries={false}
+        isLoading={false}
+        selectedStoryId=""
+      />
+    </ManagerContext.Provider>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Refresh failed');
+    await expect(canvas.getByText('No stories found')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Clear filters' })).toBeVisible();
   },
 };
 

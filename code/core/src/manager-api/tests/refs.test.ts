@@ -293,7 +293,6 @@ describe('Refs API', () => {
               "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": undefined,
-              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -356,7 +355,6 @@ describe('Refs API', () => {
               "indexLoading": false,
               "internal_index": undefined,
               "loginUrl": undefined,
-              "storyUpdates": undefined,
               "title": "Fake",
               "type": "auto-inject",
               "url": "https://example.com",
@@ -756,6 +754,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
 
@@ -924,6 +932,16 @@ describe('Refs API', () => {
               },
             },
           ],
+          [
+            "https://example.com/metadata.json",
+            {
+              "cache": "no-cache",
+              "credentials": "include",
+              "headers": {
+                "Accept": "application/json",
+              },
+            },
+          ],
         ]
       `);
 
@@ -943,6 +961,10 @@ describe('Refs API', () => {
               "title": "Fake",
               "type": "lazy",
               "url": "https://example.com",
+              "versions": {
+                "1.0.0": "https://example.com/v1",
+                "2.0.0": "https://example.com",
+              },
             },
           },
         }
@@ -1367,6 +1389,138 @@ describe('Refs API', () => {
       return initRefs({ provider, store } as unknown as ModuleArgs, { runCheck: false }).api;
     }
 
+    it.each([401, 403])(
+      'rechecks a server-checked ref with cookies after HTTP %i',
+      async (status) => {
+        const api = setup();
+        setupResponses({
+          indexPublic: { status },
+          indexPrivate: { response: () => index },
+          metadata: { ok: false },
+        });
+        await api.checkRef({ ...source, type: 'server-checked' });
+        expect(fetchMock.mock.calls[1]).toMatchObject([
+          source.url + '/index.json',
+          { credentials: 'include', cache: 'no-cache' },
+        ]);
+        expect(api.getRefs().fake.index).toEqual({});
+      }
+    );
+
+    it('loads public legacy files when the credentialed index retry is blocked by CORS', async () => {
+      const api = setup();
+      setupResponses({
+        indexPublic: { status: 403 },
+        indexPrivate: { err: new TypeError('CORS') },
+        storiesPublic: { response: () => index },
+        metadata: { response: () => ({ versions: { latest: source.url } }) },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      expect(fetchMock.mock.calls.map(([, options]) => options?.credentials)).toEqual([
+        'omit',
+        'include',
+        'omit',
+        'omit',
+      ]);
+      expect(api.getRefs().fake.index).toEqual({});
+    });
+
+    it('reports an empty configured URL without fetching the host index', async () => {
+      const refs = { fake: { ...source, url: '' } };
+      vi.stubGlobal('REFS', refs);
+      setupResponses({});
+      const store = createMockStore({ refs, filters: {} });
+      const { api, state } = initRefs({ provider, store } as unknown as ModuleArgs);
+      await store.setState(state);
+      await vi.waitFor(() => expect(api.getRefs().fake.indexError?.message).toMatch(/URL/));
+      expect(api.getRefs().fake.indexLoading).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the preview ready when reselecting the original URL after a redirect', async () => {
+      vi.stubGlobal('CONFIG_TYPE', 'DEVELOPMENT');
+      const api = setup();
+      setupResponses({
+        indexPrivate: { url: 'https://cdn.example.com/index.json', response: () => index },
+        metadata: { ok: false },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.url).toBe('https://cdn.example.com');
+      await api.updateRef('fake', { previewInitialized: true });
+      await api.changeRefVersion('fake', source.url);
+      expect(api.getRefs().fake.previewInitialized).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps access denied when the credentialed check fails', async () => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      setupResponses({
+        indexPublic: { status: 401 },
+        indexPrivate: { err: new Error('CORS') },
+        metadata: { ok: false },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      expect(fetchMock.mock.calls[1][1]?.credentials).toBe('include');
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      expect(api.getRefs().fake.index).toBeUndefined();
+    });
+
+    it('keeps version links available while sign-in is required', async () => {
+      const api = setup();
+      const versions = { other: source.url + '/other' };
+      setupResponses({
+        indexPrivate: { response: () => ({ loginUrl: source.url + '/login' }) },
+        metadata: { response: () => ({ versions }) },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.versions).toEqual(versions);
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+    });
+
+    it('retains early preview data through an initial outage and retry', async () => {
+      const api = setup();
+      setupResponses({ indexPrivate: { ok: false }, storiesPrivate: { ok: false } });
+      const check = api.checkRef(source);
+      await api.updateRef('fake', {
+        storyUpdates: { 'a--1': { prepared: true, args: { count: 2 } } },
+      });
+      await check;
+      setupResponses({
+        indexPrivate: {
+          response: () => ({
+            v: 5,
+            entries: {
+              'a--1': {
+                id: 'a--1',
+                title: 'A',
+                name: '1',
+                type: 'story',
+                subtype: 'story',
+                importPath: './a.ts',
+              },
+            },
+          }),
+        },
+        metadata: { ok: false },
+      });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake.index?.['a--1']).toMatchObject({
+        prepared: true,
+        args: { count: 2 },
+      });
+    });
+
+    it('keeps an initialized preview when two labels use the same URL', async () => {
+      const api = setup();
+      await api.updateRef('fake', {
+        previewInitialized: true,
+        versions: { latest: source.url, pinned: source.url },
+      });
+      await api.changeRefVersion('fake', source.url);
+      expect(api.getRefs().fake.previewInitialized).toBe(true);
+    });
+
     it('starts the linked ref first, limits parallel checks and preserves sidebar order', async () => {
       const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
       const refs = Object.fromEntries(
@@ -1474,7 +1628,7 @@ describe('Refs API', () => {
 
     it('allows legacy preview fallback on a different version after denial', async () => {
       const api = setup();
-      setupResponses({ indexPrivate: { status: 403 } });
+      setupResponses({ indexPrivate: { status: 403 }, storiesPrivate: { status: 403 } });
       await api.checkRef(source);
       expect(api.getRefs().fake.indexAccessDenied).toBe(true);
       setupResponses({ indexPrivate: { status: 404 }, storiesPrivate: { status: 404 } });
@@ -1556,17 +1710,78 @@ describe('Refs API', () => {
       expect(api.getRefs().fake.index).toEqual({});
     });
 
-    it.each([401, 403])(
-      'drops cached entries on HTTP %i even when the legacy endpoint succeeds',
-      async (status) => {
+    it.each([401, 403])('drops cached entries when access is denied (%i)', async (status) => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex, storyUpdates: {} });
+      setupResponses({ indexPrivate: { status }, storiesPrivate: { status: 404 } });
+      await api.checkRef(source);
+      expect(
+        fetchMock.mock.calls.filter(([url]) => !String(url).endsWith('/metadata.json'))
+      ).toHaveLength(status === 401 ? 1 : 2);
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      expect(api.getRefs().fake.index).toBeUndefined();
+      expect(api.getRefs().fake.internal_index).toBeUndefined();
+      expect(api.getRefs().fake.storyUpdates).toBeUndefined();
+    });
+
+    it('revalidates the legacy endpoint when a missing index returns 403', async () => {
+      const api = setup();
+      setupResponses({
+        indexPrivate: { status: 403 },
+        storiesPrivate: { response: () => index },
+        metadata: { status: 404 },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake.index).toEqual({});
+      expect(fetchMock.mock.calls[1]).toMatchObject([
+        source.url + '/stories.json',
+        { cache: 'no-cache' },
+      ]);
+    });
+
+    it('clears a cached index if a 403 fallback cannot be transformed', async () => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      setupResponses({
+        indexPrivate: { status: 403 },
+        storiesPrivate: { response: () => ({ stories: {} }) },
+        metadata: { status: 404 },
+      });
+      await api.retryRef('fake');
+      expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+      expect(api.getRefs().fake.index).toBeUndefined();
+    });
+
+    it('does not try a legacy index when a 403 explicitly requests login', async () => {
+      const api = setup();
+      const loginUrl = source.url + '/login';
+      setupResponses({ indexPrivate: { ok: false, status: 403, response: () => ({ loginUrl }) } });
+      await api.checkRef(source);
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/stories.json'))).toBe(
+        false
+      );
+      expect(api.getRefs().fake.loginUrl).toBe(loginUrl);
+    });
+
+    it.each([true, false])(
+      'accepts a preview index regardless of discovery order (preview first: %s)',
+      async (previewFirst) => {
         const api = setup();
-        await api.setRef('fake', { storyIndex: index as StoryIndex, storyUpdates: {} });
-        setupResponses({ indexPrivate: { status }, storiesPrivate: { response: () => index } });
-        await api.checkRef(source);
-        expect(api.getRefs().fake.indexError).toBeDefined();
-        expect(api.getRefs().fake.index).toBeUndefined();
-        expect(api.getRefs().fake.internal_index).toBeUndefined();
-        expect(api.getRefs().fake.storyUpdates).toBeUndefined();
+        setupResponses({ indexPrivate: { status: 404 }, storiesPrivate: { status: 404 } });
+        const check = api.checkRef(source);
+        if (!previewFirst) await check;
+        await api.setRef('fake', {
+          storyIndex: index as StoryIndex,
+          indexError: undefined,
+          loginUrl: undefined,
+        });
+        await check;
+        expect(api.getRefs().fake).toMatchObject({
+          type: 'auto-inject',
+          index: {},
+          indexLoading: false,
+          indexError: undefined,
+        });
       }
     );
 

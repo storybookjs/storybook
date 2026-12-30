@@ -876,7 +876,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (index || filteredIndex) {
           await store.setState({ index, filteredIndex });
         }
-      } else {
+      } else if (!ref.indexAccessDenied) {
         const { id: refId, index, filteredIndex }: any = ref;
         // Cache the runtime enrichment on the ref so it survives index (re)builds in `setRef` and is
         // applied even when it arrives before the ref index is first composed (the deep-link race in
@@ -922,7 +922,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (index || filteredIndex) {
           await store.setState({ index, filteredIndex });
         }
-      } else {
+      } else if (!ref.indexAccessDenied) {
         const { id: refId, index, filteredIndex }: any = ref;
         const storyUpdates = {
           ...ref.storyUpdates,
@@ -1088,7 +1088,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     for (const refId of Object.keys(fullAPI.getRefs())) {
       const storyIndex = fullAPI.getRefs()[refId]?.internal_index;
       if (storyIndex) {
-        await fullAPI.setRef(refId, { storyIndex }, true);
+        await fullAPI.setRef(refId, { storyIndex });
       }
     }
 
@@ -1162,9 +1162,6 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
       if (sourceType === 'local') {
         const state = store.getState();
-        if (state.refId) {
-          return;
-        }
         const isCanvasRoute =
           !isReviewManagerRoute(state.path, state.customQueryParams) &&
           (state.path === '/' || state.viewMode === 'story' || state.viewMode === 'docs');
@@ -1183,6 +1180,12 @@ export const init: ModuleFn<SubAPI, SubState> = ({
          * - If the user started storybook with a specific page-URL like "/settings/about"
          */
         if (isCanvasRoute) {
+          if (state.refId) {
+            if (!fullAPI.getRefs()[state.refId]) {
+              navigateWithQueryParams(`/${viewMode}/${storyId}`);
+            }
+            return;
+          }
           const { filteredIndex } = state;
 
           if (filteredIndex && !stateHasSelection) {
@@ -1305,11 +1308,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       const options = api.getCurrentParameter('options');
       fullAPI.setOptions(removeRemovedOptions(options!));
     } else if (!ref.indexAccessDenied) {
-      fullAPI.setRef(
-        ref.id,
-        { storyIndex: index, indexError: undefined, loginUrl: undefined },
-        true
-      );
+      fullAPI.setRef(ref.id, { storyIndex: index, indexError: undefined, loginUrl: undefined });
     }
   });
 

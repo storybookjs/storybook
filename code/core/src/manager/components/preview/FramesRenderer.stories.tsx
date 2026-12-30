@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { ManagerContext } from 'storybook/manager-api';
 import { expect, fn } from 'storybook/test';
 
@@ -79,5 +81,38 @@ export const RefStoryKeepsLocalPreviewOnHost = meta.story({
     const src = localFrame?.getAttribute('src') ?? '';
     await expect(src).not.toContain(refUrl);
     await expect(src).toContain(`iframe.html?id=${storyId}`);
+  },
+});
+
+export const ChangeBackgroundVersion = meta.story({
+  render: function ChangeVersion(args) {
+    const [changed, setChanged] = useState(false);
+    const ref = args.refs[refId];
+    return (
+      <>
+        <button onClick={() => setChanged(true)}>Change background version</button>
+        <FramesRenderer
+          {...args}
+          refId={changed ? '' : refId}
+          refs={changed ? { [refId]: { ...ref, url: refUrl + '/v2' } } : args.refs}
+        />
+      </>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const frame = canvasElement.querySelector('#storybook-ref-icons');
+    await expect(frame).not.toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Change background version' }));
+    await expect(frame).not.toBeInTheDocument();
+  },
+});
+
+export const RemovedRef = meta.story({
+  args: { refs: {} },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('#storybook-preview-iframe')).toHaveAttribute(
+      'src',
+      'iframe.html?id=*'
+    );
   },
 });

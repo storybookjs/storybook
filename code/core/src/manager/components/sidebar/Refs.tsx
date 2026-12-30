@@ -87,10 +87,11 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   const storybookState = useStorybookState();
   const {
     filteredIndex: index,
+    index: unfilteredIndex,
     id: refId,
     title = refId,
     isLoading: isLoadingMain,
-    hasEntries,
+    hasEntries: hostHasEntries,
     selectedStoryId,
     loginUrl,
     type,
@@ -113,19 +114,17 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   }, []);
 
   const isMain = refId === DEFAULT_REF_ID;
-  const isLoadingInjected =
-    (type === 'auto-inject' && !previewInitialized) || type === 'server-checked';
-  const isLoading =
-    (isMain && isLoadingMain) ||
-    isLoadingInjected ||
-    type === 'unknown' ||
-    (!!indexLoading && !index);
+  const hasEntries = isMain ? hostHasEntries : !!Object.keys(unfilteredIndex ?? {}).length;
+  const isLoading = isMain
+    ? isLoadingMain
+    : !index && (!!indexLoading || (type === 'auto-inject' && !previewInitialized));
   const isError = !!indexError && (isMain || !indexLoading);
+  const isStale = !isMain && !!index && isError;
   const isEmpty = !isLoading && length === 0;
   const isAuthRequired = !!loginUrl && length === 0;
   const activeFilterCount = getActiveFilterCount(storybookState);
 
-  const state = getStateType(isLoading, isAuthRequired, isError, isEmpty);
+  const state = getStateType(isLoading, isAuthRequired, isError && !isStale, isEmpty);
   const [isExpanded, setExpanded] = useState<boolean>(expanded);
 
   useEffect(() => {
@@ -181,13 +180,12 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
         <Wrapper data-title={title}>
           {/* @ts-expect-error (non strict) */}
           {state === 'auth' && <AuthBlock id={refId} loginUrl={loginUrl} />}
-          {state === 'error' &&
-            indexError &&
-            (!isMain && index ? (
-              <span role="status">Refresh failed. Showing stale stories.</span>
-            ) : (
-              <ErrorBlock error={indexError} />
-            ))}
+          {isStale && (
+            <span role="status">
+              {length ? 'Refresh failed. Showing stale stories.' : 'Refresh failed.'}
+            </span>
+          )}
+          {state === 'error' && indexError && <ErrorBlock error={indexError} />}
           {state === 'loading' && <LoaderBlock isMain={isMain} />}
           {state === 'empty' && (
             <EmptyBlock
@@ -196,7 +194,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
               activeFilterCount={activeFilterCount}
             />
           )}
-          {(state === 'ready' || (!isMain && state === 'error')) && index && (
+          {state === 'ready' && index && (
             <Tree
               allStatuses={allStatuses}
               includedStatusFilters={storybookState.includedStatusFilters}

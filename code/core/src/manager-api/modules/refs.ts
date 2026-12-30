@@ -86,9 +86,9 @@ export const getSourceType = (source: string, refId?: string) => {
   return [null, null];
 };
 
-const addRefIds = (input: API_IndexHash, ref: API_ComposedRef): API_IndexHash => {
+const addRefIds = (input: API_IndexHash, refId: string): API_IndexHash => {
   return Object.entries(input).reduce((acc, [id, item]) => {
-    return { ...acc, [id]: { ...item!, refId: ref.id } };
+    return { ...acc, [id]: { ...item!, refId } };
   }, {} as API_IndexHash);
 };
 
@@ -115,42 +115,26 @@ const applyRefStoryUpdates = (
 
 const MAX_CONCURRENT_REFS = 4;
 const REF_TIMEOUT_MS = 15_000;
-const LEGACY_FALLBACK_RESERVE_MS = 5_000;
+const MODERN_INDEX_TIMEOUT_MS = 10_000;
 
-async function handleRequest(
-  request: Promise<Response>
-): Promise<API_SetRefData & { denied?: boolean; responseUrl?: string }> {
-  try {
-    const response = await request;
-    if (!response.ok) {
-      // Check for 401 responses that may contain loginUrl
-      if (response.status === 401 || response.status === 403) {
-        try {
-          const json = await response.json();
-          if (json.loginUrl) {
-            return { loginUrl: json.loginUrl };
-          }
-        } catch {
-          // Fall through to error handling if JSON parsing fails
-        }
-      }
-      return {
-        denied: response.status === 401 || response.status === 403,
-        indexError: new ComposedIndexError(`Unexpected response: ${response.status}`),
-      };
-    }
+type Source = Pick<API_ComposedRef, 'id' | 'url' | 'version' | 'type' | 'versions'>;
+type Metadata = Pick<API_ComposedRef, 'versions' | 'sourceUrl'>;
+type Failure = { kind: 'failed'; error: Error };
+type Denial = { kind: 'denied'; status: number; error: Error };
+type Result<T> =
+  | { kind: 'loaded'; data: T; responseUrl: string }
+  | { kind: 'login'; loginUrl: string }
+  | Denial
+  | Failure;
 
-    const json = await response.json();
-
-    if (json.entries || json.stories) {
-      return { storyIndex: json, responseUrl: response.url };
-    }
-
-    return { loginUrl: json.loginUrl, versions: json.versions, sourceUrl: json.sourceUrl };
-  } catch (err) {
-    return { indexError: err instanceof Error ? err : new ComposedIndexError(String(err)) };
-  }
+function failed(error: unknown): Failure {
+  return {
+    kind: 'failed',
+    error: error instanceof Error ? error : new ComposedIndexError(String(error)),
+  };
 }
+
+type IndexResult = Result<{ storyIndex: StoryIndex; priorDenial?: Denial }> & Metadata;
 
 interface UrlParseResult {
   url: string;
@@ -159,17 +143,11 @@ interface UrlParseResult {
 
 const parseUrl = (url: string): UrlParseResult => {
   const credentialsRegex = /https?:\/\/(.+:.+)@/;
-  let cleanUrl = url;
-  let authorization;
   const [, credentials] = url.match(credentialsRegex) || [];
 
-  if (credentials) {
-    cleanUrl = url.replace(`${credentials}@`, '');
-    authorization = btoa(`${credentials}`);
-  }
   return {
-    url: cleanUrl,
-    authorization,
+    url: credentials ? url.replace(`${credentials}@`, '') : url,
+    authorization: credentials,
   };
 };
 
@@ -189,62 +167,93 @@ const getRedirectedRefUrl = (refUrl: string, indexResponseUrl: string | undefine
   return served.origin + served.pathname.slice(0, -'/index.json'.length);
 };
 
-type IndexResult =
-  | { kind: 'loaded'; storyIndex: StoryIndex; responseUrl?: string; metadata: API_SetRefData }
-  | { kind: 'login'; loginUrl: string }
-  | { kind: 'denied' | 'failed'; error: Error };
-
 async function fetchIndex(
-  source: UrlParseResult,
-  ref: API_SetRefData,
-  signal: AbortSignal,
+  source: Source,
+  parsed: UrlParseResult,
+  cancelled: AbortSignal,
   revalidate: boolean
 ): Promise<IndexResult> {
-  const query = ref.version ? `?version=${ref.version}` : '';
+  if (!parsed.url) return failed(new ComposedIndexError('Missing ref URL'));
+  const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REF_TIMEOUT_MS)]);
+  const query = source.version ? `?version=${source.version}` : '';
   const headers: HeadersInit = { Accept: 'application/json' };
-  if (source.authorization) {
-    headers.Authorization = `Basic ${source.authorization}`;
+  if (parsed.authorization) {
+    headers.Authorization = `Basic ${btoa(parsed.authorization)}`;
   }
-  const request = (file: string, requestSignal = signal) =>
-    handleRequest(
-      fetch(`${source.url}/${file}.json${query}`, {
-        headers,
-        signal: requestSignal,
-        credentials: ref.type === 'server-checked' ? 'omit' : 'include',
-        ...((revalidate || file === 'metadata') && { cache: 'no-cache' }),
-      })
-    );
 
-  const modern = await request(
-    'index',
-    AbortSignal.any([signal, AbortSignal.timeout(REF_TIMEOUT_MS - LEGACY_FALLBACK_RESERVE_MS)])
-  );
-  const result =
-    modern.storyIndex || modern.loginUrl || modern.denied || signal.aborted
-      ? modern
-      : await request('stories');
-  if (result.loginUrl) {
-    return { kind: 'login', loginUrl: result.loginUrl };
+  const defaultCredentials: RequestCredentials =
+    source.type === 'server-checked' ? 'omit' : 'include';
+  async function request<T>(
+    file: 'index' | 'stories' | 'metadata',
+    refresh: boolean,
+    credentials: RequestCredentials = defaultCredentials
+  ): Promise<Result<T>> {
+    try {
+      const response = await fetch(`${parsed.url}/${file}.json${query}`, {
+        headers,
+        signal:
+          file === 'index'
+            ? AbortSignal.any([signal, AbortSignal.timeout(MODERN_INDEX_TIMEOUT_MS)])
+            : signal,
+        credentials,
+        ...(refresh && { cache: 'no-cache' }),
+      });
+      const { status } = response;
+      if (!response.ok) {
+        const error = new ComposedIndexError(`Unexpected response: ${status}`);
+        if (status !== 401 && status !== 403) return failed(error);
+        let loginUrl;
+        try {
+          loginUrl = (await response.json()).loginUrl;
+        } catch {
+          // Access denials can also have an empty or HTML body.
+        }
+        return loginUrl ? { kind: 'login', loginUrl } : { kind: 'denied', status, error };
+      }
+      const json = await response.json();
+      if (json.loginUrl) return { kind: 'login', loginUrl: json.loginUrl };
+      if (file !== 'metadata' && !json.entries && !json.stories)
+        return failed(new ComposedIndexError('Missing story index'));
+      return { kind: 'loaded', data: json, responseUrl: response.url };
+    } catch (error) {
+      return failed(error);
+    }
   }
-  if (result.denied) {
-    return { kind: 'denied', error: result.indexError! };
+
+  async function requestIndex(file: 'index' | 'stories', refresh: boolean) {
+    const result = await request<StoryIndex>(file, refresh);
+    if (
+      defaultCredentials === 'omit' &&
+      !signal.aborted &&
+      (result.kind === 'denied' || result.kind === 'login')
+    ) {
+      // The server checks iframe.html, which may be public even when the index needs cookies.
+      const authenticated = await request<StoryIndex>(file, true, 'include');
+      if (authenticated.kind !== 'failed')
+        return { ...authenticated, credentials: 'include' as const };
+    }
+    return { ...result, credentials: defaultCredentials };
   }
-  if (!result.storyIndex || signal.aborted) {
-    return {
-      kind: 'failed',
-      error:
-        modern.indexError ?? result.indexError ?? new ComposedIndexError('Missing story index'),
-    };
+
+  const modern = await requestIndex('index', revalidate);
+  let result = modern;
+  // Some static hosts return 403 for missing files. Only trust a revalidated legacy index.
+  const forbidden = modern.kind === 'denied' && modern.status === 403;
+  if (!signal.aborted && (modern.kind === 'failed' || forbidden)) {
+    const legacy = await requestIndex('stories', forbidden || revalidate);
+    if (legacy.kind !== 'failed') result = legacy;
   }
-  const metadata = await request('metadata');
-  if (metadata.loginUrl) {
-    return { kind: 'login', loginUrl: metadata.loginUrl };
-  }
+  if (result.kind === 'failed') return result;
+  const metadata = await request<Metadata>('metadata', true, result.credentials);
+  if (metadata.kind === 'login') return metadata;
+  const { versions, sourceUrl } = metadata.kind === 'loaded' ? metadata.data : {};
+  if (result.kind !== 'loaded') return { ...result, versions };
   return {
     kind: 'loaded',
-    storyIndex: result.storyIndex,
-    responseUrl: modern.responseUrl,
-    metadata,
+    responseUrl: result.responseUrl,
+    versions,
+    sourceUrl,
+    data: { storyIndex: result.data, priorDenial: forbidden ? modern : undefined },
   };
 }
 
@@ -281,102 +290,98 @@ export const init: ModuleFn<SubAPI, SubState> = (
   { runCheck = true } = {}
 ) => {
   const refs: API_Refs = (!singleStory && globalThis.REFS) || {};
-  const requests = new Map<string, AbortController>();
-  const sources = new Map<string, API_SetRefData>(Object.entries(refs));
-
+  const requests = new Map<string, { source: Source; controller: AbortController }>();
   const runCheckInQueue = createRefQueue();
-  const schedule = async (ref: API_SetRefData, mode: 'startup' | 'retry' | 'check') => {
-    const { id, url, version, type } = ref;
-    if (!id || !url) {
-      return;
-    }
-    const source = sources.get(id);
-    const sameSource = source?.url === url && source.version === version;
-    sources.set(id, { id, url, version, type, versions: ref.versions });
-    requests.get(id)?.abort();
-    const request = new AbortController();
-    requests.set(id, request);
 
+  const schedule = async (ref: API_SetRefData, mode: 'startup' | 'retry' | 'check') => {
+    const { id, url, version, type, versions } = ref;
+    if (!id || url === undefined) return;
+    const source = { id, url, version, type, versions };
+    const last = requests.get(id);
+    const original = last?.source ?? refs[id];
+    const sameSource = original?.url === url && original.version === version;
+    last?.controller.abort();
+    const controller = new AbortController();
+    requests.set(id, { source, controller });
     const previous = api.getRefs()[id];
-    if (previous && (!previous.indexLoading || !sameSource)) {
+    if (previous) {
       void api.updateRef(id, {
         indexLoading: true,
         ...(!sameSource && { indexAccessDenied: false }),
       });
     }
-    const run = async () => {
-      if (request.signal.aborted) {
-        return;
-      }
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(REF_TIMEOUT_MS)]);
-      let cleanUrl = previous?.url;
-      try {
-        const parsed = parseUrl(url);
-        cleanUrl = parsed.url;
-        const result = await fetchIndex(
-          parsed,
-          ref,
-          signal,
-          mode === 'retry' || !!previous?.indexError || !!previous?.internal_index
-        );
-        if (request.signal.aborted) {
-          return;
-        }
-        if (result.kind === 'failed') {
-          throw result.error;
-        }
-        if (result.kind !== 'loaded') {
-          await api.setRef(id, {
-            url: cleanUrl,
+
+    const parsed = parseUrl(url);
+    const settle = async (result: IndexResult) => {
+      if (controller.signal.aborted) return;
+      const reset = {
+        url: parsed.url,
+        indexLoading: false,
+        loginUrl: undefined,
+        indexError: undefined,
+      };
+      const available = versions && Object.keys(versions).length ? versions : result.versions;
+      const links = available ? { versions: available } : {};
+      switch (result.kind) {
+        case 'login':
+        case 'denied':
+          return api.setRef(id, {
+            ...reset,
             type: 'lazy',
+            ...links,
             indexAccessDenied: true,
-            indexError: result.kind === 'denied' ? result.error : undefined,
-            loginUrl: result.kind === 'login' ? result.loginUrl : undefined,
-            indexLoading: false,
             storyUpdates: undefined,
+            ...(result.kind === 'login'
+              ? { loginUrl: result.loginUrl }
+              : { indexError: result.error }),
           });
-          return;
+        case 'loaded': {
+          const { storyIndex, priorDenial } = result.data;
+          return api.setRef(id, {
+            ...reset,
+            id,
+            type: 'lazy',
+            indexAccessDenied: false,
+            storyIndex,
+            url:
+              globalThis.CONFIG_TYPE === 'DEVELOPMENT'
+                ? getRedirectedRefUrl(parsed.url, result.responseUrl)
+                : parsed.url,
+            ...(priorDenial && { storyUpdates: undefined }),
+            ...(result.sourceUrl && { sourceUrl: result.sourceUrl }),
+            ...links,
+          });
         }
-        const { metadata, storyIndex, responseUrl } = result;
-        const versions =
-          ref.versions && Object.keys(ref.versions).length ? ref.versions : metadata.versions;
-        await api.setRef(id, {
-          id,
-          url:
-            globalThis.CONFIG_TYPE === 'DEVELOPMENT'
-              ? getRedirectedRefUrl(cleanUrl, responseUrl)
-              : cleanUrl,
-          ...(metadata.sourceUrl && { sourceUrl: metadata.sourceUrl }),
-          storyIndex,
-          loginUrl: undefined,
-          indexAccessDenied: false,
-          indexError: undefined,
-          indexLoading: false,
-          ...(versions ? { versions } : {}),
-          type: 'lazy',
-        });
-      } catch (error) {
-        if (request.signal.aborted) {
-          return;
-        }
-        const current = api.getRefs()[id];
-        const indexError = error instanceof Error ? error : new ComposedIndexError(String(error));
-        if (current?.internal_index && sameSource) {
-          await api.updateRef(id, { indexError, indexLoading: false });
-        } else {
-          // Legacy previews can send SET_INDEX unless a check explicitly denied access.
-          await api.setRef(id, {
-            url: cleanUrl,
-            type: current?.indexAccessDenied ? 'lazy' : 'auto-inject',
-            indexError,
-            indexLoading: false,
-            loginUrl: undefined,
-            storyUpdates: undefined,
+        case 'failed': {
+          const current = api.getRefs()[id];
+          // A legacy preview can supply a fresh index while discovery is in flight.
+          const fromPreview = current?.internal_index !== previous?.internal_index;
+          if (current?.internal_index && (fromPreview || sameSource)) {
+            return api.updateRef(id, {
+              ...reset,
+              ...(fromPreview
+                ? { type: 'auto-inject' }
+                : { url: current.url, indexError: result.error }),
+            });
+          }
+          return api.setRef(id, {
+            ...reset,
+            type: !url || current?.indexAccessDenied ? 'lazy' : 'auto-inject',
+            indexError: result.error,
+            ...(!sameSource && { storyUpdates: undefined }),
           });
         }
       }
     };
-    await runCheckInQueue(run, mode !== 'startup');
+
+    await runCheckInQueue(async () => {
+      if (controller.signal.aborted) return;
+      const revalidate = mode === 'retry' || !!previous?.indexError || !!previous?.internal_index;
+      const result = await fetchIndex(source, parsed, controller.signal, revalidate).catch(failed);
+      // Transforming an unsupported index version can also fail.
+      if (result.kind !== 'loaded') return settle(result);
+      await settle(result).catch((error) => settle(result.data.priorDenial ?? failed(error)));
+    }, mode !== 'startup');
   };
 
   const api: SubAPI = {
@@ -386,7 +391,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
       return Object.values(refs).find(({ url }: any) => url.match(source));
     },
     changeRefVersion: async (id, url) => {
-      const { versions, title } = api.getRefs()[id];
+      const { versions, title, url: currentUrl } = api.getRefs()[id];
+      if ((requests.get(id)?.source.url ?? currentUrl) === url) return;
       const ref: API_SetRefData = {
         id,
         url,
@@ -395,27 +401,23 @@ export const init: ModuleFn<SubAPI, SubState> = (
         expanded: true,
       };
 
-      void api.setRef(
-        id,
-        {
-          ...ref,
-          type: 'unknown',
-          storyUpdates: undefined,
-          indexError: undefined,
-          loginUrl: undefined,
-          version: undefined,
-          previewInitialized: false,
-          sourceUrl: refs[id]?.sourceUrl,
-        },
-        false
-      );
+      void api.setRef(id, {
+        ...ref,
+        type: 'unknown',
+        storyUpdates: undefined,
+        indexError: undefined,
+        loginUrl: undefined,
+        version: undefined,
+        previewInitialized: false,
+        sourceUrl: refs[id]?.sourceUrl,
+      });
       await api.checkRef(ref);
     },
     changeRefState: (id, previewInitialized) => {
       void api.updateRef(id, { previewInitialized });
     },
     retryRef: async (id) => {
-      const source = sources.get(id);
+      const source = requests.get(id)?.source ?? refs[id];
       if (source) {
         await schedule(source, 'retry');
       }
@@ -432,38 +434,25 @@ export const init: ModuleFn<SubAPI, SubState> = (
       if (singleStory) {
         return;
       }
-      let internal_index: StoryIndex | undefined;
-      let index: API_IndexHash | undefined;
-      let filteredIndex: API_IndexHash | undefined;
-      const { filters } = store.getState();
       const ref = api.getRefs()[id];
-
-      if (storyIndex) {
-        internal_index = storyIndex;
-
-        filteredIndex = transformStoryIndexToStoriesHash(storyIndex, {
+      const updates = 'storyUpdates' in rest ? rest.storyUpdates : ref?.storyUpdates;
+      const { filters } = store.getState();
+      const buildIndex = (activeFilters: typeof filters) => {
+        if (!storyIndex) return undefined;
+        const index = transformStoryIndexToStoriesHash(storyIndex, {
           provider,
           docsOptions,
-          filters,
+          filters: activeFilters,
           allStatuses: {},
         });
-        index = transformStoryIndexToStoriesHash(storyIndex, {
-          provider,
-          docsOptions,
-          filters: {},
-          allStatuses: {},
-        });
-      }
-
-      if (index) {
-        index = addRefIds(index, ref);
-        index = applyRefStoryUpdates(index, ref?.storyUpdates);
-      }
-      if (filteredIndex) {
-        filteredIndex = addRefIds(filteredIndex, ref);
-        filteredIndex = applyRefStoryUpdates(filteredIndex, ref?.storyUpdates);
-      }
-      await api.updateRef(id, { ...rest, index, filteredIndex, internal_index });
+        return applyRefStoryUpdates(addRefIds(index, id), updates);
+      };
+      await api.updateRef(id, {
+        ...rest,
+        filteredIndex: buildIndex(filters),
+        index: buildIndex({}),
+        internal_index: storyIndex,
+      });
     },
 
     updateRef: async (id, data) => {

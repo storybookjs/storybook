@@ -63,25 +63,26 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
   const active = getActive(refId, refs);
   const { current: frames } = useRef<Record<string, string>>({});
 
-  const refsToLoad = Object.values(refs).filter((ref) => {
-    return ref.type === 'auto-inject' || ref.id === refId;
-  }, {});
-
   if (!frames['storybook-preview-iframe']) {
     // The local preview iframe must always use the host's own URL, so pass `refId: undefined`
     // explicitly. Passing the current story's `refId` makes getStoryHrefs return the composed
     // ref's iframe URL, and since this is only set once, the local frame would stay stuck on
     // the ref's Storybook when a ref story is loaded first (#34553).
-    frames['storybook-preview-iframe'] = api.getStoryHrefs(storyId, {
+    // A removed ref's story may not exist locally. Ask the host to select its first entry.
+    const hostStoryId = refId && !refs[refId] ? '*' : storyId;
+    frames['storybook-preview-iframe'] = api.getStoryHrefs(hostStoryId, {
       queryParams: { ...queryParams, ...(version && { version }) },
       refId: undefined,
       viewMode,
     }).previewHref;
   }
 
-  refsToLoad.forEach((ref) => {
+  Object.values(refs).forEach((ref) => {
     const id = `storybook-ref-${ref.id}`;
-    if (!frames[id]?.startsWith(`${ref.url.replace(/\/?$/, '/')}iframe.html`)) {
+    if (frames[id]?.startsWith(`${ref.url.replace(/\/?$/, '/')}iframe.html`)) return;
+    // A background frame for a previous version can still send events under the same ref ID.
+    delete frames[id];
+    if (ref.type === 'auto-inject' || ref.id === refId) {
       frames[id] = api.getStoryHrefs(storyId, {
         queryParams: { ...queryParams, ...(version && { version }) },
         refId: ref.id,
@@ -108,7 +109,13 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
         }}
       </Consumer>
       {Object.entries(frames).map(([id, src]) => (
-        <Viewport key={id} id={id} src={src} active={id === active} scale={scale} />
+        <Viewport
+          key={JSON.stringify([id, src])}
+          id={id}
+          src={src}
+          active={id === active}
+          scale={scale}
+        />
       ))}
     </Fragment>
   );

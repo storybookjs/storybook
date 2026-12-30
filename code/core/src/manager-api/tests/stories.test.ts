@@ -719,6 +719,21 @@ describe('stories API', () => {
     });
   });
 
+  it('ignores runtime story and docs updates after access is denied', async () => {
+    const updateRef = vi.fn<API['updateRef']>();
+    const args = createMockModuleArgs({ fullAPI: { updateRef } });
+    const { api } = initStories(args as unknown as ModuleArgs);
+    const ref = {
+      id: 'remote',
+      url: 'https://example.com',
+      previewInitialized: true,
+      indexAccessDenied: true,
+    };
+    await api.updateStory('a--1', { args: { count: 2 } }, ref);
+    await api.updateDocs('a--docs', { prepared: true }, ref);
+    expect(updateRef).not.toHaveBeenCalled();
+  });
+
   describe('SET_INDEX event', () => {
     it.each([true, false])(
       'respects indexAccessDenied=%s for preview indexes',
@@ -903,8 +918,31 @@ describe('stories API', () => {
   });
 
   describe('STORY_SPECIFIED event', () => {
+    it.each(['b--2', 'a--1'])(
+      'allows host navigation for %s when a bookmarked ref no longer exists',
+      (storyId) => {
+        const args = createMockModuleArgs({
+          initialState: {
+            path: `/story/removed_${storyId}`,
+            storyId,
+            refId: 'removed',
+            viewMode: 'story',
+            index: {},
+          },
+        });
+        initStories(args as unknown as ModuleArgs);
+        args.provider.channel.emit(STORY_SPECIFIED, { storyId: 'a--1', viewMode: 'story' });
+        expect(args.navigate).toHaveBeenCalledWith('/story/a--1', undefined);
+      }
+    );
+
     it('keeps the composed selection when the host preview starts late', () => {
       const args = createMockModuleArgs({
+        fullAPI: {
+          getRefs: vi.fn(() => ({
+            remote: { id: 'remote', url: 'https://remote.example.com', previewInitialized: false },
+          })),
+        },
         initialState: {
           path: '/story/remote_b--2',
           storyId: 'b--2',
@@ -2193,8 +2231,8 @@ describe('stories API', () => {
       await api.setIndex(storyIndex);
       await api.setFilter('custom', () => true);
       expect(setRef.mock.calls).toEqual([
-        ['first', { storyIndex }, true],
-        ['second', { storyIndex }, true],
+        ['first', { storyIndex }],
+        ['second', { storyIndex }],
       ]);
     });
     it('applies multiple filters in a single call', async () => {

@@ -133,7 +133,7 @@ const FixedHeightDocsStoryHarness = () => (
 const meta = {
   title: 'Docs/IFrame resize lifecycle',
   component: IFrameResizeLifecycle,
-  tags: ['vitest'],
+  // These stories load the internal /iframe.html preview and are covered by Playwright E2E.
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof IFrameResizeLifecycle>;
 
@@ -397,4 +397,18 @@ export const MultipleFramesResizeIndependently: Story = {
     firstContent.remove();
     secondContent.remove();
   },
+};
+
+
+/** Dedicated fixtures for the internal Playwright suite (not Vitest's isolated browser server). */
+export const DocsStoryBlockAutoResizesE2E: Story = {
+  render: () => <AutoResizeDocsStoryHarness />,
+};
+
+export const DocsStoryBlockFixedHeightE2E: Story = {
+  render: () => <FixedHeightDocsStoryHarness />,
+};
+
+export const MultipleFramesResizeIndependentlyE2E: Story = {
+  render: () => <IFrameResizeLifecycle />,
 };

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { formatExistingFile } from 'storybook/internal/common';
+import { logger } from 'storybook/internal/node-logger';
 
 import prettier from 'prettier';
 import ansiRegex from 'ansi-regex';
@@ -9,6 +10,7 @@ import { dedent } from 'ts-dedent';
 import _transform from '../csf-2-to-3.ts';
 
 vi.mock('storybook/internal/common', { spy: true });
+vi.mock('storybook/internal/node-logger', { spy: true });
 
 // What a project with a Prettier config gets.
 beforeEach(() => {
@@ -496,6 +498,34 @@ describe('csf-2-to-3', () => {
           parameters: { foo: 2 },
         };
       `);
+    });
+
+    it('logs the no-arg stories it skips', async () => {
+      await jsTransform(dedent`
+        export default { title: 'Cat', component: Cat };
+
+        export const A = (args) => <Cat {...args} />;
+        export const B = () => <Cat name="frisky" />;
+      `);
+
+      expect(vi.mocked(logger.log).mock.calls).toEqual([
+        ['Skipping Component.stories.jsx:B since it does not accept args'],
+      ]);
+    });
+
+    it('does not log no-arg stories for csf-factories', async () => {
+      await _transform(
+        {
+          source: dedent`
+            export default { title: 'Cat', component: Cat };
+            export const A = () => <Cat name="frisky" />;
+          `,
+          path: 'Component.stories.jsx',
+        },
+        { keepStoryTypes: true }
+      );
+
+      expect(logger.log).not.toHaveBeenCalled();
     });
 
     it('should work for v1-style annotations', async () => {

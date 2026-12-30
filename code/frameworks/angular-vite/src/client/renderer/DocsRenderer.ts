@@ -1,41 +1,33 @@
-import { DOCS_RENDERED, STORY_CHANGED } from 'storybook/internal/core-events';
-import { addons } from 'storybook/preview-api';
-
-import type { Parameters, StoryFnAngularReturnType } from '../types.ts';
-import { AbstractRenderer, STORY_UID_ATTRIBUTE } from './AbstractRenderer.ts';
+import type { StoryFnAngularReturnType } from '../types.ts';
+import { AbstractRenderer, STORY_UID_ATTRIBUTE, type StoryRenderInfo } from './AbstractRenderer.ts';
 import { getNextStoryUID } from './utils/StoryUID.ts';
 
+const isSame = (previous: unknown, current: unknown) =>
+  Array.isArray(previous) && Array.isArray(current)
+    ? previous.length === current.length && previous.every((item, i) => item === current[i])
+    : previous === current;
+
+const isSameMetadata = (previous: StoryFnAngularReturnType, current: StoryFnAngularReturnType) =>
+  isSame(previous.template, current.template) &&
+  isSame(previous.styles, current.styles) &&
+  isSame(previous.applicationConfig?.providers, current.applicationConfig?.providers) &&
+  (['declarations', 'entryComponents', 'imports', 'schemas', 'providers'] as const).every((field) =>
+    isSame(previous.moduleMetadata?.[field], current.moduleMetadata?.[field])
+  );
+
 export class DocsRenderer extends AbstractRenderer {
-  public async render(options: {
-    storyId: string;
-    storyFnAngular: StoryFnAngularReturnType;
-    forced: boolean;
-    component: any;
-    parameters: Parameters;
-    targetDOMNode: HTMLElement;
-  }) {
-    const channel = addons.getChannel();
-    /**
-     * Destroy and recreate the PlatformBrowserDynamic of angular For several stories to be rendered
-     * in the same docs we should not destroy angular between each rendering but do it when the
-     * rendered stories are not needed anymore.
-     *
-     * Note for improvement: currently there is one event per story rendered in the doc. But one
-     * event could be enough for the whole docs
-     */
-    channel.once(STORY_CHANGED, async () => {
-      await DocsRenderer.resetApplications();
-    });
-
-    /**
-     * Destroy and recreate the PlatformBrowserDynamic of angular when doc re render. Allows to call
-     * ngOnDestroy of angular for previous component
-     */
-    channel.once(DOCS_RENDERED, async () => {
-      await DocsRenderer.resetApplications();
-    });
-
-    await super.render({ ...options, forced: false });
+  // A provider's factory can close over globals, which only shows as a new provider object.
+  protected override canUpdateProps(previous: StoryRenderInfo, current: StoryRenderInfo) {
+    const { props: currentProps = {} } = current.storyFnAngular;
+    // Updating props does not reset the ones that are gone.
+    const keepsProps = Object.keys(previous.storyFnAngular.props ?? {}).every(
+      (key) => key in currentProps
+    );
+    return (
+      keepsProps &&
+      super.canUpdateProps(previous, current) &&
+      isSameMetadata(previous.storyFnAngular, current.storyFnAngular)
+    );
   }
 
   async beforeFullRender(domNode?: HTMLElement): Promise<void> {

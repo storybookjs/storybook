@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  GLOBALS_UPDATED,
   RESET_STORY_ARGS,
   STORY_ARGS_UPDATED,
   UPDATE_STORY_ARGS,
@@ -36,13 +37,13 @@ export const useArgsIfDefined = (
   }
   const args = state.storyId === storyId ? state.args : storyContext.unmappedArgs;
   useEffect(() => {
-    const onArgsUpdated = ({ storyId: changedStoryId }: { storyId: string }) => {
-      // Use STORY_ARGS_UPDATED as a signal only: read from the docs page's own store rather
-      // than from the event payload. This prevents the iframe's echo (the iframe emits
-      // STORY_ARGS_UPDATED after processing UPDATE_STORY_ARGS, which propagates back here via
-      // the postMessage transport) from looping when args contain objects or arrays, whose new
-      // identity on each round trip would otherwise look like a change to `changedArgs`.
-      if (story && changedStoryId === storyId) {
+    // Read from the docs store (not the event payload) on STORY_ARGS_UPDATED: the iframe echoes
+    // the event after processing UPDATE_STORY_ARGS, and accepting the echo's serialized payload
+    // would lose object identity on each round trip (new array/object references look like a
+    // change and would loop). Re-use the same refresh path for GLOBALS_UPDATED so that args
+    // whose `if` condition depends on a global stay in sync after a global change.
+    const refresh = () => {
+      if (story) {
         const nextArgs = context.getStoryContext(story).unmappedArgs;
         setState((previous) =>
           previous.storyId === storyId && previous.args === nextArgs
@@ -51,8 +52,15 @@ export const useArgsIfDefined = (
         );
       }
     };
+    const onArgsUpdated = ({ storyId: changedStoryId }: { storyId: string }) => {
+      if (changedStoryId === storyId) refresh();
+    };
     context.channel.on(STORY_ARGS_UPDATED, onArgsUpdated);
-    return () => context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
+    context.channel.on(GLOBALS_UPDATED, refresh);
+    return () => {
+      context.channel.off(STORY_ARGS_UPDATED, onArgsUpdated);
+      context.channel.off(GLOBALS_UPDATED, refresh);
+    };
   }, [story, storyId, context]);
   const updateArgs = useCallback(
     (updatedArgs: any) => context.channel.emit(UPDATE_STORY_ARGS, { storyId, updatedArgs }),

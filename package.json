@@ -27,6 +27,8 @@
     "knip": "pnpm --dir code run knip",
     "lint": "pnpm --dir code run lint",
     "start": "pnpm run task --task dev --template react-vite/default-ts --start-from=install",
+    "storybook:ui": "pnpm --dir code run storybook:ui",
+    "storybook:ui:build": "pnpm --dir code run storybook:ui:build",
     "storybook:vitest": "NODE_OPTIONS=--max_old_space_size=4096 vitest watch --project storybook-ui",
     "storybook:vitest:inspect": "INSPECT=true NODE_OPTIONS=--max_old_space_size=4096 vitest run --project storybook-ui",
     "svelte-ecosystem-ci:before-test": "./scripts/ecosystem-ci/before-test.sh svelte-kit/skeleton-ts",

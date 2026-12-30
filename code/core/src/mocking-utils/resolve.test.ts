@@ -158,7 +158,11 @@ describe('resolveMock', () => {
       findMockRedirect
     );
 
-    expect(redirectPath).toBe(resolve(root, '__mocks__', 'workspace-pkg.ts'));
-    expect(scopedRedirectPath).toBe(resolve(root, '__mocks__', '@fixture', 'scoped-pkg.ts'));
+    expect(redirectPath && resolve(redirectPath)).toBe(
+      resolve(root, '__mocks__', 'workspace-pkg.ts')
+    );
+    expect(scopedRedirectPath && resolve(scopedRedirectPath)).toBe(
+      resolve(root, '__mocks__', '@fixture', 'scoped-pkg.ts')
+    );
   });
 });

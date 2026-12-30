@@ -643,12 +643,15 @@ const debounce = (callback: () => void): (() => void) & { cancel: () => void } =
   let rafId: number | null = null;
 
   const debounced = () => {
+    // Coalesce notifications into the first pending frame. Replacing the
+    // scheduled frame on every notification can starve measurements when a
+    // story updates styles continuously (for example, in an animation loop).
     if (rafId !== null) {
-      cancelAnimationFrame(rafId);
+      return;
     }
     rafId = requestAnimationFrame(() => {
-      callback();
       rafId = null;
+      callback();
     });
   };
 

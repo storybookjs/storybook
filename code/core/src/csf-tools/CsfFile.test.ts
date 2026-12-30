@@ -1266,6 +1266,25 @@ describe('CsfFile', () => {
         expect(names).toEqual(['Some story', 'Some story', 'Some story']);
       });
 
+      it.each([
+        ['an arrow function', 'const A = () => {};'],
+        ['a function declaration', 'function A() {}'],
+        ['a bound template', 'const Template = () => {};\nconst A = Template.bind({});'],
+      ])('ignores a default name for %s, which has a name already', (_, declaration) => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            ${declaration}
+            A.storyName = 'Some story';
+            A.name ||= 'Unused';
+            export { A };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ name }) => name)).toEqual(['Some story']);
+      });
+
       it('prefers the name of a story object to an assigned storyName, like the preview', () => {
         const { stories } = loadCsf(
           dedent`

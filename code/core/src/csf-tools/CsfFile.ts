@@ -1110,9 +1110,16 @@ export class CsfFile {
     for (const [exportName, variable] of Object.entries(this._storyVariables)) {
       const story = this._stories[exportName];
       const annotations = this._storyAnnotations[exportName];
+      const declaration = unwrapExpression(findVarInitialization(variable, this.program));
+      const isObject = declaration?.type === 'ObjectExpression';
       for (const { key, operator, value } of this._assignments.filter(
         (assignment) => assignment.variable === variable
       )) {
+        // A function has a name already, which the preview ignores, so it takes no default.
+        // The preview doesn't read what is assigned to a factory story.
+        if (key === 'name' && (story.factory || (operator !== '=' && !isObject))) {
+          continue;
+        }
         const current = annotations[key] && readValue(this.editor.scopes, annotations[key]);
         if (
           operator === '=' ||

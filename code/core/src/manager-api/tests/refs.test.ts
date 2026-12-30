@@ -1452,6 +1452,115 @@ describe('Refs API', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it('shares the modern timeout across credential attempts and reserves time for legacy discovery', async () => {
+      const api = setup();
+      setupResponses({
+        indexPublic: { status: 403 },
+        indexPrivate: { err: new TypeError('Timeout') },
+        storiesPublic: { response: () => index },
+        metadata: { status: 404 },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      const signals = fetchMock.mock.calls.map(([, options]) => options?.signal);
+      expect(signals[1]).toBe(signals[0]);
+      expect(signals[2]).not.toBe(signals[0]);
+      expect(api.getRefs().fake.index).toEqual({});
+    });
+
+    it.each([200, 401])('keeps metadata versions alongside a login link (%i)', async (status) => {
+      const api = setup();
+      const versions = { other: source.url + '/other' };
+      const loginUrl = source.url + '/login';
+      setupResponses({
+        indexPrivate: { response: () => index },
+        metadata: { ok: status === 200, status, response: () => ({ loginUrl, versions }) },
+      });
+      await api.checkRef(source);
+      expect(api.getRefs().fake).toMatchObject({ loginUrl, versions, indexAccessDenied: true });
+    });
+
+    it('keeps an anonymous login link when cookies yield a bare denial', async () => {
+      const api = setup();
+      const loginUrl = source.url + '/login';
+      setupResponses({
+        indexPublic: { response: () => ({ loginUrl }) },
+        indexPrivate: { status: 403 },
+        metadata: { status: 404 },
+      });
+      await api.checkRef({ ...source, type: 'server-checked' });
+      expect(api.getRefs().fake.loginUrl).toBe(loginUrl);
+    });
+
+    it('clears a denied index before optional metadata resolves', async () => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      let release!: (value: object) => void;
+      const pending = new Promise<object>((resolve) => {
+        release = resolve;
+      });
+      const metadata = vi.fn(() => pending);
+      setupResponses({ indexPrivate: { status: 401 }, metadata: { response: metadata } });
+      const check = api.retryRef('fake');
+      await vi.waitFor(() => expect(metadata).toHaveBeenCalled());
+      const during = api.getRefs().fake;
+      release({});
+      await check;
+      expect(during.index).toBeUndefined();
+      expect(during.indexAccessDenied).toBe(true);
+    });
+
+    it('bounds optional metadata separately from index discovery', async () => {
+      const api = setup();
+      const timeout = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        setupResponses({ indexPrivate: { response: () => index }, metadata: { status: 404 } });
+        await api.checkRef(source);
+        expect(timeout.mock.calls.some(([ms]) => ms < 10000)).toBe(true);
+      } finally {
+        timeout.mockRestore();
+      }
+    });
+
+    it('removes a package pin when choosing the original branch after a redirect', async () => {
+      vi.stubGlobal('CONFIG_TYPE', 'DEVELOPMENT');
+      const api = setup();
+      setupResponses({
+        indexPrivate: { url: 'https://cdn.example.com/index.json', response: () => index },
+        metadata: { status: 404 },
+      });
+      await api.checkRef({ ...source, version: '1.0.0' });
+      setupResponses({ indexPrivate: { response: () => index }, metadata: { status: 404 } });
+      await api.changeRefVersion('fake', source.url);
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(source.url + '/index.json');
+      expect(api.getRefs().fake.url).toBe(source.url);
+    });
+
+    it('keeps the redirected iframe when a preview index wins a failed retry', async () => {
+      vi.stubGlobal('CONFIG_TYPE', 'DEVELOPMENT');
+      const api = setup();
+      setupResponses({
+        indexPrivate: { url: 'https://cdn.example.com/index.json', response: () => index },
+        metadata: { status: 404 },
+      });
+      await api.checkRef(source);
+      setupResponses({ indexPrivate: { status: 500 }, storiesPrivate: { status: 500 } });
+      const retry = api.retryRef('fake');
+      await api.setRef('fake', { storyIndex: { ...index } as StoryIndex });
+      await retry;
+      expect(api.getRefs().fake.url).toBe('https://cdn.example.com');
+    });
+
+    it('keeps only the new preview updates when version discovery fails', async () => {
+      const api = setup();
+      await api.updateRef('fake', { storyUpdates: { old: { prepared: true } } });
+      setupResponses({ indexPrivate: { status: 500 }, storiesPrivate: { status: 500 } });
+      const change = api.changeRefVersion('fake', source.url + '/next');
+      const storyUpdates = { next: { prepared: true } };
+      await api.updateRef('fake', { storyUpdates });
+      await change;
+      expect(api.getRefs().fake.storyUpdates).toEqual(storyUpdates);
+    });
+
     it('keeps access denied when the credentialed check fails', async () => {
       const api = setup();
       await api.setRef('fake', { storyIndex: index as StoryIndex });
@@ -1731,7 +1840,11 @@ describe('Refs API', () => {
         storiesPrivate: { response: () => index },
         metadata: { status: 404 },
       });
-      await api.checkRef(source);
+      const check = api.checkRef(source);
+      const storyUpdates = { current: { prepared: true, args: { count: 1 } } };
+      await api.updateRef('fake', { storyUpdates });
+      await check;
+      expect(api.getRefs().fake.storyUpdates).toEqual(storyUpdates);
       expect(api.getRefs().fake.index).toEqual({});
       expect(fetchMock.mock.calls[1]).toMatchObject([
         source.url + '/stories.json',

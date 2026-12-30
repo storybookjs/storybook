@@ -1078,11 +1078,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
   const applyCurrentFilters = async () => {
     const { internal_index: index } = store.getState();
 
-    if (!index) {
-      return false;
-    }
-
-    await api.setIndex(index);
+    if (index) await api.setIndex(index);
 
     // Other refs can finish loading while the previous update commits.
     for (const refId of Object.keys(fullAPI.getRefs())) {
@@ -1092,7 +1088,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       }
     }
 
-    return true;
+    return !!index;
   };
 
   // Simple queue so status-filter rebuilds never overlap.
@@ -1181,7 +1177,7 @@ export const init: ModuleFn<SubAPI, SubState> = ({
          */
         if (isCanvasRoute) {
           if (state.refId) {
-            if (!fullAPI.getRefs()[state.refId]) {
+            if (!fullAPI.getRefs()[state.refId]?.url) {
               navigateWithQueryParams(`/${viewMode}/${storyId}`);
             }
             return;

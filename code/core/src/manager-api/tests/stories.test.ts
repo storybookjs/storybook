@@ -919,9 +919,17 @@ describe('stories API', () => {
 
   describe('STORY_SPECIFIED event', () => {
     it.each(['b--2', 'a--1'])(
-      'allows host navigation for %s when a bookmarked ref no longer exists',
+      'allows host navigation for %s when a bookmarked ref is missing or has no URL',
       (storyId) => {
         const args = createMockModuleArgs({
+          fullAPI:
+            storyId === 'a--1'
+              ? {
+                  getRefs: vi.fn(() => ({
+                    removed: { id: 'removed', url: '', previewInitialized: false },
+                  })),
+                }
+              : {},
           initialState: {
             path: `/story/removed_${storyId}`,
             storyId,
@@ -2212,29 +2220,32 @@ describe('stories API', () => {
     });
   });
   describe('setFilters', () => {
-    it('uses indexes loaded while another ref is being filtered and skips pending refs', async () => {
-      const storyIndex = { v: 5 as const, entries: navigationEntries };
-      const ref = { url: 'https://example.com', previewInitialized: false };
-      const pending = { id: 'second', ...ref };
-      const loaded = { ...pending, internal_index: storyIndex };
-      let second: typeof pending | typeof loaded = pending;
-      const setRef = vi.fn<API['setRef']>(() => {
-        second = loaded;
-      });
-      const getRefs = vi.fn<API['getRefs']>(() => ({
-        first: { ...ref, id: 'first', internal_index: storyIndex },
-        second,
-        third: { ...ref, id: 'third' },
-      }));
-      const args = createMockModuleArgs({ fullAPI: { getRefs, setRef } });
-      const { api } = initStories(args as unknown as ModuleArgs);
-      await api.setIndex(storyIndex);
-      await api.setFilter('custom', () => true);
-      expect(setRef.mock.calls).toEqual([
-        ['first', { storyIndex }],
-        ['second', { storyIndex }],
-      ]);
-    });
+    it.each([true, false])(
+      'filters loaded refs and skips pending refs (host loaded: %s)',
+      async (hostLoaded) => {
+        const storyIndex = { v: 5 as const, entries: navigationEntries };
+        const ref = { url: 'https://example.com', previewInitialized: false };
+        const pending = { id: 'second', ...ref };
+        const loaded = { ...pending, internal_index: storyIndex };
+        let second: typeof pending | typeof loaded = pending;
+        const setRef = vi.fn<API['setRef']>(() => {
+          second = loaded;
+        });
+        const getRefs = vi.fn<API['getRefs']>(() => ({
+          first: { ...ref, id: 'first', internal_index: storyIndex },
+          second,
+          third: { ...ref, id: 'third' },
+        }));
+        const args = createMockModuleArgs({ fullAPI: { getRefs, setRef } });
+        const { api } = initStories(args as unknown as ModuleArgs);
+        if (hostLoaded) await api.setIndex(storyIndex);
+        await api.setFilter('custom', () => true);
+        expect(setRef.mock.calls).toEqual([
+          ['first', { storyIndex }],
+          ['second', { storyIndex }],
+        ]);
+      }
+    );
     it('applies multiple filters in a single call', async () => {
       const moduleArgs = createMockModuleArgs({});
       const { api } = initStories(moduleArgs as unknown as ModuleArgs);

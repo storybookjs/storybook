@@ -116,6 +116,7 @@ const applyRefStoryUpdates = (
 const MAX_CONCURRENT_REFS = 4;
 const REF_TIMEOUT_MS = 15_000;
 const MODERN_INDEX_TIMEOUT_MS = 10_000;
+const METADATA_TIMEOUT_MS = 2_000;
 
 type Source = Pick<API_ComposedRef, 'id' | 'url' | 'version' | 'type' | 'versions'>;
 type Metadata = Pick<API_ComposedRef, 'versions' | 'sourceUrl'>;
@@ -123,7 +124,7 @@ type Failure = { kind: 'failed'; error: Error };
 type Denial = { kind: 'denied'; status: number; error: Error };
 type Result<T> =
   | { kind: 'loaded'; data: T; responseUrl: string }
-  | { kind: 'login'; loginUrl: string }
+  | { kind: 'login'; loginUrl: string; versions?: Metadata['versions'] }
   | Denial
   | Failure;
 
@@ -171,10 +172,12 @@ async function fetchIndex(
   source: Source,
   parsed: UrlParseResult,
   cancelled: AbortSignal,
-  revalidate: boolean
-): Promise<IndexResult> {
+  revalidate: boolean,
+  onDenied: (result: IndexResult) => Promise<void>
+): Promise<IndexResult | undefined> {
   if (!parsed.url) return failed(new ComposedIndexError('Missing ref URL'));
   const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REF_TIMEOUT_MS)]);
+  const modernSignal = AbortSignal.any([signal, AbortSignal.timeout(MODERN_INDEX_TIMEOUT_MS)]);
   const query = source.version ? `?version=${source.version}` : '';
   const headers: HeadersInit = { Accept: 'application/json' };
   if (parsed.authorization) {
@@ -192,9 +195,11 @@ async function fetchIndex(
       const response = await fetch(`${parsed.url}/${file}.json${query}`, {
         headers,
         signal:
-          file === 'index'
-            ? AbortSignal.any([signal, AbortSignal.timeout(MODERN_INDEX_TIMEOUT_MS)])
-            : signal,
+          file === 'metadata'
+            ? AbortSignal.any([signal, AbortSignal.timeout(METADATA_TIMEOUT_MS)])
+            : file === 'index'
+              ? modernSignal
+              : signal,
         credentials,
         ...(refresh && { cache: 'no-cache' }),
       });
@@ -202,16 +207,16 @@ async function fetchIndex(
       if (!response.ok) {
         const error = new ComposedIndexError(`Unexpected response: ${status}`);
         if (status !== 401 && status !== 403) return failed(error);
-        let loginUrl;
         try {
-          loginUrl = (await response.json()).loginUrl;
+          const { loginUrl, versions } = await response.json();
+          if (loginUrl) return { kind: 'login', loginUrl, versions };
         } catch {
-          // Access denials can also have an empty or HTML body.
+          // Keep the HTTP denial even when there is no JSON body.
         }
-        return loginUrl ? { kind: 'login', loginUrl } : { kind: 'denied', status, error };
+        return { kind: 'denied', status, error };
       }
       const json = await response.json();
-      if (json.loginUrl) return { kind: 'login', loginUrl: json.loginUrl };
+      if (json.loginUrl) return { kind: 'login', loginUrl: json.loginUrl, versions: json.versions };
       if (file !== 'metadata' && !json.entries && !json.stories)
         return failed(new ComposedIndexError('Missing story index'));
       return { kind: 'loaded', data: json, responseUrl: response.url };
@@ -229,7 +234,10 @@ async function fetchIndex(
     ) {
       // The server checks iframe.html, which may be public even when the index needs cookies.
       const authenticated = await request<StoryIndex>(file, true, 'include');
-      if (authenticated.kind !== 'failed')
+      if (
+        authenticated.kind !== 'failed' &&
+        !(result.kind === 'login' && authenticated.kind === 'denied')
+      )
         return { ...authenticated, credentials: 'include' as const };
     }
     return { ...result, credentials: defaultCredentials };
@@ -244,10 +252,12 @@ async function fetchIndex(
     if (legacy.kind !== 'failed') result = legacy;
   }
   if (result.kind === 'failed') return result;
+  // Optional metadata must not extend access to a previously loaded index.
+  if (result.kind !== 'loaded') await onDenied(result);
   const metadata = await request<Metadata>('metadata', true, result.credentials);
   if (metadata.kind === 'login') return metadata;
   const { versions, sourceUrl } = metadata.kind === 'loaded' ? metadata.data : {};
-  if (result.kind !== 'loaded') return { ...result, versions };
+  if (result.kind !== 'loaded') return versions ? { ...result, versions } : undefined;
   return {
     kind: 'loaded',
     responseUrl: result.responseUrl,
@@ -307,7 +317,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
     if (previous) {
       void api.updateRef(id, {
         indexLoading: true,
-        ...(!sameSource && { indexAccessDenied: false }),
+        ...(!sameSource && { indexAccessDenied: false, storyUpdates: undefined }),
       });
     }
 
@@ -315,7 +325,6 @@ export const init: ModuleFn<SubAPI, SubState> = (
     const settle = async (result: IndexResult) => {
       if (controller.signal.aborted) return;
       const reset = {
-        url: parsed.url,
         indexLoading: false,
         loginUrl: undefined,
         indexError: undefined,
@@ -327,6 +336,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
         case 'denied':
           return api.setRef(id, {
             ...reset,
+            url: parsed.url,
             type: 'lazy',
             ...links,
             indexAccessDenied: true,
@@ -336,7 +346,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
               : { indexError: result.error }),
           });
         case 'loaded': {
-          const { storyIndex, priorDenial } = result.data;
+          const { storyIndex } = result.data;
           return api.setRef(id, {
             ...reset,
             id,
@@ -347,7 +357,6 @@ export const init: ModuleFn<SubAPI, SubState> = (
               globalThis.CONFIG_TYPE === 'DEVELOPMENT'
                 ? getRedirectedRefUrl(parsed.url, result.responseUrl)
                 : parsed.url,
-            ...(priorDenial && { storyUpdates: undefined }),
             ...(result.sourceUrl && { sourceUrl: result.sourceUrl }),
             ...links,
           });
@@ -359,16 +368,14 @@ export const init: ModuleFn<SubAPI, SubState> = (
           if (current?.internal_index && (fromPreview || sameSource)) {
             return api.updateRef(id, {
               ...reset,
-              ...(fromPreview
-                ? { type: 'auto-inject' }
-                : { url: current.url, indexError: result.error }),
+              ...(fromPreview ? { type: 'auto-inject' } : { indexError: result.error }),
             });
           }
           return api.setRef(id, {
             ...reset,
+            url: parsed.url,
             type: !url || current?.indexAccessDenied ? 'lazy' : 'auto-inject',
             indexError: result.error,
-            ...(!sameSource && { storyUpdates: undefined }),
           });
         }
       }
@@ -377,7 +384,10 @@ export const init: ModuleFn<SubAPI, SubState> = (
     await runCheckInQueue(async () => {
       if (controller.signal.aborted) return;
       const revalidate = mode === 'retry' || !!previous?.indexError || !!previous?.internal_index;
-      const result = await fetchIndex(source, parsed, controller.signal, revalidate).catch(failed);
+      const result = await fetchIndex(source, parsed, controller.signal, revalidate, settle).catch(
+        failed
+      );
+      if (!result) return; // The denial was already published and metadata added nothing.
       // Transforming an unsupported index version can also fail.
       if (result.kind !== 'loaded') return settle(result);
       await settle(result).catch((error) => settle(result.data.priorDenial ?? failed(error)));
@@ -392,7 +402,8 @@ export const init: ModuleFn<SubAPI, SubState> = (
     },
     changeRefVersion: async (id, url) => {
       const { versions, title, url: currentUrl } = api.getRefs()[id];
-      if ((requests.get(id)?.source.url ?? currentUrl) === url) return;
+      const original = requests.get(id)?.source ?? refs[id];
+      if (!original?.version && (original?.url ?? currentUrl) === url) return;
       const ref: API_SetRefData = {
         id,
         url,

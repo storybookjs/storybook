@@ -116,3 +116,42 @@ export const RemovedRef = meta.story({
     );
   },
 });
+
+export const EmptyRefUrl = meta.story({
+  args: { refs: { [refId]: { id: refId, url: '', previewInitialized: false } } },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('#storybook-ref-icons')).toBeNull();
+    await expect(canvasElement.querySelector('#storybook-preview-iframe')).toHaveAttribute(
+      'src',
+      'iframe.html?id=*'
+    );
+  },
+});
+
+export const TrailingSlashVersion = meta.story({
+  render: function ChangeStory(args) {
+    const [id, setId] = useState(storyId);
+    const url = refUrl + '/';
+    const hrefs = (story: string, opts?: { refId?: string }) =>
+      opts?.refId
+        ? { managerHref: '', previewHref: url + '/iframe.html?id=' + story }
+        : getStoryHrefs(story, opts);
+    return (
+      <>
+        <button onClick={() => setId('second')}>Select another story</button>
+        <FramesRenderer
+          {...args}
+          api={{ ...api, getStoryHrefs: hrefs }}
+          storyId={id}
+          refs={{ [refId]: { ...args.refs[refId], url } }}
+        />
+      </>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const frame = canvasElement.querySelector('#storybook-ref-icons');
+    await expect(frame).not.toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Select another story' }));
+    await expect(canvasElement.querySelector('#storybook-ref-icons')).toBe(frame);
+  },
+});

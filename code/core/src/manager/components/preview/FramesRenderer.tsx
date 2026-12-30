@@ -11,7 +11,7 @@ import { Viewport } from './Viewport.tsx';
 import type { FramesRendererProps } from './utils/types.tsx';
 
 const getActive = (refId: FramesRendererProps['refId'], refs: FramesRendererProps['refs']) => {
-  if (refId && refs[refId]) {
+  if (refId && refs[refId]?.url) {
     return `storybook-ref-${refId}`;
   }
 
@@ -61,7 +61,9 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
 }) => {
   const version = refs[refId]?.version;
   const active = getActive(refId, refs);
-  const { current: frames } = useRef<Record<string, string>>({});
+  const { current: frames } = useRef<
+    Record<string, { src: string; url?: string; version?: string }>
+  >({});
 
   if (!frames['storybook-preview-iframe']) {
     // The local preview iframe must always use the host's own URL, so pass `refId: undefined`
@@ -69,25 +71,30 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     // ref's iframe URL, and since this is only set once, the local frame would stay stuck on
     // the ref's Storybook when a ref story is loaded first (#34553).
     // A removed ref's story may not exist locally. Ask the host to select its first entry.
-    const hostStoryId = refId && !refs[refId] ? '*' : storyId;
-    frames['storybook-preview-iframe'] = api.getStoryHrefs(hostStoryId, {
-      queryParams: { ...queryParams, ...(version && { version }) },
-      refId: undefined,
-      viewMode,
-    }).previewHref;
+    const hostStoryId = refId && !refs[refId]?.url ? '*' : storyId;
+    frames['storybook-preview-iframe'] = {
+      src: api.getStoryHrefs(hostStoryId, {
+        queryParams: { ...queryParams, ...(version && { version }) },
+        refId: undefined,
+        viewMode,
+      }).previewHref,
+    };
   }
 
   Object.values(refs).forEach((ref) => {
     const id = `storybook-ref-${ref.id}`;
-    if (frames[id]?.startsWith(`${ref.url.replace(/\/?$/, '/')}iframe.html`)) return;
+    const frame = frames[id];
+    if (frame && frame.url === ref.url && frame.version === ref.version) return;
     // A background frame for a previous version can still send events under the same ref ID.
     delete frames[id];
-    if (ref.type === 'auto-inject' || ref.id === refId) {
-      frames[id] = api.getStoryHrefs(storyId, {
+    if (ref.url && (ref.type === 'auto-inject' || ref.id === refId)) {
+      const { url, version } = ref;
+      const { previewHref } = api.getStoryHrefs(storyId, {
         queryParams: { ...queryParams, ...(version && { version }) },
         refId: ref.id,
         viewMode,
-      }).previewHref;
+      });
+      frames[id] = { src: previewHref, url, version };
     }
   });
 
@@ -108,7 +115,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
           );
         }}
       </Consumer>
-      {Object.entries(frames).map(([id, src]) => (
+      {Object.entries(frames).map(([id, { src }]) => (
         <Viewport
           key={JSON.stringify([id, src])}
           id={id}

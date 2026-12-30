@@ -55,8 +55,12 @@ test.describe('Docs story iframe resizing', () => {
     });
     await expect.poll(() => readHeight(container)).toBe(heightBeforeUntrustedMessage);
 
+    const beforeZoomHeight = await readHeight(container);
     await canvas.getByRole('button', { name: 'Toggle zoom' }).click();
     await expect(story.locator('body')).toHaveCSS('transform', 'matrix(0.5, 0, 0, 0.5, 0, 0)');
+    // The transform is applied synchronously, but the parent container height
+    // is updated asynchronously after the iframe posts its next measurement.
+    await expect.poll(() => readHeight(container)).toBeLessThan(beforeZoomHeight);
     const beforeZoomedGrowth = await readHeight(container);
     await story.locator('[data-testid="e2e-resize-content"]').evaluate((element) => {
       (element as HTMLElement).style.height = '480px';

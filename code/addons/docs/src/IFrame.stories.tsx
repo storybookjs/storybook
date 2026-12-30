@@ -288,9 +288,8 @@ export const MultipleFramesResizeIndependently: Story = {
       expect(Number(canvas.getByTestId('second-height').textContent)).toBeGreaterThan(200);
     });
 
-    const secondHeightBeforeFirstGrowth = Number(canvas.getByTestId('second-height').textContent);
-
     const firstBody = first.contentDocument!.body;
+    const secondBody = second.contentDocument!.body;
     firstBody.style.setProperty('width', '600px', 'important');
     firstBody.style.height = '600px';
     firstBody.style.transform = 'translateX(10px)';
@@ -302,7 +301,12 @@ export const MultipleFramesResizeIndependently: Story = {
       expect(firstBody.style.width).toBe('200%');
       expect(firstBody.style.height).toBe('200%');
       expect(firstBody.style.transform).toBe('scale(0.5)');
+      expect(secondBody.style.transform).toBe('scale(0.5)');
     });
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+    const secondHeightBeforeFirstGrowth = Number(canvas.getByTestId('second-height').textContent);
 
     const firstHeightBeforeGrowth = Number(canvas.getByTestId('first-height').textContent);
     firstContent.style.height = '480px';

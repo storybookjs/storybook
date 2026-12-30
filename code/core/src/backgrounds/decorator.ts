@@ -5,6 +5,7 @@ import { useEffect } from 'storybook/preview-api';
 import { PARAM_KEY } from './constants.ts';
 import { DEFAULT_BACKGROUNDS } from './defaults.ts';
 import type { BackgroundsParameters, GridConfig } from './types.ts';
+import { anchorBlockIdFromId, storyBlockIdFromId } from '../docs-tools/shared.ts';
 import { isReduceMotionEnabled } from '../shared/utils/is-reduced-motion-enabled.ts';
 import { addBackgroundStyle, addGridStyle, clearStyles } from './utils.ts';
 
@@ -35,7 +36,12 @@ export const withBackgroundAndGrid: DecoratorFunction = (StoryFn, context) => {
 
   const selector =
     viewMode === 'docs'
-      ? `#anchor--${id} .docs-story, #anchor--primary--${id} .docs-story, .docs-story:has(#story--${id}), .docs-story:has(#story--${id}--primary)`
+      ? [
+          `#${anchorBlockIdFromId(id)} .docs-story`,
+          `#${anchorBlockIdFromId(`primary--${id}`)} .docs-story`,
+          `.docs-story:has(#${storyBlockIdFromId(id)})`,
+          `.docs-story:has(#${storyBlockIdFromId(id, true)})`,
+        ].join(', ')
       : '.sb-show-main';
 
   const isLayoutPadded = parameters.layout === undefined || parameters.layout === 'padded';

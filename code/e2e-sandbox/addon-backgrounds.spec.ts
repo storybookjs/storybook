@@ -55,6 +55,7 @@ test.describe('addon-backgrounds', () => {
 
       const canvases = sbPage.previewIframe().locator('.docs-story');
       await expect(canvases.first()).toBeVisible();
+      await expect(canvases).toHaveCount(2);
       await expect(canvases.first()).not.toHaveCSS('background-color', 'rgb(51, 51, 51)');
 
       await sbPage.selectToolbar(backgroundToolbarSelector, 'text=/dark/');

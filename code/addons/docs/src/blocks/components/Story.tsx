@@ -3,6 +3,7 @@ import type { FunctionComponent } from 'react';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { ErrorFormatter, Loader } from 'storybook/internal/components';
+import { storyBlockIdFromId as docsStoryBlockIdFromId } from 'storybook/internal/docs-tools';
 import type { DocsContextProps, PreparedStory } from 'storybook/internal/types';
 
 import { styled } from 'storybook/theming/emotion';
@@ -33,7 +34,7 @@ interface IFrameStoryProps extends CommonProps {
 export type StoryProps = InlineStoryProps | IFrameStoryProps;
 
 export const storyBlockIdFromId = ({ story, primary }: StoryProps) =>
-  `story--${story.id}${primary ? '--primary' : ''}`;
+  docsStoryBlockIdFromId(story.id, primary);
 
 const InlineStory: FunctionComponent<InlineStoryProps> = (props) => {
   const storyRef = useRef();

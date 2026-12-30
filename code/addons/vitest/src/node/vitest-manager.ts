@@ -14,7 +14,11 @@ import path, { dirname, join, normalize, resolve } from 'pathe';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 
-import { COVERAGE_DIRECTORY, STORYBOOK_TEST_PROVIDE_KEY } from '../constants.ts';
+import {
+  COVERAGE_DIRECTORY,
+  STORYBOOK_TEST_PROVIDE_KEY,
+  getVitestProjectName,
+} from '../constants.ts';
 import { log } from '../logger.ts';
 import type { TriggerRunEvent } from '../types.ts';
 import type { StorybookCoverageReporterOptions } from './coverage-reporter.ts';
@@ -123,7 +127,7 @@ export class VitestManager {
       }
     }
 
-    const projectName = 'storybook:' + process.env.STORYBOOK_CONFIG_DIR;
+    const storybookConfigDir = normalize(process.env.STORYBOOK_CONFIG_DIR ?? '');
 
     const vitestConfigFallbackLocation = firstVitestConfig || packageRoot || process.cwd();
 
@@ -133,7 +137,10 @@ export class VitestManager {
         configLoader: this.testManager.configLoader,
         watch: true,
         passWithNoTests: false,
-        project: [projectName, `${projectName}:*`],
+        project: [
+          getVitestProjectName(storybookConfigDir),
+          getVitestProjectName(storybookConfigDir, '*'),
+        ],
         // TODO:
         // Do we want to enable Vite's default reporter?
         // The output in the terminal might be too spamy and it might be better to

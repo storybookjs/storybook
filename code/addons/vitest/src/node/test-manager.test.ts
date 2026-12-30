@@ -659,6 +659,26 @@ describe('TestManager', () => {
       });
     });
 
+    it('should take the accessibility status from the worst report of a story', async () => {
+      const testManager = await startWithIndex();
+      await testManager.runTestsWithState({
+        triggeredBy: 'global',
+        callback: async () => {
+          testManager.onTestCaseResult({
+            ...result('passed'),
+            reports: [
+              { type: 'a11y', status: 'passed', result: {} },
+              { type: 'a11y', status: 'failed', result: {} },
+              { type: 'a11y', status: 'warning', result: {} },
+            ],
+          });
+          testManager.onTestRunEnd({ totalTestCount: 1, unhandledErrors: [] });
+        },
+      });
+
+      expect(lastValue(mockA11yStatusStore)).toBe('status-value:error');
+    });
+
     it('should keep the worst reports of each type', async () => {
       const testManager = await startWithIndex();
       const report = (type: string, status: Report['status'], project: string): Report => ({

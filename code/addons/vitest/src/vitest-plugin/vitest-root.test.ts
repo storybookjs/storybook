@@ -109,18 +109,22 @@ describe('project name in runs that Storybook starts', () => {
     vi.stubEnv('VITEST_STORYBOOK', 'true');
     const plugins = await storybookTest({ configDir: CONFIG_DIR });
     const hook = plugins.find((p) => p.name === 'storybook:workspace-name-override')!.config as {
-      handler: (config: { test?: InlineConfig }) => { test: { name: string } };
+      handler: (config: { test?: InlineConfig }) => { test: InlineConfig };
     };
     return hook.handler({ test }).test.name;
   };
 
   it.each([
     ['a name', { name: 'light' }, `storybook:${CONFIG_DIR}:light`],
-    ['a label', { name: { label: 'dark', color: 'blue' } }, `storybook:${CONFIG_DIR}:dark`],
+    [
+      'a label',
+      { name: { label: 'dark', color: 'blue' } },
+      { label: `storybook:${CONFIG_DIR}:dark`, color: 'blue' },
+    ],
     ['no name', {}, `storybook:${CONFIG_DIR}`],
     ['no test config', undefined, `storybook:${CONFIG_DIR}`],
   ] as const)('is unique per project with %s', async (_, test, expected) => {
-    expect(await getName(test)).toBe(expected);
+    expect(await getName(test)).toEqual(expected);
   });
 });
 

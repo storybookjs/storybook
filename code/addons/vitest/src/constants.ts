@@ -20,6 +20,10 @@ export const COVERAGE_DIRECTORY = 'coverage';
 
 export const CHILD_SHUTDOWN_TIMEOUT_MS = 5000;
 
+/** Name of a Vitest project in runs that Storybook starts. `*` as own name matches every own name. */
+export const getVitestProjectName = (configDir: string, ownName?: string) =>
+  ownName ? `storybook:${configDir}:${ownName}` : `storybook:${configDir}`;
+
 export const storeOptions = {
   id: ADDON_ID,
   initialState: {

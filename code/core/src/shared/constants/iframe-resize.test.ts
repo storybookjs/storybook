@@ -205,6 +205,29 @@ describe('observeIframeResize', () => {
     cleanup();
   });
 
+  it('preserves source-only validation for review thumbnail iframes by default', () => {
+    const fixture = createFixture();
+    const onResize = vi.fn();
+    const cleanup = observeIframeResize({
+      ...fixture,
+      onResize,
+    });
+
+    expect(fixture.contentWindow.postMessage).toHaveBeenCalledWith(
+      JSON.stringify({ context: 'iframe.resize.request' }),
+      '*'
+    );
+
+    fixture.dispatchMessage({
+      data: JSON.stringify({ context: IFRAME_RESIZE_CONTEXT, width: 320, height: 240 }),
+      source: fixture.contentWindow as unknown as MessageEventSource,
+      origin: 'https://preview-origin.example',
+    });
+
+    expect(onResize).toHaveBeenCalledWith({ width: 320, height: 240 });
+    cleanup();
+  });
+
   it('does not retain a cancellation callback when a scheduler runs immediately', () => {
     const fixture = createFixture();
     const cancelScheduledRequest = vi.fn();

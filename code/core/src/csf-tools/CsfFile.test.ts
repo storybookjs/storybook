@@ -1241,6 +1241,31 @@ describe('CsfFile', () => {
         ]);
       });
 
+      it.each([
+        ['storyName in the object', "const A = { storyName: 'Some story' };", ''],
+        ['name assigned', 'const A = {};', "A.name = 'Some story';"],
+        [
+          'name assigned over storyName',
+          "const A = { storyName: 'Old' };",
+          "A.name = 'Some story';",
+        ],
+        ['empty name', "const A = { name: '' };", "A.storyName = 'Some story';"],
+      ])('takes the name the preview takes: %s', (_, declaration, assignment) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+        const names = [
+          `${declaration}\n${assignment}\nexport { A };`,
+          `${declaration}\nexport { A as B };\n${assignment}`,
+          `export ${declaration}\n${assignment}`,
+        ].map(
+          (code) =>
+            loadCsf(`export default { title: 'foo/bar' };\n${code}`, { makeTitle }).parse()
+              .stories[0].name
+        );
+        warn.mockRestore();
+
+        expect(names).toEqual(['Some story', 'Some story', 'Some story']);
+      });
+
       it('prefers the name of a story object to an assigned storyName, like the preview', () => {
         const { stories } = loadCsf(
           dedent`
@@ -1294,6 +1319,23 @@ describe('CsfFile', () => {
         ).parse();
 
         expect(stories.map(({ tags }) => tags)).toEqual([['own-tag'], tagsOfB]);
+      });
+
+      it.each([
+        ['undefined', '||='],
+        ['undefined', '??='],
+        ['null', '??='],
+      ])('fills in tags that are %s with %s', (tags, operator) => {
+        const story = `const A = { tags: ${tags} };`;
+        const assignment = `A.tags ${operator} ['new-tag'];`;
+        const files = [`export ${story}\n${assignment}`, `${story}\n${assignment}\nexport { A };`];
+
+        for (const file of files) {
+          const { stories } = loadCsf(`export default { title: 'foo/bar' };\n${file}`, {
+            makeTitle,
+          }).parse();
+          expect(stories[0].tags).toEqual(['new-tag']);
+        }
       });
     });
 

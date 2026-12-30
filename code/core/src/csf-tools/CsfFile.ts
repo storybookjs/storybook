@@ -57,6 +57,7 @@ import {
 } from './estree/editor.ts';
 import { type ImportBindings, removeImport, setImport } from './estree/imports.ts';
 import { constantInit, generateUid, isDeclared } from './estree/scope.ts';
+import { readValue } from './estree/values.ts';
 import { findVarInitialization } from './findVarInitialization.ts';
 
 type CsfMutationState = {
@@ -933,7 +934,6 @@ export class CsfFile {
         this._storyExports[exportName] = decl;
         this._storyStatements[exportName] = node;
         this._storyVariables[exportName] = exportName;
-        let name = storyNameFromExport(exportName);
         if (this._storyAnnotations[exportName]) {
           logger.warn(`Unexpected annotations for "${exportName}" before story declaration`);
         } else {
@@ -955,8 +955,6 @@ export class CsfFile {
             }
             if (key === 'render') {
               parameters.__isArgsStory = isArgsStory(p.value, isTopLevel, this);
-            } else if (key === 'name' && isStringLiteral(p.value)) {
-              name = p.value.value;
             } else if (key === 'storyName' && isStringLiteral(p.value)) {
               logger.warn(
                 `Unexpected usage of "storyName" in "${exportName}". Please use "name" instead.`
@@ -978,7 +976,7 @@ export class CsfFile {
         this._stories[exportName] = {
           exportName,
           id: 'FIXME',
-          name,
+          name: storyNameFromExport(exportName),
           parameters,
           factory: storyIsFactory,
           __stats: {
@@ -1041,13 +1039,10 @@ export class CsfFile {
           if (!node.source) {
             this._storyVariables[exportName] = localName;
           }
-          // A story of another file has its name there, and the preview takes an empty name as none
-          const ownName =
-            !node.source && isStringLiteral(annotations.name) && annotations.name.value;
           this._stories[exportName] = {
             exportName,
             id: 'FIXME',
-            name: ownName || storyNameFromExport(exportName),
+            name: storyNameFromExport(exportName),
             localName,
             parameters: {},
             factory: storyIsFactory,
@@ -1118,16 +1113,21 @@ export class CsfFile {
       for (const { key, operator, value } of this._assignments.filter(
         (assignment) => assignment.variable === variable
       )) {
-        const isDefault = operator === '||=' || operator === '??=';
-        if (operator !== '=' && !(isDefault && !annotations[key])) {
-          continue;
+        const current = annotations[key] && readValue(this.editor.scopes, annotations[key]);
+        if (
+          operator === '=' ||
+          (operator === '||=' && !current) ||
+          (operator === '??=' && (current === undefined || current === null))
+        ) {
+          annotations[key] = value;
         }
-        annotations[key] = value;
-        // The preview prefers the `name` of a story object to `storyName`
-        const hasOwnName = isStringLiteral(annotations.name) && !!annotations.name.value;
-        if (key === 'storyName' && isStringLiteral(value) && !hasOwnName) {
-          story.name = value.value;
-        }
+      }
+      // Same order as the preview, which takes an empty name as none
+      const ownName = [annotations.name, annotations.storyName]
+        .filter(isStringLiteral)
+        .find(({ value }) => value);
+      if (ownName) {
+        story.name = ownName.value;
       }
     }
   }

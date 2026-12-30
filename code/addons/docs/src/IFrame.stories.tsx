@@ -12,7 +12,7 @@ import { ZoomContext } from './blocks/components/ZoomContext.ts';
 const IFrameResizeLifecycle = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [storyId, setStoryId] = useState('addons-docs-examples-button--primary');
+  const [storyId, setStoryId] = useState('addons-docs-addons-docs-examples-button--primary');
   const [heights, setHeights] = useState<[number, number]>([0, 0]);
 
   useEffect(() => {
@@ -55,9 +55,9 @@ const IFrameResizeLifecycle = () => {
         onClick={() => {
           setHeights([0, 0]);
           setStoryId((current) =>
-            current === 'examples-button--primary'
-              ? 'addons-docs-examples-button--secondary'
-              : 'examples-button--primary'
+            current === 'addons-docs-examples-button--primary'
+              ? 'addons-docs-addons-docs-examples-button--secondary'
+              : 'addons-docs-examples-button--primary'
           );
         }}
       >
@@ -92,7 +92,7 @@ const createPreparedStory = (id: string, name: string) =>
 
 const AutoResizeDocsStoryHarness = () => {
   const [story, setStory] = useState(() =>
-    createPreparedStory('examples-button--primary', 'Primary Button')
+    createPreparedStory('addons-docs-examples-button--primary', 'Primary Button')
   );
   const [scale, setScale] = useState(1);
 
@@ -104,7 +104,7 @@ const AutoResizeDocsStoryHarness = () => {
       <button
         type="button"
         onClick={() =>
-          setStory(createPreparedStory('examples-button--secondary', 'Secondary Button'))
+          setStory(createPreparedStory('addons-docs-examples-button--secondary', 'Secondary Button'))
         }
       >
         Switch Docs story
@@ -116,7 +116,7 @@ const AutoResizeDocsStoryHarness = () => {
 
 const FixedHeightDocsStoryHarness = () => (
   <DocsStory
-    story={createPreparedStory('examples-button--primary', 'Fixed-height Button')}
+    story={createPreparedStory('addons-docs-examples-button--primary', 'Fixed-height Button')}
     inline={false}
     height="300px"
     autoResize={false}

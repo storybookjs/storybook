@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { PREVIEW_STORY_TIMEOUT, waitForPreviewReady } from './helpers.ts';
 
 const storybookUrl = process.env.STORYBOOK_URL || 'http://localhost:6006';
-const preview = (page: Parameters<typeof test>[0] extends never ? never : any) =>
+const preview = (page: Page) =>
   page.frameLocator('#storybook-preview-iframe');
 
 test.describe('Docs story iframe resizing', () => {
@@ -11,7 +11,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('resizes content as it grows and shrinks, including while zoomed', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-auto-resizes-e2-e`
+      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-auto-resizes-test`
     );
     await expect(page.locator('#storybook-preview-iframe')).toBeVisible();
     await waitForPreviewReady(page);
@@ -69,7 +69,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('keeps explicitly configured iframe heights fixed', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-fixed-height-e2-e`
+      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-fixed-height-test`
     );
     await waitForPreviewReady(page);
 
@@ -93,7 +93,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('keeps simultaneous Docs iframe measurements independent', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--multiple-frames-resize-independently-e2-e`
+      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--multiple-frames-resize-independently-test`
     );
     await waitForPreviewReady(page);
 

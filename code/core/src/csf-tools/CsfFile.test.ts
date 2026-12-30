@@ -1245,14 +1245,55 @@ describe('CsfFile', () => {
         const { stories } = loadCsf(
           dedent`
             export default { title: 'foo/bar' };
-            const A = { name: 'Own name' };
+            const A = { name: 'Name A' };
+            const B = { name: 'Name B' };
             A.storyName = 'Some story';
-            export { A };
+            export { A, B };
+            B.storyName = 'Some story';
           `,
           { makeTitle }
         ).parse();
 
-        expect(stories.map(({ name }) => name)).toEqual(['Own name']);
+        expect(stories.map(({ name }) => name)).toEqual(['Name A', 'Name B']);
+      });
+
+      it('leaves a story of another file with the same local name alone', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = {};
+            export { A };
+            export { A as Remote } from './other.stories';
+            A.tags = ['some-tag'];
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ exportName, tags }) => [exportName, tags])).toEqual([
+          ['A', ['some-tag']],
+          ['Remote', undefined],
+        ]);
+      });
+
+      it.each([
+        ["A.tags ||= ['new-tag'];", undefined],
+        ["A.tags ??= ['new-tag'];", undefined],
+        ["A[tags] = ['new-tag'];", undefined],
+        ["B.tags ||= ['new-tag'];", ['new-tag']],
+      ])('keeps the tags a story already has with %s', (assignment, tagsOfB) => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const tags = 'other';
+            const A = { tags: ['own-tag'] };
+            const B = {};
+            ${assignment}
+            export { A, B };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ tags }) => tags)).toEqual([['own-tag'], tagsOfB]);
       });
     });
 

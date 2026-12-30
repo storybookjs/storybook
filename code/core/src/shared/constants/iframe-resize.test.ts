@@ -5,6 +5,7 @@ import {
   hasFixedViewportDimensions,
   IFRAME_RESIZE_CONTEXT,
   iframeResizeDimensionsEqual,
+  observeIframeResize,
   parseIframeResizeMessage,
 } from './iframe-resize.ts';
 

@@ -109,26 +109,65 @@ function collectBlockTypeDeclarations(body: readonly Node[], target: Set<string>
   }
 }
 
-/**
- * Names a snippet references without declaring them, covering both runtime/JSX references
- * (`editor.scopes.unbound`) and TypeScript `: Type` annotations, while respecting local value
- * bindings, local TS declarations, and scoped type parameters.
- */
-export function collectUnboundIdentifiers(editor: SourceEditor): Set<string> {
-  const unbound = new Set<string>();
-  const topLevelTypeDecls = editor.scopes.tsDeclarationNames;
-  for (const name of editor.scopes.unbound) {
-    if (!topLevelTypeDecls.has(name)) {
-      unbound.add(name);
+const TS_VALUE_DECLARATIONS = new Set([
+  'TSEnumDeclaration',
+  'TSModuleDeclaration',
+  'TSDeclareFunction',
+]);
+
+function collectTopLevelTsValueDeclarations(program: E.Program): Set<string> {
+  const result = new Set<string>();
+  for (const stmt of program.body) {
+    const decl =
+      (stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration') &&
+      stmt.declaration
+        ? (stmt.declaration as Node)
+        : stmt;
+    if (
+      !TS_VALUE_DECLARATIONS.has(decl.type) ||
+      (decl.type === 'TSModuleDeclaration' && decl.kind === 'global')
+    ) {
+      continue;
+    }
+    const id = (decl as { id?: Node | null }).id;
+    let target: Node | null | undefined = id;
+    while (target?.type === 'TSQualifiedName') {
+      target = target.left;
+    }
+    if (target?.type === 'Identifier') {
+      result.add(target.name);
     }
   }
+  return result;
+}
 
-  const visitAnnotation = (node: Node, typeScope: ReadonlySet<string>) => {
+export interface UnboundIdentifiers {
+  /** Unbound runtime value references (including `typeof X` queries). */
+  values: Set<string>;
+  /** Unbound TypeScript type references (excluding locally declared types and type parameters). */
+  types: Set<string>;
+}
+
+/**
+ * Names a snippet references without declaring them, keeping value references separate from type
+ * references so a local `type X` or `interface X` never hides a needed runtime value import `X`.
+ */
+export function collectUnboundIdentifiers(editor: SourceEditor): UnboundIdentifiers {
+  const runtimeValueDecls = collectTopLevelTsValueDeclarations(editor.program);
+  const values = new Set<string>();
+  for (const name of editor.scopes.unboundValues) {
+    if (!runtimeValueDecls.has(name)) {
+      values.add(name);
+    }
+  }
+  const types = new Set<string>();
+
+  const extendTypeScope = (node: Node, typeScope: ReadonlySet<string>): ReadonlySet<string> => {
     let nextTypeScope = typeScope;
     const typeParams = (node as { typeParameters?: { params?: Node[] } | null }).typeParameters
       ?.params;
     if (typeParams && typeParams.length > 0) {
-      const extended = new Set(typeScope);
+      const extended = new Set(nextTypeScope);
       for (const param of typeParams) {
         const name = typeParamName(param);
         if (name) {
@@ -145,6 +184,17 @@ export function collectUnboundIdentifiers(editor: SourceEditor): Set<string> {
         nextTypeScope = extended;
       }
     }
+    if (node.type === 'BlockStatement' || node.type === 'TSModuleBlock') {
+      const extended = new Set(nextTypeScope);
+      collectBlockTypeDeclarations(node.body as Node[], extended);
+      nextTypeScope = extended;
+    }
+    return nextTypeScope;
+  };
+
+  const visit = (node: Node, typeScope: ReadonlySet<string>, inAnnotation: boolean) => {
+    const nextTypeScope = extendTypeScope(node, typeScope);
+    const nextInAnnotation = inAnnotation || node.type === 'TSTypeAnnotation';
 
     switch (node.type) {
       case 'TSTypeReference': {
@@ -155,14 +205,7 @@ export function collectUnboundIdentifiers(editor: SourceEditor): Set<string> {
           !nextTypeScope.has(name) &&
           !editor.scopes.scopeOf(node).lookup(name)
         ) {
-          unbound.add(name);
-        }
-        break;
-      }
-      case 'TSTypeQuery': {
-        const name = rootTypeIdentifier(node.exprName);
-        if (name && !editor.scopes.scopeOf(node).lookup(name)) {
-          unbound.add(name);
+          types.add(name);
         }
         break;
       }
@@ -170,47 +213,26 @@ export function collectUnboundIdentifiers(editor: SourceEditor): Set<string> {
       case 'TSInterfaceHeritage': {
         const name = rootTypeIdentifier(node.expression);
         if (name && !nextTypeScope.has(name) && !editor.scopes.scopeOf(node).lookup(name)) {
-          unbound.add(name);
+          types.add(name);
+        }
+        break;
+      }
+      case 'TSTypeQuery': {
+        if (nextInAnnotation) {
+          const name = rootTypeIdentifier(node.exprName);
+          if (name && !runtimeValueDecls.has(name) && !editor.scopes.scopeOf(node).lookup(name)) {
+            values.add(name);
+          }
         }
         break;
       }
     }
 
     for (const child of children(node)) {
-      visitAnnotation(child, nextTypeScope);
+      visit(child, nextTypeScope, nextInAnnotation);
     }
   };
 
-  const visit = (node: Node, typeScope: ReadonlySet<string>) => {
-    let nextTypeScope = typeScope;
-    const typeParams = (node as { typeParameters?: { params?: Node[] } | null }).typeParameters
-      ?.params;
-    if (typeParams && typeParams.length > 0) {
-      const extended = new Set(typeScope);
-      for (const param of typeParams) {
-        const name = typeParamName(param);
-        if (name) {
-          extended.add(name);
-        }
-      }
-      nextTypeScope = extended;
-    }
-    if (node.type === 'BlockStatement' || node.type === 'TSModuleBlock') {
-      const extended = new Set(nextTypeScope);
-      collectBlockTypeDeclarations(node.body as Node[], extended);
-      nextTypeScope = extended;
-    }
-
-    if (node.type === 'TSTypeAnnotation') {
-      visitAnnotation(node, nextTypeScope);
-      return;
-    }
-
-    for (const child of children(node)) {
-      visit(child, nextTypeScope);
-    }
-  };
-
-  visit(editor.program, new Set(topLevelTypeDecls));
-  return unbound;
+  visit(editor.program, new Set(editor.scopes.tsDeclarationNames), false);
+  return { values, types };
 }

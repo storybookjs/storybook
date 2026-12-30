@@ -12,6 +12,7 @@ export {
   isTypeSpecifier,
   type CollectImportBindingsOptions,
   type ImportBinding,
+  type UnboundIdentifiers,
 } from './imports.ts';
 export { extractStoryJSDocInfo, jsDocTagsForNode } from './jsdoc.ts';
 export {

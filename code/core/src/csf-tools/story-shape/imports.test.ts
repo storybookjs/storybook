@@ -97,7 +97,7 @@ describe('collectUnboundIdentifiers', () => {
     const editor = new SourceEditor(
       dedent`
         type LocalAlias = { id: string };
-        const Helper = <ButtonProps extends object>(p: ButtonProps) => p;
+        const Helper = <ButtonProps extends object>(p: ButtonProps) => p as ButtonProps;
         const Example = (props: ButtonProps, local: LocalAlias, extra: typeof defaultProps) => (
           <Button {...props} />
         );
@@ -105,11 +105,27 @@ describe('collectUnboundIdentifiers', () => {
       'snippet.tsx'
     );
 
-    const unbound = collectUnboundIdentifiers(editor);
-    expect(unbound.has('Button')).toBe(true);
-    expect(unbound.has('ButtonProps')).toBe(true);
-    expect(unbound.has('defaultProps')).toBe(true);
-    expect(unbound.has('LocalAlias')).toBe(false);
+    const { values, types } = collectUnboundIdentifiers(editor);
+    expect(values.has('Button')).toBe(true);
+    expect(values.has('defaultProps')).toBe(true);
+    expect(values.has('LocalAlias')).toBe(false);
+    expect(types.has('ButtonProps')).toBe(true);
+    expect(types.has('LocalAlias')).toBe(false);
+  });
+
+  it('keeps unbound runtime value references even when a local type alias shares the same name', () => {
+    const editor = new SourceEditor(
+      dedent`
+        type save = () => void;
+        const Example = (cb: save) => <Button onClick={save} />;
+      `,
+      'snippet.tsx'
+    );
+
+    const { values, types } = collectUnboundIdentifiers(editor);
+    expect(values.has('save')).toBe(true);
+    expect(values.has('Button')).toBe(true);
+    expect(types.has('save')).toBe(false);
   });
 });
 

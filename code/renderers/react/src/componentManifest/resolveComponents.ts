@@ -359,9 +359,10 @@ function collectAuthoredSnippetImports(
   }
 
   const hasImports = editor.program.body.some((stmt) => stmt.type === 'ImportDeclaration');
-  const unbound = collectUnboundIdentifiers(editor);
-  if (unbound.size === 0) {
-    return { imports: [], hasImports, unbound };
+  const { values, types } = collectUnboundIdentifiers(editor);
+  const allUnbound = new Set([...values, ...types]);
+  if (allUnbound.size === 0) {
+    return { imports: [], hasImports, unbound: allUnbound };
   }
 
   const componentRootName = componentName?.split('.')[0];
@@ -383,14 +384,13 @@ function collectAuthoredSnippetImports(
   }
 
   const used: ImportRef[] = [];
-  for (const name of unbound) {
-    const ref = candidates.get(name);
-    if (ref) {
+  for (const [name, ref] of candidates) {
+    if (ref.isTypeOnly ? types.has(name) : values.has(name) || types.has(name)) {
       used.push(ref);
     }
   }
 
-  return { imports: used, hasImports, unbound };
+  return { imports: used, hasImports, unbound: allUnbound };
 }
 
 /**

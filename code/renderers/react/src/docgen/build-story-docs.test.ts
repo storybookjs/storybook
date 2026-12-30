@@ -519,6 +519,7 @@ describe('buildStoryDocsPayload', () => {
     const files = writeFiles(tempDir, {
       'package.json': JSON.stringify({ name: 'my-lib' }),
       'types.ts': `export interface ButtonProps { label?: string }`,
+      'handlers.ts': `export const save = () => {};`,
       'Button.tsx': dedent`
         import React from 'react';
         export const Button = (_props: { label?: string; onClick?: () => void }) => <button />;
@@ -526,13 +527,14 @@ describe('buildStoryDocsPayload', () => {
       'TypeAnnotation.stories.tsx': dedent`
         import React from 'react';
         import type { ButtonProps } from './types';
+        import { save } from './handlers';
         import { Button } from './Button';
         export default { component: Button, title: 'Actions/Button' };
         export const Primary = {
           parameters: {
             docs: {
               source: {
-                code: 'const Example = (props: ButtonProps) => <Button {...props} />;',
+                code: 'type save = () => void;\\nconst Example = (props: ButtonProps) => <Button {...props} onClick={save} />;',
               },
             },
           },
@@ -568,7 +570,7 @@ describe('buildStoryDocsPayload', () => {
       { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
     );
     expect(typePayload!.import).toBe(
-      `import { Button } from 'my-lib';\nimport type { ButtonProps } from './types';`
+      `import { Button } from 'my-lib';\nimport type { ButtonProps } from './types';\nimport { save } from './handlers';`
     );
 
     const directivePayload = await buildStoryDocsPayload(

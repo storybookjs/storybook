@@ -72,6 +72,8 @@ export interface ScopeInfo {
   names: Set<string>;
   /** Names the file reads without declaring them: globals and anything another scope provides. */
   unbound: Set<string>;
+  /** Subset of `unbound` read in runtime value positions (excluding type-only references). */
+  unboundValues: Set<string>;
   /**
    * Top-level names of TypeScript declarations, which bind no `Binding`: type aliases, interfaces,
    * enums, namespaces, and functions without a body (`declare function` and overloads). A name can
@@ -310,7 +312,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
   const nodeScopes = new Map<Node, Scope>();
   const names = new Set<string>();
   const violations: { scope: Scope; identifier: E.IdentifierReference }[] = [];
-  const references: { scope: Scope; identifier: Node; name: string }[] = [];
+  const references: { scope: Scope; identifier: Node; name: string; isTypeOnly?: boolean }[] = [];
 
   const declare = (
     scope: Scope,
@@ -493,14 +495,18 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
     }
   };
 
-  const reference = (node: Node | null | undefined, scope: Scope) => {
+  const reference = (node: Node | null | undefined, scope: Scope, isTypeOnly = false) => {
     let target = node;
     while (target?.type === 'TSQualifiedName' || target?.type === 'MemberExpression') {
       target = target.type === 'TSQualifiedName' ? target.left : target.object;
     }
     if (target?.type === 'Identifier') {
       names.add(target.name);
-      references.push({ scope, identifier: target, name: target.name });
+      references.push(
+        isTypeOnly
+          ? { scope, identifier: target, name: target.name, isTypeOnly: true }
+          : { scope, identifier: target, name: target.name }
+      );
     }
   };
 
@@ -517,7 +523,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         return;
       case 'TSTypeReference':
         if (node.typeName.type !== 'Identifier' || node.typeName.name !== 'const') {
-          reference(node.typeName, scope);
+          reference(node.typeName, scope, true);
         }
         break;
       case 'TSTypeQuery':
@@ -525,10 +531,10 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         break;
       case 'TSClassImplements':
       case 'TSInterfaceHeritage':
-        reference(node.expression, scope);
+        reference(node.expression, scope, true);
         break;
       case 'TSImportType':
-        reference(node.qualifier, scope);
+        reference(node.qualifier, scope, true);
         break;
       case 'TSPropertySignature':
         if (node.computed) {
@@ -537,14 +543,14 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
         break;
       case 'TSMethodSignature':
         // Babel also counts a method signature's name and its parameter names.
-        reference(node.key, scope);
-        node.params.forEach((param) => reference(param, scope));
+        reference(node.key, scope, true);
+        node.params.forEach((param) => reference(param, scope, true));
         break;
       case 'TSFunctionType':
       case 'TSConstructorType':
       case 'TSCallSignatureDeclaration':
       case 'TSConstructSignatureDeclaration':
-        node.params.forEach((param) => reference(param, scope));
+        node.params.forEach((param) => reference(param, scope, true));
         break;
     }
     for (const child of childEntries(node)) {
@@ -794,13 +800,17 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
   }
 
   const unbound = new Set<string>();
-  for (const { scope, identifier, name } of references) {
+  const unboundValues = new Set<string>();
+  for (const { scope, identifier, name, isTypeOnly } of references) {
     const binding = scope.lookup(name);
     if (binding) {
       binding.references.push(identifier);
       identifierBindings.set(identifier, binding);
     } else if (identifier.type !== 'ExportNamedDeclaration') {
       unbound.add(name);
+      if (!isTypeOnly) {
+        unboundValues.add(name);
+      }
     }
   }
   // Like Babel, an `export` of a declaration counts as a reference to the bindings it declares,
@@ -862,6 +872,7 @@ export const analyzeScopes = (program: E.Program): ScopeInfo => {
     program: declaredProgramScope,
     names,
     unbound,
+    unboundValues,
     tsDeclarationNames,
     bindingOf: (identifier) => identifierBindings.get(identifier),
     scopeOf: (node) => {

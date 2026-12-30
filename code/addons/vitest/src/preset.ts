@@ -165,7 +165,7 @@ export const experimental_serverChannel = async (channel: Channel, options: Opti
     }));
   });
   store.subscribe('TEST_RUN_COMPLETED', async (event) => {
-    const { unhandledErrors, startedAt, finishedAt, ...currentRun } = event.payload;
+    const { unhandledErrors, startedAt, finishedAt, importPaths, ...currentRun } = event.payload;
     await telemetry('addon-test', () => ({
       ...currentRun,
       duration: (finishedAt ?? 0) - (startedAt ?? 0),

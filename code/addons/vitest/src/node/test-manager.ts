@@ -268,6 +268,7 @@ export class TestManager {
             a11yStatuses: this.runA11yStatuses,
             a11yReports: this.runA11yReports,
             reports: this.runReports,
+            importPaths: this.getRunImportPaths(),
           },
         });
         if (this.store.getState().currentRun.unhandledErrors.length > 0) {
@@ -286,6 +287,15 @@ export class TestManager {
         }
       }
     });
+  }
+
+  private getRunImportPaths(): CurrentRun['importPaths'] {
+    return Object.fromEntries(
+      this.runComponentTestStatuses.flatMap(({ storyId }) => {
+        const entry = this.storyIndex.entries[storyId];
+        return entry ? [[storyId, entry.importPath]] : [];
+      })
+    );
   }
 
   setRunStories(storyIds: string[], matchedFileCount: number | undefined) {

@@ -31,6 +31,50 @@ describe('Docs iframe content sizing', () => {
     }
   });
 
+  it('remeasures Docs content when a descendant moves without resizing', async () => {
+    const initial = await measureDocs(() => {
+      const root = document.getElementById('storybook-root') as HTMLDivElement;
+      const content = document.getElementById('content') as HTMLDivElement;
+      mockRect(root, {
+        top: 0,
+        left: 0,
+        bottom: 40,
+        right: 320,
+        width: 320,
+        height: 40,
+      });
+      content.style.position = 'fixed';
+      content.style.top = '0px';
+      mockRect(content, {
+        top: 0,
+        left: 0,
+        bottom: 48,
+        right: 120,
+        width: 120,
+        height: 48,
+      });
+    });
+    expect(initial.height).toBe(48);
+
+    harness.postMessageSpy.mockClear();
+    const content = document.getElementById('content') as HTMLDivElement;
+    content.style.top = '180px';
+    mockRect(content, {
+      top: 180,
+      left: 0,
+      bottom: 228,
+      right: 120,
+      width: 120,
+      height: 48,
+    });
+
+    await vi.waitFor(() => {
+      expect(harness.postMessageSpy).toHaveBeenCalled();
+    });
+    const [message] = harness.postMessageSpy.mock.calls.at(-1) ?? [];
+    expect(JSON.parse(message as string).height).toBe(228);
+  });
+
   it('measures docs resize previews without enabling embed mode', async () => {
     window.history.replaceState(
       {},

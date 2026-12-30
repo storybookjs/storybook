@@ -73,13 +73,8 @@ export const useIframeArgsSync = (
   story: PreparedStory,
   args: Args | undefined
 ) => {
-  const [ready, setReady] = useState(false);
-  // Incremented on each STORY_PREPARED signal so the args effect re-runs even when
-  // `ready` batches false→true in the same render (the reload race: if STORY_PREPARED
-  // is already in channel.last when awaitPrepared runs, React batches setReady(false)
-  // and setReady(true) into one render where `ready` stays true, so the deps don't
-  // change and the args effect would skip the reloaded iframe).
-  const [preparedEpoch, setPreparedEpoch] = useState(0);
+  // A new wrapper marks each preparation, even if a load reuses the same channel.
+  const [prepared, setPrepared] = useState<{ channel: ChannelLike } | null>(null);
   const delivered = useRef<Args>(story.initialArgs);
 
   useEffect(() => {
@@ -90,21 +85,19 @@ export const useIframeArgsSync = (
     let unsubscribe = () => {};
     const awaitPrepared = () => {
       unsubscribe();
-      setReady(false);
+      setPrepared(null);
       const channel = iframeChannel(iframe);
       if (!channel) {
         return;
       }
       if (channel.last(STORY_PREPARED)?.[0]?.id === story.id) {
-        setReady(true);
-        setPreparedEpoch((e) => e + 1);
+        setPrepared({ channel });
         return;
       }
       const onPrepared = ({ id }: { id: string }) => {
         if (id === story.id) {
           unsubscribe();
-          setReady(true);
-          setPreparedEpoch((e) => e + 1);
+          setPrepared({ channel });
         }
       };
       channel.on(STORY_PREPARED, onPrepared);
@@ -132,7 +125,7 @@ export const useIframeArgsSync = (
     const iframe = iframeRef.current;
     const channel = iframeChannel(iframe);
     const iframeWindow = iframe?.contentWindow;
-    if (!ready || !args || !channel || !iframeWindow) {
+    if (!prepared || prepared.channel !== channel || !args || !channel || !iframeWindow) {
       return;
     }
     const updatedArgs = changedArgs(delivered.current, args);
@@ -153,5 +146,5 @@ export const useIframeArgsSync = (
       args: [{ storyId: story.id, updatedArgs: clonedArgs }],
     });
     delivered.current = args;
-  }, [iframeRef, story, args, ready, preparedEpoch]);
+  }, [iframeRef, story, args, prepared]);
 };

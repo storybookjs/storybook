@@ -6,7 +6,7 @@ import { Channel } from 'storybook/internal/channels';
 import { GLOBALS_UPDATED, STORY_ARGS_UPDATED } from 'storybook/internal/core-events';
 import type { Args, DocsContextProps, PreparedStory } from 'storybook/internal/types';
 
-import { useArgs } from './useArgs';
+import { useArgs } from './useArgs.ts';
 
 describe('useArgs', () => {
   it('uses the raw args for controls, including mapped and conditionally hidden values', () => {

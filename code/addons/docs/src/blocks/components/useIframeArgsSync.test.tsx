@@ -164,4 +164,22 @@ describe('useIframeArgsSync', () => {
       iframe.remove();
     }
   });
+  it('redelivers changed args after a load that reuses the prepared channel', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const story = makeStory('example--primary', { label: 'Go' });
+    const { receive } = attachChannel(iframe, story);
+    const iframeRef = { current: iframe };
+    try {
+      const args = { label: 'Stop' };
+      const { unmount } = renderHook(() => useIframeArgsSync(iframeRef, story, args));
+      expect(receive).toHaveBeenCalledTimes(1);
+      act(() => iframe.dispatchEvent(new Event('load')));
+      expect(receive).toHaveBeenCalledTimes(2);
+      expect(receive.mock.calls[1][0].args[0].updatedArgs).toEqual({ label: 'Stop' });
+      unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
 });

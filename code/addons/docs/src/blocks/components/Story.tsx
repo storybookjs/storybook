@@ -10,7 +10,7 @@ import { styled } from 'storybook/theming/emotion';
 import { getStoryHref } from '../getStoryHref';
 import { IFrame } from './IFrame';
 import { ZoomContext } from './ZoomContext';
-import { useIframeArgsSync } from './useIframeArgsSync';
+import { useIframeArgsSync } from './useIframeArgsSync.ts';
 
 interface CommonProps {
   story: PreparedStory;

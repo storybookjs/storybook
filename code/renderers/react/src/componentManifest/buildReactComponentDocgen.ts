@@ -310,12 +310,51 @@ export function buildStoryDocsFromResolved({
         .trim() || fallbackImport
     : '';
 
+  const stories = storyEntries.stories.map((story) => {
+    const need = storyEntries.authoredImportNeeds.get(story.id);
+    if (!need || story.snippet === undefined) {
+      return story;
+    }
+    const missingComponentRefs = allComponents.filter((ref) => {
+      const rootName = ref.localImportName ?? ref.componentName.split('.')[0];
+      return rootName !== undefined && need.unbound.has(rootName);
+    });
+    const missingArgRefs = need.imports.map((ref) => ({ ...ref, isPackage: true }));
+    const missingImportLines = buildImportStatements({
+      refs: [...missingComponentRefs, ...missingArgRefs],
+      packageName,
+    });
+    const componentRootName = componentName?.split('.')[0];
+    const hasComponentImport =
+      missingComponentRefs.length > 0 ||
+      (componentRootName !== undefined &&
+        missingArgRefs.some(
+          (ref) => (ref.localImportName ?? ref.namespace ?? ref.importName) === componentRootName
+        ));
+    if (
+      !hasComponentImport &&
+      componentRootName !== undefined &&
+      need.unbound.has(componentRootName) &&
+      fallbackImport
+    ) {
+      missingImportLines.unshift(fallbackImport);
+    }
+    const missingImports = missingImportLines.join('\n').trim();
+    if (!missingImports) {
+      return story;
+    }
+    return {
+      ...story,
+      snippet: `${missingImports}\n${story.snippet}`,
+    };
+  });
+
   return {
     id,
     name: componentName ?? title,
     path: storyFilePath,
     ...(imports ? { import: imports } : {}),
-    stories: Object.fromEntries(storyEntries.stories.map((story) => [story.id, story])),
+    stories: Object.fromEntries(stories.map((story) => [story.id, story])),
   };
 }
 

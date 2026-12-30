@@ -14,18 +14,17 @@ import {
   type ImportBinding,
   type ImportRef,
   type StoryReferences,
+  SourceEditor,
   authoredSource,
   collectImportBindings,
   createStoryArgsResolver,
   extractStoryJSDocInfo,
   loadCsf,
-  parseModule,
   resolveComponentImport,
   unresolvedWarning,
-  walk,
 } from 'storybook/internal/csf-tools';
-
 import type { StoryDoc } from 'storybook/internal/types';
+import { hasLeadingImport } from 'storybook/open-service';
 
 import { getCodeSnippet } from './generateCodeSnippet.ts';
 import {
@@ -329,79 +328,68 @@ export async function resolvePrimaryComponent(
   return { storyPath, storyFile, csf, componentName, component };
 }
 
+/** Unbound identifiers and non-component imports still needed by an authored snippet with its own imports. */
+export interface AuthoredSnippetImportNeed {
+  unbound: ReadonlySet<string>;
+  imports: ImportRef[];
+}
+
 /** Every story's snippet, plus the imports they need beyond the components in the file. */
 export interface ExtractedStorySnippets {
   stories: StoryDoc[];
   imports: ImportRef[];
   /** Whether at least one story needs the file-level generated import block. */
   needsFileImport: boolean;
+  /** Stories whose authored snippet already declares imports but may still reference unbound imports. */
+  authoredImportNeeds: Map<string, AuthoredSnippetImportNeed>;
 }
-
-const LEADING_IMPORT_RE =
-  /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|['"][^'"\n]+['"];?))*\s*import(?:\s|['"{*])/;
 
 function collectAuthoredSnippetImports(
   code: string,
   storyBindings: Map<string, ImportBinding>,
   resolvedImports: readonly ImportRef[],
   componentName?: string
-): { imports: ImportRef[]; hasImports: boolean } {
-  let program: ReturnType<typeof parseModule>['program'];
+): { imports: ImportRef[]; hasImports: boolean; unbound: ReadonlySet<string> } {
+  let editor: SourceEditor;
   try {
-    program = parseModule(code, 'snippet.tsx').program;
+    editor = new SourceEditor(code, 'snippet.tsx');
   } catch {
-    return { imports: [], hasImports: LEADING_IMPORT_RE.test(code) };
+    return { imports: [], hasImports: hasLeadingImport(code), unbound: new Set() };
   }
 
-  const hasImports = program.body.some((stmt) => stmt.type === 'ImportDeclaration');
-  if (hasImports) {
-    return { imports: [], hasImports: true };
+  const hasImports = editor.program.body.some((stmt) => stmt.type === 'ImportDeclaration');
+  const unbound = editor.scopes.unbound;
+  if (unbound.size === 0) {
+    return { imports: [], hasImports, unbound };
   }
 
   const componentRootName = componentName?.split('.')[0];
   const candidates = new Map<string, ImportRef>();
-  for (const [localName, binding] of storyBindings) {
+  for (const localName of storyBindings.keys()) {
     if (localName === componentRootName) {
       continue;
     }
-    candidates.set(localName, {
-      importId: binding.importId,
-      importName: binding.importName,
-      localImportName: localName,
-      ...(binding.importName === 'default' && { isDefaultImport: true }),
-      ...(binding.importName === '*' && { isNamespaceImport: true }),
-    });
+    const resolved = resolveComponentImport(localName, storyBindings);
+    if (resolved.importId) {
+      candidates.set(localName, resolved);
+    }
   }
   for (const ref of resolvedImports) {
     const localName = ref.localImportName ?? ref.importName;
-    if (localName) {
+    if (localName && localName !== componentRootName) {
       candidates.set(localName, ref);
     }
   }
-  if (candidates.size === 0) {
-    return { imports: [], hasImports: false };
+
+  const used: ImportRef[] = [];
+  for (const name of unbound) {
+    const ref = candidates.get(name);
+    if (ref) {
+      used.push(ref);
+    }
   }
 
-  const used = new Map<string, ImportRef>();
-  walk(program, (node, parent) => {
-    if (node.type !== 'Identifier' && node.type !== 'JSXIdentifier') {
-      return;
-    }
-    if (
-      parent &&
-      ((parent.type === 'Property' && parent.key === node && !parent.computed) ||
-        (parent.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
-        (parent.type === 'JSXAttribute' && parent.name === node))
-    ) {
-      return;
-    }
-    const ref = candidates.get(node.name);
-    if (ref && !used.has(node.name)) {
-      used.set(node.name, ref);
-    }
-  });
-
-  return { imports: [...used.values()], hasImports: false };
+  return { imports: used, hasImports, unbound };
 }
 
 /**
@@ -421,6 +409,7 @@ export function extractStorySnippets(
   withTemplate = false
 ): ExtractedStorySnippets {
   const imports: ImportRef[] = [];
+  const authoredImportNeeds = new Map<string, AuthoredSnippetImportNeed>();
   let needsFileImport = false;
   const storyBindings = collectImportBindings(csf.editor.program);
   const resolver = createStoryArgsResolver(csf, references);
@@ -442,7 +431,14 @@ export function extractStorySnippets(
             resolved.imports,
             componentName
           );
-          if (!authoredImports.hasImports) {
+          if (authoredImports.hasImports) {
+            if (authoredImports.unbound.size > 0) {
+              authoredImportNeeds.set(story.id, {
+                unbound: authoredImports.unbound,
+                imports: authoredImports.imports,
+              });
+            }
+          } else {
             needsFileImport = true;
             imports.push(...authoredImports.imports);
           }
@@ -490,5 +486,10 @@ export function extractStorySnippets(
       }
     });
 
-  return { stories, imports, needsFileImport: stories.length === 0 || needsFileImport };
+  return {
+    stories,
+    imports,
+    needsFileImport: stories.length === 0 || needsFileImport,
+    authoredImportNeeds,
+  };
 }

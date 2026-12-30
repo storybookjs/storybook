@@ -397,6 +397,123 @@ describe('buildStoryDocsPayload', () => {
     );
   });
 
+  it('does not import locally declared names and preserves namespace imports in authored snippets', async () => {
+    tempDir = createTempDir('story-docs-authored-scope-and-namespace');
+    const files = writeFiles(tempDir, {
+      'package.json': JSON.stringify({ name: 'my-lib' }),
+      'handlers.ts': `export const save = () => {};`,
+      'Button.tsx': dedent`
+        import React from 'react';
+        export const Button = (_props: { onClick?: () => void }) => <button />;
+      `,
+      'LocalDecl.stories.tsx': dedent`
+        import React from 'react';
+        import { fn } from 'storybook/test';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          args: { onClick: fn() },
+          parameters: {
+            docs: {
+              source: {
+                code: 'const fn = () => {};\\n<Button onClick={fn} />',
+              },
+            },
+          },
+        };
+      `,
+      'NamespaceImport.stories.tsx': dedent`
+        import React from 'react';
+        import * as handlers from './handlers';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          parameters: {
+            docs: {
+              source: {
+                code: '<Button onClick={handlers.save} />',
+              },
+            },
+          },
+        };
+      `,
+    });
+
+    const localDeclPayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['LocalDecl.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(localDeclPayload!.import).toBe(`import { Button } from 'my-lib';`);
+
+    const namespacePayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['NamespaceImport.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(namespacePayload!.import).toBe(
+      `import { Button } from 'my-lib';\nimport * as handlers from './handlers';`
+    );
+  });
+
+  it('preserves required component imports when authored code only has a side-effect import', async () => {
+    tempDir = createTempDir('story-docs-authored-partial-import');
+    const files = writeFiles(tempDir, {
+      'package.json': JSON.stringify({ name: 'my-lib' }),
+      'Button.tsx': dedent`
+        import React from 'react';
+        export const Button = (_props: { label?: string }) => <button />;
+      `,
+      'PartialImport.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Primary = {
+          parameters: {
+            docs: {
+              source: {
+                code: "import './theme.css';\\n<Button />",
+              },
+            },
+          },
+        };
+      `,
+      'MixedPartial.stories.tsx': dedent`
+        import React from 'react';
+        import { Button } from './Button';
+        export default { component: Button, title: 'Actions/Button' };
+        export const Authored = {
+          parameters: {
+            docs: {
+              source: {
+                code: "import './theme.css';\\n<Button />",
+              },
+            },
+          },
+        };
+        export const Derived = { args: { label: 'Hi' } };
+      `,
+    });
+
+    const singlePayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['PartialImport.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(singlePayload!.import).toBeUndefined();
+    expect(selectSnippetForStory(singlePayload, 'actions-button--primary')).toBe(
+      `import { Button } from 'my-lib';\nimport './theme.css';\n<Button />`
+    );
+
+    const mixedPayload = await buildStoryDocsPayload(
+      { entry: makeStoryIndexEntry(files['MixedPartial.stories.tsx'], 'Actions/Button') },
+      { resolvePath: (p) => (path.isAbsolute(p) ? p : path.join(tempDir!, p)) }
+    );
+    expect(selectSnippetForStory(mixedPayload, 'actions-button--authored')).toBe(
+      `import { Button } from 'my-lib';\nimport './theme.css';\n<Button />`
+    );
+    expect(selectSnippetForStory(mixedPayload, 'actions-button--derived')).toContain(
+      `import { Button } from 'my-lib';\n\n`
+    );
+  });
+
   it('returns undefined when the story file is missing', async () => {
     tempDir = createTempDir('story-docs-build');
 

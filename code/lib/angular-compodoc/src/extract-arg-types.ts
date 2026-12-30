@@ -430,6 +430,18 @@ const extractMemberJsDocTags = (
   };
 };
 
+// Compodoc moves the `@deprecated` comment out of the description and leaves `rawdescription` and
+// `description` blank. The legacy output has no `jsDocTags` for the docs UI, so keep the raw
+// `deprecationMessage` Markdown visible there. Members with any description, and every member in
+// the `modern` output, keep their own description unchanged.
+const getMemberDescription = (item: Method | Property, modern: boolean): string | undefined => {
+  const description = item.rawdescription || item.description;
+  if (!modern && !description?.trim() && item.deprecationMessage?.trim()) {
+    return item.deprecationMessage;
+  }
+  return description;
+};
+
 const readMembers = (componentData: CompodocEntry, key: string): (Method | Property)[] =>
   ((componentData as unknown as Record<string, unknown>)[key] as
     | (Method | Property)[]
@@ -500,13 +512,8 @@ export const extractArgTypesFromData = (
           : extractType(item, defaultValue, compodocJson, componentData.file, modern);
       const action = section === 'outputs' ? { action: item.name } : {};
 
-      const jsDocTags = extractMemberJsDocTags(item, unwrapHtml);
-      const description =
-        item.rawdescription ||
-        item.description ||
-        // Compodoc moves the `@deprecated` comment out of the description. Keep it visible in
-        // the legacy output too, where no `jsDocTags` reach the docs UI.
-        (!modern && jsDocTags?.deprecated ? jsDocTags.deprecated : undefined);
+      const jsDocTags = modern ? extractMemberJsDocTags(item, unwrapHtml) : undefined;
+      const description = getMemberDescription(item, modern);
 
       const argType = {
         name: item.name,
@@ -515,7 +522,7 @@ export const extractArgTypesFromData = (
         ...action,
         table: {
           category: section,
-          ...(modern && jsDocTags !== undefined ? { jsDocTags } : {}),
+          ...(jsDocTags !== undefined ? { jsDocTags } : {}),
           type: {
             summary: isMethod(item) ? displaySignature(item) : item.type,
             required: isMethod(item) ? false : isRequired(item),
@@ -540,7 +547,7 @@ export const extractArgTypesFromData = (
     // bind, and typed as the emitted-payload handler signature.
     const argType = {
       name: changeName,
-      description: item.rawdescription || item.description,
+      description: getMemberDescription(item, modern),
       type: { name: 'other', value: 'void' } as SBType,
       action: changeName,
       table: {

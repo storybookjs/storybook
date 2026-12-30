@@ -194,12 +194,10 @@ test.describe('Docs story iframe resizing', () => {
         'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="240" height="220"%3E%3Crect width="240" height="220" fill="red"/%3E%3C/svg%3E';
       root.append(image);
     });
+    const lazyImage = firstStory.locator('[data-testid="e2e-lazy-image"]');
+    await lazyImage.scrollIntoViewIfNeeded();
     await expect
-      .poll(() =>
-        firstStory.locator('[data-testid="e2e-lazy-image"]').evaluate(
-          (image) => (image as HTMLImageElement).naturalHeight
-        )
-      )
+      .poll(() => lazyImage.evaluate((image) => (image as HTMLImageElement).naturalHeight))
       .toBe(220);
     await expect.poll(() => readOutput(firstHeight)).toBeGreaterThan(heightBeforeImage);
 

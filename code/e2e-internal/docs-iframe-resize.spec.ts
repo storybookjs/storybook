@@ -13,7 +13,7 @@ test.describe('Docs story iframe resizing', () => {
 
   test('resizes content as it grows and shrinks, including while zoomed', async ({ page }) => {
     await page.goto(
-      `${storybookUrl}/?path=/story/docs-iframe-resize-lifecycle--docs-story-block-auto-resizes-test`
+      `${storybookUrl}/?path=/story/addons-docs-iframe-resize-lifecycle--docs-story-block-auto-resizes-test`
     );
     await expect(page.locator('#storybook-preview-iframe')).toBeVisible();
     await waitForPreviewReady(page);

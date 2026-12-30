@@ -249,6 +249,9 @@ export const RetryWithKeyboard: StoryObj = {
       finish = resolve;
     });
     managerContext.api.retryRef.mockReturnValueOnce(pending);
+    const collapse = canvas.getByRole('button', { name: 'Hide It is optimized stories' });
+    const onCollapseFocus = fn();
+    collapse.addEventListener('focus', onCollapseFocus);
     retry.focus();
     await userEvent.keyboard('{Enter}');
     await expect(retry).toHaveAttribute('aria-disabled', 'true');
@@ -256,6 +259,7 @@ export const RetryWithKeyboard: StoryObj = {
     finish();
     await canvas.findByText(/Refresh failed/);
     await expect(retry).toHaveFocus();
+    await expect(onCollapseFocus).not.toHaveBeenCalled();
     await userEvent.keyboard('{Enter}');
     await waitFor(() =>
       expect(canvas.getByRole('button', { name: 'Hide It is optimized stories' })).toHaveFocus()

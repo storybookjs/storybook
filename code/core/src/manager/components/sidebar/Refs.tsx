@@ -104,12 +104,12 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
   const length = useMemo(() => (index ? Object.keys(index).length : 0), [index]);
   const indicatorRef = useRef(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
-  const retryRef = useRef<HTMLButtonElement | null>(null);
-  const setRetryButton = useCallback((button: HTMLButtonElement | null) => {
-    if (!button && retryRef.current?.matches(':focus')) {
+  const retryContainer = useRef<HTMLSpanElement | null>(null);
+  const setRetryContainer = useCallback((container: HTMLSpanElement | null) => {
+    if (!container && retryContainer.current?.matches(':focus-within')) {
       collapseRef.current?.focus();
     }
-    retryRef.current = button;
+    retryContainer.current = container;
   }, []);
 
   const isMain = refId === DEFAULT_REF_ID;
@@ -162,16 +162,17 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
           </CollapseButton>
           {indexLoading && <span role="status">{index ? 'Refreshing…' : 'Loading…'}</span>}
           {indexError && (
-            <Button
-              ref={setRetryButton}
-              disabled={indexLoading}
-              size="small"
-              variant="outline"
-              ariaLabel={`Retry ${title}`}
-              onClick={() => api.retryRef(refId)}
-            >
-              Retry
-            </Button>
+            <span ref={setRetryContainer}>
+              <Button
+                disabled={indexLoading}
+                size="small"
+                variant="outline"
+                ariaLabel={`Retry ${title}`}
+                onClick={() => api.retryRef(refId)}
+              >
+                Retry
+              </Button>
+            </span>
           )}
           <RefIndicator {...props} state={state} ref={indicatorRef} />
         </RefHead>

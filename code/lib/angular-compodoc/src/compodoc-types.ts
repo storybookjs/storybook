@@ -8,6 +8,8 @@ export interface Method {
   decorators?: Decorator[];
   description?: Html;
   rawdescription?: string;
+  /** Raw Markdown of the `@deprecated` comment, while `jsdoctags[].comment` is HTML. */
+  deprecationMessage?: string;
   jsdoctags?: JsDocTag[];
 }
 
@@ -32,6 +34,8 @@ export interface Property {
   line?: number;
   description?: Html;
   rawdescription?: string;
+  /** Raw Markdown of the `@deprecated` comment, while `jsdoctags[].comment` is HTML. */
+  deprecationMessage?: string;
   jsdoctags?: JsDocTag[];
 }
 

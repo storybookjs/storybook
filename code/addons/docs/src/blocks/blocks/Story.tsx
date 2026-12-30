@@ -14,7 +14,7 @@ import { InvalidBlockOfPropError } from 'storybook/internal/preview-errors';
 import { Story as PureStory, StorySkeleton } from '../components';
 import type { DocsContextProps } from './DocsContext';
 import { DocsContext } from './DocsContext';
-import { useArgsIfDefined } from './useArgs';
+import { useArgsIfDefined } from './useArgs.ts';
 import { useStory } from './useStory';
 import { withMdxComponentOverride } from './with-mdx-component-override';
 
@@ -122,7 +122,13 @@ const StoryImpl: FC<StoryProps> = (props = { __forceInitialArgs: false, __primar
   const context = useContext(DocsContext);
   const storyId = getStoryId(props, context);
   const story = useStory(storyId, context);
-  const argsState = useArgsIfDefined(story, context);
+  const inline = props.inline ?? story?.parameters?.docs?.story?.inline ?? false;
+  // Args are only needed for iframe stories without __forceInitialArgs; getStoryProps discards
+  // them for inline and __forceInitialArgs stories.
+  const argsState = useArgsIfDefined(
+    !inline && !props.__forceInitialArgs ? story : undefined,
+    context
+  );
 
   if (!story) {
     return <StorySkeleton />;

@@ -1195,6 +1195,67 @@ describe('CsfFile', () => {
       expect(stories.map(({ name }) => name)).toEqual(['Local', 'Empty Name', 'Remote Story']);
     });
 
+    describe('annotations assigned to a story of an export list', () => {
+      const assignments = dedent`
+        A.storyName = 'Some story';
+        A.tags = ['some-tag'];
+        A.play = () => {};
+      `;
+
+      it.each([
+        ['before the list', `${assignments}\nexport { A };`, 'A'],
+        ['after the list', `export { A };\n${assignments}`, 'A'],
+        ['before the list, with another export name', `${assignments}\nexport { A as B };`, 'B'],
+        ['after the list, with another export name', `export { A as B };\n${assignments}`, 'B'],
+      ])('reads them %s', (_, code, exportName) => {
+        const { stories } = loadCsf(
+          `export default { title: 'foo/bar' };\nconst A = (args) => {};\n${code}`,
+          { makeTitle }
+        ).parse();
+
+        expect(stories).toEqual([
+          expect.objectContaining({
+            exportName,
+            name: 'Some story',
+            tags: ['some-tag', 'play-fn'],
+          }),
+        ]);
+      });
+
+      it('keeps the annotations of two variables with swapped export names apart', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = () => {};
+            const B = () => {};
+            A.storyName = 'Variable A';
+            export { A as B, B as A };
+            B.storyName = 'Variable B';
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ exportName, name }) => [exportName, name])).toEqual([
+          ['B', 'Variable A'],
+          ['A', 'Variable B'],
+        ]);
+      });
+
+      it('prefers the name of a story object to an assigned storyName, like the preview', () => {
+        const { stories } = loadCsf(
+          dedent`
+            export default { title: 'foo/bar' };
+            const A = { name: 'Own name' };
+            A.storyName = 'Some story';
+            export { A };
+          `,
+          { makeTitle }
+        ).parse();
+
+        expect(stories.map(({ name }) => name)).toEqual(['Own name']);
+      });
+    });
+
     it('named exports order', () => {
       expect(
         parse(

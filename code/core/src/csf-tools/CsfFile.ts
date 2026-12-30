@@ -373,6 +373,9 @@ export class CsfFile {
   // The `export` statement of each story (the declaration for `export { X as Y }`).
   _storyStatements: Record<string, E.ExportNamedDeclaration | Node> = {};
 
+  /** Annotations assigned to a top-level variable, e.g. `A.storyName = 'foo'`, by its local name. */
+  _assignedAnnotations = new Map<string, Record<string, Node>>();
+
   _metaStatement: Node | undefined;
 
   _metaNode: E.ObjectExpression | undefined;
@@ -644,6 +647,7 @@ export class CsfFile {
     this._metaAnnotations = {};
     this._storyExports = {};
     this._storyStatements = {};
+    this._assignedAnnotations = new Map();
     this._metaStatement = undefined;
     this._metaNode = undefined;
     this._metaVariableName = undefined;
@@ -1027,11 +1031,15 @@ export class CsfFile {
               }
             }
           }
+          // `A.storyName = 'foo'` above `export { A }`
+          if (!node.source) {
+            Object.assign(annotations, this._assignedAnnotations.get(localName));
+          }
           this._storyAnnotations[exportName] = annotations;
           this._storyStatements[exportName] = decl as Node;
           // A story of another file has its name there, and the preview takes an empty name as none
-          const ownName =
-            !node.source && isStringLiteral(annotations.name) && annotations.name.value;
+          const ownNames = node.source ? [] : [annotations.name, annotations.storyName];
+          const ownName = ownNames.filter(isStringLiteral).find(({ value }) => value)?.value;
           this._stories[exportName] = {
             exportName,
             id: 'FIXME',
@@ -1056,20 +1064,23 @@ export class CsfFile {
       expression.left.object.type === 'Identifier' &&
       expression.left.property.type === 'Identifier'
     ) {
-      const exportName = expression.left.object.name;
+      const localName = expression.left.object.name;
       const annotationKey = expression.left.property.name;
       const annotationValue = expression.right;
 
-      if (this._storyAnnotations[exportName]) {
+      // Kept for an `export { B }` or `export { B as C }` further down
+      this._assignedAnnotations.set(localName, {
+        ...this._assignedAnnotations.get(localName),
+        [annotationKey]: annotationValue,
+      });
+
+      for (const [exportName, story] of Object.entries(this._stories)) {
+        if ((story.localName ?? exportName) !== localName) {
+          continue;
+        }
         this._storyAnnotations[exportName][annotationKey] = annotationValue;
-      }
-
-      if (annotationKey === 'storyName' && isStringLiteral(annotationValue)) {
-        const storyName = annotationValue.value;
-        const story = this._stories[exportName];
-
-        if (story) {
-          story.name = storyName;
+        if (annotationKey === 'storyName' && isStringLiteral(annotationValue)) {
+          story.name = annotationValue.value;
         }
       }
     }

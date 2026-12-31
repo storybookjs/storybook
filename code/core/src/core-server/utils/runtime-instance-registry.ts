@@ -127,11 +127,7 @@ export function getMcpMetadataFromMainConfig(
   return { status: 'ready', endpoint };
 }
 
-/**
- * The AI agent that started this Storybook, if one did. Claude's preview launcher sets none of the
- * variables `detectAgent` reads, so it is recognized here by its own.
- */
-export function detectRuntimeInstanceAgent() {
+function detectRuntimeInstanceAgent() {
   if (isClaudePreviewLaunch()) {
     return CLAUDE_PREVIEW_AGENT_NAME;
   }

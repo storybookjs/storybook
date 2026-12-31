@@ -14,6 +14,7 @@ describe('detectAgent', () => {
     'CODEX_THREAD_ID',
     'CURSOR_AGENT',
     'AI_AGENT',
+    'CLAUDE_AGENT_SDK_VERSION',
   ];
   const savedEnv: Record<string, string | undefined> = {};
 
@@ -34,6 +35,17 @@ describe('detectAgent', () => {
         delete process.env[key];
       }
     }
+  });
+
+  it("detects a Storybook that Claude's preview launcher started, which std-env does not", () => {
+    vi.stubEnv('CLAUDE_AGENT_SDK_VERSION', '0.1.0');
+    expect(detectAgent()).toEqual({ name: 'claude-preview' });
+  });
+
+  it('keeps the name std-env gives when the command runs inside Claude', () => {
+    vi.stubEnv('CLAUDE_AGENT_SDK_VERSION', '0.1.0');
+    vi.stubEnv('CLAUDECODE', '1');
+    expect(detectAgent()).toEqual({ name: 'claude' });
   });
 
   it('detects claude via CLAUDECODE', () => {

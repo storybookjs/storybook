@@ -235,11 +235,12 @@ export class ParseResolveCache {
    *
    * 1. Checks named re-exports in `barrelPath`; if found, resolves the specifier and
    *    recurses with the inner name in case the target is itself a barrel.
-   * 2. Falls through to wildcard re-exports (`export * from '...'`) and searches each
+   * 2. Stops at `barrelPath` when it declares the name itself.
+   * 3. Falls through to wildcard re-exports (`export * from '...'`) and searches each
    *    transitively until the name is found or all paths are exhausted.
    *
-   * Returns the normalised absolute paths from `barrelPath` to the first non-barrel source
-   * found, or `null` when the chain is unresolvable (triggering the conservative `needBarrel`
+   * Returns the normalised absolute paths from `barrelPath` to the file that provides the
+   * name, or `null` when the chain is unresolvable (triggering the conservative `needBarrel`
    * fallback). Cycle detection via `visited`; depth limit of 10 hops prevents infinite recursion.
    */
   private async followName(
@@ -293,6 +294,14 @@ export class ParseResolveCache {
       return null;
     }
 
+    if (info.declared.has(name)) {
+      return [barrelPath];
+    }
+    // `export *` passes every name on except `default`.
+    if (name === 'default') {
+      return null;
+    }
+
     // NOTE: namespace re-exports (export * as ns from './foo') are not tracked.
     // Imports using the namespace form (ns.Button) fall back to barrel tracking.
     for (const wildcardSpec of info.wildcards) {
@@ -314,9 +323,9 @@ export class ParseResolveCache {
   }
 
   /**
-   * Barrel info (named re-exports + wildcard specifiers) for `filePath`. Comes from the
-   * file's cached parse when the built-in oxc parser handled it; other files are read
-   * and parsed for their re-exports separately. Empty for files that cannot be read or
+   * Barrel info (named re-exports, wildcard specifiers and own exports) for `filePath`. Comes
+   * from the file's cached parse when the built-in oxc parser handled it; other files are read
+   * and parsed for their exports separately. Empty for files that cannot be read or
    * have no exports.
    */
   private barrelInfoOnce(filePath: string): Promise<BarrelInfo> {
@@ -333,12 +342,12 @@ export class ParseResolveCache {
       try {
         source = await readFile(filePath, 'utf8');
       } catch {
-        return { named: new Map(), wildcards: [] };
+        return { named: new Map(), wildcards: [], declared: new Set() };
       }
       try {
         return await parseBarrelInfo(filePath, source);
       } catch {
-        return { named: new Map(), wildcards: [] };
+        return { named: new Map(), wildcards: [], declared: new Set() };
       }
     })();
     this.barrelInfoCache.set(filePath, promise);

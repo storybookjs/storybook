@@ -94,7 +94,44 @@ describe('parseBarrelInfo', () => {
       `import * as NS from './ns'; export { NS };`
     );
 
-    expect(info).toEqual({ named: new Map(), wildcards: [] });
+    expect(info).toEqual({ named: new Map(), wildcards: [], declared: new Set() });
+  });
+
+  it('lists the names a module exports from its own scope', async () => {
+    const { declared } = await parseBarrelInfo(
+      '/tmp/Button.tsx',
+      [
+        `import { theme } from './theme';`,
+        `const size = 1;`,
+        `export const Button = () => null, { a, b: [c] } = theme;`,
+        `export function useButton() {}`,
+        `export class ButtonGroup {}`,
+        `export enum Variant {}`,
+        `export interface ButtonProps {}`,
+        `export type Size = number;`,
+        `export { size, size as buttonSize };`,
+        `export { theme };`,
+        `export { Icon } from './Icon';`,
+        `export * from './Other';`,
+        `export default Button;`,
+      ].join('\n')
+    );
+
+    expect([...declared].sort()).toEqual(
+      [
+        'Button',
+        'ButtonGroup',
+        'ButtonProps',
+        'Size',
+        'Variant',
+        'a',
+        'buttonSize',
+        'c',
+        'default',
+        'size',
+        'useButton',
+      ].sort()
+    );
   });
 });
 

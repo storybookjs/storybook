@@ -196,6 +196,7 @@ describe('ParserRegistry', () => {
         ['ButtonProps', { specifier: './types', importedName: 'ButtonProps' }],
       ]),
       wildcards: ['./icons'],
+      declared: new Set(),
     });
     expect(parsed?.edges.map((edge) => edge.specifier)).toEqual(['./Button', './Card', './icons']);
   });

@@ -17,7 +17,7 @@ vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/oxc-parser', { spy: true });
 
 type Resolutions = Map<string, string | null>;
-type BarrelInfoMap = Map<string, oxcParser.BarrelInfo>;
+type BarrelInfoMap = Map<string, Partial<oxcParser.BarrelInfo>>;
 type EdgesMap = Map<string, ImportEdge[]>;
 
 function makeRegistry(edges: EdgesMap): ParserRegistry {
@@ -48,7 +48,12 @@ function makeCache(opts: {
 }): ParseResolveCache {
   vi.mocked(readFile).mockImplementation(async () => '');
   vi.mocked(oxcParser.parseBarrelInfo).mockImplementation(async (filePath) => {
-    return opts.barrelInfos.get(filePath) ?? { named: new Map(), wildcards: [] };
+    return {
+      named: new Map(),
+      wildcards: [],
+      declared: new Set(),
+      ...opts.barrelInfos.get(filePath),
+    };
   });
   return new ParseResolveCache({
     registry: makeRegistry(opts.edges),
@@ -349,6 +354,89 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
     expect(cache.invalidate(other)).toEqual(new Set([story]));
   });
 
+  it('follows a name through `export *` to the file that declares it', async () => {
+    // Barrel:  export * from './Other.tsx'; export * from './ResetWrapper.tsx'
+    const barrel = '/repo/lib/ui/index.ts';
+    const other = '/repo/lib/ui/Other.tsx';
+    const resetWrapper = '/repo/lib/ui/ResetWrapper.tsx';
+    const story = '/repo/story.tsx';
+
+    const cache = makeCache({
+      edges: new Map([
+        [story, [{ specifier: '@ui', importedNames: new Set(['ResetWrapper']), kind: 'static' }]],
+      ]),
+      resolutions: new Map([
+        [`${story}::@ui`, barrel],
+        [`${barrel}::./Other.tsx`, other],
+        [`${barrel}::./ResetWrapper.tsx`, resetWrapper],
+      ]),
+      barrelInfos: new Map([
+        [barrel, { wildcards: ['./Other.tsx', './ResetWrapper.tsx'] }],
+        [other, { declared: new Set(['Other']) }],
+        [resetWrapper, { declared: new Set(['ResetWrapper']) }],
+      ]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(
+      new Map([
+        [barrel, 'own-imports'],
+        [resetWrapper, 'all'],
+      ])
+    );
+  });
+
+  it('gives a directly imported file that declares the name the `all` scope', async () => {
+    const button = '/repo/lib/ui/Button.tsx';
+    const story = '/repo/story.tsx';
+
+    const cache = makeCache({
+      edges: new Map([
+        [
+          story,
+          [
+            {
+              specifier: './Button.tsx',
+              importedNames: new Set(['Button', 'default']),
+              kind: 'static',
+            },
+          ],
+        ],
+      ]),
+      resolutions: new Map([[`${story}::./Button.tsx`, button]]),
+      barrelInfos: new Map([[button, { declared: new Set(['Button', 'default']) }]]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(new Map([[button, 'all']]));
+  });
+
+  it('does not follow `default` through `export *`', async () => {
+    const barrel = '/repo/lib/ui/index.ts';
+    const button = '/repo/lib/ui/Button.tsx';
+    const story = '/repo/story.tsx';
+
+    const cache = makeCache({
+      edges: new Map([
+        [story, [{ specifier: '@ui', importedNames: new Set(['default']), kind: 'static' }]],
+      ]),
+      resolutions: new Map([
+        [`${story}::@ui`, barrel],
+        [`${barrel}::./Button.tsx`, button],
+      ]),
+      barrelInfos: new Map([
+        [barrel, { wildcards: ['./Button.tsx'] }],
+        [button, { declared: new Set(['default']) }],
+      ]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(new Map([[barrel, 'all']]));
+  });
+
   it('stops at MAX_DEPTH and falls back to needBarrel when chain exceeds 10 hops', async () => {
     // 12 barrels chained via wildcards; Foo lives at the end (hop 11), past the limit.
     const story = '/repo/story.tsx';
@@ -504,6 +592,7 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     vi.mocked(oxcParser.parseBarrelInfo).mockResolvedValue({
       named: new Map([['Button', { specifier: './Button', importedName: 'Button' }]]),
       wildcards: [],
+      declared: new Set(),
     });
     const plugin: ImportParser = { extensions: ['.ts'], parse: vi.fn(async () => []) };
     const cache = new ParseResolveCache({

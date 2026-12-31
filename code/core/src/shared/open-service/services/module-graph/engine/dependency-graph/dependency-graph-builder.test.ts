@@ -426,6 +426,36 @@ describe('DependencyGraphBuilder — imports through a barrel', () => {
     });
   });
 
+  it('reaches the file that declares a name behind `export *`, not its siblings', async () => {
+    expect(
+      await storiesByFile({
+        ...ui,
+        [barrel]: `export * from './Button.tsx';\nexport * from './Card.tsx';`,
+        [story]: `import { Card } from './ui/index.ts';`,
+      })
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [barrel]: { [story]: 1 },
+      [card]: { [story]: 1 },
+    });
+  });
+
+  it('enters a file that is imported for a name it declares', async () => {
+    const icon = '/repo/src/ui/Icon.tsx';
+
+    expect(
+      await storiesByFile({
+        [story]: `import { Button } from './ui/Button.tsx';`,
+        [button]: `import { Icon } from './Icon.tsx';\nexport const Button = () => Icon;`,
+        [icon]: `export const Icon = () => null;`,
+      })
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [button]: { [story]: 1 },
+      [icon]: { [story]: 2 },
+    });
+  });
+
   it('reaches what the barrel imports for itself', async () => {
     const reset = '/repo/src/ui/reset.ts';
     const theme = '/repo/src/ui/theme.ts';

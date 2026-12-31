@@ -541,6 +541,14 @@ describe('IncrementalPatcher — agreement with a cold build', () => {
     expect(patched).toEqual(cold);
   });
 
+  it('follows a name to a wildcard target that starts to declare it', async () => {
+    const { patched, cold } = await patchedAndCold(extras, `export const Card = () => null;`);
+
+    expect(patched.get(extras)).toEqual(new Map([[cardStory, 1]]));
+    expect(patched.has(card)).toBe(false);
+    expect(patched).toEqual(cold);
+  });
+
   it('keeps the index as it is when an edit leaves every dependency unchanged', async () => {
     const project = inMemoryProject(files);
     const { patcher, reverseIndex } = await project.coldBuild();

@@ -317,6 +317,15 @@ export const transformStoryIndexToStoriesHash = (
       const isOwnEntry = (id: StoryId) => entriesById.has(id);
       const childId = includedChildren.find(isOwnEntry) ?? node.children.find(isOwnEntry)!;
       entry.importPath = entriesById.get(childId)!.importPath;
+      // Only own entries: a subcomponent's altNames stay on the subcomponent
+      const altNames = [
+        ...new Set(
+          node.children.filter(isOwnEntry).flatMap((id) => entriesById.get(id)!.altNames ?? [])
+        ),
+      ];
+      if (altNames.length) {
+        entry.altNames = altNames;
+      }
     }
   };
 
@@ -343,6 +352,8 @@ export const addPreparedStories = (newHash: API_IndexHash, oldHash?: API_IndexHa
           // Prevent old entry from re-adding children if the story no longer has any (e.g. due to filters)
           delete oldEntry.children;
         }
+        // altNames come from the index, so drop the old ones in case they were removed
+        delete oldEntry.altNames;
         return [id, { ...oldEntry, ...newEntry, prepared: true }];
       }
 

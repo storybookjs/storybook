@@ -445,6 +445,7 @@ export class StoryIndexGenerator {
           importPath: toImportPath(input.importPath),
           componentPath,
           tags,
+          ...(input.altNames && { altNames: input.altNames }),
         };
 
         if (subtype === 'test') {
@@ -485,6 +486,7 @@ export class StoryIndexGenerator {
         importPath: entry.importPath,
         type: 'docs',
         tags,
+        ...(indexInputs[0].altNames && { altNames: indexInputs[0].altNames }),
         storiesImports: [],
         ...(this.options.features?.experimentalSearchDocsHeadings && {
           // Each story in an autodocs page is wrapped in an `Anchor` block whose DOM id is
@@ -623,6 +625,7 @@ export class StoryIndexGenerator {
       storiesImports: sortedDependencies.map((dep) => dep.entries[0].importPath),
       type: 'docs',
       tags,
+      ...(csfEntry?.altNames && { altNames: csfEntry.altNames }),
       ...(this.options.features?.experimentalSearchDocsHeadings && { anchors: analysis.anchors }),
     };
   }

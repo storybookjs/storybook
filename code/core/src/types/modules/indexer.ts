@@ -69,6 +69,7 @@ export interface BaseIndexEntry {
   name: StoryName;
   title: ComponentTitle;
   tags?: Tag[];
+  altNames?: string[];
   importPath: Path;
 }
 export type StoryIndexEntry = BaseIndexEntry & {
@@ -136,6 +137,8 @@ export type BaseIndexInput = {
    * meta followed by the tags of the story. Storybook adds the project tags.
    */
   tags?: Tag[];
+  /** Other names the sidebar search also matches, set at `meta.altNames`. */
+  altNames?: string[];
   /**
    * The tags of the meta alone, before any story adds or removes tags. Docs entries of the file take
    * their tags from here. If unspecified, they take the {@link tags} of the file's first entry.

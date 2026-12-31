@@ -47,7 +47,7 @@
     "ts-dedent": "^2.2.0"
   },
   "devDependencies": {
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   },
   "peerDependencies": {
     "storybook": "workspace:^"

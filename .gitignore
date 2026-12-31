@@ -79,6 +79,7 @@ CLAUDE.local.md
 .vscode/mcp.json
 .mcp.json
 .nx/polygraph
+.nx/self-healing
 
 # Eval system
 scripts/eval/.cache

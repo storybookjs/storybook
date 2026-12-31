@@ -55,6 +55,7 @@ export class VitestManager {
   // Keep cancellation, coverage cleanup and launch together, but let the next trigger cancel a running test.
   private readonly withRunSetup = limitAsync((setup: () => Promise<void>) => setup(), 1);
 
+  // Vitest may still be starting when cancelCurrentRun returns.
   private runningPromise: Promise<unknown> | null = null;
 
   // Tracked here because `vitest.config.coverage.enabled` does not follow `disableCoverage()`.
@@ -403,8 +404,7 @@ export class VitestManager {
     await this.withRunSetup(async () => {
       const specs = await prepare();
       this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
-      // Vitest may still be starting when cancelCurrentRun returns.
-      run = Promise.resolve(this.vitest!.runTestSpecifications(specs, allTestsRun)).finally(() => {
+      run = this.vitest!.runTestSpecifications(specs, allTestsRun).finally(() => {
         if (this.runningPromise === run) {
           this.resetGlobalTestNamePattern();
           this.runningPromise = null;

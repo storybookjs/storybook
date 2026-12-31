@@ -86,6 +86,7 @@ beforeEach(() => {
   vitest.projects = [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }];
   vitest.config.coverage.enabled = false;
   createVitest.mockResolvedValue(vitest);
+  vitest.runTestSpecifications.mockResolvedValue({ testModules: [], unhandledErrors: [] });
 });
 
 const mockIndex = {
@@ -1262,8 +1263,10 @@ describe('TestManager', () => {
   });
 
   it('starts the next coverage run after an earlier run rejects', async () => {
+    const provider = createProviderStore();
     mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
-    const testManager = await startWithIndex();
+    const testManager = await TestManager.start({ ...options, testProviderStore: provider });
+    testManager.storyIndex = mockIndex;
     const firstRun = Promise.withResolvers<void>();
     vitest.runTestSpecifications.mockReturnValueOnce(firstRun.promise);
     vitest.globTestSpecifications.mockResolvedValue(tests);
@@ -1281,8 +1284,27 @@ describe('TestManager', () => {
     await vi.waitFor(() => expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(2));
     firstRun.reject(new Error('previous run failed'));
     await Promise.all([first, second]);
+
+    await vi.waitFor(() => {
+      const fatalErrors = vi
+        .mocked(mockStore.send)
+        .mock.calls.filter(([e]) => e.type === 'FATAL_ERROR');
+      expect(fatalErrors).toEqual([
+        [
+          expect.objectContaining({
+            type: 'FATAL_ERROR',
+            payload: expect.objectContaining({
+              message: 'Failed to run tests',
+              error: expect.objectContaining({ message: 'previous run failed' }),
+            }),
+          }),
+        ],
+      ]);
+    });
+
     expect(cleanCoverage).toHaveBeenCalledTimes(2);
     expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
+    expect(provider.getState()).toBe('test-provider-state:succeeded');
   });
 
   it('should disable coverage without restarting Vitest when coverage is turned off', async () => {
@@ -1479,5 +1501,28 @@ describe('TestManager', () => {
     await closePromise;
     expect(vitest.cancelCurrentRun).toHaveBeenCalledWith('keyboard-input');
     expect(vitest.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('restart drains the running test before closing rather than cancelling it', async () => {
+    const testManager = await startWithIndex();
+    const testRun = Promise.withResolvers<void>();
+    vitest.runTestSpecifications.mockReturnValueOnce(testRun.promise);
+    vitest.globTestSpecifications.mockResolvedValue(tests);
+
+    const runPromise = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+
+    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(vitest.close).not.toHaveBeenCalled();
+    expect(vitest.cancelCurrentRun).toHaveBeenCalledOnce();
+
+    testRun.resolve();
+    await Promise.all([runPromise, restartPromise]);
+    expect(vitest.close).toHaveBeenCalledOnce();
   });
 });

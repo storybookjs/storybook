@@ -55,7 +55,7 @@
     "!src/**/*"
   ],
   "dependencies": {
-    "@types/pug": "2.0.10",
+    "@types/pug": "^2.0.10",
     "@vue/compiler-dom": "^3.4.0",
     "@vue/language-core": "^3.2.7",
     "type-fest": "^5.6.0",
@@ -66,12 +66,12 @@
   "devDependencies": {
     "@storybook/component-meta-typescript": "workspace:*",
     "@testing-library/vue": "^8.0.0",
-    "@vitejs/plugin-vue": "^4.6.2",
+    "@vitejs/plugin-vue": "^6.1.2",
     "expect-type": "^0.15.0",
     "memfs": "^4.11.1",
     "pathe": "^2.0.3",
     "pug": "^3.0.2",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vite": "^7.3.8",
     "vue": "^3.2.47",
     "vue-tsc": "^3.3.9"

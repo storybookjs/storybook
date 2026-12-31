@@ -145,13 +145,6 @@ type BaseTemplates = Template & {
     | 'TypeScript'})`;
 };
 
-// TEMPORARY: `storybook init` installs `typescript@^7.1` in React and Svelte projects that have no
-// TypeScript or TypeScript 7.0, and the sandboxes' age gate holds back TypeScript 7.1.2, published 17
-// December 2026. Remove these exemptions on 24 December 2026, together with the `typescript` entries
-// in the root `pnpm-workspace.yaml`. Until then, the published before-storybook sandboxes of these
-// templates also preapprove `typescript`.
-const TYPESCRIPT_7_1_EXEMPTIONS = ['typescript', '@typescript/typescript-*'];
-
 export const baseTemplates = {
   'nextjs/15-ts': {
     name: 'Next.js v15 (Webpack | TypeScript)',
@@ -286,7 +279,6 @@ export const baseTemplates = {
   'react-vite/default-js': {
     name: 'React Latest (Vite | JavaScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react',
-    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -307,7 +299,6 @@ export const baseTemplates = {
   'react-vite/default-ts': {
     name: 'React Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template react-ts',
-    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -344,7 +335,7 @@ export const baseTemplates = {
     // still has to live on before-storybook so later installs under the 7-day gate can
     // resolve those packages. `@types/react` has no canary dist-tag, so types stay on
     // `@latest`. `scheduler` ships in lockstep with React releases.
-    minAgeGateExemptions: ['react', 'react-dom', 'scheduler', ...TYPESCRIPT_7_1_EXEMPTIONS],
+    minAgeGateExemptions: ['react', 'react-dom', 'scheduler'],
     expected: {
       framework: '@storybook/react-vite',
       renderer: '@storybook/react',
@@ -427,7 +418,6 @@ export const baseTemplates = {
   'react-rsbuild/default-ts': {
     name: 'React Latest (RsBuild | TypeScript)',
     script: 'npx create-rsbuild -d {{beforeDir}} -t react-ts --tools eslint',
-    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: 'storybook-react-rsbuild',
       renderer: '@storybook/react',
@@ -617,7 +607,6 @@ export const baseTemplates = {
   'svelte-vite/default-ts': {
     name: 'Svelte Latest (Vite | TypeScript)',
     script: 'npm create vite --yes {{beforeDir}} -- --template svelte-ts',
-    minAgeGateExemptions: TYPESCRIPT_7_1_EXEMPTIONS,
     expected: {
       framework: '@storybook/svelte-vite',
       renderer: '@storybook/svelte',
@@ -1039,7 +1028,6 @@ const typeScript7Templates = {
   'angular-vite/typescript-7-ts': {
     ...angularVite,
     name: 'Angular CLI with TypeScript 7.1 (Vite | TypeScript)',
-    minAgeGateExemptions: [...angularVite.minAgeGateExemptions, ...TYPESCRIPT_7_1_EXEMPTIONS],
     modifications: {
       ...angularVite.modifications,
       // Angular's compiler needs TypeScript 6.
@@ -1080,13 +1068,6 @@ const typeScript7Templates = {
         features: { ...svelteVite.modifications.mainConfig.features, docgenServer: true },
       },
     },
-    // Published on 11 December 2026, with the version of `svelte2tsx` that the mapper needs.
-    minAgeGateExemptions: [
-      '@sveltejs/ts-content-mapper',
-      '@sveltejs/load-config',
-      'svelte2tsx',
-      ...TYPESCRIPT_7_1_EXEMPTIONS,
-    ],
     skipTasks: [...svelteVite.skipTasks, 'chromatic'],
     inDevelopment: true,
     isInternal: true,

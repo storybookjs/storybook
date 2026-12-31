@@ -18,13 +18,25 @@ example-library@3.4.6 (bug: 3.5.x): Pinned as there is a bug in version 3.5.x th
 
 ## pnpm-workspace.yaml
 
+The default catalog sets the TypeScript range for workspace `devDependencies` and the root `typescript` override. To change that range, edit `catalog.typescript` and update the matching override in `agent-eval/pnpm-workspace.yaml`. That project installs independently.
+
+Use `"typescript": "catalog:"` for development dependencies in the root workspace. Keep explicit ranges in `dependencies` and `peerDependencies` because linked sandboxes and test projects install packages directly from their source directories without the root catalog. `pnpm pack` expands catalog references in the published manifests.
+
+The root workspace uses [`trustPolicy: no-downgrade`](https://pnpm.io/10.x/settings#trustpolicy). When pnpm resolves a version, it checks whether an earlier publication of that package had stronger evidence of trusted publishing or provenance. A frozen install can reuse the lockfile without making this check. Run `pnpm dedupe --check` to exercise it.
+
+If pnpm reports `ERR_PNPM_TRUST_DOWNGRADE`, use `pnpm why -r <package>` to find the dependency chain. Prefer a version that passes. If a downgrade is necessary, explain the publishing history and why the version is needed in the PR. Limit `trustPolicyExclude` to the exact versions under review. Combine versions of the same package in one entry with `||` because pnpm 10 uses the first matching entry. Remove each exception when its version leaves the lockfile.
+
 dom-accessibility-api@^0.6.3 (for `^0.5.9` and `^0.5.14`): `@testing-library/dom` asks for 0.5 while `@testing-library/jest-dom` 7 asks for 0.6, so `storybook/test` would bundle both. 0.6 only adds `isDisabled`, support for `aria-description` and the `none` role.
 
-resolve@1.22.12 (`patchedDependencies`): Yarn's Plug'n'Play compatibility patch, which Yarn applied by itself. `resolve` is bundled into `@storybook/react`, `@storybook/react-vite` and `@storybook/preset-react-webpack`, and users on Yarn PnP need that bundled copy to resolve through PnP, so the patch stays although this repository no longer uses Yarn.
+resolve@1.22.14 (`patchedDependencies`): Yarn's Plug'n'Play compatibility patch, which Yarn applied by itself. `resolve` is bundled into `@storybook/react`, `@storybook/react-vite` and `@storybook/preset-react-webpack`, and users on Yarn PnP need that bundled copy to resolve through PnP, so the patch stays although this repository no longer uses Yarn.
+
+## code/core/package.json
+
+react-router-dom@~6.16.0: From 6.17, the bundled router declarations add a global `Document.startViewTransition` overload. Importing `storybook/preview-api` then makes its return value incompatible with the DOM `ViewTransition` type.
 
 ## package.json
 
-vitest@5.0.5, @vitest/*@5.0.5 (devDependencies of `package.json`, `code/package.json`, `scripts/package.json`, `agent-eval/package.json`, `code/addons/vitest/package.json`; dependencies bundled by `code/core/package.json`): `@vitest/mocker` 5.1.0 autospies the prototypes of built-in constructors that a mocked module exports, replacing e.g. `String.prototype` methods with spies globally. Pinned so the repository has one version of each `@vitest/*` package and stays off 5.1.x until that is fixed.
+vitest@5.0.5, @vitest/*@5.0.5 (devDependencies of `package.json`, `code/package.json`, `scripts/package.json`, `agent-eval/package.json`, `code/addons/vitest/package.json`, `code/lib/eslint-plugin/package.json`; dependencies bundled by `code/core/package.json`): `@vitest/mocker` 5.1.0 autospies the prototypes of built-in constructors that a mocked module exports, replacing e.g. `String.prototype` methods with spies globally. Pinned so the repository has one version of each `@vitest/*` package and stays off 5.1.x until that is fixed.
 
 ## agent-eval/pnpm-workspace.yaml
 

@@ -1,7 +1,12 @@
 import React from 'react';
 
 import { PRELOAD_ENTRIES } from 'storybook/internal/core-events';
-import type { API_LeafEntry, API_Provider, StoryIndex } from 'storybook/internal/types';
+import type {
+  API_IndexHash,
+  API_LeafEntry,
+  API_Provider,
+  StoryIndex,
+} from 'storybook/internal/types';
 
 import type { API, State } from 'storybook/manager-api';
 import { ManagerContext } from 'storybook/manager-api';
@@ -268,20 +273,125 @@ export const PreloadsTheEntryThatSelectingOpens = ComponentWithSubcomponents.ext
   },
 });
 
+const renderResults: SearchProps['children'] = ({
+  query,
+  results,
+  closeMenu,
+  getMenuProps,
+  getItemProps,
+  highlightedIndex,
+}) => (
+  <SearchResults
+    query={query}
+    results={results}
+    closeMenu={closeMenu}
+    getMenuProps={getMenuProps}
+    getItemProps={getItemProps}
+    highlightedIndex={highlightedIndex}
+  />
+);
+
 export const LastViewed = meta.story(() => (
   <Search {...baseProps} getLastViewed={getLastViewed}>
-    {({ query, results, closeMenu, getMenuProps, getItemProps, highlightedIndex }) => (
-      <SearchResults
-        query={query}
-        results={results}
-        closeMenu={closeMenu}
-        getMenuProps={getMenuProps}
-        getItemProps={getItemProps}
-        highlightedIndex={highlightedIndex}
-      />
-    )}
+    {renderResults}
   </Search>
 ));
+
+const selectLastViewed = fn().mockName('api::selectStory');
+const emitLastViewed = fn().mockName('api::emit');
+
+const anchorIndex = {
+  ...index,
+  'emails-introduction': {
+    ...index['emails-introduction'],
+    anchors: [{ id: 'usage', title: 'Usage' }],
+  },
+} as API_IndexHash;
+const anchorData = { [refId]: { ...data[refId], index: anchorIndex } };
+const anchorDataset = { hash: anchorData, entries: Object.entries(anchorData) };
+const lastViewedApi: Partial<API> = {
+  selectStory: selectLastViewed,
+  resolveStory: (id) => anchorIndex[id],
+  // Selecting a component opens its first story
+  resolveLeafEntry: (id) => {
+    const entry = anchorIndex[id];
+    return (entry?.type === 'component' ? anchorIndex[entry.children[0]] : entry) as API_LeafEntry;
+  },
+  emit: emitLastViewed,
+  getShortcutKeys: () => defaultShortcuts,
+};
+
+/** A component in "Recently opened" opens and preloads the story that was viewed. */
+export const LastViewedOpensViewedStory = meta.story({
+  // A single canvas keeps keyboard focus and searchbox queries unambiguous.
+  globals: { sb_theme: 'light' },
+  beforeEach: () => {
+    selectLastViewed.mockClear();
+    emitLastViewed.mockClear();
+  },
+  decorators: [
+    (Story) => (
+      <ManagerContext.Provider
+        value={{ api: lastViewedApi as API, state: { index: anchorIndex } as State }}
+      >
+        <Story />
+      </ManagerContext.Provider>
+    ),
+  ],
+  render: () => (
+    <Search
+      {...baseProps}
+      dataset={anchorDataset}
+      getLastViewed={() => [
+        { storyId: 'emails-buildnotification--with-error', refId },
+        { storyId: 'emails-introduction', refId, anchor: 'usage' },
+      ]}
+    >
+      {renderResults}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const preload = [
+      PRELOAD_ENTRIES,
+      {
+        ids: ['emails-buildnotification--with-error'],
+        source: 'search',
+        options: { target: refId },
+      },
+    ];
+
+    await userEvent.click(canvas.getByRole('searchbox'));
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() =>
+      expect(canvas.getByRole('option', { selected: true })).toHaveAttribute(
+        'data-id',
+        'emails-buildnotification'
+      )
+    );
+    await waitFor(() => expect(emitLastViewed).toHaveBeenCalledWith(...preload));
+
+    emitLastViewed.mockClear();
+    await userEvent.hover(await canvas.findByText('BuildNotification'));
+    await expect(emitLastViewed).toHaveBeenCalledWith(...preload);
+
+    await userEvent.click(await canvas.findByText('BuildNotification'));
+    await expect(selectLastViewed).toHaveBeenLastCalledWith(
+      'emails-buildnotification--with-error',
+      undefined,
+      expect.anything()
+    );
+
+    // Docs entries keep opening the docs page at the viewed anchor
+    await userEvent.click(canvas.getByRole('searchbox'));
+    await userEvent.click(await canvas.findByText('Introduction / Usage'));
+    await expect(selectLastViewed).toHaveBeenLastCalledWith(
+      'emails-introduction',
+      undefined,
+      expect.objectContaining({ scrollTo: 'usage' })
+    );
+  },
+});
 
 const escapeAbove = fn().mockName('escapeAbove');
 

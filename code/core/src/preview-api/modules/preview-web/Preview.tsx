@@ -43,6 +43,8 @@ import type {
   StoryRenderOptions,
 } from 'storybook/internal/types';
 
+import { isEqual } from 'es-toolkit/predicate';
+
 import { StoryStore, composeProjectAnnotationsWithCore } from '../../store.ts';
 import { addons } from '../addons/index.ts';
 import type { CsfDocsRender } from './render/CsfDocsRender.ts';
@@ -335,7 +337,12 @@ export class Preview<TRenderer extends Renderer> {
       throw new CalledPreviewMethodBeforeInitializationError({ methodName: 'onUpdateGlobals' });
     }
 
+    const previousGlobals = this.storyStoreValue.userGlobals.get();
     this.storyStoreValue.userGlobals.update(updatedGlobals);
+    const newGlobals = this.storyStoreValue.userGlobals.get();
+    const changedGlobals = Object.keys(newGlobals).filter(
+      (key) => !isEqual(newGlobals[key], previousGlobals[key])
+    );
 
     if (currentStory) {
       const { initialGlobals, storyGlobals, userGlobals, globals } =
@@ -358,7 +365,14 @@ export class Preview<TRenderer extends Renderer> {
       } satisfies GlobalsUpdatedPayload);
     }
 
-    await Promise.all(this.storyRenders.map((r) => r.rerender()));
+    await Promise.all(
+      this.storyRenders.map((r) =>
+        // With `mount` destructured, play does the rendering, and it only runs on a remount.
+        r.story?.usesMount && changedGlobals.some((key) => !(key in r.story!.storyGlobals))
+          ? r.remountAfterUpdate()
+          : r.rerender()
+      )
+    );
   }
 
   async onUpdateArgs({ storyId, updatedArgs }: { storyId: StoryId; updatedArgs: Args }) {

@@ -9,12 +9,10 @@ export const useGlobals = (story: PreparedStory, context: DocsContextProps): [Gl
 
   const [globals, setGlobals] = useState(storyContext.globals);
   useEffect(() => {
-    const onGlobalsUpdated = (changed: { globals: Globals }) => {
-      setGlobals(changed.globals);
-    };
+    const onGlobalsUpdated = () => setGlobals(context.getStoryContext(story).globals);
     context.channel.on(GLOBALS_UPDATED, onGlobalsUpdated);
     return () => context.channel.off(GLOBALS_UPDATED, onGlobalsUpdated);
-  }, [context.channel]);
+  }, [story, context]);
 
   return [globals];
 };

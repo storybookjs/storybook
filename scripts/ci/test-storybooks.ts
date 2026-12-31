@@ -20,6 +20,18 @@ export function definePortableStoryTest(directory: string) {
       },
       steps: [
         ...workflow.restoreLinux(),
+        // Cypress 13 can silently stop extracting its binary on Node 26 without system unzip.
+        // https://github.com/cypress-io/cypress/issues/33891
+        ...(scripts.cypress?.startsWith('cypress ')
+          ? [
+              {
+                run: {
+                  name: 'Install unzip for Cypress',
+                  command: 'apt-get update -qq && apt-get install -y --no-install-recommends unzip',
+                },
+              },
+            ]
+          : []),
         {
           run: {
             name: 'Install dependencies',

@@ -1,3 +1,9 @@
+if git diff --cached --name-only --diff-filter=d | grep -qi '^\.agents/guidelines/threat-models/'; then
+  echo "Refusing to commit: .agents/guidelines/threat-models/ holds private threat models." >&2
+  echo "Unstage them with: git restore --staged .agents/guidelines/threat-models" >&2
+  exit 1
+fi
+
 if [ -z "$SKIP_STORYBOOK_GIT_HOOKS" ]; then
   yarn lint-staged
 fi

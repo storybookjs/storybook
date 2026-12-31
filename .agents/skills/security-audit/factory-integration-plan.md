@@ -11,6 +11,22 @@ The skill in this directory runs on its own inside any Claude Code session: it r
 - Output: a "Threat model sync" line under part 4 of the report listing headings present in one source and absent from the other.
 - Fallback already in place: the verdict line reports `notion:unreachable` and the run uses the copy.
 
+### Prefetching instead of a connector
+
+`scripts/fetch-threat-models.ts` writes each Notion page it is given to `.agents/guidelines/threat-models/<name>.md`, so a run can read the threat model from disk with no Notion connector in the session.
+
+```bash
+NOTION_TOKEN=<integration secret> node scripts/fetch-threat-models.ts <notion-page-url>...
+```
+
+- Token: the secret of a Notion integration with the "read content" capability. Share each page with it; the databases a page embeds inherit that access. Store the secret in the factory's secret store, never in the repository or the environment's plain variables.
+- File name: the page's `markdown-filename` property when it has one, otherwise the kebab-cased page title.
+- Content: a metadata header (`source`, `last-edited`, `fetched`), the page body as Notion-flavored markdown, and every embedded database expanded to one `<row>` per entry carrying its properties as JSON and its body. Linked subpages are not followed: pass their URLs as further arguments.
+- The script needs only Node and git, so it can run before dependencies are installed. It prints a warning for each block or database the integration could not read; treat a warning as an incomplete threat model.
+- The files are as private as the Notion pages. The directory is git-ignored, the script refuses to write anywhere git would track, the pre-commit hook rejects staged files under it, and a test in the `scripts` project fails when one is tracked. Never copy their content into a commit, a PR, an issue on the public tracker, or a CI log.
+- Search tools that honour `.gitignore` skip these files. List the directory and read the files by path.
+- A prefetched file is a snapshot: its `fetched` timestamp belongs in the report next to the ref, and a long-lived workspace needs a re-run before each audit.
+
 ## 2. `threat-model-sync` task
 
 **Goal:** keep `references/threat-model.md` a faithful public-safe projection of the Notion page without hand edits.
@@ -58,13 +74,15 @@ The skill in this directory runs on its own inside any Claude Code session: it r
 
 | Capability | Needs | Without it |
 | --- | --- | --- |
-| Threat model decisions and sync | Notion | committed copy, verdict line says `notion:unreachable` |
+| Threat model decisions | Notion connector, or files prefetched into `.agents/guidelines/threat-models/` | committed copy, verdict line says `notion:unreachable` |
+| Threat model sync and audit records | Notion connector | delta and record text in the report |
 | Issue creation and dedupe against prior issues | Linear | issue templates in the report, dedupe limited to advisories and the current run |
 | PR data and statuses | GitHub with `checks: write`, `pull-requests: write` | diff from git, review text in the report |
 | Release-line scoping | release branches in the clone | `needs-validation` naming the branches |
 
 ## 8. Decisions for the factory owner
 
+- Whether audits read the threat model through the Notion connector or from prefetched files. Prefetching removes a connector from PR audits; writing audit records and syncing still need one.
 - Whether low-radius PRs ever get an automatic audit, or only the labelled ones.
 - Whether a `NEEDS-VALIDATION` status blocks merge or only annotates.
 - Retention of scratchpad tests from a run, which contain reproductions of unfixed weaknesses: they should live only in the factory, attached to the Linear issue, and be deleted when the issue closes.

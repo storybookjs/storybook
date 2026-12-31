@@ -297,7 +297,12 @@ function formatChosenStoryFiles(
   const render = (count: number) => {
     const shown = new Map<ChangedStoryFile, ChangedStory[]>();
     for (const { file, story } of rest.slice(0, count)) {
-      shown.set(file, [...(shown.get(file) ?? []), story]);
+      const fileStories = shown.get(file);
+      if (fileStories) {
+        fileStories.push(story);
+      } else {
+        shown.set(file, [story]);
+      }
     }
     const sections = [...shown].map(([file, fileStories]) =>
       formatStoryFileWithIds(

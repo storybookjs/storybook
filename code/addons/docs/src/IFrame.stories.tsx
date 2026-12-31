@@ -12,7 +12,7 @@ import { ZoomContext } from './blocks/components/ZoomContext.ts';
 const IFrameResizeLifecycle = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [storyId, setStoryId] = useState('addons-docs-addons-docs-examples-button--primary');
+  const [storyId, setStoryId] = useState('addons-docs-examples-button--primary');
   const [heights, setHeights] = useState<[number, number]>([0, 0]);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ const IFrameResizeLifecycle = () => {
           setHeights([0, 0]);
           setStoryId((current) =>
             current === 'addons-docs-examples-button--primary'
-              ? 'addons-docs-addons-docs-examples-button--secondary'
+              ? 'addons-docs-examples-button--secondary'
               : 'addons-docs-examples-button--primary'
           );
         }}

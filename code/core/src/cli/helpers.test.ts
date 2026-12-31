@@ -219,6 +219,22 @@ describe('Helpers', () => {
     ).rejects.toThrowError(expectedMessage);
   });
 
+  describe('adjustTemplate', () => {
+    it('should keep dollar patterns in template values literal', async () => {
+      fspMocks.readFile.mockResolvedValueOnce('{{value}} and {{value}} and {{other}}');
+
+      await helpers.adjustTemplate('/template/Configure.mdx', {
+        value: "$& $$ $' $`",
+        other: '$1',
+      });
+
+      expect(fspMocks.writeFile).toHaveBeenCalledWith(
+        '/template/Configure.mdx',
+        "$& $$ $' $` and $& $$ $' $` and $1"
+      );
+    });
+  });
+
   describe('hasStorybookDependencies', () => {
     it(`should return true when any storybook dependency exists`, async () => {
       const result = helpers.hasStorybookDependencies({

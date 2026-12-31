@@ -5,6 +5,10 @@ Both have v4 indexes without the `dev` tag. Only 7.6.18 supplies `stories.json`.
 The shared Badge title tests selection by ref. The different Button paths test
 search across refs, and the extra rows exercise the virtualized sidebar.
 
+Each Button story uses its release's `useArgs` hook. Editing the label in
+Controls changes the rendered button. Clicking it appends ` clicked` to that
+label, so the manager must receive a new value from the preview.
+
 The React dev server serves each preview from memory on its own loopback port.
 Both listeners exit with the manager. Static builds omit these temporary refs.
 The composition tests block requests to external hosts.

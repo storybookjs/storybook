@@ -25,6 +25,7 @@ for (const { version, buttonTitle, extraFiles } of fixtures) {
   try {
     const dependencies = {
       storybook: version,
+      '@storybook/preview-api': version,
       '@storybook/react-vite': version,
       react: '18.3.1',
       'react-dom': '18.3.1',
@@ -45,8 +46,16 @@ for (const { version, buttonTitle, extraFiles } of fixtures) {
     writeFileSync(
       join(cwd, 'Button.stories.jsx'),
       `import React from 'react';
+       import { useArgs } from '@storybook/preview-api';
        export default { title: '${buttonTitle}' };
-       export const Primary = () => <button>Primary</button>;`
+       export const Primary = {
+         args: { label: 'Primary' },
+         argTypes: { label: { control: 'text' } },
+         render: function Button({ label }) {
+           const [, updateArgs] = useArgs();
+           return <button onClick={() => updateArgs({ label: label + ' clicked' })}>{label}</button>;
+         },
+       };`
     );
     for (let i = 1; i <= 32; i++) {
       writeFileSync(

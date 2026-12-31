@@ -13,6 +13,7 @@ import type {
 
 import { expectTypeOf } from 'expect-type';
 import {
+  type Component,
   computed,
   createApp,
   defineComponent,
@@ -335,4 +336,98 @@ describe('decorateStory', () => {
 
     expect(canvasElement.textContent).toBe('class,onClick,style');
   });
+});
+
+describe('renderToCanvas on a globals change', () => {
+  const Counter = defineComponent({
+    data: () => ({ count: 0 }),
+    render() {
+      return h('button', { onClick: () => this.count++ }, `count ${this.count}`);
+    },
+  });
+  type Decorator = Parameters<typeof decorateStory>[1][number];
+  const themeInTemplate: Decorator = (_, { globals }) => ({
+    template: `<div>${globals.theme} <story /></div>`,
+  });
+  const reactiveTheme: Decorator = (_, { globals }) => ({
+    setup: () => ({ globals }),
+    template: '<div>{{ globals.theme }} <story /></div>',
+  });
+
+  const functionalWrapper: Decorator = (story) => {
+    const Story = story();
+    return () => h('section', h(Story as Component));
+  };
+
+  const setup = async (viewMode: string, ...decorators: Decorator[]) => {
+    const canvasElement = document.createElement('div');
+    const renderStory = async (theme: string, args: Args = {}, forceRemount = false) => {
+      const storyContext = {
+        id: 'counter--default',
+        viewMode,
+        component: Counter,
+        args,
+        globals: { theme },
+      } as unknown as StoryContext<VueRenderer>;
+      const storyFn = decorateStory(
+        (context) => render(context.args, context as StoryContext<VueRenderer>),
+        decorators
+      );
+      const renderContext = {
+        id: 'counter--default',
+        storyContext,
+        storyFn: () => storyFn(storyContext),
+        forceRemount,
+        showMain: () => {},
+        showException: () => {},
+      } as unknown as RenderContext<VueRenderer>;
+      const teardown = await renderToCanvas(renderContext, canvasElement);
+      onTestFinished(teardown);
+      await nextTick();
+      return canvasElement.textContent;
+    };
+
+    await renderStory('light', {}, true);
+    canvasElement.querySelector('button')!.click();
+    await nextTick();
+    return renderStory;
+  };
+
+  it.each(['docs', 'story'])('renders a changed template in %s view mode', async (viewMode) => {
+    const renderStory = await setup(viewMode, themeInTemplate);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
+
+  it.each(['docs', 'story'])(
+    'keeps state when only args change in %s view mode',
+    async (viewMode) => {
+      const renderStory = await setup(viewMode, themeInTemplate);
+      expect(await renderStory('light', { title: 'New' })).toBe('light count 1');
+    }
+  );
+
+  it('renders a changed template inside a functional decorator', async () => {
+    const renderStory = await setup('story', themeInTemplate, functionalWrapper);
+    expect(await renderStory('dark')).toBe('dark count 0');
+  });
+
+  it('keeps state on the canvas when the template stays the same', async () => {
+    const renderStory = await setup('story', reactiveTheme);
+    expect(await renderStory('dark')).toBe('dark count 1');
+  });
+
+  it('calls the story once for a globals change in docs', async () => {
+    const decorator = vi.fn(themeInTemplate);
+    const renderStory = await setup('docs', decorator);
+    decorator.mockClear();
+
+    await renderStory('dark');
+
+    expect(decorator).toHaveBeenCalledOnce();
+  });
+});
+
+it('decorateStory accepts a story that returns nothing', () => {
+  const storyFn = decorateStory(() => undefined as any, []);
+  expect(() => storyFn({} as StoryContext<VueRenderer>)).not.toThrow();
 });

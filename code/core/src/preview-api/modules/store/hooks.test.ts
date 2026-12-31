@@ -98,6 +98,18 @@ describe('Preview hooks', () => {
       ]);
       expect(effect).toHaveBeenCalledTimes(1);
     });
+    it('triggers the effect of each canvas that shows the story', () => {
+      const effect = vi.fn();
+      const storyFn = () => {
+        useEffect(effect);
+      };
+      const on = vi.spyOn(mockChannel, 'on').mockImplementation(() => {});
+      run(storyFn, [], { id: 'story' });
+      run(storyFn, [], { id: 'story' });
+      on.mockRestore();
+      hooks.renderListener('story');
+      expect(effect).toHaveBeenCalledTimes(2);
+    });
     it('retriggers the effect if no deps array is provided', () => {
       const effect = vi.fn();
       const storyFn = () => {
@@ -476,6 +488,34 @@ describe('Preview hooks', () => {
       expect(mockChannel.emit).toHaveBeenCalledWith(FORCE_RE_RENDER);
       run(storyFn);
       expect(state).toBe('bar');
+    });
+    it('re-renders on asynchronous state updates once a story that threw renders again', () => {
+      let setState: any;
+      const storyFn = ({ fail }: any) => {
+        [, setState] = useState('foo');
+        if (fail) {
+          throw new Error('story error');
+        }
+      };
+      expect(() => run(storyFn, [], { fail: true })).toThrow('story error');
+      run(storyFn, [], { fail: false });
+      setState('bar');
+      expect(mockChannel.emit).toHaveBeenCalledWith(FORCE_RE_RENDER);
+    });
+    it('re-renders on asynchronous state updates while another story has thrown', () => {
+      const failingStory = () => {
+        throw new Error('story error');
+      };
+      expect(() =>
+        decorateStory(failingStory, [])({ hooks: new HooksContext() } as StoryContext)
+      ).toThrow('story error');
+
+      let setState: any;
+      run(() => {
+        [, setState] = useState('foo');
+      });
+      setState('bar');
+      expect(mockChannel.emit).toHaveBeenCalledWith(FORCE_RE_RENDER);
     });
   });
   describe('useReducer', () => {

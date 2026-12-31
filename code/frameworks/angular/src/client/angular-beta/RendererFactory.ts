@@ -6,23 +6,22 @@ type RenderType = 'canvas' | 'docs';
 export class RendererFactory {
   private lastRenderType: RenderType | undefined;
 
-  private rendererMap = new Map<string, AbstractRenderer>();
+  // Keyed by element, because a docs page can embed the same story, with the same id, twice.
+  private rendererMap = new WeakMap<HTMLElement, AbstractRenderer>();
 
   public async getRendererInstance(targetDOMNode: HTMLElement): Promise<AbstractRenderer> {
-    const targetId = targetDOMNode.id;
-
     const renderType = getRenderType(targetDOMNode);
     // keep only instances of the same type
     if (this.lastRenderType && this.lastRenderType !== renderType) {
       await AbstractRenderer.resetApplications();
       clearRootHTMLElement(renderType);
-      this.rendererMap.clear();
+      this.rendererMap = new WeakMap();
     }
 
-    let renderer = this.rendererMap.get(targetId);
+    let renderer = this.rendererMap.get(targetDOMNode);
     if (!renderer) {
       renderer = this.buildRenderer(renderType);
-      this.rendererMap.set(targetId, renderer);
+      this.rendererMap.set(targetDOMNode, renderer);
     }
 
     this.lastRenderType = renderType;

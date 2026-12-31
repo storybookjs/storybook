@@ -20,6 +20,9 @@ packGzipLevel: 9
 # Only resolve versions published at least 7 days ago.
 minimumReleaseAge: 10080
 
+# Keep Git and direct tarball URLs out of transitive dependencies.
+blockExoticSubdeps: true
+
 # Only packages whose install script builds or fetches a native binary the repo uses.
 onlyBuiltDependencies:
   - '@parcel/watcher'

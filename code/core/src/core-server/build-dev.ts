@@ -189,7 +189,7 @@ export async function buildDevStandalone(
   } catch (e) {}
 
   try {
-    await warnOnIgnoredPreviewAnnotations(previewConfigPath, config);
+    await warnOnIgnoredPreviewAnnotations(options.configDir, config);
   } catch (e) {
     logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
   }

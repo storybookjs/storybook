@@ -2,7 +2,6 @@ import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
-  getConfigInfo,
   loadAllPresets,
   loadMainConfig,
   logConfig,
@@ -74,19 +73,18 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     logger.warn(`you have not specified a framework in your main config in ${options.configDir}`);
   }
 
+  try {
+    await warnOnIgnoredPreviewAnnotations(options.configDir, config);
+  } catch (e) {
+    logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
+  }
+
   const commonPreset = join(
     resolvePackageDir('storybook'),
     'dist/core-server/presets/common-preset.js'
   );
   const commonOverridePreset = import.meta
     .resolve('storybook/internal/core-server/presets/common-override-preset');
-
-  try {
-    const { previewConfigPath } = getConfigInfo(options.configDir);
-    await warnOnIgnoredPreviewAnnotations(previewConfigPath ?? undefined, config);
-  } catch (e) {
-    logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
-  }
 
   logger.step('Loading presets');
 

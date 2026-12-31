@@ -103,7 +103,9 @@ describe('Implicit actions during rendering', () => {
 
   it('throws ImplicitActionsDuringRendering while a render is playing', () => {
     createChannel();
-    vi.stubGlobal('__STORYBOOK_PREVIEW__', { storyRenders: [{ phase: 'playing' }] });
+    vi.stubGlobal('__STORYBOOK_PREVIEW__', {
+      storyRenders: [{ phase: 'playing', viewMode: 'story' }],
+    });
     const warnSpy = vi.spyOn(console, 'warn');
 
     let thrown;
@@ -120,13 +122,43 @@ describe('Implicit actions during rendering', () => {
 
   it('throws ImplicitActionsDuringRendering while a render is rendering', () => {
     createChannel();
-    vi.stubGlobal('__STORYBOOK_PREVIEW__', { storyRenders: [{ phase: 'rendering' }] });
+    vi.stubGlobal('__STORYBOOK_PREVIEW__', {
+      storyRenders: [{ phase: 'rendering', viewMode: 'story' }],
+    });
     const warnSpy = vi.spyOn(console, 'warn');
 
     expect(() => action('test-action', { implicit: true })('one')).toThrowError(
       ImplicitActionsDuringRendering
     );
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['rendering', 'playing'])('warns and emits during docs %s', (phase) => {
+    const channel = createChannel();
+    vi.stubGlobal('__STORYBOOK_PREVIEW__', {
+      storyRenders: [{ phase, viewMode: 'docs' }],
+    });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    action('test-action', { implicit: true })('one');
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(warnSpy.mock.calls[0][0]).toBeInstanceOf(ImplicitActionsDuringRendering);
+    expect(warnSpy.mock.calls[0][0].data).toEqual({ phase, name: 'test-action' });
+    expect(getChannelData(channel)).toEqual('one');
+  });
+
+  it('emits explicit actions during story rendering without warning', () => {
+    const channel = createChannel();
+    vi.stubGlobal('__STORYBOOK_PREVIEW__', {
+      storyRenders: [{ phase: 'rendering', viewMode: 'story' }],
+    });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    action('test-action')('one');
+
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(getChannelData(channel)).toEqual('one');
   });
 
   it('emits on the channel when no render is in progress', () => {

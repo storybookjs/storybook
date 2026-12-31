@@ -2914,7 +2914,7 @@ If you had set the flag to `false` to pass targeted args through to the render f
 
 ### `disallowImplicitActionsInRenderV8` feature flag removed
 
-The `features.disallowImplicitActionsInRenderV8` flag is removed, and Storybook no longer reads it. An implicit action—one of the handlers Storybook infers from `actions.argTypesRegex`—that gets called while the story is rendering or playing throws `ImplicitActionsDuringRendering`. Handlers created explicitly with `action()` (including through `argTypes.action`) or `fn()` are not affected.
+The `features.disallowImplicitActionsInRenderV8` flag is removed, and Storybook no longer reads it. An implicit action—one of the handlers Storybook infers from `actions.argTypesRegex`—that gets called while the story is rendering or playing throws `ImplicitActionsDuringRendering`. For stories rendered inline in Docs, the same error is logged as a warning instead, including when a play function runs with autoplay. Handlers created explicitly with `action()` (including through `argTypes.action`) or `fn()` are not affected.
 
 The flag was the opt-out that downgraded that throw to a warning. Delete the `disallowImplicitActionsInRenderV8` key from the `features` object in your `.storybook/main.js` / `main.ts` file:
 

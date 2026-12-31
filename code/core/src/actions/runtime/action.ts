@@ -1,3 +1,4 @@
+import { logger } from 'storybook/internal/client-logger';
 import { ImplicitActionsDuringRendering } from 'storybook/internal/preview-errors';
 import type { Renderer } from 'storybook/internal/types';
 
@@ -62,10 +63,18 @@ export function action(name: string, options: ActionOptions = {}): HandlerFuncti
       );
 
       if (storyRenderer) {
-        throw new ImplicitActionsDuringRendering({
+        const error = new ImplicitActionsDuringRendering({
           phase: storyRenderer.phase!,
           name,
         });
+        // Stories embedded in a docs page render with viewMode === 'docs'.
+        // Implicit actions during any docs-page lifecycle (rendering or autoplay)
+        // should warn instead of throw — otherwise the entire docs page crashes (#33758).
+        if (storyRenderer.viewMode === 'docs') {
+          logger.warn(error);
+        } else {
+          throw error;
+        }
       }
     }
 

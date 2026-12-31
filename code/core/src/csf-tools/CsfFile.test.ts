@@ -1988,7 +1988,7 @@ describe('CsfFile', () => {
         expect(stories[0].tags).toEqual(['root', 'own']);
         expect(vi.mocked(logger.warn).mock.calls).toEqual([
           [
-            'Could not read the tags that story "A" inherits, so they are missing from the index. Use an array of string literals from the same file: Button.stories.ts (line 5, col 33)',
+            'Could not read the tags that story "A" inherits, so any tags there are missing from the index. Define its parent\'s options and tags in the same file: Button.stories.ts (line 5, col 33)',
           ],
         ]);
       });
@@ -2002,9 +2002,78 @@ describe('CsfFile', () => {
         expect(csf._tests[0].tags).toEqual([]);
         expect(vi.mocked(logger.warn).mock.calls).toEqual([
           [
-            'Could not read the options of test "renders" on story "A", so any tags in them are missing from the index. Use an object literal from the same file: Button.stories.ts (line 5, col 18)',
+            'Could not read the options of test "renders" on story "A", so any tags in them are missing from the index. Define the options and their tags in the same file: Button.stories.ts (line 5, col 18)',
           ],
         ]);
+      });
+
+      it.each([
+        ['satisfies', `const options = { tags: sharedTags } satisfies object;`, 'options'],
+        ['as const', '', `{ tags: sharedTags } as const`],
+      ])('warns when test options with %s have imported tags', (_, declaration, options) => {
+        const csf = parseFactoryStories(dedent`
+          ${declaration}
+          export const A = meta.story({});
+          A.test('renders', ${options}, async () => {});
+        `);
+
+        expect(csf.stories).toHaveLength(1);
+        expect(csf._tests[0].tags).toEqual([]);
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('Could not read the options of test "renders" on story "A"')
+        );
+      });
+
+      it('fails the file when test options without a type assertion have imported tags', () => {
+        expect(() =>
+          parseFactoryStories(dedent`
+            export const A = meta.story({});
+            A.test('renders', { tags: sharedTags }, async () => {});
+          `)
+        ).toThrow('CSF: Expected tags array');
+      });
+
+      it('inherits tags from parent options in a local variable', () => {
+        const { stories } = parseFactoryStories(dedent`
+          const options = { tags: ['critical'] };
+          const Base = meta.story(options);
+          export const A = Base.extend({});
+        `);
+
+        expect(stories[0].tags).toEqual(['critical']);
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['a local variable with imported tags', 'localOptions'],
+        ['an imported variable', 'testOptions'],
+        ['a function call', 'createOptions()'],
+      ])('warns when parent options are %s', (_, options) => {
+        const { stories } = parseFactoryStories(dedent`
+          const localOptions = { tags: sharedTags };
+          const Base = meta.story(${options});
+          export const A = Base.extend({ tags: ['own'] });
+        `);
+
+        expect(stories[0].tags).toEqual(['own']);
+        expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('Could not read the tags that story "A" inherits')
+        );
+      });
+
+      it.each([
+        ['an inline function', '() => null'],
+        ['a function variable', 'renderVariable'],
+        ['a function declaration', 'renderDeclaration'],
+      ])('does not warn when the parent is created from %s', (_, render) => {
+        parseFactoryStories(dedent`
+          const renderVariable = () => null;
+          function renderDeclaration() { return null; }
+          const Base = meta.story(${render});
+          export const A = Base.extend({});
+        `);
+
+        expect(logger.warn).not.toHaveBeenCalled();
       });
 
       it('inherits tags from several levels in order, including negations', () => {

@@ -107,6 +107,26 @@ function resolveTags(tags: Node, program: E.Program) {
   return parseTags(tags.type === 'Identifier' ? findVarInitialization(tags.name, program) : tags);
 }
 
+// The value of an expression, or of the variable or function in the same file that it names.
+function resolveLocalValue(expression: Node, program: E.Program): Node | null {
+  const value = unwrapExpression(expression);
+  if (value.type !== 'Identifier') {
+    return value;
+  }
+  const init = findVarInitialization(value.name, program);
+  if (init) {
+    return unwrapExpression(init);
+  }
+  for (const statement of program.body) {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id?.name === value.name) {
+      return declaration;
+    }
+  }
+  return null;
+}
+
 // The tags of a parent story. A parent that isn't exported isn't indexed on its own, so tags that
 // aren't static don't fail the file: the story inherits none of them.
 function inheritedTags(tags: Node, program: E.Program, onUnresolved: (node: Node) => void) {
@@ -145,8 +165,13 @@ function extendedStoryTags(
     return { tags: [], play: false };
   }
   const inherited = extendedStoryTags(parent, program, onUnresolvedTags, visited);
-  const config = parent.arguments[0] && unwrapExpression(parent.arguments[0]);
+  const configNode = parent.arguments[0];
+  const config = configNode && resolveLocalValue(configNode, program);
   const annotations = config?.type === 'ObjectExpression' ? config.properties : [];
+  // A render function has no tags
+  if (configNode && config?.type !== 'ObjectExpression' && !isFunction(config)) {
+    onUnresolvedTags(configNode);
+  }
   const tags = annotations.find(
     (property): property is E.ObjectProperty =>
       property.type === 'Property' && staticKey(property) === 'tags' && !property.method
@@ -167,33 +192,37 @@ function extendedStoryTags(
 function parseTestTags(
   optionsNode: Node | null | undefined,
   program: E.Program,
-  onUnresolvedOptions: (node: Node) => void
+  onUnresolved: (node: Node) => void
 ) {
   if (!optionsNode) {
     return [] as string[];
   }
 
-  let node: Node | null = unwrapExpression(optionsNode);
-  if (node.type === 'Identifier') {
-    const init = findVarInitialization(node.name, program);
-    node = init && unwrapExpression(init);
-  }
+  const options = resolveLocalValue(optionsNode, program);
 
-  if (node?.type === 'ObjectExpression') {
-    const tagsProp = node.properties.find(
+  if (options?.type === 'ObjectExpression') {
+    const tagsProp = options.properties.find(
       (property): property is E.ObjectProperty =>
         property.type === 'Property' && staticKey(property) === 'tags' && !property.method
     );
 
     if (tagsProp) {
-      let tagsNode: Node | null = tagsProp.value;
-      if (tagsNode.type === 'Identifier') {
-        tagsNode = findVarInitialization(tagsNode.name, program);
+      try {
+        return resolveTags(tagsProp.value, program);
+      } catch (error) {
+        const written =
+          optionsNode.type === 'Identifier'
+            ? findVarInitialization(optionsNode.name, program)
+            : optionsNode;
+        // Unreadable tags fail the file only when the options have no type assertion
+        if (written === options) {
+          throw error;
+        }
+        onUnresolved(tagsProp.value);
       }
-      return parseTags(tagsNode);
     }
   } else {
-    onUnresolvedOptions(optionsNode);
+    onUnresolved(optionsNode);
   }
 
   return [] as string[];
@@ -1103,7 +1132,7 @@ export class CsfFile {
       const testArguments = expression.arguments.length === 2 ? null : expression.arguments[1];
       const tags = parseTestTags(testArguments, this.program, (optionsNode) =>
         logger.warn(
-          `Could not read the options of test "${testName}" on story "${exportName}", so any tags in them are missing from the index. Use an object literal from the same file: ${formatLocation(this._loc(optionsNode), this._options.fileName)}`
+          `Could not read the options of test "${testName}" on story "${exportName}", so any tags in them are missing from the index. Define the options and their tags in the same file: ${formatLocation(this._loc(optionsNode), this._options.fileName)}`
         )
       );
 
@@ -1262,7 +1291,7 @@ export class CsfFile {
         const inherited = factoryCall
           ? extendedStoryTags(factoryCall, this.program, (tagsNode) =>
               logger.warn(
-                `Could not read the tags that story "${key}" inherits, so they are missing from the index. Use an array of string literals from the same file: ${formatLocation(this._loc(tagsNode), this._options.fileName)}`
+                `Could not read the tags that story "${key}" inherits, so any tags there are missing from the index. Define its parent's options and tags in the same file: ${formatLocation(this._loc(tagsNode), this._options.fileName)}`
               )
             )
           : { tags: [], play: false };

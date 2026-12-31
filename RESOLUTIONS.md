@@ -12,6 +12,10 @@ An override with the value `-` removes the dependency instead of replacing its v
 
 Patched packages are listed under `patchedDependencies` in the same file, not under `overrides`; the patches live in `patches/` and are created with `pnpm patch <pkg>@<version>` followed by `pnpm patch-commit <dir>`. Each `patchedDependencies` key pins an exact version, and pnpm fails the install with `ERR_PNPM_UNUSED_PATCH` when a key no longer matches an installed version. So when you upgrade a patched package, move its patch in the same change. Remove the old key from `pnpm-workspace.yaml` before you install the new version: the install fails while the old key is unused, and `pnpm patch` only finds versions that are in `pnpm-lock.yaml`. Then run `pnpm patch <pkg>@<new version>`, reapply the changes from the old patch file, run `pnpm patch-commit <dir>`, and delete the old file from `patches/`. If the upgrade makes the patch unnecessary, remove the key and the file instead.
 
+`packageExtensions` in `pnpm-workspace.yaml` supplies dependencies that third-party packages import without declaring them. Use an exact package version and explain the import above the entry. Use a peer dependency when the package needs to share the consuming workspace's version, as the Angular Vite plugin does with the Angular compilers.
+
+When upgrading a package with an extension, check whether the new version still needs it. Remove the entry if upstream fixed the import or declared the dependency. Otherwise, update the selector and verify the affected build or test. Run `pnpm dedupe` and `pnpm test scripts/utils/workspace-config.test.ts` to check the lockfile and catch stale entries.
+
 ## path/to/package.json
 
 example-library@3.4.6 (bug: 3.5.x): Pinned as there is a bug in version 3.5.x that prevents foo from doing bar.

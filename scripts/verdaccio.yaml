@@ -1,4 +1,5 @@
 storage: ../.verdaccio-cache
+plugins: ./node_modules
 
 max_body_size: 60mb
 

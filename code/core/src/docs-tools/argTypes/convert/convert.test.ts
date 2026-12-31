@@ -843,6 +843,7 @@ const readFixture = (fixture: string) =>
 
 const transformToModule = (inputCode: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: [
       [
         '@babel/preset-env',
@@ -860,6 +861,7 @@ const transformToModule = (inputCode: string) => {
 
 const annotateWithDocgen = (inputCode: string, filename: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: ['@babel/typescript', '@babel/react'],
     plugins: ['babel-plugin-react-docgen', '@babel/plugin-transform-class-properties'],
     babelrc: false,
@@ -871,7 +873,10 @@ const annotateWithDocgen = (inputCode: string, filename: string) => {
 
 const convertCommon = (code: string, fileExt: string) => {
   const docgenPretty = annotateWithDocgen(code, `temp.${fileExt}`);
-  const { Component } = requireFromString(transformToModule(docgenPretty ?? ''));
+  const { Component } = requireFromString(
+    transformToModule(docgenPretty ?? ''),
+    import.meta.filename
+  );
   const { props = {} } = Component.__docgenInfo || {};
   const types = mapValues(props, (prop) => convert(prop));
   return types;

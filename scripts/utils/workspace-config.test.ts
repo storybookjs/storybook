@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,28 @@ import { getCodeWorkspaces } from './workspace.ts';
 const readRootFile = (fileName: string) => readFileSync(join(ROOT_DIRECTORY, fileName), 'utf8');
 
 describe('workspace config', () => {
+  it('loads the Angular Vite plugin from the framework workspace', () => {
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        ['--input-type=module', '--eval', "await import('@analogjs/vite-plugin-angular')"],
+        { cwd: join(ROOT_DIRECTORY, 'code/frameworks/angular-vite'), stdio: 'pipe' }
+      )
+    ).not.toThrow();
+  });
+
+  it('limits package extensions to exact versions still in the lockfile', () => {
+    const { packageExtensions = {} } = yml.parse(readRootFile('pnpm-workspace.yaml'));
+    const { packages } = yml.parse(readRootFile('pnpm-lock.yaml'));
+
+    for (const selector of Object.keys(packageExtensions)) {
+      expect(
+        Object.hasOwn(packages, selector),
+        `Remove or update the extension for ${selector}`
+      ).toBe(true);
+    }
+  });
+
   it('limits trust exceptions to exact versions still in the lockfile', () => {
     const { trustPolicyExclude = [] } = yml.parse(readRootFile('pnpm-workspace.yaml'));
     const { packages } = yml.parse(readRootFile('pnpm-lock.yaml'));

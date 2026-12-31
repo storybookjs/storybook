@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { postinstallAddon } from './postinstallAddon.ts';
 
 describe('postinstallAddon', () => {
-  it('skips an installed addon without a postinstall hook quietly', async () => {
+  it('skips an installed package without a postinstall hook quietly', async () => {
     const logger = { warn: vi.fn() };
 
-    await postinstallAddon('@storybook/addon-docs', { logger } as never);
+    await postinstallAddon('vitest', { logger } as never);
 
     expect(logger.warn).not.toHaveBeenCalled();
   });

@@ -20,6 +20,7 @@ const inputRegExp = /^input\..*$/;
 
 const transformToModule = (inputCode: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: [
       [
         '@babel/preset-env',
@@ -37,6 +38,7 @@ const transformToModule = (inputCode: string) => {
 
 const annotateWithDocgen = (inputPath: string) => {
   const options = {
+    cwd: import.meta.dirname,
     presets: ['@babel/typescript', '@babel/react'],
     plugins: ['babel-plugin-react-docgen', '@babel/plugin-transform-class-properties'],
     babelrc: false,

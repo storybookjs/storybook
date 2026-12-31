@@ -1,14 +1,13 @@
 // This file requires many imports from `../code`, which requires both an install and bootstrap of
 // the repo to work properly. So we load it async in the task runner *after* those steps.
 import assert from 'node:assert/strict';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { access, cp, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { isFunction } from 'es-toolkit/predicate';
 import JSON5 from 'json5';
-import { createRequire } from 'module';
-import { join, relative, resolve, sep } from 'path';
+import { join, resolve, sep } from 'path';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
 import { dedent } from 'ts-dedent';
@@ -388,15 +387,6 @@ export const init: Task['run'] = async (
 // loader for such files. NOTE this isn't necessary for Vite, as far as we know.
 function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
   // NOTE: the test regexp here will apply whether the path is symlink-preserved or otherwise
-  // esbuild-loader finds its dependencies only from its real path in the pnpm store, whose name
-  // depends on its peers, so the config resolves the stable `code/node_modules` link when it loads.
-  const esbuildLoaderLink = join(CODE_DIRECTORY, 'node_modules', 'esbuild-loader');
-  const esbuildLoaderEntry = relative(
-    realpathSync(esbuildLoaderLink),
-    createRequire(join(CODE_DIRECTORY, 'package.json')).resolve('esbuild-loader')
-  );
-  const esbuildLoaderPath = slash(join(esbuildLoaderLink, esbuildLoaderEntry));
-  mainConfig.setImport(['realpathSync'], 'node:fs');
   const webpackFinalCode = `
   (config) => ({
     ...config,
@@ -407,7 +397,7 @@ function addEsbuildLoaderToStories(mainConfig: ConfigFile) {
         {
           test: [/\\/template-stories\\//],
           exclude: [/\\.mdx$/],
-          loader: realpathSync('${esbuildLoaderPath}'),
+          loader: 'esbuild-loader',
           options: {
             loader: 'tsx',
             target: 'es2022',
@@ -870,6 +860,8 @@ export const addStories: Task['run'] = async (
 
     // Add some extra settings (see above for what these do)
     if (template.expected.builder === '@storybook/builder-webpack5') {
+      // With --preserve-symlinks, loaders from the workspace can miss their transitive dependencies.
+      await addPackageDependencies({ cwd, devDependencies: ['esbuild-loader@^4.5.0'] });
       addEsbuildLoaderToStories(mainConfig);
     }
   }

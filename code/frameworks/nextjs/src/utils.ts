@@ -23,7 +23,8 @@ export const configureRuntimeNextjsVersionResolution = (baseConfig: WebpackConfi
 };
 
 export const getNextjsVersion = (): string =>
-  JSON.parse(readFileSync(join(resolvePackageDir('next'), 'package.json'), 'utf8')).version;
+  JSON.parse(readFileSync(join(resolvePackageDir('next', import.meta.url), 'package.json'), 'utf8'))
+    .version;
 
 export const isNextVersionGte = (version: string): boolean => {
   const currentVersion = getNextjsVersion();

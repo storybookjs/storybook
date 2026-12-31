@@ -11,7 +11,7 @@ export const configureAliases = (baseConfig: WebpackConfig): void => {
     alias: {
       ...(baseConfig.resolve?.alias ?? {}),
       '@opentelemetry/api': 'next/dist/compiled/@opentelemetry/api',
-      next: resolvePackageDir('next'),
+      next: resolvePackageDir('next', import.meta.url),
       'next/dist/shared/lib/app-router-context.shared-runtime':
         'next/dist/shared/lib/app-router-context.shared-runtime',
       'next/dist/shared/lib/app-router-context':

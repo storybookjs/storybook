@@ -33,6 +33,8 @@ overrides:
   vite-plus: '-'
   '@angular/build>vitest': '-'
 
+packageExtensionsChecksum: sha256-3t3LT8SW+G49rjJ/KAOaJqm51UCQQAO6hqbee0ZLceI=
+
 patchedDependencies:
   '@7rulnik/react-element-to-jsx-string@15.0.1':
     hash: 43bd6074e014da18cbfdecfb22cd18915bb015c6b9c59f94df0cac31604a81ab
@@ -66,6 +68,9 @@ importers:
       '@types/node':
         specifier: ^22.19.1
         version: 22.20.8
+      '@types/react':
+        specifier: ^18.0.0
+        version: 18.3.33
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -297,9 +302,6 @@ importers:
       esbuild:
         specifier: ^0.28.0
         version: 0.28.2
-      esbuild-loader:
-        specifier: ^4.5.0
-        version: 4.5.0(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0))
       eslint-plugin-storybook:
         specifier: workspace:*
         version: link:lib/eslint-plugin
@@ -432,7 +434,7 @@ importers:
         version: link:../../core
       unplugin:
         specifier: ^2.3.5
-        version: 2.3.11
+        version: 2.3.11(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)
     devDependencies:
       '@mdx-js/mdx':
         specifier: ^3.0.0
@@ -866,6 +868,18 @@ importers:
       '@babel/core':
         specifier: ^7.28.5
         version: 7.29.21
+      '@babel/plugin-transform-class-properties':
+        specifier: ^7.27.1
+        version: 7.29.17(@babel/core@7.29.21)
+      '@babel/preset-env':
+        specifier: ^7.28.5
+        version: 7.29.20(@babel/core@7.29.21)
+      '@babel/preset-react':
+        specifier: ^7.28.5
+        version: 7.29.17(@babel/core@7.29.21)
+      '@babel/preset-typescript':
+        specifier: ^7.28.5
+        version: 7.29.17(@babel/core@7.29.21)
       '@clack/prompts':
         specifier: ^1.9.0
         version: 1.9.0
@@ -1013,6 +1027,9 @@ importers:
       ansi-to-html:
         specifier: ^0.7.2
         version: 0.7.2
+      babel-plugin-react-docgen:
+        specifier: ^4.2.1
+        version: 4.2.1
       browser-dtector:
         specifier: ^3.4.0
         version: 3.4.0
@@ -1187,6 +1204,9 @@ importers:
       pretty-hrtime:
         specifier: ^1.0.3
         version: 1.0.3
+      prop-types:
+        specifier: ^15.7.2
+        version: 15.8.1
       qrcode.react:
         specifier: ^4.2.0
         version: 4.2.0(react@18.3.1)
@@ -1343,7 +1363,7 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: ^2.5.2
-        version: 2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(fad3a741ad0d016858b8320fe72d6d27))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.0)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.97.3)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
+        version: 2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(fad3a741ad0d016858b8320fe72d6d27))(@angular/compiler-cli@21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3))(@angular/compiler@21.2.28)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.0)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.97.3)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
       '@angular-devkit/architect':
         specifier: ^0.2102.34
         version: 0.2102.34(chokidar@5.0.0)
@@ -1443,7 +1463,7 @@ importers:
     devDependencies:
       '@analogjs/vite-plugin-angular':
         specifier: ^2.7.3
-        version: 2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(81584d46c12ca31af1dd6bf3fdec43d0))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
+        version: 2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(81584d46c12ca31af1dd6bf3fdec43d0))(@angular/compiler-cli@21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3))(@angular/compiler@21.2.28)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
       '@angular-devkit/architect':
         specifier: ^0.2102.34
         version: 0.2102.34(chokidar@5.0.0)
@@ -2103,7 +2123,7 @@ importers:
         version: 1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/react-start':
         specifier: ^1.167.16
-        version: 1.167.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
+        version: 1.167.16(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
       '@tanstack/router-core':
         specifier: ^1.168.9
         version: 1.168.9
@@ -2452,7 +2472,7 @@ importers:
         version: 5.4.2(svelte@5.43.11(@typescript-eslint/types@8.77.0))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.0.5)
       '@testing-library/vue':
         specifier: ^8.0.0
-        version: 8.1.0(@vue/compiler-sfc@3.5.48)(vue@3.5.48(typescript@6.0.3))
+        version: 8.1.0(@vue/compiler-sfc@3.5.48)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))
       '@types/react':
         specifier: ^18.0.0
         version: 18.3.33
@@ -2568,6 +2588,9 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      typescript-5:
+        specifier: npm:typescript@5.9.3
+        version: typescript@5.9.3
 
   code/lib/mcp:
     dependencies:
@@ -3036,7 +3059,7 @@ importers:
         version: link:../../lib/component-meta-typescript
       '@testing-library/vue':
         specifier: ^8.0.0
-        version: 8.1.0(@vue/compiler-sfc@3.5.48)(vue@3.5.48(typescript@6.0.3))
+        version: 8.1.0(@vue/compiler-sfc@3.5.48)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))
       '@vitejs/plugin-vue':
         specifier: ^6.1.2
         version: 6.1.2(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(vue@3.5.48(typescript@6.0.3))
@@ -3529,6 +3552,8 @@ packages:
     peerDependencies:
       '@angular-devkit/build-angular': ^17.0.0 || ^18.0.0 || ^19.0.0 || ^20.0.0 || ^21.0.0 || ^22.0.0
       '@angular/build': ^18.0.0 || ^19.0.0 || ^20.0.0 || ^21.0.0 || ^22.0.0
+      '@angular/compiler': '>=21.0.0 <23.0.0'
+      '@angular/compiler-cli': '>=21.0.0 <23.0.0'
       vite: ^6.0.0 || ^7.0.0 || ^8.0.0
     peerDependenciesMeta:
       '@angular-devkit/build-angular':
@@ -10886,11 +10911,6 @@ packages:
   esast-util-from-js@2.0.1:
     resolution: {integrity: sha512-8Ja+rNJ0Lt56Pcf3TAmpBZjmx8ZcK5Ts4cAzIOjsjevg9oSXJnl6SUQ2EevU8tv3h6ZLWmoKL5H4fgWvdvfETw==}
 
-  esbuild-loader@4.5.0:
-    resolution: {integrity: sha512-rVYe97IN1+VoealVHQ3STEPbfTm+vvPk7AZPrL53Pt6JUGBhHTnIqyaow7EveMFlmQ2A1bLp7q19sP4PppaCDQ==}
-    peerDependencies:
-      webpack: ^4.40.0 || ^5.0.0
-
   esbuild-raw-plugin@0.3.1:
     resolution: {integrity: sha512-fb3CNfsttboRuNVeDKqSbsP/77Gz5T0bxgyOfIDhCUmIipBYA7P+R1vyiX56u1zPZW7dtTgPm+XQ/DNqiDeVYw==}
 
@@ -17434,12 +17454,15 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@analogjs/vite-plugin-angular@2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(81584d46c12ca31af1dd6bf3fdec43d0))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))':
+  '@analogjs/vite-plugin-angular@2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(81584d46c12ca31af1dd6bf3fdec43d0))(@angular/compiler-cli@21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3))(@angular/compiler@21.2.28)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
+      '@angular/compiler': 21.2.28
+      '@angular/compiler-cli': 21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3)
       magic-string: 0.30.21
       obug: 2.2.1
       oxc-parser: 0.121.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)
       tinyglobby: 0.2.17
+      zone.js: 0.16.4
     optionalDependencies:
       '@angular-devkit/build-angular': 21.2.34(192e37f36610da2183372d9bc9a44e62)
       '@angular/build': 21.2.34(81584d46c12ca31af1dd6bf3fdec43d0)
@@ -17448,12 +17471,15 @@ snapshots:
       - '@emnapi/core'
       - '@emnapi/runtime'
 
-  '@analogjs/vite-plugin-angular@2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(fad3a741ad0d016858b8320fe72d6d27))(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.0)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.97.3)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))':
+  '@analogjs/vite-plugin-angular@2.9.8(@angular-devkit/build-angular@21.2.34(192e37f36610da2183372d9bc9a44e62))(@angular/build@21.2.34(fad3a741ad0d016858b8320fe72d6d27))(@angular/compiler-cli@21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3))(@angular/compiler@21.2.28)(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.0)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.97.3)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))':
     dependencies:
+      '@angular/compiler': 21.2.28
+      '@angular/compiler-cli': 21.2.28(@angular/compiler@21.2.28)(typescript@6.0.3)
       magic-string: 0.30.21
       obug: 2.2.1
       oxc-parser: 0.121.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)
       tinyglobby: 0.2.17
+      zone.js: 0.16.4
     optionalDependencies:
       '@angular-devkit/build-angular': 21.2.34(192e37f36610da2183372d9bc9a44e62)
       '@angular/build': 21.2.34(fad3a741ad0d016858b8320fe72d6d27)
@@ -19692,7 +19718,9 @@ snapshots:
     dependencies:
       react: 18.3.1
 
-  '@emotion/utils@1.4.2': {}
+  '@emotion/utils@1.4.2':
+    dependencies:
+      '@emotion/sheet': 1.4.0
 
   '@emotion/weak-memoize@0.4.0': {}
 
@@ -19850,7 +19878,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fal-works/esbuild-plugin-global-externals@2.1.2': {}
+  '@fal-works/esbuild-plugin-global-externals@2.1.2':
+    dependencies:
+      esbuild: 0.28.2
 
   '@fastify/busboy@2.0.0': {}
 
@@ -22360,25 +22390,42 @@ snapshots:
     transitivePeerDependencies:
       - crossws
 
-  '@tanstack/react-start@1.167.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
+  '@tanstack/react-start@1.167.16(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
     dependencies:
       '@tanstack/react-router': 1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/react-start-client': 1.166.25(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/react-start-server': 1.166.25(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/router-utils': 1.163.1
       '@tanstack/start-client-core': 1.167.9
-      '@tanstack/start-plugin-core': 1.167.17(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
+      '@tanstack/start-plugin-core': 1.167.17(@swc/core@1.15.46(@swc/helpers@0.5.24))(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(lightningcss@1.33.0)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
       '@tanstack/start-server-core': 1.167.9
       pathe: 2.0.3
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       vite: 7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)
     transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
       - '@rsbuild/core'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
       - crossws
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
       - supports-color
+      - svgo
+      - uglify-js
       - vite-plugin-solid
       - webpack
+      - webpack-cli
 
   '@tanstack/react-store@0.9.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
@@ -22407,7 +22454,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tanstack/router-plugin@1.167.12(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
+  '@tanstack/router-plugin@1.167.12(@swc/core@1.15.46(@swc/helpers@0.5.24))(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(lightningcss@1.33.0)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
     dependencies:
       '@babel/core': 7.29.21
       '@babel/plugin-syntax-jsx': 7.29.17(@babel/core@7.29.21)
@@ -22420,14 +22467,31 @@ snapshots:
       '@tanstack/router-utils': 1.161.6
       '@tanstack/virtual-file-routes': 1.161.7
       chokidar: 3.6.0
-      unplugin: 2.3.11
+      unplugin: 2.3.11(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)
       zod: 3.25.76
     optionalDependencies:
       '@tanstack/react-router': 1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       vite: 7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1)
       webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)
     transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
       - supports-color
+      - svgo
+      - uglify-js
+      - webpack-cli
 
   '@tanstack/router-utils@1.161.6':
     dependencies:
@@ -22465,7 +22529,7 @@ snapshots:
 
   '@tanstack/start-fn-stubs@1.161.6': {}
 
-  '@tanstack/start-plugin-core@1.167.17(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
+  '@tanstack/start-plugin-core@1.167.17(@swc/core@1.15.46(@swc/helpers@0.5.24))(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(lightningcss@1.33.0)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))':
     dependencies:
       '@babel/code-frame': 7.27.1
       '@babel/core': 7.29.21
@@ -22473,7 +22537,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.40
       '@tanstack/router-core': 1.168.9
       '@tanstack/router-generator': 1.166.24
-      '@tanstack/router-plugin': 1.167.12(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
+      '@tanstack/router-plugin': 1.167.12(@swc/core@1.15.46(@swc/helpers@0.5.24))(@tanstack/react-router@1.168.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(lightningcss@1.33.0)(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(less@4.9.1)(lightningcss@1.33.0)(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0))
       '@tanstack/router-utils': 1.161.6
       '@tanstack/start-client-core': 1.167.9
       '@tanstack/start-server-core': 1.167.9
@@ -22490,12 +22554,29 @@ snapshots:
       xmlbuilder2: 4.1.0
       zod: 3.25.76
     transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
       - '@rsbuild/core'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
       - '@tanstack/react-router'
+      - clean-css
       - crossws
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
       - supports-color
+      - svgo
+      - uglify-js
       - vite-plugin-solid
       - webpack
+      - webpack-cli
 
   '@tanstack/start-server-core@1.167.9':
     dependencies:
@@ -22542,6 +22623,7 @@ snapshots:
     dependencies:
       '@adobe/css-tools': 4.5.0
       '@testing-library/dom': 10.4.2
+      '@types/aria-query': 5.0.3
       aria-query: 5.3.2
       css.escape: 1.5.1
       dom-accessibility-api: 0.6.3
@@ -22587,14 +22669,16 @@ snapshots:
     dependencies:
       '@testing-library/dom': 10.4.2
 
-  '@testing-library/vue@8.1.0(@vue/compiler-sfc@3.5.48)(vue@3.5.48(typescript@6.0.3))':
+  '@testing-library/vue@8.1.0(@vue/compiler-sfc@3.5.48)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@babel/runtime': 7.29.20
       '@testing-library/dom': 9.3.4
-      '@vue/test-utils': 2.4.6
+      '@vue/test-utils': 2.4.6(typescript@6.0.3)
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
       '@vue/compiler-sfc': 3.5.48
+    transitivePeerDependencies:
+      - typescript
 
   '@thednp/event-listener@2.1.1': {}
 
@@ -23757,10 +23841,15 @@ snapshots:
 
   '@vue/shared@3.5.48': {}
 
-  '@vue/test-utils@2.4.6':
+  '@vue/test-utils@2.4.6(typescript@6.0.3)':
     dependencies:
+      '@vue/compiler-dom': 3.5.48
+      '@vue/server-renderer': 3.5.48
       js-beautify: 1.15.4
+      vue: 3.5.48(typescript@6.0.3)
       vue-component-type-helpers: 2.2.12
+    transitivePeerDependencies:
+      - typescript
 
   '@wc-toolkit/cem-generator-lit@0.1.16':
     dependencies:
@@ -23899,7 +23988,9 @@ snapshots:
       acorn-walk: 7.2.0
       xtend: 4.0.2
 
-  acorn-walk@7.2.0: {}
+  acorn-walk@7.2.0:
+    dependencies:
+      acorn: 7.4.1
 
   acorn@7.4.1: {}
 
@@ -25992,14 +26083,6 @@ snapshots:
       esast-util-from-estree: 2.0.0
       vfile-message: 4.0.3
 
-  esbuild-loader@4.5.0(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)):
-    dependencies:
-      esbuild: 0.28.2
-      get-tsconfig: 4.14.8
-      loader-utils: 2.0.4
-      webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)
-      webpack-sources: 3.8.1
-
   esbuild-raw-plugin@0.3.1: {}
 
   esbuild-wasm@0.28.1: {}
@@ -26056,6 +26139,7 @@ snapshots:
       '@mdn/browser-compat-data': 6.1.5
       ast-metadata-inferer: 0.8.1
       browserslist: 4.30.0
+      caniuse-lite: 1.0.30001810
       eslint: 9.39.5(jiti@2.7.0)
       find-up: 5.0.0
       globals: 15.15.0
@@ -29296,17 +29380,6 @@ snapshots:
       lightningcss: 1.33.0
       postcss: 8.5.35
 
-  minimizer-webpack-plugin@5.16.2(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)):
-    dependencies:
-      jest-worker: 27.5.1
-      schema-utils: 4.8.7(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0))
-      terser: 5.51.4
-      webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)
-    optionalDependencies:
-      '@swc/core': 1.15.46(@swc/helpers@0.5.24)
-      esbuild: 0.28.2
-      lightningcss: 1.33.0
-
   minimizer-webpack-plugin@5.16.2(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)(postcss@8.5.35)(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       jest-worker: 27.5.1
@@ -31718,15 +31791,6 @@ snapshots:
     optionalDependencies:
       webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)
 
-  schema-utils@4.8.7(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)):
-    dependencies:
-      '@types/json-schema': 7.0.15
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      ajv-keywords: 5.1.0(ajv@8.20.0)
-    optionalDependencies:
-      webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)
-
   schema-utils@4.8.7(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)(postcss@8.5.35)):
     dependencies:
       '@types/json-schema': 7.0.15
@@ -32983,12 +33047,32 @@ snapshots:
       pathe: 2.0.3
       picomatch: 4.0.7
 
-  unplugin@2.3.11:
+  unplugin@2.3.11(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       acorn: 8.19.2
       picomatch: 4.0.7
+      rollup: 4.71.1
+      webpack: 5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(lightningcss@1.33.0)
       webpack-virtual-modules: 0.6.2
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
+      - svgo
+      - uglify-js
+      - webpack-cli
 
   untildify@4.0.0: {}
 
@@ -33693,42 +33777,6 @@ snapshots:
       mime-db: 1.54.0
       minimizer-webpack-plugin: 5.16.2(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.23)(webpack@5.112.0(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.23))
       schema-utils: 4.8.7(webpack@5.112.0(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.23))
-      tapable: 2.3.6
-      watchpack: 2.8.1
-      webpack-sources: 3.8.1
-    transitivePeerDependencies:
-      - '@minify-html/node'
-      - '@napi-rs/image'
-      - '@swc/core'
-      - '@swc/css'
-      - '@swc/html'
-      - clean-css
-      - cssnano
-      - csso
-      - esbuild
-      - html-minifier-terser
-      - imagemin
-      - lightningcss
-      - postcss
-      - sharp
-      - svgo
-      - uglify-js
-
-  webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0):
-    dependencies:
-      '@types/estree': 1.0.11
-      '@types/json-schema': 7.0.15
-      '@webassemblyjs/ast': 1.14.1
-      '@webassemblyjs/wasm-edit': 1.14.1
-      '@webassemblyjs/wasm-parser': 1.14.1
-      browserslist: 4.30.0
-      chrome-trace-event: 1.0.4
-      enhanced-resolve: 5.27.3
-      events: 3.3.0
-      graceful-fs: 4.2.12
-      mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.16.2(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0)(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0))
-      schema-utils: 4.8.7(webpack@5.114.3(@swc/core@1.15.46(@swc/helpers@0.5.24))(esbuild@0.28.2)(lightningcss@1.33.0))
       tapable: 2.3.6
       watchpack: 2.8.1
       webpack-sources: 3.8.1

@@ -1,3 +1,36 @@
+## 11.2.0-alpha.2
+
+- Addon A11y: Wait for animations before running automatic checks - [#38510](https://github.com/storybookjs/storybook/pull/38510), thanks @Shigeyuki-fukuda!
+- Addon Vitest: Add a reporter option to test run - [#38260](https://github.com/storybookjs/storybook/pull/38260), thanks @obvious-autobuild!
+- Addon Vitest: Include the causes of a failed test run in test-run output - [#38486](https://github.com/storybookjs/storybook/pull/38486), thanks @Andresv409!
+- Addon Vitest: Keep Vitest's default exclude, and apply it to stories outside the root - [#37368](https://github.com/storybookjs/storybook/pull/37368), thanks @rebelliard!
+- Addon Vitest: Load the coverage reporter by absolute path - [#37465](https://github.com/storybookjs/storybook/pull/37465), thanks @bartschriever!
+- Addon-Docs: Keep inline code over several lines inline in Markdown - [#38506](https://github.com/storybookjs/storybook/pull/38506), thanks @MaksymKuzenko!
+- Addon-docs: Keep test builds from crashing when docs config is missing - [#36274](https://github.com/storybookjs/storybook/pull/36274), thanks @ghengeveld!
+- Addon-docs: Use stable key on ErrorBoundary to avoid remounting the docs tree - [#37108](https://github.com/storybookjs/storybook/pull/37108), thanks @krish-mittal1!
+- Angular: Fix stale Tailwind styles in development - [#38500](https://github.com/storybookjs/storybook/pull/38500), thanks @itsfahadmughal!
+- Angular: Isolate forwarded story args from component mutations - [#38051](https://github.com/storybookjs/storybook/pull/38051), thanks @stan270!
+- Builder Vite: Keep a definePreview re-exported from a shared module - [#38048](https://github.com/storybookjs/storybook/pull/38048), thanks @alipajand!
+- Builder-Webpack5: Title the preview page Storybook instead of Webpack App - [#38511](https://github.com/storybookjs/storybook/pull/38511), thanks @TheSeydiCharyyev!
+- CLI: Read .editorconfig when formatting an edited file - [#38558](https://github.com/storybookjs/storybook/pull/38558), thanks @hungateJoseph!
+- CLI: Rename a JSX-free preview.tsx to preview.ts in the csf-factories codemod - [#38509](https://github.com/storybookjs/storybook/pull/38509), thanks @arsalanghogari!
+- CLI: Resolve installed TypeScript version from configDir for docgen automigrations - [#38405](https://github.com/storybookjs/storybook/pull/38405), thanks @madhav669!
+- CSF Tools: Add no semicolon before an inserted comment - [#38559](https://github.com/storybookjs/storybook/pull/38559), thanks @hungateJoseph!
+- Core: Add sourceUrl and expanded to the enabled refs type - [#36145](https://github.com/storybookjs/storybook/pull/36145), thanks @theRizwan!
+- Core: Mock linked workspace packages through their ESM entry - [#38557](https://github.com/storybookjs/storybook/pull/38557), thanks @bartschriever!
+- Core: Stop transformImports skipping a later import on the same line - [#38569](https://github.com/storybookjs/storybook/pull/38569), thanks @mxbilal!
+- Core: Support enums and type exports in modules mocked with sb.mock - [#38505](https://github.com/storybookjs/storybook/pull/38505), thanks @MaksymKuzenko!
+- Core: Use logical property for Select chevron in RTL - [#35791](https://github.com/storybookjs/storybook/pull/35791), thanks @RaghavShubham!
+- Docs: Split complex type summaries at outer union separators - [#36670](https://github.com/storybookjs/storybook/pull/36670), thanks @smit153!
+- Manager: Add toolbar URL query param to show or hide the toolbar - [#36263](https://github.com/storybookjs/storybook/pull/36263), thanks @akuumaa!
+- Manager: Keep fullscreen when Escape closes a dialog in a story - [#38331](https://github.com/storybookjs/storybook/pull/38331), thanks @oyobbeb!
+- Next.js Vite: Use the renderer's React in next/image mocks - [#38499](https://github.com/storybookjs/storybook/pull/38499), thanks @GivenFLY!
+- Nextjs-Vite: Resolve styled-jsx through Next.js under strict pnpm - [#36779](https://github.com/storybookjs/storybook/pull/36779), thanks @yousefissa!
+- Nextjs: Register the barrel loader for optimizePackageImports - [#36380](https://github.com/storybookjs/storybook/pull/36380), thanks @snmsoodan!
+- Preview API: Re-render on hook state updates after a story throws - [#38462](https://github.com/storybookjs/storybook/pull/38462), thanks @inj-src!
+- TanStack-React: Fix removal of multiple server handlers in a single declaration - [#38472](https://github.com/storybookjs/storybook/pull/38472), thanks @VED2107!
+- Vue3: Read component-meta docgen gaps from the TS checker instead of docgen api - [#37906](https://github.com/storybookjs/storybook/pull/37906), thanks @huang-julien!
+
 ## 11.2.0-alpha.1
 
 - Addon: Prevent Pseudo-State Prefix Matches - [#38364](https://github.com/storybookjs/storybook/pull/38364), thanks @TataGabriel!

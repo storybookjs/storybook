@@ -177,6 +177,44 @@ function formatJsDocTags(
   return parts;
 }
 
+function hasClosedExampleFence(example: string): boolean {
+  let openFence: string | undefined;
+  let hasBacktickFence = false;
+
+  for (const line of example.split(/\r\n?|\n/)) {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line);
+    if (openFence) {
+      if (fence) {
+        const [, marker, suffix] = fence;
+        if (
+          marker[0] === openFence[0] &&
+          marker.length >= openFence.length &&
+          /^[ \t]*$/.test(suffix)
+        ) {
+          openFence = undefined;
+        }
+      }
+      continue;
+    }
+
+    if (fence) {
+      const [, marker, info] = fence;
+      if (marker[0] === '`') {
+        if (info.includes('`')) {
+          return false;
+        }
+        hasBacktickFence = true;
+      }
+      openFence = marker;
+    } else if (/^\s*(?:<|>|\[|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$))/.test(line)) {
+      // HTML, containers, and link definitions can change how subsequent fence lines are parsed.
+      return false;
+    }
+  }
+
+  return hasBacktickFence && !openFence;
+}
+
 function formatExampleJsDocTags(jsDocTags: JsDocTags | undefined): string[] {
   const examples = jsDocTags?.[EXAMPLE_JSDOC_TAG_NAME];
 
@@ -184,7 +222,18 @@ function formatExampleJsDocTags(jsDocTags: JsDocTags | undefined): string[] {
     return [];
   }
 
-  return examples.flatMap((example) => ['**Example:**', '```', example, '```', '']);
+  return examples.flatMap((example) => {
+    if (hasClosedExampleFence(example)) {
+      return ['**Example:**', '', example, ''];
+    }
+
+    let fenceLength = 3;
+    for (const [, closingFence] of example.matchAll(/^ {0,3}(`{3,})[ \t]*$/gm)) {
+      fenceLength = Math.max(fenceLength, closingFence.length + 1);
+    }
+    const fence = '`'.repeat(fenceLength);
+    return ['**Example:**', fence, example, fence, ''];
+  });
 }
 
 /**

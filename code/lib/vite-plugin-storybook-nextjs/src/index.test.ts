@@ -194,11 +194,12 @@ describe('VitePlugin', () => {
   });
 
   it('does not call loadNextConfig at factory time even when next.config throws', async () => {
-    loadConfigMock.mockRejectedValue(new Error('Missing REQUIRED_CMS_TOKEN for production build'));
+    const error = new Error('Missing REQUIRED_CMS_TOKEN for production build');
+    loadConfigMock.mockRejectedValue(error);
 
     const { default: VitePlugin } = await import('./index.ts');
 
-    const [, configPlugin] = VitePlugin({ dir: '/root' }) as [
+    const [tsconfigPluginPromise, configPlugin] = VitePlugin({ dir: '/root' }) as [
       Promise<Plugin>,
       Plugin,
       ...PluginOption[],
@@ -207,9 +208,10 @@ describe('VitePlugin', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(loadConfigMock).not.toHaveBeenCalled();
 
+    await expect(tsconfigPluginPromise).rejects.toBe(error);
     await expect(
       (configPlugin.config as (config: Record<string, unknown>) => Promise<unknown>)({})
-    ).rejects.toThrow('Missing REQUIRED_CMS_TOKEN for production build');
+    ).rejects.toBe(error);
     expect(loadConfigMock).toHaveBeenCalledTimes(1);
   });
 

@@ -1,18 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 
-import { GLOBALS_UPDATED } from 'storybook/internal/core-events';
+import { GLOBALS_UPDATED, UPDATE_GLOBALS } from 'storybook/internal/core-events';
 import type { Globals } from 'storybook/internal/csf';
-import type { DocsContextProps, PreparedStory } from 'storybook/internal/types';
 
-export const useGlobals = (story: PreparedStory, context: DocsContextProps): [Globals] => {
-  const storyContext = context.getStoryContext(story);
+import { DocsContext } from './DocsContext';
 
-  const [globals, setGlobals] = useState(storyContext.globals);
+export const useGlobals = (): [Globals, (globals: Globals) => void] => {
+  const context = useContext(DocsContext);
+  const [globals, setGlobals] = useState(context.getGlobals());
+
   useEffect(() => {
     const onGlobalsUpdated = () => setGlobals(context.getStoryContext(story).globals);
     context.channel.on(GLOBALS_UPDATED, onGlobalsUpdated);
     return () => context.channel.off(GLOBALS_UPDATED, onGlobalsUpdated);
   }, [story, context]);
 
-  return [globals];
+  const updateGlobals = useCallback(
+    (updatedGlobals: Globals) =>
+      context.channel.emit(UPDATE_GLOBALS, { globals: updatedGlobals }),
+    [context.channel]
+  );
+
+  return [globals, updateGlobals];
 };

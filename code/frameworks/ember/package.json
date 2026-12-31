@@ -57,7 +57,7 @@
     "@types/babel__core": "^7",
     "ember-source": "~3.28.1",
     "react-dom": "^18.2.0",
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   },
   "peerDependencies": {
     "@babel/core": "*",

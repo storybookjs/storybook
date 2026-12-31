@@ -86,7 +86,7 @@
     "empathic": "^2.0.0",
     "pathe": "^2.0.3",
     "type-fest": "^5.6.0",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "webpack": "5",
     "zone.js": "^0.16.0"
   },

@@ -9,6 +9,9 @@ packages:
   - code/renderers/*
   - scripts
 
+catalog:
+  typescript: ^6.0.3
+
 # Their install scripts only print funding messages.
 ignoredBuiltDependencies:
   - core-js
@@ -61,7 +64,7 @@ overrides:
   react-aria: 3.54.0
   react-joyride>type-fest: ~2.19
   react-stately: 3.52.0
-  typescript: ^6.0.3
+  typescript: 'catalog:'
   # Keep a single happy-dom version so Vitest shares the same types across workspaces.
   'vitest>happy-dom': ^19.0.2
   # Optional peer of storybook that pnpm would install into code/core, pulling in a second vitest.

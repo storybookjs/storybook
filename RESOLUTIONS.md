@@ -18,6 +18,10 @@ example-library@3.4.6 (bug: 3.5.x): Pinned as there is a bug in version 3.5.x th
 
 ## pnpm-workspace.yaml
 
+The default catalog sets the TypeScript range for workspace `devDependencies` and the root `typescript` override. To change that range, edit `catalog.typescript` and update the matching override in `agent-eval/pnpm-workspace.yaml`. That project installs independently.
+
+Use `"typescript": "catalog:"` for development dependencies in the root workspace. Keep explicit ranges in `dependencies` and `peerDependencies` because linked sandboxes and test projects install packages directly from their source directories without the root catalog. `pnpm pack` expands catalog references in the published manifests.
+
 dom-accessibility-api@^0.6.3 (for `^0.5.9` and `^0.5.14`): `@testing-library/dom` asks for 0.5 while `@testing-library/jest-dom` 7 asks for 0.6, so `storybook/test` would bundle both. 0.6 only adds `isDisabled`, support for `aria-description` and the `none` role.
 
 resolve@1.22.14 (`patchedDependencies`): Yarn's Plug'n'Play compatibility patch, which Yarn applied by itself. `resolve` is bundled into `@storybook/react`, `@storybook/react-vite` and `@storybook/preset-react-webpack`, and users on Yarn PnP need that bundled copy to resolve through PnP, so the patch stays although this repository no longer uses Yarn.

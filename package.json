@@ -59,7 +59,7 @@
     "picocolors": "^1.1.1",
     "semver": "^7.8.6",
     "std-env": "^4.3.0",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vite": "^7.3.8",
     "vitest": "5.0.5"
   },

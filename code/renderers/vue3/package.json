@@ -71,7 +71,7 @@
     "memfs": "^4.11.1",
     "pathe": "^2.0.3",
     "pug": "^3.0.2",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vite": "^7.3.8",
     "vue": "^3.2.47",
     "vue-tsc": "^3.3.9"

@@ -26,6 +26,8 @@ Add these labels to the PR:
 
 **Category (required, pick one):**
 
+The valid change types are the `pr-log` configuration in `code/package.json` plus its `skipLabels`; [Pull requests](../../guidelines/pull-requests.md) explains how Danger enforces them.
+
 - `bug` - fixes incorrect behavior
 - `maintenance` - user-facing maintenance
 - `dependencies` - upgrading/downgrading deps
@@ -33,8 +35,9 @@ Add these labels to the PR:
 - `cleanup` - minor cleanup (no changelog)
 - `documentation` - docs only (no changelog)
 - `feature request` - new feature
-- `BREAKING CHANGE` - breaks compatibility
-- `other` - doesn't fit above
+- `BREAKING CHANGE` - breaks compatibility; Danger rejects it on a minor or patch branch, so it is only valid once `code/package.json` is on the next major
+
+There is no `other` type: `scripts/dangerfile.ts` rejects it.
 
 **CI:** do not add a `ci:*` label. The review bot or a maintainer adds it once automated review has finished.
 

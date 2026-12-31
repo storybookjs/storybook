@@ -3,7 +3,6 @@ import type {
   ExportDefaultDeclaration,
   ExportNamedDeclaration,
   Pattern,
-  Program,
 } from 'estree';
 import MagicString from 'magic-string';
 
@@ -20,7 +19,8 @@ export function getAutomockCode(originalCode: string, isSpy: boolean, fileName?:
   return mocked;
 }
 
-// TODO: Remove as soon as https://github.com/vitest-dev/vitest/pull/8301 is released and we use it
+// This copy differs from `automockModule` in `@vitest/mocker`: Vite passes the TypeScript source here,
+// so it handles enums and type-only exports. Replace it only once upstream handles them too.
 /**
  * Copyright (c) Vitest
  * https://github.com/vitest-dev/vitest/blob/v3.2.4/packages/mocker/src/node/automockPlugin.ts#L36C17-L36C31
@@ -53,13 +53,17 @@ function automockModule(
     options.globalThisAccessor || JSON.stringify(__STORYBOOK_GLOBAL_THIS_ACCESSOR__);
   // Edits apply at the parsed offsets, which index the code with `\n` line endings.
   const { code: text, program } = parseModule(code, fileName);
-  const ast = program as unknown as Program;
 
   const m = new MagicString(text);
 
-  const allSpecifiers: { name: string; alias?: string }[] = [];
+  let allSpecifiers: { name: string; alias?: string }[] = [];
   let importIndex = 0;
-  for (const _node of ast.body) {
+  for (const _node of program.body) {
+    // Vite passes the TypeScript source, where types and `declare` have no value to mock.
+    if ('exportKind' in _node && _node.exportKind === 'type') {
+      continue;
+    }
+
     if (_node.type === 'ExportAllDeclaration') {
       throw new Error(
         `automocking files with \`export *\` is not supported in browser mode because it cannot be statically analysed`
@@ -67,7 +71,7 @@ function automockModule(
     }
 
     if (_node.type === 'ExportNamedDeclaration') {
-      const node = _node as Positioned<ExportNamedDeclaration>;
+      const node = _node as unknown as Positioned<ExportNamedDeclaration>;
       const declaration = node.declaration; // export const name
 
       function traversePattern(expression: Pattern) {
@@ -112,7 +116,10 @@ function automockModule(
         }
       }
 
-      if (declaration) {
+      if (_node.declaration?.type === 'TSEnumDeclaration') {
+        allSpecifiers.push({ name: _node.declaration.id.name });
+        m.remove(_node.start, _node.declaration.start);
+      } else if (declaration) {
         if (declaration.type === 'FunctionDeclaration') {
           allSpecifiers.push({ name: declaration.id.name });
         } else if (declaration.type === 'VariableDeclaration') {
@@ -127,7 +134,7 @@ function automockModule(
         m.remove(node.start, (declaration as Positioned<Declaration>).start);
       }
 
-      const specifiers = node.specifiers || [];
+      const specifiers = _node.specifiers.filter(({ exportKind }) => exportKind !== 'type');
       const source = node.source;
 
       if (!source && specifiers.length) {
@@ -158,7 +165,7 @@ function automockModule(
       }
     }
     if (_node.type === 'ExportDefaultDeclaration') {
-      const node = _node as Positioned<ExportDefaultDeclaration>;
+      const node = _node as unknown as Positioned<ExportDefaultDeclaration>;
       allSpecifiers.push({ name: '__vitest_default', alias: 'default' });
       m.overwrite(
         node.start,
@@ -167,6 +174,11 @@ function automockModule(
       );
     }
   }
+  // Declarations that merge, such as two enums with the same name, are one export.
+  allSpecifiers = [
+    ...new Map(allSpecifiers.map((item) => [item.alias ?? item.name, item])).values(),
+  ];
+
   const moduleObject = `
 const __vitest_current_es_module__ = {
   __esModule: true,

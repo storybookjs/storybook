@@ -276,6 +276,10 @@ export const jsxDecorator = (
   const storyJsx = context.originalStoryFn(context.args, context);
 
   useEffect(() => {
+    // A transform can return something else for the same code, such as when a global changes.
+    if (context?.parameters.docs?.source?.transform) {
+      jsx.current = undefined;
+    }
     if (skip) {
       return;
     }

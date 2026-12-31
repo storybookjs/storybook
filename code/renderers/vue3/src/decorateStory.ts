@@ -17,31 +17,45 @@ function normalizeFunctionalComponent(options: ConcreteComponent): ComponentOpti
   return typeof options === 'function' ? { render: options, name: options.name } : options;
 }
 
+const templates = new WeakMap<object, unknown[]>();
+
+// From the outermost decorator to the story itself.
+export const getTemplates = (preparedStory: unknown) =>
+  templates.get(preparedStory as object) ?? [];
+
 function prepare(
   rawStory: VueRenderer['storyResult'],
-  innerStory?: ConcreteComponent
+  decoratedStory?: VueRenderer['storyResult']
 ): Component | null {
   const story = rawStory as ComponentOptions;
   if (story === null) {
     return null;
   }
 
+  const storyTemplates = [story?.template, ...getTemplates(decoratedStory)];
+
   if (typeof story === 'function') {
+    templates.set(story, storyTemplates);
     return story;
   } // we don't need to wrap a functional component nor to convert it to a component options // we don't need to wrap a functional component nor to convert it to a component options
-  if (innerStory) {
-    return {
+  if (decoratedStory) {
+    const innerStory = () => h(decoratedStory);
+    const prepared = {
       // Normalize so we can always spread an object
       ...normalizeFunctionalComponent(story),
       components: { ...(story.components || {}), story: innerStory },
     };
+    templates.set(prepared, storyTemplates);
+    return prepared;
   }
 
-  return {
+  const prepared = {
     render() {
       return h(story);
     },
   };
+  templates.set(prepared, storyTemplates);
+  return prepared;
 }
 
 export function decorateStory(
@@ -69,8 +83,7 @@ export function decorateStory(
         return story;
       }
 
-      const innerStory = () => h(story!);
-      return prepare(decoratedStory, innerStory) as VueRenderer['storyResult'];
+      return prepare(decoratedStory, story) as VueRenderer['storyResult'];
     },
     (context) => prepare(storyFn(context)) as LegacyStoryFn<VueRenderer>
   );

@@ -114,8 +114,12 @@ export async function formatExistingFile(filePath: string, content: string): Pro
     if (!prettier) {
       return content;
     }
-    const config = await prettier.resolveConfig(filePath);
-    return config ? await prettier.format(content, { ...config, filepath: filePath }) : content;
+    if (!(await prettier.resolveConfig(filePath))) {
+      return content;
+    }
+    // The Prettier CLI also reads .editorconfig, which the API leaves out by default.
+    const config = await prettier.resolveConfig(filePath, { editorconfig: true });
+    return await prettier.format(content, { ...config, filepath: filePath });
   } catch {
     return content;
   }

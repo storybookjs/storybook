@@ -43,6 +43,7 @@ import { getServerAddresses, getServerChannelUrl, getServerPort } from './utils/
 import { getServer } from './utils/server-init.ts';
 import { stripCommentsAndStrings } from './utils/strip-comments-and-strings.ts';
 import { startUpdateCheck } from './utils/update-check.ts';
+import { warnOnIgnoredPreviewAnnotations } from './utils/warnOnIgnoredPreviewAnnotations.ts';
 import { warnOnIncompatibleAddons } from './utils/warnOnIncompatibleAddons.ts';
 import { warnWhenUsingArgTypesRegex } from './utils/warnWhenUsingArgTypesRegex.ts';
 
@@ -186,6 +187,12 @@ export async function buildDevStandalone(
   try {
     await warnWhenUsingArgTypesRegex(previewConfigPath, config);
   } catch (e) {}
+
+  try {
+    await warnOnIgnoredPreviewAnnotations(previewConfigPath, config);
+  } catch (e) {
+    logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
+  }
 
   const server = await getServer(options);
 

@@ -2,6 +2,7 @@ import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
+  getConfigInfo,
   loadAllPresets,
   loadMainConfig,
   logConfig,
@@ -31,6 +32,7 @@ import { observeProject } from './utils/observe-project.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
 import { summarizeStoryDocs } from './utils/summarizeStoryDocs.ts';
+import { warnOnIgnoredPreviewAnnotations } from './utils/warnOnIgnoredPreviewAnnotations.ts';
 
 export type BuildStaticStandaloneOptions = CLIOptions &
   LoadOptions &
@@ -78,6 +80,13 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   );
   const commonOverridePreset = import.meta
     .resolve('storybook/internal/core-server/presets/common-override-preset');
+
+  try {
+    const { previewConfigPath } = getConfigInfo(options.configDir);
+    await warnOnIgnoredPreviewAnnotations(previewConfigPath ?? undefined, config);
+  } catch (e) {
+    logger.debug(`${e instanceof Error ? e.stack : String(e)}`);
+  }
 
   logger.step('Loading presets');
 

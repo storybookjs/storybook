@@ -132,10 +132,6 @@ const config = defineMain({
     '@chromatic-com/storybook',
     './services-preset.ts',
   ],
-  previewAnnotations: [
-    './core/template/stories/preview.ts',
-    './renderers/react/template/components/index.js',
-  ],
   build: {
     test: {
       // we have stories for the blocks here, we can't exclude them

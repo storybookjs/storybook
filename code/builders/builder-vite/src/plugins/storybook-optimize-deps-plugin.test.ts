@@ -1,7 +1,18 @@
+import type { Options } from 'storybook/internal/types';
+
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
 import { isDynamicPattern } from 'tinyglobby';
+import { resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 
-import { escapeGlobPath, getMockRedirectIncludeEntries } from './storybook-optimize-deps-plugin.ts';
+import {
+  escapeGlobPath,
+  getMockRedirectIncludeEntries,
+  storybookOptimizeDepsPlugin,
+} from './storybook-optimize-deps-plugin.ts';
 
 const scopedPreview = '/project/node_modules/@storybook/addon-a11y/dist/preview.js';
 
@@ -90,5 +101,57 @@ describe('getMockRedirectIncludeEntries', () => {
         { redirectPath: '/project/src/lib/__mocks__/db.ts' },
       ])
     ).toEqual(['/project/src/lib/__mocks__/db.ts']);
+  });
+});
+
+describe('storybookOptimizeDepsPlugin', () => {
+  it('adds an addon include through its declared workspace config package', async () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'storybook-optimize-deps-'));
+    const app = join(fixture, 'app');
+    const shared = join(fixture, 'shared');
+    const addon = join(fixture, 'addon');
+    const configDir = join(app, '.storybook');
+    const preset = join(addon, 'preset.js');
+    const writeManifest = (directory: string, name: string, dependencies = {}) => {
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, dependencies }));
+    };
+    const link = (source: string, target: string) => {
+      mkdirSync(dirname(target), { recursive: true });
+      symlinkSync(source, target, 'junction');
+    };
+    try {
+      writeManifest(app, 'app', { shared: 'workspace:*' });
+      writeManifest(shared, 'shared', { addon: '1.0.0' });
+      writeManifest(addon, 'addon');
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(preset, '');
+      link(shared, join(app, 'node_modules', 'shared'));
+      link(addon, join(shared, 'node_modules', 'addon'));
+      const presetValues: Record<string, unknown> = {
+        optimizeViteDeps: ['addon/blocks'],
+        storyIndexGenerator: { getIndex: async () => ({ entries: {} }) },
+        previewAnnotations: [],
+      };
+      const options = {
+        configDir,
+        presetsList: [{ name: preset }],
+        presets: { apply: async (name: string) => presetValues[name] },
+      } as unknown as Options;
+      const config = await resolveConfig(
+        {
+          root: app,
+          configFile: false,
+          plugins: [storybookOptimizeDepsPlugin(options)],
+          optimizeDeps: { include: ['user-dependency'] },
+        },
+        'serve'
+      );
+      expect(config.optimizeDeps.include).toContain('shared > addon/blocks');
+      expect(config.optimizeDeps.include).toContain('user-dependency');
+      expect(config.optimizeDeps.include).not.toContain('addon/blocks');
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 });

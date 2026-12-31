@@ -84,6 +84,7 @@ export { createManifestDocsAccess } from '../shared/open-service/toolsets/docs/a
 export { createLocalDocsAccess } from '../shared/open-service/toolsets/docs/access-local.ts';
 export { loadManifests } from './utils/manifests/manifests.ts';
 export { getRefsFromConfig } from './utils/get-refs-from-config.ts';
+export { detectRuntimeInstanceAgent } from './utils/runtime-instance-registry.ts';
 export { createStoriesToolset } from '../shared/open-service/toolsets/stories/definition.ts';
 export type { PreviewStoriesOutput } from '../shared/open-service/toolsets/stories/definition.ts';
 export { reviewToolset } from '../shared/open-service/toolsets/review/definition.ts';

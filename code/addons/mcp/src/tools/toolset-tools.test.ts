@@ -4,8 +4,7 @@ import { clearToolsetRegistry, defineToolset, registerToolset } from 'storybook/
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getService } from 'storybook/internal/core-server';
-import { detectAgent } from 'storybook/internal/telemetry';
+import { detectRuntimeInstanceAgent, getService } from 'storybook/internal/core-server';
 
 import { collectTelemetry } from '../telemetry.ts';
 import { callToolsetMethod, getToolsetToolMetadata } from './toolset-tools.ts';
@@ -61,6 +60,8 @@ describe('toolset-backed MCP tools', () => {
   beforeEach(() => {
     clearToolsetRegistry();
     vi.mocked(getService).mockImplementation(() => undefined as never);
+    // No agent by default, whichever agent runs the tests.
+    vi.mocked(detectRuntimeInstanceAgent).mockReturnValue(undefined);
     vi.mocked(collectTelemetry).mockResolvedValue(undefined);
     vi.mocked(collectTelemetry).mockClear();
     vi.mocked(logger.error).mockClear();
@@ -81,9 +82,9 @@ describe('toolset-backed MCP tools', () => {
     await callToolsetMethod(makeServer(), previewOptions, { id: 'a' });
     expect(handler.mock.calls[0][1]).not.toHaveProperty('agent');
 
-    vi.mocked(detectAgent).mockReturnValueOnce({ name: 'codex' });
+    vi.mocked(detectRuntimeInstanceAgent).mockReturnValueOnce('claude-preview');
     const result = await callToolsetMethod(makeServer(), previewOptions, { id: 'a' });
-    expect(result.content).toEqual([{ type: 'text', text: 'codex' }]);
+    expect(result.content).toEqual([{ type: 'text', text: 'claude-preview' }]);
   });
 
   it('publishes the derived tool name and title with the MCP-resolved description', () => {

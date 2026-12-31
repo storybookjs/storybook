@@ -36,6 +36,8 @@ const transformToModule = (inputCode: string) => {
   return normalizeNewlines(code || '');
 };
 
+// @deprecated Replace this Babel transform and its docgen snapshots in Storybook 12.
+// Keep coverage of props and argTypes using server docgen.
 const annotateWithDocgen = (inputPath: string) => {
   const options = {
     cwd: import.meta.dirname,

@@ -558,6 +558,9 @@ describe('storybook type system', () => {
       `);
     });
   });
+
+  // @deprecated Remove these PropTypes fixtures and convertJs with builder docgen in Storybook 12.
+  // That also removes the need for the prop-types devDependency in core.
   describe('PropTypes', () => {
     it('scalars', () => {
       const input = readFixture('proptypes/scalars.js');
@@ -859,6 +862,8 @@ const transformToModule = (inputCode: string) => {
   return codeTransform && normalizeNewlines(codeTransform.code ?? '');
 };
 
+// @deprecated Replace this builder docgen transform in Storybook 12. The TypeScript fixtures
+// also use it, so migrate them to server docgen before dropping the Babel test dependencies.
 const annotateWithDocgen = (inputCode: string, filename: string) => {
   const options = {
     cwd: import.meta.dirname,

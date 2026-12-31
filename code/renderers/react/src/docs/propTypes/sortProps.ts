@@ -2,8 +2,8 @@ import type { PropDef } from 'storybook/internal/docs-tools';
 
 type Component = any;
 
-// react-docgen doesn't returned the props in the order they were defined in the "propTypes" object of the component.
-// This function re-order them by their original definition order.
+// @deprecated Remove in Storybook 12. Builder docgen needs component.propTypes to restore
+// the original prop order when react-docgen reorders props.
 export function keepOriginalDefinitionOrder(
   extractedProps: PropDef[],
   component: Component

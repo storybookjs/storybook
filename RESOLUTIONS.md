@@ -22,6 +22,10 @@ The default catalog sets the TypeScript range for workspace `devDependencies` an
 
 Use `"typescript": "catalog:"` for development dependencies in the root workspace. Keep explicit ranges in `dependencies` and `peerDependencies` because linked sandboxes and test projects install packages directly from their source directories without the root catalog. `pnpm pack` expands catalog references in the published manifests.
 
+The root workspace uses [`trustPolicy: no-downgrade`](https://pnpm.io/10.x/settings#trustpolicy). When pnpm resolves a version, it checks whether an earlier publication of that package had stronger evidence of trusted publishing or provenance. A frozen install can reuse the lockfile without making this check. Run `pnpm dedupe --check` to exercise it.
+
+If pnpm reports `ERR_PNPM_TRUST_DOWNGRADE`, use `pnpm why -r <package>` to find the dependency chain. Prefer a version that passes. If a downgrade is necessary, explain the publishing history and why the version is needed in the PR. Limit `trustPolicyExclude` to the exact versions under review. Combine versions of the same package in one entry with `||` because pnpm 10 uses the first matching entry. Remove each exception when its version leaves the lockfile.
+
 dom-accessibility-api@^0.6.3 (for `^0.5.9` and `^0.5.14`): `@testing-library/dom` asks for 0.5 while `@testing-library/jest-dom` 7 asks for 0.6, so `storybook/test` would bundle both. 0.6 only adds `isDisabled`, support for `aria-description` and the `none` role.
 
 resolve@1.22.14 (`patchedDependencies`): Yarn's Plug'n'Play compatibility patch, which Yarn applied by itself. `resolve` is bundled into `@storybook/react`, `@storybook/react-vite` and `@storybook/preset-react-webpack`, and users on Yarn PnP need that bundled copy to resolve through PnP, so the patch stays although this repository no longer uses Yarn.

@@ -94,7 +94,79 @@ export async function getChangedStoriesSince({
       changed.push([storyId, statusValue]);
     }
   }
-  return toChangedStories(changed, index);
+  return withDistances(
+    toChangedStories(changed, index),
+    toStoryDistances(
+      lookups.map(({ stories }) => stories),
+      storyIdsByFile
+    )
+  );
+}
+
+/** The shortest depth at which any changed file reaches each story, keyed by story ID. */
+function toStoryDistances(
+  hitsPerFile: Array<ChangedFileStories['stories'] | undefined>,
+  storyIdsByFile: Map<string, Set<string>>
+): Map<string, number> {
+  const byStoryFile = new Map<string, number>();
+  for (const hits of hitsPerFile) {
+    for (const { storyFile, depth } of hits ?? []) {
+      const previous = byStoryFile.get(storyFile);
+      if (previous === undefined || depth < previous) {
+        byStoryFile.set(storyFile, depth);
+      }
+    }
+  }
+  const distances = new Map<string, number>();
+  for (const [storyFile, depth] of byStoryFile) {
+    for (const storyId of storyIdsByFile.get(storyFile) ?? []) {
+      distances.set(storyId, depth);
+    }
+  }
+  return distances;
+}
+
+/**
+ * How far each story sits from the changed files: the fewest imports between its story file and
+ * any of them, 0 for a story file that changed itself. A story that none of the files reaches is
+ * absent.
+ */
+export async function getStoryDistances({
+  changedFiles,
+  repoRoot,
+  moduleGraph,
+  index,
+}: {
+  /** Repo-root-relative paths, as git reports them. */
+  changedFiles: string[];
+  repoRoot: string;
+  moduleGraph: ModuleGraphAccess;
+  index: StoryIndex;
+}): Promise<Map<string, number>> {
+  const hitsPerFile: Array<ChangedFileStories['stories'] | undefined> = [];
+  for (let start = 0; start < changedFiles.length; start += CHUNK_SIZE) {
+    const chunk = changedFiles.slice(start, start + CHUNK_SIZE);
+    hitsPerFile.push(
+      ...(await moduleGraph.queries.storiesForFiles.loaded({
+        files: chunk.map((file) => resolvePath(repoRoot, file)),
+      }))
+    );
+  }
+  return toStoryDistances(hitsPerFile, buildStoryIdsByFile(index));
+}
+
+/** Adds its distance to every story that has one. */
+export function withDistances(
+  result: ChangedStoriesResult,
+  distances: Map<string, number>
+): ChangedStoriesResult {
+  return {
+    ...result,
+    stories: result.stories.map((story) => {
+      const distance = distances.get(story.storyId);
+      return distance === undefined ? story : { ...story, distance };
+    }),
+  };
 }
 
 function toChangedStories(

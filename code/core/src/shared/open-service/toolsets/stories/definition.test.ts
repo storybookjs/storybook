@@ -115,7 +115,7 @@ function runPreview(
 function runChanged(
   ctx: ToolsetCtx = cliCtx,
   target: StoriesToolset = toolset,
-  input: { since?: string } = {}
+  input: { since?: string; storyFiles?: string[] } = {}
 ) {
   return invokeToolsetMethod(target, 'changed', v.parse(target.methods.changed.input, input), ctx);
 }
@@ -296,6 +296,7 @@ describe('stories.changed', () => {
             title: 'Button',
             name: 'Primary',
             importPath: './src/Button.stories.tsx',
+            distance: 1,
           },
         ],
         counts: { new: 0, modified: 1, affected: 0 },
@@ -405,6 +406,7 @@ describe('stories.changed', () => {
           title: 'Button',
           name: 'Primary',
           importPath: './src/Button.stories.tsx',
+          distance: 1,
         },
       ],
       counts: { new: 0, modified: 1, affected: 0 },
@@ -844,6 +846,22 @@ Change detection has not processed these changed files yet, although stories ren
       );
     });
 
+    it('lists the story IDs of the story files it is asked for', async () => {
+      markChanged('button--primary', 'status-value:modified');
+      const outcome = await runChanged(mcpCtx, toolset, {
+        storyFiles: ['./src/Button.stories.tsx', './src/Gone.stories.tsx'],
+      });
+
+      expect(outcome.markdown).toContain(
+        `The story IDs of 1 story file, nearest to the changed files first:
+
+Button (\`./src/Button.stories.tsx\`, distance 1, modified):
+- \`button--primary\`
+
+Not among the changed story files: \`./src/Gone.stories.tsx\`. Pass story files as \`stories-changed\` lists them.`
+      );
+    });
+
     it('names no skill command for the SDK, which has no shell', async () => {
       markChanged('button--primary', 'status-value:new');
       const outcome = await runChanged({ ...cliCtx, transport: 'sdk' });
@@ -860,10 +878,12 @@ Change detection has not processed these changed files yet, although stories ren
       const outcome = await runChanged(mcpCtx);
 
       expect(outcome.markdown).toBe(
-        `Detected 1 changed story (1 new, 0 modified, 0 related).
+        `Detected 1 changed story (1 new, 0 modified, 0 related). Grouped by distance from the changed files, then by story file.
 
-New stories:
-- \`button--primary\`: Button / Primary (\`./src/Button.stories.tsx\`)
+## Distance 1, the story file imports a changed file (1 story file, 1 story)
+
+Button (\`./src/Button.stories.tsx\`, new):
+- \`button--primary\`
 
 Next: when the user (or the agent instructions of the project) asked for a review, or the user asked to see the stories of the change, run \`npx storybook skills ui-review --mcp\` first if you have not yet, then call **review-create** curating these story IDs. A review shows the stories as they are when it is created, so an edit after it needs a new review; individual preview URLs do not replace it. A change with no visible effect, such as to a callback, tests or types, gets no review: say that nothing visible changed. This list covers your edits so far.`
       );
@@ -878,10 +898,12 @@ Next: when the user (or the agent instructions of the project) asked for a revie
       const outcome = await runChanged(mcpCtx);
 
       expect(outcome.markdown).toBe(
-        `Detected 1 changed story (1 new, 0 modified, 0 related).
+        `Detected 1 changed story (1 new, 0 modified, 0 related). Grouped by distance from the changed files, then by story file.
 
-New stories:
-- \`button--primary\`: Button / Primary (\`./src/Button.stories.tsx\`)
+## Distance 1, the story file imports a changed file (1 story file, 1 story)
+
+Button (\`./src/Button.stories.tsx\`, new):
+- \`button--primary\`
 
 Changed files in the Storybook config directory, which can affect every story: \`${changedPreviewFile}\`.
 

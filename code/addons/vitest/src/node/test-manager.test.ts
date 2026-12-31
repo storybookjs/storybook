@@ -591,6 +591,29 @@ describe('TestManager', () => {
     expect(vitest.runTestSpecifications).toHaveBeenLastCalledWith(tests.slice(0, 1), false);
   });
 
+  it('should name the story file of every story that ran on TEST_RUN_COMPLETED', async () => {
+    const testManager = await startWithIndex();
+    const testResult = { state: 'passed', errors: [] } as unknown as TestResult;
+
+    await testManager.runTestsWithState({
+      triggeredBy: 'global',
+      callback: async () => {
+        testManager.onTestCaseResult({ storyId: 'story--one', testResult });
+        testManager.onTestCaseResult({ storyId: 'another--one', testResult });
+        testManager.onTestCaseResult({ storyId: 'deleted--story', testResult });
+        testManager.onTestRunEnd({ totalTestCount: 3, unhandledErrors: [] });
+      },
+    });
+
+    expect(mockStore.send).toHaveBeenCalledWith({
+      type: 'TEST_RUN_COMPLETED',
+      payload: expect.objectContaining({
+        importPaths: { 'story--one': 'path/to/file', 'another--one': 'path/to/another/file' },
+      }),
+    });
+    expect(mockStore.getState().currentRun).not.toHaveProperty('importPaths');
+  });
+
   it('should persist all reports on TEST_RUN_COMPLETED without writing them into currentRun', async () => {
     const testManager = await startWithIndex();
     const passedResult = {
@@ -1059,6 +1082,26 @@ describe('TestManager', () => {
       expect.arrayContaining([expect.objectContaining({ storyId: 'parent--story:test' })])
     );
     expect(mockStore.getState().currentRun.totalTestCount).toBe(1);
+  });
+
+  it('should pass the coverage reporter to Vitest as an absolute path', async () => {
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(
+      'test',
+      expect.objectContaining({
+        coverage: expect.objectContaining({
+          reporter: expect.arrayContaining([
+            [
+              expect.toSatisfy(
+                (id: string) => path.isAbsolute(id) && /coverage-reporter\.[jt]s$/.test(id)
+              ),
+              { getTestManager: expect.any(Function) },
+            ],
+          ]),
+        }),
+      })
+    );
   });
 
   it('should enable coverage without restarting Vitest before a test run', async () => {

@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 
 import {
+  effects,
   getFrameworkPackageName,
   getProjectRelativePath,
   optionalEnvToBoolean,
   syncStorybookAddons,
 } from 'storybook/internal/common';
-import { SourceEditor } from 'storybook/internal/csf-tools';
+import { SourceEditor, parseModule, walk } from 'storybook/internal/csf-tools';
 import { logger, prompt } from 'storybook/internal/node-logger';
 
 import { dirname, join, normalize, relative, resolve } from 'pathe';
@@ -23,6 +24,7 @@ import {
 } from '../../../../core/src/shared/constants/config-folder.ts';
 import { type FileInfo, findFiles, runCodemod } from '../automigrate/codemod.ts';
 import type { CommandFix } from '../automigrate/types.ts';
+import { renameFile } from '../migrate.ts';
 import { configToCsfFactory } from './helpers/config-to-csf-factory.ts';
 import { STORY_FILE_IMPORT } from './helpers/csf-factories-utils.ts';
 import { storyToCsfFactory } from './helpers/story-to-csf-factory.ts';
@@ -184,6 +186,34 @@ function warnStoriesLeft({ outside, linked }: StoriesLeft, packageJsonPath: stri
   );
 }
 
+// A `.ts` story can only import a `.tsx` preview when the tsconfig sets `jsx`.
+async function renameJsxFreePreview(previewConfigPath: string) {
+  const renamedPath = previewConfigPath.replace(/\.tsx$/, '.ts');
+  if (renamedPath === previewConfigPath || effects.existsSync(renamedPath)) {
+    return previewConfigPath;
+  }
+  try {
+    let hasJsx = false;
+    const source = await effects.readFile(previewConfigPath);
+    walk(parseModule(source, previewConfigPath).program, (node) => {
+      if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+        hasJsx = true;
+      }
+    });
+    if (hasJsx) {
+      return previewConfigPath;
+    }
+  } catch (error) {
+    logger.debug(`Not renaming ${previewConfigPath}: ${String(error)}`);
+    return previewConfigPath;
+  }
+  logger.step(
+    `Renaming ${picocolors.cyan(getProjectRelativePath(previewConfigPath))} to ${picocolors.cyan(getProjectRelativePath(renamedPath))}, because it has no JSX. Update any file that names it with its extension, such as a tsconfig \`include\` or a test setup file.`
+  );
+  await renameFile(previewConfigPath, renamedPath);
+  return renamedPath;
+}
+
 export const csfFactories: CommandFix = {
   id: 'csf-factories',
   promptType: 'command',
@@ -273,7 +303,11 @@ export const csfFactories: CommandFix = {
       configToCsfFactory(fileInfo, { configType: 'preview', frameworkPackage })
     );
 
-    await syncStorybookAddons(mainConfig, previewConfigPath!, configDir);
+    // The React Native imports map names the preview file with its extension.
+    const syncedPreviewPath = isReactNativePreview
+      ? previewConfigPath!
+      : await renameJsxFreePreview(previewConfigPath!);
+    await syncStorybookAddons(mainConfig, syncedPreviewPath, configDir);
 
     logger.logBox(
       dedent`

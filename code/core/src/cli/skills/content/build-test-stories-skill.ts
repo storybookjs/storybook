@@ -25,8 +25,9 @@ This project cannot run story tests: its main config does not list \`@storybook/
   }
   // The accessibility rules stay: they guard against changes to the design or to the project's
   // accessibility test level that nobody asked for.
+  const verbose = v.cli ? '`--reporter verbose`' : '`reporter: "verbose"`';
   const a11y = inputs.a11yEnabled
-    ? '\n\nThe run lists accessibility violations under `## Accessibility Violations`. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (`parameters.a11y.test`) to make violations fail or pass.'
+    ? `\n\nAccessibility violations that fail the run are under \`## Accessibility Violations\`, with the affected elements. The others are under \`## Accessibility Warnings\`, by rule; ${verbose} adds the affected elements. Fix only what your change caused, and report the rest. For visual ones such as color contrast, ask before changing the design. Never change the accessibility test level (\`parameters.a11y.test\`) to make violations fail or pass.`
     : '';
   const run = v.ref('test.run');
   // How to use the command, from its \`--help\` and its output. When to test and what to do about a
@@ -55,7 +56,7 @@ Only story files match \`files\`: a component file matches nothing, and \`change
   const exitCode = v.cli
     ? ' The command exits with 1 when a story fails, an error occurs outside a story, or a file argument matches no story file; with `--changed`, nothing to run exits with 0.'
     : '';
-  const result = `A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. When nothing is selected, the ${v.output} is one line that says so.${exitCode}`;
+  const result = `A run ends with \`## Result\`: what was selected, then \`Passed: …\` or \`Failed: …\`. Each failing story is under \`## Failing Stories\` with its error, and errors outside a story are under \`## Unhandled Errors\`. Passing stories are counted, not listed; ${verbose} lists them under \`## Passing Stories\`. When nothing is selected, the ${v.output} is one line that says so.${exitCode}`;
   return `# Test the stories
 
 ${v.notes}

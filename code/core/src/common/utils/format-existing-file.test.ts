@@ -78,6 +78,18 @@ describe('formatExistingFile', () => {
     );
   });
 
+  it('keeps the tabs an .editorconfig asks for when the Prettier config does not set them', async () => {
+    const file = createProject({
+      '.prettierrc': '{ "singleQuote": true }',
+      '.editorconfig': 'root = true\n[*]\nindent_style = tab\n',
+    });
+    const tabbed = "export default {\n\taddons: ['a','b'],\n};\n";
+
+    await expect(formatExistingFile(file, tabbed)).resolves.toBe(
+      "export default {\n\taddons: ['a', 'b'],\n};\n"
+    );
+  });
+
   it('leaves the edit alone when the project only has an .editorconfig', async () => {
     const file = createProject({ '.editorconfig': 'root = true\n[*]\nindent_size = 2\n' });
 

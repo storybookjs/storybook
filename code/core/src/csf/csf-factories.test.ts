@@ -1,6 +1,6 @@
 //* @vitest-environment happy-dom */
 import { describe, expect, expectTypeOf, test, vi } from 'vitest';
-import { testType } from 'type-plus';
+import { testType } from 'type-plus/testing';
 
 import { getCoreAnnotations, hasCoreAnnotations } from './core-annotations.ts';
 import * as legacyDefault from './__testfixtures__/legacy-preview-default.ts';

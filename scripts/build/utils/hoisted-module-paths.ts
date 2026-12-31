@@ -48,13 +48,16 @@ export const esbuildHoistedModulePaths: esbuild.Plugin = {
 // `renderChunk` runs before rolldown hashes the chunk, so file names follow the rewritten code.
 export const rolldownHoistedModulePaths: RolldownPlugin = {
   name: 'hoisted-module-paths',
-  renderChunk(code) {
+  renderChunk(code, chunk) {
     if (!code.includes('node_modules/.pnpm/')) {
       return null;
     }
-    return code.replace(
-      /^\/\/#region (.+)$/gm,
-      (_line, path: string) => `//#region ${hoistModulePath(path)}`
+    // Rolldown writes the module path once, as the first line. The same text can occur in a string.
+    const headers = new Set(
+      chunk.moduleIds
+        .filter((id) => id.includes('node_modules/.pnpm/'))
+        .map((id) => chunk.modules[id].code?.split('\n', 1)[0])
     );
+    return code.replace(/^\/\/ .+$/gm, (line) => (headers.delete(line) ? hoistModulePath(line) : line));
   },
 };

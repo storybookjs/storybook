@@ -43,9 +43,9 @@ export function getServerAddresses(
   const networkAddress = new URL(`${proto}://${host || getLocalIp()}:${port}/`);
 
   if (initialPath) {
-    const searchParams = `?path=${decodeURIComponent(
-      initialPath.startsWith('/') ? initialPath : `/${initialPath}`
-    )}`;
+    const path = initialPath.startsWith('/') ? initialPath : `/${initialPath}`;
+    // Encode so &, #, % etc. in the path cannot break out of the query string, but keep '/' readable.
+    const searchParams = `?path=${encodeURIComponent(path).replace(/%2F/g, '/')}`;
     address.search = searchParams;
     networkAddress.search = searchParams;
   }

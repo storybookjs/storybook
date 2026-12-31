@@ -8,10 +8,10 @@ export interface ImportEdge {
   specifier: string;
   kind: 'static' | 'dynamic' | 'require';
   /**
-   * For static named imports (`import { Foo, Bar } from 'mod'`) the set of names as they
-   * appear in the source module (i.e. before any `as` rename). `'default'` is included for
-   * default imports (`import X from 'mod'`). `null` for side-effect imports, namespace
-   * imports (`import * as ns`), dynamic imports, and `require()` calls.
+   * For static named imports (`import { Foo, Bar } from 'mod'`, including `import type`) the
+   * set of names as they appear in the source module (i.e. before any `as` rename). `'default'`
+   * is included for default imports (`import X from 'mod'`). `null` for side-effect imports,
+   * namespace imports (`import * as ns`), dynamic imports, and `require()` calls.
    *
    * A Set rather than an array because duplicate names carry no extra information and the
    * downstream barrel-follower only ever iterates the unique names.

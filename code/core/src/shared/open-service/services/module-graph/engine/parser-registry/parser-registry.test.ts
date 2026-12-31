@@ -197,6 +197,11 @@ describe('ParserRegistry', () => {
       ]),
       wildcards: ['./icons'],
     });
-    expect(parsed?.edges.map((edge) => edge.specifier)).toEqual(['./Button', './Card', './icons']);
+    expect(parsed?.edges.map((edge) => edge.specifier)).toEqual([
+      './Button',
+      './Card',
+      './types',
+      './icons',
+    ]);
   });
 });

@@ -35,6 +35,9 @@ const configureStaticImageImport = (baseConfig: WebpackConfig, nextConfig: NextC
     return;
   }
 
+  const { generator } = assetRule;
+  const filename =
+    (generator && 'filename' in generator ? generator.filename : undefined) ?? fallbackFilename;
   assetRule.test = /\.(apng|eot|otf|ttf|woff|woff2|cur|ani|pdf)(\?.*)?$/;
 
   rules?.push({
@@ -44,7 +47,7 @@ const configureStaticImageImport = (baseConfig: WebpackConfig, nextConfig: NextC
       {
         loader: fileURLToPath(import.meta.resolve('@storybook/nextjs/next-image-loader-stub')),
         options: {
-          filename: assetRule.generator?.filename ?? fallbackFilename,
+          filename,
           nextConfig,
         },
       },
@@ -55,7 +58,7 @@ const configureStaticImageImport = (baseConfig: WebpackConfig, nextConfig: NextC
     issuer: /\.(css|scss|sass)$/,
     type: 'asset/resource',
     generator: {
-      filename: assetRule.generator?.filename ?? fallbackFilename,
+      filename,
     },
   });
 };

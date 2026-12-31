@@ -169,9 +169,9 @@ export const addPackageResolutions = async ({ cwd, dryRun }: SandboxPmOptions) =
     ...packageJson.resolutions,
     ...storybookVersions,
     // this is for our CI test, ensure we use the same version as docker image, it should match version specified in `./code/package.json` and `.circleci/config.yml`
-    playwright: '1.58.2',
-    'playwright-core': '1.58.2',
-    '@playwright/test': '1.58.2',
+    playwright: '1.66.1',
+    'playwright-core': '1.66.1',
+    '@playwright/test': '1.66.1',
   };
   await writeJson(packageJsonPath, packageJson);
 };
@@ -219,16 +219,6 @@ export const addWorkaroundResolutions = async ({
     additionalResolutions = {
       ...additionalResolutions,
       'react-docgen': '^8.0.2',
-    };
-  }
-
-  // Vue 3.5.46 and 3.6.0-rc.16 need these at versions still inside the age gate.
-  // Remove once source-map-js 1.2.3 (2026-11-18) is older than the gate.
-  if (key === 'vue3-vite/prerelease-ts') {
-    additionalResolutions = {
-      ...additionalResolutions,
-      'source-map-js': '1.2.2',
-      csstype: '3.2.3',
     };
   }
 

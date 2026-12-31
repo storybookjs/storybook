@@ -46,14 +46,14 @@ jobs:
       # The whole history with every tag and branch, because the sandbox mounts the checkout
       # read-only and the window script reads the tags of the window from it.
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -110,7 +110,7 @@ jobs:
         run: docker ps --quiet | xargs --no-run-if-empty docker rm --force
 
       - name: Upload the plan
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-plan
           path: ${{ runner.temp }}/qa-plan/
@@ -136,13 +136,13 @@ jobs:
       QA_FROM: ${{ needs.write.outputs.from }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
 
@@ -150,7 +150,7 @@ jobs:
         run: bash ecosystem-qa/tools/install-harness.sh
 
       - name: Download the plan
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qa-plan
           path: ${{ runner.temp }}/qa-plan
@@ -161,7 +161,7 @@ jobs:
           "$RUNNER_TEMP/qa-plan"
 
       - name: Checkout qa/plans
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: qa/plans
           path: qa-plans
@@ -196,7 +196,7 @@ jobs:
           cp "$plan" "$window" "$RUNNER_TEMP/qa-plan-pr/"
 
       - name: Upload the plan files of the PR
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-plan-pr
           path: ${{ runner.temp }}/qa-plan-pr/
@@ -220,13 +220,13 @@ jobs:
       QA_NAME: ${{ needs.write.outputs.name }}
     steps:
       - name: Checkout qa/plans
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: qa/plans
           persist-credentials: false
 
       - name: Download the plan files of the PR
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qa-plan-pr
           path: ${{ runner.temp }}/qa-plan-pr

@@ -86,6 +86,7 @@
     "@types/istanbul-lib-report": "^3.0.3",
     "@types/micromatch": "^4.0.0",
     "@types/node": "^22.19.1",
+    "@vitest/browser": "5.0.5",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/istanbul-lib-report": "^1.0.1",
     "empathic": "^2.0.0",

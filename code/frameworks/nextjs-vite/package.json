@@ -91,7 +91,7 @@
     "@storybook/builder-vite": "workspace:*",
     "@storybook/react": "workspace:*",
     "@storybook/react-vite": "workspace:*",
-    "styled-jsx": "5.1.6",
+    "styled-jsx": "^5.1.6",
     "vite-plugin-storybook-nextjs": "workspace:*"
   },
   "devDependencies": {

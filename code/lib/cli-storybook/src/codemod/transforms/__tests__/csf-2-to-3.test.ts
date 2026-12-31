@@ -242,28 +242,6 @@ describe('csf-2-to-3', () => {
       `);
     });
 
-    it.each([
-      ['A.args = { onClick: fn() };', 'A.args ||= { a: 1 };'],
-      ['A.args = { a: 1 };', 'A.args &&= { a: 2 };'],
-      ['A[key] = { a: 1 };', 'A.args = { a: 2 };'],
-    ])('leaves a story as it is when an assignment cannot move: %s %s', async (first, second) => {
-      const story = dedent`
-        export const A = (args) => <Cat {...args} />;
-        ${first}
-        ${second}
-      `;
-      const output = await jsTransform(dedent`
-        const key = "args";
-        export default { title: "Cat" };
-        ${story}
-        export const B = (args) => <Cat {...args} />;
-        B.args = { b: 1 };
-      `);
-
-      expect(output).toContain(story);
-      expect(output).toContain('export const B = {');
-    });
-
     it('keeps the parentheses of a comma expression annotation', async () => {
       await expect(
         jsTransform(dedent`

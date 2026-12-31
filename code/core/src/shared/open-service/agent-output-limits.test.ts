@@ -6,24 +6,34 @@ import {
   DEFAULT_MOST_TOOLS,
   MAX_OUTPUT_LINES,
   fitsAgentOutput,
-  getMaxOutputChars,
+  getMaxOutputSize,
 } from './agent-output-limits.ts';
 
-describe('getMaxOutputChars', () => {
+describe('getMaxOutputSize', () => {
   it('gives a detected agent its own limit for the transport that carries the result', () => {
-    expect(getMaxOutputChars({ agent: 'claude', transport: 'mcp' })).toBe(50_000);
-    expect(getMaxOutputChars({ agent: 'claude', transport: 'cli' })).toBe(30_000);
-    expect(getMaxOutputChars({ agent: 'copilot', transport: 'mcp' })).toBe(8_192);
-    expect(getMaxOutputChars({ agent: 'goose', transport: 'sdk' })).toBe(50_000);
+    expect(getMaxOutputSize({ agent: 'claude', transport: 'mcp' })).toBe(50_000);
+    expect(getMaxOutputSize({ agent: 'claude', transport: 'cli' })).toBe(30_000);
+    expect(getMaxOutputSize({ agent: 'copilot', transport: 'mcp' })).toBe(8_192);
+    expect(getMaxOutputSize({ agent: 'goose', transport: 'sdk' })).toBe(50_000);
   });
 
   it('reads an agent name whatever its case, as `AI_AGENT` can spell it', () => {
-    expect(getMaxOutputChars({ agent: 'Codex', transport: 'mcp' })).toBe(48_000);
+    expect(getMaxOutputSize({ agent: 'Codex', transport: 'mcp' })).toBe(48_000);
   });
 
   it('falls back to the limit most agents accept when none is detected or known', () => {
-    expect(getMaxOutputChars({ transport: 'mcp' })).toBe(DEFAULT_MOST_TOOLS);
-    expect(getMaxOutputChars({ agent: 'junie', transport: 'cli' })).toBe(DEFAULT_MOST_TOOLS);
+    expect(getMaxOutputSize({ transport: 'mcp' })).toBe(DEFAULT_MOST_TOOLS);
+    expect(getMaxOutputSize({ agent: 'junie', transport: 'cli' })).toBe(DEFAULT_MOST_TOOLS);
+  });
+
+  it('treats a name that only an object prototype has as unknown', () => {
+    expect(getMaxOutputSize({ agent: 'constructor', transport: 'mcp' })).toBe(DEFAULT_MOST_TOOLS);
+    expect(
+      fitsAgentOutput('a'.repeat(DEFAULT_MOST_TOOLS + 1), {
+        agent: 'constructor',
+        transport: 'cli',
+      })
+    ).toBe(false);
   });
 
   it('keeps the conservative limit under every limit of a detected agent', () => {

@@ -1,8 +1,11 @@
 import type { ToolsetCtx } from './toolset-definition.ts';
 
 /**
- * The longest tool result, in characters, that each agent hands to its model whole. A longer result
- * is saved to a file and replaced by its path and an excerpt, or has its middle deleted (Codex).
+ * The longest tool result that each agent hands to its model whole. A longer result is saved to a
+ * file and replaced by its path and an excerpt, or has its middle deleted (Codex).
+ *
+ * Some agents count characters and others bytes; a comment says which where it matters. A result
+ * is measured in UTF-8 bytes against either, which is never the more lenient of the two.
  *
  * `mcp` is the limit on the text of an MCP tool result. `cli` is the limit on the output of the
  * agent's shell tool, which is what reads `storybook tools`.
@@ -70,11 +73,14 @@ export const AGENT_OUTPUT_LIMITS: Record<string, AgentOutputLimit> = {
 };
 
 /** The longest text this call's agent hands to its model whole. */
-export function getMaxOutputChars({ agent, transport }: Pick<ToolsetCtx, 'agent' | 'transport'>) {
-  const limit = agent === undefined ? undefined : AGENT_OUTPUT_LIMITS[agent.toLowerCase()];
-  if (!limit) {
+export function getMaxOutputSize({ agent, transport }: Pick<ToolsetCtx, 'agent' | 'transport'>) {
+  const name = agent?.toLowerCase();
+  // Own keys only: `AI_AGENT` can hold any name, such as `constructor`.
+  if (name === undefined || !Object.hasOwn(AGENT_OUTPUT_LIMITS, name)) {
     return DEFAULT_MOST_TOOLS;
   }
+  const limit = AGENT_OUTPUT_LIMITS[name];
+  // A script that calls the tools through the SDK prints for the agent's shell tool, like the CLI.
   return transport === 'mcp' ? limit.mcp : limit.cli;
 }
 
@@ -85,7 +91,7 @@ const encoder = new TextEncoder();
  * bytes: some agents count bytes and others characters, and a text has at least as many bytes.
  */
 export function fitsAgentOutput(text: string, ctx: Pick<ToolsetCtx, 'agent' | 'transport'>) {
-  if (encoder.encode(text).length > getMaxOutputChars(ctx)) {
+  if (encoder.encode(text).length > getMaxOutputSize(ctx)) {
     return false;
   }
   let lines = 1;

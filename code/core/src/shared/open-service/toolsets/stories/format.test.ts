@@ -253,16 +253,78 @@ Distance 2, one file sits between the story file and a changed file (3 story fil
     expect(text).toContain('curating these story IDs');
   });
 
-  it('names the chosen story files that do not fit, and still lists the nearest', () => {
-    const text = formatChangedStories(changed(wideChange(3, 300)), ctx('copilot'), {
-      storyFiles: ['./src/Badge.stories.tsx', './src/Panel2x0.stories.tsx'],
-    });
+  it('stops the story IDs of the chosen story files where they no longer fit, and reaches the rest', () => {
+    const data = changed(wideChange(3, 300));
+    const storyFiles = ['./src/Badge.stories.tsx', './src/Panel2x0.stories.tsx'];
+    const listedIn = (text: string) =>
+      [...text.matchAll(/^- `([a-z0-9]+--state-\d+)`/gm)].map(([, storyId]) => storyId);
+    const cursorIn = (text: string) => text.match(/`after` set to `([^`]+)`/)?.[1];
 
+    let text = formatChangedStories(data, ctx('copilot'), { storyFiles });
     expect(text).toContain('- `badge--state-299`');
+    expect(text).toMatch(
+      /\d+ more stories of these story files are not listed\. To list them, call `stories-changed` again with the same `storyFiles`, and `after` set to `panel2x0--state-\d+`\./
+    );
     expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8_192);
-    expect(text).not.toContain('panel2x0--state-');
-    expect(text).toContain(
-      'Not listed, because the result would be too long for you to read whole: `./src/Panel2x0.stories.tsx`. Ask for them in another call.'
+
+    const listed = listedIn(text);
+    for (let after = cursorIn(text); after !== undefined; after = cursorIn(text)) {
+      text = formatChangedStories(data, ctx('copilot'), { storyFiles, after });
+      expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8_192);
+      listed.push(...listedIn(text));
+      expect(listed.length).toBeLessThanOrEqual(600);
+    }
+    expect(new Set(listed).size).toBe(600);
+  });
+
+  it('keeps one story file with more stories than fit within the limit', () => {
+    const data = changed(storiesOf('Table', 1, 2_000));
+
+    const text = formatChangedStories(data, ctx('copilot'), {
+      storyFiles: ['./src/Table.stories.tsx'],
+    });
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8_192);
+    expect(text.split('\n').length).toBeLessThanOrEqual(2_000);
+    expect(text).toContain('- `table--state-0`');
+    expect(text).toMatch(/\d+ more stories of these story files are not listed\./);
+
+    // The first list is bound the same way: one story file whose IDs do not fit lists none.
+    const first = formatChangedStories(data, ctx('copilot'));
+    expect(first).toContain('- `./src/Table.stories.tsx`: Table (2000 stories)');
+    expect(new TextEncoder().encode(first).length).toBeLessThanOrEqual(8_192);
+  });
+
+  it('names a story file or a story that is too long by itself, so the next call can pass it', () => {
+    const long = 'x'.repeat(20_000);
+    const data = changed([
+      ...storiesOf('Badge', 1, 1),
+      { ...storiesOf('Wide', 2, 1)[0], title: long, name: long },
+      ...storiesOf('App', 3, 1),
+    ]);
+
+    const files = formatChangedStories(data, ctx('copilot'), { after: './src/Badge.stories.tsx' });
+    expect(files).toContain(
+      'The next story file, `./src/Wide.stories.tsx`, does not fit in what you can read whole. To list the story files after it, call `stories-changed` again with `after` set to `./src/Wide.stories.tsx`.'
+    );
+    expect(new TextEncoder().encode(files).length).toBeLessThanOrEqual(8_192);
+
+    const stories = formatChangedStories(data, ctx('copilot'), {
+      storyFiles: ['./src/Wide.stories.tsx'],
+    });
+    expect(stories).toContain(
+      'The next story, `wide--state-0`, does not fit in what you can read whole. To list the stories after it, call `stories-changed` again with the same `storyFiles`, and `after` set to `wide--state-0`.'
+    );
+    expect(new TextEncoder().encode(stories).length).toBeLessThanOrEqual(8_192);
+  });
+
+  it('says so when `after` is not a story of the chosen story files', () => {
+    expect(
+      formatChangedStories(changed(wideChange(3, 4)), ctx(), {
+        storyFiles: ['./src/Badge.stories.tsx'],
+        after: 'app--state-0',
+      })
+    ).toContain(
+      '`app--state-0` is not a story of these story files. With `storyFiles`, pass `after` as an earlier result of `stories-changed` gave it.'
     );
   });
 });

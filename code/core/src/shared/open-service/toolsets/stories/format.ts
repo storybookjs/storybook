@@ -216,28 +216,42 @@ function formatNextStep(data: ChangedStoriesOutput, ctx: ToolsetCtx, storyIds: s
 function describeFollowUp(
   data: ChangedStoriesOutput,
   ctx: ToolsetCtx,
-  input: 'storyFiles' | 'after',
+  input: 'storyFiles' | 'after' | 'storiesAfter',
   value?: string
 ): string {
   const tool = getToolName(ctx)('stories.changed');
   if (ctx.transport === 'cli') {
     const since = data.since === undefined ? '' : ` --since ${data.since}`;
-    return input === 'storyFiles'
-      ? `run \`${tool}${since} --storyFiles '["<story file>"]'\` with them`
-      : `run \`${tool}${since} --after '${value}'\``;
+    switch (input) {
+      case 'storyFiles':
+        return `run \`${tool}${since} --storyFiles '["<story file>"]'\` with them`;
+      case 'after':
+        return `run \`${tool}${since} --after '${value}'\``;
+      default:
+        return `run the same command again with \`--after '${value}'\` added`;
+    }
   }
   const since = data.since === undefined ? '' : ` and \`since\` set to \`${data.since}\` again`;
-  return input === 'storyFiles'
-    ? `call \`${tool}\` again with \`storyFiles\` set to them${since}`
-    : `call \`${tool}\` again with \`after\` set to \`${value}\`${since}`;
+  switch (input) {
+    case 'storyFiles':
+      return `call \`${tool}\` again with \`storyFiles\` set to them${since}`;
+    case 'after':
+      return `call \`${tool}\` again with \`after\` set to \`${value}\`${since}`;
+    default:
+      return `call \`${tool}\` again with the same \`storyFiles\`, and \`after\` set to \`${value}\`${since}`;
+  }
 }
 
-/** The story IDs of the story files an agent chose from a list without IDs. */
+/**
+ * The story IDs of the story files an agent chose from a list without IDs, as many as fit. Where
+ * the list stops, it names the story ID to pass as `after` for the rest.
+ */
 function formatChosenStoryFiles(
   data: ChangedStoriesOutput,
   ctx: ToolsetCtx,
   layers: DistanceLayer[],
   storyFiles: string[],
+  after: string | undefined,
   summary: string
 ): string {
   const notes = formatChangedFilesOutsideStories(data, ctx);
@@ -266,33 +280,49 @@ function formatChosenStoryFiles(
     return `${summary}${unknownNote}${notes}`;
   }
 
-  const next = formatNextStep(data, ctx, 'these story IDs');
-  const render = (listed: ChangedStoryFile[], left: ChangedStoryFile[]) => {
-    const sections = listed.map((file) =>
-      formatStoryFileWithIds(file, file.distance === undefined ? '' : `, distance ${file.distance}`)
-    );
-    const leftNote =
-      left.length > 0
-        ? `\n\nNot listed, because the result would be too long for you to read whole: ${formatQuotedList(left.map((file) => file.importPath))}. Ask for them in another call.`
-        : '';
-    return `${summary} The story IDs of ${listed.length} story ${pluralize(listed.length, 'file')}, nearest to the changed files first:\n\n${sections.join('\n\n')}${leftNote}${unknownNote}${notes}${next}`;
-  };
-
-  // The nearest file is always listed: an answer with no story IDs would leave the agent stuck.
-  const listed = [chosen[0]];
-  const left: ChangedStoryFile[] = [];
-  for (const [position, file] of chosen.entries()) {
-    if (position === 0) {
-      continue;
+  const stories = chosen.flatMap((file) => file.stories.map((story) => ({ file, story })));
+  let rest = stories;
+  if (after !== undefined) {
+    const position = stories.findIndex(({ story }) => story.storyId === after);
+    if (position === -1) {
+      return `${summary}\n\n\`${after}\` is not a story of these story files. With \`storyFiles\`, pass \`after\` as an earlier result of \`${tool}\` gave it.${unknownNote}${notes}`;
     }
-    // Counted with every later file named as left out, the longest this result can still get.
-    if (fitsAgentOutput(render([...listed, file], [...left, ...chosen.slice(position + 1)]), ctx)) {
-      listed.push(file);
-    } else {
-      left.push(file);
+    rest = stories.slice(position + 1);
+    if (rest.length === 0) {
+      return `${summary} No story comes after \`${after}\` in these story files.${unknownNote}${notes}`;
     }
   }
-  return render(listed, left);
+
+  const next = formatNextStep(data, ctx, 'these story IDs');
+  const render = (count: number) => {
+    const shown = new Map<ChangedStoryFile, ChangedStory[]>();
+    for (const { file, story } of rest.slice(0, count)) {
+      shown.set(file, [...(shown.get(file) ?? []), story]);
+    }
+    const sections = [...shown].map(([file, fileStories]) =>
+      formatStoryFileWithIds(
+        { ...file, stories: fileStories },
+        file.distance === undefined ? '' : `, distance ${file.distance}`
+      )
+    );
+    const list =
+      count === 0
+        ? ''
+        : ` The story IDs of ${shown.size} story ${pluralize(shown.size, 'file')}, nearest to the changed files first:\n\n${sections.join('\n\n')}`;
+    const left = rest.length - count;
+    let leftNote = '';
+    if (left > 0 && count === 0) {
+      // One story that is too long by itself is named, so that the next call can pass it.
+      leftNote = `\n\nThe next story, \`${rest[0].story.storyId}\`, does not fit in what you can read whole. To list the stories after it, ${describeFollowUp(data, ctx, 'storiesAfter', rest[0].story.storyId)}.`;
+    } else if (left > 0) {
+      leftNote = `\n\n${left} more ${pluralize(left, 'story', 'stories')} of these story files ${pluralize(left, 'is', 'are')} not listed. To list them, ${describeFollowUp(data, ctx, 'storiesAfter', rest[count - 1].story.storyId)}.`;
+    }
+    return `${summary}${list}${leftNote}${unknownNote}${notes}${next}`;
+  };
+  const count = fitsAgentOutput(render(rest.length), ctx)
+    ? rest.length
+    : largestThatFits(rest.length - 1, (candidate) => fitsAgentOutput(render(candidate), ctx));
+  return render(count);
 }
 
 /**
@@ -302,8 +332,8 @@ function formatChosenStoryFiles(
  * a result of that length to its model whole. Nearest stories come first and the farthest last,
  * so an agent that deletes the middle of a long result loses neither the changed components nor
  * the pages that contain them. A longer result lists story files without story IDs instead, and
- * the agent asks for the IDs of the files it chooses with `storyFiles`, and with `after` for the
- * story files that did not fit either.
+ * the agent asks for the IDs of the files it chooses with `storyFiles`. Either list stops where it
+ * no longer fits and names what to pass as `after` for the rest, so no result exceeds the limit.
  */
 export function formatChangedStories(
   data: ChangedStoriesOutput,
@@ -319,7 +349,7 @@ export function formatChangedStories(
   const summary = `Detected ${stories.length} changed stor${pluralize(stories.length, 'y', 'ies')}${since} (${counts.new} new, ${counts.modified} modified, ${counts.affected} related).`;
   const layers = toDistanceLayers(stories);
   if (storyFiles) {
-    return formatChosenStoryFiles(data, ctx, layers, storyFiles, summary);
+    return formatChosenStoryFiles(data, ctx, layers, storyFiles, after, summary);
   }
   if (after !== undefined) {
     return formatStoryFilesAfter(data, ctx, layers, after, summary);
@@ -441,19 +471,19 @@ function formatStoryFilesAfter(
       sections.push(`\n${formatStoryFileWithoutIds(file)}`);
     }
     const left = rest.length - count;
+    if (count === 0) {
+      // One story file that is too long by itself is named, so that the next call can pass it.
+      return `${summary}\n\nThe next story file, \`${rest[0].file.importPath}\`, does not fit in what you can read whole. To list the story files after it, ${describeFollowUp(data, ctx, 'after', rest[0].file.importPath)}.${notes}${next}`;
+    }
     const leftNote =
       left > 0
         ? `\n\n${left} more story ${pluralize(left, 'file')} ${pluralize(left, 'is', 'are')} not listed. To list them, ${describeFollowUp(data, ctx, 'after', rest[count - 1].file.importPath)}.`
         : '';
     return `${summary} The story files that come after \`${matches[0].importPath}\`, without story IDs. Choose the story files that belong in the review, then ${describeFollowUp(data, ctx, 'storyFiles')} for their story IDs.${sections.join('')}${leftNote}${notes}${next}`;
   };
-  // At least one story file is listed, so that every call moves forward.
   const count = fitsAgentOutput(render(rest.length), ctx)
     ? rest.length
-    : Math.max(
-        1,
-        largestThatFits(rest.length - 1, (candidate) => fitsAgentOutput(render(candidate), ctx))
-      );
+    : largestThatFits(rest.length - 1, (candidate) => fitsAgentOutput(render(candidate), ctx));
   return render(count);
 }
 

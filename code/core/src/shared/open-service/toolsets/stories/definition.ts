@@ -242,7 +242,7 @@ function describeChanged(ctx: ToolsetCtx): string {
 
 By default the result covers the uncommitted changes. Pass since with a git ref, such as the branch this one forked from, to also cover what is committed since then.
 
-Stories are grouped by their distance from the changed files: 0 when the story file itself changed, 1 when it imports a changed file, and so on. When the full list is too long for you to read, the result lists story files without story IDs: choose the files that belong in the review and call this tool again with storyFiles set to them. When it says more story files are not listed, call it again with after as the result says.
+Stories are grouped by their distance from the changed files: 0 when the story file itself changed, 1 when it imports a changed file, and so on. When the full list is too long for you to read, the result lists story files without story IDs: choose the files that belong in the review and call this tool again with storyFiles set to them. When it says more story files or stories are not listed, call it again with after as the result says.
 
 The result reflects the cumulative working-tree diff, not just your latest edit — after multiple edits in one session, a non-empty result may cover an earlier sub-change and miss your most recent one. Check that every file you touched is represented; for any that isn't, find its consumer components and pass their paths to ${getToolName(ctx)('stories.findByComponent')} instead. The response surfaces this gap with a "coverage sanity check" hint when it detects unreachable working-tree files.`;
 }
@@ -381,7 +381,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
               v.array(v.string()),
               v.minLength(1),
               v.description(
-                'Story files to list the story IDs of, as an earlier result of this tool spelled them. Only for a result that listed story files without story IDs.'
+                'Story files to list the story IDs of, as an earlier result of this tool spelled them. Only for a result that listed story files without story IDs. It shapes the text of the result only.'
               )
             )
           ),
@@ -390,7 +390,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
               v.string(),
               v.minLength(1),
               v.description(
-                'A story file, as an earlier result of this tool gave it. Lists the story files that come after it. Only for a result that said more story files are not listed.'
+                'Where an earlier result of this tool stopped, as that result gave it: a story file, or with storyFiles a story ID. Lists what comes after it. Only for a result that said more are not listed. It shapes the text of the result only.'
               )
             )
           ),

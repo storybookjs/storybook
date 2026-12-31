@@ -1322,6 +1322,7 @@ describe('CsfFile', () => {
       it.each([
         ["A.tags ||= ['new-tag'];", undefined],
         ["A.tags ??= ['new-tag'];", undefined],
+        ["B.tags &&= ['new-tag'];", undefined],
         ["A[tags] = ['new-tag'];", undefined],
         ["B.tags ||= ['new-tag'];", ['new-tag']],
       ])('keeps the tags a story already has with %s', (assignment, tagsOfB) => {
@@ -1344,7 +1345,11 @@ describe('CsfFile', () => {
         ['undefined', '||='],
         ['undefined', '??='],
         ['null', '??='],
-      ])('fills in tags that are %s with %s', (tags, operator) => {
+        ['void 0', '||='],
+        ['void 0', '??='],
+        ['getTags()', '??='],
+        ["['own-tag']", '&&='],
+      ])('replaces tags that are %s with %s', (tags, operator) => {
         const story = `const A = { tags: ${tags} };`;
         const assignment = `A.tags ${operator} ['new-tag'];`;
         const files = [`export ${story}\n${assignment}`, `${story}\n${assignment}\nexport { A };`];

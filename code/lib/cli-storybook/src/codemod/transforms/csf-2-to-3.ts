@@ -62,6 +62,7 @@ const isStoryAnnotation = (stmt: Node, objectExports: Set<string>) =>
   stmt.type === 'ExpressionStatement' &&
   stmt.expression.type === 'AssignmentExpression' &&
   stmt.expression.left.type === 'MemberExpression' &&
+  !stmt.expression.left.computed &&
   stmt.expression.left.object.type === 'Identifier' &&
   objectExports.has(stmt.expression.left.object.name);
 

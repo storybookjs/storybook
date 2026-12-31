@@ -57,7 +57,7 @@ import {
 } from './estree/editor.ts';
 import { type ImportBindings, removeImport, setImport } from './estree/imports.ts';
 import { constantInit, generateUid, isDeclared } from './estree/scope.ts';
-import { readValue } from './estree/values.ts';
+import { UNRESOLVED, readValue } from './estree/values.ts';
 import { findVarInitialization } from './findVarInitialization.ts';
 
 type CsfMutationState = {
@@ -1120,12 +1120,14 @@ export class CsfFile {
         if (key === 'name' && (story.factory || (operator !== '=' && !isObject))) {
           continue;
         }
+        // A logical assignment counts too, unless the story is known to keep the value it has.
         const current = annotations[key] && readValue(this.editor.scopes, annotations[key]);
-        if (
-          operator === '=' ||
-          (operator === '||=' && !current) ||
-          (operator === '??=' && (current === undefined || current === null))
-        ) {
+        const keepsCurrent =
+          current !== UNRESOLVED &&
+          ((operator === '||=' && Boolean(current)) ||
+            (operator === '&&=' && !current) ||
+            (operator === '??=' && current !== undefined && current !== null));
+        if (!keepsCurrent) {
           annotations[key] = value;
         }
       }

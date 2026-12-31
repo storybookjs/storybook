@@ -242,6 +242,43 @@ describe('csf-2-to-3', () => {
       `);
     });
 
+    it('moves the value that a logical assignment gives an annotation', async () => {
+      const output = await jsTransform(dedent`
+        export default { title: 'Cat' };
+        export const A = (args) => <Cat {...args} />;
+        A.args = { a: 1 };
+        A.args &&= { a: 2 };
+      `);
+
+      expect(output).toMatchInlineSnapshot(`
+        export default { title: "Cat" };
+        export const A = {
+          render: (args) => <Cat {...args} />,
+          args: { a: 2 },
+        };
+      `);
+    });
+
+    it('leaves an assignment to a computed key in place', async () => {
+      const output = await jsTransform(dedent`
+        const key = 'args';
+        export default { title: 'Cat' };
+        export const A = (args) => <Cat {...args} />;
+        A.storyName = 'Some story';
+        A[key] = { a: 1 };
+      `);
+
+      expect(output).toMatchInlineSnapshot(`
+        const key = "args";
+        export default { title: "Cat" };
+        export const A = {
+          render: (args) => <Cat {...args} />,
+          name: "Some story",
+        };
+        A[key] = { a: 1 };
+      `);
+    });
+
     it('keeps the parentheses of a comma expression annotation', async () => {
       await expect(
         jsTransform(dedent`

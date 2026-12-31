@@ -71,9 +71,6 @@ importers:
       commander:
         specifier: ^14.0.3
         version: 14.0.3
-      eslint-plugin-depend:
-        specifier: ^1.5.0
-        version: 1.5.0(eslint@9.39.5(jiti@2.7.0))
       eslint-plugin-eslint-comments:
         specifier: ^3.2.0
         version: 3.2.0(eslint@9.39.5(jiti@2.7.0))
@@ -3151,6 +3148,9 @@ importers:
       '@octokit/request':
         specifier: ^8.4.1
         version: 8.4.1
+      '@oxlint/plugins':
+        specifier: 1.99.0
+        version: 1.99.0
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -3289,6 +3289,9 @@ importers:
       minimatch:
         specifier: ^10.2.6
         version: 10.2.6
+      module-replacements:
+        specifier: ^2.11.0
+        version: 2.11.0
       node-gyp:
         specifier: ^12.4.0
         version: 12.4.0
@@ -6879,6 +6882,10 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@oxlint/plugins@1.99.0':
+    resolution: {integrity: sha512-CjStYF1dca8eRftFH/oCDUCYSBOngmO191mve1OuDX4uPQKiHOHaG9zIeip1DTedkzXDyPfrQT5YuqLU0aalZw==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@parcel/watcher-android-arm64@2.6.0':
     resolution: {integrity: sha512-trgpLSCKRC/huFjXX/Smh+0sWe4+YtKfktIToiMl59ghz7z+qkH6kMvNnUbLyRs9N11t8l4svSCs1+5B3rOAhA==}
@@ -10926,11 +10933,6 @@ packages:
     engines: {node: '>=18.x'}
     peerDependencies:
       eslint: ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
-
-  eslint-plugin-depend@1.5.0:
-    resolution: {integrity: sha512-i3UeLYmclf1Icp35+6W7CR4Bp2PIpDgBuf/mpmXK5UeLkZlvYJ21VuQKKHHAIBKRTPivPGX/gZl5JGno1o9Y0A==}
-    peerDependencies:
-      eslint: '>=8.40.0'
 
   eslint-plugin-eslint-comments@3.2.0:
     resolution: {integrity: sha512-0jkOl0hfojIHHmEHgmNdqv4fmh7300NdpA9FFpF7zaoLvB/QeXOGNLIo86oAveJFrfB1p05kC8hpEMHM8DwWVQ==}
@@ -21388,6 +21390,8 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.99.0':
     optional: true
 
+  '@oxlint/plugins@1.99.0': {}
+
   '@parcel/watcher-android-arm64@2.6.0':
     optional: true
 
@@ -26063,13 +26067,6 @@ snapshots:
       find-up: 5.0.0
       globals: 15.15.0
       lodash.memoize: 4.1.2
-      semver: 7.8.6
-
-  eslint-plugin-depend@1.5.0(eslint@9.39.5(jiti@2.7.0)):
-    dependencies:
-      empathic: 2.1.0
-      eslint: 9.39.5(jiti@2.7.0)
-      module-replacements: 2.11.0
       semver: 7.8.6
 
   eslint-plugin-eslint-comments@3.2.0(eslint@9.39.5(jiti@2.7.0)):

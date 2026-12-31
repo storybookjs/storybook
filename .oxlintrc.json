@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["import", "jsx-a11y", "typescript", "react"],
   "jsPlugins": [
-    "eslint-plugin-depend",
+    { "name": "depend", "specifier": "./scripts/oxlint/depend.ts" },
     "eslint-plugin-eslint-comments",
     { "name": "react-classic", "specifier": "eslint-plugin-react" }
   ],

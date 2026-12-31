@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import {
   installDependencyGraphMocks,
 } from '../module-graph.test-helpers.ts';
 import { ModuleGraphFailureError } from '../errors.ts';
+import { ChangeDetectionResolverFactory } from './dependency-graph/resolver-factory.ts';
 import { ModuleGraphEngine } from './module-graph-engine.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -27,6 +28,7 @@ function setup(options?: {
   storyIndex?: StoryIndex;
   getIndex?: () => Promise<StoryIndex>;
   withoutStartupFailure?: boolean;
+  previewFile?: string;
 }) {
   const callbacks = {
     onSnapshot: vi.fn(),
@@ -43,6 +45,7 @@ function setup(options?: {
   const service = new ModuleGraphEngine({
     getIndex,
     workingDir,
+    previewFile: options?.previewFile,
     ...callbacks,
   });
 
@@ -87,6 +90,33 @@ describe('ModuleGraphEngine', () => {
       new Map([['/repo/src/Button.stories.tsx', 1]])
     );
     expect(service.lookup('/repo/src/Unknown.tsx')).toEqual(new Map());
+  });
+
+  it('relates a story to the preview file it imports, not to what the preview imports', async () => {
+    const story = '/repo/src/Button.stories.tsx';
+    const preview = '/repo/.storybook/preview.ts';
+    const theme = '/repo/.storybook/theme.ts';
+    const sources: Record<string, string> = {
+      [story]: `import preview from '#preview';`,
+      [preview]: `import '#theme';\nexport default {};`,
+    };
+    vi.mocked(readFile).mockImplementation(async (path) => sources[String(path)] ?? '');
+    vi.mocked(ChangeDetectionResolverFactory).mockImplementation(function () {
+      return {
+        resolve: async (_: string, specifier: string) =>
+          ({ '#preview': preview, '#theme': theme })[specifier],
+      } as unknown as ChangeDetectionResolverFactory;
+    } as unknown as new () => ChangeDetectionResolverFactory);
+    const storyIndex = createStoryIndex([
+      { storyId: 'button--primary', importPath: './src/Button.stories.tsx' },
+    ]);
+    const { service, adapter } = setup({ storyIndex, previewFile: preview });
+
+    service.start(adapter);
+    await service.whenSettled();
+
+    expect(service.lookup(preview)).toEqual(new Map([[story, 1]]));
+    expect(service.lookup(theme)).toEqual(new Map());
   });
 
   it('serialises concurrent file-change events through the patch chain', async () => {

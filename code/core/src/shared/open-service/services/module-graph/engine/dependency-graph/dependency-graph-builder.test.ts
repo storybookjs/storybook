@@ -394,8 +394,8 @@ describe('DependencyGraphBuilder — imports through a barrel', () => {
     [card]: `export const Card = () => null;`,
   };
 
-  async function storiesByFile(files: Record<string, string>) {
-    const { reverseIndex } = await inMemoryProject(files).coldBuild();
+  async function storiesByFile(files: Record<string, string>, previewFile?: string) {
+    const { reverseIndex } = await inMemoryProject(files, previewFile).coldBuild();
     return Object.fromEntries(
       Array.from(reverseIndex.asMap(), ([file, stories]) => [file, Object.fromEntries(stories)])
     );
@@ -492,6 +492,31 @@ describe('DependencyGraphBuilder — imports through a barrel', () => {
       [button]: { [story]: 1 },
       [helper]: { [story]: 1 },
       [card]: { [story]: 3 },
+    });
+  });
+
+  it('records the preview file without reaching what it imports', async () => {
+    const preview = '/repo/.storybook/preview.tsx';
+    const addon = '/repo/src/addon.ts';
+    const otherStory = '/repo/src/B.stories.tsx';
+
+    expect(
+      await storiesByFile(
+        {
+          ...ui,
+          [preview]: `import './../src/addon.ts';\nimport { Card } from '../src/ui/Card.tsx';\nexport default { decorators: [Card] };`,
+          [addon]: ``,
+          [story]: `import preview from '../.storybook/preview.tsx';\nimport { Button } from './ui/Button.tsx';`,
+          [otherStory]: `import preview from '../.storybook/preview.tsx';\nimport './addon.ts';`,
+        },
+        preview
+      )
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [otherStory]: { [otherStory]: 0 },
+      [preview]: { [story]: 1, [otherStory]: 1 },
+      [button]: { [story]: 1 },
+      [addon]: { [otherStory]: 1 },
     });
   });
 });

@@ -561,4 +561,24 @@ describe('IncrementalPatcher — agreement with a cold build', () => {
     expect(reverseIndex.asMap()).toEqual(before);
     expect(vi.mocked(readFile).mock.calls.map(([path]) => path)).toEqual([barrel]);
   });
+
+  it('keeps every story that imports the preview file related to it after the preview changes', async () => {
+    const preview = '/repo/.storybook/preview.tsx';
+    const project = inMemoryProject(
+      {
+        ...files,
+        [preview]: `export default {};`,
+        [cardStory]: `import preview from '../.storybook/preview.tsx';\nimport { Card } from './ui/index.ts';`,
+      },
+      preview
+    );
+    const { patcher, reverseIndex } = await project.coldBuild();
+    project.write(preview, `import { Icon } from '../src/ui/Icon.tsx';\nexport default { Icon };`);
+
+    await patcher.patch({ kind: 'change', path: preview });
+
+    expect(reverseIndex.lookup(preview)).toEqual(new Map([[cardStory, 1]]));
+    expect(reverseIndex.asMap().has(icon)).toBe(false);
+    expect(reverseIndex.asMap()).toEqual((await project.coldBuild()).reverseIndex.asMap());
+  });
 });

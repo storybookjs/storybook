@@ -45,6 +45,7 @@ function makeCache(opts: {
   barrelInfos: BarrelInfoMap;
   projectRoot?: string;
   workspaceRoots?: Set<string>;
+  previewFile?: string;
 }): ParseResolveCache {
   vi.mocked(readFile).mockImplementation(async () => '');
   vi.mocked(oxcParser.parseBarrelInfo).mockImplementation(async (filePath) => {
@@ -61,6 +62,7 @@ function makeCache(opts: {
     workspaceRoots: opts.workspaceRoots ?? new Set(),
     projectRoot: opts.projectRoot ?? '/repo',
     logger,
+    previewFile: opts.previewFile,
   });
 }
 
@@ -537,6 +539,67 @@ describe('ParseResolveCache — edge kinds', () => {
     const deps = await cache.resolveOnce(story);
 
     expect(deps.imports).toEqual(new Map([['/repo/packages/dual/cjs.cjs', 'all']]));
+  });
+});
+
+describe('ParseResolveCache — the preview file', () => {
+  const story = '/repo/src/A.stories.tsx';
+  const preview = '/repo/.storybook/preview.tsx';
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['its default export', new Set(['default'])],
+    ['a name it does not export', new Set(['Missing'])],
+    ['its namespace', null],
+  ])('gives the preview file the `none` scope when %s is imported', async (_, importedNames) => {
+    const cache = makeCache({
+      previewFile: preview,
+      edges: new Map([
+        [story, [{ specifier: '#.storybook/preview', importedNames, kind: 'static' }]],
+      ]),
+      resolutions: new Map([[`${story}::#.storybook/preview`, preview]]),
+      barrelInfos: new Map([[preview, { declared: new Set(['default']) }]]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(new Map([[preview, 'none']]));
+  });
+
+  it('follows a name that the preview file re-exports to its source', async () => {
+    const theme = '/repo/.storybook/theme.ts';
+    const cache = makeCache({
+      previewFile: preview,
+      edges: new Map([
+        [
+          story,
+          [{ specifier: '#.storybook/preview', importedNames: new Set(['theme']), kind: 'static' }],
+        ],
+      ]),
+      resolutions: new Map([
+        [`${story}::#.storybook/preview`, preview],
+        [`${preview}::./theme.ts`, theme],
+      ]),
+      barrelInfos: new Map([
+        [
+          preview,
+          { named: new Map([['theme', { specifier: './theme.ts', importedName: 'theme' }]]) },
+        ],
+        [theme, { declared: new Set(['theme']) }],
+      ]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(
+      new Map([
+        [preview, 'none'],
+        [theme, 'all'],
+      ])
+    );
   });
 });
 

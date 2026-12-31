@@ -12,6 +12,7 @@ export type RegisterModuleGraphServiceOptions = {
   channel: ChannelLike;
   getIndex: ModuleGraphEngineOptions['getIndex'];
   workingDir?: string;
+  previewFile?: ModuleGraphEngineOptions['previewFile'];
   presets?: Presets;
   getAdapter?: () => Promise<ChangeDetectionAdapter | null | undefined>;
   getChangeDetectionReadiness?: () => Promise<
@@ -137,6 +138,7 @@ export function registerModuleGraphService(options: RegisterModuleGraphServiceOp
   engine = new ModuleGraphEngine({
     getIndex: options.getIndex,
     workingDir,
+    previewFile: options.previewFile,
     presets: options.presets,
     onSnapshot: (storyFiles) => {
       void runtime.commands._applyGraphSnapshot({ storyFiles });

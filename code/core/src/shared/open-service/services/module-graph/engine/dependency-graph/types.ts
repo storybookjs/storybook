@@ -14,9 +14,9 @@ export type ReverseIndex = Map<string, Map<string, number>>;
 
 /**
  * How far a walk goes into a file it records as a dependency: `all` follows every edge of the
- * file, `own-imports` skips its `export … from` edges.
+ * file, `own-imports` skips its `export … from` edges, `none` does not enter the file.
  */
-export type WalkScope = 'own-imports' | 'all';
+export type WalkScope = 'none' | 'own-imports' | 'all';
 
 /** The files one file depends on, each with the scope a walk enters it with. */
 export interface FileDependencies {

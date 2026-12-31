@@ -24,6 +24,11 @@ interface CacheOptions {
   workspaceRoots: Set<string>;
   projectRoot: string;
   logger: CacheLogger;
+  /**
+   * The project's preview config. It is a dependency of the files that import it, with the
+   * `none` scope: what the preview imports is not attributed to them.
+   */
+  previewFile?: string;
   /** When true, accumulates barrel resolution events retrievable via {@link getBarrelTrace}. */
   debug?: boolean;
 }
@@ -59,12 +64,6 @@ interface FollowTrace {
   read: Set<string>;
 }
 
-function widen(deps: Map<string, WalkScope>, file: string, scope: WalkScope): void {
-  if (deps.get(file) !== 'all') {
-    deps.set(file, scope);
-  }
-}
-
 /**
  * Long-lived parse + resolve cache shared across cold-start build and incremental patch.
  *
@@ -80,6 +79,7 @@ export class ParseResolveCache {
   private readonly workspaceRoots: Set<string>;
   private readonly projectRoot: string;
   private readonly logger: CacheLogger;
+  private readonly previewFile: string | undefined;
 
   private readonly parseCache = new Map<string, Promise<ParsedModule>>();
   private readonly resolveCache = new Map<string, Promise<FileDependencies>>();
@@ -94,6 +94,7 @@ export class ParseResolveCache {
     this.workspaceRoots = new Set(Array.from(opts.workspaceRoots, (r) => normalize(r)));
     this.projectRoot = normalize(opts.projectRoot);
     this.logger = opts.logger;
+    this.previewFile = opts.previewFile && normalize(opts.previewFile);
     this.debugTrace = opts.debug ? [] : null;
   }
 
@@ -152,6 +153,7 @@ export class ParseResolveCache {
    * the way are still recorded, so a change to their re-exports reaches the importer, but with
    * the `own-imports` scope, which keeps the walk out of the other modules they re-export.
    * Otherwise the imported file and every file the follower read get the `all` scope.
+   * The preview file always gets the `none` scope.
    */
   resolveOnce(filePath: string): Promise<FileDependencies> {
     const existing = this.resolveCache.get(filePath);
@@ -173,7 +175,7 @@ export class ParseResolveCache {
         }
 
         if (edge.importedNames === null || edge.importedNames.size === 0) {
-          widen(edge.reExport ? deps.reExports : deps.imports, normalised, 'all');
+          this.widen(edge.reExport ? deps.reExports : deps.imports, normalised, 'all');
           continue;
         }
 
@@ -192,14 +194,14 @@ export class ParseResolveCache {
         });
         if (needBarrel) {
           for (const file of [normalised, ...read, ...chains.flat()]) {
-            widen(deps.imports, file, 'all');
+            this.widen(deps.imports, file, 'all');
           }
           continue;
         }
         for (const chain of chains) {
           const source = chain.length - 1;
           chain.forEach((file, hop) => {
-            widen(deps.imports, file, hop === source ? 'all' : 'own-imports');
+            this.widen(deps.imports, file, hop === source ? 'all' : 'own-imports');
           });
         }
       }
@@ -207,6 +209,14 @@ export class ParseResolveCache {
     })();
     this.resolveCache.set(filePath, promise);
     return promise;
+  }
+
+  private widen(deps: Map<string, WalkScope>, file: string, scope: WalkScope): void {
+    if (file === this.previewFile) {
+      deps.set(file, 'none');
+    } else if (deps.get(file) !== 'all') {
+      deps.set(file, scope);
+    }
   }
 
   /**

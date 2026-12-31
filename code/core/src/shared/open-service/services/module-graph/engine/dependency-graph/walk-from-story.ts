@@ -5,6 +5,8 @@ import type { FileDependencies, WalkScope } from './types.ts';
 
 const MAX_BREADTH_FIRST_SEARCH_DEPTH = 50;
 
+const SCOPE_WIDTH: Record<WalkScope, number> = { none: 0, 'own-imports': 1, all: 2 };
+
 export interface WalkFromStoryArgs {
   storyRoot: string;
   registry: ParserRegistry;
@@ -18,7 +20,8 @@ export interface WalkFromStoryArgs {
  * Breadth-first-search forward walk from `storyRoot`, parsing + resolving each file once via the
  * shared cache and recording (dep, story, depth) tuples on `reverseIndex`. Stops at non-walkable
  * files (no parser registered). A file entered with the `own-imports` scope contributes its
- * imports but not the modules it re-exports.
+ * imports but not the modules it re-exports, and a file with the `none` scope is recorded
+ * without being entered.
  */
 export async function walkFromStory({
   storyRoot,
@@ -56,14 +59,15 @@ export async function walkFromStory({
       scope === 'all' ? [...resolvedDeps.imports, ...resolvedDeps.reExports] : resolvedDeps.imports;
     for (const [normalised, depScope] of reached) {
       const queuedScope = queued.get(normalised);
-      if (queuedScope === 'all' || queuedScope === depScope) {
-        continue;
-      }
       if (queuedScope === undefined) {
         reverseIndex.record(normalised, storyRoot, nextDepth);
+      } else if (SCOPE_WIDTH[depScope] <= SCOPE_WIDTH[queuedScope]) {
+        continue;
       }
       queued.set(normalised, depScope);
-      queue.push({ file: normalised, depth: nextDepth, scope: depScope });
+      if (depScope !== 'none') {
+        queue.push({ file: normalised, depth: nextDepth, scope: depScope });
+      }
     }
   }
 }

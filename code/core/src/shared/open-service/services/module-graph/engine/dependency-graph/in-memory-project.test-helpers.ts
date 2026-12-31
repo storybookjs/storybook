@@ -16,7 +16,7 @@ const logger = { debug: () => undefined, warn: () => undefined };
 
 // Sources live in memfs and are parsed by the built-in parsers. The test file must mock
 // `node:fs/promises` with `{ spy: true }`. Specifiers resolve as written, relative to the importer.
-export function inMemoryProject(files: Record<string, string>) {
+export function inMemoryProject(files: Record<string, string>, previewFile?: string) {
   vol.reset();
   vol.fromJSON(files);
   vi.mocked(readFile).mockImplementation(memfs.promises.readFile as unknown as typeof readFile);
@@ -32,7 +32,7 @@ export function inMemoryProject(files: Record<string, string>) {
 
   const coldBuild = async () => {
     const options = { registry, resolver, workspaceRoots: new Set<string>(), projectRoot: '/repo' };
-    const cache = new ParseResolveCache({ ...options, logger });
+    const cache = new ParseResolveCache({ ...options, logger, previewFile });
     const built = await new DependencyGraphBuilder({ ...options, logger, cache }).build(storyFiles);
     const patcher = new IncrementalPatcher({
       ...options,

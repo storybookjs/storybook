@@ -1,23 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Component, CompodocJson, Property } from './compodoc-types.ts';
 import { extractArgTypesFromData } from './extract-arg-types.ts';
 import { htmlToText } from './html-to-text.ts';
 
 const logger = { warn: () => {}, debug: () => {} };
 
-const componentWithInput = (input: Record<string, unknown>) =>
-  ({
-    name: 'StatusComponent',
-    type: 'component',
-    inputsClass: [{ name: 'status', type: 'string', optional: false, ...input }],
-    outputsClass: [],
-    propertiesClass: [],
-    methodsClass: [],
-  }) as never;
+const compodocJson: CompodocJson = { miscellaneous: {} };
 
-const extractInput = (input: Record<string, unknown>, { modern = false } = {}) =>
+const componentWithMembers = ({
+  inputsClass = [],
+  outputsClass = [],
+}: {
+  inputsClass?: Property[];
+  outputsClass?: Property[];
+}): Component => ({
+  name: 'StatusComponent',
+  type: 'component',
+  inputsClass,
+  outputsClass,
+  propertiesClass: [],
+  methodsClass: [],
+});
+
+const componentWithInput = (input: Partial<Property>): Component =>
+  componentWithMembers({
+    inputsClass: [{ name: 'status', type: 'string', optional: false, ...input }],
+  });
+
+const extractInput = (input: Partial<Property>, { modern = false } = {}) =>
   extractArgTypesFromData(componentWithInput(input), {
-    compodocJson: { miscellaneous: {} } as never,
+    compodocJson,
     filterNonInputControls: false,
     logger,
     modern,
@@ -44,8 +57,11 @@ describe('@deprecated description in legacy output', () => {
 
   it('keeps a regular description and ignores a bare @deprecated tag', () => {
     expect(
-      extractInput({ rawdescription: 'Current state', jsdoctags: [deprecatedTag('Old')] }).status
-        .description
+      extractInput({
+        rawdescription: 'Current state',
+        deprecationMessage: 'Use `tone` instead.',
+        jsdoctags: [deprecatedTag('Old')],
+      }).status.description
     ).toBe('Current state');
     expect(extractInput({ jsdoctags: [deprecatedTag('Old')] }).status.description).toBeUndefined();
   });
@@ -77,37 +93,19 @@ describe('@deprecated description in legacy output', () => {
   });
 
   it('uses the same description on the synthesized model output row', () => {
+    const modelMember: Property = {
+      name: 'status',
+      type: 'string',
+      optional: false,
+      line: 5,
+      rawdescription: '',
+      deprecationMessage: 'Use `tone` instead.',
+      jsdoctags: [deprecatedTag('Use <code>tone</code> instead.')],
+    };
     const argTypes = extractArgTypesFromData(
+      componentWithMembers({ inputsClass: [modelMember], outputsClass: [modelMember] }),
       {
-        name: 'StatusComponent',
-        type: 'component',
-        inputsClass: [
-          {
-            name: 'status',
-            type: 'string',
-            optional: false,
-            line: 5,
-            rawdescription: '',
-            deprecationMessage: 'Use `tone` instead.',
-            jsdoctags: [deprecatedTag('Use <code>tone</code> instead.')],
-          },
-        ],
-        outputsClass: [
-          {
-            name: 'status',
-            type: 'string',
-            optional: false,
-            line: 5,
-            rawdescription: '',
-            deprecationMessage: 'Use `tone` instead.',
-            jsdoctags: [deprecatedTag('Use <code>tone</code> instead.')],
-          },
-        ],
-        propertiesClass: [],
-        methodsClass: [],
-      } as never,
-      {
-        compodocJson: { miscellaneous: {} } as never,
+        compodocJson,
         filterNonInputControls: false,
         logger,
         unwrapHtml: htmlToText,

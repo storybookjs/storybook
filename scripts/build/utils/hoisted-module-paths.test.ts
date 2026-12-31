@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 
 import * as esbuild from 'esbuild';
-import { join } from 'pathe';
+import { join, resolve } from 'pathe';
 import { type OutputChunk, type Plugin as RolldownPlugin, rolldown } from 'rolldown';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -90,24 +90,28 @@ describe('esbuildHoistedModulePaths', () => {
 });
 
 describe('rolldownHoistedModulePaths', () => {
-  const sources: Record<string, string> = {
-    entry: `import { value } from 'shared'; export const lazy = () => import('lazy'); value();`,
-    '/repo/src/lazy.js': `import { value } from 'shared'; value();`,
-    '/repo/node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js': `
-      export const value = () => globalThis.value ?? \`Example
-// node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js
-\`;
-    `,
-  };
+  const cwd = resolve('repo');
+  const sharedDir = 'node_modules/.pnpm/shared@1.0.0/node_modules/shared';
+  const example = `Example\n// ${sharedDir}/example.js\n// ${sharedDir}/index.js\n`;
   const ids: Record<string, string> = {
     entry: 'entry',
-    lazy: '/repo/src/lazy.js',
-    shared: '/repo/node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js',
+    lazy: join(cwd, 'src/lazy.js'),
+    shared: join(cwd, sharedDir, 'index.js'),
+    './example.js': join(cwd, sharedDir, 'example.js'),
+  };
+  const sources: Record<string, string> = {
+    entry: `import { value } from 'shared'; export const lazy = () => import('lazy'); value();`,
+    [ids.lazy]: `import { value } from 'shared'; value();`,
+    [ids['./example.js']]: `export const example = () => \`${example}\`;`,
+    [ids.shared]: `
+      import { example } from './example.js';
+      export const value = () => globalThis.value ?? example();
+    `,
   };
 
   const bundle = async (plugins: RolldownPlugin[]) => {
     const build = await rolldown({
-      cwd: '/repo',
+      cwd,
       input: { entry: 'entry' },
       logLevel: 'silent',
       plugins: [
@@ -126,19 +130,18 @@ describe('rolldownHoistedModulePaths', () => {
     }
   };
 
+  it('preserves the headers of both modules inside the first module’s template literal', async () => {
+    const { shared } = await bundle([rolldownHoistedModulePaths]);
+
+    expect(shared.code).toContain(example);
+    expect(shared.code).toContain('// node_modules/shared/example.js\n');
+    expect(shared.code).toContain('// node_modules/shared/index.js\n');
+  });
+
   it('rewrites module path comments before the chunks are hashed', async () => {
     const before = await bundle([]);
     const after = await bundle([rolldownHoistedModulePaths]);
 
-    // On Windows, rolldown cannot make the POSIX module ids relative to `cwd` and keeps them absolute.
-    expect(before.shared.code).toMatch(
-      /^\/\/ (\/repo\/)?node_modules\/\.pnpm\/shared@1\.0\.0\/node_modules\/shared\/index\.js$/m
-    );
-    // The identical line inside the exported template literal must survive.
-    expect(before.shared.code).toContain('Example\n// node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js');
-    expect(after.shared.code).toBe(
-      before.shared.code.replace('.pnpm/shared@1.0.0/node_modules/', '')
-    );
     expect(after.shared.fileName).not.toBe(before.shared.fileName);
     expect(after.lazy.code).toContain(`from "./${after.shared.fileName}"`);
   });

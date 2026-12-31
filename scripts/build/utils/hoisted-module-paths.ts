@@ -2,7 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import type * as esbuild from 'esbuild';
 import { join } from 'pathe';
-import type { Plugin as RolldownPlugin } from 'rolldown';
+import { RolldownMagicString, type Plugin as RolldownPlugin } from 'rolldown';
+import { parseSync } from 'rolldown/utils';
 
 // The store segment in `node_modules/.pnpm/<name>@<version>_<peers>/node_modules/<name>/...`.
 const PNPM_STORE_SEGMENT = /node_modules\/\.pnpm\/[^/]+\/node_modules\//g;
@@ -52,12 +53,22 @@ export const rolldownHoistedModulePaths: RolldownPlugin = {
     if (!code.includes('node_modules/.pnpm/')) {
       return null;
     }
-    // Rolldown writes the module path once, as the first line. The same text can occur in a string.
+    // Rolldown writes the module path as the first line of each rendered module.
     const headers = new Set(
       chunk.moduleIds
         .filter((id) => id.includes('node_modules/.pnpm/'))
         .map((id) => chunk.modules[id].code?.split('\n', 1)[0])
     );
-    return code.replace(/^\/\/ .+$/gm, (line) => (headers.delete(line) ? hoistModulePath(line) : line));
+    const output = new RolldownMagicString(code);
+    for (const { type, start, end } of parseSync(chunk.fileName, code).comments) {
+      if (type !== 'Line' || (start > 0 && code[start - 1] !== '\n')) {
+        continue;
+      }
+      const line = code.slice(start, end);
+      if (headers.delete(line)) {
+        output.overwrite(start, end, hoistModulePath(line));
+      }
+    }
+    return output.toString();
   },
 };

@@ -96,10 +96,18 @@ patchedDependencies:
   # Yarn's Plug'n'Play patch, for Yarn PnP users of the React packages that bundle resolve.
   resolve@1.22.14: patches/resolve@1.22.14.patch
 
-# ESLint runs from code/ with legacy eslintrc and resolves plugins declared in scripts/package.json
-# through the root node_modules.
+packageExtensions:
+  # index.d.ts imports both types. The ESLint 8 peer has no bundled declarations.
+  '@eslint-community/eslint-utils@4.9.1':
+    dependencies:
+      '@types/eslint': ^8.56.2
+      '@types/estree': ^1.0.7
+  # The caniuse provider loads caniuse-lite when Oxlint imports the plugin.
+  eslint-plugin-compat@6.2.1:
+    dependencies:
+      caniuse-lite: ^1.0.0
+
 publicHoistPattern:
-  - '*eslint*'
   - '*prettier*'
 
 # The scripts use POSIX syntax such as `VAR=value command`, which cmd.exe on Windows cannot run.

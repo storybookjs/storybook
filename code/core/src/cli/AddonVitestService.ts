@@ -1,19 +1,29 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 
-import { canUpdateVitestConfigFile, canUpdateVitestWorkspaceFile } from 'storybook/internal/babel';
 import type { JsPackageManager } from 'storybook/internal/common';
-import { getProjectRoot } from 'storybook/internal/common';
-import { CLI_COLORS } from 'storybook/internal/node-logger';
-import { logger, prompt } from 'storybook/internal/node-logger';
+import { MIN_SUPPORTED_TYPES_NODE_RANGE, getProjectRoot } from 'storybook/internal/common';
+import { CLI_COLORS, logger, prompt } from 'storybook/internal/node-logger';
 import { ErrorCollector } from 'storybook/internal/telemetry';
 
 import * as find from 'empathic/find';
-import { coerce, minVersion, satisfies, validRange } from 'semver';
+import {
+  normalize,
+  coerce,
+  rangesIntersect,
+  findMinimumForRange,
+  satisfies,
+  normalizeRange,
+} from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { SupportedBuilder, type SupportedFramework } from '../types/index.ts';
-import { SUPPORTED_FRAMEWORKS } from './AddonVitestService.constants.ts';
+import {
+  LATEST_VITEST_TYPES_NODE_PEER,
+  SUPPORTED_FRAMEWORKS,
+  VITEST_FALLBACK_SPECIFIER,
+} from './AddonVitestService.constants.ts';
+import { canUpdateVitestConfigFile } from './vitest-config.ts';
 
 type Result = {
   compatible: boolean;
@@ -25,6 +35,24 @@ export interface AddonVitestCompatibilityOptions {
   framework?: SupportedFramework | null;
   projectRoot?: string;
 }
+
+/**
+ * Whether an unpinned `latest` Vitest install can resolve for this project. The latest Vitest
+ * major declares LATEST_VITEST_TYPES_NODE_PEER as an optional `@types/node` peer; a project whose
+ * own `@types/node` range never intersects that range (e.g. create-next-app scaffolds pinning
+ * `@types/node@^20`) hard-fails npm's peer resolution, so `latest` must be skipped in favor of
+ * VITEST_FALLBACK_SPECIFIER. No declared `@types/node` at all means nothing to conflict with.
+ * Unparseable specifiers (pnpm `catalog:` references) cannot be checked for peer compatibility,
+ * so they also fall back rather than risk an ERESOLVE — or throw on an invalid comparator.
+ */
+export const canInstallLatestVitest = (allDependencies: Record<string, string>): boolean => {
+  const typesNodeRange = allDependencies['@types/node'];
+  if (!typesNodeRange) {
+    return true;
+  }
+  const range = normalizeRange(typesNodeRange);
+  return range ? rangesIntersect(range, LATEST_VITEST_TYPES_NODE_PEER) : false;
+};
 
 /**
  * Centralized service for @storybook/addon-vitest dependency collection and compatibility
@@ -41,16 +69,17 @@ export class AddonVitestService {
 
   /**
    * Reduce a Vitest version specifier (exact or range) to a single concrete version for
-   * `semver.satisfies` comparisons, so dependency collection and postinstall template selection make
-   * the same major/minor decision. Uses the lower bound of a valid range, then coerces so a
-   * prerelease like `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
+   * `verkit.satisfies` comparisons, so dependency collection and postinstall template selection make
+   * the same major/minor decision. Uses the lower bound of a valid range and omits prerelease
+   * identifiers so `4.0.0-beta.1` is treated as `4.0.0` rather than failing `>=4.0.0`.
    */
   static getComparableVersion(specifier: string | null | undefined): string | undefined {
     if (!specifier) {
       return undefined;
     }
-    const range = validRange(specifier);
-    return coerce(range ? minVersion(range)?.version : specifier)?.version;
+    const range = normalizeRange(specifier);
+    const minimum = range ? findMinimumForRange(range) : coerce(specifier);
+    return minimum ? `${minimum.major}.${minimum.minor}.${minimum.patch}` : undefined;
   }
 
   /**
@@ -58,9 +87,10 @@ export class AddonVitestService {
    *
    * Returns versioned package strings ready for installation:
    *
-   * - Base packages: vitest, @vitest/browser, playwright
+   * - Base packages: vitest, @vitest/browser-playwright, playwright
    * - Next.js specific: @storybook/nextjs-vite
    * - Coverage reporter: @vitest/coverage-v8
+   * - Node.js type definitions: @types/node
    */
   async collectDependencies(): Promise<string[]> {
     const allDeps = this.packageManager.getAllDependencies();
@@ -68,17 +98,16 @@ export class AddonVitestService {
 
     // Resolve the Vitest version/range to keep the derived `@vitest/*` packages on a compatible
     // major. The package manager owns the resolution (e.g. reading a pnpm `catalog:` reference).
-    const vitestVersionSpecifier = await this.packageManager.getDeclaredVersionSpecifier('vitest');
-
-    const versionToCheck = AddonVitestService.getComparableVersion(vitestVersionSpecifier);
-    const isVitest4OrNewer = versionToCheck ? satisfies(versionToCheck, '>=4.0.0') : true;
+    // Projects declaring no Vitest at all install `latest`, unless the project's `@types/node`
+    // range conflicts with the latest Vitest major's `@types/node` peer (e.g. create-next-app's
+    // `@types/node@^20` vs. Vitest 5's `^22.0.0 || >=24.0.0`) — those fall back to the Vitest 4
+    // family, which is what the addon's devDependencies are tested against.
+    const vitestVersionSpecifier =
+      (await this.packageManager.getDeclaredVersionSpecifier('vitest')) ??
+      (canInstallLatestVitest(allDeps) ? 'latest' : VITEST_FALLBACK_SPECIFIER);
 
     // only install these dependencies if they are not already installed
-    const basePackages = [
-      'vitest',
-      'playwright',
-      isVitest4OrNewer ? '@vitest/browser-playwright' : '@vitest/browser',
-    ];
+    const basePackages = ['vitest', 'playwright', '@vitest/browser-playwright'];
 
     // Only install these dependencies if they are not already installed
     for (const pkg of basePackages) {
@@ -97,13 +126,15 @@ export class AddonVitestService {
       dependencies.push('@vitest/coverage-v8');
     }
 
-    if (!vitestVersionSpecifier) {
-      return dependencies;
+    // The Vitest config template uses `node:path` and `import.meta.dirname`, both typed by
+    // `@types/node`. Remove this once the template no longer relies on Node.js APIs.
+    if (allDeps.typescript && !allDeps['@types/node']) {
+      dependencies.push(`@types/node@${MIN_SUPPORTED_TYPES_NODE_RANGE}`);
     }
 
     // Pin the vitest-related packages to the resolved vitest version, letting the package manager
-    // apply its own convention (e.g. registering pnpm catalog entries). Playwright is versioned
-    // independently, so it is left untouched.
+    // apply its own convention (e.g. registering pnpm catalog entries). Playwright and
+    // `@types/node` are versioned independently, so they are left untouched.
     const related = dependencies.filter((pkg) => pkg.includes('vitest'));
     const rest = dependencies.filter((pkg) => !pkg.includes('vitest'));
     return [
@@ -222,7 +253,7 @@ export class AddonVitestService {
    * - Webpack configuration compatibility
    * - Builder compatibility (Vite or Next.js)
    * - Renderer/framework support
-   * - Vitest version (>=3.0.0)
+   * - Vitest version (>=4.0.0)
    * - MSW version (>=2.0.0 if installed)
    * - Next.js installation (if using @storybook/nextjs)
    * - Vitest config files (if configDir provided)
@@ -268,14 +299,14 @@ export class AddonVitestService {
   async validatePackageVersions(): Promise<Result> {
     const reasons: string[] = [];
 
-    // Check Vitest version (>=3.0.0 - stricter requirement from postinstall)
+    // Check Vitest version (>=4.0.0)
     const vitestVersionSpecifier = await this.packageManager.getInstalledVersion('vitest');
     const coercedVitestVersion = vitestVersionSpecifier ? coerce(vitestVersionSpecifier) : null;
-    const isCanary = coercedVitestVersion?.version.startsWith('0.0.0') ?? false;
+    const isCanary = coercedVitestVersion ? normalize(coercedVitestVersion) === '0.0.0' : false;
 
-    if (coercedVitestVersion && !satisfies(coercedVitestVersion, '>=3.0.0') && !isCanary) {
+    if (coercedVitestVersion && !satisfies(coercedVitestVersion, '>=4.0.0') && !isCanary) {
       reasons.push(
-        `The addon requires Vitest 3.0.0 or higher. You are currently using ${vitestVersionSpecifier}.`
+        `The addon requires Vitest 4.0.0 or higher. You are currently using ${vitestVersionSpecifier}.`
       );
     }
 
@@ -285,7 +316,7 @@ export class AddonVitestService {
 
     if (coercedMswVersion && !satisfies(coercedMswVersion, '>=2.0.0')) {
       reasons.push(
-        `The addon uses Vitest behind the scenes, which supports only version 2 and above of MSW. However, we have detected version ${coercedMswVersion.version} in this project.`
+        `The addon uses Vitest behind the scenes, which supports only version 2 and above of MSW. However, we have detected version ${normalize(coercedMswVersion)} in this project.`
       );
     }
 
@@ -301,21 +332,6 @@ export class AddonVitestService {
     const reasons: string[] = [];
     const projectRoot = getProjectRoot();
 
-    // Check workspace files
-    const vitestWorkspaceFile = find.any(
-      ['ts', 'js', 'json'].flatMap((ex) => [`vitest.workspace.${ex}`, `vitest.projects.${ex}`]),
-      { cwd: directory, last: projectRoot }
-    );
-
-    if (vitestWorkspaceFile?.endsWith('.json')) {
-      reasons.push(`Cannot auto-update JSON workspace file: ${vitestWorkspaceFile}`);
-    } else if (vitestWorkspaceFile) {
-      const fileContents = await fs.readFile(vitestWorkspaceFile, 'utf8');
-      if (!canUpdateVitestWorkspaceFile(fileContents)) {
-        reasons.push(`Found an invalid workspace config file: ${vitestWorkspaceFile}`);
-      }
-    }
-
     // Check config files
     const vitestConfigFile = find.any(
       ['ts', 'js', 'tsx', 'jsx', 'cts', 'cjs', 'mts', 'mjs'].map((ex) => `vitest.config.${ex}`),
@@ -326,7 +342,7 @@ export class AddonVitestService {
       reasons.push(`Cannot auto-update CommonJS config file: ${vitestConfigFile}`);
     } else if (vitestConfigFile) {
       const configContent = await fs.readFile(vitestConfigFile, 'utf8');
-      if (!canUpdateVitestConfigFile(configContent)) {
+      if (!canUpdateVitestConfigFile(configContent, vitestConfigFile)) {
         reasons.push(`Found an invalid Vitest config file: ${vitestConfigFile}`);
       }
     }

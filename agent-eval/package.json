@@ -1,38 +1,65 @@
 {
   "name": "agent-eval",
-  "version": "0.0.1",
   "private": true,
   "type": "module",
   "imports": {
+    "#lib/*": "./lib/*.ts",
     "#test-utils": "./lib/test-utils.ts"
   },
   "scripts": {
+    "compile:checkout": "node scripts/compile-checkout-packages.ts",
     "eval": "agent-eval",
+    "eval:agentic-ref": "node scripts/run-agentic-ref.ts",
+    "eval:agentic-ref:dry": "node scripts/run-agentic-ref.ts --dry",
     "eval:dry": "agent-eval --dry",
-    "playground": "agent-eval playground",
+    "eval:plan": "node scripts/run-plan.ts",
+    "eval:plan:dry": "node scripts/run-plan.ts --dry",
+    "gen:agentic-ref": "node scripts/generate-agentic-ref-experiments.ts",
+    "judge:ds-misuse": "node --env-file-if-exists=.env.local ./scripts/judge-ds-misuse.ts",
+    "judge:ds-misuse:dry": "node --env-file-if-exists=.env.local ./scripts/judge-ds-misuse.ts --dry",
+    "playground": "agent-eval-playground --results-dir ./results --evals-dir ./evals",
     "playground:build": "next build --webpack",
     "playground:check-routes": "node ./scripts/check-playground-routes.mjs",
+    "results:analyze": "pnpm run gen:agentic-ref && node ./scripts/analyze-results.ts",
+    "results:compare": "pnpm run gen:agentic-ref && node ./scripts/compare-results.ts",
+    "results:compare:setup": "node ./scripts/setup-compare-stats.ts",
     "results:download": "node ./scripts/download-ci-results.mjs",
+    "results:export": "node ./scripts/export-results.ts",
+    "results:list": "node ./scripts/list-results.ts",
+    "results:prune": "node ./scripts/prune-incomplete-runs.ts",
+    "test": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:run": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "vercel": "^54.18.5"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.2",
-    "@types/node": "^22.19.1",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
+    "@anthropic-ai/sdk": "^0.117.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/picomatch": "^4.0.3",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.0.0",
+    "@types/yargs": "^17.0.35",
     "@vercel/agent-eval": "1.2.0",
-    "@vercel/agent-eval-playground": "0.1.3",
-    "@vitejs/plugin-react-swc": "4.2.2",
-    "next": "16.1.6",
-    "postcss": "^8.5.16",
-    "tailwindcss": "^4.3.2",
-    "typescript": "5.9.3",
-    "vitest": "4.0.6"
+    "@vercel/agent-eval-playground": "^0.1.4",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@vitest/coverage-v8": "5.0.5",
+    "diff": "^8.0.4",
+    "memfs": "^4.80.1",
+    "next": "^16.5.3",
+    "picomatch": "^4.0.5",
+    "playwright": "1.66.1",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^7.0.4",
+    "vitest": "5.0.5",
+    "yargs": "^17.7.3"
   },
-  "installConfig": {
-    "hoistingLimits": "workspaces"
-  }
+  "packageManager": "pnpm@10.34.10+sha512.d3f54fd81d194586d220d5aeb3989e627aa3cd0ad8a26162bae2a4a6e0a4178d5e99056d8d33f63034b0633da942c7f59f843baba3716a9837a826c9aaa01e4a"
 }

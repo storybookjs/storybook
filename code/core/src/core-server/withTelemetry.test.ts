@@ -4,15 +4,17 @@ import { cache, isCI, loadAllPresets, loadMainConfig } from 'storybook/internal/
 import { prompt } from 'storybook/internal/node-logger';
 import {
   ErrorCollector,
+  getErrorHash,
   isTelemetryStateResolved,
-  oneWayHash,
   setTelemetryEnabled,
   telemetry,
 } from 'storybook/internal/telemetry';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
+import { getProjectObservation } from './utils/observe-project.ts';
 import { getErrorLevel, sendTelemetryError, withTelemetry } from './withTelemetry.ts';
 
+vi.mock('./utils/observe-project.ts', { spy: true });
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/telemetry', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
@@ -127,7 +129,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -154,28 +156,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
-    );
-    expect(exitSpy).toHaveBeenCalledWith(0);
-
-    exitSpy.mockRestore();
-  });
-
-  it('treats ai-command interruption errors as canceled telemetry', async () => {
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-    const run = vi.fn(async () => {
-      const error = new Error('The operation was aborted');
-      Object.assign(error, { name: 'AbortError', code: 'ABORT_ERR' });
-      throw error;
-    });
-
-    await expect(withTelemetry('ai-command', { cliOptions }, run)).resolves.toBeUndefined();
-
-    expect(telemetry).toHaveBeenNthCalledWith(
-      2,
-      'canceled',
-      { eventType: 'ai-command' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -219,7 +200,7 @@ describe('withTelemetry', () => {
       2,
       'canceled',
       { eventType: 'init' },
-      { stripMetadata: true, immediate: true }
+      { stripMetadata: true }
     );
     expect(exitSpy).toHaveBeenCalledWith(0);
 
@@ -574,7 +555,7 @@ describe('sendTelemetryError', () => {
     const mockError = new Error('Test error');
     const eventType: any = 'testEventType';
 
-    vi.mocked(oneWayHash).mockReturnValueOnce('some-hash');
+    vi.mocked(getErrorHash).mockReturnValueOnce('some-hash');
 
     await sendTelemetryError(mockError, eventType, options);
 
@@ -589,9 +570,52 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
+  });
+
+  it('adds the observation started for the config dir as projectObservation', async () => {
+    const projectObservation = { record: 'ok' as const, created: false, projectVersion: '11.0.1' };
+    vi.mocked(getProjectObservation).mockImplementation((configDir) =>
+      configDir === './.storybook' ? Promise.resolve(projectObservation) : undefined
+    );
+
+    await sendTelemetryError(new Error('Test error'), 'dev', {
+      cliOptions: { configDir: './.storybook' },
+    });
+
+    expect(telemetry).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ projectObservation }),
+      expect.anything()
+    );
+  });
+
+  it('waits for the observation also when telemetry is off', async () => {
+    let written = false;
+    vi.mocked(getProjectObservation).mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => {
+          written = true;
+          resolve(undefined);
+        }, 10);
+      })
+    );
+
+    await sendTelemetryError(new Error('Test error'), 'build', {
+      cliOptions: { configDir: './.storybook', disableTelemetry: true },
+    });
+
+    expect(written).toBe(true);
+    expect(telemetry).not.toHaveBeenCalled();
+  });
+
+  it('sends no projectObservation when no observation was started', async () => {
+    await sendTelemetryError(new Error('Test error'), 'dev', {
+      cliOptions: { configDir: './.storybook' },
+    });
+
+    expect(vi.mocked(telemetry).mock.calls[0][1]).not.toHaveProperty('projectObservation');
   });
 
   it('handles non-error instances and sends telemetry with no-message hash', async () => {
@@ -614,7 +638,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -640,7 +663,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -674,7 +696,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: false,
-        immediate: true,
       })
     );
   });
@@ -701,7 +722,6 @@ describe('sendTelemetryError', () => {
       }),
       expect.objectContaining({
         enableCrashReports: true,
-        immediate: true,
       })
     );
   });

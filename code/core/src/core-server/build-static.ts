@@ -1,5 +1,4 @@
-import { cp, mkdir } from 'node:fs/promises';
-import { rm } from 'node:fs/promises';
+import { cp, mkdir, rm } from 'node:fs/promises';
 
 import { Channel } from 'storybook/internal/channels';
 import {
@@ -12,32 +11,35 @@ import { logger } from 'storybook/internal/node-logger';
 import { getPrecedingUpgrade, telemetry } from 'storybook/internal/telemetry';
 import type { BuilderOptions, CLIOptions, LoadOptions, Options } from 'storybook/internal/types';
 
-import { global } from '@storybook/global';
-
-import { join, relative, resolve } from 'pathe';
+import { basename, join, relative, resolve } from 'pathe';
 import picocolors from 'picocolors';
 
 import {
   getRegisteredServices,
   writeOpenServiceStaticFiles,
 } from '../shared/open-service/server.ts';
-import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { resolvePackageDir } from '../shared/utils/module.ts';
 import type { StoryIndexGenerator } from './utils/StoryIndexGenerator.ts';
+import { applyServicesPresetOnce } from './utils/apply-services-preset-once.ts';
 import { buildOrThrow } from './utils/build-or-throw.ts';
 import { copyAllStaticFilesRelativeToMain } from './utils/copy-all-static-files.ts';
 import { getBuilders } from './utils/get-builders.ts';
 import { writeIndexJson } from './utils/index-json.ts';
 import { writeManifests } from './utils/manifests/manifests.ts';
 import { extractStorybookMetadata } from './utils/metadata.ts';
+import { observeProject } from './utils/observe-project.ts';
 import { outputStats } from './utils/output-stats.ts';
 import { summarizeIndex } from './utils/summarizeIndex.ts';
+import { summarizeStoryDocs } from './utils/summarizeStoryDocs.ts';
 
 export type BuildStaticStandaloneOptions = CLIOptions &
   LoadOptions &
   BuilderOptions & { outputDir: string };
 
 export async function buildStaticStandalone(options: BuildStaticStandaloneOptions) {
+  // lets a Vite plugin loaded through vite.config.ts tell a CLI run from an embedded one
+  process.env.STORYBOOK_CLI = 'true';
+
   options.configType = 'PRODUCTION';
 
   if (options.outputDir === '') {
@@ -46,6 +48,11 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   options.outputDir = resolve(options.outputDir);
   options.configDir = resolve(options.configDir);
+
+  // Runs next to the build. The end of the build waits for it, so the file is written before exit.
+  const observation = observeProject(options.configDir);
+  // Static builds are not mounted by a host server, so they have no base path.
+  options.basePath = '/';
 
   logger.step(`Cleaning outputDir: ${picocolors.cyan(relative(process.cwd(), options.outputDir))}`);
   if (options.outputDir === '/') {
@@ -61,8 +68,8 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   const frameworkName = typeof framework === 'string' ? framework : framework?.name;
   if (frameworkName) {
     corePresets.push(join(frameworkName, 'preset'));
-  } else if (!options.ignorePreview) {
-    logger.warn(`you have not specified a framework in your ${options.configDir}/main.js`);
+  } else {
+    logger.warn(`you have not specified a framework in your main config in ${options.configDir}`);
   }
 
   const commonPreset = join(
@@ -120,7 +127,11 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   if (invokedBy) {
     // NOTE: we don't await this event to avoid slowing things down.
     // This could result in telemetry events being lost.
-    telemetry('test-run', { runner: invokedBy, watch: false }, { configDir: options.configDir });
+    telemetry(
+      'test-run',
+      async () => ({ runner: invokedBy, watch: false, projectObservation: await observation }),
+      { configDir: options.configDir }
+    );
   }
 
   const fullOptions: Options = {
@@ -133,7 +144,7 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
 
   const effects: Promise<void>[] = [];
 
-  global.FEATURES = features;
+  globalThis.FEATURES = features;
   await applyServicesPresetOnce(presets);
 
   if (!options.previewOnly) {
@@ -142,17 +153,21 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     );
   }
 
-  if (staticDirs) {
-    effects.push(
-      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir)
-    );
-  }
+  const staticFilesCopied = Promise.all([
+    presets.apply<string>('favicon'),
+    staticDirs &&
+      copyAllStaticFilesRelativeToMain(staticDirs, options.outputDir, options.configDir),
+  ]);
 
-  const coreServerPublicDir = join(resolvePackageDir('storybook'), 'assets/browser');
-  effects.push(cp(coreServerPublicDir, options.outputDir, { recursive: true, force: true }));
+  effects.push(
+    // Copy favicon once static files are copied to avoid race conditions
+    staticFilesCopied.then(([favicon]) =>
+      cp(favicon, join(options.outputDir, basename(favicon)), { force: true })
+    )
+  );
 
   const hasRegisteredServices = getRegisteredServices().length > 0;
-  const shouldWriteManifests = !options.ignorePreview && features?.componentsManifest;
+  const shouldWriteManifests = features?.componentsManifest;
 
   if (hasRegisteredServices || shouldWriteManifests) {
     effects.push(
@@ -171,18 +186,9 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     );
   }
 
-  let storyIndexGeneratorPromise: Promise<StoryIndexGenerator | undefined> =
-    Promise.resolve(undefined);
-  if (!options.ignorePreview) {
-    storyIndexGeneratorPromise = presets.apply<StoryIndexGenerator>('storyIndexGenerator');
+  const storyIndexGeneratorPromise = presets.apply<StoryIndexGenerator>('storyIndexGenerator');
 
-    effects.push(
-      writeIndexJson(
-        join(options.outputDir, 'index.json'),
-        storyIndexGeneratorPromise as Promise<StoryIndexGenerator>
-      )
-    );
-  }
+  effects.push(writeIndexJson(join(options.outputDir, 'index.json'), storyIndexGeneratorPromise));
 
   if (!core?.disableProjectJson) {
     effects.push(
@@ -194,37 +200,29 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
     logConfig('Preview webpack config', await previewBuilder.getConfig(fullOptions));
   }
 
-  if (options.ignorePreview) {
-    logger.info(`Not building preview`);
-  } else {
-    logger.info('Building preview..');
-  }
+  logger.info('Building preview..');
 
   const startTime = process.hrtime();
   await Promise.all([
-    ...(options.ignorePreview
-      ? []
-      : [
-          previewBuilder
-            .build({
-              startTime,
-              options: fullOptions,
-            })
-            .then(async (previewStats) => {
-              logger.trace({ message: 'Preview built', time: process.hrtime(startTime) });
+    previewBuilder
+      .build({
+        startTime,
+        options: fullOptions,
+      })
+      .then(async (previewStats) => {
+        logger.trace({ message: 'Preview built', time: process.hrtime(startTime) });
 
-              const statsOption = options.webpackStatsJson || options.statsJson;
-              if (statsOption) {
-                const target = statsOption === true ? options.outputDir : statsOption;
-                await outputStats(target, previewStats);
-              }
-            })
-            .catch((error) => {
-              logger.error('Failed to build the preview');
-              process.exitCode = 1;
-              throw error;
-            }),
-        ]),
+        const statsOption = options.webpackStatsJson || options.statsJson;
+        if (statsOption) {
+          const target = statsOption === true ? options.outputDir : statsOption;
+          await outputStats(target, previewStats);
+        }
+      })
+      .catch((error) => {
+        logger.error('Failed to build the preview');
+        process.exitCode = 1;
+        throw error;
+      }),
     ...effects,
   ]);
 
@@ -232,23 +230,33 @@ export async function buildStaticStandalone(options: BuildStaticStandaloneOption
   // NOTE: we don't send the 'build' event for test runs as we want to be as fast as possible.
   if (!options.test) {
     try {
-      const generator = await storyIndexGeneratorPromise;
-      const storyIndex = await generator?.getIndex();
-      const payload: any = {
-        precedingUpgrade: await getPrecedingUpgrade(),
-      };
-      if (storyIndex) {
-        Object.assign(payload, {
-          storyIndex: summarizeIndex(storyIndex),
-        });
-      }
-
-      await telemetry('build', payload, { configDir: options.configDir });
+      await telemetry(
+        'build',
+        async () => {
+          const generator = await storyIndexGeneratorPromise;
+          const storyIndex = await generator?.getIndex();
+          const payload: any = {
+            precedingUpgrade: await getPrecedingUpgrade(),
+            projectObservation: await observation,
+          };
+          if (storyIndex) {
+            payload.storyIndex = summarizeIndex(storyIndex);
+            if (features?.docgenServer) {
+              payload.storyDocs = await summarizeStoryDocs(storyIndex, options.outputDir);
+            }
+          }
+          return payload;
+        },
+        { configDir: options.configDir }
+      );
     } catch (e) {
       // Telemetry failures should not fail the build process
       logger.debug?.(`Build telemetry failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+
+  // The CLI exits right after the build, and no event awaits the observation without telemetry.
+  await observation;
 
   logger.step(`Output directory: ${options.outputDir}`);
 }

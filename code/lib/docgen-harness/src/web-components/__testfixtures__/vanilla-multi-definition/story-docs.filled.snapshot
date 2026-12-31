@@ -1,0 +1,9 @@
+{
+  "ArgsDefaultRender": "html`<multi-beta .betaLabel=${'Default beta & <changed>'}></multi-beta>`",
+  "DomNode": "const DomNode = () => {
+  const el = document.createElement('multi-beta');
+  el.setAttribute('beta-label', String('Beta & <changed>'));
+  return el;
+};",
+  "LitTemplate": "html`<multi-beta beta-label=${'Beta & <changed>'}></multi-beta>`",
+}

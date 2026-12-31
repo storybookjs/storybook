@@ -6,6 +6,12 @@ sidebar:
   title: Next.js (Webpack)
 ---
 
+<Callout variant="warning" icon="⚠️">
+
+**`@storybook/nextjs` is deprecated and will be removed in Storybook 12.** Migrate to [`@storybook/nextjs-vite`](./nextjs-vite.mdx) — the automigration is available via `storybook upgrade` (accept the fix) or `storybook automigrate nextjs-to-nextjs-vite`. See the [migration instructions](./nextjs-vite.mdx#how-do-i-migrate-from-the-nextjs-webpack-5-addon) for details.
+
+</Callout>
+
 Storybook for Next.js (Webpack) is a [framework](../../contribute/framework.mdx) that makes it easy to develop and test UI components in isolation for [Next.js](https://nextjs.org/) applications using [Webpack 5](https://webpack.js.org/).
 
 <Callout variant="info">
@@ -36,12 +42,12 @@ You can then get started [writing stories](../whats-a-story.mdx), [running tests
   versions={[
     {
       name: 'Next.js',
-      range: '≥ 14.1',
+      range: '≥ 15',
       icon: '/images/logos/renderers/logo-nextjs.svg',
     },
     {
       name: 'Webpack',
-      range: '5',
+      range: '≥ 5.101',
       icon: '/images/logos/builders/webpack.svg',
     },
   ]}
@@ -68,7 +74,7 @@ Storybook for Next.js supports many Next.js features including:
 - 🔀 [Routing and navigation](#nextjs-routing)
 - 🌐 [`next/head`](#nextjs-head)
 - ⤵️ [Absolute imports](#imports)
-- 🎨 [Styling](#styling)
+- 🎨 [Styling](#nextjs-styling)
 - 🎭 [Module mocking](#mocking-modules)
 - ☁️ [React Server Component (experimental)](#react-server-components-rsc)
 
@@ -155,7 +161,7 @@ The following features are not supported (yet). Support for these features might
 - [fallback](https://nextjs.org/docs/pages/api-reference/components/font#fallback) option
 - [adjustFontFallback](https://nextjs.org/docs/pages/api-reference/components/font#adjustfontfallback) option
 - [preload](https://nextjs.org/docs/pages/api-reference/components/font#preload) option gets ignored. Storybook handles Font loading its own way.
-- [display](https://nextjs.org/docs/pages/api-reference/components/font#display) option gets ignored. All fonts are loaded with display set to "block" to make Storybook load the font properly.
+- [display](https://nextjs.org/docs/pages/api-reference/components/font#display) is respected (defaulting to `swap`); `optional` is loaded as `block` so fonts render reliably.
 
 #### Mocking fonts during testing
 
@@ -545,9 +551,9 @@ Calls to `getConfig` would return the following object when called within Storyb
 
 Next.js comes with a lot of things for free out of the box like Sass support, but sometimes you add [custom Webpack config modifications to Next.js](https://nextjs.org/docs/pages/api-reference/next-config-js/webpack). This framework takes care of most of the Webpack modifications you would want to add. If Next.js supports a feature out of the box, then that feature will work out of the box in Storybook. If Next.js doesn't support something out of the box, but makes it easy to configure, then this framework will do the same for that thing for Storybook.
 
-Any Webpack modifications desired for Storybook should be made in [`.storybook/main.js|ts`](../../builders/webpack.mdx#override-the-default-configuration).
+Any Webpack modifications desired for Storybook should be made in [`.storybook/main.js|mjs|ts`](../../builders/webpack.mdx#override-the-default-configuration).
 
-Note: Not all Webpack modifications are copy/paste-able between `next.config.js` and `.storybook/main.js|ts`. It is recommended to do your research on how to properly make your modification to Storybook's Webpack config and on how [Webpack works](https://webpack.js.org/concepts/).
+Note: Not all Webpack modifications are copy/paste-able between `next.config.js` and `.storybook/main.js|mjs|ts`. It is recommended to do your research on how to properly make your modification to Storybook's Webpack config and on how [Webpack works](https://webpack.js.org/concepts/).
 
 Below is an example of how to add SVGR support to Storybook with this framework.
 
@@ -574,7 +580,7 @@ Storybook handles most [Typescript](https://www.typescriptlang.org/) configurati
 
 If your app uses [React Server Components (RSC)](https://nextjs.org/docs/app/building-your-application/rendering/server-components), Storybook can render them in stories in the browser.
 
-To enable this set the `experimentalRSC` feature flag in your `.storybook/main.js|ts` config:
+To enable this set the `experimentalRSC` feature flag in your `.storybook/main.js|mjs|ts` config:
 
 <CodeSnippets path="rsc-feature-flag.md" />
 
@@ -601,6 +607,37 @@ Module not found: Error: Can't resolve 'style-loader'
 
 This is because those versions of Yarn have different package resolution rules than Yarn v1.x. If this is the case for you, please install the package directly.
 
+## Component documentation
+
+Storybook reads your components' props and JSDoc comments, a step called docgen, to generate [controls](../../essentials/controls.mdx) and [documentation](../../writing-docs/autodocs.mdx), and to improve [skill output](../../ai/skills/component-docs.mdx). New projects need no docgen configuration and no extra packages.
+
+This framework supports three docgen engines:
+
+| Docgen engine             | Runs         | Status                         |
+| ------------------------- | ------------ | ------------------------------ |
+| `react-component-meta`    | Server-side  | Recommended, AI-ready, default |
+| `react-docgen`            | Builder-side | Deprecated                     |
+| `react-docgen-typescript` | Builder-side | Deprecated                     |
+
+<Callout variant="info">
+
+The Storybook 10 builder-based docgen is still available, but it is deprecated. It will be removed in Storybook 12. To use it:
+
+1. Set [`features.docgenServer: false`](../../api/main-config/main-config-features.mdx#docgenserver) in your main config.
+2. Set the package you want to use in [`typescript.reactDocgen`](../../api/main-config/main-config-typescript.mdx#reactdocgen). The default is `'react-docgen'`.
+3. Install the packages for that mode in your devDependencies:
+
+| `typescript.reactDocgen`    | Packages to install                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'react-docgen'` (default)  | `react-docgen`                                                                                                                                      |
+| `'react-docgen-typescript'` | `@storybook/react-docgen-typescript-plugin@1.0.6--canary.9.0c3f3b7.0` (this exact version; its `latest` tag is older) and `react-docgen-typescript` |
+
+When a docgen package is missing, Storybook stops and prints the install command. To run without docgen instead, set `typescript.reactDocgen: false`.
+
+Projects on TypeScript 7.0 cannot use server-side docgen. Upgrade to TypeScript 7.1 or newer, as described in [TypeScript 7](../../configure/integration/typescript.mdx#typescript-7).
+
+</Callout>
+
 ## FAQ
 
 ### How do I manually install the Next.js framework?
@@ -609,7 +646,7 @@ First, install the framework:
 
 <CodeSnippets path="nextjs-install.md" />
 
-Then, update your `.storybook/main.js|ts` to change the framework property:
+Then, update your `.storybook/main.js|mjs|ts` to change the framework property:
 
 <CodeSnippets path="nextjs-add-framework.md" />
 
@@ -715,7 +752,7 @@ The `@storybook/nextjs` package exports several modules that enable you to [mock
 
 Type: `{ getPackageAliases: ({ useESM?: boolean }) => void }`
 
-`getPackageAliases` is a helper for generating the aliases needed to set up [portable stories](#portable-stories).
+`getPackageAliases` is a helper for generating the aliases needed to set up [portable stories](../../api/portable-stories/portable-stories-jest.mdx).
 
 ```ts title="jest.config.ts"
 import type { Config } from 'jest';

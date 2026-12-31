@@ -97,6 +97,58 @@ describe('serverCodeEliminationPlugin', () => {
       expect(result!.code).not.toContain('const handler');
     });
 
+    it.each([
+      'export function handler() { return 1; }',
+      'export default function handler() { return 1; }',
+      'export class handler {}',
+    ])('keeps an exported handler declaration intact: %s', async (declaration) => {
+      const code = [
+        `import { createServerFn } from '@tanstack/react-start';`,
+        declaration,
+        `export const f = createServerFn().handler(handler);`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result!.code).toContain(declaration);
+      expect(result!.code).toContain('__sb_fn()');
+    });
+
+    it.each([
+      ['before', `const a = () => 1, b = () => 2, k = 0;`, `const k = 0;`],
+      ['around', `const a = () => 1, k = 0, b = () => 2;`, `const k = 0;`],
+      ['after', `const k = 0, a = () => 1, b = () => 2;`, `const k = 0;`],
+      ['without', `const a = wrap(() => 1), b = wrap(() => 2);`, ``],
+    ])(
+      'removes handlers that share a declaration %s another variable',
+      async (_position, declaration, expected) => {
+        const code = (shared: string, first: string, second: string) =>
+          [
+            `import { createServerFn } from '@tanstack/react-start';`,
+            shared,
+            `export const f = createServerFn().handler(${first});`,
+            `export const g = createServerFn().handler(${second});`,
+            `export const used = [typeof k, wrap];`,
+          ].join('\n');
+        const output = `import { fn as __sb_fn } from "storybook/test";\n${code(expected, '__sb_fn()', '__sb_fn()')}`;
+        expect((await transform(code(declaration, 'a', 'b')))!.code).toBe(output);
+        expect((await transform(code(declaration, 'b', 'a')))!.code).toBe(output);
+      }
+    );
+
+    it('keeps declarations that live code writes or reads through tricky scopes', async () => {
+      const code = [
+        `import { createServerFn } from '@tanstack/react-start';`,
+        `import { config } from './config';`,
+        `let token;`,
+        `export function setSession(s) { token = s.token; }`,
+        `export function useThing(c = config) { const config = 1; return c + config; }`,
+        `export const getData = createServerFn().handler(async () => token + config);`,
+      ].join('\n');
+      const result = await transform(code);
+      expect(result!.code).toContain('let token;');
+      expect(result!.code).toContain(`import { config } from './config';`);
+      expect(result!.code).toContain('__sb_fn()');
+    });
+
     it('handles chained .middleware().handler()', async () => {
       const code = [
         `import { createServerFn } from '@tanstack/react-start';`,

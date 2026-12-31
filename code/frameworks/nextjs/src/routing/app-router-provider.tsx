@@ -7,7 +7,7 @@ import React, { useMemo } from 'react';
 
 import { getRouter } from '@storybook/nextjs/navigation.mock';
 
-import type { FlightRouterState } from 'next/dist/server/app-render/types';
+import type { FlightRouterState } from 'next/dist/shared/lib/app-router-types';
 import {
   AppRouterContext,
   GlobalLayoutRouterContext,
@@ -115,6 +115,17 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
     loading: null,
   };
 
+  // Next.js 16.2 replaced `apply` and `segmentPaths` with `scrollRef` and `forceScroll`. The object
+  // carries both shapes, and both tell Next.js' layout router not to scroll.
+  const focusAndScrollRef = {
+    apply: false,
+    segmentPaths: [tree],
+    scrollRef: null,
+    forceScroll: true,
+    hashFragment: null,
+    onlyHashChange: false,
+  };
+
   // https://github.com/vercel/next.js/blob/canary/packages/next/src/client/components/app-router.tsx#L436
   return (
     <PathParamsContext.Provider value={pathParams}>
@@ -129,12 +140,7 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
               },
               buildId: 'storybook',
               tree,
-              focusAndScrollRef: {
-                apply: false,
-                hashFragment: null,
-                segmentPaths: [tree],
-                onlyHashChange: false,
-              },
+              focusAndScrollRef,
               nextUrl: pathname,
             }}
           >
@@ -153,6 +159,12 @@ export const AppRouterProvider: React.FC<React.PropsWithChildren<AppRouterProvid
                   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
                   // @ts-ignore Only available in Next.js >= v15.1.1
                   parentCacheNode: newLazyCacheNode,
+                  // END
+
+                  // START Next.js 16.4 support
+                  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+                  // @ts-ignore Only available in Next.js >= v16.4
+                  parentRenderTree: { data: { bfcacheId: 0 } },
                   // END
                   url: pathname,
                   loading: null,

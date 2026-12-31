@@ -36,18 +36,23 @@ export async function webpackFinal(baseConfig: webpack.Configuration, options: P
 
   webpackConfig.plugins = webpackConfig.plugins ?? [];
 
-  // Change the generated css filename to include the contenthash for cache busting
   const miniCssPlugin = webpackConfig?.plugins?.find(
     (plugin: any) => plugin?.constructor?.name === 'MiniCssExtractPlugin'
   ) as any;
 
   if (miniCssPlugin && 'options' in miniCssPlugin) {
-    miniCssPlugin.options.filename = '[name].[contenthash].css';
-    miniCssPlugin.options.chunkFilename = '[name].iframe.[contenthash].css';
+    // CSS hot updates must reuse the existing stylesheet URL in development.
+    const isDevelopment = options.configType === 'DEVELOPMENT';
+    miniCssPlugin.options.filename = isDevelopment ? '[name].css' : '[name].[contenthash].css';
+    miniCssPlugin.options.chunkFilename = isDevelopment
+      ? '[name].iframe.css'
+      : '[name].iframe.[contenthash].css';
   }
 
   webpackConfig.plugins.push(
     new WebpackDefinePlugin({
+      // The Angular CLI defines this global for browser builds; @angular/core reads it unguarded.
+      ngServerMode: 'false',
       STORYBOOK_ANGULAR_OPTIONS: JSON.stringify({
         experimentalZoneless: builderOptions.experimentalZoneless,
       }),
@@ -134,6 +139,11 @@ export async function getBuilderOptions(options: PresetOptions, builderContext: 
   // `options.angularBuilderOptions` implicitly adds all options a target can have
   // To figure out what user-land actually has explicitly defined in their target options, we
   // manually need to read them
+  if (!builderContext.target) {
+    throw new Error(
+      'The Storybook builder must run as an Angular target to read the options it declares.'
+    );
+  }
   const explicitAngularBuilderOptions = await builderContext.getTargetOptions(
     builderContext.target
   );
@@ -143,7 +153,10 @@ export async function getBuilderOptions(options: PresetOptions, builderContext: 
    * preserve nested properties like stylePreprocessorOptions.includePaths when they exist in
    * browserTarget but not in storybook options
    */
-  const builderOptions = deepMerge(browserTargetOptions, explicitAngularBuilderOptions || {});
+  const builderOptions: Record<string, unknown> = deepMerge(
+    browserTargetOptions,
+    explicitAngularBuilderOptions || {}
+  );
 
   // Handle tsConfig separately to maintain existing logic
   builderOptions.tsConfig =

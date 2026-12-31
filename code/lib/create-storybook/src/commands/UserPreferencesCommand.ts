@@ -27,6 +27,8 @@ export interface UserPreferencesResult {
    * installed based on the project type or other constraints.
    */
   selectedFeatures: Set<Feature>;
+  /** The features that a prompt or the `--features` flag decided, not a default. */
+  userDecidedFeatures: Set<Feature>;
 }
 
 export interface UserPreferencesOptions {
@@ -36,6 +38,7 @@ export interface UserPreferencesOptions {
   renderer: SupportedRenderer;
   projectType: ProjectType;
   isTestFeatureAvailable: boolean;
+  isAiAvailable: boolean;
   isAiSetupAvailable: boolean;
 }
 
@@ -63,7 +66,7 @@ export class UserPreferencesCommand {
     const skipPrompt = !isInteractive || !!this.commandOptions.yes;
 
     // Get new user preference
-    const newUser = await this.promptNewUser(skipPrompt);
+    const { newUser, decided: decidedOnboarding } = await this.promptNewUser(skipPrompt);
 
     const commandOptionsFeatures = this.handleCommandOptionsFeatureFlag();
 
@@ -71,7 +74,13 @@ export class UserPreferencesCommand {
       return {
         newUser,
         selectedFeatures: commandOptionsFeatures,
+        userDecidedFeatures: new Set(Object.values(Feature)),
       };
+    }
+
+    const userDecidedFeatures = new Set<Feature>();
+    if (decidedOnboarding) {
+      userDecidedFeatures.add(Feature.ONBOARDING);
     }
 
     // Get install type
@@ -79,19 +88,32 @@ export class UserPreferencesCommand {
       !newUser && !this.commandOptions.features
         ? await this.promptInstallType(skipPrompt, options.isTestFeatureAvailable)
         : 'recommended';
+    if (!newUser && !skipPrompt) {
+      userDecidedFeatures.add(Feature.DOCS).add(Feature.A11Y).add(Feature.TEST);
+    }
 
-    // Ask about AI setup (only available for compatible projects, e.g. React + Vite)
-    const useAiForSetup = options.isAiSetupAvailable ? await this.promptAiSetup(skipPrompt) : false;
+    const useAi = options.isAiAvailable
+      ? await this.promptAiSetup(skipPrompt, options.isAiSetupAvailable)
+      : false;
+    if (options.isAiAvailable && !skipPrompt) {
+      userDecidedFeatures.add(Feature.AI);
+    }
 
     const selectedFeatures = this.determineFeatures(
       installType,
       newUser,
       options.isTestFeatureAvailable,
       options.projectType,
-      useAiForSetup
+      useAi,
+      options.isAiSetupAvailable
     );
 
-    return { newUser, selectedFeatures };
+    // Accepting AI setup turns off the onboarding that a new user asked for, without a question.
+    if (newUser && !selectedFeatures.has(Feature.ONBOARDING)) {
+      userDecidedFeatures.delete(Feature.ONBOARDING);
+    }
+
+    return { newUser, selectedFeatures, userDecidedFeatures };
   }
 
   private handleCommandOptionsFeatureFlag(): Set<Feature> | null {
@@ -111,13 +133,19 @@ export class UserPreferencesCommand {
     return null;
   }
 
-  /** Prompt user about onboarding */
-  private async promptNewUser(skipPrompt: boolean): Promise<boolean> {
+  /**
+   * Prompt user about onboarding. `decided` is true when the user answered now, or chose "don't ask
+   * again" before.
+   */
+  private async promptNewUser(
+    skipPrompt: boolean
+  ): Promise<{ newUser: boolean; decided: boolean }> {
     const settings = await globalSettings();
     const { skipOnboarding } = settings.value.init || {};
     let isNewUser = skipOnboarding !== undefined ? !skipOnboarding : true;
+    const prompted = !skipPrompt && !skipOnboarding;
 
-    if (skipPrompt || skipOnboarding) {
+    if (!prompted) {
       settings.value.init ||= {};
       settings.value.init.skipOnboarding = !!skipOnboarding;
     } else {
@@ -152,7 +180,7 @@ export class UserPreferencesCommand {
       logger.warn(`Failed to save user settings: ${err}`);
     }
 
-    return isNewUser;
+    return { newUser: isNewUser, decided: prompted || skipOnboarding === true };
   }
 
   /** Prompt user for install type */
@@ -196,7 +224,8 @@ export class UserPreferencesCommand {
     newUser: boolean,
     isTestFeatureAvailable: boolean,
     projectType: ProjectType,
-    useAiForSetup: boolean
+    useAi: boolean,
+    isAiSetupAvailable: boolean
   ): Set<Feature> {
     const features = new Set<Feature>();
 
@@ -212,9 +241,11 @@ export class UserPreferencesCommand {
       }
     }
 
-    // If user has asked for AI setup, we provide the MCP addon and ensure test is included
-    if (useAiForSetup) {
+    if (useAi) {
       features.add(Feature.AI);
+    }
+
+    if (useAi && isAiSetupAvailable) {
       if (isTestFeatureAvailable) {
         features.add(Feature.TEST);
       }
@@ -229,17 +260,20 @@ export class UserPreferencesCommand {
   }
 
   /** Prompt user about AI-assisted Storybook setup */
-  private async promptAiSetup(skipPrompt: boolean): Promise<boolean> {
+  private async promptAiSetup(skipPrompt: boolean, isAiSetupAvailable: boolean): Promise<boolean> {
     const useAi = skipPrompt
       ? true
       : await prompt.confirm(
           {
-            message: 'Would you like to install AI features (MCP addon and prompt suggestions)?',
+            message: isAiSetupAvailable
+              ? 'Do you want AI features, like skills and prompts, in your Storybook?'
+              : 'Do you want AI features, like skills, in your Storybook?',
+            initialValue: true,
           },
           createPromptCancelOptions(this.telemetryService, 'ai-setup')
         );
 
-    if (useAi) {
+    if (useAi && isAiSetupAvailable) {
       await this.telemetryService.trackAiSetupNudge({ skipPrompt });
     }
 

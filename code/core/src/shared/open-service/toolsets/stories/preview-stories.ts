@@ -3,12 +3,12 @@ import type { StoryIndex } from 'storybook/internal/types';
 import { buildArgsParam } from '../../../../router/utils.ts';
 import type { PreviewStoriesOutput } from './definition.ts';
 import { findStoryIds } from './find-story-ids.ts';
-import type { StoryInput } from './story-input.ts';
+import type { PreviewStoryInput } from './story-input.ts';
 
 export type PreviewStoriesParams = {
   origin: string;
   index: StoryIndex;
-  stories: StoryInput[];
+  stories: PreviewStoryInput[];
 };
 
 /**
@@ -20,7 +20,7 @@ export function previewStories({
   origin,
   index,
   stories,
-}: PreviewStoriesParams): PreviewStoriesOutput {
+}: PreviewStoriesParams): Pick<PreviewStoriesOutput, 'stories'> {
   const resolvedStories = findStoryIds(index, stories);
   const result: PreviewStoriesOutput['stories'] = [];
 

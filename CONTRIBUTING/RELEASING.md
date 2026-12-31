@@ -11,6 +11,8 @@
   - [Patch Releases](#patch-releases)
   - [Non-patch Releases](#non-patch-releases)
   - [Publishing](#publishing)
+    - [Syncing the skills](#syncing-the-skills)
+      - [When the skills were not synced](#when-the-skills-were-not-synced)
 - [👉 How to Release](#-how-to-release)
   - [1. Find the Prepared Pull Request](#1-find-the-prepared-pull-request)
   - [2. Freeze the Pull Request and run CI](#2-freeze-the-pull-request-and-run-ci)
@@ -22,8 +24,9 @@
 - [Releasing changes to older minor versions](#releasing-changes-to-older-minor-versions)
 - [Releasing Locally in an Emergency 🚨](#releasing-locally-in-an-emergency-)
 - [Canary Releases](#canary-releases)
-  - [With GitHub UI](#with-github-ui)
-  - [With the CLI](#with-the-cli)
+  - [Manual Canary Release](#manual-canary-release)
+    - [With GitHub UI](#with-github-ui)
+    - [With the CLI](#with-the-cli)
 - [Versioning Scenarios](#versioning-scenarios)
   - [Prereleases - `7.1.0-alpha.12` -\> `7.1.0-alpha.13`](#prereleases---710-alpha12---710-alpha13)
   - [Prerelease promotions - `7.1.0-alpha.13` -\> `7.1.0-beta.0`](#prerelease-promotions---710-alpha13---710-beta0)
@@ -129,6 +132,15 @@ Sometimes it is desired to pick pull requests back to `main` even if they are no
 
 The preparation workflow sequentially cherry-picks each patch pull request to its branch. If this cherry-picking fails due to conflicts or other reasons, it is ignored and the next pull request is processed. All failing cherry-picks are listed in the release pull request's description, for the Releaser to manually cherry-pick during the release process. This problem occurs more often when `main` and `next` diverge, i.e. the longer it has been since a stable major/minor release.
 
+Until a release brings pnpm to `main`, `main` still uses Yarn while `next` uses pnpm. `main` has no `pnpm-lock.yaml` or `pnpm-workspace.yaml`, so a patch pull request that changes either file fails to cherry-pick with a modify/delete conflict, and the release pull request lists it for a manual cherry-pick. To pick it on the `version-patch-from-<CURRENT-STABLE-VERSION>` branch:
+
+1. Run the `git cherry-pick -m1 -x <merge-commit>` command that the release pull request lists.
+2. Drop the pnpm files from the pick with `git rm pnpm-lock.yaml`, and `git rm pnpm-workspace.yaml` if the conflict lists it too.
+3. If the pull request added or changed an entry in `overrides` in `pnpm-workspace.yaml`, add it to `resolutions` in the root `package.json`. Yarn writes `parent>child` as `parent/child` and `pkg@range` as `pkg@npm:range`.
+4. Run `yarn install --mode=update-lockfile` from the repository root to update `yarn.lock`, stage `yarn.lock` and the root `package.json`, and run `git cherry-pick --continue`. That mode leaves `node_modules` alone, so the checkout still works with pnpm when you switch back to `next`. To build or test the pick, use a separate worktree (`git worktree add ../storybook-main <branch>`) instead of switching your `next` checkout.
+
+Keep pull requests at "**patch:no**" until `main` uses pnpm if their tooling changes rely on pnpm, for example pnpm commands in `scripts/`, `.github/` or CI config, or changes to `pnpm-workspace.yaml`. Picking them breaks CI on `main`. A fix whose changes under `scripts/` or `.github/` also work with Yarn can still be picked; `main`'s CI checks it.
+
 Similar to the non-patch release flow, the preparation workflow for patches will create a new branch from `main` called `version-patch-from-<CURRENT-STABLE-VERSION>`, and open a pull request that targets `latest-release`. When the pull request is merged by the Releaser, the [publish workflow](#publishing) will eventually merge `latest-release` into `main`.
 
 Here is an example of a workflow where a feature and two bug fixes have been merged to `next`. Only the bug fixes have the "**patch:yes**" label, so only those two go into the new `7.0.19` release. Note that it is the merge commits to `next` that are cherry-picked, not the commits on the bugfix branches.
@@ -225,8 +237,51 @@ When either a non-patch release or a patch release branch is merged into `latest
 5. Create a new GitHub Release, including a version tag in the release branch (`latest-release` or `next-release`).
 6. Merge the release branch into the core branch (`main` or `next`).
 7. (If this is a patch release, copy the `CHANGELOG.md` changes from `main` to `next`.)
+8. Copy the skills and the plugins to [`storybookjs/skills`](https://github.com/storybookjs/skills) and tag them `v<version>` (see below).
 
 The publish workflow runs in the "release" GitHub environment, which has the npm token required to publish packages to the `@storybook` npm organization. For security reasons, this environment can only be accessed from the four "core" branches: `main`, `next`, `latest-release` and `next-release`.
+
+The git pushes in the publish and prepare workflows use a token of the Storybook bot GitHub App (the same app as in [Syncing the skills](#syncing-the-skills)). Each job creates its token, and the token is revoked when the job ends. A push with `GITHUB_TOKEN` would not start other workflows, and it could not bypass the rulesets on `main` and `next`. The app needs access to `storybookjs/storybook` with **Contents: Read and write** and **Workflows: Read and write**, and it must be a bypass actor in the "Require PR" and "Require status check" rulesets.
+
+#### Syncing the skills
+
+The canonical skills live in [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/). [`storybookjs/skills`](https://github.com/storybookjs/skills) makes them installable without the Claude Code plugin, with Vercel's `skills` CLI, and [skills.sh](https://skills.sh) counts those installs. `storybook init` and `storybook upgrade` install them from there, at the tag of the project's Storybook version. The repository also holds the Claude plugin in `plugins/claude/` and the Codex plugin in `plugins/codex/`. A plugin is submitted to the plugin directory of its harness from there, because this repository is too large to submit: for Claude, link `storybookjs/skills` with `plugins/claude` as the plugin path. By default, the `skills` CLI installs from `skills/` only; `--full-depth` or `--skill <name>` can also reach `plugins/`.
+
+That repository is release output: nobody edits its files directly, and a skill or plugin change ships with the next Storybook release. The publish workflow writes to it, and after a failed sync a maintainer runs the same script by hand (see below).
+
+Step 8 runs [`scripts/release/sync-skills.ts`](../scripts/release/sync-skills.ts), which:
+
+1. Clones `storybookjs/skills`: `next` for a prerelease, `main` for a release.
+2. Replaces its `skills/` directory with [`code/lib/claude-plugin/skills/`](../code/lib/claude-plugin/skills/) at the release tag `v<version>` created in step 5, without `storybook-init`. That skill adds Storybook to a project that has none, so only the plugins have it: `storybook init` and `storybook upgrade` install every skill in `skills/`.
+3. Replaces `plugins/claude/` with the `.claude-plugin/`, `assets/` and `skills/` directories and the `README.md` of [`code/lib/claude-plugin/`](../code/lib/claude-plugin/), and `plugins/codex/` with [`code/lib/codex-plugin/plugins/storybook/`](../code/lib/codex-plugin/plugins/storybook/), both at the same tag. A test fails when the Claude plugin gets a new top-level file or directory that the script does not copy.
+4. Commits only when something changed.
+5. Tags the branch head `v<version>` and pushes branch and tag together.
+
+The tag is the version; there is no version file. A release without a skill or plugin change adds a tag and no commit.
+
+The token step and the sync step are the last two release steps, so a failure turns the publish workflow red without skipping any other release task. Neither step has a condition, so they also run when you start the publish workflow by hand with `skip_publish` ticked (Actions → Publish → Run workflow, on `next-release` or `latest-release`), called the "skip publish" dispatch below. Syncing a version twice is harmless: an unchanged tree adds no commit, a tag that already points at the same commit is accepted, and a tag that points elsewhere makes the atomic push reject branch and tag together, so nothing moves.
+
+The clone and push use a token of the Storybook bot GitHub App, created per run by the step before, limited to `storybookjs/skills` and revoked when the job ends. The app ID and private key are the org-level `STORYBOOK_BOT_APP_ID` variable and `STORYBOOK_BOT_APP_PRIVATE_KEY` secret. The app needs access to `storybookjs/skills` with **Contents: Read and write**; an org admin grants that in the [app's installation settings](https://github.com/organizations/storybookjs/settings/installations/52633720).
+
+##### When the skills were not synced
+
+The Discord message says that publishing failed, whichever step is red. Open the run and check which step failed:
+
+- **Only "Create a storybookjs/skills token" or "Sync skills to storybookjs/skills".** npm publish, the GitHub Release and the merges are done. Fix the cause (for a token failure, usually the app's access to `storybookjs/skills`) and sync by hand, as below. Don't use the "skip publish" dispatch for this: it also repeats the merge, the `CHANGELOG.md` commit for a patch release and, for a stable minor or major, the force-push of `next` to `main` and `latest-release`.
+- **An earlier step after npm publish, for example the merge.** Fix it and finish the release with the "skip publish" dispatch. That run syncs the skills too; check that its last step is green. If you finish the release by hand instead, sync by hand as well.
+
+Don't re-run a failed run that a push started: it starts again from the commit before the version bump and stops at the bump step.
+
+To sync by hand, you need write access to `storybookjs/skills` (the core, maintainers and developer-experience teams have it). From the root of any checkout that has `scripts/release/sync-skills.ts`, with dependencies installed and `origin` pointing at `storybookjs/storybook`, run:
+
+```bash
+git fetch origin tag v<version>
+VERSION=<version> STORYBOOK_REF=v<version> SKILLS_REPO_URL=https://github.com/storybookjs/skills.git node ./scripts/release/sync-skills.ts
+```
+
+Use the SSH URL instead if that is how you push. The script ends with a line like `next is at 4db2487, tagged v11.0.0-alpha.1`. To check later, `git ls-remote --tags https://github.com/storybookjs/skills refs/tags/v<version>` shows the same commit.
+
+Sync a missed version before the next publish to the same branch of the skills repo (`next` for prereleases, `main` for releases). Once a newer version has synced, syncing an untagged older one commits its older skills and plugins on top of the newer ones. If that moment has passed, leave the gap: that version stays untagged. For the same reason, releases of older minor versions, which are published by hand, are not synced.
 
 ## 👉 How to Release
 
@@ -325,11 +380,15 @@ When the pull request was frozen, a CI run was triggered on the branch. If it's 
 
 Merging the pull request will trigger [the publish workflow](https://github.com/storybookjs/storybook/actions/workflows/publish.yml), which does the final version bumping and publishing. As a Releaser, you're responsible for this to finish successfully, so you should watch it until the end. If it fails, it will notify in Discord, so you can monitor that instead if you want to.
 
+If it fails, see which step is red: when it is only one of the last two steps, "Create a storybookjs/skills token" or "Sync skills to storybookjs/skills", the release itself is done. See [When the skills were not synced](#when-the-skills-were-not-synced).
+
 Done! 🚀
 
 ## Releasing changes to older minor versions
 
 If you need to release a change to an older minor version that is not the latest, you have to do it manually, locally. The process is described below, with an example of releasing a new `v8.3.7` in a situation where `8.4.0` is currently the latest version.
+
+The steps use Yarn, because tags from before the switch to pnpm, like `v8.3.6` here, use Yarn. They vendor their Yarn release through `yarnPath` in `.yarnrc.yml`, so any global Yarn runs it, such as one from `npm install --global yarn`. For a tag whose root `package.json` pins pnpm in its `packageManager` field, run the pnpm equivalents instead, as in [Releasing Locally in an Emergency](#releasing-locally-in-an-emergency-): `pnpm install`, `pnpm task ...`, and the `pnpm release:...` scripts from the `scripts` directory.
 
 1. Checkout the _existing_ tag that matches the latest minor release you want to bump, and create a new branch from it. In this case, we want to do:
     1. `git fetch --all --tags`
@@ -384,93 +443,81 @@ Done. 🎉
 
 Things can fail, code can break, and bugs can exist. When automation is broken, there may be a need for an emergency escape hatch to release new fixes. In such a situation, it's valid to run the whole release process locally instead of relying on pull requests and workflows. You don't need to create pull requests or split preparation and publishing; you can do it all at once, but make sure you still follow the correct branching strategy.
 
-You can either prepare the release locally and use the automatic workflow for publishing it or you can do the whole release workflow locally. If you choose the latter approach, you need a token to the npm registry to publish (set as `YARN_NPM_AUTH_TOKEN`), which you can get from @shilman or @ndelangen.
+You can either prepare the release locally and use the automatic workflow for publishing it or you can do the whole release workflow locally. If you choose the latter approach, you need a token to the npm registry to publish, which you can get from @shilman or @ndelangen. `pnpm publish` uploads through the npm CLI, so add the token to your user npm config by adding the line `//registry.npmjs.org/:_authToken=<NPM_TOKEN>` to `~/.npmrc` (editing the file keeps the token out of your shell history), and remove the line again afterwards.
+
+`main` keeps using Yarn until a release brings the switch to pnpm there. On a branch from `main` that still has a `yarn.lock`, run the Yarn versions of the commands below instead (`yarn install`, `yarn release:...`), and pass the token to the publish step as `YARN_NPM_AUTH_TOKEN=<NPM_TOKEN> yarn release:publish ...`.
 
 You can inspect the workflows to see what they are running and copy that, but here is a general sequence of steps to mimic the automated workflow. Feel free to deviate from this as needed.
 
 Before you start you should make sure that your working tree is clean and the repository is in a clean state by running `git clean -xdf`.
 
+Run every step from the repository root.
+
 1. Create a new branch from either `next` or `main` (patches)
 2. Get all tags: `git fetch --tags origin`
-3. Install dependencies: `yarn task --task=install --start-from=install`
-4. `cd scripts`
-5. (If patch release) Cherry pick:
-   1. `yarn release:pick-patches`
+3. Install dependencies: `pnpm install`
+4. (If patch release) Cherry pick:
+   1. `pnpm --dir scripts release:pick-patches`
    2. Manually cherry pick any necessary patches based on the previous output
-6. Bump versions:
-   1. If you plan on using automatic publishing (ie. stop at step 12), bump with deferred: `yarn release:version --verbose --deferred --release-type <RELEASE_TYPE> --pre-id <PRE_ID>`
-   2. If doing the whole release locally, **do not** defer the bump: `yarn release:version --verbose --release-type <RELEASE_TYPE> --pre-id <PRE_ID>`
-7. To see a list of changes (for your own to-do list), run `yarn release:generate-pr-description --current-version <CURRENT_VERSION> --next-version <NEXT_VERSION_FROM_PREVIOUS_STEP> --verbose`
-8. Write changelogs: `yarn release:write-changelog <NEXT_VERSION_FROM_PREVIOUS_STEP> --verbose`
-9. `git add .`.
-10. Commit changes: `git commit -m "Bump version from <CURRENT_VERSION> to <NEXT_VERSION_FROM_PREVIOUS_STEP> MANUALLY"`
-11. Merge changes to the release branch:
+5. Bump versions:
+   1. If you plan on using automatic publishing (ie. stop at step 11), bump with deferred: `pnpm --dir scripts release:version --verbose --deferred --release-type <RELEASE_TYPE> --pre-id <PRE_ID>`
+   2. If doing the whole release locally, **do not** defer the bump: `pnpm --dir scripts release:version --verbose --release-type <RELEASE_TYPE> --pre-id <PRE_ID>`
+6. To see a list of changes (for your own to-do list), run `pnpm --dir scripts release:generate-pr-description --current-version <CURRENT_VERSION> --next-version <NEXT_VERSION_FROM_PREVIOUS_STEP> --verbose`
+7. Write changelogs: `pnpm --dir scripts release:write-changelog <NEXT_VERSION_FROM_PREVIOUS_STEP> --verbose`
+8. `git add .`.
+9. Commit changes: `git commit -m "Bump version from <CURRENT_VERSION> to <NEXT_VERSION_FROM_PREVIOUS_STEP> MANUALLY"`
+10. Merge changes to the release branch:
     1. `git checkout <"latest-release" | "next-release">`
     2. `git pull`
     3. `git merge <PREVIOUS_BRANCH>`
     4. `git push origin`
-12. (If automatic publishing is still working, it should kick in now and the rest of the steps can be skipped)
-13. `cd ..`
-14. Publish to the registry: `YARN_NPM_AUTH_TOKEN=<NPM_TOKEN> yarn release:publish --tag <"next" OR "latest"> --verbose`
-15. (If patch release) `yarn release:label-patches`
-16. Manually create a GitHub Release with a tag that is the new version and the target being `latest-release` or `next-release`.
-17. Merge to core branch:
+11. (If automatic publishing is still working, it should kick in now and the rest of the steps can be skipped)
+12. Publish to the registry: `pnpm --dir scripts release:publish --tag <"next" OR "latest"> --verbose`
+13. (If patch release) `pnpm --dir scripts release:label-patches`
+14. Manually create a GitHub Release with a tag that is the new version and the target being `latest-release` or `next-release`.
+15. Merge to core branch:
     1. `git checkout <"next"|"main">`
     2. `git pull`
     3. `git merge <"next-release"|"latest-release">`
     4. `git push origin`
-18. (If patch release) Sync `CHANGELOG.md` to `next` with:
+16. (If patch release) Sync `CHANGELOG.md` to `next` with:
     1. `git checkout next`
     2. `git pull`
     3. `git checkout origin/main ./CHANGELOG.md`
     4. `git add ./CHANGELOG.md`
     5. `git commit -m "Update CHANGELOG.md for v<NEXT_VERSION>"`
     6. `git push origin`
+17. Sync the skills by hand, as described in [When the skills were not synced](#when-the-skills-were-not-synced).
 
 ## Canary Releases
 
-It's possible to release any pull request as a canary release multiple times during development. This is an effective way to try out changes in standalone projects without linking projects together via package managers.
+Canary packages publish to `pkg.pr.new`. The [canary publish workflow](../.github/workflows/publish-canary.yml) runs on every push to `next`. For in-repo pull requests it is opt-in: a human adds the `ci:canary` label, and while the label remains every subsequent push republishes. A separate [trusted workflow](../.github/workflows/publish-canary-pr-body.yml) then updates the PR body with commands for creating a new project or upgrading an existing one. The PR heading links to https://pkg.pr.new/~/storybookjs/storybook. Install commands use compact pkg.pr.new URLs with the short commit SHA, for example `https://pkg.pr.new/storybook@a1b2c3d`.
 
-To create a canary release, a core team member (or anyone else with administrator privileges) must manually trigger the publish workflow with the pull request number.
+Fork PRs do not publish from the `ci:canary` label. A later push on a labeled fork would republish without a new review. A maintainer publishes fork code from this repository with a manual run (see below) and the `pr` input. The fork author does not need to install the pkg-pr-new app or run a workflow. Those canaries still use compact `https://pkg.pr.new/storybook@<sha>` URLs.
 
-**Before creating a canary release from contributors, the core team member must ensure that the code being released is not malicious.**
+### Manual Canary Release
 
-Creating a canary release can either be done via GitHub's UI or the [CLI](https://cli.github.com/):
+Use a manual run to publish a canary without `ci:canary`, to publish an in-repo branch that has no PR, or to publish a **fork PR**. The "Use workflow from" branch is the workflow file source. Optional inputs `pr`, `branch`, and `sha` select what to publish. If you set more than one, they must identify the same commit (`sha` may be 7-40 hex characters). Leave all three empty to publish the branch selected in "Use workflow from".
 
-### With GitHub UI
+A successful or failed manual run that resolves to an open PR updates that PR's canary heading and install commands.
 
-1. Open the workflow UI at https://github.com/storybookjs/storybook/actions/workflows/publish.yml
+#### With GitHub UI
+
+1. Open the workflow UI at https://github.com/storybookjs/storybook/actions/workflows/publish-canary.yml
 2. On the top right corner, click "Run workflow"
-3. For "branch", **always select `next`**, regardless of which branch your pull request is on
-4. For the pull request number, input the number for the pull request **without a leading #**
+3. For "Use workflow from", select an in-repo branch that has this workflow (usually `next`)
+4. Optionally set `pr` (required for a fork PR), `branch`, and/or `sha`
 
-### With the CLI
-
-The following command will trigger a workflow run - replace `<PR_NUMBER>` with the actual pull request number:
+#### With the CLI
 
 ```bash
-gh workflow run --repo storybookjs/storybook publish.yml --field pr=<PR_NUMBER>
+# Publish the selected in-repo branch
+gh workflow run --repo storybookjs/storybook publish-canary.yml --ref <BRANCH>
+
+# Publish a PR (including a fork PR). branch and sha are optional; if set they must match the PR head.
+gh workflow run --repo storybookjs/storybook publish-canary.yml --ref next -f pr=<PR_NUMBER>
+gh workflow run --repo storybookjs/storybook publish-canary.yml --ref next -f pr=<PR_NUMBER> -f sha=<SHA>
 ```
-
-When the release succeeds, it will update the "Canary release" section of the pull request with information about the release and how to use it (see example [here](https://github.com/storybookjs/storybook/pull/23508)). If it fails, it will create a comment on the pull request, tagging the triggering actor to let them know that it failed (see example [here](https://github.com/storybookjs/storybook/pull/23508#issuecomment-1642850467)).
-
-The canary release will have the following version format: `0.0.0-pr-<PR_NUMBER>-sha-<COMMIT_SHA>`, e.g., `0.0.0-pr-23508-5ec8c1c3`. Using v0.0.0 ensures that no user will accidentally get the canary release when using a canary with prereleases, eg. `^7.2.0-alpha.0`
-
-> ** Note **
-> All canary releases are released under the same "canary" dist tag. This means you'll technically be able to install it with `npm install @storybook/cli@canary`. However, this doesn't make sense, as releases from subsequent pull requests will overwrite that tag quickly. Therefore you should always install the specific version string, e.g., `npm install @storybook/cli@0.0.0-pr-23508-sha-5ec8c1c3`.
-
-<details>
-  <summary>Isn't there a simpler/smarter way to do this?</summary>
-
-The simple approach would be to release canaries for all pull requests automatically; however, this would be insecure as any contributor with Write privileges to the repository (200+ users) could create a malicious pull request that alters the release script to release a malicious release (e.g., release a patch version that adds a crypto miner).
-
-To alleviate this, we only allow the "Release" GitHub environment that contains the npm token to be accessible from workflows running on the protected branches (`next`, `main`, etc.).
-
-You could also be tempted to require approval from admins before running the workflows. However, this would spam the core team with GitHub notifications for workflow runs seeking approval - even when a core team member triggered the workflow. Therefore we are doing it the other way around, requiring contributors and maintainers to ask for a canary release to be created explicitly.
-
-Instead of triggering the workflow manually, you could also do something smart, like trigger it when there's a specific label on the pull request or when someone writes a specific comment on the pull request. However, this would create a lot of unnecessary workflow runs because there isn't a way to filter workflow runs based on labels or comment content. The only way to achieve this would be to trigger the workflow on every comment/labeling, then cancel it if it didn't contain the expected content, which is inefficient.
-
-</details>
 
 ## Versioning Scenarios
 
@@ -494,7 +541,7 @@ To promote a prerelease to a stable reelase, during the [Re-trigger the Workflow
 - Release type: Patch, Minor or Major
 - Prerelease ID: Leave empty
 
-This scenario is special as it will target `latest-release` instead of `next-release`, and thus merge into `main` when done, and not `next`. So it goes `next` -> `version-non-patch-from-<CURRENT-VERSION-ON_NEXT>` -> `latest-release` -> `main`.
+Like every non-patch release, this one targets `next-release` and merges into `next` when done. The publish workflow then force-pushes `next` to `latest-release` and `main`. So it goes `next` -> `version-non-patch-from-<CURRENT-VERSION-ON-NEXT>` -> `next-release` -> `next` -> `latest-release` and `main`.
 
 ### First prerelease of new major/minor - `7.1.0` -> `7.2.0-alpha.0` or `8.0.0-alpha.0`
 
@@ -509,7 +556,7 @@ This is the default patch release scenario, which cherry picks patches to `main`
 
 ### Patch releases to earlier versions - subset of `7.1.0-alpha.13` -> `6.5.14`
 
-This happens so rarely on a case by case basis, so this is a completely manual process. The Releaser will find the git tag that matches the patch to bump, eg. `v6.5.14`, check it out, make the necessary changes and follow [the manual release process](#releasing-locally-in-case-of-emergency-🚨).
+This happens so rarely on a case by case basis, so this is a completely manual process. The Releaser will find the git tag that matches the patch to bump, eg. `v6.5.14`, check it out, make the necessary changes and follow [the process for releasing changes to older minor versions](#releasing-changes-to-older-minor-versions).
 
 ### Prerelease of upcoming patch release - `7.0.20` -> `7.0.21-alpha.0`
 
@@ -537,7 +584,7 @@ When in doubt ask the core team for their input.
 
 The whole process is based on [GitHub Action workflows](../.github/workflows/) and [scripts](../scripts/release/), so you can modify them if you know what you're doing.
 
-The short answer to "how", is to make changes as a regular pull request that is also patched back to `main`.
+The short answer to "how", is to make changes as a regular pull request that is also patched back to `main`. Until a release brings pnpm to `main`, tooling pull requests stay at "**patch:no**" instead, as explained in [Patch Releases](#patch-releases).
 
 <details>
   <summary>There's a longer answer too, but it's pretty confusing</summary>

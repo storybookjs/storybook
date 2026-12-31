@@ -1,11 +1,14 @@
-export * from './detect.ts';
 export * from './helpers.ts';
 export * from './angular/helpers.ts';
+export * from './svelte-content-mapper.ts';
 export * from './dirs.ts';
 export * from './projectTypes.ts';
 export * from './NpmOptions.ts';
 export * from './eslintPlugin.ts';
 export * from './globalSettings.ts';
 export * from './AddonVitestService.ts';
+export * from './installSkills.ts';
+export { hasAddonVitest } from './skills/addon-vitest.ts';
 export * from './detectLanguage.ts';
 export * from './getStorybookData.ts';
+export * from './vitest-config.ts';

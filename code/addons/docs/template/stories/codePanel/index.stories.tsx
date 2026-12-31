@@ -3,9 +3,6 @@ export default {
   tags: ['autodocs'],
   parameters: {
     chromatic: { disableSnapshot: true },
-    docs: {
-      codePanel: true,
-    },
   },
 };
 
@@ -16,6 +13,21 @@ export const Default = {
     docs: {
       canvas: {
         sourceState: 'shown',
+      },
+    },
+  },
+};
+
+/**
+ * Without a `docs.source.transform`, also not the one of the project, so the manager fills this
+ * story's snippet itself.
+ */
+export const WithoutTransform = {
+  args: { label: 'Without transform' },
+  parameters: {
+    docs: {
+      source: {
+        transform: null,
       },
     },
   },

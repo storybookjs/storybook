@@ -13,20 +13,24 @@ import {
 } from 'storybook/internal/preview-errors';
 import type {
   Canvas,
+  Globals,
   PreparedStory,
   RenderContext,
   RenderContextCallbacks,
   RenderToCanvas,
   Renderer,
   StoryContext,
+  StoryContextWithArgTypes,
   StoryId,
   StoryRenderOptions,
   TeardownRenderToCanvas,
 } from 'storybook/internal/types';
 
+import { isEqual } from 'es-toolkit/predicate';
+
 import type { UserEventObject } from 'storybook/test';
 
-import type { StoryStore } from '../../store/index.ts';
+import { type StoryStore, hideArgTypes } from '../../store/index.ts';
 import type { Render, RenderType } from './Render.ts';
 import { PREPARE_ABORTED } from './Render.ts';
 import { isTestEnvironment, pauseAnimations, waitForAnimations } from './animation-utils.ts';
@@ -72,12 +76,21 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   private notYetRendered = true;
 
   private rerenderEnqueued = false;
+  private remountEnqueued = false;
+  private playSignal?: AbortSignal;
+  private mountedGlobals?: Globals;
 
   public disableKeyListeners = false;
 
   private teardownRender: TeardownRenderToCanvas = () => {};
 
   public torndown = false;
+
+  private teardownPromise?: Promise<void>;
+
+  private renderedDomKept = false;
+
+  private torndownForGood = false;
 
   constructor(
     public channel: Channel,
@@ -116,7 +129,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
   }
 
   private checkIfAborted(signal: AbortSignal): boolean {
-    if (signal.aborted && !['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase)) {
+    if (
+      signal.aborted &&
+      // A remount replaces the controller; the superseded cycle must not report into the new one.
+      signal === this.abortController.signal &&
+      !['finished', 'aborted', 'errored'].includes(this.phase as RenderPhase)
+    ) {
       this.phase = 'aborted';
       this.channel.emit(STORY_RENDER_PHASE_CHANGED, {
         newPhase: this.phase,
@@ -133,7 +151,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     });
 
     if (this.abortController.signal.aborted) {
-      await this.store.cleanupStory(this.story as PreparedStory<TRenderer>);
       throw PREPARE_ABORTED;
     }
   }
@@ -221,17 +238,20 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     const abortSignal = this.abortController.signal;
 
     let mounted = false;
+    if (forceRemount) {
+      this.mountedGlobals = this.storyContext().globals;
+    }
 
     const isMountDestructured = story.usesMount;
 
     try {
-      const context: StoryContext<TRenderer> = {
+      const context: StoryContextWithArgTypes<TRenderer> = {
         ...this.storyContext(),
         viewMode: this.viewMode,
         abortSignal,
         canvasElement,
         loaded: {},
-        step: (label, play) => runStep(label, play, context),
+        step: (label, play) => runStep(label, play, hookContext),
         context: null!,
         canvas: {} as Canvas,
         userEvent: {} as UserEventObject,
@@ -261,14 +281,13 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
       };
 
       context.context = context;
+      const hookContext = hideArgTypes(context);
 
       const renderContext: RenderContext<TRenderer> = {
         componentId,
         title,
-        kind: title,
         id,
         name,
-        story: name,
         tags,
         ...this.callbacks,
         showError: (error) => {
@@ -285,14 +304,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         unboundStoryFn,
       };
       await this.runPhase(abortSignal, 'loading', async () => {
-        context.loaded = await applyLoaders(context);
+        context.loaded = await applyLoaders(hookContext);
       });
 
       if (abortSignal.aborted) {
         return;
       }
 
-      const cleanupCallbacks = await applyBeforeEach(context);
+      const cleanupCallbacks = await applyBeforeEach(hookContext);
       this.store.addCleanupCallbacks(story, ...cleanupCallbacks);
 
       if (this.checkIfAborted(abortSignal)) {
@@ -329,15 +348,16 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         window?.addEventListener?.('error', onError);
         window?.addEventListener?.('unhandledrejection', onUnhandledRejection);
         this.disableKeyListeners = true;
+        this.playSignal = abortSignal;
         try {
           if (!isMountDestructured) {
             context.mount = async () => {
               throw new MountMustBeDestructuredError({ playFunction: playFunction.toString() });
             };
-            await this.runPhase(abortSignal, 'playing', async () => playFunction(context));
+            await this.runPhase(abortSignal, 'playing', async () => playFunction(hookContext));
           } else {
             // when mount is used the playing phase will start later, right after mount is called in the play function
-            await playFunction(context);
+            await playFunction(hookContext);
           }
 
           if (!mounted) {
@@ -362,6 +382,13 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             throw error;
           }
           console.error(error);
+        } finally {
+          this.disableKeyListeners = false;
+          if (this.playSignal === abortSignal) {
+            this.playSignal = undefined;
+          }
+          window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
+          window?.removeEventListener?.('error', onError);
         }
         if (!ignoreUnhandledErrors && unhandledErrors.size > 0) {
           this.channel.emit(
@@ -369,9 +396,6 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
             Array.from(unhandledErrors).map(serializeError)
           );
         }
-        this.disableKeyListeners = false;
-        window?.removeEventListener?.('unhandledrejection', onUnhandledRejection);
-        window?.removeEventListener?.('error', onError);
 
         if (abortSignal.aborted) {
           return;
@@ -386,13 +410,17 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
         }
       });
 
+      if (abortSignal.aborted) {
+        return;
+      }
+
       await this.runPhase(abortSignal, 'completed', async () => {
         this.channel.emit(STORY_RENDERED, id);
       });
 
       if (this.phase !== 'errored') {
         await this.runPhase(abortSignal, 'afterEach', async () => {
-          await applyAfterEach(context);
+          await applyAfterEach(hookContext);
         });
       }
 
@@ -425,7 +453,14 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
 
     // If a rerender was enqueued during the render, clear the queue and render again
-    if (this.rerenderEnqueued) {
+    const shouldRemount = this.remountEnqueued && !this.isPlaying();
+    if (shouldRemount) {
+      this.remountEnqueued = false;
+    }
+    if (shouldRemount && !isEqual(this.mountedGlobals, this.storyContext().globals)) {
+      this.rerenderEnqueued = false;
+      this.remount();
+    } else if (this.rerenderEnqueued) {
       this.rerenderEnqueued = false;
       this.render();
     }
@@ -445,8 +480,46 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
+  // Unlike the phase, this ignores re-renders during the play function.
+  private isPlaying() {
+    return !!this.playSignal && !this.playSignal.aborted;
+  }
+
+  // Remounting a pending render can reload the page, and a play function that causes the update
+  // would restart itself.
+  async remountAfterUpdate() {
+    // Whatever waits for this teardown renders with the latest globals.
+    if (this.teardownPromise) {
+      return;
+    }
+    const isDocs = this.viewMode === 'docs';
+    const isPlaying = this.isPlaying();
+    if (isPlaying && !isDocs) {
+      return this.rerender();
+    }
+    if (isPlaying || this.isPending()) {
+      this.remountEnqueued = true;
+      return;
+    }
+    const remounted = this.remount();
+    // The docs page updates after this, and should not wait for the play function.
+    if (!isDocs) {
+      await remounted;
+    }
+  }
+
   async remount() {
-    await this.teardown();
+    try {
+      await this.joinTeardown();
+    } finally {
+      if (!this.torndownForGood) {
+        this.teardownPromise = undefined;
+      }
+    }
+    if (this.torndownForGood) {
+      return;
+    }
+    this.remountEnqueued = false;
     return this.render({ forceRemount: true });
   }
 
@@ -466,12 +539,27 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     }
   }
 
-  async teardown() {
+  teardown(options: { keepRenderedDom?: boolean } = {}) {
+    this.torndownForGood = true;
+    return this.joinTeardown(options);
+  }
+
+  private joinTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
+    if (!this.teardownPromise) {
+      this.renderedDomKept = keepRenderedDom;
+      this.teardownPromise = this.runTeardown({ keepRenderedDom });
+    } else if (this.renderedDomKept && !keepRenderedDom) {
+      this.renderedDomKept = false;
+      this.teardownPromise = this.teardownPromise.then(() => this.teardownRender());
+    }
+    return this.teardownPromise;
+  }
+
+  private async runTeardown({ keepRenderedDom = false }: { keepRenderedDom?: boolean } = {}) {
     this.torndown = true;
     this.cancelRender();
 
-    // If the story has loaded, we need to clean up
-    if (this.story) {
+    if (this.story && this.canvasElement) {
       await this.store.cleanupStory(this.story);
     }
 
@@ -480,7 +568,12 @@ export class StoryRender<TRenderer extends Renderer> implements Render<TRenderer
     // Note that there's a max of 5 nested timeouts before they're no longer "instant".
     for (let i = 0; i < 3; i += 1) {
       if (!this.isPending()) {
-        await this.teardownRender();
+        // When the same story is about to be re-rendered (e.g. after an HMR update), keep
+        // the current DOM mounted until the new render commits: unmounting it here collapses
+        // the document, which makes the browser clamp the scroll position to 0 (#22057).
+        if (!keepRenderedDom) {
+          await this.teardownRender();
+        }
         return;
       }
 

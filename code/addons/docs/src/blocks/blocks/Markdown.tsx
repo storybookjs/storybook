@@ -1,7 +1,7 @@
 /* oxlint-disable react-classic/destructuring-assignment */
 import React from 'react';
 
-import PureMarkdown from 'markdown-to-jsx';
+import PureMarkdown, { RuleType } from 'markdown-to-jsx';
 import { dedent } from 'ts-dedent';
 
 import { AnchorMdx, CodeOrSourceMdx, HeadersMdx } from './mdx';
@@ -40,6 +40,14 @@ const MarkdownImpl = (props: MarkdownProps) => {
       {...props}
       options={{
         forceBlock: true,
+        renderRule: (next, node) => {
+          // CommonMark turns line endings in a code span into spaces, as MDX does. Without this,
+          // inline code over several lines becomes a code block inside a paragraph, invalid HTML.
+          if (node.type === RuleType.codeInline) {
+            node.text = node.text.replaceAll('\n', ' ');
+          }
+          return next();
+        },
         overrides: {
           code: CodeOrSourceMdx,
           a: AnchorMdx,

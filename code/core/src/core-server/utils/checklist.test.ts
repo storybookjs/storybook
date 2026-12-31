@@ -25,7 +25,7 @@ vi.mock('../../shared/utils/ai-checklist-flags.ts', () => ({
 }));
 
 vi.mock('storybook/internal/core-server', () => ({
-  experimental_UniversalStore: {
+  internal_UniversalStore: {
     create: vi.fn(),
   },
 }));
@@ -44,9 +44,13 @@ vi.mock('es-toolkit/object', async () => {
   return actual;
 });
 
-vi.mock('../../cli/index.ts', () => ({
+vi.mock('../../cli/globalSettings.ts', () => ({
   globalSettings: vi.fn(),
 }));
+// The CLI barrel pulls the CLI helpers into every command that loads the common preset.
+vi.mock('../../cli/index.ts', () => {
+  throw new Error('the checklist must not import the CLI barrel');
+});
 
 const testProviderStateChangeListeners: Array<(...args: any[]) => void> = [];
 vi.mock('../stores/test-provider.ts', () => ({
@@ -105,6 +109,10 @@ async function setAiFlags({
   vi.mocked(flags.hasAiSetupRun).mockResolvedValue(setupRan);
 }
 
+it('loads the checklist without the CLI barrel', async () => {
+  await expect(import('./checklist.ts')).resolves.toBeDefined();
+});
+
 describe('initializeChecklist', () => {
   let mockStore: MockUniversalStore<StoreState, StoreEvent>;
   let mockSettingsValue: { checklist?: Record<string, unknown> };
@@ -119,13 +127,13 @@ describe('initializeChecklist', () => {
       vi
     );
 
-    const { experimental_UniversalStore } = await import('storybook/internal/core-server');
-    vi.mocked(experimental_UniversalStore.create).mockReturnValue(
-      mockStore as unknown as ReturnType<typeof experimental_UniversalStore.create>
+    const { internal_UniversalStore } = await import('storybook/internal/core-server');
+    vi.mocked(internal_UniversalStore.create).mockReturnValue(
+      mockStore as unknown as ReturnType<typeof internal_UniversalStore.create>
     );
 
     mockSettingsValue = { checklist: undefined };
-    const { globalSettings } = await import('../../cli/index.ts');
+    const { globalSettings } = await import('../../cli/globalSettings.ts');
     vi.mocked(globalSettings).mockResolvedValue({
       filePath: '/mock/path',
       value: mockSettingsValue,
@@ -160,7 +168,7 @@ describe('initializeChecklist', () => {
     expect(state.items.aiSetup.status).toBe('open');
   });
 
-  it('does NOT mark aiSetup done just because `storybook ai setup` ran (no agent work yet)', async () => {
+  it('does NOT mark aiSetup done just because `storybook skills setup` ran (no agent work yet)', async () => {
     const { get: getEventCacheEntry } = await import('../../telemetry/event-cache.ts');
     vi.mocked(getEventCacheEntry).mockResolvedValue(undefined);
     await setAiFlags({ setupRan: true });

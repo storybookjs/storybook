@@ -1,7 +1,7 @@
 /*
  * IMPORTANT!
  * This file has been automatically generated,
- * in order to update its content, execute "yarn update-rules" or rebuild this package.
+ * in order to update its content, execute "pnpm exec jiti scripts/update-all.ts" or rebuild this package.
  */
 export default {
   plugins: ['storybook'],
@@ -15,6 +15,7 @@ export default {
         'storybook/default-exports': 'error',
         'storybook/hierarchy-separator': 'warn',
         'storybook/no-redundant-story-name': 'warn',
+        'storybook/static-csf-properties': 'error',
         'storybook/story-exports': 'error',
       } as const,
     },

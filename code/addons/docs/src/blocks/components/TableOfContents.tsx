@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import type { Channel } from 'storybook/internal/channels';
 import { NAVIGATE_URL } from 'storybook/internal/core-events';
 
-import { styled } from 'storybook/theming';
+import { styled } from 'storybook/theming/emotion';
 import tocbot from 'tocbot';
 
 // Define our own interface based on tocbot's actual options
@@ -204,7 +204,8 @@ export const TableOfContents = ({
       clearTimeout(timeout);
       tocbot.destroy();
     };
-  }, [channel, disable, ignoreSelector, contentsSelector, headingSelector, unsafeTocbotOptions]);
+    // No dependencies, because the page's headings can change on every render.
+  });
 
   const headingId = 'table-of-contents';
 

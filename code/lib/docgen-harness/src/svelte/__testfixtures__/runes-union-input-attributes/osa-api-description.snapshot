@@ -1,0 +1,13 @@
+## Props
+
+```
+export interface FileOrTextInputProps extends
+  DOMAttributes, HTMLAttributes, AriaAttributes, HTMLInputAttributes // ../../../../../../../node_modules/svelte/elements.d.ts (472 props)
+{
+  /** Input type. */
+  type?: "file" | "text" | "email";
+  /** Selected files. */
+  files?: FileList; // bind:files={...}
+  value?: any; // bind:value={...}
+}
+```

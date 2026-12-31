@@ -12,6 +12,9 @@ import {
   execaNode,
 } from 'execa';
 
+import { categorizeExecaError } from './categorize-execa-error.ts';
+import * as effects from './effects.ts';
+
 const COMMON_ENV_VARS = {
   COREPACK_ENABLE_STRICT: '0',
   COREPACK_ENABLE_AUTO_PIN: '0',
@@ -26,6 +29,61 @@ export type ExecuteCommandOptions = Omit<Options, 'cancelSignal'> & {
   env?: Record<string, string>;
   signal?: AbortSignal; // Alias for cancelSignal (execa v9 uses cancelSignal)
 };
+
+function attachCategorizedExecaFailureHandler(
+  execaProcess: ResultPromise,
+  context: { command: string; args: string[] }
+) {
+  const categorize = (error: unknown) => categorizeExecaError(error, context);
+  const originalThen = execaProcess.then.bind(execaProcess);
+  const originalCatch = execaProcess.catch.bind(execaProcess);
+
+  execaProcess.then = ((onFulfilled, onRejected) =>
+    originalThen(
+      onFulfilled,
+      typeof onRejected === 'function'
+        ? (error) => onRejected(categorize(error))
+        : (error) => {
+            throw categorize(error);
+          }
+    )) as ResultPromise['then'];
+
+  execaProcess.catch = ((onRejected) =>
+    originalCatch((error) => {
+      throw categorize(error);
+    }).catch(typeof onRejected === 'function' ? onRejected : undefined)) as ResultPromise['catch'];
+}
+
+// Package manager subcommands that change the project, its dependencies or its config.
+const PROJECT_SUBCOMMANDS = new Set([
+  'add',
+  'dedupe',
+  'init',
+  'install',
+  'link',
+  'remove',
+  'uninstall',
+  'unlink',
+  'up',
+  'update',
+  'upgrade',
+]);
+const CONFIG_WRITES = new Set(['delete', 'set', 'unset']);
+
+const SHELL_SAFE = /^[\w@%+=:,./-]+$/;
+
+// The command as a shell line, so a dry run lists one the user can copy.
+const toCommandLine = (command: string, args: string[]) =>
+  [command, ...args]
+    .map((part) => (SHELL_SAFE.test(part) ? part : `'${part.replaceAll("'", `'\\''`)}'`))
+    .join(' ');
+
+const changesProject = ([subcommand, next]: string[]) =>
+  PROJECT_SUBCOMMANDS.has(subcommand) || (subcommand === 'config' && CONFIG_WRITES.has(next));
+
+// In a dry run, a command that changes the project is listed instead of run.
+const skipInDryRun = (command: string, args: string[]) =>
+  changesProject(args) && effects.skipCommand(toCommandLine(command, args));
 
 function getExecaOptions({
   stdio,
@@ -48,8 +106,15 @@ function getExecaOptions({
   };
 }
 
+/**
+ * Run a command. In a dry run, a command that changes the project, such as a package manager's
+ * `install`, `add` or `config set`, is listed instead of run, and resolves with no output.
+ */
 export function executeCommand(options: ExecuteCommandOptions): ResultPromise {
   const { command, args = [], ignoreError = false } = options;
+  if (skipInDryRun(command, args)) {
+    return Promise.resolve({ stdout: '', stderr: '' }) as unknown as ResultPromise;
+  }
   logger.debug(`Executing command: ${command} ${args.join(' ')}`);
 
   const commandVariations = resolveCommand(command);
@@ -59,13 +124,19 @@ export function executeCommand(options: ExecuteCommandOptions): ResultPromise {
     execaProcess.catch(() => {
       // Silently ignore errors when ignoreError is true
     });
+  } else {
+    attachCategorizedExecaFailureHandler(execaProcess, { command, args });
   }
 
   return execaProcess;
 }
 
+/** {@link executeCommand}, synchronously. In a dry run, it returns no output for a listed command. */
 export function executeCommandSync(options: ExecuteCommandOptions): string {
   const { command, args = [], ignoreError = false } = options;
+  if (skipInDryRun(command, args)) {
+    return '';
+  }
   try {
     const commandVariations = resolveCommand(command);
     return tryCommandVariationsSync(
@@ -75,7 +146,7 @@ export function executeCommandSync(options: ExecuteCommandOptions): string {
     );
   } catch (err) {
     if (!ignoreError) {
-      throw err;
+      throw categorizeExecaError(err, { command, args });
     }
     return '';
   }

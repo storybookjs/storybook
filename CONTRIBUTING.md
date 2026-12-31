@@ -44,19 +44,30 @@ You can use any version manager to install the correct version of Node.js. We re
   ```shell
   # Check which version you're using
   node --version
-  # node version manager
-  nvm use 22
-  # pnpm
-  pnpm env use --global 22
+  # fnm (reads .nvmrc)
+  fnm use
+  # nvm (reads .nvmrc)
+  nvm use
   ```
 
-2. Install [fnm](https://github.com/Schniz/fnm/tree/master?tab=readme-ov-file#installation) and adjust your shell configuration to include the following parameters: `fnm env`, `use-on-cd`, `corepack-enabled`, and `version-file-strategy recursive`.
+2. Install [fnm](https://github.com/Schniz/fnm/tree/master?tab=readme-ov-file#installation) and adjust your shell configuration to include the following parameters: `fnm env`, `use-on-cd`, and `version-file-strategy recursive`.
    
    ```shell
-   eval "$(fnm env --use-on-cd --corepack-enabled --version-file-strategy recursive)"
+   eval "$(fnm env --use-on-cd --version-file-strategy recursive)"
    ```
 
 3. If you're a Windows user, you'll need to enable Windows Subsystem for Linux (WSL). You can follow the instructions [here](https://docs.microsoft.com/en-us/windows/wsl/install).
+
+### Editor setup
+
+CI type-checks the monorepo with TypeScript 7 (`pnpm task check` and the `*.test-d.ts` type tests). The workspace `typescript` package stays on TypeScript 6, because some tooling still needs its compiler API, so VS Code uses TypeScript 6 by default and can occasionally report different errors than CI.
+
+To use the TypeScript 7 language server in VS Code instead (optional):
+
+1. Install the [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview) (`TypeScriptTeam.native-preview`). When it first activates, it sets `"js/ts.experimental.useTsgo": true` in your user settings.
+2. Switch back and forth with the **TypeScript: Enable TypeScript 7 Language Server** and **TypeScript: Disable TypeScript 7 Language Server** commands.
+
+The Vue and Svelte extensions still rely on TypeScript 6 plugins. While TypeScript 7 is on, TypeScript features inside `.vue` files and types of `.svelte` imports in `.ts` files are unavailable, so disable it when working on the Vue or Svelte packages.
 
 ### Running the local development environment
 
@@ -95,18 +106,15 @@ Here's a highlight of notable directories and files:
 │   ├── frameworks               # Different framework-bundler versions of Storybook
 │   ├── lib                      # CLI and plugins
 │   ├── node_modules
-│   ├── nx.json
 │   ├── package.json
 │   ├── playwright.config.ts
 │   ├── presets                  # Preset packages
-│   ├── .oxfmtrc.json
 │   ├── renderers                # Storybook renderers for different frameworks
 │   ├── sandbox                  # Sandboxes for Bug Reproductions or experimentation
 │   ├── tsconfig.json
 │   ├── vitest-setup.ts
 │   ├── vitest.config.ts
-│   ├── vitest.helpers.ts
-│   └── vitest.workspace.ts
+│   └── vitest.helpers.ts
 ├── codecov.yml
 ├── dependabot.yml
 ├── docs                         # Documentation
@@ -129,16 +137,17 @@ Here's a highlight of notable directories and files:
 │   ├── writing-stories
 │   └── writing-tests
 ├── node_modules
-├── package.json                      # Root of the yarn monorepo
+├── nx.json
+├── package.json                      # Root of the pnpm monorepo
 ├── .oxfmtrc.json
+├── patches                           # Patches for dependencies (pnpm patch)
+├── pnpm-lock.yaml
+├── pnpm-workspace.yaml               # Workspace packages, overrides and other pnpm settings
 ├── scripts                           # Build and Helper Scripts
 ├── test-storybooks
-│   ├── ember-cli
-│   ├── external-docs
-│   ├── portable-stories-kitchen-sink
-│   ├── server-kitchen-sink
-│   └── standalone-preview
-└── yarn.lock
+│   ├── mcp
+│   └── portable-stories-kitchen-sink
+└── vitest.config.ts
 ```
 
 ### Fork the repository 
@@ -150,56 +159,63 @@ Additionally, adding our codebase as upstream ensures you can rebase against the
 ```shell
 git remote add upstream https://github.com/storybookjs/storybook.git
 git fetch upstream
-git branch --set-upstream-to upstream/main main
+git branch --set-upstream-to upstream/next next
 ```
 
 ### Running the local development environment 
 
-If you're interested in contributing to Storybook's codebase, you can run it locally to get a feel for the codebase and the development environment. To get started with the development environment, you should always run `yarn start` from the root directory. Running `yarn start` will install the required dependencies, build the project, including the packages, and generate a sandbox environment using React with TypeScript with a set of test stories to help you get started.
+If you're interested in contributing to Storybook's codebase, you can run it locally to get a feel for the codebase and the development environment. To get started with the development environment, you should always run `pnpm start` from the root directory. Running `pnpm start` will install the required dependencies, build the project, including the packages, and generate a sandbox environment using React with TypeScript with a set of test stories to help you get started.
+
+The repository uses the pnpm version pinned in the `packageManager` field of the root `package.json`. Install pnpm 10 or later once, with npm as below or [any other method](https://pnpm.io/installation), and it switches to that version by itself. Installs that do not run the pinned pnpm fail on purpose.
+
+If Corepack already provides pnpm, nothing changes; to use an npm-installed pnpm instead, run `corepack disable pnpm` first. If you work offline, install the exact version the `packageManager` field pins beforehand, so pnpm never needs to download it.
+
+To check which pnpm you run, run `pnpm --version` outside the repository. If it prints a version below 10, an older pnpm comes first on your `PATH`, for example one in `$PNPM_HOME` or one from Homebrew. Update that copy outside the repository, with `pnpm add --global pnpm@latest-10` or `brew upgrade pnpm`, or remove it.
 
 ```shell
 # Navigate to the root directory of the Storybook repository 
 cd path/to/your/storybook/fork 
 
+# Install pnpm once per Node.js installation. Skip this if `pnpm --version`,
+# run outside the repository, already prints 10 or later, for example through Corepack.
+npm install --global pnpm@latest-10
 # Install the required dependencies
-yarn
+pnpm install
 # start the development environment 
-yarn start
+pnpm start
 ```
 
 ### Making code changes 
 
 If you want to make code changes to Storybook packages while running a sandbox, you'll need to do the following: 
 
-1. In a second terminal, run `yarn build --watch <package-1> <package-2>` in the `code/` directory.
+1. In a second terminal, run `pnpm build --watch <package-1> <package-2>` in the `code/` directory.
 
 For example, to build the `@storybook/react`, `storybook` itself, `@storybook/builder-vite`, and `@storybook/addon-docs` packages, you would run: 
 
-```shell 
-# Navigate to the code directory 
-cd path/to/your/storybook/fork/code 
+```shell
+# Navigate to the code directory
+cd path/to/your/storybook/fork/code
 
-# Build the specified packages in watch mode 
-yarn build --watch react core-server api addon-docs 
+# Build the specified packages in watch mode
+pnpm build --watch react storybook builder-vite addon-docs
+```
 
 Most package names can be found after `@storybook/` in the published package.
 
-For instance, to build the `@storybook/react storybook @storybook/builder-vite @storybook/addon-docs` packages at the same time in watch mode:
+2. If you are running the sandbox in "linked" mode (the default), a sandbox that is already running doesn't pick up the rebuilt packages: the sandbox installs a copy of each package from `code/` when a sandbox task starts. After a rebuild, stop the sandbox and start it again, which copies the latest build into it first: 
 
 ```shell 
-cd code
-yarn build --watch react storybook builder-vite addon-docs 
-```
-
-2. If you are running the sandbox in ["linked"](https://yarnpkg.com/cli/link) mode (the default), you should see the changes reflected on a refresh (you may need to restart it if changing server packages) 
+pnpm task --task dev --template <your template> --start-from=auto 
+``` 
 
 3. If you are running the sandbox in "unlinked" mode, you'll need to rerun the sandbox from the `publish` step to see the changes: 
 
 ```shell 
-yarn task --task dev --template <your template> --start-from=publish 
+pnpm task --task dev --template <your template> --start-from=publish 
 ``` 
 
-4. If you have made any changes inside `/code` or other packages, remember to run `yarn test` inside the package to ensure that your changes do not break any tests. 
+4. If you have made any changes inside `/code` or other packages, remember to run `pnpm test` from the root directory to ensure that your changes do not break any tests. You can pass a path to only run the tests of one package, e.g. `pnpm test code/addons/docs`. 
 
 ### Angular-specific code
 
@@ -207,17 +223,17 @@ If you are working on Angular-specific code, you will need to append `--prod` to
 
 ```shell
 # Starts the build process in production mode
-yarn task --prod
+pnpm task --prod
 ```
 
 ```shell
 # Builds the specified packages in production mode
-yarn build --prod --watch angular storybook addon-docs
+pnpm build --prod --watch angular storybook addon-docs
 ```
 
 ### Running against different sandbox templates 
 
-You can pick a specific template to use as your sandbox by running `yarn task`, which will prompt you to make further choices about which template you want and which task you want to run.
+You can pick a specific template to use as your sandbox by running `pnpm task`, which will prompt you to make further choices about which template you want and which task you want to run.
 
 ### Focussing on fixing a sandbox in CI
 
@@ -228,19 +244,17 @@ When a particular sandbox is failing, it's preferred to debug locally, but if th
 Inside of here you can edit the filter-function:
 https://github.com/storybookjs/storybook/blob/3d49093954243d4d520774243866de840f298bf4/scripts/ci/main.ts#L70-L88
 
-In fact you can filter on any job you wish, only running `test-runner`, `e2e`, `vite`-sandboxes, etc.
+In fact you can filter on any job you wish, only running `vitest`, `e2e`, `vite`-sandboxes, etc.
 
 ## Troubleshooting 
 
-### The initialization process throws an error 
+### `pnpm install` stops with `This repository uses pnpm <version>`
 
-If you run `yarn start` and encounter the following error, try rerunning `yarn start` a second time: 
-
-```shell 
-> NX ENOENT: no such file or directory, open 'storybook/code/node_modules/nx/package.json' 
-```
+The install did not run the pnpm version that the `packageManager` field of the root `package.json` pins. Usually an older pnpm comes first on your `PATH`, for example one from Homebrew or in `$PNPM_HOME`. Run `which -a pnpm` to list every pnpm on your `PATH`, then update the old one outside the repository, with `pnpm add --global pnpm@latest-10` or `brew upgrade pnpm`, or remove it. Then run `pnpm install` again.
 
 ### Storybook doesn't detect changes in the codebase 
+
+A running sandbox does not pick up rebuilt packages, even in linked mode. Stop it and start it again with `pnpm task --task dev --template <your template> --start-from=auto`, which copies the latest build into it first.
 
 If you are a Storybook contributor and still experience issues, it is recommended that you verify your local Storybook instance for any unintentional local changes. To do this, you can use the following command: 
 
@@ -250,6 +264,35 @@ git clean -dx --dry-run
 
 By executing this command, you can see which untracked or ignored files and directories will be removed from your working directory if you run it with the `--force` flag. Before running the command with the `--force` flag, please commit any local changes you want to keep. Otherwise, they will be lost.
 
+### `pnpm install` tries to reach `localhost:6002`
+
+Publishing to the local registry, for example in a `pnpm task` run with `--no-link`, writes a temporary `.npmrc` at the repository root and deletes it when publishing ends. If you interrupt the publish, the file stays behind and points every `pnpm install` at the stopped local registry. Git ignores the file, so `git status` does not show it. Delete it.
+
+### My branch or checkout is from before the switch to pnpm
+
+Storybook's own tooling moved from Yarn to pnpm. If you installed your checkout with Yarn, delete every `node_modules` folder before your first `pnpm install`, for example with `find . -name node_modules -type d -prune -exec rm -rf {} +` from the repository root. Packages that Yarn hoisted would otherwise stay behind and hide missing dependencies that CI catches, so `pnpm install` stops with `node_modules was installed by Yarn` until you do. A sandbox in `../storybook-sandboxes` that was created with Yarn pins Yarn in its `package.json`, so the pnpm commands that `pnpm task` runs in it fail with `This project is configured to use yarn`. Delete the sandbox folder and create it again with `pnpm task --task dev --template <your template> --start-from=auto`.
+
+Don't run Yarn in the repository. Corepack's Yarn and Yarn 1 refuse to, but a Yarn 2 or later binary from outside Corepack, such as one from Volta or mise, ignores the `packageManager` pin, installs Plug'n'Play and edits `code/renderers/react/package.json`. If that happened, run `git checkout -- code/renderers/react/package.json`, delete `.pnp.cjs`, `.pnp.loader.mjs`, `yarn.lock` and `.yarn/`, then run `pnpm install`.
+
+When you merge `next` into a branch from before the switch, resolve the conflicts first, then install, dedupe and commit the merge. The pre-commit hook runs through pnpm, so committing fails until `pnpm install` has run.
+
+- If Git reports a conflict on a `yarn.lock`, at the root or in `agent-eval/`, `ecosystem-qa/`, `scripts/eval/` or a `test-storybooks/` project, delete it with `git rm <path>`. Also delete any leftover `.yarn/` folder.
+- If `.yarnrc.yml` conflicts, run `git rm .yarnrc.yml`. Move the entries your branch added under `npmPreapprovedPackages` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, in the same `name` or `name@version` form.
+- Move the entries you added or changed in `resolutions` in the root `package.json` to `overrides` in `pnpm-workspace.yaml`. pnpm selectors use `parent>child` instead of `parent/child` and `pkg@range` instead of `pkg@npm:range` (see [RESOLUTIONS.md](./RESOLUTIONS.md)).
+- If you added a `dependenciesMeta` entry to `code/package.json`, list the package in `pnpm-workspace.yaml` instead: in `ignoredBuiltDependencies` for `built: false`, or in `onlyBuiltDependencies` if its install script has to run.
+- A patch under `.yarn/patches` belongs in `patches/`, where Git usually moves it for you. Replace its `patch:` specifier in `package.json` with the plain version range and register the patch under `patchedDependencies` in `pnpm-workspace.yaml`, keyed by `<package>@<version>`, or recreate it with `pnpm patch <pkg>@<version>` and `pnpm patch-commit <dir>`. pnpm installs a leftover `patch:` specifier without an error, as a link to a folder that does not exist.
+- Changes to `scripts/utils/yarn.ts`, which is gone, belong in `scripts/utils/pnpm.ts`.
+- Run `pnpm install`, then `pnpm dedupe`, from the root, and commit the merge together with `pnpm-lock.yaml`. CI installs with `--frozen-lockfile` and runs `pnpm dedupe --check` on pull requests that change the lockfile, and a plain `pnpm install` after a merge usually fails that check.
+- `agent-eval/`, `ecosystem-qa/` and `scripts/eval/` are pnpm projects of their own, which the root install does not update. If your branch changed one of their `package.json` files, run `pnpm install` and `pnpm dedupe` in that folder as well and commit its `pnpm-lock.yaml`, which CI installs with `--frozen-lockfile`.
+
+If `pnpm-lock.yaml` itself has a merge conflict, run `pnpm install`, which resolves the conflict markers, then `pnpm dedupe`.
+
+To bisect a regression across the switch, run `git bisect start --first-parent`, so Git only tests commits of `next` and skips the commits of the pnpm branch, and delete every `node_modules` folder when a step crosses the switch.
+
+### `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`
+
+pnpm runs install scripts only for the packages that `onlyBuiltDependencies` in `pnpm-workspace.yaml` lists, and fails when a dependency has an install script that neither `onlyBuiltDependencies` nor `ignoredBuiltDependencies` lists. `pnpm add` fails only after it has written `package.json` and `pnpm-lock.yaml`. Instead of running `pnpm approve-builds`, which the error suggests, add the package to `ignoredBuiltDependencies`, or to `onlyBuiltDependencies` only when its script builds or fetches a native binary that the repository uses, then run `pnpm install` again.
+
 ## Contributing to Storybook 
 
-For further advice on contributing, please refer to our [NEW contributing guide on the Storybook website](https://storybook.js.org/docs/contribute).
+For further advice on contributing, please refer to our [contributing guide](https://github.com/storybookjs/storybook/blob/next/docs/contribute/index.mdx).

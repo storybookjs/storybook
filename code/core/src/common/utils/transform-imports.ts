@@ -1,12 +1,18 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { escapeRegExp } from 'es-toolkit/string';
 
-function transformImports(source: string, renamedImports: Record<string, string>) {
+/**
+ * Rename imported and required packages, including their sub-paths. Returns `null` when no package
+ * matched.
+ */
+export function transformImports(source: string, renamedImports: Record<string, string>) {
   let hasChanges = false;
   let transformed = source;
 
   for (const [from, to] of Object.entries(renamedImports)) {
-    // Match the package name when it's inside either single or double quotes
-    const regex = new RegExp(`(['"])${from}(\/.*)?\\1`, 'g');
+    // Match the package name when it's inside either single or double quotes. The sub-path stops
+    // at the next quote, so the match cannot run past the end of the string literal and swallow a
+    // later import of the same package on the same line.
+    const regex = new RegExp(`(['"])${escapeRegExp(from)}(\/[^'"]*)?\\1`, 'g');
     if (regex.test(transformed)) {
       transformed = transformed.replace(regex, `$1${to}$2$1`);
       hasChanges = true;
@@ -15,31 +21,3 @@ function transformImports(source: string, renamedImports: Record<string, string>
 
   return hasChanges ? transformed : null;
 }
-
-export const transformImportFiles = async (
-  files: string[],
-  renamedImports: Record<string, string>,
-  dryRun?: boolean
-) => {
-  const errors: Array<{ file: string; error: Error }> = [];
-  const { default: pLimit } = await import('p-limit');
-  const limit = pLimit(10);
-
-  await Promise.all(
-    files.map((file) =>
-      limit(async () => {
-        try {
-          const contents = await readFile(file, 'utf-8');
-          const transformed = transformImports(contents, renamedImports);
-          if (!dryRun && transformed) {
-            await writeFile(file, transformed);
-          }
-        } catch (error) {
-          errors.push({ file, error: error as Error });
-        }
-      })
-    )
-  );
-
-  return errors;
-};

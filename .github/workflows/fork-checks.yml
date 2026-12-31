@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -28,7 +28,7 @@ jobs:
           install-code-deps: true
 
       - name: check
-        run: yarn task --task check
+        run: pnpm task --task check
 
   formatting:
     name: Core Formatting
@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -48,7 +48,7 @@ jobs:
           install-code-deps: true
 
       - name: oxfmt
-        run: cd code && yarn fmt:check
+        run: pnpm fmt:check
 
   test:
     strategy:
@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -71,10 +71,10 @@ jobs:
           install-code-deps: true
 
       - name: compile
-        run: yarn task --task compile --start-from=compile
+        run: pnpm task --task compile --start-from=compile --no-link
 
       - name: Install Playwright Dependencies
-        run: cd code && yarn exec playwright install chromium --with-deps
+        run: cd code && pnpm exec playwright install chromium --with-deps
 
       - name: test
-        run: yarn test
+        run: pnpm test

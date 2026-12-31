@@ -4,7 +4,7 @@ sidebar:
   order: 2
 ---
 
-[MDX](https://mdxjs.com/) files mix Markdown and Javascript/JSX to create rich interactive documentation. You can use Markdown’s readable syntax (such as `# heading`) for your documentation, include stories defined in [Component Story Format (CSF)](../api/csf/index.mdx), and freely embed JSX component blocks at any point in the file. All at once.
+[MDX](https://mdxjs.com/) files mix Markdown and Javascript/JSX to create rich interactive documentation. You can use Markdown’s readable syntax (such as `# heading`) for your documentation, include stories defined in [Component Story Format (CSF)](../writing-stories/csf/index.mdx), and freely embed JSX component blocks at any point in the file. All at once.
 
 In addition, you can write pure documentation pages in MDX and add them to Storybook alongside your stories.
 
@@ -16,7 +16,7 @@ Let's start with an example, `Checkbox.mdx`, combining Markdown with a single st
 
 <CodeSnippets path="checkbox-story.md" />
 
-This MDX file references a story file, `Checkbox.stories.js|ts`, that is written in [Component Story Format (CSF)](../api/csf/index.mdx):
+This MDX file references a story file, `Checkbox.stories.js|ts`, that is written in [Component Story Format (CSF)](../writing-stories/csf/index.mdx):
 
 <CodeSnippets path="checkbox-story-csf.md" />
 
@@ -83,7 +83,7 @@ While MDX supports a variety of runtimes ([React](https://mdxjs.com/packages/rea
 
 ## Setup custom documentation
 
-In addition, to document your components with MDX, you can also extend it to write other types of content, such as guidelines or best practices on how to use them. To enable custom documentation for your stories with this format, start by updating your Storybook configuration file (i.e., `.storybook/main.js|ts|cjs`).
+In addition, to document your components with MDX, you can also extend it to write other types of content, such as guidelines or best practices on how to use them. To enable custom documentation for your stories with this format, start by updating your Storybook configuration file (i.e., `.storybook/main.js|mjs|ts|cjs`).
 
 <CodeSnippets path="storybook-auto-docs-main-mdx-config.md" />
 
@@ -187,7 +187,7 @@ Applying this pattern with the [Controls](../essentials/controls.mdx) feature, a
 
 ### Markdown tables aren't rendering correctly
 
-If you're extending your documentation to include specific features (e.g., tables, footnotes), you may run into some issues rendering them correctly using the current MDX version supported by Storybook. We recommend enabling the [`remark-gfm`](https://github.com/remarkjs/remark-gfm) plugin in your configuration file (i.e., [`.storybook/main.js|ts`](../configure/index.mdx)) to render them correctly.
+If you're extending your documentation to include specific features (e.g., tables, footnotes), you may run into some issues rendering them correctly using the current MDX version supported by Storybook. We recommend enabling the [`remark-gfm`](https://github.com/remarkjs/remark-gfm) plugin in your configuration file (i.e., [`.storybook/main.js|mjs|ts`](../configure/index.mdx)) to render them correctly.
 
 <CodeSnippets path="storybook-main-config-remark-options.md" />
 
@@ -203,7 +203,7 @@ As Storybook relies on [MDX 3](https://mdxjs.com/) to render documentation, some
 
 #### Storybook doesn't create documentation for my component stories
 
-If you run into a situation where Storybook is not able to detect and render the documentation for your component stories, it may be due to a misconfiguration in your Storybook. Check your configuration file (i.e., `.storybook/main.js|ts`) and ensure the `stories` configuration element provides the correct path to your stories location (e.g., `../src/**/*.stories.@(js|jsx|mjs|ts|tsx)`).
+If you run into a situation where Storybook is not able to detect and render the documentation for your component stories, it may be due to a misconfiguration in your Storybook. Check your configuration file (i.e., `.storybook/main.js|mjs|ts`) and ensure the `stories` configuration element provides the correct path to your stories location (e.g., `../src/**/*.stories.@(js|jsx|mjs|ts|tsx)`).
 
 ### The migration seems flaky and keeps failing
 
@@ -248,6 +248,7 @@ If you're having issues with the React version used, you may need to re-create y
 
 **Learn more about Storybook documentation**
 
+- [Guide to design system documentation for best practices and tools](https://storybook.js.org/blog/how-to-document-your-design-system-best-practices-tools/)
 - [Autodocs](./autodocs.mdx) for creating documentation for your stories
 - MDX for customizing your documentation
 - [Doc Blocks](./doc-blocks.mdx) for authoring your documentation

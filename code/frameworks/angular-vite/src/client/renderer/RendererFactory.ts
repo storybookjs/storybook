@@ -4,33 +4,28 @@ import { DocsRenderer } from './DocsRenderer.ts';
 
 type RenderType = 'canvas' | 'docs';
 export class RendererFactory {
-  private lastRenderType: RenderType;
+  private lastRenderType: RenderType | undefined;
 
-  private rendererMap = new Map<string, AbstractRenderer>();
+  // Keyed by element, because a docs page can embed the same story, with the same id, twice.
+  private rendererMap = new WeakMap<HTMLElement, AbstractRenderer>();
 
-  public async getRendererInstance(targetDOMNode: HTMLElement): Promise<AbstractRenderer | null> {
-    const targetId = targetDOMNode.id;
-    // do nothing if the target node is null
-    // fix a problem when the docs asks 2 times the same component at the same time
-    // the 1st targetDOMNode of the 1st requested rendering becomes null 🤷‍♂️
-    if (targetDOMNode === null) {
-      return null;
-    }
-
+  public async getRendererInstance(targetDOMNode: HTMLElement): Promise<AbstractRenderer> {
     const renderType = getRenderType(targetDOMNode);
     // keep only instances of the same type
     if (this.lastRenderType && this.lastRenderType !== renderType) {
       await AbstractRenderer.resetApplications();
       clearRootHTMLElement(renderType);
-      this.rendererMap.clear();
+      this.rendererMap = new WeakMap();
     }
 
-    if (!this.rendererMap.has(targetId)) {
-      this.rendererMap.set(targetId, this.buildRenderer(renderType));
+    let renderer = this.rendererMap.get(targetDOMNode);
+    if (!renderer) {
+      renderer = this.buildRenderer(renderType);
+      this.rendererMap.set(targetDOMNode, renderer);
     }
 
     this.lastRenderType = renderType;
-    return this.rendererMap.get(targetId);
+    return renderer;
   }
 
   private buildRenderer(renderType: RenderType) {
@@ -62,13 +57,21 @@ export const getRenderType = (targetDOMNode: HTMLElement): RenderType => {
 
 export function clearRootHTMLElement(renderType: RenderType) {
   switch (renderType) {
-    case 'canvas':
-      global.document.getElementById('storybook-docs').innerHTML = '';
+    case 'canvas': {
+      const docsRoot = global.document.getElementById('storybook-docs');
+      if (docsRoot) {
+        docsRoot.innerHTML = '';
+      }
       break;
+    }
 
-    case 'docs':
-      global.document.getElementById('storybook-root').innerHTML = '';
+    case 'docs': {
+      const canvasRoot = global.document.getElementById('storybook-root');
+      if (canvasRoot) {
+        canvasRoot.innerHTML = '';
+      }
       break;
+    }
     default:
       break;
   }

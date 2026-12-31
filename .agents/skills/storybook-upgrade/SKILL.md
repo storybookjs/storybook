@@ -2,6 +2,8 @@
 name: storybook-upgrade
 description: Upgrade Storybook to a specific version (canary or release). Use this when upgrading Storybook packages in an external app, reproduction, or test project.
 allowed-tools: Bash
+metadata:
+  internal: true
 ---
 
 # Storybook Upgrade
@@ -26,7 +28,7 @@ npx storybook@<VERSION> upgrade
 ### Upgrade to canary version
 
 ```bash
-npx storybook@0.0.0-pr-33526-sha-a2e09fa2 upgrade
+npx --yes --allow-remote=all https://pkg.pr.new/storybook@<SHA> upgrade
 ```
 
 ### Upgrade to latest stable
@@ -48,11 +50,7 @@ npx storybook@8.5.0 upgrade
 3. Handles peer dependencies automatically
 4. Works with npm, yarn, and pnpm
 
-## Important
+## Constraints
 
-- **DO NOT** manually install storybook packages with `npm add` / `yarn add` / `pnpm add`
-- Always use `npx storybook@<version> upgrade` to ensure all packages stay in sync
-- The upgrade command handles version resolution across all storybook packages
-- **ALWAYS upgrade only 1 major version at a time!**
-  - Example: 8.x → 9.x → 10.x → canary of 10
-  - Never skip major versions (e.g., don't go from 8.x directly to 10.x)
+- Upgrade with `npx storybook@<version> upgrade`, not `npm add` / `yarn add` / `pnpm add`: the upgrade command resolves every Storybook package to the same version, and a manual install leaves them out of sync.
+- Upgrade one major version at a time (8.x → 9.x → 10.x → a 10.x canary), without skipping a major.

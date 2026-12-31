@@ -1,8 +1,7 @@
 import { AddonVitestService } from 'storybook/internal/cli';
-import type { JsPackageManager } from 'storybook/internal/common';
+import { HandledError, type JsPackageManager } from 'storybook/internal/common';
 import { logger, prompt } from 'storybook/internal/node-logger';
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
-import { ErrorCollector } from 'storybook/internal/telemetry';
 import { Feature } from 'storybook/internal/types';
 
 import type { DependencyCollector } from '../dependency-collector.ts';
@@ -10,6 +9,8 @@ import type { DependencyCollector } from '../dependency-collector.ts';
 type DependencyInstallationCommandParams = {
   skipInstall: boolean;
   selectedFeatures: Set<Feature>;
+  /** Init changed a declared version in package.json, so the install runs without new packages too. */
+  upgradedDependencies?: boolean;
 };
 
 /**
@@ -31,11 +32,12 @@ export class DependencyInstallationCommand {
   async execute({
     skipInstall = false,
     selectedFeatures,
-  }: DependencyInstallationCommandParams): Promise<{ status: 'success' | 'failed' }> {
+    upgradedDependencies = false,
+  }: DependencyInstallationCommandParams): Promise<void> {
     await this.collectAddonDependencies(selectedFeatures);
 
     if (!this.dependencyCollector.hasPackages() && skipInstall) {
-      return { status: 'success' };
+      return;
     }
 
     const { dependencies, devDependencies } = this.dependencyCollector.getAllPackages();
@@ -67,7 +69,7 @@ export class DependencyInstallationCommand {
 
     task.success('Dependencies added to package.json', { showLog: true });
 
-    if (!skipInstall && this.dependencyCollector.hasPackages()) {
+    if (!skipInstall && (this.dependencyCollector.hasPackages() || upgradedDependencies)) {
       try {
         await this.packageManager.installDependencies();
       } catch (err) {
@@ -75,12 +77,9 @@ export class DependencyInstallationCommand {
           throw err;
         }
 
-        ErrorCollector.addError(err);
-        return { status: 'failed' };
+        throw new HandledError(err);
       }
     }
-
-    return { status: 'success' };
   }
 
   /**

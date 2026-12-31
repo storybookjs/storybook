@@ -31,18 +31,22 @@ export const sourceDecorator = (
   const source = useRef<undefined | string>(undefined);
 
   useEffect(() => {
+    // A transform can return something else for the same code, such as when a global changes.
+    if (context?.parameters.docs?.source?.transform) {
+      source.current = undefined;
+    }
     if (skipSourceRender(context)) {
       return;
     }
 
     const { props, userDefinedTemplate } = story;
-    const { component, argTypes, parameters } = context;
-    const template: string = parameters.docs?.source?.excludeDecorators
+    const { component, parameters } = context;
+    const template: string | undefined = parameters.docs?.source?.excludeDecorators
       ? (context.originalStoryFn as ArgsStoryFn<AngularRenderer>)(context.args, context).template
       : story.template;
 
     if (component && !userDefinedTemplate) {
-      const sourceFromComponent = computesTemplateSourceFromComponent(component, props, argTypes);
+      const sourceFromComponent = computesTemplateSourceFromComponent(component, props);
 
       // We might have a story with a Directive or Service defined as the component
       // In these cases there might exist a template, even if we aren't able to create source from component

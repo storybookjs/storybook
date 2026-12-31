@@ -11,7 +11,7 @@ import { storyPropsProvider } from './StorybookProvider.ts';
 import { queueBootstrapping } from './utils/BootstrapQueue.ts';
 import { PropertyExtractor } from './utils/PropertyExtractor.ts';
 
-type StoryRenderInfo = {
+export type StoryRenderInfo = {
   storyFnAngular: StoryFnAngularReturnType;
   moduleMetadataSnapshot: string;
 };
@@ -19,10 +19,21 @@ type StoryRenderInfo = {
 declare global {
   const STORYBOOK_ANGULAR_OPTIONS: {
     zoneless: boolean;
+    propsTable?: import('@storybook/angular-cm').PropsTableMode;
   };
 }
 
 const applicationRefs = new Map<HTMLElement, ApplicationRef>();
+
+const createTeardown = (targetDOMNode: HTMLElement) => {
+  const applicationRef = applicationRefs.get(targetDOMNode);
+  return () => {
+    // Another story may have been rendered into the same element since.
+    if (applicationRef && applicationRefs.get(targetDOMNode) === applicationRef) {
+      AbstractRenderer.resetApplications(targetDOMNode);
+    }
+  };
+};
 
 /**
  * Attribute name for the story UID that may be written to the targetDOMNode.
@@ -36,7 +47,23 @@ export abstract class AbstractRenderer {
   /** Wait and destroy the platform */
   public static resetApplications(domNode?: HTMLElement) {
     applicationRefs.forEach((appRef, appDOMNode) => {
-      if (!appRef.destroyed && (!domNode || appDOMNode === domNode)) {
+      if (domNode && appDOMNode !== domNode) {
+        return;
+      }
+      // The map holds appDOMNode strongly. Drop the entry first, or a detached
+      // node and its destroyed appRef stay in memory for the whole session.
+      applicationRefs.delete(appDOMNode);
+      if (appRef.destroyed) {
+        return;
+      }
+      try {
+        // componentRef.destroy runs remove(appRef.components, componentRef).
+        // Copy the array first, or the loop skips the next component.
+        const components = appRef.components.slice();
+        // Destroy the views now, while the injector is still alive. A teardown
+        // path that reads the injector throws NG0205 after it is destroyed.
+        components.forEach((componentRef) => componentRef.destroy());
+      } finally {
         appRef.destroy();
       }
     });
@@ -45,7 +72,7 @@ export abstract class AbstractRenderer {
   protected previousStoryRenderInfo = new Map<HTMLElement, StoryRenderInfo>();
 
   // Observable to change the properties dynamically without reloading angular module&component
-  protected storyProps$: Subject<ICollection | undefined>;
+  protected storyProps$?: Subject<ICollection | undefined>;
 
   protected abstract beforeFullRender(domNode?: HTMLElement): Promise<void>;
 
@@ -74,24 +101,23 @@ export abstract class AbstractRenderer {
     forced: boolean;
     component?: any;
     targetDOMNode: HTMLElement;
-  }) {
+  }): Promise<void | (() => void)> {
     const targetSelector = this.generateTargetSelectorFromStoryId(storyId);
 
-    const newStoryProps$ = new BehaviorSubject<ICollection>(storyFnAngular.props);
+    const newStoryProps$ = new BehaviorSubject<ICollection | undefined>(storyFnAngular.props);
 
-    if (
-      !this.fullRendererRequired({
-        targetDOMNode,
-        storyFnAngular,
-        moduleMetadata: {
-          ...storyFnAngular.moduleMetadata,
-        },
-        forced,
-      })
-    ) {
+    const fullRendererRequired = this.fullRendererRequired({
+      targetDOMNode,
+      storyFnAngular,
+      moduleMetadata: {
+        ...storyFnAngular.moduleMetadata,
+      },
+      forced,
+    });
+    if (this.storyProps$ && !fullRendererRequired) {
       this.storyProps$.next(storyFnAngular.props);
 
-      return;
+      return createTeardown(targetDOMNode);
     }
 
     await this.beforeFullRender(targetDOMNode);
@@ -113,6 +139,9 @@ export abstract class AbstractRenderer {
     const componentSelector = storyUid !== null ? `${targetSelector}[${storyUid}]` : targetSelector;
     if (storyUid !== null) {
       const element = targetDOMNode.querySelector(targetSelector);
+      if (!element) {
+        throw new Error(`Storybook could not find the story root element "${targetSelector}"`);
+      }
       element.toggleAttribute(storyUid, true);
     }
 
@@ -141,6 +170,8 @@ export abstract class AbstractRenderer {
     });
 
     applicationRefs.set(targetDOMNode, applicationRef);
+
+    return createTeardown(targetDOMNode);
   }
 
   /**
@@ -230,27 +261,28 @@ export abstract class AbstractRenderer {
 
     this.previousStoryRenderInfo.set(targetDOMNode, currentStoryRender);
 
-    if (
-      // check `forceRender` of story RenderContext
-      !forced ||
-      // if it's the first rendering and storyProps$ is not init
-      !this.storyProps$
-    ) {
+    // check `forceRender` of story RenderContext
+    if (!forced) {
       return true;
     }
 
-    // force the rendering if the template has changed
+    // there is nothing to update when the last bootstrap failed
+    if (!applicationRefs.has(targetDOMNode)) {
+      return true;
+    }
+
+    return (
+      !previousStoryRenderInfo || !this.canUpdateProps(previousStoryRenderInfo, currentStoryRender)
+    );
+  }
+
+  protected canUpdateProps(previous: StoryRenderInfo, current: StoryRenderInfo) {
     const hasChangedTemplate =
-      !!storyFnAngular?.template &&
-      previousStoryRenderInfo?.storyFnAngular?.template !== storyFnAngular.template;
-    if (hasChangedTemplate) {
-      return true;
-    }
+      !!current.storyFnAngular?.template &&
+      previous.storyFnAngular?.template !== current.storyFnAngular.template;
 
-    // force the rendering if the metadata structure has changed
-    const hasChangedModuleMetadata =
-      currentStoryRender.moduleMetadataSnapshot !== previousStoryRenderInfo?.moduleMetadataSnapshot;
-
-    return hasChangedModuleMetadata;
+    return (
+      !hasChangedTemplate && current.moduleMetadataSnapshot === previous.moduleMetadataSnapshot
+    );
   }
 }

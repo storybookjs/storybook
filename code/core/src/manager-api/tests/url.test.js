@@ -6,25 +6,28 @@ import {
   UPDATE_QUERY_PARAMS,
 } from 'storybook/internal/core-events';
 
-import { global } from '@storybook/global';
-
 import EventEmitter from 'events';
 
+import getInitialState from '../initial-state';
+import { getDefaultLayoutState } from '../modules/layout';
 import { init as initURL } from '../modules/url';
+import { createCommitLaggingStore } from '../test-utils/store';
 
 vi.mock('storybook/internal/client-logger');
-vi.mock('@storybook/global', () => ({
-  global: {
-    window: {
-      location: {
-        hash: '',
-        href: 'http://localhost:6006',
-        origin: 'http://localhost:6006',
-      },
+
+beforeEach(() => {
+  vi.stubGlobal('window', {
+    location: {
+      hash: '',
+      href: 'http://localhost:6006',
+      origin: 'http://localhost:6006',
     },
-    STORYBOOK_NETWORK_ADDRESS: 'http://192.168.1.1:6006/',
-  },
-}));
+  });
+  vi.stubGlobal('document', {
+    baseURI: 'http://localhost:6006/',
+  });
+  vi.stubGlobal('STORYBOOK_NETWORK_ADDRESS', 'http://192.168.1.1:6006/');
+});
 
 const storyState = (storyId) => ({
   path: `/story/${storyId}`,
@@ -71,6 +74,32 @@ describe('initial state', () => {
       } = initURL({ navigate, state: { location }, provider: { channel: new EventEmitter() } });
 
       expect(layout).toMatchObject({ navSize: 0 });
+    });
+
+    it.each([
+      ['0', false],
+      ['1', true],
+      ['false', false],
+      ['true', true],
+      ['unknown', true],
+      [undefined, true],
+    ])('handles toolbar parameter %s', (value, expected) => {
+      const navigate = vi.fn();
+      const location = {
+        search: value === undefined ? '' : '?' + new URLSearchParams({ toolbar: value }).toString(),
+      };
+
+      const {
+        state: { layout },
+      } = initURL({ navigate, state: { location }, provider: { channel: new EventEmitter() } });
+
+      expect(getInitialState(getDefaultLayoutState(), { layout }).layout.showToolbar).toBe(
+        expected
+      );
+      expect(
+        getInitialState(getDefaultLayoutState(), { layout: { showToolbar: false } }, { layout })
+          .layout.showToolbar
+      ).toBe(value === 'true' || value === '1');
     });
 
     it('handles shortcuts parameter', () => {
@@ -133,8 +162,10 @@ describe('initial state', () => {
             shortcuts: '0',
             addonPanel: 'controls',
             tabs: '0',
+            toolbar: '0',
             path: '/story/button--primary',
             // genuinely custom params that must survive
+            tab: 'my-addon',
             collection: '2',
             tags: 'a11y',
           }).toString(),
@@ -146,7 +177,7 @@ describe('initial state', () => {
 
       // Layout params (full/panel/nav/...) are consumed by the manager and must not leak into the
       // params forwarded to the preview iframe; only genuinely custom params remain.
-      expect(customQueryParams).toEqual({ collection: '2', tags: 'a11y' });
+      expect(customQueryParams).toEqual({ tab: 'my-addon', collection: '2', tags: 'a11y' });
     });
   });
 });
@@ -209,6 +240,22 @@ describe('queryParams', () => {
     expect(api.getQueryParam('foo')).toEqual('bar');
 
     expect(listener).toHaveBeenCalledWith({ foo: 'bar' });
+  });
+
+  it('keeps query params set in the same tick before the store commits them', async () => {
+    const store = createCommitLaggingStore({ customQueryParams: {} });
+    const { api } = initURL({
+      state: { location: { search: '' } },
+      navigate: vi.fn(),
+      store,
+      provider: { channel: new EventEmitter() },
+    });
+
+    api.setQueryParams({ foo: 'bar' });
+    api.setQueryParams({ baz: 'qux' });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(store.getState().customQueryParams).toEqual({ foo: 'bar', baz: 'qux' });
   });
 });
 
@@ -324,6 +371,10 @@ describe('getStoryHrefs', () => {
     getState: () => state,
   };
 
+  beforeEach(() => {
+    globalThis.document.baseURI = 'http://localhost:6006/';
+  });
+
   it('returns manager and preview URLs for a story', () => {
     const { api, state } = initURL({
       store,
@@ -419,6 +470,39 @@ describe('getStoryHrefs', () => {
     expect(previewHref).toContain('&args=a:2;b:2;c:3&globals=c:3;d:5');
   });
 
+  it('keeps empty string values when merging args and globals', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/', search: '?args=a:;b:2&globals=c:' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story', {
+      queryParams: { args: 'd:', globals: 'e:' },
+    });
+    expect(managerHref).toContain('&args=a:;b:2;d:&globals=c:;e:');
+    expect(previewHref).toContain('&args=a:;b:2;d:&globals=c:;e:');
+  });
+
+  it('drops args and globals without a key or without a value separator', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/', search: '?args=a:1' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+
+    const { previewHref } = api.getStoryHrefs('test--story', {
+      queryParams: { args: 'foo;:bar;b:2' },
+    });
+    expect(previewHref).toContain('&args=a:1;b:2');
+  });
+
   it('supports additional query params, including nested objects', () => {
     const { api, state } = initURL({
       store,
@@ -445,6 +529,47 @@ describe('getStoryHrefs', () => {
 
     expect(managerHref).toContain('viewMode=not-allowed-in-preview');
     expect(previewHref).not.toContain('viewMode=not-allowed-in-preview');
+  });
+
+  it('retains layout params like toolbar in managerHref but strips them from previewHref', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story', {
+      queryParams: {
+        toolbar: 'false',
+        nav: '0',
+        panel: 'right',
+        full: '0',
+        shortcuts: '1',
+        addonPanel: 'controls',
+        tabs: '0',
+        collection: '2',
+      },
+    });
+
+    const managerParams = new URL(managerHref, 'http://localhost:6006').searchParams;
+    const previewParams = new URL(previewHref, 'http://localhost:6006').searchParams;
+    for (const [key, value] of Object.entries({
+      toolbar: 'false',
+      nav: '0',
+      panel: 'right',
+      full: '0',
+      shortcuts: '1',
+      addonPanel: 'controls',
+      tabs: '0',
+    })) {
+      expect(managerParams.get(key)).toBe(value);
+      expect(previewParams.has(key)).toBe(false);
+    }
+    expect(managerParams.get('collection')).toBe('2');
+    expect(previewParams.get('collection')).toBe('2');
   });
 
   it('correctly preserves args and globals encoding', () => {
@@ -516,23 +641,6 @@ describe('getStoryHrefs', () => {
     );
   });
 
-  it('supports PREVIEW_URL override', () => {
-    global.PREVIEW_URL = 'https://custom.preview.url/';
-    const { api, state } = initURL({
-      store,
-      provider: { channel: new EventEmitter() },
-      state: { location: { pathname: '/', search: '' } },
-      navigate: vi.fn(),
-      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
-    });
-    store.setState(state);
-
-    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
-    expect(managerHref).toEqual('/?path=/story/test--story');
-    expect(previewHref).toEqual('https://custom.preview.url/?id=test--story&viewMode=story');
-    delete global.PREVIEW_URL;
-  });
-
   it('correctly links from /index.html', () => {
     const { api, state } = initURL({
       store,
@@ -542,28 +650,107 @@ describe('getStoryHrefs', () => {
       fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
     });
     store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/index.html';
 
     const { managerHref, previewHref } = api.getStoryHrefs('test--story');
     expect(managerHref).toEqual('/index.html?path=/story/test--story');
     expect(previewHref).toEqual('/iframe.html?id=test--story&viewMode=story');
   });
 
-  it('correctly links when hosted at a subpath without trailing slash', () => {
+  it('honors a custom <base href> for subpath hosting, independent of the router pathname (#33848)', () => {
     const { api, state } = initURL({
       store,
       provider: { channel: new EventEmitter() },
-      state: { location: { pathname: '/design-system', search: '' } },
+      state: { location: { pathname: '/', search: '' } },
       navigate: vi.fn(),
       fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
     });
     store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/design-system/';
 
-    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
-    expect(managerHref).toEqual('/design-system?path=/story/test--story');
+    const { previewHref } = api.getStoryHrefs('test--story');
     expect(previewHref).toEqual('/design-system/iframe.html?id=test--story&viewMode=story');
   });
 
-  it('correctly links when hosted at a subpath with trailing slash', () => {
+  it('resolves to the parent directory at a subpath without a trailing slash', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/storybook', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/storybook';
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
+    expect(managerHref).toEqual('/storybook?path=/story/test--story');
+    expect(previewHref).toEqual('/iframe.html?id=test--story&viewMode=story');
+  });
+
+  it('correctly links when hosted at a subpath with a trailing slash', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/design-system/', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/design-system/';
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
+    expect(managerHref).toEqual('/design-system/?path=/story/test--story');
+    expect(previewHref).toEqual('/design-system/iframe.html?id=test--story&viewMode=story');
+  });
+
+  it('correctly links when hosted at a subpath served via index.html', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/design-system/index.html', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/design-system/index.html';
+
+    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
+    expect(managerHref).toEqual('/design-system/index.html?path=/story/test--story');
+    expect(previewHref).toEqual('/design-system/iframe.html?id=test--story&viewMode=story');
+  });
+
+  it('keeps the full prefix for a nested subpath with a trailing slash', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/a/b/c/', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/a/b/c/';
+
+    const { previewHref } = api.getStoryHrefs('test--story');
+    expect(previewHref).toEqual('/a/b/c/iframe.html?id=test--story&viewMode=story');
+  });
+
+  it('drops only the last segment for a nested subpath without a trailing slash', () => {
+    const { api, state } = initURL({
+      store,
+      provider: { channel: new EventEmitter() },
+      state: { location: { pathname: '/a/b/c', search: '' } },
+      navigate: vi.fn(),
+      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
+    });
+    store.setState(state);
+    globalThis.document.baseURI = 'http://localhost:6006/a/b/c';
+
+    const { previewHref } = api.getStoryHrefs('test--story');
+    expect(previewHref).toEqual('/a/b/iframe.html?id=test--story&viewMode=story');
+  });
+
+  it('resolves absolute base URLs at a subpath', () => {
     const { api, state } = initURL({
       store,
       provider: { channel: new EventEmitter() },
@@ -573,24 +760,11 @@ describe('getStoryHrefs', () => {
     });
     store.setState(state);
 
-    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
-    expect(managerHref).toEqual('/design-system/?path=/story/test--story');
-    expect(previewHref).toEqual('/design-system/iframe.html?id=test--story&viewMode=story');
-  });
+    const origin = api.getStoryHrefs('test--story', { base: 'origin' });
+    expect(origin.previewHref).toContain('http://localhost:6006/design-system/iframe.html');
 
-  it('correctly links when hosted at a subpath with index.html', () => {
-    const { api, state } = initURL({
-      store,
-      provider: { channel: new EventEmitter() },
-      state: { location: { pathname: '/design-system/index.html', search: '' } },
-      navigate: vi.fn(),
-      fullAPI: { getCurrentStoryData: () => ({ id: 'test--story' }) },
-    });
-    store.setState(state);
-
-    const { managerHref, previewHref } = api.getStoryHrefs('test--story');
-    expect(managerHref).toEqual('/design-system/index.html?path=/story/test--story');
-    expect(previewHref).toEqual('/design-system/iframe.html?id=test--story&viewMode=story');
+    const network = api.getStoryHrefs('test--story', { base: 'network' });
+    expect(network.previewHref).toContain('http://192.168.1.1:6006/iframe.html');
   });
 
   it('stays interactive by default (no freeze contract)', () => {

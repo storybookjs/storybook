@@ -93,7 +93,11 @@ describe('rolldownHoistedModulePaths', () => {
   const sources: Record<string, string> = {
     entry: `import { value } from 'shared'; export const lazy = () => import('lazy'); value();`,
     '/repo/src/lazy.js': `import { value } from 'shared'; value();`,
-    '/repo/node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js': `export const value = () => globalThis.value;`,
+    '/repo/node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js': `
+      export const value = () => globalThis.value ?? \`Example
+// node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js
+\`;
+    `,
   };
   const ids: Record<string, string> = {
     entry: 'entry',
@@ -122,14 +126,16 @@ describe('rolldownHoistedModulePaths', () => {
     }
   };
 
-  it('rewrites region comments before the chunks are hashed', async () => {
+  it('rewrites module path comments before the chunks are hashed', async () => {
     const before = await bundle([]);
     const after = await bundle([rolldownHoistedModulePaths]);
 
     // On Windows, rolldown cannot make the POSIX module ids relative to `cwd` and keeps them absolute.
     expect(before.shared.code).toMatch(
-      /^\/\/#region (\/repo\/)?node_modules\/\.pnpm\/shared@1\.0\.0\/node_modules\/shared\/index\.js$/m
+      /^\/\/ (\/repo\/)?node_modules\/\.pnpm\/shared@1\.0\.0\/node_modules\/shared\/index\.js$/m
     );
+    // The identical line inside the exported template literal must survive.
+    expect(before.shared.code).toContain('Example\n// node_modules/.pnpm/shared@1.0.0/node_modules/shared/index.js');
     expect(after.shared.code).toBe(
       before.shared.code.replace('.pnpm/shared@1.0.0/node_modules/', '')
     );

@@ -209,4 +209,124 @@ describe('upgrade-storybook-related-dependencies fix', () => {
       ],
     });
   });
+
+  it('upgrades a React Native package to its next tag during a Storybook prerelease', async () => {
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+      {
+        packageName: '@storybook/react-native',
+        packageVersion: '10.6.2',
+        hasIncompatibleDependencies: true,
+      },
+    ]);
+    const latestVersion = vi.fn(async (packageName: string) =>
+      packageName === '@storybook/react-native@next' ? '11.0.0-next.1' : '10.7.1'
+    );
+
+    const result = await check({
+      storybookVersion: '11.0.0-beta.1',
+      packageManager: {
+        getAllDependencies: () => ({ '@storybook/react-native': '10.6.2' }),
+        latestVersion,
+        getInstalledVersion: async () => '10.6.2',
+      },
+    });
+
+    expect(result).toEqual({
+      upgradable: [
+        {
+          packageName: '@storybook/react-native',
+          beforeVersion: '10.6.2',
+          afterVersion: '11.0.0-next.1',
+        },
+      ],
+    });
+  });
+
+  it('keeps the latest React Native version when it is newer than the next tag', async () => {
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+      {
+        packageName: '@storybook/react-native',
+        packageVersion: '10.6.2',
+        hasIncompatibleDependencies: true,
+      },
+    ]);
+    const latestVersion = vi.fn(async (packageName: string) =>
+      packageName === '@storybook/react-native@next' ? '11.0.0-next.5' : '11.0.1'
+    );
+
+    const result = await check({
+      storybookVersion: '11.2.0-alpha.1',
+      packageManager: {
+        getAllDependencies: () => ({ '@storybook/react-native': '10.6.2' }),
+        latestVersion,
+        getInstalledVersion: async () => '10.6.2',
+      },
+    });
+
+    expect(result).toEqual({
+      upgradable: [
+        {
+          packageName: '@storybook/react-native',
+          beforeVersion: '10.6.2',
+          afterVersion: '11.0.1',
+        },
+      ],
+    });
+  });
+
+  it('ignores the next tag when upgrading to a stable Storybook version', async () => {
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+      {
+        packageName: '@storybook/react-native',
+        packageVersion: '10.6.2',
+        hasIncompatibleDependencies: true,
+      },
+    ]);
+    const latestVersion = vi.fn(async (packageName: string) =>
+      packageName === '@storybook/react-native@next' ? '11.0.0-next.1' : '10.7.1'
+    );
+
+    const result = await check({
+      storybookVersion: '11.0.0',
+      packageManager: {
+        getAllDependencies: () => ({ '@storybook/react-native': '10.6.2' }),
+        latestVersion,
+        getInstalledVersion: async () => '10.6.2',
+      },
+    });
+
+    expect(latestVersion).toHaveBeenCalledWith('@storybook/react-native', undefined);
+    expect(latestVersion).not.toHaveBeenCalledWith('@storybook/react-native@next');
+    expect(result).toEqual({
+      upgradable: [
+        {
+          packageName: '@storybook/react-native',
+          beforeVersion: '10.6.2',
+          afterVersion: '10.7.1',
+        },
+      ],
+    });
+  });
+
+  it('keeps a declared prerelease that is newer than the latest registry version', async () => {
+    vi.mocked(getIncompatibleStorybookPackages).mockResolvedValue([
+      {
+        packageName: '@storybook/react-native',
+        packageVersion: '10.6.2',
+        hasIncompatibleDependencies: true,
+      },
+    ]);
+    const latestVersion = vi.fn(async () => '10.7.1');
+
+    const result = await check({
+      storybookVersion: '11.0.0-beta.1',
+      packageManager: {
+        getAllDependencies: () => ({ '@storybook/react-native': '^11.0.0-next.1' }),
+        latestVersion,
+        getInstalledVersion: async () => '10.6.2',
+      },
+    });
+
+    expect(result).toBeNull();
+  });
 });

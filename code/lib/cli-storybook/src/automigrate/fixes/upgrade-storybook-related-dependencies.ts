@@ -8,7 +8,7 @@ import {
 } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
 
-import { isGreaterThan } from 'verkit';
+import { isGreaterThan, isPrerelease, isValid, satisfies } from 'verkit';
 
 import { isAtOrPastVersion } from '../helpers/versionBoundary.ts';
 import type { Fix } from '../types.ts';
@@ -32,6 +32,53 @@ const VERSION_CEILINGS: Record<string, string> = {
 
 const scopeOf = (packageName: string) =>
   packageName.startsWith('@') ? packageName.slice(0, packageName.indexOf('/')) : null;
+
+const versionFromSpecifier = (specifier: string | undefined) => {
+  if (!specifier) {
+    return null;
+  }
+  const version = specifier.replace(/^[~^]/, '');
+  return isValid(version) ? version : null;
+};
+
+const currentVersionOf = (
+  installedVersion: string | null,
+  declaredSpecifier: string | undefined
+) => {
+  const declaredVersion = versionFromSpecifier(declaredSpecifier);
+  if (declaredVersion && (!installedVersion || isGreaterThan(declaredVersion, installedVersion))) {
+    return declaredVersion;
+  }
+  return installedVersion;
+};
+
+const resolveUpgradeVersion = async ({
+  packageManager,
+  packageName,
+  constraint,
+  storybookVersion,
+}: {
+  packageManager: JsPackageManager;
+  packageName: string;
+  constraint?: string;
+  storybookVersion: string;
+}) => {
+  const latestVersion = await packageManager.latestVersion(packageName, constraint);
+  if (!isPrerelease(storybookVersion)) {
+    return latestVersion;
+  }
+
+  const nextVersion = await packageManager.latestVersion(`${packageName}@next`);
+  if (
+    nextVersion &&
+    (!constraint || satisfies(nextVersion, constraint)) &&
+    (!latestVersion || isGreaterThan(nextVersion, latestVersion))
+  ) {
+    return nextVersion;
+  }
+
+  return latestVersion;
+};
 
 // A helping hand when upgrading to `latest`, not a complete solution: the user still has to check
 // other dependencies. See https://github.com/storybookjs/storybook/issues/25731#issuecomment-1977346398
@@ -79,7 +126,10 @@ export const upgradeStorybookRelatedDependencies = {
     );
     const packageVersions = await Promise.all(
       [...packageNames].map(async (packageName) => {
-        const beforeVersion = await packageManager.getInstalledVersion(packageName);
+        const beforeVersion = currentVersionOf(
+          await packageManager.getInstalledVersion(packageName),
+          allDependencies[packageName]
+        );
         const keepMajor = !!beforeVersion && scopesStayingBehind.has(scopeOf(packageName));
         const ceiling = VERSION_CEILINGS[packageName];
         const belowCeiling =
@@ -90,7 +140,12 @@ export const upgradeStorybookRelatedDependencies = {
         return {
           packageName,
           beforeVersion,
-          afterVersion: await packageManager.latestVersion(packageName, constraint || undefined),
+          afterVersion: await resolveUpgradeVersion({
+            packageManager,
+            packageName,
+            constraint: constraint || undefined,
+            storybookVersion,
+          }),
         };
       })
     );

@@ -109,10 +109,11 @@ function resolveTags(tags: Node, program: E.Program) {
 
 // The tags of a parent story. A parent that isn't exported isn't indexed on its own, so tags that
 // aren't static don't fail the file: the story inherits none of them.
-function inheritedTags(tags: Node, program: E.Program) {
+function inheritedTags(tags: Node, program: E.Program, onUnresolved: (node: Node) => void) {
   try {
     return resolveTags(tags, program);
   } catch {
+    onUnresolved(tags);
     return [];
   }
 }
@@ -122,6 +123,7 @@ function inheritedTags(tags: Node, program: E.Program) {
 function extendedStoryTags(
   call: CsfFactoryCall,
   program: E.Program,
+  onUnresolvedTags: (node: Node) => void,
   visited = new Set<string>()
 ): { tags: string[]; play: boolean } {
   if (call.callee.property.name !== 'extend') {
@@ -142,7 +144,7 @@ function extendedStoryTags(
   if (!isCsfFactoryCall(parent)) {
     return { tags: [], play: false };
   }
-  const inherited = extendedStoryTags(parent, program, visited);
+  const inherited = extendedStoryTags(parent, program, onUnresolvedTags, visited);
   const config = parent.arguments[0] && unwrapExpression(parent.arguments[0]);
   const annotations = config?.type === 'ObjectExpression' ? config.properties : [];
   const tags = annotations.find(
@@ -150,7 +152,10 @@ function extendedStoryTags(
       property.type === 'Property' && staticKey(property) === 'tags' && !property.method
   );
   return {
-    tags: [...inherited.tags, ...(tags ? inheritedTags(tags.value, program) : [])],
+    tags: [
+      ...inherited.tags,
+      ...(tags ? inheritedTags(tags.value, program, onUnresolvedTags) : []),
+    ],
     play:
       inherited.play ||
       annotations.some(
@@ -159,14 +164,19 @@ function extendedStoryTags(
   };
 }
 
-function parseTestTags(optionsNode: Node | null | undefined, program: E.Program) {
+function parseTestTags(
+  optionsNode: Node | null | undefined,
+  program: E.Program,
+  onUnresolvedOptions: (node: Node) => void
+) {
   if (!optionsNode) {
     return [] as string[];
   }
 
-  let node: Node | null = optionsNode;
+  let node: Node | null = unwrapExpression(optionsNode);
   if (node.type === 'Identifier') {
-    node = findVarInitialization(node.name, program);
+    const init = findVarInitialization(node.name, program);
+    node = init && unwrapExpression(init);
   }
 
   if (node?.type === 'ObjectExpression') {
@@ -182,6 +192,8 @@ function parseTestTags(optionsNode: Node | null | undefined, program: E.Program)
       }
       return parseTags(tagsNode);
     }
+  } else {
+    onUnresolvedOptions(optionsNode);
   }
 
   return [] as string[];
@@ -1089,7 +1101,11 @@ export class CsfFile {
       const testFunction =
         expression.arguments.length === 2 ? expression.arguments[1] : expression.arguments[2];
       const testArguments = expression.arguments.length === 2 ? null : expression.arguments[1];
-      const tags = parseTestTags(testArguments, this.program);
+      const tags = parseTestTags(testArguments, this.program, (optionsNode) =>
+        logger.warn(
+          `Could not read the options of test "${testName}" on story "${exportName}", so any tags in them are missing from the index. Use an object literal from the same file: ${formatLocation(this._loc(optionsNode), this._options.fileName)}`
+        )
+      );
 
       this._tests.push({
         function: testFunction,
@@ -1244,7 +1260,11 @@ export class CsfFile {
         const { tags, play } = storyAnnotations;
         const factoryCall = this._storyFactoryCalls[key];
         const inherited = factoryCall
-          ? extendedStoryTags(factoryCall, this.program)
+          ? extendedStoryTags(factoryCall, this.program, (tagsNode) =>
+              logger.warn(
+                `Could not read the tags that story "${key}" inherits, so they are missing from the index. Use an array of string literals from the same file: ${formatLocation(this._loc(tagsNode), this._options.fileName)}`
+              )
+            )
           : { tags: [], play: false };
         if (tags || inherited.tags.length > 0) {
           acc[key].tags = [...inherited.tags, ...(tags ? resolveTags(tags, this.program) : [])];

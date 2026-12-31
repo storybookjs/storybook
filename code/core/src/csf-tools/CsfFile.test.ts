@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
 
@@ -1956,6 +1956,95 @@ describe('CsfFile', () => {
       ).parse();
 
       expect(stories.map((story) => story.__stats.userTags)).toEqual([true, true]);
+    });
+
+    describe('tags of unexported parents and attached tests', () => {
+      const parseFactoryStories = (source: string) =>
+        loadCsf(
+          dedent`
+            import { config } from '#.storybook/preview';
+            import { sharedTags, testOptions } from './shared';
+            const meta = config.meta({});
+            ${source}
+          `,
+          { makeTitle, fileName: 'Button.stories.ts' }
+        ).parse();
+
+      beforeEach(() => {
+        vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        vi.mocked(logger.warn).mockRestore();
+      });
+
+      it('warns when an inherited tag list is imported, and keeps the readable tags', () => {
+        const { stories } = parseFactoryStories(dedent`
+          const Root = meta.story({ tags: ['root'] });
+          const Base = Root.extend({ tags: sharedTags });
+          export const A = Base.extend({ tags: ['own'] });
+        `);
+
+        expect(stories[0].tags).toEqual(['root', 'own']);
+        expect(vi.mocked(logger.warn).mock.calls).toEqual([
+          [
+            'Could not read the tags that story "A" inherits, so they are missing from the index. Use an array of string literals from the same file: Button.stories.ts (line 5, col 33)',
+          ],
+        ]);
+      });
+
+      it('warns when the options of an attached test are imported', () => {
+        const csf = parseFactoryStories(dedent`
+          export const A = meta.story({});
+          A.test('renders', testOptions, async () => {});
+        `);
+
+        expect(csf._tests[0].tags).toEqual([]);
+        expect(vi.mocked(logger.warn).mock.calls).toEqual([
+          [
+            'Could not read the options of test "renders" on story "A", so any tags in them are missing from the index. Use an object literal from the same file: Button.stories.ts (line 5, col 18)',
+          ],
+        ]);
+      });
+
+      it('inherits tags from several levels in order, including negations', () => {
+        const { stories } = parseFactoryStories(dedent`
+          const localTags = ['critical', 'smoke'];
+          const Root = meta.story({ tags: localTags });
+          const Base = Root.extend({ tags: ['!smoke'] });
+          export const A = Base.extend({ tags: ['smoke'] });
+        `);
+
+        expect(stories[0].tags).toEqual(['critical', 'smoke', '!smoke', 'smoke']);
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['an inline object', `{ tags: ['smoke'] }`],
+        ['a local variable', 'localOptions'],
+        ['a type assertion', `{ tags: ['smoke'] } as const`],
+      ])('reads the tags of an attached test from %s', (_, options) => {
+        const csf = parseFactoryStories(dedent`
+          const localOptions = { tags: ['smoke'] } satisfies object;
+          export const A = meta.story({});
+          A.test('renders', ${options}, async () => {});
+        `);
+
+        expect(csf._tests[0].tags).toEqual(['smoke']);
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it('does not warn about untagged parents or tests without tags', () => {
+        const csf = parseFactoryStories(dedent`
+          const Base = meta.story({});
+          export const A = Base.extend({});
+          A.test('without options', async () => {});
+          A.test('with other options', { args: {} }, async () => {});
+        `);
+
+        expect(csf._tests.map((test) => test.tags)).toEqual([[], []]);
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
     });
 
     it('csf2', () => {

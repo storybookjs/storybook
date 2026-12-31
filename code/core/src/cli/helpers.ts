@@ -182,7 +182,7 @@ export async function adjustTemplate(templatePath: string, templateData: Record<
   let template = await readFile(templatePath, { encoding: 'utf8' });
 
   Object.keys(templateData).forEach((key) => {
-    template = template.replaceAll(`{{${key}}}`, `${templateData[key]}`);
+    template = template.replaceAll(`{{${key}}}`, () => `${templateData[key]}`);
   });
 
   await writeFile(templatePath, template);

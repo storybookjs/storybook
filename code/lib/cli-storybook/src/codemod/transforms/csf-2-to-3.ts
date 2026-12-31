@@ -62,9 +62,19 @@ const isStoryAnnotation = (stmt: Node, objectExports: Set<string>) =>
   stmt.type === 'ExpressionStatement' &&
   stmt.expression.type === 'AssignmentExpression' &&
   stmt.expression.left.type === 'MemberExpression' &&
-  !stmt.expression.left.computed &&
   stmt.expression.left.object.type === 'Identifier' &&
   objectExports.has(stmt.expression.left.object.name);
+
+// A.args ||= { ... }; <===
+// A[key] = ...; <===
+// What such a line does depends on the value before it or on the key, so it can't move.
+const isUnmovableAnnotation = (stmt: Node, story: string) =>
+  stmt.type === 'ExpressionStatement' &&
+  stmt.expression.type === 'AssignmentExpression' &&
+  stmt.expression.left.type === 'MemberExpression' &&
+  stmt.expression.left.object.type === 'Identifier' &&
+  stmt.expression.left.object.name === story &&
+  (stmt.expression.operator !== '=' || stmt.expression.left.computed);
 
 const isSingleConstExport = (stmt: Node | undefined) =>
   stmt?.type === 'ExportNamedDeclaration' &&
@@ -261,6 +271,7 @@ export default async function transform(
     }
     const replaceExport =
       isSingleConstExport(csf._storyStatements[key]) &&
+      !editor.program.body.some((statement) => isUnmovableAnnotation(statement, key)) &&
       !readsUninitializedBinding(editor, decl, Object.values(csf._storyAnnotations[key]));
     const updateType = replaceExport && !keepStoryTypes;
 

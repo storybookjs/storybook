@@ -242,41 +242,26 @@ describe('csf-2-to-3', () => {
       `);
     });
 
-    it('moves the value that a logical assignment gives an annotation', async () => {
-      const output = await jsTransform(dedent`
-        export default { title: 'Cat' };
+    it.each([
+      ['A.args = { onClick: fn() };', 'A.args ||= { a: 1 };'],
+      ['A.args = { a: 1 };', 'A.args &&= { a: 2 };'],
+      ['A[key] = { a: 1 };', 'A.args = { a: 2 };'],
+    ])('leaves a story as it is when an assignment cannot move: %s %s', async (first, second) => {
+      const story = dedent`
         export const A = (args) => <Cat {...args} />;
-        A.args = { a: 1 };
-        A.args &&= { a: 2 };
-      `);
-
-      expect(output).toMatchInlineSnapshot(`
-        export default { title: "Cat" };
-        export const A = {
-          render: (args) => <Cat {...args} />,
-          args: { a: 2 },
-        };
-      `);
-    });
-
-    it('leaves an assignment to a computed key in place', async () => {
+        ${first}
+        ${second}
+      `;
       const output = await jsTransform(dedent`
-        const key = 'args';
-        export default { title: 'Cat' };
-        export const A = (args) => <Cat {...args} />;
-        A.storyName = 'Some story';
-        A[key] = { a: 1 };
-      `);
-
-      expect(output).toMatchInlineSnapshot(`
         const key = "args";
         export default { title: "Cat" };
-        export const A = {
-          render: (args) => <Cat {...args} />,
-          name: "Some story",
-        };
-        A[key] = { a: 1 };
+        ${story}
+        export const B = (args) => <Cat {...args} />;
+        B.args = { b: 1 };
       `);
+
+      expect(output).toContain(story);
+      expect(output).toContain('export const B = {');
     });
 
     it('keeps the parentheses of a comma expression annotation', async () => {

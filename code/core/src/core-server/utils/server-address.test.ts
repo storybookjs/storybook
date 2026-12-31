@@ -49,9 +49,15 @@ describe('getServerAddresses', () => {
     expect(result.networkAddress).toBe(expectedNetworkAddress);
   });
 
-  it('should encode special characters in the initial path', () => {
+  it('does not throw on a malformed percent sequence and keeps it in the path parameter', () => {
     const result = getServerAddresses(port, host, proto, '/story/a&b#c%d');
     expect(result.address).toBe(`${proto}://127.0.0.1:${port}/?path=/story/a%26b%23c%25d`);
+    expect(result.networkAddress).toBe(`${proto}://${host}:${port}/?path=/story/a%26b%23c%25d`);
+  });
+
+  it('should encode a non-ASCII initial path and keep the slashes readable', () => {
+    const result = getServerAddresses(port, host, proto, '/docs/café--intro');
+    expect(result.address).toBe(`${proto}://127.0.0.1:${port}/?path=/docs/caf%C3%A9--intro`);
   });
 
   it('should return server addresses with initial path', () => {

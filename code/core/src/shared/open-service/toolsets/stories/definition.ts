@@ -242,7 +242,7 @@ function describeChanged(ctx: ToolsetCtx): string {
 
 By default the result covers the uncommitted changes. Pass since with a git ref, such as the branch this one forked from, to also cover what is committed since then.
 
-Stories are grouped by their distance from the changed files: 0 when the story file itself changed, 1 when it imports a changed file, and so on. When the full list is too long for you to read, the result lists story files without story IDs: choose the files that belong in the review and call this tool again with storyFiles set to them.
+Stories are grouped by their distance from the changed files: 0 when the story file itself changed, 1 when it imports a changed file, and so on. When the full list is too long for you to read, the result lists story files without story IDs: choose the files that belong in the review and call this tool again with storyFiles set to them. When it says more story files are not listed, call it again with after as the result says.
 
 The result reflects the cumulative working-tree diff, not just your latest edit — after multiple edits in one session, a non-empty result may cover an earlier sub-change and miss your most recent one. Check that every file you touched is represented; for any that isn't, find its consumer components and pass their paths to ${getToolName(ctx)('stories.findByComponent')} instead. The response surfaces this gap with a "coverage sanity check" hint when it detects unreachable working-tree files.`;
 }
@@ -385,11 +385,20 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
               )
             )
           ),
+          after: v.optional(
+            v.pipe(
+              v.string(),
+              v.minLength(1),
+              v.description(
+                'A story file, as an earlier result of this tool gave it. Lists the story files that come after it. Only for a result that said more story files are not listed.'
+              )
+            )
+          ),
         }),
         title: 'Get changed stories metadata',
         description: describeChanged,
         handler: async (
-          { since, storyFiles },
+          { since, storyFiles, after },
           ctx
         ): Promise<ToolsetOutcome<ChangedStoriesOutput, never>> => {
           const graphService = ctx.getService<ModuleGraphService>('core/module-graph', {
@@ -454,22 +463,57 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
             }
           }
 
+          // Without git the uncommitted changes cannot be read; the stories then have no distance.
+          const readUncommittedChanges = async (): Promise<GitChanges | undefined> => {
+            try {
+              const [changedFiles, repoRoot] = await Promise.all([
+                git.getChangedFiles(),
+                git.getRepoRoot(),
+              ]);
+              return { changedFiles, repoRoot };
+            } catch {
+              return undefined;
+            }
+          };
+
           // Files outside the story graph are why an empty or partial result can still be wrong,
           // so they are part of the answer rather than a separate lookup.
           const read = async () => {
-            // With a ref, the notes and the statuses ask the graph about the same files.
-            const graph = changesSince ? withLookupCache(moduleGraph) : moduleGraph;
+            // The notes, the statuses and the distances ask the graph about the same files.
+            const graph = withLookupCache(moduleGraph);
+            const changes = changesSince ?? (await readUncommittedChanges());
             const { reachableFiles, ...filesOutsideStories } =
               await detectChangedFilesOutsideStories({
                 git,
                 moduleGraph: graph,
                 storybookDirs,
-                changes: changesSince,
+                changes,
               });
             const index = await storyIndex.getIndex();
-            const changed = changesSince
-              ? await getChangedStoriesSince({ ...changesSince, moduleGraph: graph, index })
-              : getChangedStories({ statuses: await changeStatuses.getAll(), index });
+            if (changesSince) {
+              const changed = await getChangedStoriesSince({
+                ...changesSince,
+                moduleGraph: graph,
+                index,
+              });
+              return { changed, filesOutsideStories, reachableFiles };
+            }
+            // The statuses of change detection carry no distance, so it is looked up here.
+            const statuses = getChangedStories({ statuses: await changeStatuses.getAll(), index });
+            const changed =
+              changes && statuses.stories.length > 0
+                ? withDistances(
+                    statuses,
+                    await getStoryDistances({
+                      changedFiles: [
+                        ...new Set([...changes.changedFiles.changed, ...changes.changedFiles.new]),
+                      ],
+                      repoRoot: changes.repoRoot,
+                      moduleGraph: graph,
+                      index,
+                    })
+                  )
+                : statuses;
             return { changed, filesOutsideStories, reachableFiles };
           };
           // A new story file reaches the index, and an edit the statuses, only after a debounced
@@ -482,30 +526,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
             await new Promise((resolve) => setTimeout(resolve, PENDING_SCAN_POLL_MS));
             result = await read();
           }
-          const { filesOutsideStories, reachableFiles } = result;
-
-          // The statuses of change detection carry no distance, so it is looked up here. With a
-          // ref, the stories were computed from the graph and have theirs already.
-          let changed = result.changed;
-          if (!changesSince && changed.stories.length > 0) {
-            try {
-              const [changedFiles, repoRoot] = await Promise.all([
-                git.getChangedFiles(),
-                git.getRepoRoot(),
-              ]);
-              changed = withDistances(
-                changed,
-                await getStoryDistances({
-                  changedFiles: [...new Set([...changedFiles.changed, ...changedFiles.new])],
-                  repoRoot,
-                  moduleGraph,
-                  index: await storyIndex.getIndex(),
-                })
-              );
-            } catch {
-              // Without git the stories are listed with no distance.
-            }
-          }
+          const { changed, filesOutsideStories, reachableFiles } = result;
 
           const data = {
             ...changed,
@@ -517,7 +538,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
           return {
             ok: true,
             data,
-            markdown: formatChangedStories(data, ctx, { storyFiles }),
+            markdown: formatChangedStories(data, ctx, { storyFiles, after }),
             telemetry: {
               payload: {
                 storyCount: data.stories.length,

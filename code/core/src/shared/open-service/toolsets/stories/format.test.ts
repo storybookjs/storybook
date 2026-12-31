@@ -149,10 +149,95 @@ Distance 2, one file sits between the story file and a changed file (3 story fil
 
     expect(text).toContain('- `./src/Badge.stories.tsx`: Badge (1 story, modified)');
     expect(text).toContain('- `./src/App.stories.tsx`: App (1 story)');
-    expect(text).toContain(
-      'Distance 3, 2 files sit between the story file and a changed file (60 story files, 60 stories): story files not listed, the list is too long for you to read whole.'
+    // The distances on either side of the middle fit; the middle one stops partway and says where.
+    expect(text).toContain('- `./src/Panel2x9.stories.tsx`: Panel2x9 (1 story)');
+    expect(text).toContain('- `./src/Panel4x9.stories.tsx`: Panel4x9 (1 story)');
+    expect(text).toMatch(
+      /Distance 3, 2 files sit between the story file and a changed file \(60 story files, 60 stories\), the first \d+ listed:\n- `\.\/src\/Panel3x0\.stories\.tsx`/
+    );
+    expect(text).toMatch(
+      /\d+ more story files at this distance are not listed\. To list them, call `stories-changed` again with `after` set to `\.\/src\/Panel3x\d+\.stories\.tsx`\./
     );
     expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8_192);
+  });
+
+  it('reaches every story file of one distance that is too long, one call after the other', () => {
+    const data = changed(
+      Array.from({ length: 200 }, (_, position) => storiesOf(`Panel${position}`, 1, 1)).flat()
+    );
+    const listedIn = (text: string) =>
+      [...text.matchAll(/^- `(\.\/src\/Panel\d+\.stories\.tsx)`/gm)].map(([, path]) => path);
+    const cursorIn = (text: string) => text.match(/`after` set to `([^`]+)`/)?.[1];
+
+    let text = formatChangedStories(data, ctx('copilot'));
+    const listed = listedIn(text);
+    expect(listed.length).toBeGreaterThan(0);
+
+    let calls = 0;
+    for (let after = cursorIn(text); after !== undefined; after = cursorIn(text)) {
+      text = formatChangedStories(data, ctx('copilot'), { after });
+      expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8_192);
+      listed.push(...listedIn(text));
+      expect(++calls).toBeLessThan(20);
+    }
+
+    expect(new Set(listed).size).toBe(200);
+    expect(listed).toHaveLength(200);
+  });
+
+  it('says so when `after` is not a changed story file, or is the last one', () => {
+    const data = changed(wideChange(3, 40));
+
+    expect(formatChangedStories(data, ctx(), { after: './src/Gone.stories.tsx' })).toContain(
+      '`./src/Gone.stories.tsx` is not one of the changed story files. Pass `after` as an earlier result of `stories-changed` gave it.'
+    );
+    expect(formatChangedStories(data, ctx(), { after: './src/App.stories.tsx' })).toContain(
+      'No story file comes after `./src/App.stories.tsx`.'
+    );
+  });
+
+  it('keeps the git ref in the calls it asks for', () => {
+    const data = { ...changed(wideChange(60, 1)), since: 'next' };
+
+    const mcp = formatChangedStories(data, ctx('copilot'));
+    expect(mcp).toContain(
+      'call `stories-changed` again with `storyFiles` set to them and `since` set to `next` again for their story IDs.'
+    );
+    expect(mcp).toMatch(/with `after` set to `[^`]+` and `since` set to `next` again\./);
+
+    const cli = formatChangedStories(data, ctx('copilot', 'cli'), {
+      after: './src/Badge.stories.tsx',
+    });
+    expect(cli).toContain(
+      `run \`npx storybook tools stories changed --since next --storyFiles '["<story file>"]'\` with them`
+    );
+  });
+
+  it('lists only the story file a path spells, not another that ends the same way', () => {
+    const data = changed([
+      ...storiesOf('Button', 1, 2),
+      ...storiesOf('Button', 2, 2).map((story) => ({
+        ...story,
+        storyId: `ui-${story.storyId}`,
+        title: 'UI/Button',
+        importPath: './packages/ui/src/Button.stories.tsx',
+      })),
+    ]);
+
+    const exact = formatChangedStories(data, ctx(), {
+      storyFiles: ['./packages/ui/src/Button.stories.tsx'],
+    });
+    expect(exact).toContain('The story IDs of 1 story file');
+    expect(exact).toContain('- `ui-button--state-0`');
+    expect(exact).not.toContain('- `button--state-0`');
+
+    const ambiguous = formatChangedStories(data, ctx(), {
+      storyFiles: ['/repo/packages/ui/src/Button.stories.tsx'],
+    });
+    expect(ambiguous).toContain(
+      '`/repo/packages/ui/src/Button.stories.tsx` matches several changed story files: `./src/Button.stories.tsx`, `./packages/ui/src/Button.stories.tsx`. Pass the one you mean as `stories-changed` lists it.'
+    );
+    expect(ambiguous).not.toContain('--state-');
   });
 
   it('lists the story IDs of the chosen story files, nearest first', () => {

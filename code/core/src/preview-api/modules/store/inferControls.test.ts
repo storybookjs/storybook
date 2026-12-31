@@ -133,4 +133,21 @@ describe('inferControls', () => {
     expect(Object.keys(excludeArray)).toEqual(['labelName', 'borderWidth']);
     expect(Object.keys(excludeRegex)).toEqual(['borderWidth']);
   });
+
+  it('should apply include to manually defined argTypes for stories that do not use args', () => {
+    const controls = inferControls(
+      getStoryContext({
+        argTypes: {
+          visible: { control: 'text' },
+          hidden: { control: 'boolean' },
+        },
+        parameters: {
+          __isArgsStory: false,
+          controls: { include: ['visible'] },
+        },
+      })
+    );
+
+    expect(controls).toEqual({ visible: { control: 'text' } });
+  });
 });

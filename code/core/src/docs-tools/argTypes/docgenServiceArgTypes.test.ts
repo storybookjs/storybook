@@ -83,4 +83,63 @@ describe('mergeServiceArgTypes', () => {
     expect(result.size?.type).toEqual({ name: 'enum', value: ['small', 'medium', 'large'] });
     expect(result.size?.control).toEqual({ type: 'radio' });
   });
+
+  it('applies controls include to manual argTypes for a story that does not use args', () => {
+    const result = mergeServiceArgTypes({
+      payload: undefined,
+      storyId: 'example-button--static',
+      parameters: {
+        __isArgsStory: false,
+        controls: { include: ['visible'] },
+      },
+      customArgTypes: {
+        visible: { control: 'text' },
+        hidden: { control: 'boolean' },
+      },
+    });
+
+    expect(Object.keys(result)).toEqual(['visible']);
+    expect(result.visible?.control).toBe('text');
+  });
+
+  it('preserves server-provided argTypes when the args-story flag is undefined', () => {
+    const result = mergeServiceArgTypes({
+      payload,
+      storyId: 'button',
+      parameters: { __isArgsStory: undefined, controls: { exclude: ['label'] } },
+    });
+
+    expect(result).toEqual(payload.argTypes);
+  });
+
+  it('preserves server and extractor argTypes for a bare component with project controls', () => {
+    const projectAnnotations = { parameters: { controls: { include: ['size'] } } };
+    const extractedArgTypes = {
+      disabled: { name: 'disabled', description: 'Disables the button' },
+    };
+    const result = mergeServiceArgTypes({
+      payload,
+      storyId: 'button',
+      parameters: projectAnnotations.parameters,
+      customArgTypes: extractedArgTypes,
+    });
+
+    expect(result).toEqual({ ...payload.argTypes, ...extractedArgTypes });
+  });
+
+  it('filters and infers controls for an args story', () => {
+    const result = mergeServiceArgTypes({
+      payload,
+      storyId: 'button--primary',
+      parameters: { __isArgsStory: true, controls: { include: ['size'] } },
+    });
+
+    expect(result).toEqual({
+      size: {
+        ...payload.argTypes.size,
+        control: { type: 'radio' },
+        options: ['small', 'medium', 'large'],
+      },
+    });
+  });
 });

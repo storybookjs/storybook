@@ -227,7 +227,7 @@ function preparePartialAnnotations<TRenderer extends Renderer>(
       componentAnnotations.render ||
       projectAnnotations.render;
 
-    parameters.__isArgsStory = render && render.length > 0;
+    parameters.__isArgsStory = !!render && render.length > 0;
     // The channel drops functions, so this tells the manager that the story has a `transform`.
     if (typeof parameters.docs?.source?.transform === 'function') {
       parameters.__hasSourceTransform = true;

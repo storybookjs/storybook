@@ -81,11 +81,15 @@ export const inferControls: ((context: InferControlsContext) => StrictArgTypes) 
     parameters: { __isArgsStory, controls: { include = null, exclude = null, matchers = {} } = {} },
   } = context;
 
-  if (!__isArgsStory) {
+  if (__isArgsStory === undefined) {
     return argTypes;
   }
 
   const filteredArgTypes = filterArgTypes(argTypes, include, exclude);
+  if (!__isArgsStory) {
+    return filteredArgTypes as StrictArgTypes;
+  }
+
   const withControls = mapValues(filteredArgTypes, (argType, name) => {
     return argType?.type && inferControl(argType, name.toString(), matchers);
   });

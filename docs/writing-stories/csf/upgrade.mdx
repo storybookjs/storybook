@@ -68,6 +68,8 @@ Update your `.storybook/main.*` file to use the new [`defineMain`](./api.mdx#def
 
 Update your `.storybook/preview.*` file to use the new [`definePreview`](./api.mdx#definepreview) function.
 
+If your main config sets [`previewAnnotations`](../../api/main-config/main-config-preview-annotations.mdx), import those files in your preview file and add them to the `addons` of `definePreview`. Storybook does not apply their annotations otherwise.
+
 <details>
 <summary>Which addons should be specified in `preview`?</summary>
 

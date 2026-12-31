@@ -29,8 +29,17 @@ const loadedFromOutside = execFileSync(
       : [];
   });
 
-const overridesOf = (dir: string): Record<string, string> =>
-  parse(readFileSync(join(ROOT, dir, 'pnpm-workspace.yaml'), 'utf8'))?.overrides ?? {};
+const overridesOf = (dir: string): Record<string, string> => {
+  const { overrides = {}, catalog } = parse(
+    readFileSync(join(ROOT, dir, 'pnpm-workspace.yaml'), 'utf8')
+  );
+  return Object.fromEntries(
+    Object.entries(overrides).map(([name, range]) => [
+      name,
+      range === 'catalog:' ? catalog[name] : range,
+    ])
+  );
+};
 
 /** The packages a file needs, through the files it imports by a relative path. */
 const packagesOf = (file: string, seen = new Set<string>()): string[] => {

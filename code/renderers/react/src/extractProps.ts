@@ -1,3 +1,5 @@
+import type { ComponentType, ExoticComponent } from 'react';
+
 import {
   type PropDef,
   TypeSystem,
@@ -9,8 +11,11 @@ import { isMemo } from './docs/lib/componentTypes.ts';
 import { enhancePropTypesProps } from './docs/propTypes/handleProp.ts';
 import { enhanceTypeScriptProps } from './docs/typeScript/handleProp.ts';
 
-// FIXME
-type Component = any;
+// React component types, including memo/forwardRef/lazy, and the metadata-only objects
+// used by the docgen extraction path. Legacy propTypes can be attached to a component.
+type Component = (ComponentType<any> | ExoticComponent<any> | { __docgenInfo: unknown }) & {
+  propTypes?: Record<string, unknown>;
+};
 
 export interface PropDefMap {
   [p: string]: PropDef;

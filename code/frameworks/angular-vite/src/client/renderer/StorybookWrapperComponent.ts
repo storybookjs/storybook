@@ -3,12 +3,12 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  Inject,
   NgModule,
   ViewChild,
   ViewContainerRef,
+  inject,
 } from '@angular/core';
-import type { Subject, Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 import { map, skip } from 'rxjs/operators';
 
 import type { ICollection, NgModuleMetadata } from '../types.ts';
@@ -75,6 +75,10 @@ export const createStorybookWrapperComponent = ({
     changeDetection: ChangeDetectionStrategy.Default,
   })
   class StorybookWrapperComponent implements AfterViewInit, OnDestroy {
+    private readonly storyProps$ = inject(STORY_PROPS);
+
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
+
     private storyComponentPropsSubscription: Subscription | undefined;
 
     private storyWrapperPropsSubscription: Subscription | undefined;
@@ -88,11 +92,6 @@ export const createStorybookWrapperComponent = ({
 
     // Used in case of a component without selector
     storyComponent = storyComponent ?? '';
-
-    constructor(
-      @Inject(STORY_PROPS) private storyProps$: Subject<ICollection | undefined>,
-      @Inject(ChangeDetectorRef) private changeDetectorRef: ChangeDetectorRef
-    ) {}
 
     ngOnInit(): void {
       // Subscribes to the observable storyProps$ to keep these properties up to date

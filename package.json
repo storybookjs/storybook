@@ -43,7 +43,7 @@
     "vite-ecosystem-ci:test": "./scripts/ecosystem-ci/test.sh react-vite/default-ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
+    "@playwright/test": "^1.66.1",
     "@types/kill-port": "^2.0.3",
     "@types/node": "^22.19.1",
     "commander": "^14.0.2",

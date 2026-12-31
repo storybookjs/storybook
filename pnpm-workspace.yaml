@@ -63,7 +63,7 @@ overrides:
   '@babel/runtime': ^7.28.4
   '@babel/traverse': ^7.28.5
   '@babel/types': ^7.28.4
-  '@playwright/test': 1.58.2
+  '@playwright/test': 1.66.1
   '@testing-library/jest-dom': 7.0.1
   '@testing-library/user-event@^14.6.8': 14.6.8
   '@types/babel__traverse': 7.20.6
@@ -75,8 +75,8 @@ overrides:
   'dom-accessibility-api@^0.5.14': ^0.6.3
   'dom-accessibility-api@^0.5.9': ^0.6.3
   esbuild: ^0.28.0
-  playwright: 1.58.2
-  playwright-core: 1.58.2
+  playwright: 1.66.1
+  playwright-core: 1.66.1
   'polka@1.0.0-next.28>@polka/url': 1.0.0-next.29
   react: ^18.2.0
   # Keeps addon-docs on React 18 like the rest of the repo, although its dependencies allow 19.

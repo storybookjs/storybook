@@ -1,7 +1,7 @@
 # The version must match the `playwright` version in package.json: the evidence tools load that
 # package from the mounted node_modules and launch the browsers baked into this image.
-ARG PLAYWRIGHT_VERSION=1.58.2
-ARG PLAYWRIGHT_DIGEST=sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+ARG PLAYWRIGHT_VERSION=1.66.1
+ARG PLAYWRIGHT_DIGEST=sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble@${PLAYWRIGHT_DIGEST}
 
 ARG PLAYWRIGHT_VERSION
@@ -31,7 +31,7 @@ ENV PLAYWRIGHT_SKIP_BROWSER_GC=1
 # The browser tools no agent gets: a script in the page reads what the page hides from a user, and
 # an installed browser replaces the one the browser tool runs. Claude Code's managed settings win
 # over the user's and the project's.
-ARG DENIED_BROWSER_TOOLS="browser_evaluate browser_run_code browser_install"
+ARG DENIED_BROWSER_TOOLS="browser_evaluate browser_run_code browser_run_code_unsafe browser_install"
 RUN mkdir -p /etc/claude-code \
   && jq -n --arg tools "$DENIED_BROWSER_TOOLS" \
     '{permissions: {deny: ($tools | split(" ") | map("mcp__playwright__" + .))}}' \
@@ -67,7 +67,7 @@ RUN curl -fsSL https://mise.run | MISE_VERSION="$MISE_VERSION" MISE_INSTALL_PATH
 # localhost. The browser server blocks direct requests to a host other than `localhost` and
 # `127.0.0.1`. It follows a redirect from `localhost` to another host and lets a WebSocket to
 # another host through, so it is no security boundary.
-ARG BROWSER_MCP="/home/agent/.npm-global/bin/playwright run-mcp-server --headless --browser chromium --no-sandbox --isolated --viewport-size 1280x800 --allowed-origins localhost:*;127.0.0.1:* --output-dir /home/agent/qa-evidence/browser"
+ARG BROWSER_MCP="/home/agent/.npm-global/bin/playwright mcp --no-webmcp --headless --browser chromium --no-sandbox --isolated --viewport-size 1280x800 --allowed-origins localhost:*;127.0.0.1:* --output-dir /home/agent/qa-evidence/browser"
 RUN set -f && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g "playwright@$PLAYWRIGHT_VERSION" \
   && claude mcp add --scope user playwright -- $BROWSER_MCP \
   && codex mcp add playwright -- $BROWSER_MCP \

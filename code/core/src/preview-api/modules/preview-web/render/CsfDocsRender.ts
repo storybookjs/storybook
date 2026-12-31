@@ -140,12 +140,18 @@ export class CsfDocsRender<TRenderer extends Renderer> implements Render<TRender
 
     const renderer = await docsParameter.renderer();
     const { render } = renderer as { render: DocsRenderFunction<TRenderer> };
+    let errored = false;
     const renderDocs = async () => {
       try {
         // NOTE: it isn't currently possible to use a docs renderer outside of "web" mode.
         await render(docsContext, docsParameter, canvasElement as any);
+        if (errored && !this.torndown) {
+          this.callbacks.showMain();
+        }
+        errored = false;
         this.channel.emit(DOCS_RENDERED, this.id);
       } catch (err) {
+        errored = true;
         this.callbacks.showException(err as Error);
       }
     };

@@ -31,6 +31,10 @@ export const sourceDecorator = (
   const source = useRef<undefined | string>(undefined);
 
   useEffect(() => {
+    // A transform can return something else for the same code, such as when a global changes.
+    if (context?.parameters.docs?.source?.transform) {
+      source.current = undefined;
+    }
     if (skipSourceRender(context)) {
       return;
     }

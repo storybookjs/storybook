@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { getProjectRoot } from 'storybook/internal/common';
 import type { Options } from 'storybook/internal/types';
@@ -7,7 +8,7 @@ import { getVirtualModules } from '@storybook/builder-webpack5';
 
 import type { NextConfig } from 'next';
 import nextJSLoadConfigModule from 'next/dist/build/load-jsconfig.js';
-import type { Configuration as WebpackConfig } from 'webpack';
+import type { Configuration as WebpackConfig, RuleSetUseFunction } from 'webpack';
 
 import { getNodeModulesExcludeRegex } from '../utils.ts';
 
@@ -32,6 +33,34 @@ export const configureSWCLoader = async (
     rawRule.exclude = /^__barrel_optimize__/;
   }
 
+  const optimizePackageImports = nextConfig?.experimental?.optimizePackageImports ?? [];
+  const swcCacheDir = join(projectRoot, nextConfig?.distDir ?? '.next', 'cache', 'swc');
+
+  if (optimizePackageImports.length > 0) {
+    // SWC rewrites optimized imports into `__barrel_optimize__?names=…!=!<import>` requests.
+    // Without Next.js's barrel loader, Webpack includes unused server-only exports.
+    // https://github.com/storybookjs/storybook/issues/30126
+    const barrelLoader = fileURLToPath(
+      import.meta.resolve('next/dist/build/webpack/loaders/next-barrel-loader.js')
+    );
+
+    // The barrel loader emits code that may still need other transformations.
+    baseConfig.module?.rules?.unshift({
+      test: /__barrel_optimize__/,
+      use: ({ resourceQuery = '' }: Parameters<RuleSetUseFunction>[0]) => {
+        const names = (resourceQuery.match(/\?names=([^&]+)/)?.[1] ?? '').split(',');
+        return [
+          {
+            loader: barrelLoader,
+            options: { names, swcCacheDir },
+            // Different requested exports must not share a cached module.
+            ident: `next-barrel-loader:${resourceQuery}`,
+          },
+        ];
+      },
+    });
+  }
+
   const transpilePackages = nextConfig.transpilePackages ?? [];
 
   baseConfig.module?.rules?.push({
@@ -51,7 +80,7 @@ export const configureSWCLoader = async (
         jsConfig,
         nextConfig,
         supportedBrowsers: await getSupportedBrowsers(projectRoot, isDevelopment),
-        swcCacheDir: join(projectRoot, nextConfig?.distDir ?? '.next', 'cache', 'swc'),
+        swcCacheDir,
         bundleTarget: 'default',
       },
     },

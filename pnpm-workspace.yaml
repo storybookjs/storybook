@@ -26,6 +26,18 @@ minimumReleaseAge: 10080
 # Keep Git and direct tarball URLs out of transitive dependencies.
 blockExoticSubdeps: true
 
+# Reject versions with weaker publishing evidence than an earlier release of the same package.
+trustPolicy: no-downgrade
+
+# These locked versions predate this policy. See RESOLUTIONS.md before adding an exception.
+trustPolicyExclude:
+  - '@octokit/endpoint@9.0.6'
+  - chokidar@4.0.3
+  - detect-port@1.6.1
+  - undici@5.29.0 || 6.21.1
+  - undici-types@6.21.0
+  - webpack-dev-middleware@7.4.6
+
 # Only packages whose install script builds or fetches a native binary the repo uses.
 onlyBuiltDependencies:
   - '@parcel/watcher'

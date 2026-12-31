@@ -1,6 +1,7 @@
 import type { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ParseResolveCache } from './parse-resolve-cache.ts';
 import type { ReverseIndexImpl } from './reverse-index.ts';
+import type { FileDependencies, WalkScope } from './types.ts';
 
 const MAX_BREADTH_FIRST_SEARCH_DEPTH = 50;
 
@@ -10,13 +11,14 @@ export interface WalkFromStoryArgs {
   cache: ParseResolveCache;
   reverseIndex: ReverseIndexImpl;
   /** Called once per visited file with its resolved outgoing dependencies. */
-  recordEdges: (file: string, deps: Set<string>) => void;
+  recordEdges: (file: string, deps: FileDependencies) => void;
 }
 
 /**
  * Breadth-first-search forward walk from `storyRoot`, parsing + resolving each file once via the
  * shared cache and recording (dep, story, depth) tuples on `reverseIndex`. Stops at non-walkable
- * files (no parser registered).
+ * files (no parser registered). A file entered with the `own-imports` scope contributes its
+ * imports but not the modules it re-exports.
  */
 export async function walkFromStory({
   storyRoot,
@@ -27,13 +29,16 @@ export async function walkFromStory({
 }: WalkFromStoryArgs): Promise<void> {
   reverseIndex.record(storyRoot, storyRoot, 0);
 
-  const visited = new Map<string, number>();
-  visited.set(storyRoot, 0);
-  const queue: Array<{ file: string; depth: number }> = [{ file: storyRoot, depth: 0 }];
+  // The widest scope each file was queued with. A file is recorded when it is first seen, which
+  // in a breadth-first walk is at its shortest depth.
+  const queued = new Map<string, WalkScope>([[storyRoot, 'all']]);
+  const queue: Array<{ file: string; depth: number; scope: WalkScope }> = [
+    { file: storyRoot, depth: 0, scope: 'all' },
+  ];
   let head = 0;
 
   while (head < queue.length) {
-    const { file, depth } = queue[head++];
+    const { file, depth, scope } = queue[head++];
 
     if (registry.parserFor(file) === undefined) {
       continue;
@@ -43,18 +48,22 @@ export async function walkFromStory({
     recordEdges(file, resolvedDeps);
 
     const nextDepth = depth + 1;
-    for (const normalised of resolvedDeps) {
-      if (nextDepth > MAX_BREADTH_FIRST_SEARCH_DEPTH) {
-        // Skip — prevents unbounded walks in pathological dep trees
+    if (nextDepth > MAX_BREADTH_FIRST_SEARCH_DEPTH) {
+      // Skip — prevents unbounded walks in pathological dep trees
+      continue;
+    }
+    const reached =
+      scope === 'all' ? [...resolvedDeps.imports, ...resolvedDeps.reExports] : resolvedDeps.imports;
+    for (const [normalised, depScope] of reached) {
+      const queuedScope = queued.get(normalised);
+      if (queuedScope === 'all' || queuedScope === depScope) {
         continue;
       }
-      const previousDepth = visited.get(normalised);
-      if (previousDepth !== undefined && previousDepth <= nextDepth) {
-        continue;
+      if (queuedScope === undefined) {
+        reverseIndex.record(normalised, storyRoot, nextDepth);
       }
-      visited.set(normalised, nextDepth);
-      reverseIndex.record(normalised, storyRoot, nextDepth);
-      queue.push({ file: normalised, depth: nextDepth });
+      queued.set(normalised, depScope);
+      queue.push({ file: normalised, depth: nextDepth, scope: depScope });
     }
   }
 }

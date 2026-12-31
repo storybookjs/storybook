@@ -53,7 +53,9 @@ describe('oxcImportParser', () => {
       noopContext
     );
 
-    expect(edges).toEqual([{ specifier: 'y', kind: 'static', importedNames: null }]);
+    expect(edges).toEqual([
+      { specifier: 'y', kind: 'static', importedNames: null, reExport: true },
+    ]);
   });
 
   it('skips a type-only `export type { x } from "y"`', async () => {

@@ -7,13 +7,19 @@ import { logger } from 'storybook/internal/node-logger';
 
 import { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge, ImportParser } from '../parser-registry/types.ts';
+import { inMemoryProject } from './in-memory-project.test-helpers.ts';
 import { IncrementalPatcher } from './incremental-patcher.ts';
 import type { ChangeDetectionResolverFactory } from './resolver-factory.ts';
 import { ReverseIndexImpl } from './reverse-index.ts';
-import type { DependencyGraph } from './types.ts';
+import type { DependencyGraph, FileDependencies } from './types.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
+
+const importing = (...files: string[]): FileDependencies => ({
+  imports: new Map(files.map((file) => [file, 'all'])),
+  reExports: new Map(),
+});
 
 interface PatcherWorld {
   edges: Map<string, ImportEdge[]>;
@@ -140,7 +146,7 @@ describe('IncrementalPatcher', () => {
     const initialIndex = new ReverseIndexImpl();
     initialIndex.record(story, story, 0);
     initialIndex.record(oldDep, story, 1);
-    const initialGraph: DependencyGraph = new Map([[story, new Set([oldDep])]]);
+    const initialGraph: DependencyGraph = new Map([[story, importing(oldDep)]]);
     const world: PatcherWorld = {
       edges: new Map([
         [story, [{ specifier: './new.ts', kind: 'static', importedNames: null }]],
@@ -166,7 +172,7 @@ describe('IncrementalPatcher', () => {
     const newDep = '/repo/src/added.ts';
     const initialIndex = new ReverseIndexImpl();
     initialIndex.record(story, story, 0);
-    const initialGraph: DependencyGraph = new Map([[story, new Set()]]);
+    const initialGraph: DependencyGraph = new Map([[story, importing()]]);
     const world: PatcherWorld = {
       edges: new Map([
         [story, [{ specifier: './added.ts', kind: 'static', importedNames: null }]],
@@ -192,7 +198,7 @@ describe('IncrementalPatcher', () => {
     const initialIndex = new ReverseIndexImpl();
     initialIndex.record(story, story, 0);
     initialIndex.record(dep, story, 1);
-    const initialGraph: DependencyGraph = new Map([[story, new Set([dep])]]);
+    const initialGraph: DependencyGraph = new Map([[story, importing(dep)]]);
     const { patcher, reverseIndex, graph } = buildPatcher({
       world: { edges: new Map(), resolutions: new Map() },
       reverseIndex: initialIndex,
@@ -214,8 +220,8 @@ describe('IncrementalPatcher', () => {
     initialIndex.record(story, story, 0);
     initialIndex.record(dep, story, 1);
     const initialGraph: DependencyGraph = new Map([
-      [story, new Set([dep])],
-      [dep, new Set()],
+      [story, importing(dep)],
+      [dep, importing()],
     ]);
     const world: PatcherWorld = {
       edges: new Map([[story, []]]),
@@ -264,8 +270,8 @@ describe('IncrementalPatcher', () => {
     initialIndex.record(story, story, 0);
     initialIndex.record(dep, story, 1);
     const initialGraph: DependencyGraph = new Map([
-      [story, new Set([dep])],
-      [dep, new Set()],
+      [story, importing(dep)],
+      [dep, importing()],
     ]);
 
     // dep changes but its import list stays empty (comment-only edit)
@@ -326,7 +332,7 @@ describe('IncrementalPatcher', () => {
     const reverseIndex = new ReverseIndexImpl();
     reverseIndex.record(story, story, 0);
     reverseIndex.record(dep, story, 1);
-    const graph: DependencyGraph = new Map([[story, new Set([dep])]]);
+    const graph: DependencyGraph = new Map([[story, importing(dep)]]);
 
     // storyFiles is EMPTY — simulates refreshStoryFiles already removed the story
     const { patcher } = buildPatcher({
@@ -426,8 +432,8 @@ describe('IncrementalPatcher', () => {
     initialIndex.record(story, story, 0);
     initialIndex.record(dep, story, 1);
     const initialGraph: DependencyGraph = new Map([
-      [story, new Set([dep])],
-      [dep, new Set()],
+      [story, importing(dep)],
+      [dep, importing()],
     ]);
 
     // After unlink, the story no longer imports dep.
@@ -448,5 +454,103 @@ describe('IncrementalPatcher', () => {
     expect(graph.has(dep)).toBe(false);
     // The story itself still exists at depth 0; dep is no longer reachable from it.
     expect(reverseIndex.lookup(story).get(story)).toBe(0);
+  });
+});
+
+describe('IncrementalPatcher — agreement with a cold build', () => {
+  const buttonStory = '/repo/src/Button.stories.tsx';
+  const cardStory = '/repo/src/Card.stories.tsx';
+  const panel = '/repo/src/Panel.tsx';
+  const barrel = '/repo/src/ui/index.ts';
+  const button = '/repo/src/ui/Button.tsx';
+  const card = '/repo/src/ui/Card.tsx';
+  const icon = '/repo/src/ui/Icon.tsx';
+  const extras = '/repo/src/ui/extras.ts';
+  const cards = '/repo/src/ui/cards.ts';
+  const files = {
+    [buttonStory]: `import './Panel.tsx';`,
+    [panel]: `import { Button } from './ui/index.ts';`,
+    [cardStory]: `import { Card } from './ui/index.ts';`,
+    [barrel]: [
+      `export * from './extras.ts';`,
+      `export * from './cards.ts';`,
+      `export { Button } from './Button.tsx';`,
+    ].join('\n'),
+    [cards]: `export { Card } from './Card.tsx';`,
+    [button]: `export const Button = () => null;`,
+    [card]: `export const Card = () => null;`,
+    [icon]: `export const Icon = () => null;`,
+    [extras]: ``,
+  };
+
+  beforeEach(() => {
+    vi.mocked(logger.debug).mockImplementation(() => undefined);
+  });
+
+  async function patchedAndCold(changed: string, source: string) {
+    const project = inMemoryProject(files);
+    const { patcher, reverseIndex } = await project.coldBuild();
+    project.write(changed, source);
+    await patcher.patch({ kind: 'change', path: changed });
+    return {
+      patched: reverseIndex.asMap(),
+      cold: (await project.coldBuild()).reverseIndex.asMap(),
+    };
+  }
+
+  it('moves a story to the new source of a name when the barrel re-exports it from elsewhere', async () => {
+    const { patched, cold } = await patchedAndCold(
+      barrel,
+      `export { Icon as Button } from './Icon.tsx';\nexport * from './cards.ts';`
+    );
+
+    expect(patched.get(icon)).toEqual(new Map([[buttonStory, 2]]));
+    expect(patched.has(button)).toBe(false);
+    expect(patched).toEqual(cold);
+  });
+
+  it('adds what a source file starts to import to the stories that render it', async () => {
+    const { patched, cold } = await patchedAndCold(
+      button,
+      `import { Icon } from './Icon.tsx';\nexport const Button = () => Icon;`
+    );
+
+    expect(patched.get(icon)).toEqual(new Map([[buttonStory, 3]]));
+    expect(patched).toEqual(cold);
+  });
+
+  it('follows a name through a source file that turns into a barrel', async () => {
+    const { patched, cold } = await patchedAndCold(
+      button,
+      `export { Icon as Button } from './Icon.tsx';`
+    );
+
+    expect(patched.get(icon)).toEqual(new Map([[buttonStory, 2]]));
+    expect(patched.get(button)).toEqual(new Map([[buttonStory, 2]]));
+    expect(patched).toEqual(cold);
+  });
+
+  it('follows a name to a wildcard target that starts to re-export it', async () => {
+    const { patched, cold } = await patchedAndCold(
+      extras,
+      `export { Icon as Card } from './Icon.tsx';`
+    );
+
+    expect(patched.get(icon)).toEqual(new Map([[cardStory, 1]]));
+    expect(patched.has(card)).toBe(false);
+    expect(patched).toEqual(cold);
+  });
+
+  it('keeps the index as it is when an edit leaves every dependency unchanged', async () => {
+    const project = inMemoryProject(files);
+    const { patcher, reverseIndex } = await project.coldBuild();
+    const before = structuredClone(reverseIndex.asMap());
+    vi.mocked(readFile).mockClear();
+    project.write(barrel, `// a comment\n${files[barrel]}`);
+
+    await patcher.patch({ kind: 'change', path: barrel });
+
+    expect(reverseIndex.asMap()).toEqual(before);
+    expect(vi.mocked(readFile).mock.calls.map(([path]) => path)).toEqual([barrel]);
   });
 });

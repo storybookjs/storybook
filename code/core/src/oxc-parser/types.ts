@@ -22,6 +22,11 @@ export interface ImportEdge {
    * large barrel changes.
    */
   importedNames: Set<string> | null;
+  /**
+   * True when the edge comes from `export … from` alone: the module passes the bindings on
+   * without importing them for its own code.
+   */
+  reExport?: true;
 }
 
 /**

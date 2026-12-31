@@ -7,19 +7,23 @@ import type { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import { ParseResolveCache } from './parse-resolve-cache.ts';
 import type { ReverseIndexImpl } from './reverse-index.ts';
 import type { ChangeDetectionResolverFactory } from './resolver-factory.ts';
-import type { DependencyGraph } from './types.ts';
+import type { DependencyGraph, FileDependencies, WalkScope } from './types.ts';
 import { walkFromStory } from './walk-from-story.ts';
 
-function setsEqual(a: Set<string>, b: Set<string>): boolean {
+function sameScopes(a: Map<string, WalkScope>, b: Map<string, WalkScope>): boolean {
   if (a.size !== b.size) {
     return false;
   }
-  for (const item of a) {
-    if (!b.has(item)) {
+  for (const [file, scope] of a) {
+    if (b.get(file) !== scope) {
       return false;
     }
   }
   return true;
+}
+
+function sameDependencies(a: FileDependencies, b: FileDependencies): boolean {
+  return sameScopes(a.imports, b.imports) && sameScopes(a.reExports, b.reExports);
 }
 
 interface PatcherLogger {
@@ -92,7 +96,7 @@ export class IncrementalPatcher {
     const path = normalize(event.path);
     // File contents may have changed (or the file is gone); drop any stale cached
     // parse/resolve data before any read.
-    this.cache.invalidate(path);
+    const exportReaders = this.cache.invalidate(path);
 
     if (event.kind === 'add') {
       if (this.isStoryFile(path)) {
@@ -120,27 +124,23 @@ export class IncrementalPatcher {
       return;
     }
 
-    // 'change' on an existing file: re-walk every story that depends on this file
-    // (plus the file itself if it's a story). The walk re-resolves dependencies via
-    // the cache (already invalidated above) and rebuilds the relevant slice of the
-    // graph and reverse-index.
-    const affectedStories = new Set(this.reverseIndex.lookup(path).keys());
-    if (this.isStoryFile(path)) {
-      affectedStories.add(path);
-    }
-
-    // Skip re-walk when the file's direct dependency set is unchanged (e.g. on a
-    // comment-only or logic-only edit). The graph and reverse-index remain accurate.
-    const oldDeps = this.graph.get(path);
-    if (oldDeps !== undefined) {
-      const newDeps = await this.cache.resolveOnce(path);
-      if (setsEqual(oldDeps, newDeps)) {
-        return;
+    // 'change' on an existing file. Its edit can change its own dependencies, and those of the
+    // files that followed a name through its exports. Every story that reaches a file whose
+    // dependencies changed is walked again; a comment-only or logic-only edit changes none.
+    const candidates = new Set<string>();
+    for (const file of [path, ...exportReaders]) {
+      const previous = this.graph.get(file);
+      if (previous && sameDependencies(previous, await this.cache.resolveOnce(file))) {
+        continue;
+      }
+      candidates.add(file);
+      for (const story of this.reverseIndex.lookup(file).keys()) {
+        candidates.add(story);
       }
     }
 
     const storiesToWalk: string[] = [];
-    for (const story of affectedStories) {
+    for (const story of candidates) {
       if (!this.isStoryFile(story)) {
         continue;
       }

@@ -44,6 +44,26 @@ describe('oxcParse', () => {
     expect(reads).toBe(0);
   });
 
+  it('marks an edge that comes from `export … from` alone as a re-export', async () => {
+    const parsed = await oxcParse(
+      '/src/index.ts',
+      [
+        `import './reset';`,
+        `import { theme } from './theme';`,
+        `export { theme };`,
+        `export { Button } from './Button';`,
+        `export * from './Card';`,
+      ].join('\n')
+    );
+
+    expect(parsed.edges).toEqual([
+      { specifier: './reset', kind: 'static', importedNames: null },
+      { specifier: './theme', kind: 'static', importedNames: new Set(['theme']) },
+      { specifier: './Button', kind: 'static', importedNames: null, reExport: true },
+      { specifier: './Card', kind: 'static', importedNames: null, reExport: true },
+    ]);
+  });
+
   it('reads the AST of a file with `require(` to find its require calls', async () => {
     const { reads, parsed } = await programReads('/src/a.js', `const b = require('./b');`);
 

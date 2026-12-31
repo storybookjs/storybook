@@ -112,7 +112,7 @@ describe('ParserRegistry', () => {
     expect(parsed).toEqual({
       edges: [
         { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
-        { specifier: 'b', kind: 'static', importedNames: null },
+        { specifier: 'b', kind: 'static', importedNames: null, reExport: true },
       ],
       barrel: null,
     });

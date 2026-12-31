@@ -64,7 +64,7 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
     vi.clearAllMocks();
   });
 
-  it('resolves a name through named → wildcard → named chain to the leaf source file', async () => {
+  it('gives the source of a name the `all` scope and the barrels on its chain the `own-imports` scope', async () => {
     // Barrel A:  export { Link, LinkBase } from './Link'         ← named
     // Barrel B:  export * from './components/Link'              ← wildcard
     // Barrel C:  export { Link } from './Link.tsx'              ← named
@@ -110,12 +110,14 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    // All traversed barrels are in deps so structural re-export changes at any hop
-    // invalidate this importer via the reverse index.
-    expect(deps).toEqual(new Set([linkTsx, barrelA, barrelB, barrelC]));
-    expect(deps.has(barrelA)).toBe(true);
-    expect(deps.has(barrelB)).toBe(true);
-    expect(deps.has(barrelC)).toBe(true);
+    expect(deps.imports).toEqual(
+      new Map([
+        [barrelA, 'own-imports'],
+        [barrelB, 'own-imports'],
+        [barrelC, 'own-imports'],
+        [linkTsx, 'all'],
+      ])
+    );
   });
 
   it('does not include LinkBase.tsx when story only imports Link', async () => {
@@ -164,11 +166,11 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    expect(deps.has(linkTsx)).toBe(true);
-    expect(deps.has(linkBaseTsx)).toBe(false);
+    expect(deps.imports.has(linkTsx)).toBe(true);
+    expect(deps.imports.has(linkBaseTsx)).toBe(false);
   });
 
-  it('falls back to including the barrel when the name is not found anywhere in the chain', async () => {
+  it('gives the barrel the `all` scope when a name is not found anywhere in the chain', async () => {
     const barrelA = '/repo/lib/ui/index.ts';
     const story = '/repo/story.tsx';
 
@@ -190,7 +192,7 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    expect(deps.has(barrelA)).toBe(true);
+    expect(deps.imports).toEqual(new Map([[barrelA, 'all']]));
   });
 
   it('handles cyclic barrel re-exports without infinite looping', async () => {
@@ -215,8 +217,7 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    // Cycle detected → needBarrel=true → barrel A added as conservative fallback
-    expect(deps.has(barrelA)).toBe(true);
+    expect(deps.imports.get(barrelA)).toBe('all');
   });
 
   it('resolves a name that the barrel re-exports as export type { ... }', async () => {
@@ -259,9 +260,93 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    expect(deps.has(linkTsx)).toBe(true);
-    expect(deps.has(typesTsx)).toBe(true);
-    expect(deps.has(barrel)).toBe(true);
+    expect(deps.imports).toEqual(
+      new Map([
+        [barrel, 'own-imports'],
+        [linkTsx, 'all'],
+        [typesTsx, 'all'],
+      ])
+    );
+  });
+
+  it('gives every file on the chain the `all` scope when one name of the import is not found', async () => {
+    const barrel = '/repo/lib/ui/index.ts';
+    const linkTsx = '/repo/lib/ui/Link.tsx';
+    const story = '/repo/story.tsx';
+
+    const cache = makeCache({
+      edges: new Map([
+        [
+          story,
+          [{ specifier: '@ui', importedNames: new Set(['Link', 'Missing']), kind: 'static' }],
+        ],
+      ]),
+      resolutions: new Map([
+        [`${story}::@ui`, barrel],
+        [`${barrel}::./Link.tsx`, linkTsx],
+      ]),
+      barrelInfos: new Map([
+        [
+          barrel,
+          {
+            named: new Map([['Link', { specifier: './Link.tsx', importedName: 'Link' }]]),
+            wildcards: [],
+          },
+        ],
+      ]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(
+      new Map([
+        [barrel, 'all'],
+        [linkTsx, 'all'],
+      ])
+    );
+  });
+
+  it('leaves out a wildcard target that does not lead to the name', async () => {
+    // Barrel:  export * from './other'; export * from './link'
+    // link/index.ts:  export { Link } from './Link.tsx'
+    const barrel = '/repo/lib/ui/index.ts';
+    const other = '/repo/lib/ui/other.ts';
+    const linkBarrel = '/repo/lib/ui/link/index.ts';
+    const linkTsx = '/repo/lib/ui/link/Link.tsx';
+    const story = '/repo/story.tsx';
+
+    const cache = makeCache({
+      edges: new Map([
+        [story, [{ specifier: '@ui', importedNames: new Set(['Link']), kind: 'static' }]],
+      ]),
+      resolutions: new Map([
+        [`${story}::@ui`, barrel],
+        [`${barrel}::./other`, other],
+        [`${barrel}::./link`, linkBarrel],
+        [`${linkBarrel}::./Link.tsx`, linkTsx],
+      ]),
+      barrelInfos: new Map([
+        [barrel, { named: new Map(), wildcards: ['./other', './link'] }],
+        [
+          linkBarrel,
+          {
+            named: new Map([['Link', { specifier: './Link.tsx', importedName: 'Link' }]]),
+            wildcards: [],
+          },
+        ],
+      ]),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps.imports).toEqual(
+      new Map([
+        [barrel, 'own-imports'],
+        [linkBarrel, 'own-imports'],
+        [linkTsx, 'all'],
+      ])
+    );
+    expect(cache.invalidate(other)).toEqual(new Set([story]));
   });
 
   it('stops at MAX_DEPTH and falls back to needBarrel when chain exceeds 10 hops', async () => {
@@ -292,15 +377,62 @@ describe('ParseResolveCache — multi-hop barrel following', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    // Chain too deep — Foo.tsx not reachable; falls back to including barrel[0]
-    expect(deps.has(barrels[0])).toBe(true);
-    expect(deps.has('/repo/lib/Foo.tsx')).toBe(false);
+    expect(deps.imports.get(barrels[0])).toBe('all');
+    expect(deps.imports.has('/repo/lib/Foo.tsx')).toBe(false);
   });
 });
 
 describe('ParseResolveCache — edge kinds', () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ['namespace or side-effect import', 'static'],
+    ['dynamic import', 'dynamic'],
+    ['`require()`', 'require'],
+  ] as const)('gives the target of a %s the `all` scope', async (_, kind) => {
+    const story = '/repo/story.tsx';
+    const barrel = '/repo/ui/index.ts';
+    const cache = makeCache({
+      edges: new Map([[story, [{ specifier: '@ui', importedNames: null, kind }]]]),
+      resolutions: new Map([
+        [`${story}::@ui`, barrel],
+        [`${story}::require(@ui)`, barrel],
+      ]),
+      barrelInfos: new Map(),
+    });
+
+    const deps = await cache.resolveOnce(story);
+
+    expect(deps).toEqual({ imports: new Map([[barrel, 'all']]), reExports: new Map() });
+  });
+
+  it('keeps the targets of `export … from` apart from the imports', async () => {
+    const barrel = '/repo/ui/index.ts';
+    const cache = makeCache({
+      edges: new Map([
+        [
+          barrel,
+          [
+            { specifier: './reset.css.ts', importedNames: null, kind: 'static' },
+            { specifier: './Button', importedNames: null, kind: 'static', reExport: true },
+          ],
+        ],
+      ]),
+      resolutions: new Map([
+        [`${barrel}::./reset.css.ts`, '/repo/ui/reset.css.ts'],
+        [`${barrel}::./Button`, '/repo/ui/Button.tsx'],
+      ]),
+      barrelInfos: new Map(),
+    });
+
+    const deps = await cache.resolveOnce(barrel);
+
+    expect(deps).toEqual({
+      imports: new Map([['/repo/ui/reset.css.ts', 'all']]),
+      reExports: new Map([['/repo/ui/Button.tsx', 'all']]),
+    });
   });
 
   it('resolves a `require()` edge as a `require()`, not as an import', async () => {
@@ -316,7 +448,7 @@ describe('ParseResolveCache — edge kinds', () => {
 
     const deps = await cache.resolveOnce(story);
 
-    expect([...deps]).toEqual(['/repo/packages/dual/cjs.cjs']);
+    expect(deps.imports).toEqual(new Map([['/repo/packages/dual/cjs.cjs', 'all']]));
   });
 });
 
@@ -358,7 +490,7 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
     const deps = await cache.resolveOnce(story);
     await cache.resolveOnce(barrel);
 
-    expect([...deps].sort()).toEqual([button, barrel].sort());
+    expect([...deps.imports.keys()].sort()).toEqual([button, barrel].sort());
     expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === barrel)).toHaveLength(1);
     expect(oxcParser.parseBarrelInfo).not.toHaveBeenCalled();
   });
@@ -390,22 +522,29 @@ describe('ParseResolveCache — barrels parsed by the built-in parser', () => {
       logger,
     });
 
-    expect([...(await cache.resolveOnce(story))].sort()).toEqual([button, barrel].sort());
+    const deps = await cache.resolveOnce(story);
+
+    expect([...deps.imports.keys()].sort()).toEqual([button, barrel].sort());
     expect(oxcParser.parseBarrelInfo).toHaveBeenCalledWith(barrel, sources.get(barrel));
   });
 
-  it('follows the new re-exports after the barrel is invalidated', async () => {
+  it('resolves the importers of a barrel again after the barrel is invalidated', async () => {
     const sources = new Map([
       [story, `import { Button } from '@ui';`],
       [barrel, `export { Card } from './Card';`],
     ]);
     const cache = makeBuiltinCache(sources);
-    expect([...(await cache.resolveOnce(story))]).toEqual([barrel]);
+    expect((await cache.resolveOnce(story)).imports).toEqual(new Map([[barrel, 'all']]));
 
     sources.set(barrel, `export { Button } from './Button';`);
-    cache.invalidate(barrel);
-    cache.invalidate(story);
+    const readers = cache.invalidate(barrel);
 
-    expect([...(await cache.resolveOnce(story))].sort()).toEqual([button, barrel].sort());
+    expect(readers).toEqual(new Set([story]));
+    expect((await cache.resolveOnce(story)).imports).toEqual(
+      new Map([
+        [barrel, 'own-imports'],
+        [button, 'all'],
+      ])
+    );
   });
 });

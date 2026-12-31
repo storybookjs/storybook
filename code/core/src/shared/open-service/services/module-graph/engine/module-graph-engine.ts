@@ -344,8 +344,10 @@ export class ModuleGraphEngine {
         : debugEnv;
 
     const graphObj: Record<string, string[]> = {};
-    for (const [story, deps] of graph) {
-      graphObj[story] = Array.from(deps).sort();
+    for (const [file, deps] of graph) {
+      graphObj[file] = Array.from(
+        new Set([...deps.imports.keys(), ...deps.reExports.keys()])
+      ).sort();
     }
 
     const reverseObj: Record<string, Array<{ story: string; depth: number }>> = {};

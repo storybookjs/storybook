@@ -11,6 +11,7 @@ import { mdxImportParser, oxcImportParser } from '../parser-registry/builtins.ts
 import { ParserRegistry } from '../parser-registry/parser-registry.ts';
 import type { ImportEdge, ImportParser } from '../parser-registry/types.ts';
 import { DependencyGraphBuilder } from './dependency-graph-builder.ts';
+import { inMemoryProject } from './in-memory-project.test-helpers.ts';
 import type { ChangeDetectionResolverFactory } from './resolver-factory.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -379,5 +380,88 @@ describe('DependencyGraphBuilder', () => {
     expect(vi.mocked(logger.debug)).toHaveBeenCalledWith(
       expect.stringContaining('Change detection graph built:')
     );
+  });
+});
+
+describe('DependencyGraphBuilder — imports through a barrel', () => {
+  const story = '/repo/src/A.stories.tsx';
+  const barrel = '/repo/src/ui/index.ts';
+  const button = '/repo/src/ui/Button.tsx';
+  const card = '/repo/src/ui/Card.tsx';
+  const ui = {
+    [barrel]: `export { Button } from './Button.tsx';\nexport { Card } from './Card.tsx';`,
+    [button]: `export const Button = () => null;`,
+    [card]: `export const Card = () => null;`,
+  };
+
+  async function storiesByFile(files: Record<string, string>) {
+    const { reverseIndex } = await inMemoryProject(files).coldBuild();
+    return Object.fromEntries(
+      Array.from(reverseIndex.asMap(), ([file, stories]) => [file, Object.fromEntries(stories)])
+    );
+  }
+
+  it('reaches the source of the imported name and the barrel, not the other re-exports', async () => {
+    expect(
+      await storiesByFile({ ...ui, [story]: `import { Button } from './ui/index.ts';` })
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [barrel]: { [story]: 1 },
+      [button]: { [story]: 1 },
+    });
+  });
+
+  it.each([
+    ['a name that cannot be followed', `import { Missing } from './ui/index.ts';`],
+    ['a namespace import', `import * as ui from './ui/index.ts';`],
+    ['a side-effect import', `import './ui/index.ts';`],
+    ['a dynamic import', `const ui = import('./ui/index.ts');`],
+    ['`require()`', `const ui = require('./ui/index.ts');`],
+  ])('reaches everything the barrel re-exports with %s', async (_, source) => {
+    expect(await storiesByFile({ ...ui, [story]: source })).toEqual({
+      [story]: { [story]: 0 },
+      [barrel]: { [story]: 1 },
+      [button]: { [story]: 2 },
+      [card]: { [story]: 2 },
+    });
+  });
+
+  it('reaches what the barrel imports for itself', async () => {
+    const reset = '/repo/src/ui/reset.ts';
+    const theme = '/repo/src/ui/theme.ts';
+
+    expect(
+      await storiesByFile({
+        ...ui,
+        [barrel]: `import './reset.ts';\nimport { theme } from './theme.ts';\nexport { Button } from './Button.tsx';\nexport { Card } from './Card.tsx';\nexport const themed = theme;`,
+        [reset]: ``,
+        [theme]: `export const theme = {};`,
+        [story]: `import { Button } from './ui/index.ts';`,
+      })
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [barrel]: { [story]: 1 },
+      [button]: { [story]: 1 },
+      [reset]: { [story]: 2 },
+      [theme]: { [story]: 2 },
+    });
+  });
+
+  it('reaches every re-export once another file imports the whole barrel', async () => {
+    const helper = '/repo/src/helper.ts';
+
+    expect(
+      await storiesByFile({
+        ...ui,
+        [story]: `import { Button } from './ui/index.ts';\nimport './helper.ts';`,
+        [helper]: `import * as ui from './ui/index.ts';`,
+      })
+    ).toEqual({
+      [story]: { [story]: 0 },
+      [barrel]: { [story]: 1 },
+      [button]: { [story]: 1 },
+      [helper]: { [story]: 1 },
+      [card]: { [story]: 3 },
+    });
   });
 });

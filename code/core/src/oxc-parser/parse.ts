@@ -85,7 +85,7 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
       seen.add(key);
       // Export-derived edges carry null — they represent the barrel's own
       // dependency on its source modules, not a consumer-visible named import.
-      edges.push({ specifier, kind: 'static', importedNames: null });
+      edges.push({ specifier, kind: 'static', importedNames: null, reExport: true });
     }
   }
 

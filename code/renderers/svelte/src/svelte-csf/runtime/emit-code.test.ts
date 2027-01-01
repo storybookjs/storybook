@@ -13,6 +13,33 @@ describe('Emit Code', () => {
     ).toMatchInlineSnapshot(`"<MyComponent someBool someString="this is a string" />"`);
   });
 
+  it('writes a prop value that contains a dollar sign verbatim', () => {
+    expect(
+      generateCodeToEmit({
+        code: '<MyComponent {...args} />',
+        args: { price: 'a$$b' },
+      })
+    ).toBe('<MyComponent price="a$$b" />');
+  });
+
+  it('writes a prop value that contains $& verbatim rather than the spread it replaced', () => {
+    expect(
+      generateCodeToEmit({
+        code: '<MyComponent {...args} />',
+        args: { price: 'a$&b' },
+      })
+    ).toBe('<MyComponent price="a$&b" />');
+  });
+
+  it('writes a prop value that contains a dollar-backtick verbatim rather than the code before it', () => {
+    expect(
+      generateCodeToEmit({
+        code: '<MyComponent {...args} />',
+        args: { price: 'a$`b' },
+      })
+    ).toBe('<MyComponent price="a$`b" />');
+  });
+
   it('should replace long spread args with multi-line props', () => {
     expect(
       generateCodeToEmit({

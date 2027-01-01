@@ -13,7 +13,7 @@
       },
     },
     "type": {
-      "name": "void",
+      "name": "string",
     },
   },
   "actions": {

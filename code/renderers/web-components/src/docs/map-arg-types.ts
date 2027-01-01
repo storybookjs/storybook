@@ -4,6 +4,7 @@ import type {
   CustomElementsItem,
   CustomElementsItemGroups,
 } from './custom-elements-manifest-types.ts';
+import { cssCustomPropertyControl } from '../docgen/component-docgen/arg-types/css-custom-property-control.ts';
 import { eventActionName } from '../docgen/component-docgen/arg-types/event-action-name.ts';
 
 type TableDefaultSummary = NonNullable<
@@ -31,27 +32,13 @@ export function mapArgTypes(groups: CustomElementsItemGroups): StrictArgTypes {
 }
 
 function mapItem(item: CustomElementsItem, category: string): StrictInputType {
-  const text = typeText(item);
-  let typeName: string | undefined;
-  switch (category) {
-    case 'attributes':
-    case 'properties':
-      typeName = text;
-      break;
-    case 'slots':
-      typeName = 'string';
-      break;
-    default:
-      typeName = 'void';
-      break;
-  }
+  const text = category === 'css custom properties' ? cssPropertyTypeText(item) : typeText(item);
 
   return {
     name: item.name,
     required: false,
     description: item.description,
-    // The legacy runtime keeps manifest type text as the sbType name; server docgen maps real SBTypes.
-    type: { name: typeName } as StrictInputType['type'],
+    ...typeAndControl(category, text),
     table: {
       category,
       type: { summary: text },
@@ -62,6 +49,25 @@ function mapItem(item: CustomElementsItem, category: string): StrictInputType {
       },
     },
   };
+}
+
+function typeAndControl(
+  category: string,
+  text: string | undefined
+): Pick<StrictInputType, 'type' | 'control'> {
+  switch (category) {
+    case 'attributes':
+    case 'properties':
+      // The legacy runtime keeps manifest type text as the sbType name; server docgen maps real SBTypes.
+      return { type: { name: text } as StrictInputType['type'] };
+    case 'slots':
+      return { type: { name: 'string' } };
+    case 'css custom properties':
+      return cssCustomPropertyControl(text);
+    default:
+      // The legacy runtime uses `void` for events and CSS parts, outside the SBType union.
+      return { type: { name: 'void' } as unknown as StrictInputType['type'] };
+  }
 }
 
 function mapEvent(item: CustomElementsItem): StrictInputType[] {
@@ -94,5 +100,12 @@ function mapData(items: CustomElementsItem[], category: string): StrictArgTypes 
 }
 
 function typeText(item: CustomElementsItem): string | undefined {
-  return typeof item.type === 'string' ? item.type : item.type?.text;
+  if (typeof item.type === 'string') {
+    return item.type;
+  }
+  return typeof item.type?.text === 'string' ? item.type.text : undefined;
+}
+
+function cssPropertyTypeText(item: CustomElementsItem): string | undefined {
+  return (typeof item.syntax === 'string' ? item.syntax : undefined) ?? typeText(item);
 }

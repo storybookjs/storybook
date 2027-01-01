@@ -85,7 +85,7 @@ export const FramesRenderer: FC<FramesRendererProps> = ({
     const id = `storybook-ref-${ref.id}`;
     // A failed document cannot recover just because the index request succeeded.
     const retryingFailedFrame =
-      ref.indexLoading && ref.indexError && !ref.index && !ref.previewInitialized;
+      ref.indexLoading && (ref.previewFailed || (ref.indexError && !ref.previewInitialized));
     if (ref.indexAccessDenied || retryingFailedFrame) {
       delete frames[id];
       return;

@@ -139,6 +139,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
         indexError: undefined,
         loginUrl: undefined,
         previewInitialized: false,
+        ...(previous?.previewFailed && { previewFailed: false }),
         sourceUrl: refs[id]?.sourceUrl,
       });
     } else if (previous) {
@@ -156,6 +157,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
         url: parsed.url,
         type: 'lazy',
         previewInitialized: false,
+        ...(previous?.previewFailed && { previewFailed: false }),
         indexAccessDenied: true,
         storyUpdates: undefined,
         ...(result.kind === 'login'

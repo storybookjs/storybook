@@ -160,7 +160,7 @@ export const Ref: FC<RefType & RefProps> = React.memo(function Ref(props) {
             <RefTitle title={title}>{title}</RefTitle>
           </CollapseButton>
           {indexLoading && <span role="status">{index ? 'Refreshing…' : 'Loading…'}</span>}
-          {indexError && (
+          {(indexError || props.previewFailed) && (
             <span ref={setRetryContainer}>
               <Button
                 disabled={indexLoading}

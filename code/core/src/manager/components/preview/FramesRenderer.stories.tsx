@@ -158,18 +158,21 @@ export const TrailingSlashVersion = meta.story({
 
 export const PreviewRecovery = meta.story({
   render: function RecoverPreview(args) {
-    const [state, setState] = useState<'ready' | 'denied' | 'retrying'>('ready');
+    const [state, setState] = useState<'ready' | 'denied' | 'retrying' | 'config'>('ready');
     const ref = {
       ...args.refs[refId],
-      previewInitialized: false,
+      previewInitialized: state === 'config',
+      previewFailed: state === 'config',
+      index: state === 'config' || state === 'retrying' ? {} : undefined,
       indexAccessDenied: state === 'denied',
-      indexLoading: state === 'retrying',
+      indexLoading: state === 'retrying' || state === 'config',
       indexError: state === 'retrying' ? new Error('Offline') : undefined,
     };
     return (
       <>
         <button onClick={() => setState('denied')}>Deny access</button>
         <button onClick={() => setState('retrying')}>Retry offline preview</button>
+        <button onClick={() => setState('config')}>Retry configuration error</button>
         <button onClick={() => setState('ready')}>Recover</button>
         <FramesRenderer {...args} refs={{ [refId]: ref }} />
       </>
@@ -177,7 +180,7 @@ export const PreviewRecovery = meta.story({
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const frame = () => canvasElement.querySelector('#storybook-ref-icons');
-    for (const name of ['Deny access', 'Retry offline preview']) {
+    for (const name of ['Deny access', 'Retry offline preview', 'Retry configuration error']) {
       const before = frame();
       await expect(before).toBeInTheDocument();
       await userEvent.click(canvas.getByRole('button', { name }));

@@ -2066,6 +2066,7 @@ describe('stories API', () => {
       expect(fullAPI.updateRef.mock.calls.length).toBe(1);
       expect(fullAPI.updateRef.mock.calls[0][1]).toEqual({
         previewInitialized: true,
+        previewFailed: true,
       });
     });
   });

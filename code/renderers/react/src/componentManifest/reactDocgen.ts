@@ -16,6 +16,7 @@ import {
 import { dedent } from 'ts-dedent';
 
 import type { ComponentRef } from './getComponentImports.ts';
+import { readExportDeclaration } from './exportDeclaration.ts';
 import actualNameHandler from './reactDocgen/actualNameHandler.ts';
 import { ReactDocgenResolveError } from './reactDocgen/docgenResolver.ts';
 import { matchPath } from './resolveComponentPath.ts';
@@ -34,13 +35,6 @@ const defaultResolver = new docgenResolver.FindExportedDefinitionsResolver();
 const handlers = [...defaultHandlers, actualNameHandler, exportNameHandler];
 
 export function getMatchingDocgen(docgens: DocObj[], component: ComponentRef) {
-  if (docgens.length === 0) {
-    return;
-  }
-  if (docgens.length === 1) {
-    return docgens[0];
-  }
-
   if (component.importName === 'default') {
     const defaultExports = docgens.filter((docgen) => docgen.exportName === 'default');
     if (defaultExports.length === 1) {
@@ -56,7 +50,7 @@ export function getMatchingDocgen(docgens: DocObj[], component: ComponentRef) {
     }
   }
 
-  const matchingDocgen =
+  return (
     docgens.find((docgen) =>
       [component.importName, component.localImportName].includes(docgen.exportName)
     ) ??
@@ -68,9 +62,23 @@ export function getMatchingDocgen(docgens: DocObj[], component: ComponentRef) {
         [component.importName, component.localImportName, component.componentName].includes(
           docgen.actualName
         )
-    );
+    )
+  );
+}
 
-  return matchingDocgen ?? docgens[0];
+// The docs for a component that none is named after: those of the component it wraps, or the first
+// ones when its declaration cannot tell which that is.
+function getWrappedDocgen(docgens: DocObj[], component: ComponentRef, path: string) {
+  const declaration = component.importName
+    ? readExportDeclaration(path, component.importName)
+    : undefined;
+  if (!declaration) {
+    return docgens[0];
+  }
+  return docgens.find(
+    ({ actualName, definedInFile }) =>
+      !actualName || definedInFile !== path || declaration.builtFrom.has(actualName)
+  );
 }
 
 export const parseWithReactDocgen = cached(
@@ -240,7 +248,21 @@ export const getReactDocgen = cached(
     | { type: 'error'; error: { name: string; message: string } } => {
     const { docgens, errors } = gatherDocgensForPath(path, 0);
 
-    const docgen = getMatchingDocgen(docgens, component);
+    const docgen =
+      getMatchingDocgen(docgens, component) ?? getWrappedDocgen(docgens, component, path);
+
+    if (!docgen && errors.length === 0) {
+      return {
+        type: 'error',
+        error: {
+          name: 'No component definition found',
+          message: dedent`
+            File: ${relative(process.cwd(), path)}
+            react-docgen could not find the docs of "${component.componentName}" in this file.
+          `,
+        },
+      };
+    }
 
     if (!docgen) {
       const error = {

@@ -176,7 +176,7 @@ describe('parseWithReactDocgenTypescript', () => {
     });
 
     const docs = await parseWithReactDocgenTypescript(path.join(dir, 'Multi.tsx'));
-    const match = matchComponentDoc(docs, { importName: 'CompB' });
+    const match = matchComponentDoc(docs, { importName: 'CompB' }, path.join(dir, 'Multi.tsx'));
 
     expect(docs).toHaveLength(2);
     expect(match?.exportName).toBe('CompB');

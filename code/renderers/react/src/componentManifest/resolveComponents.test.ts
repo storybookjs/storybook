@@ -190,6 +190,91 @@ describe('resolveStoryFileComponents', () => {
     }
   );
 
+  describe.each<DocgenEngine>(['react-docgen', 'react-docgen-typescript'])(
+    'for an export that %s has no docs for',
+    (docgenEngine) => {
+      const resolveFrom = async (ui: string, importClause: string) => {
+        tempDir = createTempDir('resolve-components');
+        vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
+        const files = writeFiles(tempDir, {
+          'tsconfig.json': tsconfigJSON(),
+          'factories.ts': dedent`
+            export const createBox = (tag: string): any => tag;
+            export const withTheme = (component: unknown): any => component;
+          `,
+          'ui.tsx': `import React from 'react';\nimport { createBox, withTheme } from './factories';\n${ui}`,
+          'Subject.stories.tsx': dedent`
+            import ${importClause} from './ui';
+            export default { component: Subject };
+            export const Primary = {};
+          `,
+        });
+        const { component } = await resolveStoryFileComponents({
+          storyPath: files['Subject.stories.tsx'],
+          title: 'Subject',
+          docgenEngine,
+        });
+        return component;
+      };
+
+      it.each([
+        ['the only documented sibling', ''],
+        ['one of several siblings', 'export const Grid = (_props: { gap: number }) => <div />;'],
+      ])('reports an error instead of documenting %s', { timeout: 30_000 }, async (_, sibling) => {
+        const component = await resolveFrom(
+          dedent`
+            /** Thin flexbox layout container */
+            export const Flex = (_props: { direction: string }) => <div />;
+            ${sibling}
+            export const Subject = createBox('div');
+          `,
+          '{ Subject }'
+        );
+
+        expect(docName(docgenEngine, component)).toBeUndefined();
+        expect(
+          docgenEngine === 'react-docgen'
+            ? component?.reactDocgen
+            : { type: 'error', error: component?.reactDocgenTypescriptError }
+        ).toMatchObject({
+          type: 'error',
+          error: { message: expect.stringContaining('ui.tsx') },
+        });
+      });
+
+      it.each([
+        ['a named export', 'export const Subject = withTheme(Button);', '{ Subject }'],
+        ['a default export', 'export default withTheme(Button);', 'Subject'],
+        [
+          'an export specifier',
+          'const Themed = withTheme(Button);\nexport { Themed as Subject };',
+          '{ Subject }',
+        ],
+        [
+          'a reassigned export',
+          'export let Subject: any;\nSubject = withTheme(Button);',
+          '{ Subject }',
+        ],
+        [
+          'a chain of wrappers',
+          'const Themed = withTheme(Button);\nexport const Subject = withTheme(Themed);',
+          '{ Subject }',
+        ],
+      ])(
+        'documents the sibling that %s wraps',
+        { timeout: 30_000 },
+        async (_, wrapper, importClause) => {
+          const component = await resolveFrom(
+            `export const Button = (_props: { label: string }) => <button />;\n${wrapper}`,
+            importClause
+          );
+
+          expect(docName(docgenEngine, component)).toBe('Button');
+        }
+      );
+    }
+  );
+
   it(
     'documents the same file as the import lines when `ui.js` sits next to `ui.tsx`',
     { timeout: 30_000 },

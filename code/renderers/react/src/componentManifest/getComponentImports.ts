@@ -330,7 +330,7 @@ export const getComponents = async ({
                 docgenPath,
                 reactDocgenTypescriptOptions
               );
-              reactDocgenTypescript = matchComponentDoc(docs, docgenRef);
+              reactDocgenTypescript = matchComponentDoc(docs, docgenRef, docgenPath);
               // The engine reports the props. The docs come from the docblock on the declaration
               // of the export it matched.
               jsDoc =

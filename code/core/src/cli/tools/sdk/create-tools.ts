@@ -13,6 +13,7 @@ import {
   type ToolsetTransport,
 } from '../../../shared/open-service/toolset-definition.ts';
 import { parseToolsetMethodId } from '../../../shared/open-service/toolset-names.ts';
+import { detectAgent } from '../../../telemetry/detect-agent.ts';
 import { projectPathsEqual } from '../instances/project-path.ts';
 import type { StorybookInstanceRecord } from '../instances/types.ts';
 import type { AttachedBootstrapResult } from './attached-runtime.ts';
@@ -393,10 +394,13 @@ function createToolsHost(args: {
   disconnected?: Promise<never>;
 }): Tools {
   const { mode, host, requestedMode, runtime, clientInfo, storybook } = args;
+  // The agent that spawned this process reads the results.
+  const agent = detectAgent()?.name;
   const baseCtx: ToolsetCtx = {
     transport: transportFor(clientInfo.kind),
     getService: runtime.getService,
     ...(storybook.url ? { origin: storybook.url } : {}),
+    ...(agent ? { agent } : {}),
   };
   let closed = false;
 

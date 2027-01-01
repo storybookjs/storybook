@@ -22,6 +22,11 @@ export type ToolsetCtx = {
    * without a live Storybook.
    */
   origin?: string;
+  /**
+   * The AI agent that reads the result, as `detectAgent` names it. Absent when none is detected.
+   * It decides how long a result may be: see `agent-output-limits.ts`.
+   */
+  agent?: string;
   getService: ToolsetGetService;
 };
 

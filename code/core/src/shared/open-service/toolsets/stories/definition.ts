@@ -14,7 +14,12 @@ import type {
 import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../toolset-definition.ts';
 import { getToolName } from '../../toolset-names.ts';
 import type { StatusesByStoryIdAndTypeId } from '../../../status-store/index.ts';
-import { getChangedStories, getChangedStoriesSince } from './changed.ts';
+import {
+  getChangedStories,
+  getChangedStoriesSince,
+  getStoryDistances,
+  withDistances,
+} from './changed.ts';
 import {
   detectChangedFilesOutsideStories,
   type GitChanges,
@@ -66,6 +71,12 @@ const changedStorySchema = v.object({
   title: v.string(),
   name: v.string(),
   importPath: v.string(),
+  distance: v.pipe(
+    v.optional(v.number()),
+    v.description(
+      'Fewest imports between the story file and a changed file. 0: the story file itself changed. 1: it imports a changed file. Absent when no changed file was found to reach the story.'
+    )
+  ),
 });
 
 const changedOutputSchema = v.object({
@@ -231,6 +242,8 @@ function describeChanged(ctx: ToolsetCtx): string {
 
 By default the result covers the uncommitted changes. Pass since with a git ref, such as the branch this one forked from, to also cover what is committed since then.
 
+Stories are grouped by their distance from the changed files: 0 when the story file itself changed, 1 when it imports a changed file, and so on. When the full list is too long for you to read, the result lists story files without story IDs: choose the files that belong in the review and call this tool again with storyFiles set to them. When it says more story files or stories are not listed, call it again with after as the result says.
+
 The result reflects the cumulative working-tree diff, not just your latest edit — after multiple edits in one session, a non-empty result may cover an earlier sub-change and miss your most recent one. Check that every file you touched is represented; for any that isn't, find its consumer components and pass their paths to ${getToolName(ctx)('stories.findByComponent')} instead. The response surfaces this gap with a "coverage sanity check" hint when it detects unreachable working-tree files.`;
 }
 
@@ -363,10 +376,31 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
               )
             )
           ),
+          storyFiles: v.optional(
+            v.pipe(
+              v.array(v.string()),
+              v.minLength(1),
+              v.description(
+                'Story files to list the story IDs of, as an earlier result of this tool spelled them. Only for a result that listed story files without story IDs. It shapes the text of the result only.'
+              )
+            )
+          ),
+          after: v.optional(
+            v.pipe(
+              v.string(),
+              v.minLength(1),
+              v.description(
+                'Where an earlier result of this tool stopped, as that result gave it: a story file, or with storyFiles a story ID. Lists what comes after it. Only for a result that said more are not listed. It shapes the text of the result only.'
+              )
+            )
+          ),
         }),
         title: 'Get changed stories metadata',
         description: describeChanged,
-        handler: async ({ since }, ctx): Promise<ToolsetOutcome<ChangedStoriesOutput, never>> => {
+        handler: async (
+          { since, storyFiles, after },
+          ctx
+        ): Promise<ToolsetOutcome<ChangedStoriesOutput, never>> => {
           const graphService = ctx.getService<ModuleGraphService>('core/module-graph', {
             internal: true,
           });
@@ -429,22 +463,57 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
             }
           }
 
+          // Without git the uncommitted changes cannot be read; the stories then have no distance.
+          const readUncommittedChanges = async (): Promise<GitChanges | undefined> => {
+            try {
+              const [changedFiles, repoRoot] = await Promise.all([
+                git.getChangedFiles(),
+                git.getRepoRoot(),
+              ]);
+              return { changedFiles, repoRoot };
+            } catch {
+              return undefined;
+            }
+          };
+
           // Files outside the story graph are why an empty or partial result can still be wrong,
           // so they are part of the answer rather than a separate lookup.
           const read = async () => {
-            // With a ref, the notes and the statuses ask the graph about the same files.
-            const graph = changesSince ? withLookupCache(moduleGraph) : moduleGraph;
+            // The notes, the statuses and the distances ask the graph about the same files.
+            const graph = withLookupCache(moduleGraph);
+            const changes = changesSince ?? (await readUncommittedChanges());
             const { reachableFiles, ...filesOutsideStories } =
               await detectChangedFilesOutsideStories({
                 git,
                 moduleGraph: graph,
                 storybookDirs,
-                changes: changesSince,
+                changes,
               });
             const index = await storyIndex.getIndex();
-            const changed = changesSince
-              ? await getChangedStoriesSince({ ...changesSince, moduleGraph: graph, index })
-              : getChangedStories({ statuses: await changeStatuses.getAll(), index });
+            if (changesSince) {
+              const changed = await getChangedStoriesSince({
+                ...changesSince,
+                moduleGraph: graph,
+                index,
+              });
+              return { changed, filesOutsideStories, reachableFiles };
+            }
+            // The statuses of change detection carry no distance, so it is looked up here.
+            const statuses = getChangedStories({ statuses: await changeStatuses.getAll(), index });
+            const changed =
+              changes && statuses.stories.length > 0
+                ? withDistances(
+                    statuses,
+                    await getStoryDistances({
+                      changedFiles: [
+                        ...new Set([...changes.changedFiles.changed, ...changes.changedFiles.new]),
+                      ],
+                      repoRoot: changes.repoRoot,
+                      moduleGraph: graph,
+                      index,
+                    })
+                  )
+                : statuses;
             return { changed, filesOutsideStories, reachableFiles };
           };
           // A new story file reaches the index, and an edit the statuses, only after a debounced
@@ -469,7 +538,7 @@ Use { absoluteStoryPath + exportName } only when you're already working in a spe
           return {
             ok: true,
             data,
-            markdown: formatChangedStories(data, ctx),
+            markdown: formatChangedStories(data, ctx, { storyFiles, after }),
             telemetry: {
               payload: {
                 storyCount: data.stories.length,

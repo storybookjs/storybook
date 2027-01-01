@@ -5,6 +5,7 @@ import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getService } from 'storybook/internal/core-server';
+import { detectAgent } from 'storybook/internal/telemetry';
 
 import { collectTelemetry } from '../telemetry.ts';
 import { callToolsetMethod, getToolsetToolMetadata } from './toolset-tools.ts';
@@ -67,6 +68,22 @@ describe('toolset-backed MCP tools', () => {
 
   afterEach(() => {
     clearToolsetRegistry();
+  });
+
+  it('tells the method which agent started this Storybook, when one did', async () => {
+    const handler = vi.fn(async (_input: unknown, ctx: { agent?: string }) => ({
+      ok: true,
+      data: { stories: [] },
+      markdown: String(ctx.agent),
+    }));
+    registerStubStoriesToolset({ handler });
+
+    await callToolsetMethod(makeServer(), previewOptions, { id: 'a' });
+    expect(handler.mock.calls[0][1]).not.toHaveProperty('agent');
+
+    vi.mocked(detectAgent).mockReturnValueOnce({ name: 'claude-preview' });
+    const result = await callToolsetMethod(makeServer(), previewOptions, { id: 'a' });
+    expect(result.content).toEqual([{ type: 'text', text: 'claude-preview' }]);
   });
 
   it('publishes the derived tool name and title with the MCP-resolved description', () => {

@@ -16,4 +16,6 @@ vi.mock('storybook/internal/node-logger', () => ({
 // Global mock for storybook/internal/telemetry
 vi.mock('storybook/internal/telemetry', () => ({
   telemetry: vi.fn(),
+  // No agent by default, whichever agent runs the tests.
+  detectAgent: vi.fn(),
 }));

@@ -2,6 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { getService } from 'storybook/internal/core-server';
 import { logger } from 'storybook/internal/node-logger';
 import { OpenServiceToolsetOutputMismatchError } from 'storybook/internal/server-errors';
+import { detectAgent } from 'storybook/internal/telemetry';
 import {
   getToolset,
   invokeToolsetMethod,
@@ -85,10 +86,14 @@ async function toStructuredContent(
 }
 
 function buildContext(server: Server): ToolsetCtx {
+  // An agent that started this Storybook is taken to be the one calling its MCP server. One that
+  // the user started for it is not detected.
+  const agent = detectAgent()?.name;
   return {
     transport: 'mcp',
     // The toolset origin is the complete UI base URL, including any deployment subpath.
     origin: resolveToolsetOrigin(server.ctx.custom ?? {}),
+    ...(agent ? { agent } : {}),
     getService: (serviceId, serviceOptions) => getService(serviceId as any, serviceOptions) as any,
   };
 }

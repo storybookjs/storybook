@@ -2,17 +2,17 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { SourceMap } from 'node:module';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultExclude, mergeConfig } from 'vitest/config';
-import type { InlineConfig } from 'vitest/node';
+import { type InlineConfig, createVitest } from 'vitest/node';
 
 import { validateConfigurationFiles, versions } from 'storybook/internal/common';
 import { StoryIndexGenerator, experimental_loadStorybook } from 'storybook/internal/core-server';
+import { vitestTransform } from 'storybook/internal/csf-tools';
 import { isTelemetryModuleEnabled } from 'storybook/internal/telemetry';
 
-import { match } from 'micromatch';
-import { dirname, join } from 'pathe';
-import { glob } from 'tinyglobby';
+import { dirname, join, resolve } from 'pathe';
 
 import { storybookTest } from './index.ts';
 
@@ -22,17 +22,20 @@ const CONFIG_DIR = '/repo/apps/storybook/.storybook';
 
 vi.mock('storybook/internal/common', { spy: true });
 vi.mock('storybook/internal/core-server', { spy: true });
+vi.mock('storybook/internal/csf-tools', { spy: true });
 vi.mock('storybook/internal/telemetry', { spy: true });
 
 const presetApply = vi.fn();
+const stories = vi.fn();
 
 beforeEach(() => {
   vi.stubEnv('VITEST', 'true');
+  stories.mockReturnValue(['../stories/**/*.stories.tsx']);
 
   presetApply.mockImplementation(async (key: string, fallback?: unknown) => {
     switch (key) {
       case 'stories':
-        return ['../stories/**/*.stories.tsx'];
+        return stories();
       case 'framework':
         return { name: '@storybook/react-vite' };
       // Mirrors a project without its own `viteFinal`: the common config is returned untouched,
@@ -58,9 +61,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Runs the plugin's `config` hook the way Vitest does, and returns the config it contributes. */
-async function getPluginConfig(invokingRoot: string, inputTestConfig?: InlineConfig) {
-  const plugins = await storybookTest({ configDir: CONFIG_DIR });
+async function getPluginConfig(
+  invokingRoot: string,
+  inputTestConfig?: InlineConfig,
+  configDir = CONFIG_DIR
+) {
+  const plugins = await storybookTest({ configDir });
   const plugin = plugins.find((p) => p.name === 'vite-plugin-storybook-test')!;
 
   const configHook = plugin.config!;
@@ -87,6 +93,19 @@ async function getPluginConfig(invokingRoot: string, inputTestConfig?: InlineCon
   return { root: config.root, test: config.test, optimizeDeps: config.optimizeDeps, plugin };
 }
 
+async function configureProject(
+  plugin: Awaited<ReturnType<typeof getPluginConfig>>['plugin'],
+  config: object
+) {
+  await (plugin.configureVitest as (context: unknown) => Promise<void>)({
+    vitest: {
+      config: { root: REPO_ROOT, coverage: { exclude: [] }, reporters: [] },
+      onClose: vi.fn(),
+    },
+    project: { config },
+  });
+}
+
 describe('storybook version', () => {
   it('refuses to start with a storybook package of another major', async () => {
     const installedVersions: Record<string, string> = versions;
@@ -105,107 +124,221 @@ describe('storybook version', () => {
 });
 
 describe('story test patterns', () => {
-  // The plugin sets the project root itself, so story globs have to be written relative to that
-  // root rather than to whichever root Vitest happened to be invoked with. When a Vitest config
-  // lives above the package — a monorepo root — the two differ, and globs built against the
-  // invoking root resolve outside the project and match no story files at all, silently.
-  it('resolves story globs against the root it returns, not the invoking root', async () => {
-    const config = await getPluginConfig(REPO_ROOT);
+  it.each([
+    { root: PACKAGE_ROOT, expected: 'stories/**/*.stories.tsx' },
+    { root: '/repo/apps/alternate', expected: '../storybook/stories/**/*.stories.tsx' },
+    {
+      root: '/repo/apps/alternate',
+      dir: REPO_ROOT,
+      expected: 'apps/storybook/stories/**/*.stories.tsx',
+    },
+  ])(
+    'matches story IDs relative to the resolved collection root for %j',
+    async ({ root, dir, expected }) => {
+      const componentPath = `${PACKAGE_ROOT}/src/Badge.tsx`;
+      vi.stubEnv('STORYBOOK_COMPONENT_PATHS', componentPath);
+      const { test, plugin } = await getPluginConfig(REPO_ROOT);
+      const config = {
+        root,
+        dir,
+        include: [...test.include!, '**/*.custom.ts'],
+        exclude: ['**/ignored/**'],
+      };
 
-    expect(config.root).toBe(PACKAGE_ROOT);
-    expect(config.test.include).toEqual(['stories/**/*.stories.tsx']);
+      await configureProject(plugin, config);
+
+      expect(config.include).toEqual([expected, componentPath, '**/*.custom.ts']);
+      expect(config.exclude).toEqual([
+        '**/ignored/**',
+        ...(expected.startsWith('../') ? ['../**/ignored/**'] : []),
+        '**/*.mdx',
+        ...(expected.startsWith('../') ? ['../**/*.mdx'] : []),
+      ]);
+    }
+  );
+
+  it('excludes MDX at the parent depth of stories in a sibling package', async () => {
+    stories.mockReturnValue(['../../../sibling/**/*.{stories.ts,mdx}']);
+    const { test, plugin } = await getPluginConfig(REPO_ROOT);
+    const config = { root: PACKAGE_ROOT, include: test.include!, exclude: [] };
+
+    await configureProject(plugin, config);
+
+    expect(config.include).toEqual(['../../sibling/**/*.{stories.ts,mdx}']);
+    expect(config.exclude).toEqual(['**/*.mdx', '../../**/*.mdx']);
   });
 
-  it('resolves story globs the same way when the invoking root already matches', async () => {
-    const config = await getPluginConfig(PACKAGE_ROOT);
+  it('matches new stories in Vitest and excludes stories from coverage relative to its root', async () => {
+    const root = resolve(import.meta.dirname, '../..');
+    const dir = resolve(root, 'src/vitest-plugin');
+    const configDir = resolve(root, '.storybook');
+    const userExclusion = resolve(root, 'src/helper.ts');
+    stories.mockReturnValue(['../src/**/*.stories.ts', '!../src/private/**/*.stories.ts']);
+    const vitest = await createVitest(
+      { config: false, watch: false, cache: false },
+      {
+        root,
+        plugins: await storybookTest({ configDir }),
+        test: { dir, coverage: { exclude: [userExclusion] } },
+      }
+    );
 
-    expect(config.root).toBe(PACKAGE_ROOT);
-    expect(config.test.include).toEqual(['stories/**/*.stories.tsx']);
+    try {
+      const [project] = vitest.projects;
+      expect(project.matchesTestGlob(resolve(root, 'src/New.stories.ts'))).toBe(true);
+      expect(project.matchesTestGlob(resolve(root, 'src/private/Private.stories.ts'))).toBe(true);
+      expect(
+        project.matchesTestGlob(resolve(configDir, '!../src/private/Private.stories.ts'))
+      ).toBe(true);
+      expect(project.matchesTestGlob(resolve(root, 'src/README.md'))).toBe(false);
+      expect(project.matchesTestGlob(resolve(root, 'src/helper.ts'))).toBe(false);
+      expect(vitest.config.coverage.exclude).toEqual(
+        expect.arrayContaining([userExclusion, 'src/**/*.stories.ts'])
+      );
+      expect(vitest.config.coverage.exclude).not.toContain(resolve(root, 'src/**/*.stories.ts'));
+    } finally {
+      await vitest.close();
+    }
+  });
+
+  it('matches Windows module IDs against escaped directory names and authored globs', async () => {
+    stories.mockReturnValue([
+      String.raw`../stories/\[route\]/**/Button.@(stories|story).ts`,
+      { directory: String.raw`..\[examples]`, files: '**/*.stories.ts' },
+      '!../stories/**/private/**',
+    ]);
+    vi.mocked(vitestTransform).mockResolvedValue({ code: '// transformed' } as Awaited<
+      ReturnType<typeof vitestTransform>
+    >);
+
+    const { test, plugin } = await getPluginConfig(
+      'D:/repo',
+      undefined,
+      String.raw`c:\repo\(app)\.storybook`
+    );
+    expect(test.include).toEqual([
+      String.raw`C:/repo/\(app\)/stories/\[route\]/**/Button.@(stories|story).ts`,
+      String.raw`C:/repo/\(app\)/\[examples\]/**/*.stories.ts`,
+      String.raw`C:/repo/\(app\)/.storybook/\!../stories/**/private/**`,
+    ]);
+
+    const config = { root: String.raw`c:\repo\(app)`, include: test.include!, exclude: [] };
+    await configureProject(plugin, config);
+    expect(config.include).toEqual([
+      String.raw`stories/\[route\]/**/Button.@(stories|story).ts`,
+      String.raw`\[examples\]/**/*.stories.ts`,
+      String.raw`.storybook/\!../stories/**/private/**`,
+    ]);
+
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(String.raw`C:\repo`);
+    const relativeDir = { root: 'D:/repo', dir: '(app)', include: test.include!, exclude: [] };
+    try {
+      await configureProject(plugin, relativeDir);
+      expect(relativeDir.include).toEqual(config.include);
+    } finally {
+      cwd.mockRestore();
+    }
+
+    const crossDrive = { root: 'D:/repo', include: test.include!, exclude: [...defaultExclude] };
+    await configureProject(plugin, crossDrive);
+    expect(crossDrive.include).toEqual(test.include);
+    expect(crossDrive.exclude).toEqual([...defaultExclude, '**/*.mdx', 'C:/**/*.mdx']);
+
+    const driveRoot = { root: 'c:/', include: test.include!, exclude: [] };
+    await configureProject(plugin, driveRoot);
+    expect(driveRoot.include).toEqual([
+      String.raw`repo/\(app\)/stories/\[route\]/**/Button.@(stories|story).ts`,
+      String.raw`repo/\(app\)/\[examples\]/**/*.stories.ts`,
+      String.raw`repo/\(app\)/.storybook/\!../stories/**/private/**`,
+    ]);
+
+    const transform = plugin.transform as (code: string, id: string) => Promise<unknown>;
+    await expect(
+      transform('', String.raw`c:\repo\(app)\stories\[route]\Button.story.ts`)
+    ).resolves.toEqual({ code: '// transformed' });
+    await expect(transform('', 'C:/repo/(app)/[examples]/Example.stories.ts')).resolves.toEqual({
+      code: '// transformed',
+    });
+    await expect(
+      transform('', 'C:/repo/(app)/stories/[route]/private/Button.story.ts')
+    ).resolves.toEqual({ code: '// transformed' });
+    await expect(
+      transform('', 'D:/repo/(app)/stories/[route]/Button.story.ts')
+    ).resolves.toBeUndefined();
   });
 });
 
 describe('test exclude', () => {
-  beforeEach(() => {
-    // The plugin excludes MDX files below the working directory.
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(PACKAGE_ROOT);
-    return () => cwd.mockRestore();
-  });
+  const button = 'packages/ui/src/Button.stories.tsx';
+  const dependency = 'packages/ui/node_modules/some-dep/Fake.stories.tsx';
+  const git = 'apps/shared/legacy/.git/Git.stories.tsx';
+  const legacy = 'apps/shared/legacy/Old.stories.tsx';
+  const files = [button, dependency, git, legacy];
 
-  const useStories = (stories: string[]) => {
-    const applyPreset = presetApply.getMockImplementation()!;
-    presetApply.mockImplementation(async (key: string, fallback?: unknown) =>
-      key === 'stories' ? stories : applyPreset(key, fallback)
-    );
-  };
+  it.each([
+    { name: 'default', exclude: undefined, collected: [button, legacy] },
+    { name: 'custom', exclude: ['**/legacy/**'], collected: [button, dependency] },
+    { name: 'empty', exclude: [], collected: files },
+  ])(
+    'applies $name excludes to stories outside the final Vitest test.dir',
+    async ({ exclude, collected }) => {
+      const root = await mkdtemp(join(tmpdir(), 'storybook-vitest-exclude-'));
+      const dir = join(root, 'apps/storybook');
+      const configDir = join(root, '.storybook');
+      stories.mockReturnValue([
+        '../packages/ui/**/*.stories.tsx',
+        '../apps/shared/legacy/**/*.stories.tsx',
+      ]);
 
-  it("keeps Vitest's default exclude when the user sets none", async () => {
-    const { test } = await getPluginConfig(PACKAGE_ROOT);
+      try {
+        for (const file of files) {
+          const path = join(root, file);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, '');
+        }
+        await mkdir(dir, { recursive: true });
 
-    expect(test.exclude).toEqual([...defaultExclude, '**/*.mdx']);
-  });
+        const vitest = await createVitest(
+          { config: false, watch: false, cache: false },
+          {
+            root,
+            test: exclude === undefined ? {} : { exclude },
+            plugins: [
+              ...(await storybookTest({ configDir })),
+              {
+                name: 'late-test-dir',
+                enforce: 'post',
+                config: () => ({ test: { dir } }),
+              },
+            ],
+          }
+        );
 
-  it("uses the user's exclude instead of Vitest's default", async () => {
-    const { test } = await getPluginConfig(PACKAGE_ROOT, { exclude: ['**/legacy/**'] });
+        try {
+          const [project] = vitest.projects;
+          for (const file of files) {
+            expect(project.matchesTestGlob(join(root, file)), file).toBe(collected.includes(file));
+          }
+          const { testFiles } = await project.globTestFiles();
+          expect(testFiles.sort()).toEqual(collected.map((file) => join(root, file)).sort());
 
-    expect(test.exclude).toEqual(['**/legacy/**', '**/*.mdx']);
-  });
-
-  // Vitest matches excludes against root-relative paths, and `**` never matches `..`. Without
-  // the rebased patterns, stories under `node_modules` outside the root are collected.
-  it('applies the exclude below story globs outside the Vitest root', async () => {
-    useStories(['../../../packages/ui/src/**/*.stories.tsx', '../stories/**/*.stories.tsx']);
-
-    const { test } = await getPluginConfig(PACKAGE_ROOT, { exclude: ['**/node_modules/**'] });
-
-    expect(test.include).toEqual([
-      '../../packages/ui/src/**/*.stories.tsx',
-      'stories/**/*.stories.tsx',
-    ]);
-    expect(test.exclude).toEqual(['**/node_modules/**', '../../**/node_modules/**', '**/*.mdx']);
-  });
-
-  // Inside the root, `**/legacy/**` also excludes `legacy/**/*.stories.tsx`. The same must hold
-  // when the excluded directory is in the fixed part of a glob outside the root.
-  it('excludes a directory that is in the fixed part of a story glob outside the root', async () => {
-    useStories(['../../../packages/ui/legacy/**/*.stories.tsx']);
-
-    const { test } = await getPluginConfig(PACKAGE_ROOT, { exclude: ['**/legacy/**'] });
-
-    expect(match(['../../packages/ui/legacy/Old.stories.tsx'], test.exclude!)).toEqual([
-      '../../packages/ui/legacy/Old.stories.tsx',
-    ]);
-  });
-
-  it('does not collect stories inside node_modules outside the Vitest root', async () => {
-    useStories(['../../../packages/ui/**/*.stories.tsx']);
-    // The same layout as REPO_ROOT, on disk.
-    const repoRoot = await mkdtemp(join(tmpdir(), 'storybook-vitest-exclude-'));
-
-    try {
-      for (const file of [
-        'packages/ui/src/Button.stories.tsx',
-        'packages/ui/node_modules/some-dep/Fake.stories.tsx',
-      ]) {
-        await mkdir(dirname(join(repoRoot, file)), { recursive: true });
-        await writeFile(join(repoRoot, file), '');
+          const baseExcludes = exclude ?? defaultExclude;
+          expect(project.config.exclude).toEqual([
+            ...baseExcludes,
+            ...baseExcludes.map((pattern) => `../../${pattern}`),
+            ...baseExcludes.map((pattern) => `../${pattern}`),
+            '**/*.mdx',
+            '../../**/*.mdx',
+            '../**/*.mdx',
+          ]);
+        } finally {
+          await vitest.close();
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
       }
-      await mkdir(join(repoRoot, 'apps/storybook'), { recursive: true });
-
-      const { test } = await getPluginConfig(PACKAGE_ROOT);
-
-      // The options Vitest passes to tinyglobby when it collects test files.
-      const files = await glob(test.include!, {
-        cwd: join(repoRoot, 'apps/storybook'),
-        ignore: test.exclude,
-        expandDirectories: false,
-        dot: true,
-      });
-
-      expect(files).toEqual(['../../packages/ui/src/Button.stories.tsx']);
-    } finally {
-      await rm(repoRoot, { recursive: true, force: true });
     }
-  });
+  );
 });
 
 describe('component tests', () => {
@@ -270,17 +403,18 @@ describe('preview html', () => {
 describe('internal setup files', () => {
   it('registers internal setup files', async () => {
     const { test, plugin } = await getPluginConfig(REPO_ROOT);
-    const project = {
-      config: { browser: { enabled: true }, setupFiles: ['/repo/my-own-setup.ts'] },
+    const config = {
+      root: REPO_ROOT,
+      include: test.include!,
+      exclude: [],
+      browser: { enabled: true },
+      setupFiles: ['/repo/my-own-setup.ts'],
     };
 
-    await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
-      project,
-    });
+    await configureProject(plugin, config);
 
     const resolve = (specifier: string) => fileURLToPath(import.meta.resolve(specifier));
-    expect([...project.config.setupFiles, ...(test.setupFiles as string[])]).toEqual([
+    expect([...config.setupFiles, ...(test.setupFiles as string[])]).toEqual([
       '/repo/my-own-setup.ts',
       resolve('@storybook/addon-vitest/internal/setup-file.browser.4'),
       '@storybook/addon-vitest/internal/setup-file',
@@ -334,13 +468,16 @@ describe('browser API permissions', () => {
   }
 
   const configureVitest = async (inputTestConfig: InlineConfig, projectConfig: ProjectConfig) => {
-    const { plugin } = await getPluginConfig(PACKAGE_ROOT, inputTestConfig);
-    const project = { config: { setupFiles: [], ...projectConfig } };
-    await (plugin.configureVitest as (context: unknown) => Promise<void>)({
-      vitest: { config: { coverage: { exclude: [] }, reporters: [] }, onClose: vi.fn() },
-      project,
-    });
-    return project.config;
+    const { test, plugin } = await getPluginConfig(PACKAGE_ROOT, inputTestConfig);
+    const config = {
+      root: PACKAGE_ROOT,
+      include: test.include!,
+      exclude: [],
+      setupFiles: [],
+      ...projectConfig,
+    };
+    await configureProject(plugin, config);
+    return config;
   };
 
   // What Vitest resolves when the server is bound to loopback.

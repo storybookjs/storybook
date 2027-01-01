@@ -563,18 +563,20 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       return undefined;
     }
 
-    const storybooks = [
-      { refId: undefined, index: filteredIndex },
-      ...Object.entries(refs).map(([id, ref]) => ({ refId: id, index: ref.filteredIndex })),
-    ];
-    const position = refId ? Object.keys(refs).indexOf(refId) + 1 : 0;
+    // built like the sidebar's dataset, because an object puts numeric ref ids first
+    const localId = 'storybook_internal';
+    const storybooks = Object.entries<{ filteredIndex?: API_IndexHash }>({
+      [localId]: { filteredIndex },
+      ...refs,
+    });
+    const position = storybooks.findIndex(([id]) => id === (refId || localId));
     const storybooksAhead =
       direction > 0 ? storybooks.slice(position + 1) : storybooks.slice(0, position).reverse();
 
-    for (const { refId: targetRefId, index = {} } of storybooksAhead) {
+    for (const [id, { filteredIndex: index = {} }] of storybooksAhead) {
       const targetId = getJumpGroups(index).at(direction > 0 ? 0 : -1)?.[0];
       if (targetId) {
-        return { storyId: targetId, refId: targetRefId };
+        return { storyId: targetId, refId: id === localId ? undefined : id };
       }
     }
     return undefined;

@@ -1320,11 +1320,14 @@ describe('stories API', () => {
     const { 'custom-id--1': _, ...entries } = navigationEntries;
     const storyIndex: StoryIndex = { v: 5, entries };
 
-    const setupComposition = async (initialState: Partial<State>, lastIndex = storyIndex) => {
+    const setupComposition = async (
+      initialState: Partial<State>,
+      lastRef = { id: 'ref-b', storyIndex }
+    ) => {
       vi.stubGlobal(
         'REFS',
         Object.fromEntries(
-          ['ref-a', 'ref-unloaded', 'ref-empty', 'ref-b'].map((id) => [
+          ['ref-a', 'ref-unloaded', 'ref-empty', lastRef.id].map((id) => [
             id,
             { id, title: id, url: `https://${id}.example.com` },
           ])
@@ -1339,7 +1342,7 @@ describe('stories API', () => {
       await moduleArgs.store.setState(refs.state);
 
       await api.setIndex(storyIndex);
-      await refs.api.setRef('ref-b', { storyIndex: lastIndex });
+      await refs.api.setRef(lastRef.id, { storyIndex: lastRef.storyIndex });
       await refs.api.setRef('ref-empty', { storyIndex: { v: 5, entries: {} } });
       await refs.api.setRef('ref-a', { storyIndex });
       return { ...moduleArgs, api };
@@ -1382,6 +1385,21 @@ describe('stories API', () => {
     );
 
     it.each(['jumpToStory', 'jumpToSubtree'] as const)(
+      '%s goes from a ref with a numeric id to the local Storybook, in sidebar order',
+      async (jump) => {
+        const numericRef = { id: '1', storyIndex };
+
+        const numeric = await setupComposition({ storyId: 'b-d--2', refId: '1' }, numericRef);
+        numeric.api[jump](1);
+        expect(numeric.navigate.mock.calls).toEqual([['/story/a--1', undefined]]);
+
+        const local = await setupComposition({ storyId: 'b-d--2' }, numericRef);
+        local.api[jump](1);
+        expect(local.navigate.mock.calls).toEqual([['/story/ref-a_a--1', undefined]]);
+      }
+    );
+
+    it.each(['jumpToStory', 'jumpToSubtree'] as const)(
       '%s stays in the Storybook of a selected story that a filter hides',
       async (jump) => {
         const { api, navigate } = await setupComposition({
@@ -1403,7 +1421,13 @@ describe('stories API', () => {
       const icon = { ...navigationEntries['a--1'], id: 'button-icon--1', title: 'button/icon' };
       const { api, navigate } = await setupComposition(
         { storyId: 'button--1', refId: 'ref-b' },
-        { v: 5, entries: { ...entries, 'button--1': button, 'button-icon--1': icon } }
+        {
+          id: 'ref-b',
+          storyIndex: {
+            v: 5,
+            entries: { ...entries, 'button--1': button, 'button-icon--1': icon },
+          },
+        }
       );
 
       api.jumpToSubtree(-1);

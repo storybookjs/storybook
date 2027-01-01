@@ -1,4 +1,4 @@
-import { getStoryImportPathFromEntry } from 'storybook/internal/common';
+import { getStoryImportPathFromEntry, slash } from 'storybook/internal/common';
 import type { DocgenDependencies, DocgenProviderInput } from 'storybook/internal/types';
 
 import { dirname, resolve } from 'pathe';
@@ -30,7 +30,8 @@ export const docgenDependencies = ({
       const importPath = getStoryImportPathFromEntry(entry);
       return importPath ? [resolve(importPath)] : [];
     }),
-    ...filesRead,
+    // On Windows a module resolver gives backslashes, and TypeScript does not.
+    ...Array.from(filesRead, slash),
     ...Array.from(compared.values(), (files) => [...files]).flat(),
   ]);
   const folders = foldersOf([...files, ...manager.getIncludedFiles()], tsconfigs.map(dirname));

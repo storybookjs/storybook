@@ -21,7 +21,7 @@ import {
   type StoryFinishedPayload,
   UPDATE_STORY_ARGS,
 } from 'storybook/internal/core-events';
-import { sanitize, toId } from 'storybook/internal/csf';
+import { sanitize, titleToPath, toId } from 'storybook/internal/csf';
 import type { NavigateOptions } from 'storybook/internal/router';
 import { queryFromLocation } from 'storybook/internal/router';
 import type {
@@ -104,6 +104,8 @@ const normalizeSelectStoryPayload = (payload: SelectStoryEvent): SelectStoryPayl
 };
 
 const STORY_INDEX_PATH = './index.json';
+
+const titleToId = (title: string) => titleToPath(title).at(-1)!.id;
 
 const TAGS_FILTER = 'tags-filter';
 const STATIC_FILTER = 'static-filter';
@@ -693,14 +695,19 @@ export const init: ModuleFn<SubAPI, SubState> = ({
 
       if (!name) {
         // Find the entry (group, component, story or docs) that is referred to
-        const entry = titleOrId
-          ? hash[titleOrId] ||
-            hash[sanitize(titleOrId)] ||
+        let entry = titleOrId ? hash[titleOrId] : undefined;
+        if (!titleOrId) {
+          const current = hash[storyId];
+          const parent =
+            current && 'parent' in current && current.parent ? hash[current.parent] : undefined;
+          entry = parent?.type === 'component' ? parent : hash[kindSlug];
+        } else if (!entry) {
+          const titleId = titleToId(titleOrId);
+          entry =
+            hash[titleId] ||
             // Unattached docs pages have no entry keyed by their title
-            Object.values(hash).find(
-              (e) => e.type === 'docs' && sanitize(e.title) === sanitize(titleOrId)
-            )
-          : hash[kindSlug];
+            Object.values(hash).find((e) => e.type === 'docs' && titleToId(e.title) === titleId);
+        }
 
         if (!entry) {
           throw new Error(`Unknown id or title: '${titleOrId}'`);
@@ -712,12 +719,13 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         // This is a slugified version of the kind, but that's OK, our toId function is idempotent
         gotoStory(hash[toId(kindSlug, name)]);
       } else {
-        const id = ref ? `${ref}_${toId(titleOrId, name)}` : toId(titleOrId, name);
-        if (hash[id]) {
-          gotoStory(hash[id]);
+        const storyId = sanitize(titleOrId) ? toId(titleOrId, name) : undefined;
+        const story = storyId ? hash[ref ? `${ref}_${storyId}` : storyId] : undefined;
+        if (story) {
+          gotoStory(story);
         } else {
           // Support legacy API with component permalinks, where kind is `x/y` but permalink is 'z'
-          const entry = hash[sanitize(titleOrId)];
+          const entry = hash[titleToId(titleOrId)];
           if (entry?.type === 'component') {
             const foundId = entry.children.find((childId) => hash[childId].name === name);
             gotoStory(foundId ? hash[foundId] : undefined);

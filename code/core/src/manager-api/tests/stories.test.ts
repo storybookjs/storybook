@@ -323,6 +323,205 @@ describe('stories API', () => {
         name: '1',
       });
     });
+    it('gives a root made only of punctuation a non-empty id', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: true } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'b--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'b--1',
+            title: '_/b',
+            name: '1',
+            tags: [],
+            importPath: './_/b.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(Object.keys(index!)).toEqual(['--5f', '--5f-b', 'b--1']);
+      expect(index!['--5f']).toMatchObject({
+        type: 'root',
+        id: '--5f',
+        name: '_',
+        children: ['--5f-b'],
+      });
+      expect(index!['--5f-b']).toMatchObject({
+        type: 'component',
+        id: '--5f-b',
+        name: 'b',
+        parent: '--5f',
+        children: ['b--1'],
+      });
+    });
+    it('keeps a nested punctuation-only group and its component in the sidebar', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: true } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'a-b--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'a-b--1',
+            title: 'a/_/b',
+            name: '1',
+            tags: [],
+            importPath: './a/_/b.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(Object.keys(index!)).toEqual(['a', 'a---5f', 'a---5f-b', 'a-b--1']);
+      expect(index!['a---5f']).toMatchObject({
+        type: 'group',
+        id: 'a---5f',
+        name: '_',
+        parent: 'a',
+        children: ['a---5f-b'],
+      });
+      expect(index!['a---5f-b']).toMatchObject({
+        type: 'component',
+        id: 'a---5f-b',
+        name: 'b',
+        parent: 'a---5f',
+        children: ['a-b--1'],
+      });
+    });
+    it('keeps a punctuation-only group distinct from a group literally named after its code point', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: true } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'x--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'x--1',
+            title: 'p/_/b',
+            name: '1',
+            tags: [],
+            importPath: './p/_/b.ts',
+          },
+          'y--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'y--1',
+            title: 'p/5f/b',
+            name: '1',
+            tags: [],
+            importPath: './p/5f/b.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(index!['p---5f']).toMatchObject({ type: 'group', name: '_', parent: 'p' });
+      expect(index!['p-5f']).toMatchObject({ type: 'group', name: '5f', parent: 'p' });
+      expect(index!['p---5f-b']).toMatchObject({ type: 'component', children: ['x--1'] });
+      expect(index!['p-5f-b']).toMatchObject({ type: 'component', children: ['y--1'] });
+      expect(index!.p).toMatchObject({ type: 'root', children: ['p---5f', 'p-5f'] });
+    });
+    it('keeps a second title level distinct from a second encoded code point', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: true } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          '5f--1': {
+            type: 'story',
+            subtype: 'story',
+            id: '5f--1',
+            title: '_/5f',
+            name: '1',
+            tags: [],
+            importPath: './_/5f.ts',
+          },
+          'double-underscore--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'double-underscore--1',
+            title: '__',
+            name: '1',
+            tags: [],
+            importPath: './double-underscore.ts',
+          },
+        },
+      });
+
+      const { index } = store.getState();
+      expect(index!['--5f-5f']).toMatchObject({
+        type: 'component',
+        name: '5f',
+        parent: '--5f',
+        children: ['5f--1'],
+      });
+      expect(index!['--5f_5f']).toMatchObject({
+        type: 'component',
+        name: '__',
+        children: ['double-underscore--1'],
+      });
+    });
+
+    it.each([
+      ['...', '--2e_2e_2e'],
+      ['-', '--2d'],
+    ])('gives a group named %j the fallback id %j', async (part, fallback) => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: true } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'a-b--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'a-b--1',
+            title: `a/${part}/b`,
+            name: '1',
+            tags: [],
+            importPath: './a/b.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(index![`a-${fallback}`]).toMatchObject({ type: 'group', name: part, parent: 'a' });
+      expect(index![`a-${fallback}-b`]).toMatchObject({ type: 'component', name: 'b' });
+    });
+    it('gives a punctuation-only first part a fallback id when roots are hidden', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { store, provider } = moduleArgs;
+      provider.getConfig.mockReturnValue({ sidebar: { showRoots: false } });
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'b--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'b--1',
+            title: '_/b',
+            name: '1',
+            tags: [],
+            importPath: './_/b.ts',
+          },
+        },
+      });
+      const { index } = store.getState();
+      expect(index!['--5f']).toMatchObject({ type: 'group', name: '_', children: ['--5f-b'] });
+      expect(index!['--5f-b']).toMatchObject({ type: 'component', parent: '--5f' });
+    });
+
     it('intersects story/docs tags to compute tags for component entries', () => {
       const moduleArgs = createMockModuleArgs({});
       const { api } = initStories(moduleArgs as unknown as ModuleArgs);
@@ -1568,6 +1767,97 @@ describe('stories API', () => {
       api.selectStory('a');
       expect(navigate).toHaveBeenCalledWith('/story/a--2', undefined);
     });
+    it.each<[string, [string?, string?]]>([
+      ['title', ['a/_/b']],
+      ['legacy title and name', ['a/_/b', '1']],
+      ['current component', []],
+    ])('selects a story in a punctuation-only path by %s', async (_label, args) => {
+      const moduleArgs = createMockModuleArgs({ initialState: { storyId: 'custom-id--2' } });
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { navigate } = moduleArgs;
+
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'custom-id--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'custom-id--1',
+            title: 'a/_/b',
+            name: '1',
+            tags: [],
+            importPath: './a/_/b.ts',
+          },
+          'custom-id--2': {
+            type: 'story',
+            subtype: 'story',
+            id: 'custom-id--2',
+            title: 'a/_/b',
+            name: '2',
+            tags: [],
+            importPath: './a/_/b.ts',
+          },
+        },
+      });
+      api.selectStory(...args);
+      expect(navigate).toHaveBeenCalledWith('/story/custom-id--1', undefined);
+    });
+
+    it('selects a story by legacy title and name when the whole title is punctuation', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'custom-id--1': {
+            type: 'story',
+            subtype: 'story',
+            id: 'custom-id--1',
+            title: '__',
+            name: '1',
+            tags: [],
+            importPath: './component.ts',
+          },
+        },
+      });
+
+      api.selectStory('__', '1');
+      expect(moduleArgs.navigate).toHaveBeenCalledWith('/story/custom-id--1', undefined);
+    });
+    it('selects an unattached docs page by its punctuation-only title segment', async () => {
+      const moduleArgs = createMockModuleArgs({});
+      const { api } = initStories(moduleArgs as unknown as ModuleArgs);
+      const { navigate } = moduleArgs;
+
+      await api.setIndex({
+        v: 5,
+        entries: {
+          'a-guide--docs': {
+            type: 'docs',
+            id: 'a-guide--docs',
+            title: 'a/Guide',
+            name: 'Docs',
+            tags: [],
+            storiesImports: [],
+            importPath: './guide.mdx',
+          },
+          'special-guide--docs': {
+            type: 'docs',
+            id: 'special-guide--docs',
+            title: 'a/_/Guide',
+            name: 'Docs',
+            tags: [],
+            storiesImports: [],
+            importPath: './_/guide.mdx',
+          },
+        },
+      });
+
+      api.selectStory('A/_/Guide');
+      expect(navigate).toHaveBeenCalledWith('/docs/special-guide--docs', undefined);
+    });
+
     describe('deprecated api', () => {
       it('allows navigating to a combination of title + name', () => {
         const initialState = { path: '/story/a--1', storyId: 'a--1', viewMode: 'story' };

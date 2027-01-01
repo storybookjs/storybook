@@ -10,6 +10,7 @@ describe('typed core getService (manager)', () => {
       .toEqualTypeOf<{
         id: string;
         detail?: 'basic' | 'full';
+        scope?: 'all' | 'manifest';
       }>();
     expectTypeOf(getService('core/story-docs', { internal: true }).queries.storyDocs.get)
       .parameter(0)

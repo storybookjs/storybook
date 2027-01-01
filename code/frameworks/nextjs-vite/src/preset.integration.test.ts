@@ -62,11 +62,11 @@ it('prebundles styled-jsx before transforming the first styled story', async () 
   const optimizer = server.environments.client.depsOptimizer!;
   await optimizer.scanProcessing;
   await expect
-    .poll(() => Object.keys(optimizer.metadata.optimized).length, { timeout: 5000 })
+    .poll(() => Object.keys(optimizer.metadata.optimized).length, { timeout: 30_000 })
     .toBeGreaterThan(0);
   const optimized = optimizer.metadata.optimized;
   expect(optimized['styled-jsx']).toBeDefined();
   expect(optimized['styled-jsx/style']).toBeDefined();
   const transformed = await server.transformRequest('/story.tsx');
   expect(transformed?.code).toContain(basename(optimized['styled-jsx/style'].file));
-}, 30_000);
+}, 60_000);

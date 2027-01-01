@@ -471,9 +471,21 @@ export class ComponentMetaManager<
     return { direct: findDirectIncludeTsconfig(), indirect: () => findIndirectReferenceTsconfig() };
   }
 
-  /** The files a docs request reads besides its component: the story that asks and the preview. */
+  /**
+   * The files a docs request reads besides its component: the story that asks, the preview, and the
+   * local declaration files that the tsconfigs include, whose global types any component can use.
+   */
   protected requestFiles(storyPath?: string): string[] {
-    return [...(storyPath ? [slash(storyPath)] : []), ...this.previewFiles];
+    const declarationFiles = [...this.configProjects.values()].flatMap((project) =>
+      project
+        .getCommandLine()
+        .fileNames.filter((file) => /\.d\.[cm]?ts$/.test(file) && !isInNodeModules(file))
+    );
+    return [
+      ...(storyPath ? [slash(storyPath)] : []),
+      ...this.previewFiles,
+      ...new Set(declarationFiles),
+    ];
   }
 
   // ---------------------------------------------------------------------------
@@ -509,21 +521,11 @@ export class ComponentMetaManager<
     return project;
   }
 
-  /**
-   * What docs requests read besides the files they import: the tsconfigs of the loaded projects and
-   * the local declaration files they include. `undefined` when no project is loaded, as after a
-   * recycle.
-   */
+  /** The tsconfigs of the loaded projects, or `undefined` when none is loaded, as after a recycle. */
   projectFiles(): string[] | undefined {
-    if (this.configProjects.size === 0 && !this.inferredProject) {
-      return undefined;
-    }
-    return Array.from(this.configProjects, ([tsconfig, project]) => [
-      tsconfig,
-      ...project
-        .getCommandLine()
-        .fileNames.filter((file) => /\.d\.[cm]?ts$/.test(file) && !isInNodeModules(file)),
-    ]).flat();
+    return this.configProjects.size > 0 || this.inferredProject
+      ? [...this.configProjects.keys()]
+      : undefined;
   }
 
   // A request compares each tsconfig with the disk, like the files it reads, so an edited or

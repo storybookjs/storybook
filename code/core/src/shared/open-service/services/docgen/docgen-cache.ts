@@ -17,10 +17,8 @@ interface CachedDocgen {
   stamps: ReadonlyMap<string, string>;
 }
 
-/**
- * Keeps the full payloads of `provider`, so that a component which did not change needs no docgen
- * worker. Every call compares the files a payload was read from with the disk.
- */
+// Keeps the full payloads of `provider`, so that a component which did not change needs no docgen
+// worker. Every call compares the files a payload was read from with the disk.
 export function createDocgenCache(provider: DocgenProvider): {
   provider: DocgenProvider;
   clear: () => void;

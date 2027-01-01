@@ -222,8 +222,11 @@ const missingFile = (
   return looksOutside ? undefined : resolve(dirname(importer), name);
 };
 
+// Only known ones: `@app/size.types` can name a TypeScript file.
 const isAsset = (name: string) =>
-  /\.\w+$/.test(name) && !/\.(?:[cm]?[jt]sx?|vue|svelte)$/.test(name);
+  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|mdx?|json)$/i.test(
+    name
+  );
 
 const isInstalled = (name: string, directory: string): boolean => {
   const packageName = name

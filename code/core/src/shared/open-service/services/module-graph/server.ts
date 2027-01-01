@@ -55,7 +55,7 @@ export function resolveChangeDetectionAdapter(
   adapterDeferred.resolve(adapter);
 }
 
-/** Calls `handler` for every file change the preview builder reports, in the graph or not. */
+// Calls `handler` for every file change the preview builder reports, in the graph or not.
 export function onBuilderFileChange(handler: (event: FileChangeEvent) => void): void {
   void adapterDeferred.promise.then((adapter) => adapter?.onFileChange(handler));
 }

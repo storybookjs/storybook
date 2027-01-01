@@ -176,7 +176,11 @@ it(
         'types.ts': "import './theme.css';\nexport type { Size } from './size';",
         'theme.css': '',
         'size.ts': size,
-        'globals.d.ts': 'declare const VERSION: string;',
+        'globals.d.ts': dedent`
+          import type { Theme } from './theme';
+          declare global { type AppTheme = Theme; }
+        `,
+        'theme.ts': "export type Theme = 'light' | 'dark';",
         'index.ts': "export { Button } from './Button';",
         'Button.stories.tsx': dedent`
           import { Button } from '.';
@@ -193,6 +197,7 @@ it(
       'globals.d.ts',
       'index.ts',
       'theme.css',
+      'theme.ts',
       'tsconfig.json',
       'types.ts',
     ];
@@ -200,5 +205,28 @@ it(
 
     rmSync(file('size.ts'));
     expect(await dependencies()).toEqual([...read, 'size'].sort());
+  }
+);
+
+it.each([
+  ['an alias of a file that is not there yet', '@app/size.types', ['@app/size.types']],
+  ['a style sheet behind an alias', '@app/reset.css', []],
+  ['a style sheet of an installed package', 'acme-ui/reset', []],
+  ['a module of Node.js', 'node:fs', []],
+])(
+  'reports where an import looked when it is %s',
+  { timeout: 30_000 },
+  async (_, specifier, expected) => {
+    const { dependencies } = docgenOfButton(
+      {
+        'types.ts': `import '${specifier}';\nexport type Size = number;`,
+        'node_modules/acme-ui/package.json': '{"name":"acme-ui"}',
+      },
+      './types'
+    );
+
+    expect(await dependencies()).toEqual(
+      ['Button.stories.tsx', 'Button.tsx', 'tsconfig.json', 'types.ts', ...expected].sort()
+    );
   }
 );

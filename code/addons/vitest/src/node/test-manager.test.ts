@@ -1275,6 +1275,26 @@ describe('TestManager', () => {
     expect(vitest.disableCoverage).toHaveBeenCalledTimes(1);
   });
 
+  it('should clean coverage on Vitest 4 when a full run follows a focused run', async () => {
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const run = (storyIds?: string[]) =>
+      testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { triggeredBy: 'global', storyIds },
+      });
+
+    await run();
+    await run(['story--one']);
+    expect(cleanCoverage).toHaveBeenCalledTimes(1);
+
+    await run();
+    expect(cleanCoverage).toHaveBeenCalledTimes(2);
+    expect(cleanCoverage.mock.invocationCallOrder[1]).toBeLessThan(
+      vitest.runTestSpecifications.mock.invocationCallOrder[2]
+    );
+  });
+
   it('should start Vitest without coverage in watch mode', async () => {
     mockStore.setState((s) => ({
       ...s,

@@ -20,7 +20,7 @@ const colors = {
 const SMALL_NODE_SIZE = 30;
 
 function pxToNumber(px: string): number {
-  return parseInt(px.replace('px', ''), 10);
+  return parseFloat(px);
 }
 
 function round(value: number): number | string {
@@ -193,22 +193,22 @@ function drawPadding(
   const paddingLabels: LabelStack = [
     {
       type: 'padding',
-      text: padding.top,
+      text: round(padding.top),
       position: 'top',
     },
     {
       type: 'padding',
-      text: padding.right,
+      text: round(padding.right),
       position: 'right',
     },
     {
       type: 'padding',
-      text: padding.bottom,
+      text: round(padding.bottom),
       position: 'bottom',
     },
     {
       type: 'padding',
-      text: padding.left,
+      text: round(padding.left),
       position: 'left',
     },
   ];
@@ -235,22 +235,22 @@ function drawBorder(
   const borderLabels: LabelStack = [
     {
       type: 'border',
-      text: border.top,
+      text: round(border.top),
       position: 'top',
     },
     {
       type: 'border',
-      text: border.right,
+      text: round(border.right),
       position: 'right',
     },
     {
       type: 'border',
-      text: border.bottom,
+      text: round(border.bottom),
       position: 'bottom',
     },
     {
       type: 'border',
-      text: border.left,
+      text: round(border.left),
       position: 'left',
     },
   ];

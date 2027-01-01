@@ -71,14 +71,33 @@ describe('findFiles', () => {
     expect(await find(pattern)).toEqual([`packages/a/${directory}/nested/Button.stories.tsx`]);
   });
 
-  it('reads a route group in a pattern as a directory name', async () => {
-    addFiles(
-      'packages/a/app/(marketing)/Hero.stories.tsx',
-      'packages/a/app/marketing/Hero.stories.tsx'
-    );
+  it.each(['app/(marketing)/**/*.stories.tsx', '*/(marketing)/**/*.stories.tsx'])(
+    'reads the route group in %s as a directory name',
+    async (pattern) => {
+      addFiles(
+        'packages/a/app/(marketing)/Hero.stories.tsx',
+        'packages/a/app/marketing/Hero.stories.tsx'
+      );
 
-    expect(await find('app/(marketing)/**/*.stories.tsx')).toEqual([
-      'packages/a/app/(marketing)/Hero.stories.tsx',
+      expect(await find(pattern)).toEqual(['packages/a/app/(marketing)/Hero.stories.tsx']);
+    }
+  );
+
+  it.each(['Button(1).stories.tsx', '!Intro.stories.tsx', '[id].stories.tsx'])(
+    'reads the file src/%s as a path',
+    async (file) => {
+      addFiles(`packages/a/src/${file}`, 'packages/a/src/Button1.stories.tsx');
+
+      expect(await find(`src/${file}`)).toEqual([`packages/a/src/${file}`]);
+    }
+  );
+
+  it('finds a dot directory at the top level and below it', async () => {
+    addFiles('packages/a/.storybook/A.stories.tsx', 'packages/a/ui/.storybook/B.stories.tsx');
+
+    expect(await find('**/.storybook/**/*.stories.tsx')).toEqual([
+      'packages/a/.storybook/A.stories.tsx',
+      'packages/a/ui/.storybook/B.stories.tsx',
     ]);
   });
 
@@ -161,7 +180,7 @@ describe('findFiles', () => {
     ]);
   });
 
-  it.each(['', '*/', 'missing-*/../*.stories.tsx', 'missing/**/*.stories.tsx'])(
+  it.each(['', '*/', '*/.', 'missing-*/../*.stories.tsx', 'missing/**/*.stories.tsx'])(
     'rejects "%s", which matches no files',
     async (glob) => {
       addFiles('packages/a/Button.stories.tsx');

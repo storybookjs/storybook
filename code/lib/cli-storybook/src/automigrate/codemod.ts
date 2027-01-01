@@ -8,11 +8,11 @@ import { realpath, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { expand } from 'brace-expansion';
-import { isAbsolute, relative } from 'pathe';
+import { basename, dirname, isAbsolute, relative } from 'pathe';
 import picocolors from 'picocolors';
 // eslint-disable-next-line depend/ban-dependencies
 import slash from 'slash';
-import { glob, isDynamicPattern } from 'tinyglobby';
+import { escapePath, glob, isDynamicPattern } from 'tinyglobby';
 
 export const maxConcurrentTasks = Math.max(1, os.cpus().length - 1);
 
@@ -22,25 +22,24 @@ export interface FileInfo {
   [key: string]: any;
 }
 
-const isDirectory = (path: string) =>
-  stat(path).then(
-    (stats) => stats.isDirectory(),
-    () => false
-  );
-
 const IGNORED_DIRECTORIES = ['node_modules', 'dist', 'storybook-static', 'build'];
+
+// A Next.js route group such as `(marketing)` is a directory name, not a glob.
+const isRouteGroup = (segment: string) => /^\([^()|*?[\]{}]+\)$/.test(segment);
 
 // tinyglobby applies no ignores above its cwd, so each pattern gets its own static directory as cwd.
 const splitCwd = (pattern: string): [cwd: string, pattern: string] => {
   const segments = pattern.split('/');
   const firstDynamic = segments.findIndex(
-    // `(marketing)` is a Next.js route group, not a glob.
-    (segment) => isDynamicPattern(segment) && !/^\([\w.-]+\)$/.test(segment)
+    (segment) => isDynamicPattern(segment) && !isRouteGroup(segment)
   );
   const split = firstDynamic === -1 ? segments.length - 1 : firstDynamic;
   return [
     resolve([...segments.slice(0, split), ''].join('/') || '.'),
-    segments.slice(split).join('/'),
+    segments
+      .slice(split)
+      .map((segment) => (isRouteGroup(segment) ? escapePath(segment) : segment))
+      .join('/'),
   ];
 };
 
@@ -49,22 +48,30 @@ const isIgnored = (directory: string) =>
     .split('/')
     .some((segment) => IGNORED_DIRECTORIES.includes(segment));
 
-export async function findFiles(globPattern: string): Promise<string[]> {
-  // glob only supports forward slashes
-  const pattern = slash(globPattern);
-  const isDirectoryPattern = pattern !== '' && (await isDirectory(resolve(pattern)));
+const toSearches = async (pattern: string): Promise<[cwd: string, pattern: string][]> => {
+  const path = resolve(pattern);
+  const stats = pattern === '' ? undefined : await stat(path).catch(() => undefined);
+  if (stats?.isDirectory()) {
+    return [[path, '**']];
+  }
+  if (stats) {
+    return [[dirname(path), escapePath(basename(path))]];
+  }
   // tinyglobby matches the wrong files for `{1..9}` and none for `{src,../shared}`. The `./` keeps
   // the empty choice of `{src,}/**` from becoming `/**`, the whole disk.
-  const searches = isDirectoryPattern
-    ? [[resolve(pattern), '**']]
-    : expand(isAbsolute(pattern) ? pattern : `./${pattern}`).map(splitCwd);
+  return expand(isAbsolute(pattern) ? pattern : `./${pattern}`).map(splitCwd);
+};
 
+export async function findFiles(globPattern: string): Promise<string[]> {
   const patternsByCwd = new Map<string, string[]>();
-  for (const [cwd, rest] of searches) {
-    // tinyglobby reads `*/` as `*`, and `*/../src` as `src` even when `*` matches nothing.
-    const matchesNoFile = rest === '' || rest.endsWith('/') || rest.split('/').includes('..');
+  // glob only supports forward slashes
+  for (const [cwd, rest] of await toSearches(slash(globPattern))) {
+    // tinyglobby reads `*/` and `*/.` as `*`, and `*/../src` as `src` even when `*` matches nothing.
+    const matchesNoFile = /(^|\/)\.?$/.test(rest) || rest.split('/').includes('..');
     if (!matchesNoFile && !isIgnored(cwd)) {
-      patternsByCwd.set(cwd, [...(patternsByCwd.get(cwd) ?? []), rest]);
+      // tinyglobby does not match the top-level `.storybook` with `**/.storybook/**`.
+      const patterns = rest.startsWith('**/.') ? [rest, rest.slice('**/'.length)] : [rest];
+      patternsByCwd.set(cwd, [...(patternsByCwd.get(cwd) ?? []), ...patterns]);
     }
   }
   const matches = await Promise.all(

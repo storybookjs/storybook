@@ -6,6 +6,7 @@ import type { InlineConfig } from 'vite';
 
 import { createViteLogger } from './logger.ts';
 import type { WebpackStatsPlugin } from './plugins/index.ts';
+import { addJsxInJsStoryHint, JSX_IN_JS_STORY_HINT } from './plugins/jsx-in-js-story-plugin.ts';
 import { hasVitePlugins } from './utils/has-vite-plugins.ts';
 import { bundlerOptionsKey } from './utils/vite-features.ts';
 import { withoutVitePlugins } from './utils/without-vite-plugins.ts';
@@ -97,7 +98,15 @@ export async function build(options: Options) {
 
   finalConfig.customLogger ??= await createViteLogger();
 
-  await viteBuild(finalConfig);
+  try {
+    await viteBuild(finalConfig);
+  } catch (error) {
+    // Vite has already logged the error without the hint, so the hint is printed on its own too.
+    if (await addJsxInJsStoryHint(error)) {
+      logger.error(JSX_IN_JS_STORY_HINT);
+    }
+    throw error;
+  }
 
   const statsPlugin = findPlugin(
     finalConfig,

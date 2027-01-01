@@ -99,8 +99,8 @@ export const AnchorMdx: FC<PropsWithChildren<AnchorMdxProps>> = (props) => {
   const { href, target, children, ...rest } = props;
   const context = useContext(DocsContext);
 
-  // links to external locations don't need any modifications.
-  if (!href || target === '_blank' || /^https?:\/\//.test(href)) {
+  // Absolute URLs, such as `https:` or `mailto:` links, are left to the browser.
+  if (!href || target === '_blank' || /^[a-z][a-z\d+.-]*:/i.test(href)) {
     return <A {...props} />;
   }
 

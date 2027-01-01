@@ -159,7 +159,8 @@ const refuseShadowed = (
 
 export const locateConfigRoot = (
   config: ConfigFile,
-  mode: 'read' | 'mutate'
+  mode: 'read' | 'mutate',
+  paths: readonly CsfPattern[] = []
 ): { ok: true; root: ObjectRoot; named?: NamedExports } | Rejection => {
   const editor = config.editor;
   const { program } = editor;
@@ -352,10 +353,16 @@ export const locateConfigRoot = (
       );
     }
     const binding = editor.scopes.bindingOf(declaration.id);
+    // Only the exports an edit touches have to be unshared: an export the file itself
+    // references must not block editing an unrelated export. A reassigned export is
+    // still refused either way, so reads and writes agree on what is editable.
+    const touched =
+      paths.length === 0 ||
+      paths.some(([key]) => key === undefined || key === anyKey || String(key) === name);
     if (
       !binding?.constant ||
       seen.has(declaration) ||
-      (mode === 'mutate' && !binding.references.every(isExportReference))
+      (touched && mode === 'mutate' && !binding.references.every(isExportReference))
     ) {
       return reject(
         declaration,
@@ -547,7 +554,7 @@ export function createConfigObject(
   markChanged: () => void,
   paths: readonly CsfPattern[] = []
 ): { ok: true; object: CsfObject } | { ok: false; diagnostic: CsfMutationDiagnostic } {
-  const located = locateConfigRoot(config, mode);
+  const located = locateConfigRoot(config, mode, paths);
   if (located.ok === false) {
     return located;
   }
@@ -559,7 +566,7 @@ export function createConfigObject(
   const host: CsfObjectHost = {
     editor: config.editor,
     root: () => {
-      const current = locateConfigRoot(config, mode);
+      const current = locateConfigRoot(config, mode, paths);
       return current.ok ? current.root : undefined;
     },
   };

@@ -39,19 +39,17 @@ describe('getFrameworkPackageName', () => {
   it('prefers the framework field over the React Native config folder', () => {
     expect(
       getFrameworkPackageName(
-        { stories: [], framework: '@storybook/react-native-web-vite' },
+        { framework: '@storybook/react-native-web-vite' },
         '/project/.rnstorybook'
       )
     ).toBe('@storybook/react-native-web-vite');
   });
 
   it('infers React Native for a .rnstorybook config without a framework', () => {
-    expect(getFrameworkPackageName({ stories: [] }, '/project/.rnstorybook')).toBe(
-      '@storybook/react-native'
-    );
+    expect(getFrameworkPackageName({}, '/project/.rnstorybook')).toBe('@storybook/react-native');
   });
 
   it('returns null for a .storybook config without a framework', () => {
-    expect(getFrameworkPackageName({ stories: [] }, '/project/.storybook')).toBeNull();
+    expect(getFrameworkPackageName({}, '/project/.storybook')).toBeNull();
   });
 });

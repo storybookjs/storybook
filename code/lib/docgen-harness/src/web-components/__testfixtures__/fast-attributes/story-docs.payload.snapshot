@@ -6,9 +6,18 @@
     "webcomponentsfixtures-fast-attributes--args-default-render": {
       "id": "webcomponentsfixtures-fast-attributes--args-default-render",
       "name": "Args Default Render",
-      "snippet": "<fast-attributes label="Default count" size="large" max-count="2"></fast-attributes>",
-      "template": "<fast-attributes⟦attr label mode="field" ~" "⟫ label="Default count"⟧⟦attr size mode="field" ~" "⟫ size="large"⟧⟦attr maxCount name="max-count" mode="field" ~" "⟫ max-count="2"⟧⟦attr disabled mode="field" ~" "⟫⟧></fast-attributes>⟦props * properties=[{"arg":"items","name":"items","tag":"fast-attributes"},{"arg":"count","name":"count","tag":"fast-attributes"}] ~"\n"⟫⟧",
-      "warning": "Incomplete snippet: properties without an attribute: `items`.",
+      "snippet": "html`<fast-attributes
+  label="Default count"
+  size="large"
+  max-count="2"
+  .items=${['a']}
+></fast-attributes>`",
+      "template": "html`<fast-attributes⟦attr label mode="field" ~"\n  "⟫
+  label="Default count"⟧⟦attr size mode="field" ~"\n  "⟫
+  size="large"⟧⟦attr maxCount name="max-count" mode="field" ~"\n  "⟫
+  max-count="2"⟧⟦prop items ~"\n  "⟫
+  .items=${['a']}⟧⟦attr disabled mode="field" ~"\n  "⟫⟧⟦prop count ~"\n  "⟫⟧
+></fast-attributes>`",
     },
     "webcomponentsfixtures-fast-attributes--dom-node": {
       "id": "webcomponentsfixtures-fast-attributes--dom-node",

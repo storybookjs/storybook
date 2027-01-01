@@ -17,7 +17,7 @@ Run the following command to install the builder.
 
 <CodeSnippets path="storybook-vite-builder-install.md" />
 
-Update your Storybook configuration (in `.storybook/main.js|ts`) to include the builder.
+Update your Storybook configuration (in `.storybook/main.js|mjs|ts`) to include the builder.
 
 <CodeSnippets path="storybook-vite-builder-register.md" />
 
@@ -27,11 +27,11 @@ Out of the box, Storybook's Vite builder includes a set of configuration default
 
 <Callout variant="info" icon="💡">
 
-Storybook does not inherit most of Vite's [`build`](https://vite.dev/config/build-options) options from `vite.config.js|ts`. It only carries over `build.target`. To customize Storybook's production build with options such as `build.chunkSizeWarningLimit` or `build.commonjsOptions`, set them in the [`viteFinal`](../api/main-config/main-config-vite-final.mdx) function in `.storybook/main.js|ts`.
+Storybook does not inherit most of Vite's [`build`](https://vite.dev/config/build-options) options from `vite.config.js|ts`. It only carries over `build.target`. To customize Storybook's production build with options such as `build.chunkSizeWarningLimit` or `build.commonjsOptions`, set them in the [`viteFinal`](../api/main-config/main-config-vite-final.mdx) function in `.storybook/main.js|mjs|ts`.
 
 </Callout>
 
-When Storybook loads, it automatically merges the configuration into its own. However, since different projects may have specific requirements, you may need to provide a custom configuration for Storybook. In such cases, you can modify your configuration file (`.storybook/main.js|ts`) and add the `viteFinal` configuration function as follows:
+When Storybook loads, it automatically merges the configuration into its own. However, since different projects may have specific requirements, you may need to provide a custom configuration for Storybook. In such cases, you can modify your configuration file (`.storybook/main.js|mjs|ts`) and add the `viteFinal` configuration function as follows:
 
 <CodeSnippets path="storybook-vite-builder-aliasing.md" />
 
@@ -69,7 +69,7 @@ Check `vite`'s [documentation](https://vite.dev/config/) for valid `configLoader
 
 ### TypeScript
 
-If you need, you can also configure Storybook's Vite builder using TypeScript. Rename your `.storybook/main.js` to `.storybook/main.ts` and adjust it as follows:
+If you need, you can also configure Storybook's Vite builder using TypeScript. Rename your `.storybook/main.js` or `.storybook/main.mjs` to `.storybook/main.ts` and adjust it as follows:
 
 <CodeSnippets path="storybook-vite-builder-ts-configure.md" />
 

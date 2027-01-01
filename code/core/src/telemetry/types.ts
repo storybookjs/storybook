@@ -177,6 +177,8 @@ export interface InitPayload {
     ai: boolean;
   };
   newUser: boolean;
+  skipInstall: boolean;
+  packageManager: string;
   versionSpecifier: string | undefined;
   cliIntegration: string | undefined;
 }

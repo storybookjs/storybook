@@ -6,10 +6,14 @@ import { Worker } from 'node:worker_threads';
 
 import { logger } from 'storybook/internal/node-logger';
 
-import type { IndexEntry } from '../../../../../types/modules/indexer.ts';
 import { importMetaResolve } from '../../../../utils/module.ts';
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenDetail, DocgenPayload, DocgenProviderDescriptor } from '../types.ts';
+import type {
+  DocgenProvider,
+  DocgenProviderDescriptor,
+  DocgenProviderInput,
+  DocgenResult,
+} from '../types.ts';
 import type { DocgenWorkerRequest, DocgenWorkerResponse } from './protocol.ts';
 
 // Resolved via the export map, not a hard-coded dist path, so strict layouts like pnpm's work.
@@ -29,12 +33,16 @@ function getWorkerHeapLimitMb(): number | undefined {
 }
 
 interface Pending {
-  resolve: (payload: DocgenPayload | undefined) => void;
+  resolve: (results: DocgenResult[]) => void;
   reject: (error: unknown) => void;
 }
 
 export interface DocgenWorkerClient {
-  extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined>;
+  /**
+   * The provider chain of the worker: one message for the components that a call asks for
+   * together. It rejects when the worker cannot answer at all.
+   */
+  extract: DocgenProvider;
 }
 
 function errorLikeToError(errorLike: ErrorLike): Error {
@@ -108,7 +116,7 @@ class DocgenWorker implements DocgenWorkerClient {
     return this.death !== undefined && this.served;
   }
 
-  async extract(entry: IndexEntry, detail?: DocgenDetail): Promise<DocgenPayload | undefined> {
+  async extract(inputs: readonly DocgenProviderInput[]): Promise<DocgenResult[]> {
     if (this.death) {
       // Carries the death forward: the crash itself is one event, but every later extract fails on
       // it, so a bare "no longer running" is the only thing anyone downstream ever sees.
@@ -117,11 +125,11 @@ class DocgenWorker implements DocgenWorkerClient {
       });
     }
     await this.ready;
-    return new Promise<DocgenPayload | undefined>((resolve, reject) => {
+    return new Promise<DocgenResult[]>((resolve, reject) => {
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
       this.keepProcessAliveWhileBusy();
-      this.post({ type: 'extract', id, entry, detail });
+      this.post({ type: 'extract', id, inputs });
     });
   }
 
@@ -148,11 +156,13 @@ class DocgenWorker implements DocgenWorkerClient {
     this.pending.delete(msg.id);
     this.served = true;
     this.keepProcessAliveWhileBusy();
-    if (msg.error) {
-      pending.reject(errorLikeToError(msg.error));
-    } else {
-      pending.resolve(msg.payload);
-    }
+    pending.resolve(
+      msg.results.map((result) =>
+        result.error
+          ? { status: 'rejected', reason: errorLikeToError(result.error) }
+          : { status: 'fulfilled', value: result.payload }
+      )
+    );
   }
 
   private fail(error: Error): void {
@@ -201,13 +211,13 @@ export function createDocgenWorkerClient(
   let worker: DocgenWorker | undefined;
 
   return {
-    async extract(entry, detail) {
+    extract(inputs) {
       if (worker?.replaceable) {
         logger.debug('docgen worker died after serving requests; spawning a replacement');
         worker = undefined;
       }
       worker ??= new DocgenWorker(scriptPath, descriptors);
-      return worker.extract(entry, detail);
+      return worker.extract(inputs);
     },
   };
 }

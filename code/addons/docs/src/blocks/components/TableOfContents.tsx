@@ -204,7 +204,8 @@ export const TableOfContents = ({
       clearTimeout(timeout);
       tocbot.destroy();
     };
-  }, [channel, disable, ignoreSelector, contentsSelector, headingSelector, unsafeTocbotOptions]);
+    // No dependencies, because the page's headings can change on every render.
+  });
 
   const headingId = 'table-of-contents';
 

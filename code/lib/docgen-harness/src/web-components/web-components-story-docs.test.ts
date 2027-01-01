@@ -9,11 +9,13 @@ import {
   createStoryArgsResolver,
   createStoryReferenceResolver,
   loadCsf,
+  resolveEffectiveRender,
 } from 'storybook/internal/csf-tools';
 import {
   UnprintableArgError,
   argChanges,
   fillTemplate,
+  formatTemplate,
   stripHoles,
 } from 'storybook/internal/docs-tools';
 import type { IndexEntry } from 'storybook/internal/types';
@@ -22,12 +24,10 @@ import { buildStoryDocsPayload } from '../../../../renderers/web-components/src/
 import { evaluateArgValue } from '../../../../renderers/web-components/src/docgen/story-docs/arg-values.ts';
 import { printHole } from '../../../../renderers/web-components/src/docs/print-hole.ts';
 import type { HtmlSnippetTemplate } from '../../../../renderers/web-components/src/snippet-holes.ts';
+import type { CodeSnippetFormat } from '../../../../renderers/web-components/src/types.ts';
 import { createFixtureDocgen } from './story-docs/docgen-fixture.ts';
-import {
-  expectNoStaleSnippets,
-  NO_SNIPPET_SENTINEL,
-  recordServerSnippet,
-} from '../compare/server-snippet-recorder.ts';
+import { expectCurrentOrBetter } from '../compare/expect-current-or-better.ts';
+import { expectNoStaleSnippets, NO_SNIPPET_SENTINEL } from '../compare/server-snippet-recorder.ts';
 import { withReadableTemplates } from '../compare/readable-templates.ts';
 
 const STYLE_BLOCK_REGEXP = /^<style>[\s\S]*?<\/style>\n/;
@@ -70,12 +70,13 @@ type Case = (typeof cases)[number];
 
 const built = new Map<string, ReturnType<typeof build>>();
 
-// Each fixture is built once, for its own test and for the count of filled templates.
-const buildOnce = (testCase: Case) => {
-  if (!built.has(testCase.fixtureCase)) {
-    built.set(testCase.fixtureCase, build(testCase));
+// Each fixture is built once per format, for its own test and for the count of filled templates.
+const buildOnce = (testCase: Case, format: CodeSnippetFormat = 'lit') => {
+  const key = `${format}:${testCase.fixtureCase}`;
+  if (!built.has(key)) {
+    built.set(key, build(testCase, format));
   }
-  return built.get(testCase.fixtureCase)!;
+  return built.get(key)!;
 };
 
 // The args a story is written with, as their values, which is how the preview has them.
@@ -87,7 +88,7 @@ const ownArgs = (args: Record<string, ESTreeNode>) =>
     })
   );
 
-async function build({ testDir, title }: Case) {
+async function build({ testDir, title }: Case, format: CodeSnippetFormat) {
   const storyPath = join(testDir, 'input.stories.ts');
   const csf = loadCsf(readFileSync(storyPath, 'utf8'), { makeTitle: () => title }).parse();
   const storyExports = Object.entries(csf._stories);
@@ -102,7 +103,11 @@ async function build({ testDir, title }: Case) {
   const docgen = createFixtureDocgen(testDir);
   const payload = await buildStoryDocsPayload(
     { entry },
-    { getDocgenPayload: docgen.getDocgenPayload(entry), resolvePath: (path) => path }
+    {
+      getDocgenPayload: docgen.getDocgenPayload(entry),
+      resolvePath: (path) => path,
+      codeSnippetFormat: format,
+    }
   );
   // The args as the provider reads them, through the files the story imports.
   const resolver = createStoryArgsResolver(csf, {
@@ -133,7 +138,14 @@ async function build({ testDir, title }: Case) {
       }
     }
   }
-  return { storyExports, payload, filled };
+  const defaultRender = new Set(
+    storyExports
+      .map(([exportName]) => exportName)
+      .filter(
+        (exportName) => resolveEffectiveRender(csf, exportName, resolver.ctx).kind === 'missing'
+      )
+  );
+  return { storyExports, payload, filled, defaultRender };
 }
 
 // A value as a control changes it: a string to one that needs escaping, a number and a boolean to
@@ -153,7 +165,7 @@ const changed = (value: unknown): unknown =>
 
 describe('web-components story-docs server snippets', () => {
   it.each(cases)('$fixtureCase', async (testCase) => {
-    const { fixtureCase, testDir, legacyParity } = testCase;
+    const { testDir } = testCase;
     const { storyExports, payload, filled } = await buildOnce(testCase);
     expect(storyExports.length).toBeGreaterThan(0);
     expect(payload).toBeDefined();
@@ -166,24 +178,11 @@ describe('web-components story-docs server snippets', () => {
         storyDoc?.snippet ?? NO_SNIPPET_SENTINEL,
         ...(storyDoc?.warning === undefined ? [] : [`warning: ${storyDoc.warning}`]),
       ].join('\n\n');
-      // The snippet of a render function is its own code, which next's html does not describe.
-      if (storyDoc?.snippet !== undefined && !storyDoc.snippet.startsWith('<')) {
-        await expect(recorded).toMatchFileSnapshot(
-          join(testDir, `server-snippet-${exportName}.snapshot`)
-        );
-        continue;
-      }
-      await recordServerSnippet({
-        framework: 'web-components',
-        normalize: (snippet) => snippet.replace(STYLE_BLOCK_REGEXP, ''),
-        prefix: 'server-snippet-',
-        testDir,
-        exportName,
-        snippet: storyDoc?.snippet,
-        recorded,
-        legacyParity,
-        declaredOmissions: DECLARED_OMISSIONS[`${fixtureCase}/${exportName}`],
-      });
+      // The snippet grammar and the legacy recordings are html, which a Lit snippet is not; the html
+      // snippets below are compared with the legacy recordings.
+      await expect(recorded).toMatchFileSnapshot(
+        join(testDir, `server-snippet-${exportName}.snapshot`)
+      );
     }
 
     expectNoStaleSnippets(
@@ -199,7 +198,7 @@ describe('web-components story-docs server snippets', () => {
   });
 
   it('gives each snippet a template that prints it while no arg changes', async () => {
-    const results = await Promise.all(cases.map(buildOnce));
+    const results = await Promise.all(cases.map((testCase) => buildOnce(testCase)));
     const stories = results.flatMap(({ storyExports, payload }) =>
       storyExports.map(([, story]) => ({
         id: story.id,
@@ -230,5 +229,59 @@ describe('web-components story-docs server snippets', () => {
         )
         .map((story) => story.id)
     ).toEqual([]);
+  });
+});
+
+describe('web-components story-docs html snippets', () => {
+  it.each(cases)('$fixtureCase', async (testCase) => {
+    const { fixtureCase, testDir, legacyParity } = testCase;
+    const { storyExports, payload, filled, defaultRender } = await buildOnce(testCase, 'html');
+    // The legacy recordings serialize the rendered DOM, which a render of the story's own may
+    // build any way.
+    for (const [exportName, story] of storyExports) {
+      if (!legacyParity || !defaultRender.has(exportName)) {
+        continue;
+      }
+      const snippet = payload?.stories[story.id]?.snippet;
+      expect(snippet, `${exportName} lost its static snippet`).toBeDefined();
+      expectCurrentOrBetter({
+        kind: 'snippet',
+        framework: 'web-components',
+        baseline: readFileSync(join(testDir, `snippet-${exportName}.snapshot`), 'utf8').replace(
+          STYLE_BLOCK_REGEXP,
+          ''
+        ),
+        candidate: (snippet ?? '').replace(STYLE_BLOCK_REGEXP, ''),
+        declaredOmissions: DECLARED_OMISSIONS[`${fixtureCase}/${exportName}`],
+      });
+    }
+    const stories = Object.fromEntries(
+      storyExports.map(([exportName, story]) => {
+        const { snippet, warning, error, template } = payload?.stories[story.id] ?? {};
+        const recorded = {
+          snippet,
+          warning,
+          error,
+          template: template && formatTemplate(template),
+          filled: filled[exportName],
+        };
+        return [
+          exportName,
+          Object.fromEntries(Object.entries(recorded).filter(([, value]) => value !== undefined)),
+        ];
+      })
+    );
+    await expect(stories).toMatchFileSnapshot(join(testDir, 'story-docs.html.snapshot'));
+  });
+
+  it('gives each snippet a template that prints it while no arg changes', async () => {
+    const results = await Promise.all(cases.map((testCase) => buildOnce(testCase, 'html')));
+    const mismatched = results.flatMap(({ storyExports, payload }) =>
+      storyExports.flatMap(([, story]) => {
+        const { snippet, template } = payload?.stories[story.id] ?? {};
+        return template !== undefined && stripHoles(template) !== snippet ? [story.id] : [];
+      })
+    );
+    expect(mismatched).toEqual([]);
   });
 });

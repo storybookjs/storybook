@@ -132,6 +132,32 @@ it('prints the JSX hint when the build fails because of JSX in a .js story file'
   await rm(dir, { recursive: true, force: true });
 });
 
+it.each([{ errors: {} }, { errors: [null, { id: 123 }] }])(
+  'preserves the original build error when its diagnostic metadata is malformed',
+  async (metadata) => {
+    const error = Object.assign(new Error('something else failed'), metadata);
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    vi.mocked(viteBuild).mockRejectedValueOnce(error);
+
+    await expect(runBuild()).rejects.toBe(error);
+    expect(logged).not.toHaveBeenCalledWith(JSX_IN_JS_STORY_HINT);
+  }
+);
+
+it('can report a valid nested diagnostic alongside malformed entries', async () => {
+  const { dir, error: detail } = await jsxStoryFailure();
+  const error = Object.assign(new Error('Build failed'), { errors: [null, detail] });
+  const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  vi.mocked(viteBuild).mockRejectedValueOnce(error);
+
+  try {
+    await expect(runBuild()).rejects.toBe(error);
+    expect(logged).toHaveBeenCalledWith(JSX_IN_JS_STORY_HINT);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it('does not print the JSX hint for other build failures', async () => {
   const error = new Error('something else failed');
   const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});

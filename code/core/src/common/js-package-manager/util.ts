@@ -1,6 +1,6 @@
 import { MinimumReleaseAgeHandledError } from 'storybook/internal/server-errors';
 
-import { compare, gt, prerelease, valid } from 'semver';
+import { compare, isGreaterThan, isPrerelease, isValid } from 'verkit';
 
 import { logger } from '../../node-logger/index.ts';
 import { isCI } from '../utils/envs.ts';
@@ -187,13 +187,13 @@ export const parseYarnMinimalAgeGateMinutes = (value: string | null | undefined)
 export const readPackageVersions = (value: unknown): string[] | null => {
   if (Array.isArray(value)) {
     const versions = value.filter(
-      (entry): entry is string => typeof entry === 'string' && !!valid(entry)
+      (entry): entry is string => typeof entry === 'string' && isValid(entry)
     );
     return versions.length > 0 ? versions : null;
   }
 
   if (value && typeof value === 'object') {
-    const versions = Object.keys(value).filter((version) => !!valid(version));
+    const versions = Object.keys(value).filter((version) => isValid(version));
     return versions.length > 0 ? versions.sort(compare) : null;
   }
 
@@ -248,7 +248,7 @@ export const getLatestStableVersionAdheringToMinimumAgeGate = (
   let latestStableVersion: string | null = null;
 
   for (const [version, releaseTime] of Object.entries(timeMap)) {
-    if (!valid(version) || prerelease(version)) {
+    if (!isValid(version) || isPrerelease(version)) {
       continue;
     }
 
@@ -257,7 +257,7 @@ export const getLatestStableVersionAdheringToMinimumAgeGate = (
       continue;
     }
 
-    if (!latestStableVersion || gt(version, latestStableVersion)) {
+    if (!latestStableVersion || isGreaterThan(version, latestStableVersion)) {
       latestStableVersion = version;
     }
   }

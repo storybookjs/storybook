@@ -29,7 +29,7 @@ import {
   previewInstructions,
 } from './format.ts';
 import { previewStories } from './preview-stories.ts';
-import { storyInputArraySchema, storyInputSchema } from './story-input.ts';
+import { previewStoryInputSchema } from './story-input.ts';
 
 const previewSuccessSchema = v.object({
   title: v.string(),
@@ -38,7 +38,7 @@ const previewSuccessSchema = v.object({
 });
 
 const previewFailureSchema = v.object({
-  input: storyInputSchema,
+  input: previewStoryInputSchema,
   error: v.string(),
 });
 
@@ -308,7 +308,7 @@ export function createStoriesToolset({
       preview: {
         input: v.strictObject({
           stories: v.pipe(
-            storyInputArraySchema,
+            v.array(previewStoryInputSchema),
             v.description(
               `Stories to preview.
 Prefer { storyId } when you don't already have story file context, since this avoids filesystem discovery.

@@ -25,7 +25,7 @@ jobs:
     # If you do not check out your code, Copilot will do this for you.
     steps:
       - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -35,4 +35,4 @@ jobs:
           install-code-deps: true
 
       - name: Compile
-        run: yarn nx run-many --targets compile --no-cloud
+        run: pnpm exec nx run-many --targets compile --no-cloud

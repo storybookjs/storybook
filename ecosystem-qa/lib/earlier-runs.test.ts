@@ -21,16 +21,40 @@ describe('untrustedBecause', () => {
     expect(untrustedBecause(run({ head_branch }), BRANCHES)).toBeUndefined();
   });
 
-  it('rejects a run of another workflow', () => {
+  it('trusts a run of the static sweep started by hand, as the run of its caller', () => {
+    expect(
+      untrustedBecause(run({ path: '.github/workflows/ecosystem-qa-static.yml' }), BRANCHES)
+    ).toBeUndefined();
+  });
+
+  it('rejects a run of another workflow, the shared one that the two sweeps call included', () => {
     expect(untrustedBecause(run({ path: '.github/workflows/nx.yml' }), BRANCHES)).toBe(
-      'is a run of .github/workflows/nx.yml, not of .github/workflows/ecosystem-qa.yml'
+      'is a run of .github/workflows/nx.yml, not of .github/workflows/ecosystem-qa.yml or .github/workflows/ecosystem-qa-static.yml'
     );
+    expect(
+      untrustedBecause(run({ path: '.github/workflows/ecosystem-qa-sweep.yml' }), BRANCHES)
+    ).toMatch(/^is a run of \.github\/workflows\/ecosystem-qa-sweep\.yml, not of/);
   });
 
   it('rejects the run of a pull request, which a fork can open', () => {
     expect(untrustedBecause(run({ event: 'pull_request' }), BRANCHES)).toBe(
-      'was started by a pull_request event, not by hand'
+      'was started by a pull_request event, not by hand or by a push to qa/plans'
     );
+  });
+
+  it('trusts a run that a push to qa/plans started, whatever branches the collect allows', () => {
+    expect(untrustedBecause(run({ event: 'push', head_branch: 'qa/plans' }), BRANCHES)).toBe(
+      undefined
+    );
+  });
+
+  it('rejects a push to any other branch, and a pull request whose head is named qa/plans', () => {
+    expect(untrustedBecause(run({ event: 'push', head_branch: 'next' }), BRANCHES)).toBe(
+      'was started by a push to next, not to qa/plans'
+    );
+    expect(
+      untrustedBecause(run({ event: 'pull_request', head_branch: 'qa/plans' }), BRANCHES)
+    ).toMatch(/^was started by a pull_request event/);
   });
 
   it('rejects a run on a branch that is neither the default nor the collecting one', () => {

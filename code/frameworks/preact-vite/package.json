@@ -1,6 +1,6 @@
 {
   "name": "@storybook/preact-vite",
-  "version": "11.1.0-alpha.0",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook for Preact and Vite: Develop, document, and test UI components in isolation",
   "keywords": [
     "storybook",
@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "vite": "^7.3.8"
   },
   "peerDependencies": {

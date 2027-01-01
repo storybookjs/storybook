@@ -1,5 +1,3 @@
-/* eslint-disable playwright/no-conditional-expect */
-/* eslint-disable playwright/no-conditional-in-test */
 import { expect, test } from '@playwright/test';
 import process from 'process';
 import { dedent } from 'ts-dedent';
@@ -285,6 +283,7 @@ test.describe('addon-docs', () => {
     await expect(stories.last()).toHaveText('Another');
   });
 
+  /* eslint-disable playwright/no-conditional-expect, playwright/no-conditional-in-test */
   test('should resolve react to the correct version', async ({ page }) => {
     test.skip(
       templateName?.includes('nextjs') || templateName?.includes('nuxt'),
@@ -354,6 +353,8 @@ test.describe('addon-docs', () => {
       await expect(storyReactDomServerVersion).toHaveText(expectedReactVersionRange);
     }
   });
+
+  /* eslint-enable playwright/no-conditional-expect, playwright/no-conditional-in-test */
 
   test('should have stories from multiple CSF files in autodocs', async ({ page }) => {
     const sbPage = new SbPage(page, expect);

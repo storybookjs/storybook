@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { finding, issueOn, loaded } from './fixtures.ts';
+import { finding, issueOn, loaded, RUN_URL } from './fixtures.ts';
 import { checkGrouping, clusterFindings, identityGrouping } from './grouping.ts';
-import { groupFindings } from './proposals.ts';
+import { groupFindings, toProposal } from './proposals.ts';
 
 const A = 'aaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbb';
@@ -131,6 +131,25 @@ describe('clusterFindings', () => {
         existingIssue: 7,
       },
     ]);
+  });
+
+  it('silences a reviewed group that names an issue closed as not planned with qa:known', () => {
+    const groups = groupFindings([loaded('linux', 'claude', [finding()])]);
+    const issues = [issueOn(undefined, { number: 7, labels: ['qa:known'], state: 'closed' })];
+
+    const clustering = clusterFindings(
+      groups,
+      { groups: [{ members: [groups[0]!.fingerprint], existingIssue: 7 }] },
+      issues
+    );
+
+    expect(clustering).toHaveProperty('clusters');
+    const [cluster] = 'clusters' in clustering ? clustering.clusters : [];
+    expect(toProposal(cluster!, issues, { runUrl: RUN_URL })).toMatchObject({
+      kind: 'suppressed',
+      existingIssue: 7,
+      reason: 'like-known',
+    });
   });
 
   it('carries the reason of a skipped group to its cluster', () => {

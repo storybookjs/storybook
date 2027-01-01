@@ -1,6 +1,6 @@
 {
   "name": "@storybook/preset-server-webpack",
-  "version": "11.1.0-alpha.0",
+  "version": "11.2.0-alpha.1",
   "description": "Storybook for Server: View HTML snippets from a server in isolation with Hot Reloading.",
   "keywords": [
     "storybook"
@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
-    "typescript": "^6.0.3",
+    "typescript": "catalog:",
     "yaml": "^2.8.1"
   },
   "peerDependencies": {

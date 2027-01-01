@@ -144,6 +144,8 @@ export default async (
         : (null as any),
       new HtmlWebpackPlugin({
         filename: `iframe.html`,
+        // Without this, html-webpack-plugin sets its own default title, "Webpack App".
+        title: 'Storybook',
         // FIXME: `none` isn't a known option
         chunksSortMode: 'none' as any,
         alwaysWriteToDisk: true,

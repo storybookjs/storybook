@@ -1,7 +1,7 @@
 import { versions } from 'storybook/internal/common';
 import { CLI_COLORS } from 'storybook/internal/node-logger';
 
-import { coerce, major, parse } from 'semver';
+import { coerce, getMajor, tryParse } from 'verkit';
 import { dedent } from 'ts-dedent';
 
 import { createBlocker } from './types.ts';
@@ -23,8 +23,8 @@ export function validateVersionTransition(
     return 'ok';
   }
 
-  const current = parse(currentVersion);
-  const target = parse(targetVersion);
+  const current = tryParse(currentVersion);
+  const target = tryParse(targetVersion);
   if (!current || !target) {
     return 'ok';
   }
@@ -71,7 +71,7 @@ export const blocker = createBlocker<MajorVersionData>({
     const coercedVersion = coerce(data.currentVersion);
 
     if (coercedVersion) {
-      const currentMajor = major(coercedVersion);
+      const currentMajor = getMajor(coercedVersion);
       const nextMajor = currentMajor + 1;
       return {
         title: 'Major Version Gap Detected',

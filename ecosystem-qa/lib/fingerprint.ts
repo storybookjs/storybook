@@ -40,7 +40,7 @@ const signatureOf = ({ errorText, actual }: Finding): string => {
 // Neither the Storybook version nor the repo is an input, so one bug keeps its fingerprint across
 // prereleases and across the projects that hit it.
 // It does depend on how much of the error the agent copied, so two agents can still fingerprint
-// one bug differently; grouping by root cause is a separate pass (SB-2488).
+// one bug differently; group.ts merges those by root cause.
 export const fingerprint = (finding: Finding): string =>
   createHash('sha256')
     .update(`${finding.checkId}|${signatureOf(finding)}`)

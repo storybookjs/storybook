@@ -1,5 +1,5 @@
-```js filename=".storybook/preview.jsx" renderer="react" language="js" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+```js filename=".storybook/preview.js|jsx" renderer="common" language="js" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
 
 export default definePreview({
@@ -25,139 +25,9 @@ export default definePreview({
 });
 ```
 
-```ts filename=".storybook/preview.tsx" renderer="react" language="ts" tabTitle="CSF 4"
-// Replace your-framework with the framework you are using (e.g., react-vite, nextjs, nextjs-vite)
+```ts filename=".storybook/preview.ts|tsx" renderer="common" language="ts" tabTitle="CSF 4"
+// Replace your-framework with the framework you are using (e.g., react-vite, vue3-vite, angular, sveltekit, etc.)
 import { definePreview } from '@storybook/your-framework';
-
-export default definePreview({
-  addons: [/* ... */],
-  globalTypes: {
-    locale: {
-      description: 'Internationalization locale',
-      toolbar: {
-        icon: 'globe',
-        items: [
-          { value: 'en', right: '🇺🇸', title: 'English' },
-          { value: 'fr', right: '🇫🇷', title: 'Français' },
-          { value: 'es', right: '🇪🇸', title: 'Español' },
-          { value: 'zh', right: '🇨🇳', title: '中文' },
-          { value: 'kr', right: '🇰🇷', title: '한국어' },
-        ],
-      },
-    },
-  },
-  initialGlobals: {
-    locale: 'en',
-  },
-});
-```
-
-```ts filename=".storybook/preview.ts" renderer="vue" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/vue3-vite';
-
-export default definePreview({
-  addons: [/* ... */],
-  globalTypes: {
-    locale: {
-      description: 'Internationalization locale',
-      toolbar: {
-        icon: 'globe',
-        items: [
-          { value: 'en', right: '🇺🇸', title: 'English' },
-          { value: 'fr', right: '🇫🇷', title: 'Français' },
-          { value: 'es', right: '🇪🇸', title: 'Español' },
-          { value: 'zh', right: '🇨🇳', title: '中文' },
-          { value: 'kr', right: '🇰🇷', title: '한국어' },
-        ],
-      },
-    },
-  },
-  initialGlobals: {
-    locale: 'en',
-  },
-});
-```
-
-```js filename=".storybook/preview.js" renderer="vue" language="js" tabTitle="CSF 4"
-import { definePreview } from '@storybook/vue3-vite';
-
-export default definePreview({
-  addons: [/* ... */],
-  globalTypes: {
-    locale: {
-      description: 'Internationalization locale',
-      toolbar: {
-        icon: 'globe',
-        items: [
-          { value: 'en', right: '🇺🇸', title: 'English' },
-          { value: 'fr', right: '🇫🇷', title: 'Français' },
-          { value: 'es', right: '🇪🇸', title: 'Español' },
-          { value: 'zh', right: '🇨🇳', title: '中文' },
-          { value: 'kr', right: '🇰🇷', title: '한국어' },
-        ],
-      },
-    },
-  },
-  initialGlobals: {
-    locale: 'en',
-  },
-});
-```
-
-```ts filename=".storybook/preview.ts" renderer="angular" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/angular';
-
-export default definePreview({
-  addons: [/* ... */],
-  globalTypes: {
-    locale: {
-      description: 'Internationalization locale',
-      toolbar: {
-        icon: 'globe',
-        items: [
-          { value: 'en', right: '🇺🇸', title: 'English' },
-          { value: 'fr', right: '🇫🇷', title: 'Français' },
-          { value: 'es', right: '🇪🇸', title: 'Español' },
-          { value: 'zh', right: '🇨🇳', title: '中文' },
-          { value: 'kr', right: '🇰🇷', title: '한국어' },
-        ],
-      },
-    },
-  },
-  initialGlobals: {
-    locale: 'en',
-  },
-});
-```
-
-```js filename=".storybook/preview.js" renderer="web-components" language="js" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
-
-export default definePreview({
-  addons: [/* ... */],
-  globalTypes: {
-    locale: {
-      description: 'Internationalization locale',
-      toolbar: {
-        icon: 'globe',
-        items: [
-          { value: 'en', right: '🇺🇸', title: 'English' },
-          { value: 'fr', right: '🇫🇷', title: 'Français' },
-          { value: 'es', right: '🇪🇸', title: 'Español' },
-          { value: 'zh', right: '🇨🇳', title: '中文' },
-          { value: 'kr', right: '🇰🇷', title: '한국어' },
-        ],
-      },
-    },
-  },
-  initialGlobals: {
-    locale: 'en',
-  },
-});
-```
-
-```ts filename=".storybook/preview.ts" renderer="web-components" language="ts" tabTitle="CSF 4"
-import { definePreview } from '@storybook/web-components-vite';
 
 export default definePreview({
   addons: [/* ... */],

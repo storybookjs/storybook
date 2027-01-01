@@ -16,6 +16,7 @@ const projectInfo: ProjectInfo = {
   builderPackage: '@storybook/builder-vite',
   addons: [],
   configDir: '.storybook',
+  mainConfigFile: 'main.ts',
   storiesPaths: [],
   language: 'ts',
   packageManager: JsPackageManagerFactory.getPackageManager({ force: PackageManagerName.NPM }),
@@ -24,6 +25,8 @@ const projectInfo: ProjectInfo = {
   needsUserOnboarding: false,
   monorepoType: undefined,
 };
+
+const mainConfigFileFor = { ts: 'main.ts', js: 'main.mjs' } as const;
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -45,9 +48,12 @@ describe.each(['ts', 'js'] as const)('setup instructions in %s projects', (langu
           rendererPackage: frameworkToRendererMap[framework],
           renderer,
           language,
+          mainConfigFile: mainConfigFileFor[language],
         });
 
         expect(markdown).toContain(framework);
+        expect(markdown).toContain(`.storybook/${mainConfigFileFor[language]}`);
+        expect(markdown).not.toMatch(/\.storybook\/main\.js\b/);
         expect(markdown).toContain(`preview.${language}`);
         expect(markdown).toContain(`*.stories.${language}`);
         expect(markdown).toContain(`renderer=${docsRenderer}&`);
@@ -121,6 +127,27 @@ it('does not assume React when project framework metadata is unavailable', async
 
   expect(markdown).toContain('your-framework-package');
   expect(markdown).not.toMatch(/react|jsx|tsx|<Story|SessionProvider/i);
+});
+
+it('shows JavaScript main config syntax when a TypeScript project has a main.js', async () => {
+  const mainConfigBlocks: string[] = [];
+  for (const name of new Set(PROMPT_NAMES)) {
+    vi.stubEnv('EVAL_SETUP_PROMPT', name);
+    const { markdown } = await getSetupMarkdownOutput({
+      ...projectInfo,
+      language: 'ts',
+      mainConfigFile: 'main.js',
+    });
+    mainConfigBlocks.push(
+      ...(markdown.match(/```\w*\n\/\/ \.storybook\/main\.js\n[^`]*```/g) ?? [])
+    );
+  }
+
+  expect(mainConfigBlocks.length).toBeGreaterThan(0);
+  for (const block of mainConfigBlocks) {
+    expect(block).toMatch(/^```js\n/);
+    expect(block).not.toContain('StorybookConfig');
+  }
 });
 
 it('keeps MSW and MockDate optional and installs them separately', async () => {

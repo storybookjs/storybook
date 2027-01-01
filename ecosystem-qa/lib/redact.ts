@@ -25,7 +25,10 @@ const decodesToSecret = (run: string): boolean => {
   );
 };
 
-export const redactSecrets = (text: string): string => {
+// A coloured word diff puts colour codes in the middle of a word, and so of a credential.
+const ANSI_ESCAPE = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+
+const redactVisible = (text: string): string => {
   let redacted = text;
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, (match, prefix?: string) =>
@@ -35,24 +38,37 @@ export const redactSecrets = (text: string): string => {
   return redacted.replace(BASE64_RUN, (run) => (decodesToSecret(run) ? REDACTED : run));
 };
 
-// Copy an evidence file, redacting credentials when it is text. A file counts as text when it is
-// valid UTF-8 without a NUL byte, whatever its extension; images and other binaries are copied as
-// they are.
-export const copyRedacted = (source: string, target: string): void => {
-  const content = readFileSync(source);
-  const text = content.toString('utf8');
-  const isText = !content.includes(0) && Buffer.from(text, 'utf8').equals(content);
-  writeFileSync(target, isText ? redactSecrets(text) : content);
+// A text that holds a credential comes back without its colour codes, because one of them may sit
+// inside the credential. Any other text comes back as it is.
+export const redactSecrets = (text: string): string => {
+  const visible = text.replace(ANSI_ESCAPE, '');
+  const redacted = redactVisible(visible);
+  return redacted === visible ? text : redacted;
 };
 
-// Redact every regular text file under `dir` in place; symlinks and binaries are left alone.
+// Every byte is a character in latin1 and back, so redacting a file of any bytes keeps every byte
+// outside a credential.
+const redactedFile = (path: string): { before: string; after: string } => {
+  const before = readFileSync(path, 'latin1');
+  return { before, after: redactSecrets(before) };
+};
+
+export const copyRedacted = (source: string, target: string): void => {
+  writeFileSync(target, redactedFile(source).after, 'latin1');
+};
+
+// Redact every regular file under `dir` in place, writing back only the files that held a
+// credential; symlinks are left alone.
 export const redactTree = (dir: string): void => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       redactTree(path);
     } else if (entry.isFile()) {
-      copyRedacted(path, path);
+      const { before, after } = redactedFile(path);
+      if (after !== before) {
+        writeFileSync(path, after, 'latin1');
+      }
     }
   }
 };

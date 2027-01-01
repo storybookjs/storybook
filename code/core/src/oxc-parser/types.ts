@@ -34,3 +34,20 @@ export interface ReExportEntry {
   /** The name of the binding in the source module (`'default'` for default imports). */
   importedName: string;
 }
+
+/**
+ * Re-export map plus wildcard specifiers for a barrel file.
+ * Named re-exports are keyed by their exported name.
+ * Wildcard specifiers come from `export * from '...'` statements.
+ */
+export interface BarrelInfo {
+  named: Map<string, ReExportEntry>;
+  wildcards: string[];
+}
+
+/** What one oxc parse of a file yields: its import edges and its re-exports. */
+export interface ParsedModule {
+  edges: ImportEdge[];
+  /** `null` when this parse did not read the re-exports, such as for a file too large to parse. */
+  barrel: BarrelInfo | null;
+}

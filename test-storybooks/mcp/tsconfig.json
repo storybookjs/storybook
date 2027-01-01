@@ -15,6 +15,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "jsx": "react",
+    "types": ["vite/client"],
     "lib": [
       "es2024",
       "ESNext.Array",

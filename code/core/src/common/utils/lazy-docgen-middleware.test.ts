@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   DocgenPayload,
+  DocgenProvider,
   DocgenProviderInput,
+  DocgenResult,
 } from '../../shared/open-service/services/docgen/types.ts';
-import { type DocgenResult, createLazyDocgenMiddleware } from './lazy-docgen-middleware.ts';
+import { createLazyDocgenMiddleware } from './lazy-docgen-middleware.ts';
+import { forEachInput } from './provider-list.ts';
 
 const DOWNSTREAM: DocgenPayload = {
   id: 'button',
@@ -31,6 +34,43 @@ const MERGED: DocgenPayload = {
   renderer: 'svelte',
 };
 
+const WITH_PROPS: DocgenPayload = { ...OURS, argTypes: { label: { name: 'label' } } };
+
+const inputFor = (
+  title: string,
+  {
+    importPath = `./${title}.stories.ts`,
+    detail,
+  }: Partial<DocgenProviderInput['entry']> & {
+    detail?: DocgenProviderInput['detail'];
+  } = {}
+): DocgenProviderInput => ({
+  entry: {
+    id: `${title.toLowerCase()}--primary`,
+    name: 'Primary',
+    title,
+    type: 'story',
+    subtype: 'story',
+    importPath,
+  },
+  detail,
+});
+
+const fulfilled = (value: DocgenPayload | undefined): DocgenResult => ({
+  status: 'fulfilled',
+  value,
+});
+const downstream: DocgenProvider = forEachInput(async () => DOWNSTREAM);
+
+// The payload a provider has for one input.
+const extractOne = async (provider: DocgenProvider, input: DocgenProviderInput) => {
+  const [result] = await provider([input]);
+  if (result.status === 'rejected') {
+    throw result.reason;
+  }
+  return result.value;
+};
+
 describe('createLazyDocgenMiddleware', () => {
   it.each([
     { importPath: './Button.stories.ts', storyFileTest: undefined, expected: MERGED },
@@ -43,55 +83,124 @@ describe('createLazyDocgenMiddleware', () => {
       const provider = createLazyDocgenMiddleware({
         storyFileTest,
         createManager: async () => ({}),
-        extract: async () => OURS,
-      })(async () => DOWNSTREAM);
+        extract: forEachInputOfManager(async () => OURS),
+      })(downstream);
 
-      await expect(
-        provider({
-          entry: {
-            id: 'button--primary',
-            name: 'Primary',
-            title: 'Button',
-            type: 'story',
-            subtype: 'story',
-            importPath,
-          },
-        })
-      ).resolves.toEqual(expected);
+      await expect(extractOne(provider, inputFor('Button', { importPath }))).resolves.toEqual(
+        expected
+      );
     }
   );
 
-  describe('extractBasic', () => {
-    const entry = {
-      id: 'button--primary',
-      name: 'Primary',
-      title: 'Button',
-      type: 'story',
-      subtype: 'story',
-      importPath: './Button.stories.ts',
-    } as const;
-    const WITH_PROPS: DocgenPayload = { ...OURS, argTypes: { label: { name: 'label' } } };
+  describe('the inputs of one call', () => {
+    it('are extracted in one call of extract, and the basic ones in one call of extractBasic', async () => {
+      const payloadFor = ({ entry }: DocgenProviderInput): DocgenPayload => ({
+        ...OURS,
+        name: entry.title,
+      });
+      const extract = vi.fn(forEachInputOfManager(async (input) => payloadFor(input)));
+      const extractBasic = vi.fn(
+        forEachInput(async (input: DocgenProviderInput) => payloadFor(input))
+      );
+      const next = vi.fn(downstream);
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => 'manager',
+        extract,
+        extractBasic,
+      })(next);
 
+      const inputs = [
+        inputFor('Button'),
+        inputFor('Listing', { detail: 'basic' }),
+        inputFor('Page', { importPath: './Page.mdx' }),
+        inputFor('Card'),
+      ];
+      const results = await provider(inputs);
+
+      expect(extract).toHaveBeenCalledTimes(1);
+      expect(extract).toHaveBeenCalledWith('manager', [inputs[0], inputs[3]]);
+      expect(extractBasic).toHaveBeenCalledTimes(1);
+      expect(extractBasic).toHaveBeenCalledWith([inputs[1]]);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(next).toHaveBeenCalledWith(inputs);
+      // One result per input, in the order of the inputs.
+      expect(results).toEqual([
+        fulfilled({ ...MERGED, name: 'Button' }),
+        fulfilled({ ...MERGED, name: 'Listing' }),
+        fulfilled(DOWNSTREAM),
+        fulfilled({ ...MERGED, name: 'Card' }),
+      ]);
+    });
+
+    it('each have their own failure', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extract: forEachInputOfManager(async ({ entry }) => {
+          if (entry.title === 'Broken') {
+            throw new Error('Broken cannot be extracted');
+          }
+          return OURS;
+        }),
+      })(downstream);
+
+      await expect(
+        provider([inputFor('Button'), inputFor('Broken'), inputFor('Card')])
+      ).resolves.toEqual([
+        fulfilled(MERGED),
+        { status: 'rejected', reason: new Error('Broken cannot be extracted') },
+        fulfilled(MERGED),
+      ]);
+    });
+
+    it('all fail when the call of extract itself fails, and the others do not', async () => {
+      const provider = createLazyDocgenMiddleware({
+        createManager: async () => ({}),
+        extract: async () => {
+          throw new Error('The program cannot be built');
+        },
+        extractBasic: forEachInput(async () => OURS),
+      })(downstream);
+
+      await expect(
+        provider([
+          inputFor('Button'),
+          inputFor('Listing', { detail: 'basic' }),
+          inputFor('Page', { importPath: './Page.mdx' }),
+        ])
+      ).resolves.toEqual([
+        { status: 'rejected', reason: new Error('The program cannot be built') },
+        fulfilled(MERGED),
+        fulfilled(DOWNSTREAM),
+      ]);
+    });
+  });
+
+  describe('extractBasic', () => {
     it('answers a basic request from source, without creating the manager', async () => {
       const createManager = vi.fn(async () => ({}));
       const provider = createLazyDocgenMiddleware({
         createManager,
-        extractBasic: async () => OURS,
-        extract: async () => WITH_PROPS,
-      })(async () => DOWNSTREAM);
+        extractBasic: forEachInput(async () => OURS),
+        extract: forEachInputOfManager(async () => WITH_PROPS),
+      })(downstream);
 
-      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual(MERGED);
+      await expect(extractOne(provider, inputFor('Button', { detail: 'basic' }))).resolves.toEqual(
+        MERGED
+      );
       expect(createManager).not.toHaveBeenCalled();
-      await expect(provider({ entry })).resolves.toEqual({ ...MERGED, ...WITH_PROPS });
+      await expect(extractOne(provider, inputFor('Button'))).resolves.toEqual({
+        ...MERGED,
+        ...WITH_PROPS,
+      });
     });
 
     it('extracts a basic request in full when the renderer has no basic docgen', async () => {
       const provider = createLazyDocgenMiddleware({
         createManager: async () => ({}),
-        extract: async () => WITH_PROPS,
-      })(async () => DOWNSTREAM);
+        extract: forEachInputOfManager(async () => WITH_PROPS),
+      })(downstream);
 
-      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual({
+      await expect(extractOne(provider, inputFor('Button', { detail: 'basic' }))).resolves.toEqual({
         ...MERGED,
         ...WITH_PROPS,
       });
@@ -100,163 +209,52 @@ describe('createLazyDocgenMiddleware', () => {
     it('delegates a basic request downstream when there is no basic docgen for it', async () => {
       const provider = createLazyDocgenMiddleware({
         createManager: async () => ({}),
-        extractBasic: async () => undefined,
-        extract: async () => WITH_PROPS,
-      })(async () => DOWNSTREAM);
+        extractBasic: forEachInput(async () => undefined),
+        extract: forEachInputOfManager(async () => WITH_PROPS),
+      })(downstream);
 
-      await expect(provider({ entry, detail: 'basic' })).resolves.toEqual(DOWNSTREAM);
+      await expect(extractOne(provider, inputFor('Button', { detail: 'basic' }))).resolves.toEqual(
+        DOWNSTREAM
+      );
     });
 
     it('fails a basic request whose basic docgen throws, as a full request fails', async () => {
       const provider = createLazyDocgenMiddleware({
         createManager: async () => ({}),
-        extractBasic: async () => {
+        extractBasic: forEachInput(async () => {
           throw new Error('The story file cannot be read');
-        },
-        extract: async () => WITH_PROPS,
-      })(async () => DOWNSTREAM);
+        }),
+        extract: forEachInputOfManager(async () => WITH_PROPS),
+      })(downstream);
 
-      await expect(provider({ entry, detail: 'basic' })).rejects.toThrow(
+      await expect(extractOne(provider, inputFor('Button', { detail: 'basic' }))).rejects.toThrow(
         'The story file cannot be read'
       );
     });
-
-    it.each(['basic', 'full'] as const)(
-      'lets a middleware above it change a %s payload',
-      async (detail) => {
-        const provider = createLazyDocgenMiddleware({
-          createManager: async () => ({}),
-          extractBasic: async () => OURS,
-          extract: async () => WITH_PROPS,
-        })(async () => DOWNSTREAM);
-        const describe = async (input: DocgenProviderInput) => ({
-          ...(await provider(input))!,
-          description: 'From above',
-        });
-
-        await expect(describe({ entry, detail })).resolves.toMatchObject({
-          name: 'Button',
-          description: 'From above',
-        });
-      }
-    );
   });
 
-  describe('extractBatch', () => {
-    const input = (title: string): DocgenProviderInput => ({
-      entry: {
-        id: `${title.toLowerCase()}--primary`,
-        name: 'Primary',
-        title,
-        type: 'story',
-        subtype: 'story',
-        importPath: `./${title}.stories.ts`,
-      },
-    });
-    const payload = (name: string): DocgenPayload => ({
-      id: name.toLowerCase(),
-      name,
-      path: `./${name}.stories.ts`,
-      jsDocTags: {},
-    });
-    const titles = (inputs: DocgenProviderInput[]) => inputs.map(({ entry }) => entry.title);
+  it('joins its payload with the one from downstream as `merge` says', async () => {
+    const FAILED: DocgenPayload = { ...OURS, error: { name: 'Error', message: 'No component' } };
+    const provider = createLazyDocgenMiddleware({
+      createManager: async () => ({}),
+      extract: forEachInputOfManager(async ({ entry }) =>
+        entry.title === 'Broken' ? FAILED : OURS
+      ),
+      // The payload from downstream wins over an error of this middleware.
+      merge: (ours, below) => (ours.error ? (below ?? ours) : { ...below, ...ours }),
+    })(downstream);
 
-    it('extracts the requests that arrive together in one call', async () => {
-      const extractBatch = vi.fn(async (_manager: object, inputs: DocgenProviderInput[]) =>
-        inputs.map(({ entry }) => ({ status: 'fulfilled' as const, value: payload(entry.title) }))
-      );
-      const provider = createLazyDocgenMiddleware({
-        createManager: async () => ({}),
-        extractBatch,
-      })(async () => undefined);
-
-      const results = await Promise.all(['Button', 'Card', 'Input'].map((t) => provider(input(t))));
-
-      expect(extractBatch.mock.calls.map(([, inputs]) => titles(inputs))).toEqual([
-        ['Button', 'Card', 'Input'],
-      ]);
-      expect(results.map((result) => result?.name)).toEqual(['Button', 'Card', 'Input']);
-    });
-
-    it('puts the requests that arrive during a batch in the next batch', async () => {
-      let release = () => {};
-      const firstBatchRuns = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const calls: string[][] = [];
-      let provider = (async () => undefined) as ReturnType<
-        ReturnType<typeof createLazyDocgenMiddleware>
-      >;
-      let late: Promise<unknown>[] = [];
-      provider = createLazyDocgenMiddleware({
-        createManager: async () => ({}),
-        extractBatch: async (_manager, inputs) => {
-          calls.push(titles(inputs));
-          if (calls.length === 1) {
-            late = ['Card', 'Input'].map((t) => provider(input(t)));
-            release();
-            await new Promise((resolve) => setImmediate(resolve));
-          }
-          return inputs.map(({ entry }) => ({ status: 'fulfilled', value: payload(entry.title) }));
-        },
-      })(async () => undefined);
-
-      const first = provider(input('Button'));
-      await firstBatchRuns;
-      await Promise.all([first, ...late]);
-
-      expect(calls).toEqual([['Button'], ['Card', 'Input']]);
-    });
-
-    it('fails every request of a batch that throws, and runs the next batch', async () => {
-      const extractBatch = vi
-        .fn<(manager: object, inputs: DocgenProviderInput[]) => Promise<DocgenResult[]>>()
-        .mockRejectedValueOnce(new Error('batch failed'))
-        .mockImplementation(async (_manager, inputs) =>
-          inputs.map(({ entry }) => ({ status: 'fulfilled', value: payload(entry.title) }))
-        );
-      const provider = createLazyDocgenMiddleware({
-        createManager: async () => ({}),
-        extractBatch,
-      })(async () => undefined);
-
-      const failed = await Promise.allSettled(['Button', 'Card'].map((t) => provider(input(t))));
-      const later = await provider(input('Input'));
-
-      expect(failed).toMatchObject([
-        { status: 'rejected', reason: new Error('batch failed') },
-        { status: 'rejected', reason: new Error('batch failed') },
-      ]);
-      expect(later?.name).toBe('Input');
-    });
-
-    it('fails only the request whose result is rejected', async () => {
-      const provider = createLazyDocgenMiddleware({
-        createManager: async () => ({}),
-        extractBatch: async (_manager, inputs) =>
-          inputs.map(({ entry }) =>
-            entry.title === 'Card'
-              ? { status: 'rejected', reason: new Error('no props') }
-              : { status: 'fulfilled', value: payload(entry.title) }
-          ),
-      })(async () => undefined);
-
-      const results = await Promise.allSettled(['Button', 'Card'].map((t) => provider(input(t))));
-
-      expect(results).toEqual([
-        { status: 'fulfilled', value: payload('Button') },
-        { status: 'rejected', reason: new Error('no props') },
-      ]);
-    });
-
-    it('delegates a request downstream when its result is undefined', async () => {
-      const provider = createLazyDocgenMiddleware({
-        createManager: async () => ({}),
-        extractBatch: async (_manager, inputs) =>
-          inputs.map(() => ({ status: 'fulfilled', value: undefined })),
-      })(async () => DOWNSTREAM);
-
-      await expect(provider(input('Button'))).resolves.toEqual(DOWNSTREAM);
-    });
+    await expect(provider([inputFor('Button'), inputFor('Broken')])).resolves.toEqual([
+      fulfilled(MERGED),
+      fulfilled(DOWNSTREAM),
+    ]);
   });
 });
+
+// An `extract` that extracts one input per call of `extractOne`, whatever the manager.
+function forEachInputOfManager(
+  extractOne: (input: DocgenProviderInput) => Promise<DocgenPayload | undefined>
+) {
+  return (_manager: unknown, inputs: readonly DocgenProviderInput[]) =>
+    forEachInput(extractOne)(inputs);
+}

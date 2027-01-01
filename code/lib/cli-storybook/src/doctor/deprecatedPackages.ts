@@ -1,4 +1,4 @@
-import semver from 'semver';
+import * as verkit from 'verkit';
 
 /** A core package deprecated as of a Storybook release, with its migration story. */
 export interface DeprecatedPackageEntry {
@@ -54,13 +54,13 @@ export const getAppliedDeprecations = ({
   storybookVersion: string | undefined;
   installedDependencies: Record<string, string>;
 }): AppliedDeprecation[] => {
-  const version = semver.coerce(storybookVersion ?? '');
+  const version = verkit.coerce(storybookVersion ?? '');
   if (!version) {
     return [];
   }
 
   return deprecatedPackages
-    .filter((entry) => semver.gte(version, entry.minVersion))
+    .filter((entry) => verkit.isGreaterThanOrEqual(version, entry.minVersion))
     .map((entry) => ({
       entry,
       installed: entry.deprecations.filter((pkg) => !!installedDependencies[pkg]),
@@ -70,7 +70,7 @@ export const getAppliedDeprecations = ({
 
 const describeDeprecatedPackage = (pkg: string, entry: DeprecatedPackageEntry): string => {
   const removal = entry.removalVersion
-    ? ` and will be removed in Storybook ${semver.major(semver.coerce(entry.removalVersion) ?? entry.removalVersion)}`
+    ? ` and will be removed in Storybook ${verkit.getMajor(verkit.coerce(entry.removalVersion) ?? entry.removalVersion)}`
     : '';
   const migration = entry.automigrateFixId
     ? `\n  Migrate off it by running \`npx storybook automigrate ${entry.automigrateFixId}\`.`

@@ -21,7 +21,7 @@ export interface ActionsParameters {
 
     /**
      * Removes the addon panel and turns off the feature's behavior. If you wish to turn off this
-     * feature for the entire Storybook, you can set the option in your `main.js|ts` configuration
+     * feature for the entire Storybook, you can set the option in your `main.js|mjs|ts` configuration
      * file.
      *
      * @see https://storybook.js.org/docs/essentials/actions#disable

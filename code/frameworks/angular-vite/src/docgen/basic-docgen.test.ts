@@ -1,3 +1,4 @@
+import { forEachInput, forOneInput } from 'storybook/internal/common';
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -247,7 +248,9 @@ afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
-const docgen = createDocgenProvider({ propsTable: 'api' })(async () => undefined);
+const docgen = forOneInput(
+  createDocgenProvider({ propsTable: 'api' })(forEachInput(async () => undefined))
+);
 
 // The name and docs of a basic request, which a listing shows.
 const summarize = async (entry: IndexEntry) => {
@@ -401,10 +404,12 @@ it('leaves a file that is not a story file to the next provider', async () => {
 });
 
 it('answers a basic request without the analyzer, which needs TypeScript', async () => {
-  const withoutTypeScript = createDocgenProvider({
-    propsTable: 'api',
-    typeScriptSpecifier: { specifier: 'a-typescript-that-is-not-installed', configDir: tempDir },
-  })(async () => undefined);
+  const withoutTypeScript = forOneInput(
+    createDocgenProvider({
+      propsTable: 'api',
+      typeScriptSpecifier: { specifier: 'a-typescript-that-is-not-installed', configDir: tempDir },
+    })(forEachInput(async () => undefined))
+  );
   const entry = entries['Direct Import'];
 
   await expect(withoutTypeScript({ entry })).resolves.toBeUndefined();

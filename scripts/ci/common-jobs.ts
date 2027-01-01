@@ -6,7 +6,6 @@ import { join } from 'path/posix';
 import { isGlobalInput } from './global-inputs.ts';
 import { LINUX_ROOT_DIR, WINDOWS_ROOT_DIR, WORKING_DIR } from './utils/constants.ts';
 import {
-  type CachePlatform,
   NODE_MODULES_CACHE_KEY,
   NODE_MODULES_CACHE_PATHS,
   PACKED_NODE_MODULES_ARCHIVE,
@@ -16,14 +15,16 @@ import {
   git,
   node,
   npm,
+  pnpm,
   server,
   testResults,
   verdaccio,
   workflow,
   workspace,
 } from './utils/helpers.ts';
-import { isTrustedAuthor } from './utils/runtime.ts';
+import { isLockfileChanged, isTrustedAuthor } from './utils/runtime.ts';
 import { type JobOrNoOpJob, defineJob, defineNoOpJob } from './utils/types.ts';
+import { getWorkspaceDirs } from './utils/workspace.ts';
 
 const codeDir = new URL('../../code/', import.meta.url);
 const packageDirs = ['*/src', '*/*/src'].flatMap((pattern) =>
@@ -34,17 +35,18 @@ const packageDirs = ['*/src', '*/*/src'].flatMap((pattern) =>
 );
 
 /**
- * Every job that installs goes through here, so none is left on the orb's own cache: one job saving
- * a mismatched tree there would hand it to all the others. Saving stays gated on a trusted author so
- * a fork PR cannot put a tree where the next run will find it.
+ * Saving stays gated on a trusted author so a fork PR cannot put a tree where the next run will
+ * find it.
  */
-const installWithCache = (platform: CachePlatform = 'linux') => [
-  cache.attach([NODE_MODULES_CACHE_KEY(platform)]),
-  npm.install('.'),
-  ...(isTrustedAuthor()
-    ? [cache.persist(NODE_MODULES_CACHE_PATHS, NODE_MODULES_CACHE_KEY(platform))]
-    : []),
+const installWithCache = () => [
+  cache.attach([NODE_MODULES_CACHE_KEY()]),
+  pnpm.install(),
+  ...(isTrustedAuthor() ? [cache.persist(NODE_MODULES_CACHE_PATHS, NODE_MODULES_CACHE_KEY())] : []),
 ];
+
+const packageNodeModules = getWorkspaceDirs()
+  .filter((dir) => dir !== 'code' && dir !== 'scripts')
+  .map((dir) => `${WORKING_DIR}/${dir}/node_modules`);
 
 export const build_linux = defineJob('Build (linux)', () => ({
   executor: {
@@ -53,32 +55,23 @@ export const build_linux = defineJob('Build (linux)', () => ({
   },
   steps: [
     git.checkout(),
+    pnpm.enable(),
     ...installWithCache(),
-    npm.check(),
+    // `pnpm dedupe` also moves dependencies to newer versions once they pass the release-age gate,
+    // so the check would fail on an unchanged lockfile.
+    ...(isLockfileChanged() ? [pnpm.dedupeCheck()] : []),
     workspace.pack(
       [
-        // Workspace-root node_modules folders. Yarn hoists shared/singleton
-        // dependencies (e.g. `oxc-parser`, `vitest`, `type-fest`) here rather than
-        // into the per-package `code/<pkg>/node_modules` folders below. Downstream
-        // jobs otherwise only receive these via the shared `save_cache`, which is
-        // gated on `isTrustedAuthor()` — so community/fork PRs end up with a
-        // freshly-built `dist` but no root `node_modules`, producing errors like
-        // `Cannot find package 'oxc-parser'`. Packing them into the (pipeline-
-        // scoped, un-gated) workspace makes downstream jobs correct for every PR.
+        // Downstream jobs take their dependencies from the workspace, because
+        // only trusted authors save the node_modules cache.
         `${WORKING_DIR}/node_modules`,
         `${WORKING_DIR}/code/node_modules`,
         `${WORKING_DIR}/scripts/node_modules`,
       ],
-      packageDirs.map((p) => `${WORKING_DIR}/code/${p.replace('src', 'node_modules')}`)
+      packageNodeModules
     ),
     compileStep(),
-    {
-      run: {
-        name: 'Publish to Verdaccio',
-        working_directory: `code`,
-        command: 'yarn local-registry --publish',
-      },
-    },
+    verdaccio.publish(),
     git.check(),
     artifact.persist(`code/bench/esbuild-metafiles`, 'bench'),
     workspace.awaitPack(),
@@ -98,23 +91,27 @@ export const fmt = defineJob('Format check', () => ({
   },
   steps: [
     git.checkout(),
+    pnpm.enable(),
     ...installWithCache(),
     {
       run: {
         name: 'Format check',
-        command: 'yarn fmt:check',
+        command: 'pnpm fmt:check',
       },
     },
     {
       run: {
         name: 'Docs check',
-        command: 'yarn docs:check',
+        command: 'pnpm docs:check',
       },
     },
     ...workflow.cancelOnFailure(),
   ],
 }));
 
+/**
+ * Checks that the monorepo installs and compiles on Windows (daily and `ci:windows` only).
+ */
 export const build_windows = defineJob('Build (windows)', () => ({
   executor: {
     name: 'win/default',
@@ -124,21 +121,11 @@ export const build_windows = defineJob('Build (windows)', () => ({
   steps: [
     git.checkout({ forceHttps: true }),
     node.installOnWindows(),
-    ...installWithCache('windows'),
+    pnpm.enable(),
+    // No cache, because pnpm links packages on Windows with junctions the cache may not restore.
+    pnpm.install(),
     compileStep(),
     git.check(),
-    verdaccio.start(),
-    workspace.persist(
-      [
-        ...packageDirs.flatMap((p) => [
-          `code/${p.replace('src', 'dist')}`,
-          `code/${p.replace('src', 'node_modules')}`,
-        ]),
-        `.verdaccio-cache`,
-        `code/bench`,
-      ],
-      `${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`
-    ),
   ],
 }));
 
@@ -156,14 +143,14 @@ export const storybookChromatic = defineJob(
       {
         run: {
           name: 'Build internal storybook',
-          command: 'yarn storybook:ui:build',
+          command: 'pnpm storybook:ui:build',
           working_directory: 'code',
         },
       },
       {
         run: {
           name: 'Run Chromatic',
-          command: 'yarn storybook:ui:chromatic',
+          command: 'pnpm storybook:ui:chromatic',
           working_directory: 'code',
         },
       },
@@ -187,14 +174,14 @@ export const internalStorybookE2e = defineJob(
           name: 'Run internal Storybook',
           working_directory: 'code',
           background: true,
-          command: 'yarn storybook:ui',
+          command: 'pnpm storybook:ui',
         },
       },
       server.wait(['6006']),
       {
         run: {
           name: 'Run internal Storybook E2E tests',
-          command: 'yarn task e2e-tests-internal --no-link -s e2e-tests-internal --junit',
+          command: 'pnpm task e2e-tests-internal --no-link -s e2e-tests-internal --junit',
         },
       },
       artifact.persist(join(LINUX_ROOT_DIR, WORKING_DIR, 'test-results'), 'test-results'),
@@ -221,7 +208,7 @@ export const internalStorybookBuildE2e = defineJob(
         run: {
           name: 'Build internal storybook',
           working_directory: 'code',
-          command: 'yarn storybook:ui:build',
+          command: 'pnpm storybook:ui:build',
         },
       },
       {
@@ -229,7 +216,7 @@ export const internalStorybookBuildE2e = defineJob(
           name: 'Serve internal storybook static build',
           working_directory: 'code',
           background: true,
-          command: 'yarn http-server storybook-static --port 6006 -s',
+          command: 'pnpm exec http-server storybook-static --port 6006 -s',
         },
       },
       server.wait(['6006']),
@@ -237,7 +224,7 @@ export const internalStorybookBuildE2e = defineJob(
         run: {
           name: 'Run internal Storybook static E2E tests',
           command:
-            'STORYBOOK_TYPE=static yarn task e2e-tests-internal --no-link -s e2e-tests-internal --junit',
+            'STORYBOOK_TYPE=static pnpm task e2e-tests-internal --no-link -s e2e-tests-internal --junit',
         },
       },
       artifact.persist(join(LINUX_ROOT_DIR, WORKING_DIR, 'test-results'), 'test-results'),
@@ -268,14 +255,14 @@ export const check = defineJob(
         run: {
           name: 'TypeCheck code',
           working_directory: `code`,
-          command: 'yarn task --task check --no-link',
+          command: 'pnpm task --task check --no-link',
         },
       },
       {
         run: {
           name: 'TypeCheck scripts',
           working_directory: `scripts`,
-          command: 'yarn check',
+          command: 'pnpm check',
         },
       },
       ...workflow.cancelOnFailure(),
@@ -297,14 +284,14 @@ export const lint = defineJob(
         run: {
           name: 'Lint code JS',
           working_directory: `code`,
-          command: 'yarn lint:js',
+          command: 'pnpm lint:js',
         },
       },
       {
         run: {
           name: 'Lint scripts',
           working_directory: `scripts`,
-          command: 'yarn lint',
+          command: 'pnpm lint',
         },
       },
     ],
@@ -325,7 +312,7 @@ export const knip = defineJob(
         run: {
           name: 'Run Knip',
           working_directory: `code`,
-          command: 'yarn knip --no-exit-code',
+          command: 'pnpm knip --no-exit-code',
         },
       },
     ],
@@ -346,7 +333,7 @@ export const knip = defineJob(
 const smokeSandboxBuildStep = (template: string, label: string) => ({
   run: {
     name: `Build ${label} sandbox`,
-    command: `yarn task build --template ${template} --start-from=auto --no-link --debug`,
+    command: `pnpm task build --template ${template} --start-from=auto --no-link --debug`,
     environment: {
       STORYBOOK_CLI_SKIP_PLAYWRIGHT_INSTALLATION: '1',
     },
@@ -372,22 +359,8 @@ export const node26Smoke = defineJob('Node 26 smoke', () => ({
         command: ['node --version', 'sudo npm install -g npm@12', 'npm --version'].join('\n'),
       },
     },
-    {
-      run: {
-        // Node 25 stopped bundling corepack. Without it, sandboxes run the
-        // image's global yarn instead of the Yarn 4 their `packageManager`
-        // field pins, and `create-storybook` hangs. `--force` replaces the
-        // image's own yarn and pnpm binaries, as `corepack enable` would.
-        name: 'Install corepack',
-        command: [
-          'sudo npm install -g --force corepack@0',
-          'sudo corepack enable',
-          'which yarn',
-          'yarn --version',
-        ].join('\n'),
-      },
-    },
-    npm.install('.'),
+    pnpm.enable(),
+    pnpm.install(),
     compileStep(),
     {
       run: {
@@ -396,7 +369,7 @@ export const node26Smoke = defineJob('Node 26 smoke', () => ({
         // runs it; stories have their own Playwright job. The scripts tests run
         // `main.ts` under plain Node with `--experimental-transform-types`, a
         // flag Node 26 dropped, so they keep running on the default-Node jobs.
-        command: "yarn test --project '!storybook-ui' --project '!scripts'",
+        command: "pnpm test --project '!storybook-ui' --project '!scripts'",
       },
     },
     smokeSandboxBuildStep('react-vite/default-ts', 'React Vite'),
@@ -420,8 +393,8 @@ export const testsUnit_linux = defineJob(
         run: {
           name: 'Run tests',
           command: [
-            'TEST_FILES=$(circleci tests glob "code/**/*.{test,spec,test-d}.{ts,tsx,js,jsx,cjs}" "scripts/**/*.{test,spec}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
-            `echo "$TEST_FILES" | circleci tests run --command="xargs yarn test ${UNIT_TEST_REPORTERS}"`,
+            `TEST_FILES=$(git ls-files code scripts | grep -E '^(code/.+\\.(test|spec|test-d)|scripts/.+\\.(test|spec))\\.(ts|tsx|js|jsx|cjs)$' | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d")`,
+            `echo "$TEST_FILES" | circleci tests run --command="xargs pnpm test ${UNIT_TEST_REPORTERS}"`,
           ].join('\n'),
         },
       },
@@ -436,6 +409,8 @@ export const testsUnit_linux = defineJob(
 
 const CHANGED_FILES_PATH = '/tmp/changed-files.txt';
 
+const VITEST_RELATED = `pnpm exec vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`;
+
 const writeChangedFiles = (changedFiles: readonly string[]) => ({
   run: {
     name: 'Write changed files',
@@ -445,13 +420,13 @@ const writeChangedFiles = (changedFiles: readonly string[]) => ({
 });
 
 /**
- * The agent tooling lives in Yarn projects of their own, so the root install leaves their
+ * The agent tooling lives in pnpm projects of their own, so the root install leaves their
  * dependencies out. `scripts/eval` lists no tests: they mock its two dependencies and run with the
  * root suite.
  */
 export const AGENT_TOOLING: readonly { dir: string; test?: string }[] = [
-  { dir: 'ecosystem-qa', test: 'yarn test' },
-  { dir: 'agent-eval', test: 'yarn test:run' },
+  { dir: 'ecosystem-qa', test: 'pnpm test' },
+  { dir: 'agent-eval', test: 'pnpm test:run' },
   { dir: 'scripts/eval' },
 ];
 
@@ -474,14 +449,14 @@ export const agentTooling = defineJob(
           run: {
             name: `Install ${dir}`,
             working_directory: dir,
-            command: ['yarn install --immutable', 'yarn dedupe --check'].join('\n'),
+            command: 'pnpm install --frozen-lockfile',
           },
         },
         {
           run: {
             name: `TypeCheck ${dir}`,
             working_directory: dir,
-            command: 'yarn typecheck',
+            command: 'pnpm typecheck',
           },
         },
         ...(test
@@ -527,7 +502,7 @@ export const defineAffectedCheck = (changedFiles: readonly string[]) =>
             name: 'TypeCheck affected projects',
             // With Nx Cloud on, CI logs show only a cloud link per task instead of the type errors.
             environment: { NX_NO_CLOUD: 'true' },
-            command: `yarn nx affected -t check --exclude-task-dependencies --parallel=4 --stdin < ${CHANGED_FILES_PATH}`,
+            command: `pnpm exec nx affected -t check --exclude-task-dependencies --parallel=4 --stdin < ${CHANGED_FILES_PATH}`,
           },
         },
         ...workflow.cancelOnFailure(),
@@ -573,7 +548,7 @@ const runOnChangedFiles = (
 /**
  * Format-check and lint only the changed files. Both tools work per file, and the lint rules that
  * read other files are warnings, which `--quiet` drops. A config or global input change checks
- * everything. A docs or docs checker change also runs `yarn docs:check`.
+ * everything. A docs or docs checker change also runs `pnpm docs:check`.
  */
 export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => {
   const checkAll = (config: RegExp) =>
@@ -589,28 +564,28 @@ export const defineAffectedLintAndFormat = (changedFiles: readonly string[]) => 
       steps: [
         ...workflow.restoreLinux(),
         ...(checkAll(FORMAT_CONFIG)
-          ? [{ run: { name: 'Format check', command: 'yarn fmt:check' } }]
+          ? [{ run: { name: 'Format check', command: 'pnpm fmt:check' } }]
           : runOnChangedFiles(
               'Format check changed files',
               '',
               changedFiles,
-              'yarn oxfmt --check --no-error-on-unmatched-pattern'
+              'pnpm exec oxfmt --check --no-error-on-unmatched-pattern'
             )),
         ...(checkAll(LINT_CONFIG)
           ? [
-              { run: { name: 'Lint code JS', working_directory: 'code', command: 'yarn lint:js' } },
-              { run: { name: 'Lint scripts', working_directory: 'scripts', command: 'yarn lint' } },
+              { run: { name: 'Lint code JS', working_directory: 'code', command: 'pnpm lint:js' } },
+              { run: { name: 'Lint scripts', working_directory: 'scripts', command: 'pnpm lint' } },
             ]
           : ['code', 'scripts'].flatMap((dir) =>
               runOnChangedFiles(
                 `Lint changed ${dir} files`,
                 dir,
                 changedFiles,
-                'yarn lint:js:cmd --quiet'
+                'pnpm lint:js:cmd --quiet'
               )
             )),
         ...(checkAll(DOCS_CHECK_INPUTS)
-          ? [{ run: { name: 'Docs check', command: 'yarn docs:check' } }]
+          ? [{ run: { name: 'Docs check', command: 'pnpm docs:check' } }]
           : []),
         ...workflow.cancelOnFailure(),
       ],
@@ -634,7 +609,7 @@ export const defineAffectedUnitTests = (changedFiles: readonly string[]) =>
         {
           run: {
             name: 'Run affected tests',
-            command: `NODE_OPTIONS=--max_old_space_size=4096 yarn vitest related --run --project '!storybook-ui' ${UNIT_TEST_REPORTERS} $(cat ${CHANGED_FILES_PATH})`,
+            command: `NODE_OPTIONS=--max_old_space_size=4096 ${VITEST_RELATED}`,
           },
         },
         testResults.persist(`test-results`),
@@ -659,8 +634,8 @@ export const testsStories_linux = defineJob(
         run: {
           name: 'Run stories tests',
           command: [
-            'TEST_FILES=$(circleci tests glob "code/**/*.{stories}.{ts,tsx,js,jsx,cjs}" | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d" | sed "/node_modules\\//d")',
-            'echo "$TEST_FILES" | circleci tests run --command="xargs yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml"',
+            `TEST_FILES=$(git ls-files code | grep -E '\\.stories\\.(ts|tsx|js|jsx|cjs)$' | sed "/e2e-sandbox\\//d" | sed "/e2e-internal\\//d")`,
+            'echo "$TEST_FILES" | circleci tests run --command="xargs pnpm test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml"',
           ].join('\n'),
         },
       },
@@ -673,54 +648,85 @@ export const testsStories_linux = defineJob(
   [commonJobsNoOpJob]
 );
 
+// The Linux build's `dist`, with a Windows install that skips builds: the unit tests load no native
+// addon.
+const restoreWindowsForUnitTests = () => [
+  git.checkout({ forceHttps: true }),
+  node.installOnWindows(),
+  pnpm.enable(),
+  workspace.attach(WINDOWS_ROOT_DIR),
+  {
+    run: {
+      name: 'Install dependencies',
+      command: 'pnpm install --frozen-lockfile --ignore-scripts',
+    },
+  },
+];
+
+// ecosystem-qa also runs on Windows hosts. It is a pnpm project of its own, so the root install
+// leaves its dependencies out.
+const ecosystemQaSteps = () => [
+  {
+    run: {
+      name: 'Install ecosystem-qa',
+      working_directory: 'ecosystem-qa',
+      command: 'pnpm install --frozen-lockfile --ignore-scripts',
+    },
+  },
+  {
+    run: {
+      name: 'Run ecosystem-qa unit tests',
+      working_directory: 'ecosystem-qa',
+      command: `pnpm test ${UNIT_TEST_REPORTERS}`,
+    },
+  },
+  testResults.persist(`ecosystem-qa/test-results`),
+];
+
+const WINDOWS_EXECUTOR = { name: 'win/default', size: 'large', shell: 'bash.exe' } as const;
+
 export const testUnit_windows = defineJob(
   'Tests unit (windows)',
   () => ({
-    executor: {
-      name: 'win/default',
-      size: 'large',
-      shell: 'bash.exe',
-    },
+    executor: WINDOWS_EXECUTOR,
     steps: [
-      git.checkout({ forceHttps: true }),
-      node.installOnWindows(),
-      workspace.attach(`${WINDOWS_ROOT_DIR}\\${WORKING_DIR}`),
+      ...restoreWindowsForUnitTests(),
       {
         run: {
-          name: 'Install dependencies',
-          // The unit tests load no native addon.
-          command: 'yarn install --mode=skip-build',
-        },
-      },
-      {
-        run: {
-          command:
-            'yarn test --reporter=junit --reporter=default --outputFile=./test-results/junit.xml',
+          command: `pnpm test ${UNIT_TEST_REPORTERS}`,
           name: 'Run unit tests',
         },
       },
       testResults.persist(`test-results`),
-      // ecosystem-qa also runs on Windows hosts. It is a Yarn project of its own, so the install
-      // above leaves its dependencies out.
-      {
-        run: {
-          name: 'Install ecosystem-qa',
-          working_directory: 'ecosystem-qa',
-          command: 'yarn install --mode=skip-build',
-        },
-      },
-      {
-        run: {
-          name: 'Run ecosystem-qa unit tests',
-          working_directory: 'ecosystem-qa',
-          command: `yarn test ${UNIT_TEST_REPORTERS}`,
-        },
-      },
-      testResults.persist(`ecosystem-qa/test-results`),
+      ...ecosystemQaSteps(),
     ],
   }),
-  [build_windows]
+  [commonJobsNoOpJob]
 );
+
+/** Run the unit tests whose imports reach `changedFiles` on Windows. */
+export const defineAffectedUnitTests_windows = (changedFiles: readonly string[]) =>
+  defineJob(
+    'Tests (windows, affected)',
+    () => ({
+      executor: WINDOWS_EXECUTOR,
+      steps: [
+        ...restoreWindowsForUnitTests(),
+        writeChangedFiles(changedFiles),
+        {
+          run: {
+            name: 'Run affected tests',
+            command: VITEST_RELATED,
+          },
+        },
+        testResults.persist(`test-results`),
+        ...(changedFiles.some((file) => file.startsWith('ecosystem-qa/'))
+          ? ecosystemQaSteps()
+          : []),
+      ],
+    }),
+    [commonJobsNoOpJob]
+  );
 
 export const defineCircleciCompletion = (requires: JobOrNoOpJob[]) =>
   defineJob(
@@ -784,7 +790,7 @@ export const docgenMemoryGate = defineJob(
         run: {
           name: 'Docgen-server re-extraction memory gate',
           working_directory: DOCGEN_HARNESS_DIR,
-          command: 'yarn bench:docgen-memory',
+          command: 'pnpm bench:docgen-memory',
         },
       },
     ],
@@ -805,7 +811,7 @@ export const docgenPerfGate = defineJob(
         run: {
           name: 'Per-engine docgen perf budgets',
           working_directory: DOCGEN_HARNESS_DIR,
-          command: `yarn bench:docgen-perf-gate --out ./${DOCGEN_PERF_RESULTS_DIR}`,
+          command: `pnpm bench:docgen-perf-gate --out ./${DOCGEN_PERF_RESULTS_DIR}`,
           // A full run is ~5 minutes; the ceiling covers a hung compodoc child's ten-minute kill.
           no_output_timeout: '30m',
         },
@@ -831,7 +837,7 @@ export const docgenNativeTypeScriptFixtures = defineJob(
       {
         run: {
           name: 'Harness fixtures on TypeScript 7.1',
-          command: `yarn vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${UNIT_TEST_REPORTERS}`,
+          command: `pnpm exec vitest run --config ${DOCGEN_HARNESS_DIR}/vitest.config.native-typescript.ts ${UNIT_TEST_REPORTERS}`,
         },
       },
       testResults.persist(`test-results`),
@@ -856,7 +862,7 @@ export const benchmarkPackages = defineJob(
         run: {
           name: 'Benchmarking packages against base branch',
           command:
-            'yarn bench-packages --base-branch << pipeline.parameters.ghBaseBranch >> --pull-request << pipeline.parameters.ghPrNumber >> --upload',
+            'pnpm bench-packages --base-branch << pipeline.parameters.ghBaseBranch >> --pull-request << pipeline.parameters.ghPrNumber >> --upload',
           working_directory: 'scripts',
         },
       },

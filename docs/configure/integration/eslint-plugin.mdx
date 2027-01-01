@@ -32,7 +32,7 @@ And finally, add this to your `.eslintignore` file:
 !.storybook
 ```
 
-This ensures that the plugin will also lint your configuration files inside the `.storybook` directory, so that you always have a correct configuration. For example, it can catch mistyped addon names in your `main.js|ts` file.
+This ensures that the plugin will also lint your configuration files inside the `.storybook` directory, so that you always have a correct configuration. For example, it can catch mistyped addon names in your `main.js|mjs|ts` file.
 
 For more details on why this line is required in the `.eslintignore` file, refer to the [ESLint documentation](https://eslint.org/docs/latest/use/configure/ignore-deprecated#:~:text=In%20addition%20to,contents%20are%20ignored).
 
@@ -74,7 +74,7 @@ Optionally, you can override, add to, or disable individual rules. You likely do
 {
   "overrides": [
     {
-      // 👇 This should match the `stories` property in .storybook/main.js|ts
+      // 👇 This should match the `stories` property in .storybook/main.js|mjs|ts
       "files": ["**/*.stories.@(ts|tsx|js|jsx|mjs|cjs)"],
       "rules": {
         // 👇 Enable this rule
@@ -126,7 +126,7 @@ import { defineConfig } from 'eslint/config';
 export default defineConfig([
   ...storybook.configs['flat/recommended'],
   {
-    // 👇 This should match the `stories` property in .storybook/main.js|ts
+    // 👇 This should match the `stories` property in .storybook/main.js|mjs|ts
     files: ['**/*.stories.@(ts|tsx|js|jsx|mjs|cjs)'],
     rules: {
       // 👇 Enable this rule

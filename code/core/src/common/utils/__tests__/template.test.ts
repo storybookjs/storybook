@@ -52,6 +52,68 @@ describe('server.getPreviewHeadHtml', () => {
   });
 });
 
+describe('interpolation of environment variables', () => {
+  it('writes a value that contains a dollar sign verbatim', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:
+        '<meta content="%STORYBOOK_SECRET%">',
+      config: {},
+    });
+
+    expect(getPreviewHeadTemplate('./config', { STORYBOOK_SECRET: 'pa$$word' })).toEqual(
+      '<meta content="pa$$word">'
+    );
+  });
+
+  it('writes a value that contains $& verbatim rather than the placeholder it matched', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:
+        '<meta content="%STORYBOOK_SECRET%">',
+      config: {},
+    });
+
+    expect(getPreviewHeadTemplate('./config', { STORYBOOK_SECRET: 'abc$&def' })).toEqual(
+      '<meta content="abc$&def">'
+    );
+  });
+
+  it('writes a value that contains a dollar-backtick verbatim rather than the text before it', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-body.html`]:
+        '<div>%STORYBOOK_SECRET%</div>',
+      config: {},
+    });
+
+    expect(getPreviewBodyTemplate('./config', { STORYBOOK_SECRET: 'abc$`def' })).toEqual(
+      '<div>abc$`def</div>'
+    );
+  });
+
+  it('writes every dollar pattern in a value verbatim', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:
+        '<meta content="%STORYBOOK_SECRET%">',
+      config: {},
+    });
+
+    expect(getPreviewHeadTemplate('./config', { STORYBOOK_SECRET: "a$$b$&c$`d$'e" })).toEqual(
+      '<meta content="a$$b$&c$`d$\'e">'
+    );
+  });
+
+  it('replaces every occurrence of a placeholder', () => {
+    vol.fromNestedJSON({
+      [`${BASE_CORE_PKG_DIR}/assets/server/base-preview-head.html`]:
+        '<meta content="%STORYBOOK_NAME%"><title>%STORYBOOK_NAME%</title>',
+      config: {},
+    });
+
+    expect(getPreviewHeadTemplate('./config', { STORYBOOK_NAME: 'acme' })).toEqual(
+      '<meta content="acme"><title>acme</title>'
+    );
+  });
+});
+
 describe('server.getPreviewBodyHtml', () => {
   it('return an empty string when .storybook/preview-body.html does NOT exist', () => {
     vol.fromNestedJSON({

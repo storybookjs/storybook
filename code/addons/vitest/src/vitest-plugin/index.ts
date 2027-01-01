@@ -331,12 +331,15 @@ export const storybookTest = async (options?: UserOptions): Promise<Plugin[]> =>
         presets.apply('previewBody'),
       ]);
 
+      // Both replacements are functions, so a `$` pattern such as `$&` in the inserted value
+      // stays literal.
       return html
         .replace(
           '</head>',
-          `<script>window.FRAMEWORK_OPTIONS = ${JSON.stringify(frameworkOptions)};</script>${headHtmlSnippet ?? ''}</head>`
+          () =>
+            `<script>window.FRAMEWORK_OPTIONS = ${JSON.stringify(frameworkOptions)};</script>${headHtmlSnippet ?? ''}</head>`
         )
-        .replace('<body>', `<body>${bodyHtmlSnippet ?? ''}`);
+        .replace('<body>', () => `<body>${bodyHtmlSnippet ?? ''}`);
     },
     async config(nonMutableInputConfig, { mode }) {
       // Awaited only by the test-run event and on close, so it never delays the tests.

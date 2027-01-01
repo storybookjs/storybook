@@ -30,26 +30,26 @@ export async function transformIframeHtml(html: string, options: Options, base =
     ...(security?.insecureIframeMessaging ? { INSECURE_IFRAME_MESSAGING: true } : {}),
   };
 
+  // Every replacement is a function, so a `$` pattern such as `$&` in the inserted value -- a
+  // preview-head snippet, or a string in the framework options -- stays literal.
   const transformedHtml = html
-    .replace('[CONFIG_TYPE HERE]', configType || '')
-    .replace('[LOGLEVEL HERE]', logLevel || '')
-    .replace(`'[FRAMEWORK_OPTIONS HERE]'`, JSON.stringify(frameworkOptions))
-    .replace(
-      `('OTHER_GLOBALS HERE');`,
+    .replace('[CONFIG_TYPE HERE]', () => configType || '')
+    .replace('[LOGLEVEL HERE]', () => logLevel || '')
+    .replace(`'[FRAMEWORK_OPTIONS HERE]'`, () => JSON.stringify(frameworkOptions))
+    .replace(`('OTHER_GLOBALS HERE');`, () =>
       Object.entries(otherGlobals)
         .map(([k, v]) => `window["${k}"] = ${JSON.stringify(v)};`)
         .join('')
     )
-    .replace(
-      `'[CHANNEL_OPTIONS HERE]'`,
+    .replace(`'[CHANNEL_OPTIONS HERE]'`, () =>
       JSON.stringify(coreOptions && coreOptions.channelOptions ? coreOptions.channelOptions : {})
     )
-    .replace(`'[FEATURES HERE]'`, JSON.stringify(features || {}))
-    .replace(`'[STORIES HERE]'`, JSON.stringify(stories || {}))
-    .replace(`'[DOCS_OPTIONS HERE]'`, JSON.stringify(docsOptions || {}))
-    .replace(`'[TAGS_OPTIONS HERE]'`, JSON.stringify(tagsOptions || {}))
-    .replace('<!-- [HEAD HTML SNIPPET HERE] -->', headHtmlSnippet || '')
-    .replace('<!-- [BODY HTML SNIPPET HERE] -->', bodyHtmlSnippet || '');
+    .replace(`'[FEATURES HERE]'`, () => JSON.stringify(features || {}))
+    .replace(`'[STORIES HERE]'`, () => JSON.stringify(stories || {}))
+    .replace(`'[DOCS_OPTIONS HERE]'`, () => JSON.stringify(docsOptions || {}))
+    .replace(`'[TAGS_OPTIONS HERE]'`, () => JSON.stringify(tagsOptions || {}))
+    .replace('<!-- [HEAD HTML SNIPPET HERE] -->', () => headHtmlSnippet || '')
+    .replace('<!-- [BODY HTML SNIPPET HERE] -->', () => bodyHtmlSnippet || '');
 
   if (configType === 'DEVELOPMENT') {
     return transformedHtml.replace(

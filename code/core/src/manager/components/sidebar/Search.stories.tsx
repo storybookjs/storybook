@@ -369,6 +369,75 @@ export const HighlightsSearchResults = meta.story({
   },
 });
 
+const selectStory = fn().mockName('selectStory');
+
+// A filter (a tag, for example) hides the BuildNotification component: it is in `index` but not in
+// `filteredIndex`. The user opened one of its stories before turning the filter on.
+const hiddenComponentId = 'emails-buildnotification';
+const filteredData = {
+  [refId]: {
+    ...data[refId],
+    filteredIndex: Object.fromEntries(
+      Object.entries(index).filter(([id]) => !id.startsWith(hiddenComponentId))
+    ),
+  },
+};
+
+const filteredApi: Partial<API> = {
+  getShortcutKeys: () => defaultShortcuts,
+  selectStory,
+  resolveStory: () => undefined,
+  resolveLeafEntry: () => undefined,
+  emit: () => {},
+};
+
+/**
+ * "Recently opened" ignores the filters, so a filter cannot empty it, and selecting an item opens
+ * it. The search results still follow the filters, as the tree does.
+ */
+export const RecentlyOpenedIgnoresFilters = meta.story({
+  beforeEach: () => {
+    selectStory.mockClear();
+  },
+  decorators: [
+    (Story) => (
+      <ManagerContext.Provider value={{ api: filteredApi as API, state: {} as State }}>
+        <Story />
+      </ManagerContext.Provider>
+    ),
+  ],
+  render: () => (
+    <Search
+      dataset={{ hash: filteredData, entries: Object.entries(filteredData) }}
+      getLastViewed={() => [{ storyId: `${hiddenComponentId}--with-changes`, refId }]}
+    >
+      {({ query, results, closeMenu, getMenuProps, getItemProps, highlightedIndex }) => (
+        <SearchResults
+          query={query}
+          results={results}
+          closeMenu={closeMenu}
+          getMenuProps={getMenuProps}
+          getItemProps={getItemProps}
+          highlightedIndex={highlightedIndex}
+        />
+      )}
+    </Search>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole('searchbox');
+
+    await userEvent.click(input);
+    await userEvent.click(await canvas.findByRole('option', { name: /BuildNotification/ }));
+    await waitFor(() => expect(selectStory).toHaveBeenCalledOnce());
+    expect(selectStory.mock.calls[0][0]).toBe(hiddenComponentId);
+
+    await userEvent.type(input, 'Notification');
+    await canvas.findByRole('option', { name: /CommentNotification/ });
+    expect(canvas.queryByRole('option', { name: /BuildNotification/ })).not.toBeInTheDocument();
+  },
+});
+
 export const ShortcutsDisabled = meta.story(() => (
   <Search {...baseProps} enableShortcuts={false}>
     {() => null}

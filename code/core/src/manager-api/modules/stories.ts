@@ -573,12 +573,22 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     },
     resolveLeafEntry: (entryId, refId) => {
       const { refs, index, filteredIndex } = store.getState();
-      const entry = (refId ? refs[refId]?.index : index)?.[entryId];
+      const hash = refId ? refs[refId]?.index : index;
+      const entry = hash?.[entryId];
       if (entry?.type === 'docs' || entry?.type === 'story') {
         return entry;
       }
+      if (!entry) {
+        return undefined;
+      }
+      // Prefer a descendant the filters show. When they hide them all, as for a recently opened
+      // component, use the first one rather than opening nothing.
       const filteredHash = refId ? refs[refId]?.filteredIndex : filteredIndex;
-      return entry && filteredHash ? api.findLeafEntry(filteredHash, entryId) : undefined;
+      return (
+        (filteredHash && api.findLeafEntry(filteredHash, entryId)) ||
+        (hash && api.findLeafEntry(hash, entryId)) ||
+        undefined
+      );
     },
     getCurrentStoryData: () => {
       const { storyId, refId } = store.getState();

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type JsPackageManager, getProjectRoot, removeAddon } from 'storybook/internal/common';
+import { type JsPackageManager, getProjectRoot } from 'storybook/internal/common';
 import type { StorybookConfigRaw } from 'storybook/internal/types';
 
 import { fs, vol } from 'memfs';
@@ -121,7 +121,6 @@ describe('addon-svelte-csf-to-core', () => {
     written.clear();
     vi.mocked(readFile).mockImplementation(fs.promises.readFile as typeof readFile);
     vi.mocked(writeFile).mockImplementation(fs.promises.writeFile as typeof writeFile);
-    vi.mocked(removeAddon).mockResolvedValue(undefined);
     vi.mocked(getProjectRoot).mockReturnValue(resolve('/project'));
     vi.mocked(packageManager.getAllDependencies).mockReturnValue({
       '@storybook/addon-svelte-csf': '^5.1.5',
@@ -293,15 +292,36 @@ describe('addon-svelte-csf-to-core', () => {
       );
     });
 
-    it('removes the addon with removeAddon', async () => {
-      await migrate();
+    it('removes the addon from the main config', async () => {
+      const files = await migrate();
 
-      expect(removeAddon).toHaveBeenCalledWith('@storybook/addon-svelte-csf', {
-        packageManager,
-        configDir: resolve('/project/.storybook'),
-        skipInstall: true,
-      });
+      expect(files[MAIN]).toContain("addons: ['@storybook/addon-docs'],");
     });
+
+    it('changes no package.json when it cannot remove the addon from the main config', async () => {
+      const main = `export default { addons: process.env.CSF ? ['@storybook/addon-svelte-csf'] : [] };`;
+      write(MAIN, main);
+
+      await expect(migrate()).rejects.toThrow(`Could not update these files:\n- ${MAIN}: `);
+
+      expect(packageManager.replaceDependency).not.toHaveBeenCalled();
+      expect(fs.readFileSync(MAIN, 'utf8')).toBe(main);
+    });
+
+    it('replaces the addon when it is only a dependency and addons cannot be edited', async () => {
+      const main = `export default { framework: '@storybook/sveltekit', addons: getAddons() };`;
+      write(MAIN, main);
+
+      const files = await migrate({ framework: '@storybook/sveltekit', addons: [] });
+
+      expect(packageManager.replaceDependency).toHaveBeenCalledWith(
+        '@storybook/addon-svelte-csf',
+        '@storybook/sveltekit',
+        '^11.0.0'
+      );
+      expect(files[MAIN]).toBe(main);
+    });
+
     it('rewrites the imports in files of the config directory', async () => {
       write(DECORATORS, "import type { StoryContext } from '@storybook/addon-svelte-csf';");
 

@@ -4,7 +4,7 @@ import {
   getFrameworkPackageName,
   getProjectRoot,
   normalizeAddonName,
-  removeAddon,
+  removeAddonEntries,
 } from 'storybook/internal/common';
 import {
   type ESTree as E,
@@ -377,9 +377,13 @@ export const addonSvelteCsfToCore: Fix<AddonSvelteCsfToCoreResult> = {
     ];
   },
 
-  async run({ packageManager, result, configDir, storybookVersion }) {
+  async run({ packageManager, result, files, storybookVersion }) {
+    if (result.mainConfigPath) {
+      await files.editConfig(result.mainConfigPath, (main) =>
+        removeAddonEntries(main, ADDON_SVELTE_CSF)
+      );
+    }
     // In a monorepo, the packages that own stories also list the addon, and import from it.
     packageManager.replaceDependency(ADDON_SVELTE_CSF, result.framework, `^${storybookVersion}`);
-    await removeAddon(ADDON_SVELTE_CSF, { packageManager, configDir, skipInstall: true });
   },
 };

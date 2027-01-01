@@ -52,7 +52,7 @@ export class VitestManager {
 
   vitestStartupCounter = 0;
 
-  // Keep cancellation, coverage cleanup and launch together, but let the next trigger cancel a running test.
+  // Vitest wipes the coverage directory when a run starts, so a run waits for the previous one to end.
   private readonly withRunSetup = limitAsync((setup: () => Promise<void>) => setup(), 1);
 
   // Vitest may still be starting when cancelCurrentRun returns.
@@ -80,9 +80,7 @@ export class VitestManager {
     const coverageOptions = {
       enabled: coverage,
       clean: true,
-      // Disable Vitest's automatic watch-mode coverage cleanup. Clean explicitly in runTests
-      // before each coverage-enabled run, after awaiting cancellation of the previous run.
-      cleanOnRerun: false,
+      cleanOnRerun: true,
       reportOnFailure: true,
       reporter: [['html', {}], storybookCoverageReporter],
       reportsDirectory: resolvePathInStorybookCache(COVERAGE_DIRECTORY),
@@ -216,7 +214,7 @@ export class VitestManager {
 
   async close() {
     await this.withRunSetup(async () => {
-      await this.cancelCurrentRun().catch(() => {});
+      await this.cancelCurrentRun();
       await this.vitest?.close();
     });
   }
@@ -225,7 +223,6 @@ export class VitestManager {
     if (!this.vitest || this.coverageEnabled === enabled) {
       return;
     }
-    await this.cancelCurrentRun();
     if (enabled) {
       await this.vitest.enableCoverage();
     } else {
@@ -402,13 +399,13 @@ export class VitestManager {
     const { config } = this.testManager.store.getState().currentRun;
     let run: Promise<unknown> | undefined;
     await this.withRunSetup(async () => {
+      await this.cancelCurrentRun();
+      this.resetGlobalTestNamePattern();
       const specs = await prepare();
       this.vitest!.provide(STORYBOOK_TEST_PROVIDE_KEY, config);
       run = this.vitest!.runTestSpecifications(specs, allTestsRun).finally(() => {
-        if (this.runningPromise === run) {
-          this.resetGlobalTestNamePattern();
-          this.runningPromise = null;
-        }
+        this.resetGlobalTestNamePattern();
+        this.runningPromise = null;
       });
       this.runningPromise = run;
     });
@@ -435,18 +432,6 @@ export class VitestManager {
       await this.startVitest({ coverage: coverageShouldBeEnabled });
     } else {
       await this.setCoverage(coverageShouldBeEnabled);
-    }
-
-    await this.cancelCurrentRun();
-    this.resetGlobalTestNamePattern();
-
-    // Always clean the coverage directory after the previous run has drained, before the next
-    // run starts. createCoverageProvider() returns the cached provider when one already exists
-    // (Vitest memoizes it), so this handles fresh, re-enabled, and already-enabled providers
-    // uniformly, including when coverage was disabled between runs.
-    if (coverageShouldBeEnabled) {
-      const provider = await this.vitest!.createCoverageProvider();
-      await provider?.clean();
     }
 
     const allStories = this.getStories();
@@ -497,8 +482,10 @@ export class VitestManager {
 
   async cancelCurrentRun() {
     const running = this.runningPromise;
-    await this.vitest?.cancelCurrentRun('keyboard-input');
-    // The failed run is reported by its own caller; draining it must not prevent a new run.
+    // Vitest rethrows the error of the run it cancels. That run's own caller reports it.
+    await this.vitest?.cancelCurrentRun('keyboard-input').catch((error) => {
+      logger.debug(`Vitest run failed while cancelling: ${error}`);
+    });
     await running?.catch(() => {});
   }
 
@@ -627,11 +614,7 @@ export class VitestManager {
               totalTestCount: filteredStoryIds.length,
             },
           }));
-          await this.runSpecifications(async () => {
-            await this.cancelCurrentRun();
-            this.resetGlobalTestNamePattern();
-            return filteredTestSpecifications;
-          }, false);
+          await this.runSpecifications(async () => filteredTestSpecifications, false);
         },
       });
     });

@@ -537,6 +537,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				                "items": {
 				                  "type": "string",
 				                },
+				                "minItems": 1,
 				                "type": "array",
 				              },
 				              "title": {
@@ -551,6 +552,7 @@ describe('MCP Endpoint E2E Tests', () => {
 				            ],
 				            "type": "object",
 				          },
+				          "minItems": 1,
 				          "type": "array",
 				        },
 				        "description": {

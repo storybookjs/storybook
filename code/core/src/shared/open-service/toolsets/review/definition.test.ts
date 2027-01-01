@@ -97,6 +97,15 @@ describe('review.create', () => {
     expect(outcome.data).toMatchObject({ collectionCount: 2, storyCount: 3 });
   });
 
+  it.each([
+    ['no collections', []],
+    ['a collection without stories', [{ title: 'Primary', rationale: 'edited', storyIds: [] }]],
+  ])('rejects a review with %s', (_case, collections) => {
+    const result = v.safeParse(reviewToolset.methods.create.input, { ...input, collections });
+
+    expect(result.issues?.map((issue) => issue.type)).toEqual(['min_length']);
+  });
+
   it('builds one review URL whether or not the origin ends in a slash', async () => {
     const outcome = await createReview({}, { ...cliCtx, origin: 'http://localhost:6006/' });
 

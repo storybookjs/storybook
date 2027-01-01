@@ -117,8 +117,11 @@ export async function fetchIndex(
         const error = new ComposedIndexError(`Unexpected response: ${status}`);
         if (status !== 401 && status !== 403) return { kind: 'failed', error, status };
         const details = denialDetails(response);
-        // Credentialed 401 headers revoke access even if the optional body stalls.
-        if (status === 401 && credentials === 'include' && file !== 'metadata')
+        // Only a modern 403 can still fall back to a legacy index.
+        if (
+          credentials === 'include' &&
+          (file === 'stories' || (file === 'index' && status === 401))
+        )
           return { kind: 'denied', status, error, details };
         return (await details) ?? { kind: 'denied', status, error };
       }

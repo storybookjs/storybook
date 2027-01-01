@@ -161,7 +161,7 @@ export const init: ModuleFn<SubAPI, SubState> = (
         url: parsed.url,
         type: 'lazy',
         previewInitialized: false,
-        ...(previous?.previewFailed && { previewFailed: false }),
+        ...(api.getRefs()[id]?.previewFailed && { previewFailed: false }),
         indexAccessDenied: true,
         storyUpdates: undefined,
         ...(result.kind === 'login'

@@ -255,23 +255,41 @@ describe('index discovery', () => {
     }
   );
 
-  it('revokes cached entries before a credentialed 401 body arrives', async () => {
+  it.each([401, 403])(
+    'revokes cached entries before a final credentialed %i body arrives',
+    async (status) => {
+      const api = setup();
+      await api.setRef('fake', { storyIndex: index as StoryIndex });
+      let finish!: (body: object) => void;
+      const body = new Promise<object>((resolve) => {
+        finish = resolve;
+      });
+      setupResponses({
+        indexPrivate:
+          status === 401 ? { ok: false, status, response: () => body } : { status: 404 },
+        storiesPrivate: { ok: false, status, response: () => body },
+        metadata: { status: 404 },
+      });
+      const check = api.retryRef('fake');
+      await vi.waitFor(() => expect(api.getRefs().fake.indexAccessDenied).toBe(true));
+      expect(api.getRefs().fake.index).toBeUndefined();
+      finish({ loginUrl: '/signin' });
+      await check;
+      expect(api.getRefs().fake.loginUrl).toBe('/signin');
+    }
+  );
+
+  it('clears a preview failure reported during discovery when access is revoked', async () => {
     const api = setup();
-    await api.setRef('fake', { storyIndex: index as StoryIndex });
-    let finish!: (body: object) => void;
-    const body = new Promise<object>((resolve) => {
-      finish = resolve;
-    });
-    setupResponses({
-      indexPrivate: { ok: false, status: 401, response: () => body },
-      metadata: { status: 404 },
-    });
+    setupResponses({ indexPrivate: { status: 401 }, metadata: { status: 404 } });
     const check = api.retryRef('fake');
-    await vi.waitFor(() => expect(api.getRefs().fake.indexAccessDenied).toBe(true));
-    expect(api.getRefs().fake.index).toBeUndefined();
-    finish({ loginUrl: '/signin' });
+    await api.updateRef('fake', { previewInitialized: true, previewFailed: true });
     await check;
-    expect(api.getRefs().fake.loginUrl).toBe('/signin');
+    expect(api.getRefs().fake).toMatchObject({
+      indexAccessDenied: true,
+      previewInitialized: false,
+      previewFailed: false,
+    });
   });
 
   it('clears a denied index before optional metadata resolves', async () => {

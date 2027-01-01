@@ -78,7 +78,12 @@ import { type OptionsWithRequiredCache, initializeWhatsNew } from '../utils/what
 import { getWsToken } from './wsToken.ts';
 
 const interpolate = (string: string, data: Record<string, string> = {}) =>
-  Object.entries(data).reduce((acc, [k, v]) => acc.replace(new RegExp(`%${k}%`, 'g'), v), string);
+  Object.entries(data).reduce(
+    (acc, [k, v]) =>
+      // A function replacement keeps `$` patterns such as `$&` in the value literal.
+      acc.replace(new RegExp(`%${k}%`, 'g'), () => v),
+    string
+  );
 
 export const staticDirs: PresetPropertyFn<'staticDirs'> = async (values = []) => [
   ...defaultStaticDirs,

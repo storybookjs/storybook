@@ -5,7 +5,12 @@ import { join, resolve } from 'pathe';
 import { resolvePackageDir } from '../../shared/utils/module.ts';
 
 const interpolate = (string: string, data: Record<string, string> = {}) =>
-  Object.entries(data).reduce((acc, [k, v]) => acc.replace(new RegExp(`%${k}%`, 'g'), v), string);
+  Object.entries(data).reduce(
+    (acc, [k, v]) =>
+      // A function replacement keeps `$` patterns such as `$&` in the value literal.
+      acc.replace(new RegExp(`%${k}%`, 'g'), () => v),
+    string
+  );
 
 export function getPreviewBodyTemplate(
   configDirPath: string,

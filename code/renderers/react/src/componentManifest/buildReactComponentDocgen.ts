@@ -1,5 +1,6 @@
 import { componentPathFromStory, getComponentIdFromEntry } from 'storybook/internal/common';
 import {
+  type ImportRef,
   buildImportStatements,
   createStoryReferenceResolver,
   extractComponentDescription,
@@ -106,6 +107,27 @@ function getFallbackImport(packageName: string | undefined, componentName: strin
     : '';
 }
 
+// A package name only reaches the components of that package, not a helper in the app around it.
+// Components come before the other refs, so a name both declare keeps the component's import.
+function buildComponentImports(
+  components: ComponentRef[],
+  packageName: string | undefined,
+  storyPath: string,
+  otherRefs: ImportRef[] = []
+) {
+  const componentRefs = packageName
+    ? components.map((component) => ({
+        ...component,
+        isPackage:
+          component.isPackage ||
+          getImportablePackageName(component.path, storyPath) !== packageName,
+      }))
+    : components;
+  return buildImportStatements({ refs: [...componentRefs, ...otherRefs], packageName })
+    .join('\n')
+    .trim();
+}
+
 const relativize = (fileName: string) => path.relative(process.cwd(), fileName);
 
 /**
@@ -199,9 +221,8 @@ function createSubcomponentDocgen({
   storyFilePath: string;
 }): ReactSubcomponentManifest {
   const imports =
-    buildImportStatements({ refs: component ? [component] : [], packageName })
-      .join('\n')
-      .trim() || getFallbackImport(packageName, component?.componentName);
+    buildComponentImports(component ? [component] : [], packageName, storyPath) ||
+    getFallbackImport(packageName, component?.componentName);
   const { reactDocgen, reactDocgenTypescript, reactComponentMeta, docgenError } =
     getComponentDocgenData(component, docgenEngine);
   const jsDoc = getJsDoc(component);
@@ -301,13 +322,10 @@ export function buildStoryDocsFromResolved({
     withTemplate
   );
   // An arg value that kept the name another module gave it only compiles once the import block
-  // names that module too. `packageName` rewriting is for the component, so those refs opt out of
-  // it. They come after the component refs, so a name both declare keeps the package import.
+  // names that module too, so those refs opt out of `packageName` rewriting.
   const argRefs = storyEntries.imports.map((ref) => ({ ...ref, isPackage: true }));
   const imports =
-    buildImportStatements({ refs: [...allComponents, ...argRefs], packageName })
-      .join('\n')
-      .trim() || fallbackImport;
+    buildComponentImports(allComponents, packageName, storyPath, argRefs) || fallbackImport;
 
   return {
     id,

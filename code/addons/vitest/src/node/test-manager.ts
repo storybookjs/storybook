@@ -162,9 +162,8 @@ export class TestManager {
     this.store
       .untilReady()
       .then(() => {
-        return this.vitestManager.startVitest({
-          coverage: this.store.getState().config.coverage,
-        });
+        const { watching, config } = this.store.getState();
+        return this.vitestManager.startVitest({ coverage: config.coverage && !watching });
       })
       .then(() => this.onReady?.())
       .catch((e) => {

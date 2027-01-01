@@ -80,6 +80,7 @@ const createVitest = mockCreateVitest;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  cleanCoverage.mockReset();
   mockVitestVersion.value = '4.1.6';
   mockStore.setState(() => storeOptions.initialState);
   vitest.projects = [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }];
@@ -1272,6 +1273,20 @@ describe('TestManager', () => {
 
     expect(createVitest).not.toHaveBeenCalled();
     expect(vitest.disableCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('should start Vitest without coverage in watch mode', async () => {
+    mockStore.setState((s) => ({
+      ...s,
+      watching: true,
+      config: { coverage: true, a11y: false },
+    }));
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(
+      Tag.TEST,
+      expect.objectContaining({ coverage: expect.objectContaining({ enabled: false }) })
+    );
   });
 
   it('should run watch-mode tests without coverage after a coverage run', async () => {

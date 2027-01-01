@@ -293,9 +293,7 @@ export async function describeStoryComponent(
       docs: { id, name: fallbackName, path: storyFilePath, jsDocTags: {} },
       error: {
         name: 'Story file could not be parsed',
-        message:
-          `${error instanceof Error ? error.message : String(error)}` +
-          `\n\n${input.entry.importPath}:\n${storyFile}`,
+        message: error instanceof Error ? error.message : String(error),
       },
     };
   }
@@ -320,10 +318,9 @@ export async function describeStoryComponent(
       },
       error: {
         name: error.name,
-        message:
-          (csf._metaStatement
-            ? storyShapeError(error.message, csf._metaStatement, csf.editor).message
-            : error.message) + `\n\n${input.entry.importPath}:\n${storyFile}`,
+        message: csf._metaStatement
+          ? storyShapeError(error.message, csf._metaStatement, csf.editor).message
+          : error.message,
       },
     };
   }

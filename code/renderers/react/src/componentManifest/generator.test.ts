@@ -882,6 +882,45 @@ test('keeps the parent manifest when a declared subcomponent cannot be resolved'
   });
 });
 
+test('points at the meta when the package of the component cannot be resolved', async () => {
+  vol.fromJSON(
+    {
+      ['./package.json']: JSON.stringify({ name: 'some-package' }),
+      ['./src/stories/Button.stories.tsx']: dedent`
+        import { Button } from '@acme/react';
+
+        export default { title: 'Example/Button', component: Button };
+
+        export const Default = () => <Button variant="primary">Save changes</Button>;
+      `,
+    },
+    '/app'
+  );
+
+  const result = await runManifests([
+    {
+      type: 'story',
+      subtype: 'story',
+      id: 'example-button--default',
+      name: 'Default',
+      title: 'Example/Button',
+      importPath: './src/stories/Button.stories.tsx',
+      tags: [Tag.DEV, Tag.TEST, Tag.MANIFEST],
+      exportName: 'Default',
+    },
+  ]);
+
+  expect(result?.components?.components?.['example-button']?.error).toMatchInlineSnapshot(`
+    {
+      "message": "No component file found for the "Button" component.
+    src/stories/Button.stories.tsx: (3:0)
+    > 3 | export default { title: 'Example/Button', component: Button };
+        | ^",
+      "name": "No component import found",
+    }
+  `);
+});
+
 test('generator uses reactComponentMeta displayName from batch extraction', async () => {
   const batchExtract = vi
     .spyOn(ComponentMetaManager.prototype, 'batchExtract')

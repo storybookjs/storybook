@@ -345,7 +345,6 @@ export function buildComponentDocgenFromResolved({
   entry,
   storyPath,
   storyFilePath,
-  storyFile,
   csf,
   componentName,
   component,
@@ -355,7 +354,6 @@ export function buildComponentDocgenFromResolved({
   entry: IndexEntry;
   storyPath: string;
   storyFilePath: string;
-  storyFile: string;
   csf: ParsedCsf;
   componentName: string | undefined;
   component: ComponentRef | undefined;
@@ -389,10 +387,9 @@ export function buildComponentDocgenFromResolved({
       ...base,
       error: docgenError ?? {
         name: error.name,
-        message:
-          (csf._metaStatement
-            ? storyShapeError(error.message, csf._metaStatement, csf.editor).message
-            : error.message) + `\n\n${entry.importPath}:\n${storyFile}`,
+        message: csf._metaStatement
+          ? storyShapeError(error.message, csf._metaStatement, csf.editor).message
+          : error.message,
       },
     };
   }
@@ -429,7 +426,6 @@ export function buildReactComponentDocgenFromResolved({
   entry,
   storyPath,
   storyFilePath,
-  storyFile,
   csf,
   componentName,
   component,
@@ -441,7 +437,6 @@ export function buildReactComponentDocgenFromResolved({
   entry: IndexEntry;
   storyPath: string;
   storyFilePath: string;
-  storyFile: string;
   csf: ParsedCsf;
   componentName: string | undefined;
   component: ComponentRef | undefined;
@@ -465,7 +460,6 @@ export function buildReactComponentDocgenFromResolved({
     entry,
     storyPath,
     storyFilePath,
-    storyFile,
     csf,
     componentName,
     component,

@@ -55,8 +55,6 @@ export interface ResolvedSubcomponent {
  */
 export interface ResolvedStoryFile {
   storyPath: string;
-  /** Raw source text of the story file (used by the manifest generator for error frames). */
-  storyFile: string;
   csf: ParsedCsf;
   /** `meta.component`'s local name, if the story file declares one. */
   componentName: string | undefined;
@@ -159,8 +157,10 @@ function openStoryFile({
   const { resolver } = reader;
   const resolveMetaComponent = createMetaComponentResolver({ reader });
 
-  const storyFile = cachedReadTextFileSync(storyPath);
-  const csf = loadCsf(storyFile, { makeTitle: () => title, fileName: storyPath }).parse();
+  const csf = loadCsf(cachedReadTextFileSync(storyPath), {
+    makeTitle: () => title,
+    fileName: storyPath,
+  }).parse();
   const componentName = csf._meta?.component;
 
   // The meta's component and subcomponents resolve as in every other renderer, so a name the story
@@ -222,7 +222,6 @@ function openStoryFile({
     title,
     docgenEngine,
     conditions,
-    storyFile,
     csf,
     componentName,
     metaComponentName: componentName && resolveName(componentName),
@@ -240,7 +239,7 @@ async function resolveComponents(
   file: OpenedStoryFile,
   typescriptOptions?: Partial<TypescriptOptions>
 ): Promise<ResolvedStoryFile> {
-  const { storyPath, title, docgenEngine, storyFile, csf, componentName, metaComponentName } = file;
+  const { storyPath, title, docgenEngine, csf, componentName, metaComponentName } = file;
   const { conditions, docgenTargets, resolveName } = file;
 
   const declared = extractDeclaredSubcomponents(csf).map((subcomponent) => ({
@@ -280,7 +279,7 @@ async function resolveComponents(
     }
   }
 
-  return { storyPath, storyFile, csf, componentName, allComponents, component, subcomponents };
+  return { storyPath, csf, componentName, allComponents, component, subcomponents };
 }
 
 /**
@@ -299,7 +298,7 @@ export async function resolveStoryFileComponents(
 // The component a story file documents, with the docs react-component-meta reads from source.
 export interface ResolvedPrimaryComponent extends Pick<
   ResolvedStoryFile,
-  'storyPath' | 'storyFile' | 'csf' | 'componentName'
+  'storyPath' | 'csf' | 'componentName'
 > {
   component: (ComponentImportRef & Pick<ComponentRef, 'jsDoc'>) | undefined;
 }
@@ -312,17 +311,17 @@ export async function resolvePrimaryComponent(
   options: Omit<StoryFileOptions, 'docgenEngine'>
 ): Promise<ResolvedPrimaryComponent> {
   const file = openStoryFile({ ...options, docgenEngine: 'react-component-meta' });
-  const { storyPath, storyFile, csf, componentName, metaComponentName, storyImports } = file;
+  const { storyPath, csf, componentName, metaComponentName, storyImports } = file;
 
   // The full resolution keeps this name too, and a name's ref does not depend on the others.
   if (metaComponentName && !isDeclaredInStoryFile(csf, storyImports, metaComponentName)) {
     const ref = resolveComponentImport(metaComponentName, storyImports);
     const component = { ...ref, jsDoc: file.readDocs(ref) };
-    return { storyPath, storyFile, csf, componentName, component };
+    return { storyPath, csf, componentName, component };
   }
 
   const { component } = await resolveComponents(file);
-  return { storyPath, storyFile, csf, componentName, component };
+  return { storyPath, csf, componentName, component };
 }
 
 /** Every story's snippet, plus the imports they need beyond the components in the file. */

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,8 +118,19 @@ describe('VueComponentMetaManager', () => {
       'Example/MissingImportComponent'
     );
 
-    expect(payload?.error?.name).toBe('No component import found');
     expect(payload?.name).toBe('MissingButton');
+    const storyPath = slash(
+      relative(process.cwd(), join(fixturesDir, 'MissingImportComponent.stories.ts'))
+    );
+    expect(payload?.error).toEqual({
+      name: 'No component import found',
+      message: [
+        'No component file found for the component declared in meta.component. Import it into the story file.',
+        `${storyPath}: (3:0)`,
+        '> 3 | export default {',
+        '    | ^',
+      ].join('\n'),
+    });
   });
 
   it('extracts component-level JSDoc tags from an options API SFC', async () => {

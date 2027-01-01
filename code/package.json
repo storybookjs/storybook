@@ -107,6 +107,8 @@
     "es-toolkit": "^1.54.0",
     "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0",
     "esbuild-loader": "^4.5.0",
+    "eslint-plugin-compat": "^6.2.1",
+    "eslint-plugin-playwright": "^1.8.3",
     "eslint-plugin-storybook": "workspace:*",
     "happy-dom": "^19.0.2",
     "http-server": "^14.1.1",

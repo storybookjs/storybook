@@ -47,10 +47,8 @@
     "@typescript-eslint/utils": "^8.60.0"
   },
   "devDependencies": {
-    "@types/eslint": "^8.56.2",
     "@types/node": "^22.19.1",
     "@types/prompts": "^2.0.9",
-    "@typescript-eslint/parser": "^8.60.0",
     "@typescript-eslint/rule-tester": "^8.60.0",
     "@vitest/coverage-v8": "5.0.5",
     "eslint": "^8.57.1",
@@ -60,7 +58,8 @@
     "storybook": "workspace:*",
     "tinyexec": "^1.0.2",
     "ts-dedent": "^2.2.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-5": "npm:typescript@5.9.3"
   },
   "peerDependencies": {
     "eslint": ">=8"

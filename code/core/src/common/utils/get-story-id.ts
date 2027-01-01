@@ -6,7 +6,7 @@ import type { Options, StoriesEntry } from 'storybook/internal/types';
 import { dedent } from 'ts-dedent';
 
 import { userOrAutoTitleFromSpecifier } from '../../shared/story-index/autoTitle.ts';
-import { normalizeStories } from './normalize-stories.ts';
+import { normalizeStories, toSpecifierPath } from './normalize-stories.ts';
 import { normalizeStoryPath } from './paths.ts';
 import { posix } from './posix.ts';
 
@@ -63,6 +63,12 @@ export function getStoryTitle({
   const importPath = posix(normalizeStoryPath(relativePath));
 
   return normalizedStories
-    .map((normalizeStory) => userOrAutoTitleFromSpecifier(importPath, normalizeStory, userTitle))
+    .map((normalizeStory) =>
+      userOrAutoTitleFromSpecifier(
+        toSpecifierPath(normalizeStory, importPath, workingDir),
+        normalizeStory,
+        userTitle
+      )
+    )
     .filter(Boolean)[0];
 }

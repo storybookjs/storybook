@@ -125,14 +125,26 @@ export const init: ModuleFn<SubAPI, SubState> = (
     const controller = new AbortController();
     requests.set(id, { source, controller });
     const previous = api.getRefs()[id];
-    if (previous) {
-      void api.updateRef(id, {
+    const parsed = parseUrl(url);
+    if (!sameSource && previous) {
+      // Publish the replacement source together with its empty cache before accepting preview events.
+      void api.setRef(id, {
+        url: parsed.url,
+        version,
+        type: 'unknown',
+        expanded: true,
         indexLoading: true,
-        ...(!sameSource && { indexAccessDenied: false, storyUpdates: undefined }),
+        indexAccessDenied: false,
+        storyUpdates: undefined,
+        indexError: undefined,
+        loginUrl: undefined,
+        previewInitialized: false,
+        sourceUrl: refs[id]?.sourceUrl,
       });
+    } else if (previous) {
+      void api.updateRef(id, { indexLoading: true });
     }
 
-    const parsed = parseUrl(url);
     const reset = { indexLoading: false, loginUrl: undefined, indexError: undefined };
     const versionLinks = (links?: Source['versions']) => {
       const available = versions && Object.keys(versions).length ? versions : links;
@@ -230,28 +242,10 @@ export const init: ModuleFn<SubAPI, SubState> = (
       return Object.values(refs).find(({ url }: any) => url.match(source));
     },
     changeRefVersion: async (id, url) => {
-      const { versions, title, url: currentUrl } = api.getRefs()[id];
+      const { versions, url: currentUrl } = api.getRefs()[id];
       const original = requests.get(id)?.source ?? refs[id];
       if (!original?.version && (original?.url ?? currentUrl) === url) return;
-      const ref: API_SetRefData = {
-        id,
-        url,
-        versions,
-        title,
-        expanded: true,
-      };
-
-      void api.setRef(id, {
-        ...ref,
-        type: 'unknown',
-        storyUpdates: undefined,
-        indexError: undefined,
-        loginUrl: undefined,
-        version: undefined,
-        previewInitialized: false,
-        sourceUrl: refs[id]?.sourceUrl,
-      });
-      await api.checkRef(ref);
+      await api.checkRef({ id, url, versions });
     },
     changeRefState: (id, previewInitialized) => {
       void api.updateRef(id, { previewInitialized });

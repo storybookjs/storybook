@@ -532,6 +532,26 @@ describe('index discovery', () => {
     expect(api.getRefs().fake.indexAccessDenied).toBe(false);
   });
 
+  it('replaces a denied source before enabling preview events for a direct check', async () => {
+    const api = setup();
+    setupResponses({ indexPrivate: { status: 401 }, metadata: { status: 404 } });
+    await api.checkRef(source);
+    expect(api.getRefs().fake.indexAccessDenied).toBe(true);
+    setupResponses({ indexPrivate: { status: 404 }, storiesPrivate: { status: 404 } });
+    const url = source.url + '/new';
+    const check = api.checkRef({ ...source, url, version: '2' });
+    expect(api.getRefs().fake).toMatchObject({
+      url,
+      version: '2',
+      indexAccessDenied: false,
+      previewInitialized: false,
+      index: undefined,
+      indexLoading: true,
+    });
+    await check;
+    expect(api.getRefs().fake.url).toBe(url);
+  });
+
   it('allows legacy preview fallback on a different version after denial', async () => {
     const api = setup();
     setupResponses({ indexPrivate: { status: 403 }, storiesPrivate: { status: 403 } });

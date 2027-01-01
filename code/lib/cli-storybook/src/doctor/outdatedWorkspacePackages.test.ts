@@ -86,6 +86,25 @@ describe('getDoctorDiagnostics outdated workspace packages check', () => {
     });
   });
 
+  it('checks each workspace of a range', async () => {
+    for (const name of ['app1', 'app2', 'app10']) {
+      writePackageJson(`packages/${name}`, { name, devDependencies: { storybook: '^10.6.6' } });
+    }
+    writePackageJson('.', {
+      name: 'root',
+      private: true,
+      workspaces: ['storybook', 'packages/app{1..10}'],
+    });
+
+    const [{ message }] = await outdatedWorkspaceDiagnostics();
+
+    expect(message.match(/packages\/app\d+/g)).toEqual([
+      'packages/app1',
+      'packages/app10',
+      'packages/app2',
+    ]);
+  });
+
   it('names a workspace that still declares Storybook packages of an older major', async () => {
     writeOutdatedPlaywrightWorkspace();
     writePackageJson('tools/eslint', {

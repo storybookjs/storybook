@@ -58,12 +58,39 @@ describe('findFiles', () => {
     expect(await find('**/*.stories.tsx')).toEqual(['packages/a/Button.stories.tsx']);
   });
 
-  it.each(['src/(group)', './src/(group)/', '../a/src/(group)'])(
-    'reads the directory %s as all files in it',
-    async (pattern) => {
-      addFiles('packages/a/src/(group)/nested/Button.stories.tsx', 'packages/a/src/group/B.ts');
+  it.each([
+    ['src/(group)', 'src/(group)'],
+    ['./src/(group)/', 'src/(group)'],
+    ['../a/src/(group)', 'src/(group)'],
+    ['(group)', '(group)'],
+    ['[locale]', '[locale]'],
+    ['{name}', '{name}'],
+  ])('reads the directory %s as all files in it', async (pattern, directory) => {
+    addFiles(`packages/a/${directory}/nested/Button.stories.tsx`, 'packages/a/group/B.ts');
 
-      expect(await find(pattern)).toEqual(['packages/a/src/(group)/nested/Button.stories.tsx']);
+    expect(await find(pattern)).toEqual([`packages/a/${directory}/nested/Button.stories.tsx`]);
+  });
+
+  it('reads a route group in a pattern as a directory name', async () => {
+    addFiles(
+      'packages/a/app/(marketing)/Hero.stories.tsx',
+      'packages/a/app/marketing/Hero.stories.tsx'
+    );
+
+    expect(await find('app/(marketing)/**/*.stories.tsx')).toEqual([
+      'packages/a/app/(marketing)/Hero.stories.tsx',
+    ]);
+  });
+
+  it.each(['(src|lib)/**/*.stories.tsx', '@(src|lib)/**/*.stories.tsx'])(
+    'finds the files of both choices of %s',
+    async (pattern) => {
+      addFiles('packages/a/src/A.stories.tsx', 'packages/a/lib/B.stories.tsx');
+
+      expect(await find(pattern)).toEqual([
+        'packages/a/lib/B.stories.tsx',
+        'packages/a/src/A.stories.tsx',
+      ]);
     }
   );
 
@@ -106,7 +133,6 @@ describe('findFiles', () => {
       ['{src,..}/**/*.stories.tsx', [a, b]],
       ['src/../../b/**/*.stories.tsx', [b]],
       ['src/../../b', [b]],
-      ['*/../../b/**/*.stories.tsx', [b]],
     ])('finds the files of %s without the ignored ones', async (pattern, expected) => {
       expect(await find(pattern)).toEqual(expected);
     });
@@ -114,9 +140,28 @@ describe('findFiles', () => {
     it('finds the files of an absolute pattern without the ignored ones', async () => {
       expect(await find(`${root}/**/*.stories.tsx`)).toEqual([a, b]);
     });
+
+    it.each(['node_modules/pkg', 'node_modules/pkg/**', '../b/dist/*.stories.tsx', '../b/build'])(
+      'skips %s, also as an absolute pattern',
+      async (pattern) => {
+        await expect(findFiles(pattern)).rejects.toThrow('No files matched');
+        await expect(findFiles(join(root, 'packages/a', pattern))).rejects.toThrow(
+          'No files matched'
+        );
+      }
+    );
   });
 
-  it.each(['', 'missing/**/*.stories.tsx'])(
+  it('finds files when the current directory is inside a directory named build', async () => {
+    addFiles('build/app/src/A.stories.tsx');
+    vi.mocked(process.cwd).mockReturnValue(join(root, 'build/app'));
+
+    expect(await find(`${root}/build/app/src/**/*.stories.tsx`)).toEqual([
+      'build/app/src/A.stories.tsx',
+    ]);
+  });
+
+  it.each(['', '*/', 'missing-*/../*.stories.tsx', 'missing/**/*.stories.tsx'])(
     'rejects "%s", which matches no files',
     async (glob) => {
       addFiles('packages/a/Button.stories.tsx');

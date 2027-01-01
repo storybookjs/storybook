@@ -106,15 +106,14 @@ const withoutGitIgnored = (paths: string[], cwd: string) => {
   // `--no-index` throughout: a path inside a submodule would fail the whole call otherwise, and
   // both checks then agree about a tracked file in an ignored directory.
   const prefix = git(['rev-parse', '--show-prefix']);
-  if (prefix.status !== 0) {
-    return paths;
-  }
   // A project can live in a directory that a parent repository ignores, such as a reproduction.
   // At the root itself, `.` is only ignored by an allow-list `.gitignore` that starts with `*`.
   const insideIgnored =
+    prefix.status === 0 &&
     prefix.stdout.toString().trim() !== '' &&
     git(['check-ignore', '-q', '--no-index', '.']).status === 0;
-  if (insideIgnored) {
+  if (prefix.status !== 0 || insideIgnored) {
+    logger.debug('Git cannot tell which .storybook directories are ignored, so none are skipped');
     return paths;
   }
   // `./` so that git does not read a directory named like `:gen` as pathspec magic.

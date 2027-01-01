@@ -49,6 +49,17 @@ describe('findStorybookProjects', () => {
       join(root, 'packages/ui/.storybook').replace(/\\/g, '/'),
     ]);
   });
+
+  it('finds every project outside a git repository', async () => {
+    createFixture({
+      '.gitignore': 'generated/\n',
+      'generated/app/.storybook/main.ts': 'export default {};',
+    });
+
+    expect(await findStorybookProjects(root)).toEqual([
+      join(root, 'generated/app/.storybook').replace(/\\/g, '/'),
+    ]);
+  });
 });
 
 describe('findStorybookProjects in a git repository', () => {

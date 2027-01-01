@@ -1,5 +1,6 @@
 import { JsPackageManager, PackageManagerName, versions } from 'storybook/internal/common';
 
+import { expand } from 'brace-expansion';
 import { dirname, join, normalize, relative } from 'pathe';
 import { globSync } from 'tinyglobby';
 import { isGreaterThanRange, isValidRange } from 'verkit';
@@ -25,7 +26,7 @@ const findWorkspaceMembers = (packageJsonPaths: string[]) => {
     if (patterns?.length) {
       const root = dirname(packageJsonPath);
       const members = globSync(
-        patterns.map((pattern: string) => `${pattern}/package.json`),
+        patterns.flatMap((pattern: string) => expand(`${pattern}/package.json`)),
         {
           cwd: root,
           followSymbolicLinks: false,

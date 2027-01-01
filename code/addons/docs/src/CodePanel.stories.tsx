@@ -12,14 +12,6 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { SourceParameters } from './blocks/blocks/Source.tsx';
 import { CodePanel, captureSnippets } from './CodePanel.tsx';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Minimal manager context wired to `channel`.
- * getCurrentParameter delegates to `getSourceParam` so each story can override it per-render.
- */
 function makeManagerContext(
   channel: Channel,
   getSourceParam: () => SourceParameters
@@ -35,16 +27,6 @@ function makeManagerContext(
   } as unknown as ComponentProps<typeof ManagerContext.Provider>['value'];
 }
 
-/**
- * Creates a channel + ref-aware cache and registers the early SNIPPET_RENDERED listener.
- * Returns `{ channel, channelCache, emitFromRef }`.
- *
- * - `channel.emit(SNIPPET_RENDERED, { id, source, ... })` simulates a local event.
- * - `emitFromRef(refId, storyId, source)` simulates a ref event arriving via transport.
- *
- * Call this inside `useState(() => { ... })` or similar synchronous context so the listener
- * is registered (and optional pre-mount emissions happen) before CodePanel first renders.
- */
 function createEarlyChannel() {
   let transportHandler: ChannelHandler = () => {};
   const ch = new Channel({
@@ -58,96 +40,82 @@ function createEarlyChannel() {
 
   const cache = captureSnippets(ch);
 
+  const receiveFromRef = (type: string, refId: string, payload: { id: string; source?: string }) =>
+    transportHandler({ type, from: 'ref', args: [payload], refId } as ChannelEvent & {
+      refId: string;
+    });
   const emitFromRef = (refId: string, storyId: string, source: string) =>
-    transportHandler({
-      type: SNIPPET_RENDERED,
-      from: 'ref',
-      args: [{ id: storyId, source }],
-      refId,
-    } as ChannelEvent & { refId: string });
+    receiveFromRef(SNIPPET_RENDERED, refId, { id: storyId, source });
+  const prepareFromRef = (refId: string, storyId: string) =>
+    receiveFromRef(STORY_PREPARED, refId, { id: storyId });
 
-  return { channel: ch, channelCache: cache, emitFromRef };
+  return { channel: ch, channelCache: cache, emitFromRef, prepareFromRef };
 }
 
-// ---------------------------------------------------------------------------
-// Main interactive fixture
-// ---------------------------------------------------------------------------
-
 const CodePanelFixture = () => {
-  const receiveFromTransport = useRef<ChannelHandler>(() => {});
-  const [channel] = useState(
-    () =>
-      new Channel({
-        transport: {
-          setHandler: (handler) => {
-            receiveFromTransport.current = handler;
-          },
-          send: () => {},
-        },
-      })
-  );
+  const [{ channel, channelCache, emitFromRef, prepareFromRef }] = useState(createEarlyChannel);
   const [storyId, setStoryId] = useState('example--first');
   const [refId, setRefId] = useState<string>();
   const source = useRef<SourceParameters>({ originalSource: 'original first story' });
   const [managerContext] = useState(() => makeManagerContext(channel, () => source.current));
-  const updateSource = (nextSource: SourceParameters) => {
+  const prepare = (nextSource: SourceParameters, id = storyId) => {
     source.current = nextSource;
-    channel.emit(STORY_PREPARED, { id: storyId });
+    channel.emit(STORY_PREPARED, { id });
   };
 
   const emit = (text: string, language?: 'html' | 'json' | 'css', id = storyId) =>
     channel.emit(SNIPPET_RENDERED, { id, source: text, language });
-
-  const emitFromRef = (text: string) =>
-    receiveFromTransport.current({
-      type: SNIPPET_RENDERED,
-      from: 'ref',
-      args: [{ id: storyId, source: text, language: 'css' }],
-      refId: 'composed',
-    } as Parameters<ChannelHandler>[0]);
 
   return (
     <ManagerContext.Provider value={managerContext}>
       <button onClick={() => emit('<p>HTML snippet</p>', 'html')}>Emit HTML</button>
       <button onClick={() => emit('{"message":"JSON snippet"}', 'json')}>Emit JSON</button>
       <button onClick={() => emit('no language')}>Emit without language</button>
-      <button onClick={() => updateSource({ ...source.current, language: 'json' })}>
+      <button onClick={() => prepare({ ...source.current, language: 'json' })}>
         Set language override
       </button>
-      <button onClick={() => updateSource({ ...source.current, language: undefined })}>
+      <button onClick={() => prepare({ ...source.current, language: undefined })}>
         Remove language override
       </button>
-      <button onClick={() => updateSource({ ...source.current, code: '<p>HTML snippet</p>' })}>
+      <button onClick={() => prepare({ ...source.current, code: '<p>HTML snippet</p>' })}>
         Set code override
       </button>
       <button
         onClick={() => {
           setStoryId('example--second');
-          updateSource({ originalSource: 'original second story' });
+          prepare({ originalSource: 'original second story' }, 'example--second');
         }}
       >
         Next story
       </button>
+      <button onClick={() => setStoryId('example--first')}>Return to previous story</button>
       <button
         onClick={() => {
-          setStoryId('example--first');
-          updateSource({ originalSource: 'original first story' });
+          prepare({ originalSource: 'original second story' }, 'example--second');
+          emit('<p>second story snippet</p>', 'html', 'example--second');
         }}
       >
-        Previous story
+        Render next story
       </button>
-      <button onClick={() => emit('<p>second story snippet</p>', 'html', 'example--second')}>
-        Emit next story snippet
+      <button onClick={() => setStoryId('example--second')}>Select next story</button>
+      <button onClick={() => prepare({ originalSource: 'custom render source' })}>
+        Edit to custom render
       </button>
       <button onClick={() => emit('stale snippet', 'css', 'example--first')}>
         Emit previous story
       </button>
-      <button onClick={() => emitFromRef('composed snippet')}>Emit same story of the ref</button>
+      <button onClick={() => emitFromRef('composed', storyId, 'composed snippet')}>
+        Emit same story of the ref
+      </button>
+      <button onClick={() => prepareFromRef('composed', storyId)}>
+        Prepare same story of the ref
+      </button>
       <button onClick={() => setRefId('composed')}>Select same story of the ref</button>
       <CodePanel
         active
         currentStoryId={storyId}
         currentRefId={refId}
+        channelCache={channelCache}
         storyParameters={undefined}
         storyPrepared
       />
@@ -155,16 +123,6 @@ const CodePanelFixture = () => {
   );
 };
 
-// ---------------------------------------------------------------------------
-// Remount fixture — tests that a composed snippet survives unmount/remount
-// ---------------------------------------------------------------------------
-
-/**
- * Fixture for remount tests.
- * An early listener is registered synchronously (in the useState lazy init for the channel) so
- * composed-ref snippets are captured with their refId before CodePanel ever mounts.
- * The channelCache is then passed to CodePanel, which reads from it on each mount.
- */
 const RemountSeedFixture = () => {
   const [{ channel, channelCache, emitFromRef: emitRefEvent }] = useState(() =>
     createEarlyChannel()
@@ -202,18 +160,6 @@ const RemountSeedFixture = () => {
   );
 };
 
-// ---------------------------------------------------------------------------
-// Early-emit fixture — exercises pre-mount seeding via real Channel events
-//
-// By emitting inside the useState lazy initialiser (which runs synchronously before any child
-// renders), the cache is populated before CodePanel's own useState initialiser reads from it.
-// This is the equivalent of manager.tsx registering the listener before the panel first opens.
-// ---------------------------------------------------------------------------
-
-/**
- * Renders a CodePanel that was pre-seeded before mount via a real SNIPPET_RENDERED event.
- * `emitBeforeMount` is called synchronously (inside useState init), before any React child renders.
- */
 const EarlyEmitFixture = ({
   storyId,
   currentRefId,
@@ -228,7 +174,6 @@ const EarlyEmitFixture = ({
 }) => {
   const [{ channel, channelCache }] = useState(() => {
     const earlyChannel = createEarlyChannel();
-    // Emit synchronously before CodePanel (a child) renders.
     emitBeforeMount(
       (src) => earlyChannel.channel.emit(SNIPPET_RENDERED, { id: storyId, source: src }),
       (refId, src) => earlyChannel.emitFromRef(refId, storyId, src)
@@ -255,19 +200,12 @@ const EarlyEmitFixture = ({
   );
 };
 
-/**
- * Channel-isolation fixture.
- * Channel A receives a snippet. CodePanel is wired to channel B's (empty) cache.
- * Verifies that a different channel instance does not contaminate an unrelated panel.
- */
 const ChannelIsolationFixture = () => {
   const [{ channelCache: cacheB, channel: channelB }] = useState(() => {
-    // Channel A: gets a snippet
     const { channel: chA, emitFromRef } = createEarlyChannel();
     chA.emit(SNIPPET_RENDERED, { id: 'isolation-test--story', source: 'channel A snippet' });
     emitFromRef('some-ref', 'isolation-test--story', 'channel A ref snippet');
 
-    // Channel B: empty — CodePanel is wired to this one
     const channelSetup = createEarlyChannel();
     return channelSetup;
   });
@@ -287,10 +225,6 @@ const ChannelIsolationFixture = () => {
   );
 };
 
-// ---------------------------------------------------------------------------
-// Meta
-// ---------------------------------------------------------------------------
-
 const meta = {
   component: CodePanelFixture,
   tags: ['vitest'],
@@ -298,10 +232,6 @@ const meta = {
 } satisfies Meta<typeof CodePanelFixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-// ---------------------------------------------------------------------------
-// Interactive / navigation stories  (unchanged logic, no channelCache needed)
-// ---------------------------------------------------------------------------
 
 export const LanguageEventsAndOverrides: Story = {
   play: async ({ canvasElement }) => {
@@ -324,6 +254,7 @@ export const LanguageEventsAndOverrides: Story = {
       expect(canvasElement.querySelector('.language-json')).toHaveTextContent('HTML snippet')
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Remove language override' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit HTML' }));
     await waitFor(() =>
       expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
     );
@@ -363,8 +294,8 @@ export const StoryNavigation: Story = {
 export const ShowsSnippetEmittedBeforeNavigation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Emit next story snippet' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Next story' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Render next story' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Select next story' }));
     await waitFor(() =>
       expect(canvasElement.querySelector('.language-html')).toHaveTextContent(
         'second story snippet'
@@ -399,7 +330,7 @@ export const ShowsSnippetAgainWhenReturningToStory: Story = {
         'original second story'
       )
     );
-    await userEvent.click(canvas.getByRole('button', { name: 'Previous story' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Return to previous story' }));
     await waitFor(() =>
       expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
     );
@@ -415,17 +346,38 @@ export const KeepsSnippetsOfSameStoryIdApartByRef: Story = {
       expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Select same story of the ref' }));
+    await waitFor(() => expect(canvasElement).toHaveTextContent('composed snippet'));
+  },
+};
+
+export const ShowsOriginalSourceAfterEditingToCustomRender: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit HTML' }));
     await waitFor(() =>
-      expect(canvasElement.querySelector('.language-css')).toHaveTextContent('composed snippet')
+      expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet')
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Edit to custom render' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-jsx')).toHaveTextContent('custom render source')
     );
   },
 };
 
-// ---------------------------------------------------------------------------
-// Pre-mount seeding stories  (real Channel events, not raw prop injection)
-// ---------------------------------------------------------------------------
+export const KeepsLocalSnippetWhenSameStoryOfRefIsPrepared: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit HTML' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Emit same story of the ref' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Prepare same story of the ref' }));
+    expect(canvasElement.querySelector('.language-html')).toHaveTextContent('HTML snippet');
+    await userEvent.click(canvas.getByRole('button', { name: 'Select same story of the ref' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('.language-jsx')).toHaveTextContent('original first story')
+    );
+  },
+};
 
-// Positive control: a local snippet emitted before CodePanel mounts must seed a local panel.
 export const SeedsLocalSnippetBeforeMount: Story = {
   render: () => (
     <EarlyEmitFixture
@@ -438,7 +390,6 @@ export const SeedsLocalSnippetBeforeMount: Story = {
   },
 };
 
-// Regression: a composed-ref snippet must NOT seed a local panel (same bare story id).
 export const DoesNotSeedComposedSnippetIntoLocalPanel: Story = {
   render: () => (
     <EarlyEmitFixture
@@ -455,7 +406,6 @@ export const DoesNotSeedComposedSnippetIntoLocalPanel: Story = {
   },
 };
 
-// Regression: a local snippet must NOT seed a composed panel (same bare story id).
 export const DoesNotSeedLocalSnippetIntoComposedPanel: Story = {
   render: () => (
     <EarlyEmitFixture
@@ -472,7 +422,6 @@ export const DoesNotSeedLocalSnippetIntoComposedPanel: Story = {
   },
 };
 
-// Positive control: a composed snippet emitted before mount must seed the matching composed panel.
 export const SeedsComposedSnippetBeforeMount: Story = {
   render: () => (
     <EarlyEmitFixture
@@ -486,13 +435,6 @@ export const SeedsComposedSnippetBeforeMount: Story = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Remount seeding story — channelCache survives CodePanel unmount/remount
-// ---------------------------------------------------------------------------
-
-// After emitting a composed snippet (while CodePanel is mounted, so the cache is populated),
-// unmounting CodePanel destroys its React state.  Remounting must restore the snippet from the
-// channelCache that was kept alive by the fixture's early listener.
 export const NavigatesBetweenPreMountSnippets: Story = {
   render: () => (
     <EarlyEmitFixture
@@ -524,13 +466,6 @@ export const SeedsComposedSnippetOnRemount: Story = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Channel-isolation story — events on one channel must not bleed into another
-// ---------------------------------------------------------------------------
-
-// Two completely independent Channel instances with their own caches.
-// Channel A is loaded with snippets. CodePanel is wired to Channel B's (empty) cache.
-// No snippet from Channel A must appear.
 export const DoesNotCrossChannels: Story = {
   render: () => <ChannelIsolationFixture />,
   play: async ({ canvasElement }) => {

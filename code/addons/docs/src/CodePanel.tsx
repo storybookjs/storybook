@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useSyncExternalStore } from 'react';
 
 import type { Channel } from 'storybook/internal/channels';
 import {
@@ -6,15 +6,16 @@ import {
   type SupportedLanguage,
   type SyntaxHighlighterFormatTypes,
 } from 'storybook/internal/components';
+import { STORY_PREPARED } from 'storybook/internal/core-events';
 import {
   PARAM_KEY,
   SNIPPET_RENDERED,
   shouldWaitForServiceSnippet,
   type StoryDocsCodePanelParameters,
 } from 'storybook/internal/docs-tools';
-import type { StoryId } from 'storybook/internal/types';
+import type { StoryId, StoryPreparedPayload } from 'storybook/internal/types';
 import type { StoryDocsService } from 'storybook/open-service';
-import { useChannel, useParameter } from 'storybook/manager-api';
+import { useParameter, useStorybookApi } from 'storybook/manager-api';
 import { ignoreSsrWarning, styled, useTheme } from 'storybook/theming/emotion';
 
 import type { SourceParameters } from './blocks/blocks/Source.tsx';
@@ -36,14 +37,18 @@ type LiveSnippet = ReturnType<StoryDocsService['queries']['liveSnippet']['get']>
 
 const snippetKey = (id: StoryId, refId?: string) => JSON.stringify([refId, id]);
 
-// Capture snippets before the panel mounts, preserving origin metadata from the channel event.
-export const captureSnippets = (channel: Channel) => {
+// Runs at registration, because a snippet can arrive before the panel mounts or shows its story.
+export const captureSnippets = (channel: Pick<Channel, 'on'>) => {
   const snippets = new Map<string, SnippetData>();
   channel.on(SNIPPET_RENDERED, function (this: { refId?: string }, event: SnippetRenderedEvent) {
     const { id, source, format, language, warning, previewOnly } = event;
     if (id !== undefined) {
       snippets.set(snippetKey(id, this.refId), { source, format, language, warning, previewOnly });
     }
+  });
+  // An edited story is prepared again, and may no longer emit a snippet that replaces the old one.
+  channel.on(STORY_PREPARED, function (this: { refId?: string }, { id }: StoryPreparedPayload) {
+    snippets.delete(snippetKey(id, this.refId));
   });
   return snippets;
 };
@@ -58,42 +63,33 @@ export const CodePanel = ({
   liveSnippet,
 }: {
   active: boolean | undefined;
-  channelCache?: ReturnType<typeof captureSnippets>;
+  channelCache: ReturnType<typeof captureSnippets>;
   currentStoryId: string | undefined;
   currentRefId?: string;
   storyParameters: StoryDocsCodePanelParameters | undefined;
   storyPrepared: boolean | undefined;
   liveSnippet?: LiveSnippet;
 }) => {
+  const api = useStorybookApi();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      api.on(SNIPPET_RENDERED, onChange);
+      api.on(STORY_PREPARED, onChange);
+      return () => {
+        api.off(SNIPPET_RENDERED, onChange);
+        api.off(STORY_PREPARED, onChange);
+      };
+    },
+    [api]
+  );
   const currentKey = snippetKey(currentStoryId ?? '', currentRefId);
-  // Kept per story: a snippet can arrive before the panel switches to its story, and a late one from
-  // the previous story must not replace the current one.
-  const [snippetsByStory, setSnippetsByStory] = useState<Record<string, SnippetData>>({});
-  // The early cache also contains other stories that emitted before this component mounted.
-  const codeSnippet = channelCache?.get(currentKey) ?? snippetsByStory[currentKey] ?? {};
+  const codeSnippet: SnippetData =
+    useSyncExternalStore(subscribe, () => channelCache.get(currentKey)) ?? {};
 
   const parameter = useParameter(PARAM_KEY, {
     source: { code: '' } as SourceParameters,
     theme: 'dark',
   });
-
-  useChannel(
-    {
-      [SNIPPET_RENDERED]: function handler(this: { refId?: string }, event: SnippetRenderedEvent) {
-        const { id, source, format, language, warning, previewOnly } = event;
-        if (id === undefined) {
-          return;
-        }
-        const data: SnippetData = { source, format, language, warning, previewOnly };
-        const key = snippetKey(id, this.refId);
-        setSnippetsByStory((snippets) => ({
-          ...snippets,
-          [key]: data,
-        }));
-      },
-    },
-    []
-  );
 
   const theme = useTheme();
   const isDark = theme.base !== 'light';

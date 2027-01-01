@@ -205,7 +205,8 @@ export interface SubAPI {
 
   /**
    * Jumps to the first entry of the next or previous component, or to the next or previous
-   * unattached docs page.
+   * unattached docs page. At the edge of a Storybook, continues into the next or previous composed
+   * Storybook that has entries, in sidebar order.
    *
    * @param {Direction} direction - The direction to jump. Use -1 to jump backwards and 1 to jump
    *   forwards.
@@ -213,7 +214,8 @@ export interface SubAPI {
    */
   jumpToSubtree: (direction: Direction) => void;
   /**
-   * Jumps to the next or previous story in the story index.
+   * Jumps to the next or previous story in the story index. At the edge of a Storybook, continues
+   * into the next or previous composed Storybook that has entries, in sidebar order.
    *
    * @param {Direction} direction - The direction to jump. Use -1 to jump to the previous story, and
    *   1 to jump to the next story.
@@ -533,8 +535,11 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     });
   };
 
-  // The one lookup behind a component jump and its preload, so that the two cannot drift apart.
-  const findSubtreeJumpTarget = (direction: Direction): StoryId | undefined => {
+  // The one lookup behind a jump and its preload, so that the two cannot drift apart.
+  const findJumpTarget = (
+    direction: Direction,
+    toSiblingGroup: boolean
+  ): { storyId: StoryId; refId?: string } | undefined => {
     const { filteredIndex, storyId, refs, refId } = store.getState();
     const hash = refId ? refs[refId]?.filteredIndex : filteredIndex;
 
@@ -542,7 +547,37 @@ export const init: ModuleFn<SubAPI, SubState> = ({
     if (!hash || !api.getData(storyId, refId)) {
       return undefined;
     }
-    return api.findSiblingStoryId(storyId, hash, direction, true);
+
+    const getJumpGroups = (index: API_IndexHash) =>
+      toSiblingGroup
+        ? getComponentLookupList(index)
+        : getStoriesLookupList(index).map((id) => [id]);
+
+    const siblingId = api.findSiblingStoryId(storyId, hash, direction, toSiblingGroup);
+    if (siblingId) {
+      return { storyId: siblingId, refId };
+    }
+
+    // an entry outside the jump groups, such as a filtered-out story, is not at an edge
+    if (!getJumpGroups(hash).some((ids) => ids.includes(storyId))) {
+      return undefined;
+    }
+
+    const storybooks = [
+      { refId: undefined, index: filteredIndex },
+      ...Object.entries(refs).map(([id, ref]) => ({ refId: id, index: ref.filteredIndex })),
+    ];
+    const position = refId ? Object.keys(refs).indexOf(refId) + 1 : 0;
+    const storybooksAhead =
+      direction > 0 ? storybooks.slice(position + 1) : storybooks.slice(0, position).reverse();
+
+    for (const { refId: targetRefId, index = {} } of storybooksAhead) {
+      const targetId = getJumpGroups(index).at(direction > 0 ? 0 : -1)?.[0];
+      if (targetId) {
+        return { storyId: targetId, refId: targetRefId };
+      }
+    }
+    return undefined;
   };
 
   const api: SubAPI = {
@@ -614,31 +649,17 @@ export const init: ModuleFn<SubAPI, SubState> = ({
       return parameters || undefined;
     },
     jumpToSubtree: (direction) => {
-      const result = findSubtreeJumpTarget(direction);
+      const target = findJumpTarget(direction, true);
 
-      if (result) {
-        api.selectStory(result, undefined, { ref: store.getState().refId });
+      if (target) {
+        api.selectStory(target.storyId, undefined, { ref: target.refId });
       }
     },
     jumpToStory: (direction) => {
-      const { filteredIndex, storyId, refs, refId } = store.getState();
-      const story = api.getData(storyId, refId);
+      const target = findJumpTarget(direction, false);
 
-      // cannot navigate when there's no current selection
-      if (!story) {
-        return;
-      }
-
-      const hash = story.refId ? refs[story.refId].filteredIndex : filteredIndex;
-
-      if (!hash) {
-        return;
-      }
-
-      const result = api.findSiblingStoryId(storyId, hash, direction, false);
-
-      if (result) {
-        api.selectStory(result, undefined, { ref: refId });
+      if (target) {
+        api.selectStory(target.storyId, undefined, { ref: target.refId });
       }
     },
     selectFirstStory: () => {
@@ -1264,9 +1285,14 @@ export const init: ModuleFn<SubAPI, SubState> = ({
         if (storyId !== finishedStoryId) {
           return;
         }
+        // the iframe of another Storybook may not be loaded yet, so only preload from the current one
         const toBePreloaded = Array.from(
-          new Set([findSubtreeJumpTarget(1), findSubtreeJumpTarget(-1)])
-        ).filter(Boolean);
+          new Set(
+            [findJumpTarget(1, true), findJumpTarget(-1, true)].flatMap((target) =>
+              target && target.refId === refId ? [target.storyId] : []
+            )
+          )
+        );
         if (toBePreloaded.length > 0) {
           provider.channel?.emit(PRELOAD_ENTRIES, {
             ids: toBePreloaded,

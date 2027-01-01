@@ -1,11 +1,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { Channel } from 'storybook/internal/channels';
 import { logger } from 'storybook/internal/node-logger';
 import type { Presets } from 'storybook/internal/types';
 
+import { join } from 'pathe';
 import type { InlineConfig, Plugin } from 'vite';
 import { resolveConfig, build as viteBuild } from 'vite';
 import { afterEach, expect, it, vi } from 'vitest';

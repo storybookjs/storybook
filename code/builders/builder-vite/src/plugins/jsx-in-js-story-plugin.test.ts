@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
+import { join } from 'pathe';
 import type { InlineConfig, Plugin } from 'vite';
 import * as vite from 'vite';
 import { build } from 'vite';
@@ -125,19 +125,22 @@ describe('addJsxInJsStoryHint', () => {
     expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
   });
 
-  it('does not add the hint when a transform breaks a valid story file', async () => {
-    const breaking: Plugin = {
-      name: 'test:break',
-      enforce: 'pre',
-      transform: (_code, id) =>
-        id.endsWith('.stories.js') ? { code: 'export const X = ;' } : undefined,
-    };
-    const dir = await project('Button.stories.js', validStory);
-    const { error, added } = await buildFailure(bundle(dir, { plugins: [breaking] }));
+  it.each([validStory, jsxStory])(
+    'does not add the hint when a transform breaks a story file: %s',
+    async (source) => {
+      const breaking: Plugin = {
+        name: 'test:break',
+        enforce: 'pre',
+        transform: (_code, id) =>
+          id.endsWith('.stories.js') ? { code: 'export const X = ;' } : undefined,
+      };
+      const dir = await project('Button.stories.js', source);
+      const { error, added } = await buildFailure(bundle(dir, { plugins: [breaking] }));
 
-    expect(added).toBe(false);
-    expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
-  });
+      expect(added).toBe(false);
+      expect(error.message).not.toContain(JSX_IN_JS_STORY_HINT);
+    }
+  );
 
   it('adds the hint when the transform option compiles .js files but does not enable JSX', async () => {
     const dir = await project('Button.stories.js', jsxStory);

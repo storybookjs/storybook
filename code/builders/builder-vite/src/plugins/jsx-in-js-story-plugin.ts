@@ -3,23 +3,22 @@ import { readFile } from 'node:fs/promises';
 export const JSX_IN_JS_STORY_HINT =
   'If you are using JSX, make sure to name the file with the .jsx or .tsx extension.';
 
-type BundlerError = Error & { id?: string; code?: string; errors?: unknown };
+type BundlerError = Error & { id?: string; code?: string; pos?: number; errors?: unknown };
 
 const STORY_FILE = /\.stories\.js$/;
 // Matches the message of esbuild ("The JSX syntax extension is not currently enabled") and of oxc
 // ("Unexpected JSX expression"). The syntax errors of the bundler itself carry the `PARSE_ERROR` code.
-const JSX_MESSAGE = /\bJSX\b/;
+const JSX_MESSAGE = /The JSX syntax extension is not currently enabled|Unexpected JSX expression/;
 // Rollup (Vite 7 and older) reads `jsx` and Rolldown (Vite 8) reads `lang`, each ignores the other.
 const WITHOUT_JSX = { jsx: false, lang: 'js' } as const;
 const WITH_JSX = { jsx: true, lang: 'jsx' } as const;
 
-async function parses(source: string, options: typeof WITHOUT_JSX | typeof WITH_JSX) {
+async function parseFailure(source: string, options: typeof WITHOUT_JSX | typeof WITH_JSX) {
   const { parseAst } = await import('vite');
   try {
     parseAst(source, options);
-    return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return error;
   }
 }
 
@@ -28,7 +27,7 @@ async function isJsxFailure(error: unknown) {
   if (!error || typeof error !== 'object') {
     return false;
   }
-  const { id, message, code } = error as Partial<BundlerError>;
+  const { id, message, code, pos } = error as Partial<BundlerError>;
   if (typeof id !== 'string' || typeof message !== 'string') {
     return false;
   }
@@ -41,7 +40,17 @@ async function isJsxFailure(error: unknown) {
   }
   try {
     const source = await readFile(file, 'utf8');
-    return !(await parses(source, WITHOUT_JSX)) && (await parses(source, WITH_JSX));
+    const originalFailure = await parseFailure(source, WITHOUT_JSX);
+    if (!(originalFailure instanceof Error) || (await parseFailure(source, WITH_JSX))) {
+      return false;
+    }
+    // Rollup's generic parse errors must point to the original JSX, not broken transformed code.
+    return (
+      JSX_MESSAGE.test(message) ||
+      (typeof pos === 'number' &&
+        pos === (originalFailure as BundlerError).pos &&
+        message.includes(originalFailure.message))
+    );
   } catch {
     return false;
   }

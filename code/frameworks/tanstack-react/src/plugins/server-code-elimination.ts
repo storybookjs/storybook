@@ -241,7 +241,9 @@ function eliminateServerCode(editor: SourceEditor): boolean {
     return false;
   }
 
-  for (const [declaration, items] of removedDeclarators) {
+  for (const [declaration, declarators] of removedDeclarators) {
+    // Multiple destructured bindings can refer to the same declarator.
+    const items = [...new Set(declarators)];
     if (items.length === declaration.declarations.length) {
       remove(declaration);
     } else {

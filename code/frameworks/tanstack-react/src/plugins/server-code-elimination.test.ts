@@ -135,6 +135,51 @@ describe('serverCodeEliminationPlugin', () => {
       }
     );
 
+    it.each([
+      ['const { a, b } = makeHandlers();', ''],
+      ['const [a, b] = makeHandlers(), k = 0;', 'const k = 0;'],
+      ['const k = 0, { a, b } = makeHandlers();', 'const k = 0;'],
+    ])(
+      'removes a destructured declaration once when both bindings are handlers: %s',
+      async (declaration, expected) => {
+        const code = (decl: string, first: string, second: string) =>
+          [
+            "import { createServerFn } from '@tanstack/react-start';",
+            decl,
+            'export const f = createServerFn().handler(' + first + ');',
+            'export const g = createServerFn().handler(' + second + ');',
+            'export const used = [makeHandlers, k];',
+          ].join('\n');
+        const result = await transform(code(declaration, 'a', 'b'));
+        expect(result).not.toBeNull();
+        expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+        expect(result!.code).toBe(
+          'import { fn as __sb_fn } from "storybook/test";\n' +
+            code(expected, '__sb_fn()', '__sb_fn()')
+        );
+      }
+    );
+
+    it.each([
+      'const a = () => 1;',
+      'const { a, b } = makeHandlers();',
+      'const a = () => 1, k = 0;',
+    ])(
+      'keeps valid output when the same identifier is used in two handlers: %s',
+      async (declaration) => {
+        const code = [
+          "import { createServerFn } from '@tanstack/react-start';",
+          declaration,
+          'export const f = createServerFn().handler(a);',
+          'export const g = createServerFn().handler(a);',
+        ].join('\n');
+        const result = await transform(code);
+        expect(result).not.toBeNull();
+        expect(() => new SourceEditor(result!.code, '/project/src/file.ts')).not.toThrow();
+        expect(result!.code.match(/createServerFn\(\)\.handler\(__sb_fn\(\)\)/g)).toHaveLength(2);
+      }
+    );
+
     it('keeps declarations that live code writes or reads through tricky scopes', async () => {
       const code = [
         `import { createServerFn } from '@tanstack/react-start';`,

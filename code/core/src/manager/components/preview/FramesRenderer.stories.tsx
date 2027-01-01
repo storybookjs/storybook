@@ -5,6 +5,7 @@ import { expect, fn } from 'storybook/test';
 
 import preview from '../../../../../.storybook/preview.tsx';
 import { FramesRenderer } from './FramesRenderer.tsx';
+import { Preview } from './Preview.tsx';
 
 // Use the `Icons` composed ref that this Storybook already references, so the active ref frame
 // renders a real story instead of a non-existent URL.
@@ -189,5 +190,66 @@ export const PreviewRecovery = meta.story({
       await expect(frame()).toBeInTheDocument();
       await expect(frame()).not.toBe(before);
     }
+  },
+});
+
+export const PreviewRetryLoader = meta.story({
+  render: function RetryLoader(args) {
+    const [phase, setPhase] = useState<'retry' | 'starting' | 'ready' | 'refresh'>('retry');
+    const ready = phase === 'ready' || phase === 'refresh';
+    const refs = {
+      [refId]: {
+        ...args.refs[refId],
+        indexLoading: phase === 'retry' || phase === 'refresh',
+        previewFailed: !ready,
+        previewInitialized: ready,
+      },
+    };
+    const previewApi = {
+      ...api,
+      getData: () => (phase === 'retry' ? undefined : args.entry),
+      getShowToolbarWithCustomisations: () => false,
+    };
+    return (
+      <ManagerContext.Provider
+        value={{
+          ...managerContext,
+          api: previewApi,
+          state: { storyId, refId, refs, viewMode: 'story', customQueryParams: {} },
+        }}
+      >
+        <button onClick={() => setPhase('starting')}>Index loaded</button>
+        <button onClick={() => setPhase('ready')}>Preview ready</button>
+        <button onClick={() => setPhase('refresh')}>Refresh index</button>
+        <Preview
+          {...args}
+          api={previewApi}
+          refs={refs}
+          path={`/story/${refId}_${storyId}`}
+          description="Composed preview"
+          options={{ showToolbar: false }}
+          withLoader
+          tools={[]}
+          toolsExtra={[]}
+          wrappers={[]}
+        />
+      </ManagerContext.Provider>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const frame = () => canvasElement.querySelector('#storybook-ref-icons');
+    await expect(frame()).toBeNull();
+    await expect(canvas.getByRole('progressbar')).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Index loaded' }));
+    const replacement = frame();
+    await expect(replacement).toBeInTheDocument();
+    await expect(canvas.getByRole('progressbar')).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Preview ready' }));
+    await expect(canvas.queryByRole('progressbar')).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Refresh index' }));
+    await expect(canvas.queryByRole('progressbar')).toBeNull();
+    await expect(frame()).toBe(replacement);
   },
 });

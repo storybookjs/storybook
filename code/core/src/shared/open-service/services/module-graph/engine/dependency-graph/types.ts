@@ -12,5 +12,19 @@ export type { ImportEdge };
  */
 export type ReverseIndex = Map<string, Map<string, number>>;
 
+/**
+ * How far a walk goes into a file it records as a dependency: `all` follows every edge of the
+ * file, `own-imports` skips its `export … from` edges, `none` does not enter the file.
+ */
+export type WalkScope = 'none' | 'own-imports' | 'all';
+
+/** The files one file depends on, each with the scope a walk enters it with. */
+export interface FileDependencies {
+  /** Reached through the file's `import`, `import()` and `require()`. */
+  imports: Map<string, WalkScope>;
+  /** Reached through the file's `export … from` alone. */
+  reExports: Map<string, WalkScope>;
+}
+
 /** Per-file outgoing edges, used by IncrementalPatcher to compute diffs. */
-export type DependencyGraph = Map<string, Set<string>>;
+export type DependencyGraph = Map<string, FileDependencies>;

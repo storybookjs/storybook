@@ -85,7 +85,7 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
       seen.add(key);
       // Export-derived edges carry null — they represent the barrel's own
       // dependency on its source modules, not a consumer-visible named import.
-      edges.push({ specifier, kind: 'static', importedNames: null });
+      edges.push({ specifier, kind: 'static', importedNames: null, reExport: true });
     }
   }
 
@@ -114,14 +114,20 @@ export async function oxcParse(filePath: string, source: string): Promise<Parsed
   return { edges, barrel: collectBarrelInfo(moduleInfo.staticExports) };
 }
 
-/** The re-exports of a module, as `parseBarrelInfo` in `index.ts` describes them. */
+/** The exports of a module, as `parseBarrelInfo` in `index.ts` describes them. */
 export function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
   const named = new Map<string, ReExportEntry>();
   const wildcards: string[] = [];
+  const declared = new Set<string>();
 
   for (const staticExport of staticExports) {
     for (const entry of staticExport.entries) {
       if (!entry.moduleRequest) {
+        if (entry.exportName.kind === 'Default') {
+          declared.add('default');
+        } else if (entry.exportName.name) {
+          declared.add(entry.exportName.name);
+        }
         continue;
       }
       const specifier = entry.moduleRequest.value;
@@ -140,7 +146,7 @@ export function collectBarrelInfo(staticExports: StaticExport[]): BarrelInfo {
     }
   }
 
-  return { named, wildcards };
+  return { named, wildcards, declared };
 }
 
 function canContainRequireCall(filePath: string, source: string): boolean {

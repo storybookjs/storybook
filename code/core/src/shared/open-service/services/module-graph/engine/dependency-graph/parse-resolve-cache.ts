@@ -6,7 +6,7 @@ import { parseBarrelInfo } from 'storybook/internal/oxc-parser';
 import type { BarrelInfo, ParsedModule } from 'storybook/internal/oxc-parser';
 
 import type { ParserRegistry } from '../parser-registry/parser-registry.ts';
-import type { ImportEdge } from './types.ts';
+import type { FileDependencies, ImportEdge, WalkScope } from './types.ts';
 import type { ChangeDetectionResolverFactory } from './resolver-factory.ts';
 import { isInScope } from './scope.ts';
 
@@ -24,6 +24,11 @@ interface CacheOptions {
   workspaceRoots: Set<string>;
   projectRoot: string;
   logger: CacheLogger;
+  /**
+   * The project's preview config. It is a dependency of the files that import it, with the
+   * `none` scope: what the preview imports is not attributed to them.
+   */
+  previewFile?: string;
   /** When true, accumulates barrel resolution events retrievable via {@link getBarrelTrace}. */
   debug?: boolean;
 }
@@ -40,10 +45,23 @@ export interface BarrelResolutionEvent {
   /** Source files the names resolved to (empty when needBarrel is true for all names). */
   resolved: string[];
   /**
-   * True when at least one name could not be chain-followed — the barrel itself was
-   * added to the dep set as a conservative fallback.
+   * True when at least one name could not be chain-followed — the walk then enters the barrel
+   * and every file the follower read, as a conservative fallback.
    */
   needBarrel: boolean;
+}
+
+interface FollowedNames {
+  /** For each name that resolved: the files from the imported one to the one that provides it. */
+  chains: string[][];
+  /** Every file whose exports were read, including those that did not lead to a name. */
+  read: Set<string>;
+  needBarrel: boolean;
+}
+
+interface FollowTrace {
+  importer: string;
+  read: Set<string>;
 }
 
 /**
@@ -61,10 +79,13 @@ export class ParseResolveCache {
   private readonly workspaceRoots: Set<string>;
   private readonly projectRoot: string;
   private readonly logger: CacheLogger;
+  private readonly previewFile: string | undefined;
 
   private readonly parseCache = new Map<string, Promise<ParsedModule>>();
-  private readonly resolveCache = new Map<string, Promise<Set<string>>>();
+  private readonly resolveCache = new Map<string, Promise<FileDependencies>>();
   private readonly barrelInfoCache = new Map<string, Promise<BarrelInfo>>();
+  // For each file whose exports were read while following a name: the importers that asked.
+  private readonly exportReaders = new Map<string, Set<string>>();
   private readonly debugTrace: BarrelResolutionEvent[] | null;
 
   constructor(opts: CacheOptions) {
@@ -73,6 +94,7 @@ export class ParseResolveCache {
     this.workspaceRoots = new Set(Array.from(opts.workspaceRoots, (r) => normalize(r)));
     this.projectRoot = normalize(opts.projectRoot);
     this.logger = opts.logger;
+    this.previewFile = opts.previewFile && normalize(opts.previewFile);
     this.debugTrace = opts.debug ? [] : null;
   }
 
@@ -123,15 +145,24 @@ export class ParseResolveCache {
     return promise;
   }
 
-  /** Resolves every in-scope edge declared by `filePath` and returns the dep Set. */
-  resolveOnce(filePath: string): Promise<Set<string>> {
+  /**
+   * Resolves every in-scope edge declared by `filePath`.
+   *
+   * Each name of a named import is followed through re-exports to the file that provides it.
+   * When every name of an import resolves, only those files get the `all` scope: the barrels on
+   * the way are still recorded, so a change to their re-exports reaches the importer, but with
+   * the `own-imports` scope, which keeps the walk out of the other modules they re-export.
+   * Otherwise the imported file and every file the follower read get the `all` scope.
+   * The preview file always gets the `none` scope.
+   */
+  resolveOnce(filePath: string): Promise<FileDependencies> {
     const existing = this.resolveCache.get(filePath);
     if (existing) {
       return existing;
     }
-    const promise = (async (): Promise<Set<string>> => {
+    const promise = (async (): Promise<FileDependencies> => {
       const edges = await this.parseOnce(filePath);
-      const deps = new Set<string>();
+      const deps: FileDependencies = { imports: new Map(), reExports: new Map() };
       for (const edge of edges) {
         const resolved = await this.resolver.resolve(filePath, edge.specifier, edge.kind);
         if (resolved === null) {
@@ -143,34 +174,36 @@ export class ParseResolveCache {
           continue;
         }
 
-        // For named imports, attempt to follow barrel re-exports directly to
-        // the source files of the specific symbols used.  This prevents stories
-        // that import only `Button` from being marked as related when
-        // `Breadcrumb` (also exported by the same barrel) changes.
-        if (edge.importedNames !== null && edge.importedNames.size > 0) {
-          const { sources, barrels, needBarrel } = await this.followBarrel(
-            normalised,
-            edge.importedNames
-          );
-          this.debugTrace?.push({
-            from: filePath,
-            specifier: edge.specifier,
-            barrel: normalised,
-            names: Array.from(edge.importedNames),
-            resolved: Array.from(sources),
-            needBarrel,
-          });
-          for (const src of sources) {
-            deps.add(src);
-          }
-          // Add every barrel visited during chain-following so that structural re-export
-          // changes at any hop (not just the direct import) invalidate this importer.
-          for (const barrel of barrels) {
-            deps.add(barrel);
-          }
+        if (edge.importedNames === null || edge.importedNames.size === 0) {
+          this.widen(edge.reExport ? deps.reExports : deps.imports, normalised, 'all');
+          continue;
         }
 
-        deps.add(normalised);
+        const { chains, read, needBarrel } = await this.followBarrel(
+          filePath,
+          normalised,
+          edge.importedNames
+        );
+        this.debugTrace?.push({
+          from: filePath,
+          specifier: edge.specifier,
+          barrel: normalised,
+          names: Array.from(edge.importedNames),
+          resolved: chains.map((chain) => chain[chain.length - 1]),
+          needBarrel,
+        });
+        if (needBarrel) {
+          for (const file of [normalised, ...read, ...chains.flat()]) {
+            this.widen(deps.imports, file, 'all');
+          }
+          continue;
+        }
+        for (const chain of chains) {
+          const source = chain.length - 1;
+          chain.forEach((file, hop) => {
+            this.widen(deps.imports, file, hop === source ? 'all' : 'own-imports');
+          });
+        }
       }
       return deps;
     })();
@@ -178,32 +211,33 @@ export class ParseResolveCache {
     return promise;
   }
 
+  private widen(deps: Map<string, WalkScope>, file: string, scope: WalkScope): void {
+    if (file === this.previewFile) {
+      deps.set(file, 'none');
+    } else if (deps.get(file) !== 'all') {
+      deps.set(file, scope);
+    }
+  }
+
   /**
-   * For each name in `requestedNames`, walks the barrel chain starting at `barrelPath`
-   * until it reaches the actual source file that defines the symbol.  Handles multi-level
-   * chains where intermediate barrels use `export * from '...'` by recursing through them.
+   * Follows each name in `requestedNames` from `barrelPath` to the file that provides it.
    *
-   * Returns `needBarrel = true` for any name that could not be fully resolved so the
-   * caller falls back to including the barrel itself.
+   * Returns `needBarrel = true` when any name could not be followed, so the caller falls back
+   * to entering the barrel itself.
    */
   private async followBarrel(
+    importer: string,
     barrelPath: string,
     requestedNames: Set<string>
-  ): Promise<{ sources: Set<string>; barrels: Set<string>; needBarrel: boolean }> {
-    const barrels = new Set<string>();
+  ): Promise<FollowedNames> {
+    const read = new Set<string>();
     const results = await Promise.all(
-      Array.from(requestedNames, (name) => this.followName(barrelPath, name, new Set(), 0, barrels))
+      Array.from(requestedNames, (name) =>
+        this.followName(barrelPath, name, new Set(), 0, { importer, read })
+      )
     );
-    const sources = new Set<string>();
-    let needBarrel = false;
-    for (const source of results) {
-      if (source !== null) {
-        sources.add(source);
-      } else {
-        needBarrel = true;
-      }
-    }
-    return { sources, barrels, needBarrel };
+    const chains = results.filter((chain) => chain !== null);
+    return { chains, read, needBarrel: chains.length < results.length };
   }
 
   /**
@@ -211,20 +245,21 @@ export class ParseResolveCache {
    *
    * 1. Checks named re-exports in `barrelPath`; if found, resolves the specifier and
    *    recurses with the inner name in case the target is itself a barrel.
-   * 2. Falls through to wildcard re-exports (`export * from '...'`) and searches each
+   * 2. Stops at `barrelPath` when it declares the name itself.
+   * 3. Falls through to wildcard re-exports (`export * from '...'`) and searches each
    *    transitively until the name is found or all paths are exhausted.
    *
-   * Returns the normalised absolute path of the first non-barrel source found, or `null`
-   * when the chain is unresolvable (triggering the conservative `needBarrel` fallback).
-   * Cycle detection via `visited`; depth limit of 10 hops prevents infinite recursion.
+   * Returns the normalised absolute paths from `barrelPath` to the file that provides the
+   * name, or `null` when the chain is unresolvable (triggering the conservative `needBarrel`
+   * fallback). Cycle detection via `visited`; depth limit of 10 hops prevents infinite recursion.
    */
   private async followName(
     barrelPath: string,
     name: string,
     visited: Set<string>,
     depth: number,
-    barrels: Set<string>
-  ): Promise<string | null> {
+    trace: FollowTrace
+  ): Promise<string[] | null> {
     if (depth > BARREL_FOLLOW_MAX_DEPTH) {
       this.logger.debug(
         `Change detection: barrel chain depth limit reached at ${barrelPath} (looking for "${name}")`
@@ -235,7 +270,15 @@ export class ParseResolveCache {
       return null;
     }
     visited.add(barrelPath);
-    barrels.add(barrelPath);
+    trace.read.add(barrelPath);
+    // Registered before the exports are read, so that an invalidation of `barrelPath` while
+    // this lookup is in flight still reaches the importer.
+    let readers = this.exportReaders.get(barrelPath);
+    if (!readers) {
+      readers = new Set();
+      this.exportReaders.set(barrelPath, readers);
+    }
+    readers.add(trace.importer);
 
     const info = await this.barrelInfoOnce(barrelPath);
 
@@ -253,11 +296,19 @@ export class ParseResolveCache {
             entry.importedName,
             new Set(visited),
             depth + 1,
-            barrels
+            trace
           );
-          return deeper ?? sourceNorm;
+          return [barrelPath, ...(deeper ?? [sourceNorm])];
         }
       }
+      return null;
+    }
+
+    if (info.declared.has(name)) {
+      return [barrelPath];
+    }
+    // `export *` passes every name on except `default`.
+    if (name === 'default') {
       return null;
     }
 
@@ -272,15 +323,9 @@ export class ParseResolveCache {
       if (!isInScope(wildcardNorm, this.projectRoot, this.workspaceRoots)) {
         continue;
       }
-      const result = await this.followName(
-        wildcardNorm,
-        name,
-        new Set(visited),
-        depth + 1,
-        barrels
-      );
-      if (result !== null) {
-        return result;
+      const deeper = await this.followName(wildcardNorm, name, new Set(visited), depth + 1, trace);
+      if (deeper !== null) {
+        return [barrelPath, ...deeper];
       }
     }
 
@@ -288,9 +333,9 @@ export class ParseResolveCache {
   }
 
   /**
-   * Barrel info (named re-exports + wildcard specifiers) for `filePath`. Comes from the
-   * file's cached parse when the built-in oxc parser handled it; other files are read
-   * and parsed for their re-exports separately. Empty for files that cannot be read or
+   * Barrel info (named re-exports, wildcard specifiers and own exports) for `filePath`. Comes
+   * from the file's cached parse when the built-in oxc parser handled it; other files are read
+   * and parsed for their exports separately. Empty for files that cannot be read or
    * have no exports.
    */
   private barrelInfoOnce(filePath: string): Promise<BarrelInfo> {
@@ -307,23 +352,33 @@ export class ParseResolveCache {
       try {
         source = await readFile(filePath, 'utf8');
       } catch {
-        return { named: new Map(), wildcards: [] };
+        return { named: new Map(), wildcards: [], declared: new Set() };
       }
       try {
         return await parseBarrelInfo(filePath, source);
       } catch {
-        return { named: new Map(), wildcards: [] };
+        return { named: new Map(), wildcards: [], declared: new Set() };
       }
     })();
     this.barrelInfoCache.set(filePath, promise);
     return promise;
   }
 
-  /** Drops all cached entries for `filePath`. Call on every `change`/`unlink` event. */
-  invalidate(filePath: string): void {
+  /**
+   * Drops all cached entries for `filePath`, and the resolved dependencies of the files that
+   * followed a name through its exports. Returns those files. Call on every `change`/`unlink`
+   * event.
+   */
+  invalidate(filePath: string): Set<string> {
     this.parseCache.delete(filePath);
     this.resolveCache.delete(filePath);
     this.barrelInfoCache.delete(filePath);
+    const readers = this.exportReaders.get(filePath) ?? new Set<string>();
+    this.exportReaders.delete(filePath);
+    for (const reader of readers) {
+      this.resolveCache.delete(reader);
+    }
+    return readers;
   }
 
   /** Test-only: full reset. */
@@ -331,5 +386,6 @@ export class ParseResolveCache {
     this.parseCache.clear();
     this.resolveCache.clear();
     this.barrelInfoCache.clear();
+    this.exportReaders.clear();
   }
 }

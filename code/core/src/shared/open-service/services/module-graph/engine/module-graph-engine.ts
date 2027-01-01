@@ -24,6 +24,11 @@ import type { ImportParser } from './parser-registry/types.ts';
 export interface ModuleGraphEngineOptions {
   getIndex: () => Promise<StoryIndex>;
   workingDir?: string;
+  /**
+   * The project's preview config. A story file that imports it is related to it, but not to
+   * what the preview imports.
+   */
+  previewFile?: string;
   /** Presets instance used to resolve `experimental_importParsers` contributions from plugins. */
   presets?: Presets;
   /** Fired when the eager build (or start pipeline) fails irrecoverably. */
@@ -211,6 +216,7 @@ export class ModuleGraphEngine {
       workspaceRoots,
       projectRoot,
       logger,
+      previewFile: this.options.previewFile,
       debug: !!debugEnv,
     });
 
@@ -344,8 +350,10 @@ export class ModuleGraphEngine {
         : debugEnv;
 
     const graphObj: Record<string, string[]> = {};
-    for (const [story, deps] of graph) {
-      graphObj[story] = Array.from(deps).sort();
+    for (const [file, deps] of graph) {
+      graphObj[file] = Array.from(
+        new Set([...deps.imports.keys(), ...deps.reExports.keys()])
+      ).sort();
     }
 
     const reverseObj: Record<string, Array<{ story: string; depth: number }>> = {};

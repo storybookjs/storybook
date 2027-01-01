@@ -112,7 +112,7 @@ describe('ParserRegistry', () => {
     expect(parsed).toEqual({
       edges: [
         { specifier: 'y', kind: 'static', importedNames: new Set(['default']) },
-        { specifier: 'b', kind: 'static', importedNames: null },
+        { specifier: 'b', kind: 'static', importedNames: null, reExport: true },
       ],
       barrel: null,
     });
@@ -196,6 +196,7 @@ describe('ParserRegistry', () => {
         ['ButtonProps', { specifier: './types', importedName: 'ButtonProps' }],
       ]),
       wildcards: ['./icons'],
+      declared: new Set(),
     });
     expect(parsed?.edges.map((edge) => edge.specifier)).toEqual(['./Button', './Card', './icons']);
   });

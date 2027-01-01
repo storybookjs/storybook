@@ -44,11 +44,12 @@ export async function parseWithOxc(filePath: string, source: string): Promise<Im
 export { disposeOxcParsePool };
 
 /**
- * Parses both named re-exports and wildcard re-export specifiers from a module.
- * Named re-exports are keyed by exported name; wildcard specifiers come from
- * `export * from '...'` and `export type * from '...'` statements. Used by the
- * barrel chain-follower so it can recurse through `export *` hops when a requested
- * name is not found as a direct named re-export.
+ * Parses the exports of a module: its named re-exports, its wildcard re-export specifiers and
+ * the names it exports from its own scope. Named re-exports are keyed by exported name;
+ * wildcard specifiers come from `export * from '...'` and `export type * from '...'`
+ * statements. Used by the barrel chain-follower so it can recurse through `export *` hops when
+ * a requested name is not found as a direct named re-export, and stop at the module that
+ * declares the name.
  *
  * Type re-exports (`export type { Foo } from '...'`) are intentionally included:
  * consumers may import type-shaped names without the `type` keyword, and those
@@ -60,11 +61,11 @@ export async function parseBarrelInfo(filePath: string, source: string): Promise
   try {
     parseResult = oxcRawParseSync(filePath, source);
   } catch {
-    return { named: new Map(), wildcards: [] };
+    return { named: new Map(), wildcards: [], declared: new Set() };
   }
   const moduleInfo = parseResult.module;
   if (!moduleInfo) {
-    return { named: new Map(), wildcards: [] };
+    return { named: new Map(), wildcards: [], declared: new Set() };
   }
   return collectBarrelInfo(moduleInfo.staticExports);
 }

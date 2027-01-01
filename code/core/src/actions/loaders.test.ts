@@ -50,6 +50,34 @@ describe('logActionsWhenMockCalled', () => {
     spyOn(greeter, 'greet');
 
     expect(greeter.greet('storybook')).toBe('hello storybook');
-    expect(emittedActions()).toEqual([{ name: 'greet', args: ['storybook'] }]);
+    expect(emittedActions()).toEqual([{ name: 'greet', args: 'storybook' }]);
+  });
+
+  it('logs multiple arguments of a spy as separate arguments', () => {
+    const calculator = { add: (a: number, b: number) => a + b };
+    spyOn(calculator, 'add');
+
+    calculator.add(1, 2);
+    expect(emittedActions()).toEqual([{ name: 'add', args: [1, 2] }]);
+  });
+
+  it('does not send the window of a React event passed to a spy', () => {
+    class Window {
+      secret = 'whole window';
+    }
+    class SyntheticEvent {
+      type = 'click';
+      view = new Window();
+      persist() {}
+    }
+    const button = { onClick: (_event: SyntheticEvent) => {} };
+    spyOn(button, 'onClick');
+
+    button.onClick(new SyntheticEvent());
+
+    const [{ name, args }] = emittedActions();
+    expect(name).toBe('onClick');
+    expect(args.type).toBe('click');
+    expect(args.view).not.toHaveProperty('secret');
   });
 });

@@ -45,7 +45,9 @@ const logActionsWhenMockCalled: LoaderFunction = (context) => {
       ) {
         logging = true;
         try {
-          action(name)(args);
+          // Spread so each argument gets the same serialization as a direct `action()` call.
+          // A call without arguments is logged as an empty list.
+          action(name)(...(args.length > 0 ? args : [[]]));
         } finally {
           logging = false;
         }

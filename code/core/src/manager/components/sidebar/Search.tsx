@@ -9,7 +9,7 @@ import type { DownshiftState, StateChangeOptions } from 'downshift';
 import Downshift from 'downshift';
 import type { FuseOptions } from 'fuse.js';
 import Fuse from 'fuse.js';
-import { shortcutToHumanString, useStorybookApi } from 'storybook/manager-api';
+import { hasShortcut, shortcutToHumanString, useStorybookApi } from 'storybook/manager-api';
 import { styled } from 'storybook/theming/emotion';
 
 import { isOwnEntry } from '../../../manager-api/lib/stories.ts';
@@ -189,6 +189,7 @@ export const Search = React.memo<SearchProps>(function Search({
   const menuRef = useRef<HTMLDivElement>(null);
   const [inputPlaceholder, setPlaceholder] = useState('Find components');
   const [allComponents, showAllComponents] = useState(false);
+  const hasSearchShortcut = !api || hasShortcut(api.getShortcutKeys().search);
   const searchShortcut = api ? shortcutToHumanString(api.getShortcutKeys().search) : '/';
 
   const makeFuse = useCallback(() => {
@@ -489,7 +490,7 @@ export const Search = React.memo<SearchProps>(function Search({
                   <SearchIcon />
                 </IconWrapper>
                 <Input {...inputProps} isMobile={isMobile} />
-                {!isMobile && enableShortcuts && !isOpen && (
+                {!isMobile && enableShortcuts && !isOpen && hasSearchShortcut && (
                   <FocusKey>
                     {searchShortcut === '⌘ K' ? (
                       <>

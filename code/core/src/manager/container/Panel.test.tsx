@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('storybook/manager-api', () => ({
+  hasShortcut: (shortcut?: string[]) => !!shortcut?.length,
   useChannel: (handlers: Record<string, (data?: unknown) => void>) => {
     Object.assign(mocks.channelHandlers, handlers);
   },

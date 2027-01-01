@@ -3,6 +3,9 @@ import {
   type ESTreeNode as Node,
   type ScopeInfo,
   SourceEditor,
+  declaratorList,
+  objectList,
+  removeFromList,
   walk,
 } from 'storybook/internal/csf-tools';
 import type { Plugin } from 'vite';
@@ -94,6 +97,17 @@ function eliminateServerCode(editor: SourceEditor): boolean {
       removed.push(span);
     }
   };
+  const removeItems = (list: Parameters<typeof removeFromList>[1], items: readonly Span[]) => {
+    removeFromList(editor, list, items);
+    removed.push(...items);
+  };
+  const removedDeclarators = new Map<E.VariableDeclaration, Span[]>();
+  const removeDeclarator = (declaration: E.VariableDeclaration, declarator: Span) => {
+    const items = removedDeclarators.get(declaration) ?? [];
+    items.push(declarator);
+    removedDeclarators.set(declaration, items);
+    removed.push(declarator);
+  };
 
   let modified = false;
   let needsFnImport = false;
@@ -123,10 +137,10 @@ function eliminateServerCode(editor: SourceEditor): boolean {
       const routeOptionsArg = getRouteFactoryOptionsArg(node, tanstackImports);
       if (routeOptionsArg) {
         const serverOptions = routeOptionsArg.properties.filter(isServerOption);
-        serverOptions.forEach((option) =>
-          remove(listItemRange(routeOptionsArg.properties, option))
-        );
-        modified ||= serverOptions.length > 0;
+        if (serverOptions.length > 0) {
+          removeItems(objectList(editor, routeOptionsArg), serverOptions);
+          modified = true;
+        }
         // fall through — the call may still match other rules
       }
     }
@@ -175,7 +189,12 @@ function eliminateServerCode(editor: SourceEditor): boolean {
       const handlerArg = node.arguments[0];
       if (handlerArg) {
         if (handlerArg.type === 'Identifier') {
-          removeSingleUseDeclaration(editor, editor.scopes.bindingOf(handlerArg), isGone, remove);
+          removeSingleUseDeclaration(
+            editor,
+            editor.scopes.bindingOf(handlerArg),
+            remove,
+            removeDeclarator
+          );
         }
         fnCall(handlerArg);
       }
@@ -222,6 +241,16 @@ function eliminateServerCode(editor: SourceEditor): boolean {
     return false;
   }
 
+  for (const [declaration, declarators] of removedDeclarators) {
+    // Multiple destructured bindings can refer to the same declarator.
+    const items = [...new Set(declarators)];
+    if (items.length === declaration.declarations.length) {
+      remove(declaration);
+    } else {
+      removeFromList(editor, declaratorList(editor, declaration), items);
+    }
+  }
+
   if (needsFnImport) {
     const directives = program.body.filter(
       (statement) => statement.type === 'ExpressionStatement' && statement.directive
@@ -234,22 +263,11 @@ function eliminateServerCode(editor: SourceEditor): boolean {
   return true;
 }
 
-// The range to remove for one item of a comma-separated list, including one adjacent comma.
-function listItemRange(items: readonly Span[], item: Span): Span {
-  const index = items.indexOf(item);
-  const next = items[index + 1];
-  const previous = items[index - 1];
-  if (next) {
-    return { start: item.start, end: next.start };
-  }
-  return previous ? { start: previous.end, end: item.end } : item;
-}
-
 function removeSingleUseDeclaration(
   editor: SourceEditor,
   binding: ReturnType<ScopeInfo['bindingOf']>,
-  isGone: (node: Span) => boolean,
-  remove: (span: Span) => void
+  remove: (span: Span) => void,
+  removeDeclarator: (declaration: E.VariableDeclaration, declarator: Span) => void
 ) {
   if (!binding || binding.references.length !== 1) {
     return;
@@ -262,18 +280,12 @@ function removeSingleUseDeclaration(
   if (
     !['var', 'let', 'const'].includes(binding.kind) ||
     binding.node.type !== 'VariableDeclarator' ||
-    !declaration
+    !declaration ||
+    editor.parentOf(declaration)?.type === 'ExportNamedDeclaration'
   ) {
     return;
   }
-  const declarators = declaration.declarations.filter((declarator) => !isGone(declarator));
-  if (declarators.length === 1) {
-    if (editor.parentOf(declaration)?.type !== 'ExportNamedDeclaration') {
-      remove(declaration);
-    }
-    return;
-  }
-  remove(listItemRange(declarators, binding.node));
+  removeDeclarator(declaration, binding.node);
 }
 
 /**

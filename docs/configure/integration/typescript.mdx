@@ -158,6 +158,50 @@ If your project relies on a third-party library and the server does not generate
 
 <CodeSnippets path="storybook-main-prop-filter.md" />
 
+### Props are missing or out of date for components from workspace packages
+
+With the default server-side docgen, Storybook reads the props of a workspace package from the files its `exports` point to. When they point to build output such as `dist`, the props are missing until you build the package, and out of date until you build it again.
+
+To read props from the source instead, add a custom condition to the `exports` in the package's `package.json`. List it first, because key order matters, and give it a name that is unique to your repository, because some published packages already export a `source` condition:
+
+```json title="packages/ui/package.json"
+{
+  "exports": {
+    ".": {
+      "acme-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}
+```
+
+Then set [`customConditions`](https://www.typescriptlang.org/tsconfig/#customConditions) in the tsconfig that includes your stories. If you set [`typescript.docgenTsconfig`](../../api/main-config/main-config-typescript.mdx#docgentsconfig) to a path, use that tsconfig instead. When the tsconfig only lists project references, use the referenced one that includes your stories, such as `tsconfig.app.json`. The option requires `moduleResolution` to be `bundler`, `node16`, or `nodenext`:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "customConditions": ["acme-source"]
+  }
+}
+```
+
+Storybook now reads the props from the source, without a build. Your stories can still load the build, though. With Vite, add the condition to [`resolve.conditions`](https://vite.dev/config/shared-options.html#resolve-conditions) to render the source too:
+
+```ts title="vite.config.ts"
+import { defaultClientConditions, defineConfig } from 'vite';
+
+export default defineConfig({
+  resolve: {
+    conditions: ['acme-source', ...defaultClientConditions],
+  },
+});
+```
+
+Setting `resolve.conditions` replaces Vite's defaults, so keep them with `defaultClientConditions`.
+
+With Webpack, add the condition in [`webpackFinal`](../../api/main-config/main-config-webpack-final.mdx) instead, in front of the ones that are already there: `config.resolve.conditionNames = ['acme-source', ...config.resolve.conditionNames]`.
+
 ### Inherited args are missing for components from workspace packages
 
 If you've opted out of server-side docgen and use `react-docgen-typescript` in a monorepo with npm/yarn/pnpm workspaces, you may find that components imported from a workspace package are missing inherited args (e.g., MUI's `ButtonProps`), while the same component imported locally works fine.

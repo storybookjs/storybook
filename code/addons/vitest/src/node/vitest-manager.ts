@@ -623,7 +623,10 @@ export class VitestManager {
               totalTestCount: filteredStoryIds.length,
             },
           }));
-          await this.runSpecifications(async () => filteredTestSpecifications, false);
+          await this.runSpecifications(async () => {
+            await this.setCoverage(false);
+            return filteredTestSpecifications;
+          }, false);
         },
       });
     });

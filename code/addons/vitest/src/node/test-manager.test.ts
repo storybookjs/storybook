@@ -1274,6 +1274,29 @@ describe('TestManager', () => {
     expect(vitest.disableCoverage).toHaveBeenCalledTimes(1);
   });
 
+  it('should run watch-mode tests without coverage after a coverage run', async () => {
+    vitest.projects = [
+      { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+    ];
+    vitest.globTestSpecifications.mockImplementation(() => tests);
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    expect(vitest.disableCoverage).not.toHaveBeenCalled();
+
+    mockStore.setState((s) => ({ ...s, watching: true }));
+    vi.spyOn(testManager.vitestManager as any, 'getTestDependencies').mockResolvedValue(new Set());
+    await testManager.vitestManager.runAffectedTestsAfterChange(tests[0].moduleId, 'change');
+
+    expect(vitest.disableCoverage).toHaveBeenCalledOnce();
+    expect(vitest.disableCoverage.mock.invocationCallOrder[0]).toBeLessThan(
+      vitest.runTestSpecifications.mock.invocationCallOrder[1]
+    );
+  });
+
   it('should not restart with coverage enabled Vitest before a focused test run', async () => {
     const testManager = await startWithIndex();
     expect(createVitest).toHaveBeenCalledTimes(1);

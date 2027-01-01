@@ -57,7 +57,8 @@ export const generateCodeToEmit = ({ code, args }: { code: string; args: StoryOb
   }
 
   const codeToEmit = code
-    .replaceAll('{...args}', allPropsString)
+    // A function replacement keeps `$` patterns such as `$&` in a prop value literal.
+    .replaceAll('{...args}', () => allPropsString)
     // replace text expressions that reference a string arg with the plain text,
     // eg. <Button>{args.children}</Button> => <Button>Click me</Button>
     // attribute values like prop={args.something} are skipped

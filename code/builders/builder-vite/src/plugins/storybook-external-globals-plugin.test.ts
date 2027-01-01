@@ -5,7 +5,7 @@ import { SourceMap } from 'node:module';
 import { expect, it, vi } from 'vitest';
 
 import MagicString from 'magic-string';
-import type { Plugin } from 'vite';
+import { type Plugin, parseAst } from 'vite';
 
 vi.mock('storybook/internal/preview/globals', { spy: true });
 
@@ -101,7 +101,11 @@ const transform = async (mode: 'dev' | 'build', code: string, id: string) => {
   const { include } = filter!.code as { include: string[] };
 
   return include.some((pattern) => code.includes(pattern))
-    ? handler.call({ environment: { mode } } as ThisParameterType<typeof handler>, code, id)
+    ? handler.call(
+        { environment: { mode }, parse: parseAst } as ThisParameterType<typeof handler>,
+        code,
+        id
+      )
     : undefined;
 };
 
@@ -154,10 +158,44 @@ it('maps rewritten code back to the original source', async () => {
   ).toEqual({ fileName: '/src/Button.stories.js', lineNumber: 2, columnNumber: 14 });
 });
 
-it('leaves code it cannot parse to the plugins that report syntax errors', async () => {
-  const code =
-    "import { fn } from 'storybook/test';\nexport const Primary = () => <button>Hi</button>;";
+it.each([
+  ["export { fn } from 'storybook/test';", { fn: 'fn' }],
+  ["export { fn as spy, expect } from 'storybook/test';", { spy: 'fn', expect: 'expect' }],
+  [
+    "export {\n  fn, // a, b\n  /* } */ expect as verify,\n} from 'storybook/test';",
+    { fn: 'fn', verify: 'expect' },
+  ],
+  ["export { default } from 'storybook/test';", { default: 'test' }],
+  ["export { fn as default } from 'storybook/test';", { default: 'fn' }],
+  ["export { fn as 'a-b' } from 'storybook/test';", { 'a-b': 'fn' }],
+  [
+    "export * as test from 'storybook/test';",
+    { test: { default: 'test', fn: 'fn', expect: 'expect' } },
+  ],
+  [
+    "import { fn } from 'storybook/test';\nexport const used = fn;\nexport { fn } from 'storybook/test';\nexport { expect } from 'storybook/test';",
+    { used: 'fn', fn: 'fn', expect: 'expect' },
+  ],
+])('re-exports from the global: %s', async (code, expected) => {
+  vi.stubGlobal('__STORYBOOK_MODULE_TEST__', { default: 'test', fn: 'fn', expect: 'expect' });
+  // The bundled preview runtime id skips the runtime import, which a data URL cannot resolve.
+  const result = (await transform('build', code, '/pkg/dist/preview/shim.js')) as { code: string };
 
+  expect({
+    ...(await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(result.code)}`)),
+  }).toEqual(expected);
+});
+
+it('asks for named re-exports when a module re-exports everything from a global', async () => {
+  await expect(
+    transform('build', "export * from 'storybook/test';", '/proj/src/shim.js')
+  ).rejects.toThrow('Re-export the names you need instead.');
+});
+
+it.each([
+  "import { fn } from 'storybook/test';\nexport const Primary = () => <button>Hi</button>;",
+  "export { type Mock, fn } from 'storybook/test';",
+])('leaves code it cannot parse to the plugins that report syntax errors: %s', async (code) => {
   await expect(transform('dev', code, '/src/Button.stories.js')).resolves.toBeUndefined();
 });
 

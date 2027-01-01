@@ -10,7 +10,7 @@ import { previewRuntimePath } from '../utils/preview-runtime-path.ts';
 import * as pkg from 'empathic/package';
 import { type ImportSpecifier, init, parse } from 'es-module-lexer';
 import MagicString from 'magic-string';
-import type { Alias, Plugin } from 'vite';
+import type { Alias, Plugin, Rollup } from 'vite';
 
 const escapeKeys = (key: string) => key.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 const defaultImportRegExp = 'import ([^*{}]+) from';
@@ -115,7 +115,24 @@ export async function storybookExternalGlobalsPlugin(options: Options): Promise<
           const packageName = path;
           if (packageName && globalsList.includes(packageName)) {
             const importStatement = src.slice(startPosition, endPosition);
-            const transformedImport = rewriteImport(importStatement, externals, packageName);
+            let transformedImport: string;
+            if (importStatement.startsWith('export')) {
+              let node: ReExportNode;
+              try {
+                node = this.parse(importStatement).body[0] as ReExportNode;
+              } catch {
+                // The lexer accepts some invalid code, e.g. TypeScript's `export { type Foo } from`
+                return;
+              }
+              transformedImport = rewriteReExport(
+                importStatement,
+                node,
+                externals[packageName],
+                `__sbReExport${startPosition}`
+              );
+            } else {
+              transformedImport = rewriteImport(importStatement, externals, packageName);
+            }
             src.update(startPosition, endPosition, transformedImport);
             didRewrite = true;
           }
@@ -189,4 +206,35 @@ export function rewriteImport(
     search,
     (match) => replacementMap.get(match) ?? getDefaultImportReplacement(match) ?? globs[packageName]
   );
+}
+
+type ReExportNode = Extract<
+  Rollup.ProgramNode['body'][number],
+  { type: 'ExportNamedDeclaration' | 'ExportAllDeclaration' }
+>;
+
+// The module can already bind an exported name, so each re-export goes through its own local.
+function rewriteReExport(
+  statement: string,
+  node: ReExportNode,
+  globalReference: string,
+  local: string
+): string {
+  const text = (child: object) => {
+    const { start, end } = child as Rollup.AstNode;
+    return statement.slice(start, end);
+  };
+
+  if (node.type === 'ExportAllDeclaration') {
+    if (!node.exported) {
+      throw new Error(
+        `Storybook cannot re-export everything with \`${statement}\`. Re-export the names you need instead.`
+      );
+    }
+    return `const ${local} = ${globalReference}; export { ${local} as ${text(node.exported)} }`;
+  }
+  const bindings = node.specifiers.map(({ local: name }, i) => `${text(name)}: ${local}_${i}`);
+  const exports = node.specifiers.map(({ exported }, i) => `${local}_${i} as ${text(exported)}`);
+
+  return `const { ${bindings.join(', ')} } = ${globalReference}; export { ${exports.join(', ')} }`;
 }

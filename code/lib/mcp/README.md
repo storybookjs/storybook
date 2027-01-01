@@ -290,6 +290,43 @@ type RequiresOwnMcpNotice = {
 
 Indicates that a composed Storybook source cannot be read through the local MCP proxy and should be accessed through its own MCP endpoint instead.
 
+#### `createDocsToolset`
+
+Import `createDocsToolset` from `@storybook/mcp/tools` to register `docs-list`, `docs-show`, and `docs-show-story` on your own MCP server. The factory builds plain JSON Schema once per toolset. The tools return Markdown text and currently declare no output schema. Your server can use this metadata directly without a tmcp registration shim or direct dependencies on Storybook's validation and schema conversion libraries.
+
+Build the toolset at server startup. Return its metadata from your server's `tools/list` implementation and pass the current [Storybook context](#handler-options-and-request-context) when dispatching each `tools/call`.
+
+```ts
+import { createDocsToolset, type DocsTool, type StorybookContext } from '@storybook/mcp/tools';
+
+const { tools } = await createDocsToolset(); // Standalone
+// For composed Storybooks, use await createDocsToolset({ multiSource: true }).
+
+const handlers = new Map<string, DocsTool['handler']>();
+const metadata = tools.map(({ handler, ...tool }) => {
+  handlers.set(tool.name, handler);
+  return tool;
+});
+
+export function listTools() {
+  return { tools: metadata };
+}
+
+export async function callTool(name: string, args: unknown, context: StorybookContext) {
+  const handler = handlers.get(name);
+  if (!handler) {
+    throw new Error(`Unknown MCP tool: ${name}`);
+  }
+  return handler(args, context);
+}
+```
+
+The embedder supplies the context for each call. Set `manifestProvider` to load manifests yourself, or pass a Fetch `Request` so the default provider can use its origin. Concurrent calls can share a toolset and use different providers and sources. Use composed mode when the invocation context has at least one source with a URL. In this mode, the lookup tools accept an optional `storybookId`, and `docs-list` lists all sources. A context that differs from the toolset's mode returns an MCP error before manifests are loaded. If your server supports both modes, create one toolset per mode and select the matching registry for both listing and invoking tools.
+
+Pass raw tool arguments. Invalid arguments return an MCP result with `isError: true`. Validation rules and defaults match the built-in server for supplied arguments, though the validation error text may differ. The portable handler treats `undefined` as an empty object, so calling `docs-list` with `undefined` lists documentation with story IDs omitted by default. The built-in HTTP server returns an error for a `tools/call` request that omits `arguments`.
+
+The portable tools also run the context's `onListAllDocumentation` and `onGetDocumentation` hooks when there is an outcome to report. A hook that throws or rejects causes the handler promise to reject.
+
 #### Tool registration exports
 
 Use these when you want to build your own [`tmcp`](https://github.com/paoloricciuti/tmcp/) server instead of using `createStorybookMcpHandler`, while still reusing Storybook's docs tools.

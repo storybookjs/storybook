@@ -11,6 +11,13 @@ export type PreviewStoriesParams = {
   stories: PreviewStoryInput[];
 };
 
+function encodeForUrl(values: Record<string, unknown> = {}) {
+  return {
+    param: buildArgsParam({}, values),
+    omitted: Object.keys(values).filter((key) => !buildArgsParam({}, { [key]: values[key] })),
+  };
+}
+
 /**
  * Resolves story selectors to preview URLs (and per-input errors).
  *
@@ -34,22 +41,24 @@ export function previewStories({
     }
 
     const indexEntry = story.entry;
+    const args = encodeForUrl(story.input.props);
+    const globals = encodeForUrl(story.input.globals);
     let previewUrl = `${origin}/?path=/story/${indexEntry.id}`;
 
-    const argsParam = buildArgsParam({}, story.input.props ?? {});
-    if (argsParam) {
-      previewUrl += `&args=${argsParam}`;
+    if (args.param) {
+      previewUrl += `&args=${args.param}`;
     }
 
-    const globalsParam = buildArgsParam({}, story.input.globals ?? {});
-    if (globalsParam) {
-      previewUrl += `&globals=${globalsParam}`;
+    if (globals.param) {
+      previewUrl += `&globals=${globals.param}`;
     }
 
     result.push({
       title: indexEntry.title,
       name: indexEntry.name,
       previewUrl,
+      ...(args.omitted.length > 0 && { omittedProps: args.omitted }),
+      ...(globals.omitted.length > 0 && { omittedGlobals: globals.omitted }),
     });
   }
 

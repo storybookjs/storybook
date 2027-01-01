@@ -19,6 +19,9 @@ function previewReviewNudge(ctx: ToolsetCtx): string {
   return `These preview links are for iterating or sharing a specific story — they are not how a browse request or a requested review ends. The ${reviewTool} tool is available in this session: when the user (or the agent instructions of the project) asked for a review, or the user asked to see a set of stories, create the review with **${reviewTool}** and link that instead.`;
 }
 
+const OMITTED_VALUES_ADVICE =
+  'Some previews open without props or globals that the URL cannot encode. To show these values, write a story that sets them.';
+
 export function previewInstructions(
   stories: PreviewStoriesOutput['stories'],
   ctx: ToolsetCtx
@@ -27,7 +30,26 @@ export function previewInstructions(
   if (!stories.some((story) => 'previewUrl' in story)) {
     return undefined;
   }
-  return previewReviewNudge(ctx);
+  const omitsValues = stories.some(
+    (story) => 'previewUrl' in story && (story.omittedProps || story.omittedGlobals)
+  );
+  return [...(omitsValues ? [OMITTED_VALUES_ADVICE] : []), previewReviewNudge(ctx)].join('\n\n');
+}
+
+function formatPreviewStory(story: PreviewStoriesOutput['stories'][number]): string {
+  if ('error' in story) {
+    return story.error;
+  }
+  const omitted = [
+    ...(story.omittedProps ? [`props ${formatQuotedList(story.omittedProps)}`] : []),
+    ...(story.omittedGlobals ? [`globals ${formatQuotedList(story.omittedGlobals)}`] : []),
+  ];
+  if (omitted.length === 0) {
+    return story.previewUrl;
+  }
+  return `${story.previewUrl}
+
+This URL opens the story without the ${omitted.join(' and ')}, which it cannot encode.`;
 }
 
 /**
@@ -36,7 +58,7 @@ export function previewInstructions(
  * MCP renders one block per URL; the CLI adapter joins the blocks into one document.
  */
 export function formatPreviewStories({ stories, instructions }: PreviewStoriesOutput): string[] {
-  const blocks = stories.map((story) => ('error' in story ? story.error : story.previewUrl));
+  const blocks = stories.map(formatPreviewStory);
   return instructions ? [...blocks, instructions] : blocks;
 }
 

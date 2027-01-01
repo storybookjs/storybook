@@ -3,7 +3,7 @@ import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { basename } from 'pathe';
+import { basename, join as joinPosix } from 'pathe';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -288,6 +288,7 @@ describe('StoryIndexGenerator', () => {
         await generator.initialize();
 
         const { storyIndex } = await generator.getIndexAndStats();
+        expect(logger.warn).not.toHaveBeenCalled();
         expect(storyIndex).toMatchInlineSnapshot(`
           {
             "entries": {},
@@ -2220,6 +2221,24 @@ describe('StoryIndexGenerator', () => {
         const logMessage = vi.mocked(once.warn).mock.calls[0][0];
         expect(logMessage).toContain(`No story files found for the specified pattern`);
       });
+
+      it.each(['NoStories.stories.ts', 'ExcludedStories.stories.ts'])(
+        'warns when %s has no indexed stories',
+        async (fileName) => {
+          const generator = new StoryIndexGenerator(
+            [normalizeStoriesEntry(`./errors/${fileName}`, options)],
+            options
+          );
+          await generator.initialize();
+
+          await generator.getIndex();
+
+          expect(logger.warn).toHaveBeenCalledTimes(1);
+          expect(logger.warn).toHaveBeenCalledWith(
+            `No stories found in ${joinPosix(options.workingDir, 'errors', fileName)}`
+          );
+        }
+      );
     });
 
     describe('duplicates', () => {

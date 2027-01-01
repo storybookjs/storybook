@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 import { ProjectType } from 'storybook/internal/cli';
 import { logger } from 'storybook/internal/node-logger';
@@ -9,9 +11,29 @@ import {
   SupportedRenderer,
 } from 'storybook/internal/types';
 
-import { join } from 'pathe';
+import { join, relative } from 'pathe';
 
 import { defineGeneratorModule } from '../modules/GeneratorModule.ts';
+
+async function resolveComponentsDir(cwd: string) {
+  let kit: string;
+  try {
+    const project = createRequire(join(cwd, 'package.json'));
+    // Resolve Kit from Nuxt itself, including with isolated package managers.
+    kit = createRequire(project.resolve('nuxt/package.json')).resolve('@nuxt/kit');
+  } catch {
+    // Dependencies may not be installed yet.
+    const useApp =
+      existsSync(join(cwd, 'app')) &&
+      (existsSync(join(cwd, 'app/components')) || !existsSync(join(cwd, 'components')));
+    return useApp ? 'app/components' : 'components';
+  }
+
+  const { loadNuxtConfig } = await import(pathToFileURL(kit).href);
+  const { srcDir } = await loadNuxtConfig({ cwd });
+  const dir = relative(cwd, srcDir);
+  return dir === 'app' ? 'app/components' : 'components';
+}
 
 export default defineGeneratorModule({
   metadata: {
@@ -22,11 +44,7 @@ export default defineGeneratorModule({
   },
   configure: async (packageManager, context) => {
     const cwd = process.cwd();
-    // Nuxt 3 can have app/router.options.ts alongside root components.
-    const useApp =
-      existsSync(join(cwd, 'app')) &&
-      (existsSync(join(cwd, 'app/components')) || !existsSync(join(cwd, 'components')));
-    const componentsDir = useApp ? 'app/components' : 'components';
+    const componentsDir = await resolveComponentsDir(cwd);
     const extraStories = context.features.has(Feature.DOCS) ? [`../${componentsDir}/**/*.mdx`] : [];
     extraStories.push(`../${componentsDir}/**/*.stories.@(js|jsx|ts|tsx|mdx)`);
 

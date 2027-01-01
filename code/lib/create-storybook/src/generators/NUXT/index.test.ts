@@ -1,5 +1,8 @@
 import { existsSync } from 'node:fs';
 
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from 'storybook/internal/node-logger';
@@ -11,6 +14,7 @@ import { DependencyCollector } from '../../dependency-collector.ts';
 import { TelemetryService } from '../../services/TelemetryService.ts';
 import nuxtGenerator from './index.ts';
 
+vi.mock('node:module', { spy: true });
 vi.mock('node:fs', { spy: true });
 vi.mock('storybook/internal/node-logger', { spy: true });
 
@@ -39,13 +43,33 @@ describe('NUXT generator module', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(createRequire).mockImplementation(() => {
+      throw new Error('Nuxt not installed');
+    });
     vi.mocked(existsSync).mockReturnValue(false);
     vi.mocked(logger.info).mockImplementation(() => {});
   });
 
+  it('uses Nuxt configured app/ even with existing root components', async () => {
+    vi.mocked(existsSync).mockImplementation((path) => path === join(process.cwd(), 'components'));
+    const resolve = vi
+      .fn()
+      .mockReturnValue(fileURLToPath(new URL('./kit.fixture.ts', import.meta.url)));
+    vi.mocked(createRequire).mockReturnValue({ resolve } as unknown as NodeJS.Require);
+
+    const { result } = await configure(new Set<Feature>());
+
+    expect(result.extraMain.stories).toEqual([
+      '../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
+    ]);
+    expect(result.componentsDestinationPath).toBe('./app/components');
+  });
+
   it('keeps root stories when Nuxt 3 uses app/ for router options', async () => {
     vi.mocked(existsSync).mockImplementation((path) =>
-      ['app', 'app/router.options.ts', 'components'].some((dir) => path === join(process.cwd(), dir))
+      ['app', 'app/router.options.ts', 'components'].some(
+        (dir) => path === join(process.cwd(), dir)
+      )
     );
 
     const { result } = await configure(new Set([Feature.DOCS]));

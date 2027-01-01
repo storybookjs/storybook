@@ -1,0 +1,16 @@
+.where-specificity-link:where(:focus-visible) {
+  text-decoration: none;
+  outline: 2px solid;
+}
+
+.where-specificity-link {
+  text-decoration: underline;
+}
+
+.ordinary-specificity-link:focus-visible {
+  text-decoration: none;
+}
+
+.ordinary-specificity-link {
+  text-decoration: underline;
+}

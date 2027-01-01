@@ -49,4 +49,40 @@ test.describe('pseudo-states addon', () => {
     const storyBRoot = page.frameLocator('#storybook-preview-iframe').locator('#storybook-root');
     await expect(storyBRoot).toHaveClass(/pseudo-hover-all/, { timeout: PREVIEW_STORY_TIMEOUT });
   });
+
+  test('preserves :where() specificity when focus-visible is forced', async ({ page }) => {
+    await page.goto(`${storybookUrl}/?path=/story/addons-pseudo-states-where-specificity--cascade`);
+    await waitForPreviewReady(page);
+
+    const root = page.frameLocator('#storybook-preview-iframe').locator('#storybook-root');
+    const whereLink = root.getByRole('link', { name: 'Zero-specificity link' });
+    const ordinaryLink = root.getByRole('link', { name: 'Ordinary link' });
+
+    await expect(whereLink).toHaveCSS('text-decoration-line', 'underline', {
+      timeout: PREVIEW_STORY_TIMEOUT,
+    });
+    await expect(ordinaryLink).toHaveCSS('text-decoration-line', 'underline');
+
+    const toolbarTrigger = page.getByRole('button', { name: 'CSS pseudo states' });
+    await toolbarTrigger.click();
+    await page.getByRole('option', { name: ':focus-visible', exact: true }).click();
+    await page.getByRole('heading', { name: 'Toolbar' }).click({ force: true });
+
+    await expect(root).toHaveClass(/pseudo-focus-visible-all/, {
+      timeout: PREVIEW_STORY_TIMEOUT,
+    });
+    // The outline proves the forced state applies even when source order wins the underline tie.
+    await expect(whereLink).toHaveCSS('outline-style', 'solid');
+    await expect(whereLink).toHaveCSS('text-decoration-line', 'underline');
+    await expect(ordinaryLink).toHaveCSS('text-decoration-line', 'none');
+
+    await toolbarTrigger.click();
+    await page.getByRole('option', { name: ':focus-visible', exact: true }).click();
+    await page.getByRole('heading', { name: 'Toolbar' }).click({ force: true });
+
+    await expect(root).not.toHaveClass(/pseudo-focus-visible-all/);
+    await expect(whereLink).toHaveCSS('outline-style', 'none');
+    await expect(whereLink).toHaveCSS('text-decoration-line', 'underline');
+    await expect(ordinaryLink).toHaveCSS('text-decoration-line', 'underline');
+  });
 });

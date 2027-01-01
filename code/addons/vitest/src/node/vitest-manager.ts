@@ -203,7 +203,7 @@ export class VitestManager {
     await this.setupWatchers();
   }
 
-  async restartVitest({ coverage }: { coverage: boolean }) {
+  async restartVitest() {
     return this.testManager.withActivity(() =>
       this.withRunSetup(async () => {
         await this.runningPromise?.catch(() => {});
@@ -213,7 +213,9 @@ export class VitestManager {
         // that traversal reaches the closed module runner's `import.meta.env` proxy (an own
         // property of ModuleRunner there), whose get trap throws on any dynamic access.
         this.vitest = null;
-        await this.startVitest({ coverage });
+        // The next full run turns coverage on. Starting with it would take Vitest 5's coverage
+        // directory lock, which only a full run releases.
+        await this.startVitest({ coverage: false });
       })
     );
   }
@@ -676,8 +678,7 @@ export class VitestManager {
       const isConfig = normalize(file) === this.vitest?.vite?.config.configFile;
       if (isConfig) {
         log('Restarting Vitest due to config change');
-        const { watching, config } = this.testManager.store.getState();
-        await this.restartVitest({ coverage: config.coverage && !watching });
+        await this.restartVitest();
       }
     });
   }

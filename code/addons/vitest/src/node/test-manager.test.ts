@@ -1289,6 +1289,23 @@ describe('TestManager', () => {
     );
   });
 
+  it('should restart without coverage and enable it for the next full run', async () => {
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const event = { type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } } as const;
+    await testManager.handleTriggerRunEvent(event);
+
+    await testManager.vitestManager.restartVitest();
+    expect(createVitest).toHaveBeenCalledTimes(2);
+    expect(createVitest).toHaveBeenLastCalledWith(
+      Tag.TEST,
+      expect.objectContaining({ coverage: expect.objectContaining({ enabled: false }) })
+    );
+
+    await testManager.handleTriggerRunEvent(event);
+    expect(vitest.enableCoverage).toHaveBeenCalledTimes(2);
+  });
+
   it('should run watch-mode tests without coverage after a coverage run', async () => {
     vitest.projects = [
       { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
@@ -1420,7 +1437,7 @@ describe('TestManager', () => {
           })
       );
 
-      const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+      const restartPromise = testManager.vitestManager.restartVitest();
       expect(busyChanges).toEqual([true]);
       await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
       finishClose();
@@ -1468,7 +1485,7 @@ describe('TestManager', () => {
           finishRestart = resolve;
         })
     );
-    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    const restartPromise = testManager.vitestManager.restartVitest();
     await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
 
     vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
@@ -1495,7 +1512,7 @@ describe('TestManager', () => {
     });
     await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
 
-    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    const restartPromise = testManager.vitestManager.restartVitest();
     await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(vitest.close).not.toHaveBeenCalled();

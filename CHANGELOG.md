@@ -1,3 +1,16 @@
+## 11.1.3
+
+- Addon Docs: Fix empty Code panel when returning to a story of a composed Storybook - [#38423](https://github.com/storybookjs/storybook/pull/38423), thanks @AlessioCoser!
+- Addon Vitest: Load the coverage reporter by absolute path - [#37465](https://github.com/storybookjs/storybook/pull/37465), thanks @bartschriever!
+- Addon Vitest: Respect the configured viewport and skip redundant resizes - [#38265](https://github.com/storybookjs/storybook/pull/38265), thanks @kasperpeulen!
+- Angular: Isolate forwarded story args from component mutations - [#38051](https://github.com/storybookjs/storybook/pull/38051), thanks @stan270!
+- CLI: Read .editorconfig when formatting an edited file - [#38558](https://github.com/storybookjs/storybook/pull/38558), thanks @hungateJoseph!
+- CSF Tools: Add no semicolon before an inserted comment - [#38559](https://github.com/storybookjs/storybook/pull/38559), thanks @hungateJoseph!
+- Controls: Fix typing in number controls with a min or max - [#38553](https://github.com/storybookjs/storybook/pull/38553), thanks @zaidazmi!
+- Core: Mock linked workspace packages through their ESM entry - [#38557](https://github.com/storybookjs/storybook/pull/38557), thanks @bartschriever!
+- Core: Stop transformImports skipping a later import on the same line - [#38569](https://github.com/storybookjs/storybook/pull/38569), thanks @mxbilal!
+- ESLint Plugin: Capitalize single-letter words in the PascalCase suggestion - [#38551](https://github.com/storybookjs/storybook/pull/38551), thanks @kunal-shetty!
+
 ## 11.1.2
 
 - Addon A11y: Wait for animations before running automatic checks - [#38510](https://github.com/storybookjs/storybook/pull/38510), thanks @Shigeyuki-fukuda!

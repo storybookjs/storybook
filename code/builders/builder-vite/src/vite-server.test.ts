@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Server } from 'node:http';
+import { createServer as createHttpServer, type Server } from 'node:http';
 
 import type { Options, Presets } from 'storybook/internal/types';
 
 import { createServer } from 'vite';
 
+import { devServerWsOptions } from './utils/vite-features.ts';
 import { createViteServer } from './vite-server.ts';
 
 vi.mock('vite', async (importOriginal) => ({
@@ -60,5 +61,21 @@ describe('createViteServer allowedHosts', () => {
 
   it('keeps the allowed hosts as they are when bound to 0.0.0.0 with a list', async () => {
     expect(await getAllowedHosts('0.0.0.0', ['example.com'])).toEqual(['example.com']);
+  });
+});
+
+describe('createViteServer HMR', () => {
+  beforeEach(() => {
+    createServerMock.mockClear();
+  });
+
+  it('does not set a WebSocket port so the HMR client uses the page port', async () => {
+    const devServer = createHttpServer();
+    await createViteServer(optionsWith(undefined), devServer);
+
+    expect(createServerMock).toHaveBeenCalledTimes(1);
+    expect(createServerMock.mock.lastCall?.[0]?.server).toEqual(
+      expect.objectContaining(devServerWsOptions({ server: devServer }))
+    );
   });
 });

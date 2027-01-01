@@ -6,7 +6,7 @@ import { commonConfig } from './vite-config';
 import type { EnvsRaw, ExtendedOptions } from './types';
 
 export async function createViteServer(options: ExtendedOptions, devServer: Server) {
-  const { port, presets } = options;
+  const { presets } = options;
 
   // Defines the baseline config.
   const baseConfig = await commonConfig(options, 'development');
@@ -15,7 +15,6 @@ export async function createViteServer(options: ExtendedOptions, devServer: Serv
     server: {
       middlewareMode: true,
       hmr: {
-        port,
         server: devServer,
       },
       fs: {

@@ -657,7 +657,7 @@ importers:
         specifier: ^2.0.0
         version: 2.1.0
       es-toolkit:
-        specifier: ^1.43.0
+        specifier: ^1.54.0
         version: 1.54.0
       istanbul-lib-report:
         specifier: ^3.0.1

@@ -90,7 +90,7 @@
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/istanbul-lib-report": "^1.0.1",
     "empathic": "^2.0.0",
-    "es-toolkit": "^1.43.0",
+    "es-toolkit": "^1.54.0",
     "istanbul-lib-report": "^3.0.1",
     "istanbul-reports": "^3.2.0",
     "memfs": "^4.11.1",

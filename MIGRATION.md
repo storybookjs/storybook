@@ -2152,7 +2152,7 @@ For every change to how the UI looks (you create, change, or delete a component,
 <!-- END:storybook-skills -->
 ````
 
-See [Skills and plugins](docs/ai/skills.mdx) for more details.
+See [Skills and plugins](docs/ai/skills/index.mdx) for more details.
 
 ### `--preview-url` and `--force-build-preview` removed
 
@@ -7417,7 +7417,7 @@ module.exports = {
 
 ### Renamed isToolshown to showToolbar
 
-Storybook's [manager API](docs/addons/addons-api.md) has deprecated the `isToolshown` option (to show/hide the toolbar) and renamed it to `showToolbar` for consistency with other similar UI options.
+Storybook's [manager API](docs/addons/addons-api.mdx) has deprecated the `isToolshown` option (to show/hide the toolbar) and renamed it to `showToolbar` for consistency with other similar UI options.
 
 Example:
 

@@ -31,6 +31,7 @@ import { TestManager, type TestManagerOptions } from './test-manager.ts';
 import { DOUBLE_SPACES } from './vitest-manager.ts';
 
 const setTestNamePattern = vi.hoisted(() => vi.fn());
+const cleanCoverage = vi.hoisted(() => vi.fn(async () => {}));
 const vitest = vi.hoisted(() => ({
   projects: [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }] as any[],
   standalone: vi.fn(),
@@ -42,9 +43,10 @@ const vitest = vi.hoisted(() => ({
   },
   provide: vi.fn(),
   runTestSpecifications: vi.fn(),
-  cancelCurrentRun: vi.fn(),
-  waitForTestRunEnd: vi.fn(),
+  cancelCurrentRun: vi.fn(async () => {}),
+  waitForTestRunEnd: vi.fn(async () => {}),
   enableCoverage: vi.fn(),
+  createCoverageProvider: vi.fn(async () => ({ clean: cleanCoverage })),
   disableCoverage: vi.fn(),
   globTestSpecifications: vi.fn(),
   getModuleProjects: vi.fn(() => []),
@@ -79,11 +81,13 @@ const createVitest = mockCreateVitest;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  cleanCoverage.mockReset();
   mockVitestVersion.value = '4.1.6';
   mockStore.setState(() => storeOptions.initialState);
   vitest.projects = [{ config: { env: {} }, matchesTestGlob: vi.fn(() => false) }];
   vitest.config.coverage.enabled = false;
   createVitest.mockResolvedValue(vitest);
+  vitest.runTestSpecifications.mockResolvedValue({ testModules: [], unhandledErrors: [] });
 });
 
 const mockIndex = {
@@ -1319,13 +1323,38 @@ describe('TestManager', () => {
     expect(mockStore.getState().currentRun.totalTestCount).toBe(1);
   });
 
+  it('should pass the coverage reporter to Vitest as an absolute path', async () => {
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(
+      'test',
+      expect.objectContaining({
+        coverage: expect.objectContaining({
+          reporter: expect.arrayContaining([
+            [
+              expect.toSatisfy(
+                (id: string) => path.isAbsolute(id) && /coverage-reporter\.[jt]s$/.test(id)
+              ),
+              { getTestManager: expect.any(Function) },
+            ],
+          ]),
+        }),
+      })
+    );
+  });
+
   it('should enable coverage without restarting Vitest before a test run', async () => {
     const testManager = await startWithIndex();
     expect(createVitest).toHaveBeenCalledTimes(1);
     expect(createVitest).toHaveBeenCalledWith(
       Tag.TEST,
       expect.objectContaining({
-        coverage: expect.objectContaining({ enabled: false, reportsDirectory: expect.any(String) }),
+        coverage: expect.objectContaining({
+          enabled: false,
+          clean: true,
+          cleanOnRerun: false,
+          reportsDirectory: expect.any(String),
+        }),
       })
     );
     createVitest.mockClear();
@@ -1360,6 +1389,102 @@ describe('TestManager', () => {
     expect(vitest.enableCoverage).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { version: '4.1.6', cleanOnRerun: false, cleanup: ['clean'] },
+    { version: '5.0.5', cleanOnRerun: true, cleanup: [] },
+  ])(
+    'runs overlapping coverage triggers one at a time on Vitest $version',
+    async ({ version, cleanOnRerun, cleanup }) => {
+      mockVitestVersion.value = version;
+      const store = new experimental_MockUniversalStore<StoreState, StoreEvent>(storeOptions);
+      store.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+      const onBusyChange = vi.fn();
+      const testManager = await TestManager.start({ ...options, store, onBusyChange });
+      testManager.storyIndex = mockIndex;
+      expect(createVitest).toHaveBeenCalledWith(
+        Tag.TEST,
+        expect.objectContaining({ coverage: expect.objectContaining({ cleanOnRerun }) })
+      );
+
+      const events: string[] = [];
+      const runs: PromiseWithResolvers<void>[] = [];
+      cleanCoverage.mockImplementation(async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        events.push('clean');
+      });
+      vitest.runTestSpecifications.mockImplementation(async () => {
+        const id = runs.push(Promise.withResolvers<void>());
+        events.push(`start ${id}`);
+        await runs[id - 1].promise;
+        events.push(`end ${id}`);
+      });
+
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } });
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
+      store.send({ type: 'TRIGGER_RUN', payload: { triggeredBy: 'run-all' } });
+
+      for (const id of [1, 2, 3]) {
+        await vi.waitFor(() => expect(events.at(-1)).toBe(`start ${id}`));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        runs[id - 1].resolve();
+      }
+      await vi.waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
+
+      expect(events).toEqual([
+        ...cleanup,
+        'start 1',
+        'end 1',
+        ...cleanup,
+        'start 2',
+        'end 2',
+        ...cleanup,
+        'start 3',
+        'end 3',
+      ]);
+      expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(3);
+    }
+  );
+
+  it('starts the next run when the run it cancels rejects', async () => {
+    const provider = createProviderStore();
+    const testManager = await TestManager.start({ ...options, testProviderStore: provider });
+    testManager.storyIndex = mockIndex;
+    const firstRun = Promise.withResolvers<void>();
+    vitest.runTestSpecifications.mockReturnValueOnce(firstRun.promise);
+
+    const first = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+
+    // Vitest's own cancelCurrentRun also waits for the active run, and rejects when that run does
+    vitest.cancelCurrentRun.mockReturnValueOnce(firstRun.promise);
+    const second = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'run-all' },
+    });
+    await vi.waitFor(() => expect(vitest.cancelCurrentRun).toHaveBeenCalledTimes(2));
+    firstRun.reject(new Error('previous run failed'));
+    await Promise.all([first, second]);
+
+    const fatalErrors = vi
+      .mocked(mockStore.send)
+      .mock.calls.filter(([event]) => event.type === 'FATAL_ERROR');
+    expect(fatalErrors).toEqual([
+      [
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            message: 'Failed to run tests',
+            error: expect.objectContaining({ message: 'previous run failed' }),
+          }),
+        }),
+      ],
+    ]);
+    expect(vitest.runTestSpecifications).toHaveBeenCalledTimes(2);
+    expect(provider.getState()).toBe('test-provider-state:succeeded');
+  });
+
   it('should disable coverage without restarting Vitest when coverage is turned off', async () => {
     const testManager = await startWithIndex();
     mockStore.setState((s) => ({
@@ -1383,6 +1508,80 @@ describe('TestManager', () => {
 
     expect(createVitest).not.toHaveBeenCalled();
     expect(vitest.disableCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('should clean coverage on Vitest 4 when a full run follows a focused run', async () => {
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const run = (storyIds?: string[]) =>
+      testManager.handleTriggerRunEvent({
+        type: 'TRIGGER_RUN',
+        payload: { triggeredBy: 'global', storyIds },
+      });
+
+    await run();
+    await run(['story--one']);
+    expect(cleanCoverage).toHaveBeenCalledTimes(1);
+
+    await run();
+    expect(cleanCoverage).toHaveBeenCalledTimes(2);
+    expect(cleanCoverage.mock.invocationCallOrder[1]).toBeLessThan(
+      vitest.runTestSpecifications.mock.invocationCallOrder[2]
+    );
+  });
+
+  it('should start Vitest without coverage in watch mode', async () => {
+    mockStore.setState((s) => ({
+      ...s,
+      watching: true,
+      config: { coverage: true, a11y: false },
+    }));
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(
+      Tag.TEST,
+      expect.objectContaining({ coverage: expect.objectContaining({ enabled: false }) })
+    );
+  });
+
+  it('should restart without coverage and enable it for the next full run', async () => {
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    const event = { type: 'TRIGGER_RUN', payload: { triggeredBy: 'global' } } as const;
+    await testManager.handleTriggerRunEvent(event);
+
+    await testManager.vitestManager.restartVitest();
+    expect(createVitest).toHaveBeenCalledTimes(2);
+    expect(createVitest).toHaveBeenLastCalledWith(
+      Tag.TEST,
+      expect.objectContaining({ coverage: expect.objectContaining({ enabled: false }) })
+    );
+
+    await testManager.handleTriggerRunEvent(event);
+    expect(vitest.enableCoverage).toHaveBeenCalledTimes(2);
+  });
+
+  it('should run watch-mode tests without coverage after a coverage run', async () => {
+    vitest.projects = [
+      { config: { env: {}, setupFiles: [] }, matchesTestGlob: vi.fn(() => false) },
+    ];
+    vitest.globTestSpecifications.mockImplementation(() => tests);
+    const testManager = await startWithIndex();
+    mockStore.setState((s) => ({ ...s, config: { coverage: true, a11y: false } }));
+    await testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    expect(vitest.disableCoverage).not.toHaveBeenCalled();
+
+    mockStore.setState((s) => ({ ...s, watching: true }));
+    vi.spyOn(testManager.vitestManager as any, 'getTestDependencies').mockResolvedValue(new Set());
+    await testManager.vitestManager.runAffectedTestsAfterChange(tests[0].moduleId, 'change');
+
+    expect(vitest.disableCoverage).toHaveBeenCalledOnce();
+    expect(vitest.disableCoverage.mock.invocationCallOrder[0]).toBeLessThan(
+      vitest.runTestSpecifications.mock.invocationCallOrder[1]
+    );
   });
 
   it('should not restart with coverage enabled Vitest before a focused test run', async () => {
@@ -1493,7 +1692,7 @@ describe('TestManager', () => {
           })
       );
 
-      const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+      const restartPromise = testManager.vitestManager.restartVitest();
       expect(busyChanges).toEqual([true]);
       await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
       finishClose();
@@ -1541,7 +1740,7 @@ describe('TestManager', () => {
           finishRestart = resolve;
         })
     );
-    const restartPromise = testManager.vitestManager.restartVitest({ coverage: false });
+    const restartPromise = testManager.vitestManager.restartVitest();
     await vi.waitFor(() => expect(vitest.close).toHaveBeenCalledTimes(1));
 
     vitest.cancelCurrentRun.mockRejectedValueOnce(new Error('cancel failed'));
@@ -1554,5 +1753,28 @@ describe('TestManager', () => {
     await closePromise;
     expect(vitest.cancelCurrentRun).toHaveBeenCalledWith('keyboard-input');
     expect(vitest.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('restart drains the running test before closing rather than cancelling it', async () => {
+    const testManager = await startWithIndex();
+    const testRun = Promise.withResolvers<void>();
+    vitest.runTestSpecifications.mockReturnValueOnce(testRun.promise);
+    vitest.globTestSpecifications.mockResolvedValue(tests);
+
+    const runPromise = testManager.handleTriggerRunEvent({
+      type: 'TRIGGER_RUN',
+      payload: { triggeredBy: 'global' },
+    });
+    await vi.waitFor(() => expect(vitest.runTestSpecifications).toHaveBeenCalledOnce());
+
+    const restartPromise = testManager.vitestManager.restartVitest();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(vitest.close).not.toHaveBeenCalled();
+    expect(vitest.cancelCurrentRun).toHaveBeenCalledOnce();
+
+    testRun.resolve();
+    await Promise.all([runPromise, restartPromise]);
+    expect(vitest.close).toHaveBeenCalledOnce();
   });
 });

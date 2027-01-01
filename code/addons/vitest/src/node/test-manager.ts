@@ -171,9 +171,8 @@ export class TestManager {
     this.store
       .untilReady()
       .then(() => {
-        return this.vitestManager.startVitest({
-          coverage: this.store.getState().config.coverage,
-        });
+        const { watching, config } = this.store.getState();
+        return this.vitestManager.startVitest({ coverage: config.coverage && !watching });
       })
       .then(() => this.onReady?.())
       .catch((e) => {
@@ -182,25 +181,7 @@ export class TestManager {
   }
 
   async handleTriggerRunEvent(event: TriggerRunEvent) {
-    await this.withActivity(async () => {
-      await this.vitestManager.stopPreviousRun();
-      await this.runTestsWithState({
-        // The stories of a run of files are known once Vitest has matched the files
-        storyIds:
-          event.payload.fileFilters || event.payload.storyFiles ? [] : event.payload.storyIds,
-        triggeredBy: event.payload.triggeredBy,
-        configOverride: event.payload.configOverride,
-        callback: async () => {
-          try {
-            await this.vitestManager.vitestRestartPromise;
-            await this.vitestManager.runTests(event.payload);
-          } catch (err) {
-            this.reportFatalError('Failed to run tests', err);
-            throw err;
-          }
-        },
-      });
-    });
+    await this.withActivity(() => this.vitestManager.runTests(event.payload));
   }
 
   async withActivity<T>(operation: () => Promise<T>): Promise<T> {

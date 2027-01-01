@@ -38,10 +38,10 @@ Do them with your Playwright browser tool, the tools whose names start with `mcp
 3. Click with `browser_click` and type with `browser_type`, each time on the ref of the element in the latest snapshot. Find the element by its visible name or label. `browser_press_key` takes a key and no ref: click the element first, then press the key.
 4. After every action that should change the page, take a new snapshot and read the result from it, or wait for it with `browser_wait_for`. Quote text as that new snapshot shows it. The text you typed, or the text you expect, is not evidence that the page shows it.
 5. Read the console of the page with `browser_console_messages`, and quote the messages you report from its answer.
-6. Take screenshots with `browser_take_screenshot`. They land in `browser/` in the evidence directory. For a change over time, name them `<slug>-frames/01-before.png`, `<slug>-frames/02-after.png`, and so on, then give the gif tool the directory `browser/<slug>-frames` of the evidence directory and `<slug>.gif` in the evidence directory as its output.
+6. Take screenshots with `browser_take_screenshot`. Omit `filename` to save them in `browser/` in the evidence directory. For a change over time, give the absolute path to each frame in that directory, ending in `browser/<slug>-frames/01-before.png`, `browser/<slug>-frames/02-after.png`, and so on. Relative file names write into the project. Give the gif tool the directory `browser/<slug>-frames` of the evidence directory and `<slug>.gif` in the evidence directory as its output.
 7. An evidence name has at most one directory, so for a finding copy the screenshot that shows the actual result to `<slug>.png` in the evidence directory.
 
-Never run a script in the page or in the browser, neither with `browser_evaluate` nor with `browser_run_code` nor with a script of your own. A script reads elements that the page hides, and what the page hides is not what a user sees.
+Never run a script in the page or in the browser, neither with `browser_evaluate` nor with `browser_run_code_unsafe` nor with a script of your own. A script reads elements that the page hides, and what the page hides is not what a user sees.
 Never install a browser, neither with `browser_install` nor with `playwright install`: the browser tool uses the browser of this sandbox.
 When the browser fails to start, try once more, then report the check as `blocked` with the error in the note.
 

@@ -98,6 +98,18 @@ describe('Preview hooks', () => {
       ]);
       expect(effect).toHaveBeenCalledTimes(1);
     });
+    it('triggers the effect of each canvas that shows the story', () => {
+      const effect = vi.fn();
+      const storyFn = () => {
+        useEffect(effect);
+      };
+      const on = vi.spyOn(mockChannel, 'on').mockImplementation(() => {});
+      run(storyFn, [], { id: 'story' });
+      run(storyFn, [], { id: 'story' });
+      on.mockRestore();
+      hooks.renderListener('story');
+      expect(effect).toHaveBeenCalledTimes(2);
+    });
     it('retriggers the effect if no deps array is provided', () => {
       const effect = vi.fn();
       const storyFn = () => {

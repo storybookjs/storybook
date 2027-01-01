@@ -59,24 +59,21 @@ export class PropertyExtractor implements NgModuleMetadata {
 
   public async init() {
     const analyzed = await this.analyzeMetadata(this.metadata);
-    this.imports = uniqueArray([CommonModule, analyzed.imports]);
+    const { isDeclarable, isStandalone } = this.component
+      ? PropertyExtractor.analyzeDecorators(this.component)
+      : { isDeclarable: false, isStandalone: false };
+
+    this.imports = uniqueArray([CommonModule, analyzed.imports, isStandalone && this.component]);
     this.providers = uniqueArray(analyzed.providers);
     this.applicationProviders = uniqueArray(analyzed.applicationProviders);
     this.declarations = uniqueArray(analyzed.declarations);
 
-    if (this.component) {
-      const { isDeclarable, isStandalone } = PropertyExtractor.analyzeDecorators(this.component);
-      const isDeclared = isComponentAlreadyDeclared(
-        this.component,
-        analyzed.declarations,
-        this.imports
-      );
-
-      if (isStandalone) {
-        this.imports.push(this.component);
-      } else if (isDeclarable && !isDeclared) {
-        this.declarations.push(this.component);
-      }
+    if (
+      isDeclarable &&
+      !isStandalone &&
+      !isComponentAlreadyDeclared(this.component, analyzed.declarations, this.imports)
+    ) {
+      this.declarations.push(this.component);
     }
   }
 
@@ -147,24 +144,20 @@ export class PropertyExtractor implements NgModuleMetadata {
   static analyzeDecorators = (component: any) => {
     const decorators = reflectionCapabilities.annotations(component);
 
-    const isComponent = decorators.some((d) => this.isDecoratorInstanceOf(d, 'Component'));
-    const isDirective = decorators.some((d) => this.isDecoratorInstanceOf(d, 'Directive'));
-    const isPipe = decorators.some((d) => this.isDecoratorInstanceOf(d, 'Pipe'));
+    // Angular reflection returns decorators in parent-first order.
+    const lowestDeclarable = [...decorators]
+      .reverse()
+      .find(
+        (decorator) =>
+          this.isDecoratorInstanceOf(decorator, 'Component') ||
+          this.isDecoratorInstanceOf(decorator, 'Directive') ||
+          this.isDecoratorInstanceOf(decorator, 'Pipe')
+      );
 
-    const isDeclarable = isComponent || isDirective || isPipe;
-
-    // Check if the hierarchically lowest Component or Directive decorator (the only relevant for importing dependencies) is standalone.
-
-    const isStandalone =
-      (isComponent || isDirective) &&
-      [...decorators]
-        .reverse() // reflectionCapabilities returns decorators in a hierarchically top-down order
-        .find(
-          (d) =>
-            this.isDecoratorInstanceOf(d, 'Component') || this.isDecoratorInstanceOf(d, 'Directive')
-        )?.standalone;
-
-    return { isDeclarable, isStandalone: isStandalone ?? true };
+    const isDeclarable = !!lowestDeclarable;
+    // Angular 19 defaults an omitted standalone flag to true.
+    const isStandalone = isDeclarable && (lowestDeclarable.standalone ?? true);
+    return { isDeclarable, isStandalone };
   };
 
   static isDecoratorInstanceOf = (decorator: any, name: string) => {

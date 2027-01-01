@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { NgModule, Type } from '@angular/core';
-import { Component, Directive, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, Directive, EventEmitter, Input, Output, Pipe, inject } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 
 import { TestBed } from '@angular/core/testing';
@@ -426,6 +426,33 @@ describe('StorybookModule', () => {
 
         expect(fixture.nativeElement.innerHTML).toContain('The content');
       });
+    });
+
+    it('renders a standalone pipe used as the story component in an explicit template', async () => {
+      @Pipe({ name: 'exclaim' })
+      class ExclaimPipe {
+        transform(value: string) {
+          return value + '!';
+        }
+      }
+
+      const analyzedMetadata = new PropertyExtractor(undefined, ExclaimPipe);
+      await analyzedMetadata.init();
+
+      const application = getApplication({
+        storyFnAngular: { template: "<p>{{ 'Hello' | exclaim }}</p>" },
+        component: ExclaimPipe,
+        targetSelector: 'my-selector',
+        analyzedMetadata,
+      });
+
+      const { fixture } = await configureTestingModule({
+        imports: [application],
+        providers: [storyPropsProvider(new BehaviorSubject<ICollection | undefined>({}))],
+      });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('p').textContent).toBe('Hello!');
     });
 
     it('should keep template with an empty value', async () => {

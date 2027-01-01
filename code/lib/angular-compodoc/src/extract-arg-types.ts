@@ -430,6 +430,18 @@ const extractMemberJsDocTags = (
   };
 };
 
+// Compodoc moves the `@deprecated` comment out of the description and leaves `rawdescription` and
+// `description` blank. The legacy output has no `jsDocTags` for the docs UI, so keep the raw
+// `deprecationMessage` Markdown visible there. Members with any description, and every member in
+// the `modern` output, keep their own description unchanged.
+const getMemberDescription = (item: Method | Property, modern: boolean): string | undefined => {
+  const description = item.rawdescription || item.description;
+  if (!modern && !description?.trim() && item.deprecationMessage?.trim()) {
+    return item.deprecationMessage;
+  }
+  return description;
+};
+
 const readMembers = (componentData: CompodocEntry, key: string): (Method | Property)[] =>
   ((componentData as unknown as Record<string, unknown>)[key] as
     | (Method | Property)[]
@@ -501,10 +513,11 @@ export const extractArgTypesFromData = (
       const action = section === 'outputs' ? { action: item.name } : {};
 
       const jsDocTags = modern ? extractMemberJsDocTags(item, unwrapHtml) : undefined;
+      const description = getMemberDescription(item, modern);
 
       const argType = {
         name: item.name,
-        description: item.rawdescription || item.description,
+        description,
         type,
         ...action,
         table: {
@@ -534,7 +547,7 @@ export const extractArgTypesFromData = (
     // bind, and typed as the emitted-payload handler signature.
     const argType = {
       name: changeName,
-      description: item.rawdescription || item.description,
+      description: getMemberDescription(item, modern),
       type: { name: 'other', value: 'void' } as SBType,
       action: changeName,
       table: {

@@ -739,6 +739,35 @@ describe('prepareStory', () => {
         args: { one: ['mapped-1', 'mapped-1'] },
       });
     });
+
+    it.each([
+      ['eq', { star: 'mapped-star' }, { arg: 'icon', eq: 'star' }, 'mapped-star'],
+      ['neq', { star: 'none' }, { arg: 'icon', neq: 'none' }, 'none'],
+      ['truthy', { star: '' }, { arg: 'icon' }, ''],
+      ['exists', { star: undefined }, { arg: 'icon', exists: true }, undefined],
+    ] as const)(
+      'evaluates $0 conditional args against the unmapped value of a mapped arg',
+      (_, mapping, condition, mappedIcon) => {
+        const story = prepareStory(
+          {
+            id,
+            name,
+            args: { icon: 'star', iconPosition: 'left' },
+            argTypes: {
+              icon: { name: 'icon', mapping },
+              iconPosition: { name: 'iconPosition', if: condition },
+            },
+            moduleExport,
+          },
+          { id, title },
+          { render: vi.fn() as any }
+        );
+
+        const context = prepareContext({ args: story.initialArgs, globals: {}, ...story });
+
+        expect(context.args).toEqual({ icon: mappedIcon, iconPosition: 'left' });
+      }
+    );
   });
 
   it('filters out targeted args', () => {
@@ -782,6 +811,31 @@ describe('prepareStory', () => {
     expect(renderMock).toHaveBeenCalledWith(
       { a: 1 },
       expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 2 } })
+    );
+  });
+
+  it('evaluates conditional args against unmapped targeted args', () => {
+    const renderMock = vi.fn();
+    const firstStory = prepareStory(
+      {
+        id,
+        name,
+        args: { a: 1, b: 'selected' },
+        argTypes: {
+          a: { name: 'a', if: { arg: 'b', eq: 'selected' } },
+          b: { name: 'b', target: 'foo', mapping: { selected: 'mapped' } },
+        },
+        moduleExport,
+      },
+      { id, title },
+      { render: renderMock }
+    );
+
+    const context = prepareContext({ args: firstStory.initialArgs, globals: {}, ...firstStory });
+    firstStory.unboundStoryFn(addExtraContext(context));
+    expect(renderMock).toHaveBeenCalledWith(
+      { a: 1 },
+      expect.objectContaining({ args: { a: 1 }, allArgs: { a: 1, b: 'selected' } })
     );
   });
 

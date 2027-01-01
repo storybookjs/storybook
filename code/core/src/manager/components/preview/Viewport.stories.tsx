@@ -1,5 +1,5 @@
 import { ManagerContext } from 'storybook/manager-api';
-import { fn } from 'storybook/test';
+import { expect, fn } from 'storybook/test';
 import type { ViewportMap } from 'storybook/viewport';
 
 import preview from '../../../../../.storybook/preview.tsx';
@@ -105,6 +105,34 @@ export const Rotated = meta.story({
     managerContext.api.getGlobals.mockReturnValue({
       viewport: { value: 'mobile1', isRotated: true },
     });
+  },
+});
+
+export const TallerThanCanvas = meta.story({
+  decorators: [
+    (Story) => (
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '100%',
+          gridTemplateRows: '100%',
+          height: 400,
+          overflow: 'auto',
+        }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  parameters: {
+    layout: 'fullscreen',
+  },
+  beforeEach() {
+    managerContext.api.getGlobals.mockReturnValue({ viewport: { value: 'mobile2' } });
+  },
+  play: async ({ canvasElement }) => {
+    const frame = canvasElement.querySelector<HTMLElement>('[data-scale]');
+    await expect(frame?.clientHeight).toBe(896);
   },
 });
 

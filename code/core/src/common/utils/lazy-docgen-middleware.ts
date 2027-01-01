@@ -1,4 +1,5 @@
 import type {
+  DocgenDependencies,
   DocgenMiddleware,
   DocgenPayload,
   DocgenProvider,
@@ -26,7 +27,8 @@ export interface LazyDocgenMiddlewareOptions<TManager> {
   /**
    * Extracts the inputs that a call asks for in full: one result per input, in the same order. A
    * fulfilled `undefined` delegates that input downstream. What the inputs share, it does once:
-   * such as reading the barrel they all import from, and giving a program the files of them all.
+   * such as reading the barrel they all import from, and giving a program the files of them all. A
+   * result with `dependencies` is reused until one of its files changes.
    */
   extract: (manager: TManager, inputs: readonly DocgenProviderInput[]) => Promise<DocgenResult[]>;
   /**
@@ -84,9 +86,23 @@ export function createLazyDocgenMiddleware<TManager>({
         ...full.map((input, index) => [input, fullResults[index]] as const),
       ]);
 
-      const downstream = await settleList(inputs, nextDocgen);
-      return inputs.map((input, index) =>
-        overDownstream(resultOf.get(input), downstream[index], merge)
-      );
+      const downstream: DocgenResult[] = await settleList(inputs, nextDocgen);
+      return inputs.map((input, index) => {
+        const ours = resultOf.get(input);
+        const below = downstream[index];
+        return ours
+          ? {
+              ...overDownstream(ours, below, merge),
+              dependencies: joinDependencies(ours.dependencies, below.dependencies),
+            }
+          : below;
+      });
     };
 }
+
+// Known only when both are. The results of a call keep sharing one list when downstream read none.
+const joinDependencies = (
+  ours: DocgenDependencies | undefined,
+  below: DocgenDependencies | undefined
+): DocgenDependencies | undefined =>
+  ours && below?.files.length ? { files: [...ours.files, ...below.files] } : below && ours;

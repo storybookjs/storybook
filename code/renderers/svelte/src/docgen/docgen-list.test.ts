@@ -2,7 +2,7 @@
 import { forEachInput, forOneInput } from 'storybook/internal/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
@@ -66,5 +66,31 @@ it(
 
     expect(together.map(propsOrError)).toEqual([['label'], ['title'], ['name'], 'error']);
     expect(together).toEqual(alone);
+  }
+);
+
+it(
+  'reports the files on disk that the components of a call were read from',
+  { timeout: 120_000 },
+  async () => {
+    writeFileSync(join(root, 'size.ts'), `export type Size = 'small' | 'large';`);
+    writeFileSync(
+      join(root, 'Chip.svelte'),
+      `<script lang="ts">\n  import type { Size } from './size';\n  import Icon from './Icon.svelte';\n  let { size }: { size: Size } = $props();\n</script>\n\n<Icon name={size} />\n`
+    );
+    writeFileSync(join(root, 'Chip.stories.ts'), story('Chip'));
+    const provider = createDocgenProvider()(async (inputs) =>
+      inputs.map(() => ({ status: 'fulfilled', value: undefined, dependencies: { files: [] } }))
+    );
+
+    const [{ dependencies }] = await provider([{ entry: entry('Chip') }]);
+
+    expect(dependencies?.files.map((file) => relative(root, file)).sort()).toEqual([
+      '',
+      'Chip.stories.ts',
+      'Chip.svelte',
+      'Icon.svelte',
+      'size.ts',
+    ]);
   }
 );

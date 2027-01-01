@@ -32,6 +32,7 @@ import {
 } from 'storybook/internal/types';
 
 import { OpenServiceServicesAppliedTwiceError } from '../../server-errors.ts';
+import { createDocgenCache } from '../../shared/open-service/services/docgen/docgen-cache.ts';
 import {
   registerDocgenService,
   subscribeDocgenToModuleGraphChanges,
@@ -462,26 +463,34 @@ export const services = async (_value: void, options: Options): Promise<void> =>
       options.presets.apply('experimental_storyDocsProvider', noStoryDocs),
     ]);
 
-    // Docgen extraction runs in a long-lived worker so its CPU-bound TypeScript work never starves
+    // Docgen extraction runs in a worker so its CPU-bound TypeScript work never starves
     // the dev-server event loop. The worker composes the descriptor chain; here we forward the
     // components of a call to it. When the compiled worker script is unavailable (e.g. running from source
     // without a build) the client is undefined and we skip docgen registration rather than
     // extracting on the main thread.
     const docgenWorker =
-      docgenDescriptors.length > 0 ? createDocgenWorkerClient(docgenDescriptors) : undefined;
+      docgenDescriptors.length > 0
+        ? createDocgenWorkerClient(
+            docgenDescriptors,
+            // A build extracts everything in one call, and needs the memory for the preview.
+            options.configType === 'PRODUCTION' ? { idleTimeoutMs: 1000 } : undefined
+          )
+        : undefined;
 
     if (docgenWorker) {
+      let docgenProvider = docgenWorker.extract;
       registerDocgenService({
         getIndex,
-        docgenProvider: (inputs) => docgenWorker.extract(inputs),
+        docgenProvider: (inputs) => docgenProvider(inputs),
       });
-      devServerSubscriptions.push(() =>
+      devServerSubscriptions.push(() => {
+        docgenProvider = createDocgenCache(docgenWorker.extract);
         subscribeDocgenToModuleGraphChanges({
           channel: options.channel,
           getIndex,
           workingDir: process.cwd(),
-        })
-      );
+        });
+      });
     }
 
     // The server's `liveSnippet` query fills snippets for agents and tools, so it needs the

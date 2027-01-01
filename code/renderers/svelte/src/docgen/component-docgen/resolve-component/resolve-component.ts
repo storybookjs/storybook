@@ -83,8 +83,8 @@ const resolveComponentExpression = createComponentNodeResolver({ reader: exportR
  * A resolver for the story files that one call resolves together, which reads each module once.
  * Make one per call, and do not keep it after the call.
  */
-export const snapshotComponentResolver = (): ResolveComponentNode =>
-  resolveComponentExpression.snapshot();
+export const snapshotComponentResolver = (filesRead?: Set<string>): ResolveComponentNode =>
+  resolveComponentExpression.snapshot(filesRead);
 
 const unresolved = (specifier: string, exportName: string) =>
   new Error(`Could not resolve \`${specifier}\` export \`${exportName}\``);

@@ -418,3 +418,43 @@ it('answers a basic request without the analyzer, which needs TypeScript', async
     summary: 'for user actions',
   });
 });
+
+it(
+  'reports the files that the components of a call were read from',
+  { timeout: 60_000 },
+  async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'sb-angular-dependencies-')));
+    const files = {
+      'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true } }),
+      'size.ts': `export type Size = 'small' | 'large';`,
+      'index.ts': `export { ButtonComponent } from './button.component';`,
+      'button.component.ts': dedent`
+        import type { Size } from './size';
+        export class ButtonComponent { size: Size = 'small'; }
+      `,
+      'button.stories.ts': storyOf(`import { ButtonComponent } from './index';`, 'ButtonComponent'),
+    };
+    try {
+      Object.entries(files).forEach(([name, text]) => writeFileSync(join(dir, name), text));
+      const provider = createDocgenProvider({ propsTable: 'api' })(async (inputs) =>
+        inputs.map(() => ({ status: 'fulfilled', value: undefined, dependencies: { files: [] } }))
+      );
+      const entry: IndexEntry = {
+        type: 'story',
+        subtype: 'story',
+        id: 'button--default',
+        name: 'Default',
+        title: 'Button',
+        importPath: join(dir, 'button.stories.ts'),
+      };
+
+      const [{ dependencies }] = await provider([{ entry }]);
+
+      expect(dependencies?.files.map((file) => relative(dir, file)).sort()).toEqual(
+        ['', ...Object.keys(files)].sort()
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);

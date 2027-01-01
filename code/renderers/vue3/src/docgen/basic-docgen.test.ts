@@ -1,10 +1,10 @@
 import { forEachInput, forOneInput } from 'storybook/internal/common';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { DocgenPayload, IndexEntry } from 'storybook/internal/types';
 
@@ -246,4 +246,45 @@ it('describes the cases above, so the comparison is not of nothing to nothing', 
       },
     }
   `);
+});
+
+describe('the files a payload was read from', () => {
+  const projectDir = mkdtempSync(join(tmpdir(), 'sb-vue-dependencies-'));
+  afterAll(() => rmSync(projectDir, { recursive: true, force: true }));
+
+  const script = `<script setup lang="ts">\nimport type { Size } from './size';\ndefineProps<{ size: Size }>();\n</script>\n`;
+  const files = {
+    'node_modules/vue/package.json': '{"name":"vue","version":"3.5.0"}',
+    'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true }, include: ['.'] }),
+    'size.ts': `export type Size = 'small' | 'large';`,
+    'slots.html': '<button><slot name="icon" /></button>',
+    'Button.vue': `${script}<template><button><slot /></button></template>\n`,
+    'Card.vue': `${script}<template src="./slots.html" />\n`,
+    'Button.stories.ts': `import Button from './Button.vue';\nexport default { component: Button };\nexport const Default = {};`,
+    'Card.stories.ts': `import Card from './Card.vue';\nexport default { component: Card };\nexport const Default = {};`,
+  };
+
+  it.each([
+    ['Button', ['', 'Button.stories.ts', 'Button.vue', 'size.ts', 'tsconfig.json']],
+    // The template is no file of the program, so what it reads is not known.
+    ['Card', undefined],
+  ])('are reported for %s', { timeout: 60_000 }, async (title, expected) => {
+    mkdirSync(join(projectDir, 'node_modules/vue'), { recursive: true });
+    Object.entries(files).forEach(([name, text]) => writeFileSync(join(projectDir, name), text));
+    const provider = createDocgenProvider()(async (inputs) =>
+      inputs.map(() => ({ status: 'fulfilled', value: undefined, dependencies: { files: [] } }))
+    );
+    const entry: IndexEntry = {
+      type: 'story',
+      subtype: 'story',
+      id: `${title.toLowerCase()}--default`,
+      name: 'Default',
+      title,
+      importPath: relative(fixturesDir, join(projectDir, `${title}.stories.ts`)),
+    };
+
+    const [{ dependencies }] = await provider([{ entry }]);
+
+    expect(dependencies?.files.map((file) => relative(projectDir, file)).sort()).toEqual(expected);
+  });
 });

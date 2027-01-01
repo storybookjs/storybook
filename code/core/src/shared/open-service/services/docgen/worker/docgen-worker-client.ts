@@ -23,6 +23,9 @@ const MB = 1024 * 1024;
 // Twice Node's default ceiling, so a leaking worker still hits a limit.
 const MAX_WORKER_HEAP_MB = 8192;
 
+// As long as addon-vitest keeps an idle test runner.
+const IDLE_TIMEOUT_MS = 2 * 60 * 1000;
+
 // Half, because the worker shares the memory with the dev server. An explicit
 // `--max-old-space-size` needs no check: V8 applies it to every isolate, over `resourceLimits`.
 function getWorkerHeapLimitMb(): number | undefined {
@@ -133,6 +136,15 @@ class DocgenWorker implements DocgenWorkerClient {
     });
   }
 
+  get dead(): boolean {
+    return this.death !== undefined;
+  }
+
+  stop(): void {
+    this.death = new Error('docgen worker was stopped');
+    this.worker.terminate().catch(() => 0);
+  }
+
   private keepProcessAliveWhileBusy(): void {
     if (this.pending.size > 0) {
       this.worker.ref();
@@ -160,7 +172,7 @@ class DocgenWorker implements DocgenWorkerClient {
       msg.results.map((result) =>
         result.error
           ? { status: 'rejected', reason: errorLikeToError(result.error) }
-          : { status: 'fulfilled', value: result.payload }
+          : { status: 'fulfilled', value: result.payload, dependencies: result.dependencies }
       )
     );
   }
@@ -196,9 +208,11 @@ function resolveWorkerScriptPath(): string | undefined {
 }
 
 // The thread is spawned on the first extract, not here: nothing extracts until a story renders, so
-// an eager spawn would only contend with the dev server's cold start.
+// an eager spawn would only contend with the dev server's cold start. It is stopped once idle, which
+// frees the TypeScript programs, and spawned again on the next extract.
 export function createDocgenWorkerClient(
-  descriptors: DocgenProviderDescriptor[]
+  descriptors: DocgenProviderDescriptor[],
+  { idleTimeoutMs = IDLE_TIMEOUT_MS }: { idleTimeoutMs?: number } = {}
 ): DocgenWorkerClient | undefined {
   const scriptPath = resolveWorkerScriptPath();
   if (!scriptPath) {
@@ -209,15 +223,36 @@ export function createDocgenWorkerClient(
   }
 
   let worker: DocgenWorker | undefined;
+  let running = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const stopIdleWorker = () => {
+    // A dead worker stays, so that one which never served is not spawned again.
+    if (worker && !worker.dead) {
+      logger.debug('Stopping the idle docgen worker to release its memory');
+      worker.stop();
+      worker = undefined;
+    }
+  };
 
   return {
-    extract(inputs) {
+    async extract(inputs) {
+      clearTimeout(idleTimer);
       if (worker?.replaceable) {
         logger.debug('docgen worker died after serving requests; spawning a replacement');
         worker = undefined;
       }
       worker ??= new DocgenWorker(scriptPath, descriptors);
-      return worker.extract(inputs);
+      running++;
+      try {
+        return await worker.extract(inputs);
+      } finally {
+        running--;
+        if (running === 0) {
+          idleTimer = setTimeout(stopIdleWorker, idleTimeoutMs);
+          idleTimer.unref();
+        }
+      }
     },
   };
 }

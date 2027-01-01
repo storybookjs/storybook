@@ -127,16 +127,16 @@ interface StoryFileOptions {
  * What follows the components of story files to their declarations: one reader per module
  * resolver, which reads each module once. The story files that one call resolves together share
  * one, so they read the barrels they share once. It sees the files as they are when it first reads
- * them: make one per call, and do not keep it after the call.
+ * them: make one per call, and do not keep it after the call. `filesRead` collects what they read.
  */
 export type StoryReaders = (resolver: ExportReader['resolver']) => ExportReader;
 
-export function createStoryReaders(): StoryReaders {
+export function createStoryReaders(filesRead?: Set<string>): StoryReaders {
   const readers = new Map<ExportReader['resolver'], ExportReader>();
   return (resolver) => {
     let reader = readers.get(resolver);
     if (!reader) {
-      reader = createExportIndex({ resolver });
+      reader = createExportIndex({ resolver }, filesRead);
       readers.set(resolver, reader);
     }
     return reader;

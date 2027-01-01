@@ -28,10 +28,10 @@ export const forOneInput =
  * are no call. When the call itself fails, or does not give one result per input, each input
  * fails with that.
  */
-export async function settleList<TInput, TOutput>(
+export async function settleList<TInput, TResult extends PromiseSettledResult<unknown>>(
   inputs: readonly TInput[],
-  provider: (inputs: readonly TInput[]) => Promise<PromiseSettledResult<TOutput>[]>
-): Promise<PromiseSettledResult<TOutput>[]> {
+  provider: (inputs: readonly TInput[]) => Promise<TResult[]>
+): Promise<(TResult | PromiseRejectedResult)[]> {
   if (inputs.length === 0) {
     return [];
   }

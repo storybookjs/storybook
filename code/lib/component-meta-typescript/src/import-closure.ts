@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+
 import { isInNodeModules } from 'storybook/internal/common';
 
+import { dirname, join, resolve } from 'pathe';
 import type ts from 'typescript';
 
 import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts';
@@ -7,18 +11,19 @@ import type { DocgenTypeChecker, DocgenTypeScript } from './docgen-typescript.ts
 /**
  * List `entryFiles` and the files they import or re-export, directly or through each other.
  *
- * Only `import … from` and `export … from` are followed, so files reached through `import()`
- * types, `import x = require()`, triple-slash references or ambient declarations are left out.
+ * `import … from`, `export … from`, `import()` types and `/// <reference path>` are followed, so
+ * files reached through `import x = require()` or ambient declarations are left out.
  *
  * `node_modules` is the boundary: a dependency's sources do not change under a running dev server.
  */
 export const importClosure = (
   typescript: DocgenTypeScript,
-  checker: DocgenTypeChecker,
+  program: RefreshedProgram,
   entryFiles: readonly ts.SourceFile[],
   /** Files to leave out, with what only they import. */
   known?: ReadonlySet<string>
 ): string[] => {
+  const checker = program.getTypeChecker();
   const closure = new Set<string>();
   const queue = [...entryFiles];
   while (queue.length > 0) {
@@ -30,18 +35,49 @@ export const importClosure = (
     for (const specifier of moduleSpecifiers(typescript, file)) {
       queue.push(...importedFiles(typescript, checker, specifier));
     }
+    for (const { fileName } of file.referencedFiles) {
+      const referenced = program.getSourceFile(resolve(dirname(file.fileName), fileName));
+      if (referenced) {
+        queue.push(referenced);
+      }
+    }
   }
   return [...closure];
 };
 
-// The specifiers of the `import … from` and `export … from` statements of a file.
-const moduleSpecifiers = (typescript: DocgenTypeScript, file: ts.SourceFile): ts.Expression[] =>
-  file.statements.flatMap((statement) =>
+// The specifiers of the `import … from` and `export … from` statements and the `import()` types of a
+// file.
+const moduleSpecifiers = (
+  typescript: DocgenTypeScript,
+  file: ts.SourceFile
+): ts.StringLiteral[] => {
+  const specifiers: ts.Expression[] = file.statements.flatMap((statement) =>
     (typescript.isImportDeclaration(statement) || typescript.isExportDeclaration(statement)) &&
     statement.moduleSpecifier
       ? [statement.moduleSpecifier]
       : []
   );
+  const collectImportTypes = (node: ts.Node): void => {
+    if (typescript.isImportTypeNode(node) && typescript.isLiteralTypeNode(node.argument)) {
+      specifiers.push(node.argument.literal as ts.Expression);
+    }
+    const { jsDoc, moduleSpecifier } = node as ts.Node & {
+      jsDoc?: readonly ts.Node[];
+      moduleSpecifier?: ts.Expression;
+    };
+    // `forEachChild` leaves out JSDoc, where JavaScript writes its types. An `@import` tag has a
+    // module specifier, as the statements above have.
+    if (moduleSpecifier && !specifiers.includes(moduleSpecifier)) {
+      specifiers.push(moduleSpecifier);
+    }
+    jsDoc?.forEach(collectImportTypes);
+    typescript.forEachChild(node, collectImportTypes);
+  };
+  if (/\bimport\s*\(|@import\b/.test(file.text)) {
+    collectImportTypes(file);
+  }
+  return specifiers.filter((specifier) => typescript.isStringLiteral(specifier));
+};
 
 // The files an import found. A wildcard such as `declare module '*.vue'` answers an import whose
 // file is missing, so it counts as finding none.
@@ -103,11 +139,16 @@ export const createLanguageServiceRefreshHost = (
 });
 
 /**
- * The files that the components of one call found to be as on disk, by project. Make one for the
- * components that a call asks for together, and pass it to every {@link refreshImports} of the
- * call.
+ * The files that the components of one call found to be as on disk, by project, and where their
+ * imports that find no file looked. Make one for the components that a call asks for together, and
+ * pass it to every {@link refreshImports} of the call.
  */
 export type ComparedFiles = Map<object, Set<string>>;
+
+/** Records that the files `project` read in this call are not all known, as a path no disk has. */
+export const markIncomplete = (compared: ComparedFiles | undefined, project: object): void => {
+  compared?.set(project, new Set([...(compared.get(project) ?? []), '']));
+};
 
 /**
  * Make a program current for a docs request. Every file that `entryFileNames` import, directly or
@@ -135,50 +176,120 @@ export const refreshImports = (
   for (let pass = 0; pass < 3; pass++) {
     const program = host.getProgram();
     if (!program) {
-      return;
+      break;
     }
     const closure = importClosure(
       typescript,
-      program.getTypeChecker(),
+      program,
       entryFileNames.flatMap((fileName) => program.getSourceFile(fileName) ?? []),
       comparedForProject
     );
-    if (!host.ensureFresh(closure) && !retryFailedImports(typescript, host, program, closure)) {
+    if (host.ensureFresh(closure)) {
+      continue;
+    }
+    const failed = failedImports(typescript, host, program, closure);
+    if (!retryFailedImports(typescript, host, failed)) {
       // Only now are they as on disk: a pass that changed something looks again.
       closure.forEach((fileName) => comparedForProject?.add(fileName));
+      failed.forEach(({ missing }) => missing.forEach((path) => comparedForProject?.add(path)));
       return;
     }
   }
+  markIncomplete(compared, project);
 };
 
-// Retries the imports of `closure` that found no file but find one on disk the program lacks now.
-const retryFailedImports = (
+interface FailedImport {
+  importer: string;
+  specifier: string;
+  /** The file it finds on disk now. */
+  resolved?: string;
+  /** Where it looked, when a file created there can change the types. */
+  missing: string[];
+}
+
+const failedSpecifiers = (
+  typescript: DocgenTypeScript,
+  checker: DocgenTypeChecker,
+  file: ts.SourceFile
+) =>
+  moduleSpecifiers(typescript, file).filter(
+    (specifier) => importedFiles(typescript, checker, specifier).length === 0
+  );
+
+// The imports of `closure` that found no file.
+const failedImports = (
   typescript: DocgenTypeScript,
   host: RefreshHost,
   program: RefreshedProgram,
   closure: string[]
-): boolean => {
-  const failedImports = (file: ts.SourceFile, checker: DocgenTypeChecker) =>
-    moduleSpecifiers(typescript, file)
-      .filter((specifier) => typescript.isStringLiteral(specifier))
-      .filter((specifier) => importedFiles(typescript, checker, specifier).length === 0);
-  const inProgram =
-    host.inProgram?.bind(host) ?? ((fileName) => !!host.getProgram()?.getSourceFile(fileName));
+): FailedImport[] => {
   const checker = program.getTypeChecker();
-  const found = closure
+  return closure
     .flatMap((fileName) => program.getSourceFile(fileName) ?? [])
     .flatMap((file) =>
-      failedImports(file, checker).flatMap((specifier) => {
+      failedSpecifiers(typescript, checker, file).map((specifier) => {
         const resolved = host.resolve(specifier, file);
-        // `node_modules` is the boundary, as in `importClosure`: an untyped package stays untyped.
-        return resolved &&
-          !isInNodeModules(resolved) &&
-          !inProgram(resolved) &&
-          !host.refused.has(resolved)
-          ? [{ importer: file.fileName, specifier: specifier.text, resolved }]
-          : [];
+        const declared = checker.getSymbolAtLocation(specifier) !== undefined;
+        return {
+          importer: file.fileName,
+          specifier: specifier.text,
+          resolved,
+          missing: resolved ? [] : missingPaths(specifier.text, file.fileName, declared),
+        };
       })
     );
+};
+
+// The folder in which a relative import looks, and the one it names, for an index file. An import that is no installed package, asset or
+// declared module may be an alias, whose folder is not known: it gives a path that is not on disk.
+const missingPaths = (specifier: string, importer: string, declared: boolean): string[] => {
+  const name = specifier.replace(/\?.*$/, '');
+  const path = resolve(dirname(importer), name);
+  if (name.startsWith('.')) {
+    return existsSync(path) ? [dirname(path), path] : [dirname(path)];
+  }
+  // A wildcard such as `declare module '*.vue'` declares a component whose file is missing too.
+  const isDeclared = declared && !/\.(?:[cm]?tsx?|vue|svelte)$/.test(name);
+  return isDeclared || isBuiltin(name) || isAsset(name) || isInstalled(name, dirname(importer))
+    ? []
+    : [path];
+};
+
+// Only known ones: `@app/size.types` can name a TypeScript file.
+const isAsset = (name: string) =>
+  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|mdx?|json)$/i.test(
+    name
+  );
+
+const isInstalled = (name: string, directory: string): boolean => {
+  const packageName = name
+    .split('/')
+    .slice(0, name.startsWith('@') ? 2 : 1)
+    .join('/');
+  for (let current = directory; ; current = dirname(current)) {
+    if (existsSync(join(current, 'node_modules', packageName))) {
+      return true;
+    }
+    if (current === dirname(current)) {
+      return false;
+    }
+  }
+};
+
+// Retries the failed imports that find a file on disk which the program lacks now.
+const retryFailedImports = (
+  typescript: DocgenTypeScript,
+  host: RefreshHost,
+  failed: FailedImport[]
+): boolean => {
+  const inProgram =
+    host.inProgram?.bind(host) ?? ((fileName) => !!host.getProgram()?.getSourceFile(fileName));
+  const found = failed.flatMap(({ importer, specifier, resolved }) =>
+    // `node_modules` is the boundary, as in `importClosure`: an untyped package stays untyped.
+    resolved && !isInNodeModules(resolved) && !inProgram(resolved) && !host.refused.has(resolved)
+      ? [{ importer, specifier, resolved }]
+      : []
+  );
   if (found.length === 0) {
     return false;
   }
@@ -192,7 +303,9 @@ const retryFailedImports = (
     if (
       !retried ||
       !file ||
-      failedImports(file, retried.getTypeChecker()).some(({ text }) => text === specifier)
+      failedSpecifiers(typescript, retried.getTypeChecker(), file).some(
+        ({ text }) => text === specifier
+      )
     ) {
       // Such as a `.js` file without `allowJs`: every file that imports it would retry in vain.
       host.refused.add(resolved);

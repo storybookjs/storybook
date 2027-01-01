@@ -1,8 +1,8 @@
 /**
  * Worker-thread entry point for docgen extraction.
  *
- * Spawned once by {@link ./docgen-worker-client.ts} and kept alive for the dev server's lifetime so
- * the TypeScript program(s) each provider builds stay warm across requests. On `init` it imports
+ * Spawned by {@link ./docgen-worker-client.ts} and kept alive until it is idle, so the TypeScript
+ * program(s) each provider builds stay warm across requests. On `init` it imports
  * every {@link DocgenProviderDescriptor}'s module and folds them into a single provider chain; on
  * `extract` it runs that chain for the components of the request and posts their results back. Running here
  * keeps the synchronous, CPU-bound TypeScript work off the main event loop so it never starves the
@@ -40,7 +40,7 @@ const port = parentPort;
 
 /** Identity provider that seeds the chain; the bottom of the stack has no docgen to contribute. */
 const seedProvider: DocgenProvider = async (inputs) =>
-  inputs.map(() => ({ status: 'fulfilled', value: undefined }));
+  inputs.map(() => ({ status: 'fulfilled', value: undefined, dependencies: { files: [] } }));
 
 /** Resolved once per worker on `init`; every `extract` awaits it. */
 let providerPromise: Promise<DocgenProvider> | undefined;
@@ -79,7 +79,7 @@ async function handleInit({ descriptors, logLevel }: DocgenWorkerInitRequest): P
 
 const toResponseResult = (result: DocgenResult): DocgenWorkerExtractResult =>
   result.status === 'fulfilled'
-    ? { payload: result.value }
+    ? { payload: result.value, dependencies: result.dependencies }
     : { error: errorToErrorLike(result.reason) };
 
 // A payload that cannot cross to the main thread, such as one with a function in it, is the error

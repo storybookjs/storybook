@@ -10,7 +10,12 @@
 import type { LogLevel } from 'storybook/internal/node-logger';
 
 import type { ErrorLike } from '../../module-graph/types.ts';
-import type { DocgenPayload, DocgenProviderDescriptor, DocgenProviderInput } from '../types.ts';
+import type {
+  DocgenDependencies,
+  DocgenPayload,
+  DocgenProviderDescriptor,
+  DocgenProviderInput,
+} from '../types.ts';
 
 /** Sent once, right after spawn, to compose the provider chain inside the worker. */
 export interface DocgenWorkerInitRequest {
@@ -47,10 +52,10 @@ export type DocgenWorkerInitResponse = DocgenWorkerInitSuccess | DocgenWorkerIni
 
 /**
  * What the provider chain has for one input: its payload (absent when no provider produced
- * docgen), or the `error` that its extraction threw.
+ * docgen) and what it was read from, or the `error` that its extraction threw.
  */
 export type DocgenWorkerExtractResult =
-  | { payload?: DocgenPayload; error?: undefined }
+  | { payload?: DocgenPayload; dependencies?: DocgenDependencies; error?: undefined }
   | { error: ErrorLike };
 
 /** One result per input of the request, in the same order. */

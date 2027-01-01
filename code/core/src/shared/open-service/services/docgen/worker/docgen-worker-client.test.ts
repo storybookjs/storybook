@@ -383,3 +383,66 @@ describe('docgen worker heap limit', () => {
     expect(worker.options).toBeUndefined();
   });
 });
+
+describe('idle docgen worker', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+
+  const answer = async (worker: FakeWorker, promise: Promise<unknown>) => {
+    await vi.advanceTimersByTimeAsync(0);
+    const { id } = worker.posted.findLast((m) => m.type === 'extract') as { id: number };
+    worker.emit('message', { type: 'extract', id, results: [{}] } satisfies DocgenWorkerResponse);
+    await promise;
+  };
+  const input = { entry: { id: 'x' } as any };
+
+  it('stops once idle, and is spawned again by the next extract', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    ackInit(fakeWorkers[0]);
+    await answer(fakeWorkers[0], first);
+
+    vi.advanceTimersByTime(999);
+    expect(fakeWorkers[0].terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fakeWorkers[0].terminate).toHaveBeenCalledOnce();
+
+    const { logger } = await import('storybook/internal/node-logger');
+    fakeWorkers[0].emit('exit', 1);
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    const second = client.extract([input]);
+    expect(fakeWorkers).toHaveLength(2);
+    ackInit(fakeWorkers[1]);
+    await answer(fakeWorkers[1], second);
+  });
+
+  it('keeps running while an extract runs, however long it takes', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    ackInit(fakeWorkers[0]);
+    await answer(fakeWorkers[0], first);
+
+    vi.advanceTimersByTime(500);
+    const second = client.extract([input]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fakeWorkers[0].terminate).not.toHaveBeenCalled();
+    await answer(fakeWorkers[0], second);
+  });
+
+  it('is not spawned again after the timeout when it died without serving', async () => {
+    const { createDocgenWorkerClient } = await loadModule();
+    const client = createDocgenWorkerClient(DESCRIPTORS, { idleTimeoutMs: 1000 })!;
+    const first = client.extract([input]);
+    fakeWorkers[0].emit('error', new Error('no such module'));
+    await expect(first).rejects.toThrow('no such module');
+    vi.advanceTimersByTime(1000);
+
+    await expect(client.extract([input])).rejects.toThrow('no such module');
+    expect(fakeWorkers).toHaveLength(1);
+  });
+});

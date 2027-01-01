@@ -14,6 +14,8 @@ const { analyzer } = vi.hoisted(() => {
     recycleIfHeapPressured = vi.fn();
     extractComponentMeta = vi.fn();
     ensureFiles = vi.fn();
+    getTsconfigs = vi.fn(() => []);
+    getIncludedFiles = vi.fn(() => []);
     typescript: unknown;
 
     constructor(typescript: unknown) {

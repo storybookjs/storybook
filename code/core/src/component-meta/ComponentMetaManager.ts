@@ -471,9 +471,24 @@ export class ComponentMetaManager<
     return { direct: findDirectIncludeTsconfig(), indirect: () => findIndirectReferenceTsconfig() };
   }
 
-  /** The files a docs request reads besides its component: the story that asks and the preview. */
+  /**
+   * The files a docs request reads besides its component: the story that asks, the preview, and the
+   * local declaration files that the tsconfigs include, whose global types any component can use.
+   */
   protected requestFiles(storyPath?: string): string[] {
-    return [...(storyPath ? [slash(storyPath)] : []), ...this.previewFiles];
+    return [
+      ...(storyPath ? [slash(storyPath)] : []),
+      ...this.previewFiles,
+      ...this.getIncludedFiles().filter((file) => /\.d\.[cm]?ts$/.test(file)),
+    ];
+  }
+
+  /** The local files that the tsconfigs of the loaded projects include. */
+  getIncludedFiles(): string[] {
+    const files = [...this.configProjects.values()].flatMap(
+      (project) => project.getCommandLine().fileNames
+    );
+    return [...new Set(files)].filter((file) => !isInNodeModules(file));
   }
 
   // ---------------------------------------------------------------------------
@@ -507,6 +522,11 @@ export class ComponentMetaManager<
       }
     }
     return project;
+  }
+
+  /** The tsconfigs that were loaded, also the ones whose project was recycled since. */
+  getTsconfigs(): string[] {
+    return [...this.configMtimes.keys()];
   }
 
   // A request compares each tsconfig with the disk, like the files it reads, so an edited or
@@ -565,6 +585,7 @@ export class ComponentMetaManager<
     } else if ((type === 'changed' || type === 'deleted') && this.configProjects.has(configPath)) {
       if (type === 'deleted') {
         this.rootTsConfigs.delete(configPath);
+        this.configMtimes.delete(configPath);
       }
       const project = this.configProjects.get(configPath);
       this.configProjects.delete(configPath);

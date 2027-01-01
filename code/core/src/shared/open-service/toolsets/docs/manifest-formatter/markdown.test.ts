@@ -325,6 +325,52 @@ describe('MarkdownFormatter - formatComponentManifest', () => {
     });
   });
 
+  describe('component error', () => {
+    it('should show why the props are missing before the stories', () => {
+      const manifest: ComponentManifest = {
+        id: 'button',
+        name: 'Button',
+        path: 'src/components/Button.stories.tsx',
+        import: 'import { Button } from "@acme/react";',
+        error: {
+          name: 'No component import found',
+          message: 'No component file found for the "Button" component.',
+        },
+        stories: [
+          {
+            id: 'button--primary',
+            name: 'Primary',
+            snippet: '<Button variant="primary">Save changes</Button>',
+          },
+        ],
+      };
+
+      expect(formatComponentManifest(manifest)).toMatchInlineSnapshot(`
+        "# Button
+
+        ID: button
+
+        Error: No component import found
+
+        \`\`\`
+        No component file found for the "Button" component.
+        \`\`\`
+
+        ## Stories
+
+        ### Primary
+
+        Story ID: button--primary
+
+        \`\`\`
+        import { Button } from "@acme/react";
+
+        <Button variant="primary">Save changes</Button>
+        \`\`\`"
+      `);
+    });
+  });
+
   describe('subcomponents section', () => {
     it('should include subcomponent docs and props before stories', () => {
       const manifest: ComponentManifest = {

@@ -1084,6 +1084,26 @@ describe('TestManager', () => {
     expect(mockStore.getState().currentRun.totalTestCount).toBe(1);
   });
 
+  it('should pass the coverage reporter to Vitest as an absolute path', async () => {
+    await TestManager.start(options);
+
+    expect(createVitest).toHaveBeenCalledWith(
+      'test',
+      expect.objectContaining({
+        coverage: expect.objectContaining({
+          reporter: expect.arrayContaining([
+            [
+              expect.toSatisfy(
+                (id: string) => path.isAbsolute(id) && /coverage-reporter\.[jt]s$/.test(id)
+              ),
+              { getTestManager: expect.any(Function) },
+            ],
+          ]),
+        }),
+      })
+    );
+  });
+
   it('should enable coverage without restarting Vitest before a test run', async () => {
     const testManager = await startWithIndex();
     expect(createVitest).toHaveBeenCalledTimes(1);

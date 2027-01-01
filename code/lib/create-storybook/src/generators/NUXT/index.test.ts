@@ -1,20 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { existsSync } from 'node:fs';
 
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { logger } from 'storybook/internal/node-logger';
 import { Feature, SupportedLanguage } from 'storybook/internal/types';
+
+import { join } from 'pathe';
 
 import { DependencyCollector } from '../../dependency-collector.ts';
 import { TelemetryService } from '../../services/TelemetryService.ts';
 import nuxtGenerator from './index.ts';
 
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(),
-}));
-
-vi.mock('storybook/internal/node-logger', () => ({
-  logger: { info: vi.fn() },
-}));
+vi.mock('node:fs', { spy: true });
+vi.mock('storybook/internal/node-logger', { spy: true });
 
 describe('NUXT generator module', () => {
   const telemetryService = new TelemetryService();
@@ -42,42 +40,54 @@ describe('NUXT generator module', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(existsSync).mockReturnValue(false);
+    vi.mocked(logger.info).mockImplementation(() => {});
   });
 
-  it('emits both Nuxt 3 and Nuxt 4 globs, keeps root destination when app/ is absent', async () => {
-    const { result } = await configure(new Set([Feature.DOCS]));
+  it.each([
+    {
+      label: 'Nuxt 3 root layout with docs',
+      hasAppDir: false,
+      features: new Set([Feature.DOCS]),
+      expectedStories: [
+        '../components/**/*.mdx',
+        '../components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
+      ],
+      expectedDestination: './components',
+    },
+    {
+      label: 'Nuxt 3 root layout without docs',
+      hasAppDir: false,
+      features: new Set<Feature>(),
+      expectedStories: ['../components/**/*.stories.@(js|jsx|ts|tsx|mdx)'],
+      expectedDestination: './components',
+    },
+    {
+      label: 'Nuxt 4 app/ layout with docs',
+      hasAppDir: true,
+      features: new Set([Feature.DOCS]),
+      expectedStories: [
+        '../app/components/**/*.mdx',
+        '../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
+      ],
+      expectedDestination: './app/components',
+    },
+    {
+      label: 'Nuxt 4 app/ layout without docs',
+      hasAppDir: true,
+      features: new Set<Feature>(),
+      expectedStories: ['../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)'],
+      expectedDestination: './app/components',
+    },
+  ])(
+    'selects the matching layout globs and destination for $label',
+    async ({ hasAppDir, features, expectedStories, expectedDestination }) => {
+      vi.mocked(existsSync).mockReturnValue(hasAppDir);
 
-    expect(result.extraMain.stories).toEqual([
-      '../components/**/*.mdx',
-      '../app/components/**/*.mdx',
-      '../components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
-      '../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
-    ]);
-    expect(result.componentsDestinationPath).toBe('./components');
-  });
+      const { result } = await configure(features);
 
-  it('omits mdx globs without the docs feature but keeps both story globs', async () => {
-    const { result } = await configure(new Set([]));
-
-    expect(result.extraMain.stories).toEqual([
-      '../components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
-      '../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)',
-    ]);
-    expect(result.componentsDestinationPath).toBe('./components');
-  });
-
-  it('points copied components at app/components when an app/ dir is present (Nuxt 4)', async () => {
-    vi.mocked(existsSync).mockReturnValue(true);
-
-    const { result } = await configure(new Set([Feature.DOCS]));
-
-    expect(existsSync).toHaveBeenCalledWith(expect.stringContaining('app'));
-    expect(result.extraMain.stories).toContain(
-      '../app/components/**/*.stories.@(js|jsx|ts|tsx|mdx)'
-    );
-    expect(result.extraMain.stories).toContain(
-      '../components/**/*.stories.@(js|jsx|ts|tsx|mdx)'
-    );
-    expect(result.componentsDestinationPath).toBe('./app/components');
-  });
+      expect(existsSync).toHaveBeenCalledWith(join(process.cwd(), 'app'));
+      expect(result.extraMain.stories).toEqual(expectedStories);
+      expect(result.componentsDestinationPath).toBe(expectedDestination);
+    }
+  );
 });

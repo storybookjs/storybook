@@ -84,17 +84,51 @@ The `upgrade` command should prompt you to migrate to `@storybook/react-vite` wh
 
 <CodeSnippets path="storybook-upgrade.md" />
 
-In case that auto-migration does not work for your project, refer to the manual installation instructions below.
+In case that auto-migration does not work for your project, refer to the manual migration instructions below.
 
 ### How do I manually install the React framework?
 
-First, install the framework:
+If your project already has Storybook installed, first install the framework:
 
 <CodeSnippets path="react-vite-install.md" />
 
 Then, update your `.storybook/main.js|mjs|ts` to change the framework property:
 
 <CodeSnippets path="react-vite-add-framework.md" />
+
+### How do I set up Storybook for React and Vite without the CLI?
+
+If your React and Vite project does not have Storybook installed yet and `npm create storybook@latest` isn't working, you can set up Storybook manually. Run these steps from the project root, with React 18 or 19 and a supported Vite version (6.3+, 7, or 8) already installed. Use compatible versions of all Storybook packages.
+
+**1. Install the required packages**
+
+<CodeSnippets path="react-vite-manual-install.md" />
+
+**2. Create `.storybook/main.mjs|ts`**
+
+<CodeSnippets path="react-vite-manual-main.md" />
+
+**3. Create `.storybook/preview.js|ts`**
+
+<CodeSnippets path="react-vite-manual-preview.md" />
+
+**4. Add your first story**
+
+Create the following file inside your `src` directory. This example includes a small component to verify your installation. MDX documentation requires the [Docs addon](../../writing-docs/index.mdx), which you can add separately.
+
+<CodeSnippets path="react-vite-manual-story.md" />
+
+**5. Add Storybook scripts to your `package.json`**
+
+Add these entries to your existing `scripts` without removing the others.
+
+<CodeSnippets path="storybook-package-scripts.md" />
+
+**6. Run Storybook**
+
+<CodeSnippets path="storybook-run-dev.md" />
+
+You should see the Example/Button story. From there, add your own stories and any addons you need.
 
 ## API
 

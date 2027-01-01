@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatExistingFile, JsPackageManager } from 'storybook/internal/common';
 
 import { fs, vol } from 'memfs';
+import { dedent } from 'ts-dedent';
 
 import { checkFix, runFix } from '../helpers/fix-test-utils.ts';
 import { argtypesDefaultValue } from './argtypes-default-value.ts';
@@ -15,6 +16,8 @@ vi.mock('storybook/internal/common', { spy: true });
 
 const previewConfigPath = resolve('.storybook/preview.ts');
 const storyPath = resolve('src/Button.stories.ts');
+// A real directory, so the project's `svelte/compiler` resolves from it
+const sveltePath = resolve(__dirname, 'Button.stories.svelte');
 const options = {
   packageManager: vi.mocked(JsPackageManager.prototype),
   mainConfig: { stories: [] },
@@ -40,6 +43,14 @@ const migrate = async (files: { preview?: string; story?: string }, storiesPaths
     preview: fs.readFileSync(previewConfigPath, 'utf8') as string,
     story: fs.readFileSync(storyPath, 'utf8') as string,
   };
+};
+
+const svelteOptions = { ...options, storiesPaths: [sveltePath] };
+
+const migrateSvelte = async (story: string) => {
+  vol.fromJSON({ [previewConfigPath]: 'export default {};', [sveltePath]: story });
+  const failures = await runFix(argtypesDefaultValue, { ...svelteOptions, result: {} });
+  return { failures, story: fs.readFileSync(sveltePath, 'utf8') as string };
 };
 
 describe('argtypes-default-value', () => {
@@ -593,5 +604,225 @@ describe('argtypes-default-value', () => {
 
     expect(failures).toEqual([]);
     expect(fs.readFileSync(docsPath, 'utf8')).toBe(source);
+  });
+
+  describe('Svelte CSF', () => {
+    it.each([
+      ['defineMeta', "import { defineMeta } from '@storybook/addon-svelte-csf';"],
+      ['defineMeta', "import { defineMeta } from '@storybook/sveltekit';"],
+      ['preview.meta', "import preview from '../.storybook/preview';"],
+    ])('applies to argTypes in %s with %s', async (factory, statement) => {
+      const story = dedent`
+        <script module>
+          ${statement}
+          const { Story } = ${factory}({
+            argTypes: { label: { control: 'text', defaultValue: 'Hi' } },
+          });
+        </script>
+      `;
+      vol.fromJSON({ [previewConfigPath]: 'export default {};', [sveltePath]: story });
+
+      expect(await checkFix(argtypesDefaultValue, svelteOptions)).not.toBeNull();
+      const result = await migrateSvelte(story);
+      expect(result.failures).toEqual([]);
+      expect(result.story).toBe(story.replace(", defaultValue: 'Hi'", ''));
+      expect(await checkFix(argtypesDefaultValue, svelteOptions)).toBeNull();
+    });
+
+    it('deletes the defaultValues of the meta and the stories and keeps the rest as written', async () => {
+      const result = await migrateSvelte(dedent`
+        <script module lang="ts">
+          import { defineMeta } from '@storybook/addon-svelte-csf';
+          import { shared } from './shared';
+
+          const { Story: Example } = defineMeta({
+            args: { label: "Keep", defaultValue: 'prop' },
+            argTypes: {
+              label: {
+                control: 'text',
+                defaultValue: 'Meta',
+                table: { defaultValue: { summary: 'Shown' } },
+              },
+              size: { ...shared, 'defaultValue': 'M' },
+              defaultValue: { control: 'text' },
+              ...shared,
+            } satisfies Record<string, unknown>,
+          });
+        </script>
+
+        <Example name="Primary" argTypes={{ count: { defaultValue: 0, control: 'number' } }} />
+        <Example name="Secondary" args={{ defaultValue: 'prop' }} {...shared}>
+          <input defaultValue="markup" />
+        </Example>
+      `);
+
+      expect(result.failures).toEqual([]);
+      expect(result.story).toMatchInlineSnapshot(`
+        "<script module lang="ts">
+          import { defineMeta } from '@storybook/addon-svelte-csf';
+          import { shared } from './shared';
+
+          const { Story: Example } = defineMeta({
+            args: { label: "Keep", defaultValue: 'prop' },
+            argTypes: {
+              label: {
+                control: 'text',
+                table: { defaultValue: { summary: 'Shown' } },
+              },
+              size: { ...shared },
+              defaultValue: { control: 'text' },
+              ...shared,
+            } satisfies Record<string, unknown>,
+          });
+        </script>
+
+        <Example name="Primary" argTypes={{ count: { control: 'number' } }} />
+        <Example name="Secondary" args={{ defaultValue: 'prop' }} {...shared}>
+          <input defaultValue="markup" />
+        </Example>"
+      `);
+    });
+
+    it.each([
+      ['only table.defaultValue', "argTypes: { a: { table: { defaultValue: { summary: 'x' } } } }"],
+      [
+        'a defaultValue in args',
+        "args: { defaultValue: 'x' }, argTypes: { a: { control: 'text' } }",
+      ],
+      ['an imported arg type', 'argTypes: { a: imported }, args: { defaultValue: 1 }'],
+      [
+        'a call with table.defaultValue',
+        'argTypes: { a: imported({ table: { defaultValue: {} } }) }',
+      ],
+    ])('does not apply to a meta with %s', async (_name, meta) => {
+      vol.fromJSON({
+        [previewConfigPath]: 'export default {};',
+        [sveltePath]: dedent`
+          <script module>
+            import { defineMeta } from '@storybook/sveltekit';
+            import { imported } from './imported';
+            const { Story } = defineMeta({ ${meta} });
+          </script>
+        `,
+      });
+
+      expect(await checkFix(argtypesDefaultValue, svelteOptions)).toBeNull();
+    });
+
+    it.each([
+      {
+        name: 'a call',
+        meta: "{ argTypes: { label: make({ defaultValue: 'Hi' }) } }",
+        line: 5,
+      },
+      { name: 'a shorthand constant', meta: '{ argTypes }', line: 3 },
+      { name: 'a spread constant', meta: '{ argTypes: { ...argTypes } }', line: 3 },
+      { name: 'a spread inside an arg', meta: '{ argTypes: { a: { ...argType } } }', line: 4 },
+      { name: 'a member of a constant', meta: '{ argTypes: { a: argTypes.label } }', line: 3 },
+      { name: 'a shorthand attribute', markup: '<Story name="A" {argTypes} />', line: 3 },
+      {
+        name: 'an attribute that reads the instance script',
+        markup: '<Story name="A" argTypes={local} />',
+        line: 9,
+      },
+      {
+        name: 'an object that a story spreads',
+        markup: '<Story name="A" {...story} />',
+        line: 10,
+      },
+    ])('fails and names the line for $name', async ({ meta = '{}', markup = '', line }) => {
+      const story = [
+        '<script module>',
+        "  import { defineMeta } from '@storybook/sveltekit';",
+        "  const argTypes = { label: { defaultValue: 'Hi' } };",
+        "  const argType = { defaultValue: 'Hi' };",
+        `  const { Story } = defineMeta(${meta});`,
+        '</script>',
+        '',
+        '<script>',
+        "  const local = { label: { defaultValue: 'Hi' } };",
+        markup.includes('...story')
+          ? '  const story = { argTypes: { a: { defaultValue: 1 } } };'
+          : '',
+        '</script>',
+        '',
+        markup,
+      ].join('\n');
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([
+        {
+          file: sveltePath,
+          kind: 'story',
+          message: expect.stringContaining(`from line ${line}. See https://`),
+        },
+      ]);
+      expect(result.story).toBe(story);
+    });
+
+    it.each([
+      ['a deprecated defaultValue', "<Meta argTypes={{ label: { defaultValue: 'Hi' } }} />"],
+      [
+        'a table.defaultValue next to table.type',
+        "<Meta argTypes={{ a: { table: { type: { summary: 'string' }, defaultValue: { summary: 'Hi' } } } }} />",
+      ],
+    ])('asks to check argTypes markup with %s', async (_name, markup) => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { label: { defaultValue: 'Hi' } } });
+        </script>
+
+        ${markup}
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([
+        {
+          file: sveltePath,
+          kind: 'story',
+          message: expect.stringContaining(
+            "Check line 6: the `defaultValue` there is outside the `<script module>` and the `<Story>` attributes, so the fix can't tell whether it is the deprecated field."
+          ),
+        },
+      ]);
+      expect(result.failures[0].message).not.toContain('Remove it by hand');
+      expect(result.story).toBe(story);
+    });
+
+    it('ignores property keys and member names that match a script binding', async () => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { a: { control: 'text' } } });
+        </script>
+
+        <script>
+          const label = { defaultValue: 'prop' };
+        </script>
+
+        <Story name="A" argTypes={{ a: make({ label: 1 }), b: other.label }} />
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([]);
+    });
+
+    it('does not resolve a name in the module script to the instance script', async () => {
+      const story = dedent`
+        <script module>
+          import { defineMeta } from '@storybook/sveltekit';
+          const { Story } = defineMeta({ argTypes: { a: { defaultValue: 1 }, b: local } });
+        </script>
+
+        <script>
+          const local = { defaultValue: 'prop' };
+        </script>
+      `;
+      const result = await migrateSvelte(story);
+
+      expect(result.failures).toEqual([]);
+      expect(result.story).toBe(story.replace('{ defaultValue: 1 }', '{}'));
+    });
   });
 });

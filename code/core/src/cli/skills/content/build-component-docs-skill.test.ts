@@ -30,6 +30,19 @@ describe('buildComponentDocsSkill', () => {
     );
   });
 
+  it.each([
+    [cli, 'commands'],
+    [mcp, 'tools'],
+  ])('sends the agent to the source of a component it edits, over $transport', (inputs, tools) => {
+    const text = buildComponentDocsSkill(inputs);
+
+    expect(text).toContain('every listed component your change uses but does not edit');
+    expect(text).toContain('For a component you edit, read its source instead of its docs.');
+    expect(text).toContain(
+      `Read source files or \`node_modules\` of any other component only when the ${tools} return nothing relevant.`
+    );
+  });
+
   it('names no other skill, so the agent instructions decide the workflow', () => {
     expect(buildComponentDocsSkill(cli)).not.toMatch(/write-stories|test-stories|ui-review/);
   });

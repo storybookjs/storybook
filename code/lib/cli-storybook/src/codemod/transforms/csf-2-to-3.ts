@@ -1,4 +1,4 @@
-import { formatExistingFile } from 'storybook/internal/common';
+import { formatExistingFile, getProjectRelativePath } from 'storybook/internal/common';
 import {
   type CsfFile,
   type ESTree as E,
@@ -266,6 +266,12 @@ export default async function transform(
     // Do change the type of no-arg stories without annotations to StoryFn when applicable
     if (isSimpleCSFStory(init, annotations)) {
       importHelper.updateTypeTo(id, 'StoryFn', updateType);
+      // `csf-factories` converts these stories itself.
+      if (!keepStoryTypes) {
+        logger.log(
+          `Skipping ${getProjectRelativePath(info.path)}:${key} since it does not accept args`
+        );
+      }
       return;
     }
     importHelper.updateTypeTo(id, 'StoryObj', updateType);

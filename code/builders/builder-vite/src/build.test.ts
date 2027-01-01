@@ -20,7 +20,7 @@ it('keeps Vite from copying the public dir, which Storybook copies through stati
     channel: new Channel({}),
     presets: {
       apply: async (key: string, config: unknown) =>
-        ({ core: { builder: {} }, viteFinal: config })[key],
+        ({ core: { builder: {} }, viteCorePlugins: [], viteFinal: config })[key],
     } as Presets,
   });
 
@@ -56,6 +56,7 @@ it("re-asserts Storybook's build options when a user plugin's config hook overri
       apply: async (key: string, config?: InlineConfig) =>
         ({
           core: { builder: {} },
+          viteCorePlugins: [],
           viteFinal: { ...config, plugins: [...(config?.plugins ?? []), clobberingPlugin] },
         })[key],
     } as Presets,

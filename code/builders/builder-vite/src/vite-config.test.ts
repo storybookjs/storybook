@@ -46,6 +46,7 @@ const dummyOptions: Options = {
           name: '',
         },
         addons: [],
+        viteCorePlugins: [],
         core: {
           builder: {},
         },
@@ -61,6 +62,7 @@ const presetsWith = (builderOptions: BuilderOptions): Presets =>
       ({
         framework: { name: '' },
         addons: [],
+        viteCorePlugins: [],
         core: {
           builder: {
             name: '@storybook/builder-vite',

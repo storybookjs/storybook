@@ -9,6 +9,7 @@ import { type Plugin, version } from 'vite';
 
 import { getModuleImporter } from '../utils/module-importer.ts';
 import { processPreviewAnnotation } from '../utils/process-preview-annotation.ts';
+import { resolveAddonOptimizeDeps } from '../utils/resolve-addon-optimize-deps.ts';
 import { getUniqueImportPaths } from '../utils/unique-import-paths.ts';
 
 // Vite 7+ always globs entries; Vite 6 resolves them literally, backslashes included, unless one
@@ -96,7 +97,19 @@ export function storybookOptimizeDepsPlugin(options: Options): Plugin {
             ...(moduleImporter ? [escapeGlobPath(moduleImporter)] : []),
           ],
           // Extra deps explicitly included by Storybook presets (e.g. framework-specific packages).
-          include: [...extraOptimizeDeps, ...(config.optimizeDeps?.include ?? [])],
+          include: [
+            ...(config.resolve?.preserveSymlinks
+              ? extraOptimizeDeps
+              : resolveAddonOptimizeDeps(
+                  extraOptimizeDeps,
+                  config.root ? resolve(config.root) : projectRoot,
+                  options.presetsList?.map(({ name }) => name) ?? [],
+                  Array.isArray(config.resolve?.alias)
+                    ? config.resolve.alias.map(({ find }) => find)
+                    : Object.keys(config.resolve?.alias ?? {})
+                )),
+            ...(config.optimizeDeps?.include ?? []),
+          ],
         },
       };
     },

@@ -46,6 +46,51 @@ test.describe('navigating', () => {
     await expect(page.locator('[data-id="brand-typography"]')).toBeHidden();
   });
 
+  test('the active search result is outlined in forced-colors mode only', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(storybookUrl);
+
+    const searchField = page.locator('#storybook-explorer-searchfield');
+    await searchField.fill('button');
+
+    const results = page.locator('.search-result-item');
+    await expect(results.nth(1)).toBeVisible();
+
+    const highlightColor = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'Highlight';
+      document.body.append(probe);
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    });
+
+    await searchField.press('ArrowDown');
+    await expect(results.nth(0)).toHaveAttribute('aria-selected', 'true');
+    await expect(results.nth(0)).toHaveCSS('outline-style', 'solid');
+    await expect(results.nth(0)).toHaveCSS('outline-width', '2px');
+    await expect(results.nth(0)).toHaveCSS('outline-offset', '-2px');
+    await expect(results.nth(0)).toHaveCSS('outline-color', highlightColor);
+    await expect(results.nth(1)).toHaveCSS('outline-style', 'none');
+
+    await results.nth(1).hover();
+    await expect(results.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(results.nth(1)).toHaveCSS('outline-style', 'solid');
+    await expect(results.nth(1)).toHaveCSS('outline-width', '2px');
+    await expect(results.nth(1)).toHaveCSS('outline-offset', '-2px');
+    await expect(results.nth(1)).toHaveCSS('outline-color', highlightColor);
+    await expect(results.nth(0)).toHaveCSS('outline-style', 'none');
+
+    await searchField.press('ArrowDown');
+    await expect(results.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(results.nth(2)).toHaveCSS('outline-style', 'solid');
+    await expect(results.nth(1)).toHaveCSS('outline-style', 'none');
+
+    await page.emulateMedia({ forcedColors: 'none' });
+    await expect(results.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expect(results.nth(2)).toHaveCSS('outline-style', 'none');
+  });
+
   test.describe('docs story anchor navigation', () => {
     test('a subheading in a story can be searched and renders the subheading in a search result item', async ({
       page,

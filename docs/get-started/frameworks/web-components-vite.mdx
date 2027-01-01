@@ -147,6 +147,24 @@ export const config: Config = {
 
 For older Stencil versions, use `experimentalImportInjection: true` instead.
 
+### Why don't my Stencil components load after building for production?
+
+If you're working with lazy-loaded Stencil components, they may fail to render in a static Storybook build because Vite cannot discover the dynamically loaded JavaScript chunks. First, check that [import injection](#how-do-i-use-stencil-with-static-storybook-builds) is supported and enabled in your Stencil configuration.
+
+If you can't enable import injection, or the browser still requests missing chunks after `storybook build`, you can serve the lazy-loaded chunks as static assets using the [`staticDirs`](../../api/main-config/main-config-static-dirs.mdx#with-configuration-objects) configuration option.
+
+<CodeSnippets path="stencil-chunks-staticdirs.md" />
+
+This example assumes Stencil generates ESM chunks in `dist/esm` and the built preview requests them from `/assets`. Adjust both paths to match your project's output and the URLs requested by the browser.
+
+If your project uses Stencil's [`dist-custom-elements`](https://stenciljs.com/docs/custom-elements) output target instead, import the generated components directly into Storybook's preview file (adjust the path to your Stencil output directory):
+
+```ts title=".storybook/preview.js|ts"
+import '../dist/components/my-component.js';
+```
+
+This import registers the component only when the output target uses `customElementsExportBehavior: 'auto-define-custom-elements'`. Otherwise, import `defineCustomElement` from the generated component file and call it explicitly. Vite can include these imports in the production bundle without an additional `staticDirs` entry.
+
 ### How do I manually install the Web Components framework?
 
 First, install the framework:
